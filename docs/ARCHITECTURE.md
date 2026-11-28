@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.42
+**Document Version:** 0.43
 **Status:** Draft
-**Last updated:** 2026-11-26
+**Last updated:** 2026-11-28
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md
@@ -695,7 +695,8 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 **Integration tests** (`tests/integration/`)
 
 - Run repositories against a **separate test database** (`behoerdenbrief_assistant_webapp_testdb`) in the local Supabase (in CI: the Supabase database container, MEMORY D-116). It is an exact copy of the application database structure, created by running the same Alembic migrations, with `pgvector` enabled.
-- Tables are emptied before each test run; the development database (`postgres`) is never touched by tests.
+- Tables are emptied **before each test**: the fixture `test_database_session` in `tests/conftest.py` runs one `TRUNCATE … RESTART IDENTITY CASCADE` on all tables in `public` except `alembic_version`. The development database (`postgres`) is never touched by tests.
+- The migrations run once per test run (`upgrade head`). Between two tests the TestDB is always at `head`: migration tests start with `downgrade base` and end with `upgrade head`, so no result depends on the test order (RULES §10.2).
 - Only Postgres and pgvector are needed here; Supabase Auth and Storage are not used in integration tests.
 - Cover: CRUD per repository, vector similarity search with pgvector, migration up/down.
 
@@ -1107,3 +1108,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-11-25 | 0.40 | §3.1, §11, §13: Supabase in any EU region, production in the same region as Render (MEMORY D-037); Session pooler for the local `DATABASE_URL` (MEMORY D-038); `SUPABASE_SERVICE_ROLE_KEY` renamed to `SUPABASE_SECRET_KEY` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, also the GitHub secrets (MEMORY D-052); token verification with JWKS public keys, `SUPABASE_JWT_SECRET` and `DEVELOPMENT_SUPABASE_JWT_SECRET` removed (MEMORY D-053) |
 | 2026-11-26 | 0.41 | §2, §3.3, §9.2, §9.3, §11, §12, §13.2, §13.3, §13.5: local Supabase with two databases for development and tests, one cloud project for production (MEMORY D-039); CI with the Supabase database container, no Supabase secrets in CI (MEMORY D-116); Supabase CLI with Scoop (MEMORY D-117); §13.1, §13.5: Supabase and Render each in any EU region (MEMORY D-054) |
 | 2026-11-26 | 0.42 | §12.1, §12.3, §13.5: results of K-39 (`host.docker.internal`, firewall rule for the local Supabase ports) |
+| 2026-11-28 | 0.43 | §9.2: tables emptied before each test with `TRUNCATE` in the `test_database_session` fixture; migrations once per test run; the TestDB is at `head` between two tests (T-039) |

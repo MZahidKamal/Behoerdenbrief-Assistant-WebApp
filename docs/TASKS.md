@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.17
+**Document Version:** 0.18
 **Status:** Draft
 **Last updated:** 2026-11-28
 
@@ -333,7 +333,7 @@ Total: 389 tasks.
   - Learn: Database extensions and trigger functions
   - Note: Decide `auto_expose_new_tables` in `supabase/config.toml` (default true: new tables in `public` are open to the roles `anon` and `authenticated`). `false` would be a second lock next to the revoked rights of DATA_MODEL §8. Done: decided in MEMORY D-058.
 
-- [ ] **T-039** · Test database fixtures
+- [x] **T-039** · Test database fixtures
   - Done when: `tests/conftest.py` runs migrations on the test database, gives each test a session and empties tables between tests; `tests/factories/` exists
   - Depends on: T-038, T-009
   - Read: ARCHITECTURE §9.2; RULES §10.2
@@ -2487,3 +2487,4 @@ Total: 389 tasks.
 | 2026-11-27 | 0.15 | T-036 done (after-commit callbacks, MEMORY D-057); new task T-389 in M07 (restart work stuck in queued or processing); T-126 with acks_late and reject_on_worker_lost; 389 tasks |
 | 2026-11-27 | 0.16 | T-037 done (Alembic with the async template, URL from the settings or `config.attributes`, Ruff post-write hooks, migrations in the Docker image and mounted read-only in Compose, empty migration tested up and down on the TestDB); note on T-377 (settings for the migrate job) |
 | 2026-11-28 | 0.17 | T-038 done (base migration `add_base_database_setup`: pgvector in the schema `extensions`, `set_updated_at()` with a fixed search path, default Data API rights in `public` removed, MEMORY D-058; `auto_expose_new_tables = false`; shared TestDB fixture in `tests/integration/conftest.py`); note on T-374 (check the default rights in production) |
+| 2026-11-28 | 0.18 | T-039 done (fixtures `test_database_url`, `migrated_test_database_url` and `test_database_session` in `tests/conftest.py`; tables emptied with `TRUNCATE` before each test; the TestDB is at `head` between two tests, migration tests go from `base` to `head`; helpers in `tests/support/`; `tests/factories/` created) |
