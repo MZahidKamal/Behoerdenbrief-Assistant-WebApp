@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.12
+**Document Version:** 0.13
 **Status:** Draft
-**Last updated:** 2026-11-28
+**Last updated:** 2026-11-29
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -125,7 +125,7 @@ Project naming patterns:
 |---|---|---|
 | Python modules, functions, variables | snake_case | `letters/service.py`, `upload_letter` |
 | Python classes, Pydantic schemas | PascalCase; schemas as in API_DESIGN §1.11 | `LetterResponse`, `LetterNotFoundError` |
-| Exceptions | `<Thing><Problem>Error`, subclass of `AppException` | `TransactionLimitReachedError` |
+| Exceptions | `<Thing><Problem>Error`. Expected business problems subclass `AppException` and become Problem Details (§7). Unexpected problems that must reach the `500 internal_error` handler and Sentry subclass `Exception` (MEMORY D-120) | `TransactionLimitReachedError`, `DecryptionFailedError` |
 | Celery tasks | verb phrase, same as in ARCHITECTURE §4 | `process_letter` |
 | AI tools | snake_case verb phrase; the handler function in the feature's `tools.py` has the same name as the tool; input schema `<ToolName>ToolInput` | `search_official_sources`, `SearchOfficialSourcesToolInput` |
 | Constants and enums | UPPER_SNAKE_CASE members, values as in DATA_MODEL | `ProcessingStatus.QUEUED = "queued"` |
@@ -393,3 +393,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-11-23 | 0.10 | §3.2, §3.3, §5: docstrings and JSDoc only where needed (public or exported code), a 1–3 line comment before each logical block, blank lines from `ruff format` (MEMORY D-108) |
 | 2026-11-23 | 0.11 | §1.2, §1.3, §11.1: the assistant also merges pull requests and cleans up branches, with the developer's permission before each command (MEMORY D-115) |
 | 2026-11-28 | 0.12 | §10.3: feature `server` for shared code and migrations; `story` is the PRD id, otherwise the document rule the test checks; example test file (T-040, MEMORY D-119) |
+| 2026-11-29 | 0.13 | §2: exceptions for unexpected problems subclass `Exception`, not `AppException` (T-041, MEMORY D-120) |

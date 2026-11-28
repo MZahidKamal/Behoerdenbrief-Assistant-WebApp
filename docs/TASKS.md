@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.19
+**Document Version:** 0.20
 **Status:** Draft
-**Last updated:** 2026-11-28
+**Last updated:** 2026-11-29
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -345,7 +345,7 @@ Total: 389 tasks.
   - Read: RULES §9, §10.3
   - Learn: Testing migrations and labelling tests for Allure
 
-- [ ] **T-041** · AES-256-GCM encryption
+- [x] **T-041** · AES-256-GCM encryption
   - Done when: `core/encryption.py` encrypts and decrypts bytes with a random nonce and associated data; a changed byte or wrong associated data fails; unit tests
   - Depends on: T-014
   - Read: SECURITY §5.2
@@ -2489,3 +2489,4 @@ Total: 389 tasks.
 | 2026-11-28 | 0.17 | T-038 done (base migration `add_base_database_setup`: pgvector in the schema `extensions`, `set_updated_at()` with a fixed search path, default Data API rights in `public` removed, MEMORY D-058; `auto_expose_new_tables = false`; shared TestDB fixture in `tests/integration/conftest.py`); note on T-374 (check the default rights in production) |
 | 2026-11-28 | 0.18 | T-039 done (fixtures `test_database_url`, `migrated_test_database_url` and `test_database_session` in `tests/conftest.py`; tables emptied with `TRUNCATE` before each test; the TestDB is at `head` between two tests, migration tests go from `base` to `head`; helpers in `tests/support/`; `tests/factories/` created) |
 | 2026-11-28 | 0.19 | T-040 done (migration round-trip test: no migration objects left at `base`, full round trip and one-by-one "stairway" test, compared with schema snapshots from `tests/support/migrations.py`; default rights stay closed after a downgrade, MEMORY D-058; fixture `alembic_configuration_at_base` shared in `tests/integration/conftest.py`; first Allure `story` that is a document rule, RULES §10.3, MEMORY D-119) |
+| 2026-11-29 | 0.20 | T-041 done (`core/encryption.py`: `encrypt_bytes` and `decrypt_bytes` with AES-256-GCM, a new random 96-bit nonce and associated data, stored as nonce + ciphertext + tag; only 32-byte keys; `DecryptionFailedError` is not an `AppException`, MEMORY D-120; NIST CAVP known-answer test; package `cryptography`) |
