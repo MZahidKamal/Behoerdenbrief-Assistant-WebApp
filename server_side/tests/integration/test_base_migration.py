@@ -1,7 +1,7 @@
 """Integration tests: the base migration (T-038) on the TestDB.
 
-The tests run the real migrations in `migrations/versions/`. After each test
-the TestDB goes back to `base`, so other migration tests start clean.
+The tests run the real migrations in `migrations/versions/`. Each test starts
+at `base` and ends at `head`, the state between two tests (ARCHITECTURE §9.2).
 
 The tests are normal `def` functions, not `async def`, for the same reason as
 in `test_alembic_migrations.py`: our `env.py` calls `asyncio.run(...)`.
@@ -10,7 +10,6 @@ in `test_alembic_migrations.py`: our `env.py` calls `asyncio.run(...)`.
 import asyncio
 from collections.abc import Iterator
 from datetime import datetime
-from pathlib import Path
 
 import allure
 import pytest
@@ -20,11 +19,9 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from app.core.database import create_database_engine
+from tests.support.migrations import build_alembic_configuration_for_test_database
 
 pytestmark = [allure.feature("server")]
-
-# `server_side/alembic.ini`: two folders up from `tests/integration/`.
-ALEMBIC_CONFIGURATION_FILE = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 # The roles of the Supabase Data API (MEMORY D-058).
 DATA_API_ROLE_NAMES = ("anon", "authenticated", "service_role")
@@ -187,24 +184,26 @@ def alembic_configuration_for_test_database(
 ) -> Iterator[Config]:
     """Give an Alembic configuration with the real migrations for the TestDB.
 
-    After the test, the database always goes back to `base`, also when the
-    test failed halfway.
+    The TestDB starts at `base`, so `upgrade head` in a test really runs the
+    base migration. After the test it goes back to `head`, also when the test
+    failed halfway (ARCHITECTURE §9.2).
 
     Args:
-        test_database_url: The checked TestDB URL from `conftest.py`.
+        test_database_url: The checked TestDB URL from `tests/conftest.py`.
 
     Yields:
         The configuration. Pass it to `alembic.command` functions.
     """
-    # Our real alembic.ini and the real `migrations/versions/` folder.
-    alembic_configuration = Config(ALEMBIC_CONFIGURATION_FILE)
-    alembic_configuration.attributes["database_url"] = test_database_url
-    alembic_configuration.attributes["configure_logging"] = False
+    alembic_configuration = build_alembic_configuration_for_test_database(
+        test_database_url
+    )
+    command.downgrade(alembic_configuration, "base")
 
+    # Always go back to `head`, the state between two tests.
     try:
         yield alembic_configuration
     finally:
-        command.downgrade(alembic_configuration, "base")
+        command.upgrade(alembic_configuration, "head")
 
 
 @pytest.fixture

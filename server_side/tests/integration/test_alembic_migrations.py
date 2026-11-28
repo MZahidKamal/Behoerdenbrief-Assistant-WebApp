@@ -21,11 +21,9 @@ from pydantic import SecretStr
 from sqlalchemy import column, inspect, select, table
 
 from app.core.database import create_database_engine
+from tests.support.migrations import build_alembic_configuration_for_test_database
 
 pytestmark = [allure.feature("server")]
-
-# `server_side/alembic.ini`: two folders up from `tests/integration/`.
-ALEMBIC_CONFIGURATION_FILE = Path(__file__).resolve().parents[2] / "alembic.ini"
 
 # A fixed id, so a run that stopped halfway can still be cleaned up next time.
 EMPTY_MIGRATION_REVISION_ID = "empty_test_migration"
@@ -64,22 +62,27 @@ def alembic_configuration_with_empty_migration(
 ) -> Iterator[Config]:
     """Give an Alembic configuration for the TestDB with one empty migration.
 
-    After the test, the database always goes back to `base`, also when the
-    test failed halfway.
+    The TestDB starts at `base`, and after the test it goes back to `head`
+    with the real migrations, the state between two tests (ARCHITECTURE §9.2).
 
     Args:
         tmp_path: A new temporary folder from pytest for the migration file.
-        test_database_url: The checked TestDB URL from `conftest.py`.
+        test_database_url: The checked TestDB URL from `tests/conftest.py`.
 
     Yields:
         The configuration. Pass it to `alembic.command` functions.
     """
+    # Start at `base` with the real migrations. The configuration below knows
+    # only the empty migration, so it cannot read a database at a real one.
+    real_alembic_configuration = build_alembic_configuration_for_test_database(
+        test_database_url
+    )
+    command.downgrade(real_alembic_configuration, "base")
+
     # Our real alembic.ini, but migration files only in the temporary folder.
-    # `env.py` reads the URL from `database_url` and keeps the test logging.
-    alembic_configuration = Config(ALEMBIC_CONFIGURATION_FILE)
-    alembic_configuration.set_main_option("version_locations", str(tmp_path))
-    alembic_configuration.attributes["database_url"] = test_database_url
-    alembic_configuration.attributes["configure_logging"] = False
+    alembic_configuration = build_alembic_configuration_for_test_database(
+        test_database_url, version_locations=tmp_path
+    )
 
     # An empty migration made from our template, the same way as
     # `alembic revision -m ...`. Alembic must load it, so this also checks
@@ -90,12 +93,13 @@ def alembic_configuration_with_empty_migration(
         rev_id=EMPTY_MIGRATION_REVISION_ID,
     )
 
-    # Always clean up, so the TestDB never keeps the id of a temporary file.
-    # Otherwise later migrations (T-039) fail with "Can't locate revision".
+    # Always clean up: first remove the temporary id, then go back to `head`
+    # with the real migrations.
     try:
         yield alembic_configuration
     finally:
         command.downgrade(alembic_configuration, "base")
+        command.upgrade(real_alembic_configuration, "head")
 
 
 def test_upgrade_head_records_revision_when_empty_migration_exists(
