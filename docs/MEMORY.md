@@ -1,9 +1,9 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.35
+**Document Version:** 0.36
 **Status:** Draft
-**Last updated:** 2026-11-28
+**Last updated:** 2026-11-29
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
 > The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
@@ -705,6 +705,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: No story when no PRD id applies (rejected: tests without a story are mixed together in the report); a new feature label `database` for migration tests (rejected: `server` is already used for all shared code).
 - Details: RULES §10.3
 
+#### D-120 · 2026-11-29 · Unexpected errors are not `AppException`
+- Decision: `AppException` subclasses are only for expected business problems that the API answers with Problem Details. Errors that mean something is broken (a value that fails decryption, a wrong key) subclass `Exception`, so they reach the `500 internal_error` handler and Sentry. The first one is `DecryptionFailedError` in `core/encryption.py` (T-041).
+- Reason: A failed decryption means tampering or a wrong key. The team must be told (Sentry), and the user must get no detail about it (SECURITY §5.2, §12).
+- Alternatives: `DecryptionFailedError(AppException)` with `status = 500` (rejected: it is handled like an expected error and may not reach Sentry).
+- Details: RULES §2, §7
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -853,3 +859,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-11-27 | 0.33 | D-057 (after-commit callbacks) |
 | 2026-11-28 | 0.34 | D-058 (no automatic Data API rights on new tables) |
 | 2026-11-28 | 0.35 | D-119 (Allure story when no PRD id applies); L-10 (a test must be seen to fail) |
+| 2026-11-29 | 0.36 | D-120 (unexpected errors are not AppException) |
