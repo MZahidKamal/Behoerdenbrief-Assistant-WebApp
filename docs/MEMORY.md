@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.34
+**Document Version:** 0.35
 **Status:** Draft
 **Last updated:** 2026-11-28
 
@@ -699,6 +699,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Pure-Python SQLAlchemy without compiled extensions (rejected: slower everywhere, only to work around one computer); tests only in the Linux container (rejected: slower daily work); wait until Windows trusts the files (rejected: uncertain).
 - Details: README "Local development"
 
+#### D-119 · 2026-11-28 · Allure story when no PRD id applies
+- Decision: Every test sets an Allure `story`. When no PRD id applies, the story is the document rule that the test checks (for example `RULES §9`). Shared code, the app setup and migrations use the feature label `server`. The migration round-trip test (T-040) is the example.
+- Reason: Many tests (migrations, middleware, security headers) check a document rule, not a PRD requirement. With the rule as the story, every test in the Allure report shows why it exists.
+- Alternatives: No story when no PRD id applies (rejected: tests without a story are mixed together in the report); a new feature label `database` for migration tests (rejected: `server` is already used for all shared code).
+- Details: RULES §10.3
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -806,6 +812,7 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | L-07 | A check script ran a generator with side effects and overwrote a file | Check scripts read only; generators run only on purpose |
 | L-08 | Tool calling and MCP were added after all documents were finished, because the course's full requirements were not asked for at the start | Ask for the complete requirements (exam rubric, grading criteria) before writing the first document |
 | L-09 | A question's option text mixed explanation and choices, so the answer did not settle the point and had to be asked again | Write each option so that it stands alone and names exactly what will happen |
+| L-10 | The first migration round-trip test passed with a broken downgrade, because its clean `base` state was made by the same downgrade it checked (T-040) | Run each new test once against a deliberately broken version and see it fail; compare against a fixed, known state, never against a state made by the code under test |
 
 ## 7. Change Log
 
@@ -845,3 +852,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-11-27 | 0.32 | D-056 (database session dependency commits before the response) |
 | 2026-11-27 | 0.33 | D-057 (after-commit callbacks) |
 | 2026-11-28 | 0.34 | D-058 (no automatic Data API rights on new tables) |
+| 2026-11-28 | 0.35 | D-119 (Allure story when no PRD id applies); L-10 (a test must be seen to fail) |

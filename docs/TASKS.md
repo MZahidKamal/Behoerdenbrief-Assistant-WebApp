@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.18
+**Document Version:** 0.19
 **Status:** Draft
 **Last updated:** 2026-11-28
 
@@ -339,7 +339,7 @@ Total: 389 tasks.
   - Read: ARCHITECTURE §9.2; RULES §10.2
   - Learn: pytest fixtures and test isolation
 
-- [ ] **T-040** · Migration round-trip test
+- [x] **T-040** · Migration round-trip test
   - Done when: A test runs all migrations up, down and up again; Allure labels `feature` and `story` are used in it as the example for later tests
   - Depends on: T-039
   - Read: RULES §9, §10.3
@@ -2488,3 +2488,4 @@ Total: 389 tasks.
 | 2026-11-27 | 0.16 | T-037 done (Alembic with the async template, URL from the settings or `config.attributes`, Ruff post-write hooks, migrations in the Docker image and mounted read-only in Compose, empty migration tested up and down on the TestDB); note on T-377 (settings for the migrate job) |
 | 2026-11-28 | 0.17 | T-038 done (base migration `add_base_database_setup`: pgvector in the schema `extensions`, `set_updated_at()` with a fixed search path, default Data API rights in `public` removed, MEMORY D-058; `auto_expose_new_tables = false`; shared TestDB fixture in `tests/integration/conftest.py`); note on T-374 (check the default rights in production) |
 | 2026-11-28 | 0.18 | T-039 done (fixtures `test_database_url`, `migrated_test_database_url` and `test_database_session` in `tests/conftest.py`; tables emptied with `TRUNCATE` before each test; the TestDB is at `head` between two tests, migration tests go from `base` to `head`; helpers in `tests/support/`; `tests/factories/` created) |
+| 2026-11-28 | 0.19 | T-040 done (migration round-trip test: no migration objects left at `base`, full round trip and one-by-one "stairway" test, compared with schema snapshots from `tests/support/migrations.py`; default rights stay closed after a downgrade, MEMORY D-058; fixture `alembic_configuration_at_base` shared in `tests/integration/conftest.py`; first Allure `story` that is a document rule, RULES §10.3, MEMORY D-119) |
