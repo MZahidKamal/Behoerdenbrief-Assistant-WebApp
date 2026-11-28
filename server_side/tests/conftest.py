@@ -1,10 +1,15 @@
 """Shared setup and fixtures for all backend tests."""
 
+import asyncio
 import os
 from collections.abc import AsyncIterator
 
 import pytest
+from alembic import command
 from httpx import ASGITransport, AsyncClient
+from pydantic import SecretStr
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 # Importing `app.main` builds the app, and that needs the required settings.
 # pytest loads this file before any test module, so every test runs with
@@ -23,7 +28,29 @@ UNREACHABLE_DATABASE_URL = (
 )
 os.environ["DATABASE_URL"] = UNREACHABLE_DATABASE_URL
 
-from app.main import create_app  # noqa: E402  (APP_ENV must be set first)
+# These imports come after the settings above (APP_ENV must be set first).
+from app.core.config import load_settings  # noqa: E402
+from app.core.database import (  # noqa: E402
+    create_database_engine,
+    create_session_factory,
+)
+from app.main import create_app  # noqa: E402
+from tests.support.database_cleanup import empty_application_tables  # noqa: E402
+from tests.support.migrations import (  # noqa: E402
+    build_alembic_configuration_for_test_database,
+)
+
+# The name from T-033 and ARCHITECTURE §9.2.
+TEST_DATABASE_NAME = "behoerdenbrief_assistant_webapp_testdb"
+
+
+async def _read_current_database_name(database_url: SecretStr) -> str | None:
+    engine = create_database_engine(database_url)
+    try:
+        async with engine.connect() as connection:
+            return await connection.scalar(select(func.current_database()))
+    finally:
+        await engine.dispose()
 
 
 @pytest.fixture
@@ -42,3 +69,81 @@ async def api_client() -> AsyncIterator[AsyncClient]:
         base_url="http://test",
     ) as client:
         yield client
+
+
+@pytest.fixture(scope="session")
+def test_database_url() -> SecretStr:
+    """Give the URL of the TestDB, after a check that it really is the TestDB.
+
+    Tests that change the schema (migrations) must never run on another
+    database, even when `TEST_DATABASE_URL` is set wrong. The check runs once
+    per test run.
+
+    Returns:
+        The connection string as a secret, so it is never printed.
+    """
+    # The TestDB URL comes from the environment (CI) or server_side/.env.
+    settings = load_settings()
+    if settings.test_database_url is None:
+        pytest.fail(
+            "TEST_DATABASE_URL is not set. Start the local Supabase, create the "
+            "TestDB (README) and set TEST_DATABASE_URL in server_side/.env."
+        )
+
+    # Safety: ask Postgres which database the URL really points to.
+    current_database_name = asyncio.run(
+        _read_current_database_name(settings.test_database_url)
+    )
+    if current_database_name != TEST_DATABASE_NAME:
+        pytest.fail(
+            f"TEST_DATABASE_URL points to {current_database_name!r}, "
+            f"not to {TEST_DATABASE_NAME!r}. No test was run on it."
+        )
+    return settings.test_database_url
+
+
+@pytest.fixture(scope="session")
+def migrated_test_database_url(test_database_url: SecretStr) -> SecretStr:
+    """Give the TestDB URL after all migrations ran once for this test run.
+
+    Between two tests the TestDB is always at `head`; migration tests that
+    go down to `base` bring it back up at their end (ARCHITECTURE §9.2).
+
+    Args:
+        test_database_url: The checked TestDB URL.
+
+    Returns:
+        The same URL, now with all tables in place.
+    """
+    command.upgrade(
+        build_alembic_configuration_for_test_database(test_database_url), "head"
+    )
+    return test_database_url
+
+
+@pytest.fixture
+async def test_database_session(
+    migrated_test_database_url: SecretStr,
+) -> AsyncIterator[AsyncSession]:
+    """Give a real session on the migrated TestDB, with all tables empty.
+
+    The tables are emptied before the test, not after it, so rows left by an
+    earlier test run that crashed are removed too (ARCHITECTURE §9.2).
+
+    Args:
+        migrated_test_database_url: The TestDB URL after the migrations.
+
+    Yields:
+        A session. The test decides when to commit; nothing is rolled back
+        for it.
+    """
+    engine = create_database_engine(migrated_test_database_url)
+    try:
+        # Empty all tables in its own short transaction, committed at once.
+        async with engine.begin() as connection:
+            await empty_application_tables(connection)
+
+        async with create_session_factory(engine)() as session:
+            yield session
+    finally:
+        await engine.dispose()
