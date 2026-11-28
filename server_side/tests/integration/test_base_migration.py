@@ -19,7 +19,6 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from app.core.database import create_database_engine
-from tests.support.migrations import build_alembic_configuration_for_test_database
 
 pytestmark = [allure.feature("server")]
 
@@ -179,34 +178,6 @@ async def _read_new_table_rights(database_url: SecretStr) -> dict[str, bool]:
 
 
 @pytest.fixture
-def alembic_configuration_for_test_database(
-    test_database_url: SecretStr,
-) -> Iterator[Config]:
-    """Give an Alembic configuration with the real migrations for the TestDB.
-
-    The TestDB starts at `base`, so `upgrade head` in a test really runs the
-    base migration. After the test it goes back to `head`, also when the test
-    failed halfway (ARCHITECTURE §9.2).
-
-    Args:
-        test_database_url: The checked TestDB URL from `tests/conftest.py`.
-
-    Yields:
-        The configuration. Pass it to `alembic.command` functions.
-    """
-    alembic_configuration = build_alembic_configuration_for_test_database(
-        test_database_url
-    )
-    command.downgrade(alembic_configuration, "base")
-
-    # Always go back to `head`, the state between two tests.
-    try:
-        yield alembic_configuration
-    finally:
-        command.upgrade(alembic_configuration, "head")
-
-
-@pytest.fixture
 def test_database_with_open_default_rights(
     test_database_url: SecretStr,
 ) -> Iterator[None]:
@@ -233,11 +204,11 @@ def test_database_with_open_default_rights(
 
 
 def test_upgrade_head_enables_vector_extension_when_base_migration_runs(
-    alembic_configuration_for_test_database: Config,
+    alembic_configuration_at_base: Config,
     test_database_url: SecretStr,
 ) -> None:
     # Act
-    command.upgrade(alembic_configuration_for_test_database, "head")
+    command.upgrade(alembic_configuration_at_base, "head")
 
     # Assert
     vector_extension_schema = asyncio.run(
@@ -247,11 +218,11 @@ def test_upgrade_head_enables_vector_extension_when_base_migration_runs(
 
 
 def test_upgrade_head_creates_set_updated_at_function_when_base_migration_runs(
-    alembic_configuration_for_test_database: Config,
+    alembic_configuration_at_base: Config,
     test_database_url: SecretStr,
 ) -> None:
     # Act
-    command.upgrade(alembic_configuration_for_test_database, "head")
+    command.upgrade(alembic_configuration_at_base, "head")
 
     # Assert: the function exists and has its fixed, empty search path.
     function_settings = asyncio.run(_read_set_updated_at_settings(test_database_url))
@@ -259,11 +230,11 @@ def test_upgrade_head_creates_set_updated_at_function_when_base_migration_runs(
 
 
 def test_set_updated_at_sets_new_time_when_row_is_updated(
-    alembic_configuration_for_test_database: Config,
+    alembic_configuration_at_base: Config,
     test_database_url: SecretStr,
 ) -> None:
     # Arrange
-    command.upgrade(alembic_configuration_for_test_database, "head")
+    command.upgrade(alembic_configuration_at_base, "head")
 
     # Act
     updated_at, transaction_time = asyncio.run(
@@ -275,12 +246,12 @@ def test_set_updated_at_sets_new_time_when_row_is_updated(
 
 
 def test_upgrade_head_closes_default_rights_when_dev_database_had_them(
-    alembic_configuration_for_test_database: Config,
+    alembic_configuration_at_base: Config,
     test_database_with_open_default_rights: None,
     test_database_url: SecretStr,
 ) -> None:
     # Act
-    command.upgrade(alembic_configuration_for_test_database, "head")
+    command.upgrade(alembic_configuration_at_base, "head")
 
     # Assert: a new table gives no Data API role any right.
     rights_by_role_name = asyncio.run(_read_new_table_rights(test_database_url))
@@ -288,14 +259,14 @@ def test_upgrade_head_closes_default_rights_when_dev_database_had_them(
 
 
 def test_downgrade_base_removes_function_and_extension_when_base_migration_was_applied(
-    alembic_configuration_for_test_database: Config,
+    alembic_configuration_at_base: Config,
     test_database_url: SecretStr,
 ) -> None:
     # Arrange
-    command.upgrade(alembic_configuration_for_test_database, "head")
+    command.upgrade(alembic_configuration_at_base, "head")
 
     # Act
-    command.downgrade(alembic_configuration_for_test_database, "base")
+    command.downgrade(alembic_configuration_at_base, "base")
 
     # Assert: function and extension are gone; the schema stays (DATA_MODEL §9).
     assert asyncio.run(_read_set_updated_at_settings(test_database_url)) is None
@@ -304,15 +275,15 @@ def test_downgrade_base_removes_function_and_extension_when_base_migration_was_a
 
 
 def test_downgrade_base_keeps_default_rights_closed_when_base_migration_was_applied(
-    alembic_configuration_for_test_database: Config,
+    alembic_configuration_at_base: Config,
     test_database_with_open_default_rights: None,
     test_database_url: SecretStr,
 ) -> None:
     # Arrange
-    command.upgrade(alembic_configuration_for_test_database, "head")
+    command.upgrade(alembic_configuration_at_base, "head")
 
     # Act
-    command.downgrade(alembic_configuration_for_test_database, "base")
+    command.downgrade(alembic_configuration_at_base, "base")
 
     # Assert: the exception to RULES §9 (MEMORY D-058): no rights come back.
     rights_by_role_name = asyncio.run(_read_new_table_rights(test_database_url))
@@ -320,15 +291,15 @@ def test_downgrade_base_keeps_default_rights_closed_when_base_migration_was_appl
 
 
 def test_upgrade_head_works_again_when_base_migration_was_downgraded(
-    alembic_configuration_for_test_database: Config,
+    alembic_configuration_at_base: Config,
     test_database_url: SecretStr,
 ) -> None:
     # Arrange: up and down once (RULES §9: upgrade, downgrade, upgrade).
-    command.upgrade(alembic_configuration_for_test_database, "head")
-    command.downgrade(alembic_configuration_for_test_database, "base")
+    command.upgrade(alembic_configuration_at_base, "head")
+    command.downgrade(alembic_configuration_at_base, "base")
 
     # Act
-    command.upgrade(alembic_configuration_for_test_database, "head")
+    command.upgrade(alembic_configuration_at_base, "head")
 
     # Assert
     assert asyncio.run(_read_vector_extension_schema(test_database_url)) == (

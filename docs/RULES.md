@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.11
+**Document Version:** 0.12
 **Status:** Draft
-**Last updated:** 2026-11-23
+**Last updated:** 2026-11-28
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -346,7 +346,7 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 | Rule | Detail |
 |---|---|
 | Sources | pytest (all backend levels) via `allure-pytest`, Playwright E2E via `allure-playwright`; Vitest uses its own report |
-| Labels | Every test file sets `feature` = feature name (`letters`, `replies`, `mcp_access`, …; `mcp_server` for `tests/mcp/`) and every test sets `story` = PRD id where one applies (`R-06`) |
+| Labels | Every test file sets `feature` = feature name (`letters`, `replies`, `mcp_access`, …; `mcp_server` for `tests/mcp/`; `server` for shared code in `core/`, the app setup and migrations). Every test sets `story` with `allure.dynamic.story(...)` inside the test (MEMORY D-104): the PRD id when one applies (`R-06`), otherwise the document rule that the test checks (`RULES §9`, `SECURITY §15`). Example: `tests/integration/test_migration_round_trip.py` |
 | Steps | Longer tests (tasks, E2E) mark their main steps as Allure steps |
 | Attachments | Only test data that contains no personal data; Playwright adds a screenshot on failure |
 | CI | Allure results of each run are uploaded as a workflow artifact (ARCHITECTURE §13) |
@@ -392,3 +392,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-11-22 | 0.9 | References to the API design document changed to `API_DESIGN.md` and `API_DESIGN §` (MEMORY D-105) |
 | 2026-11-23 | 0.10 | §3.2, §3.3, §5: docstrings and JSDoc only where needed (public or exported code), a 1–3 line comment before each logical block, blank lines from `ruff format` (MEMORY D-108) |
 | 2026-11-23 | 0.11 | §1.2, §1.3, §11.1: the assistant also merges pull requests and cleans up branches, with the developer's permission before each command (MEMORY D-115) |
+| 2026-11-28 | 0.12 | §10.3: feature `server` for shared code and migrations; `story` is the PRD id, otherwise the document rule the test checks; example test file (T-040, MEMORY D-119) |
