@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.15
+**Document Version:** 0.16
 **Status:** Draft
-**Last updated:** 2026-11-25
+**Last updated:** 2026-11-29
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -125,7 +125,7 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 ### 5.4 Identity hash
 
 - `HMAC-SHA256(IDENTITY_HASH_KEY, normalised first name | last name | date of birth)`.
-- Separate key from the encryption keys; changing it requires recomputing all hashes from the encrypted values (planned command, never automatic).
+- Separate key from the encryption keys, and never equal to one of them. The key is permanent and never rotated: after a purge only the hash is left, so it cannot be computed again with a new key (MEMORY D-124). The only exception is a leaked key: then a new key is set at once, the hashes of all accounts that still have identity data are computed again from the encrypted values (planned command, never automatic), and purged people could get a second trial. Each environment has its own key; the production key is backed up in a password manager.
 
 ## 6. Database
 
@@ -419,3 +419,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-11-23 | 0.13 | §12: exact security header values of the API (MEMORY D-111) |
 | 2026-11-23 | 0.14 | §12: exact CORS rules of the API (MEMORY D-112) |
 | 2026-11-25 | 0.15 | §4.3: token verification with the JWKS public keys, key cache and non-blocking fetch (MEMORY D-053); §7, §13: `SUPABASE_SERVICE_ROLE_KEY` renamed to `SUPABASE_SECRET_KEY` (MEMORY D-052) |
+| 2026-11-29 | 0.16 | §5.4: the identity hash key is never equal to an encryption key and is permanent; only a leaked key is replaced, and then purged people could get a second trial (T-045, MEMORY D-124) |

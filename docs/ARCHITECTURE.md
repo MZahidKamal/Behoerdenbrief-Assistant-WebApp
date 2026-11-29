@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.45
+**Document Version:** 0.46
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -836,7 +836,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` | Active prompt file per step (RAG §7.1) |
 | `ENCRYPTION_KEYS` | Application-level encryption keys by version (letter content, chat, personal profile data); old versions stay for reading. Format `1:<base64 key>,2:<base64 key>`: version 1–255, each key 32 random bytes in standard base64. Required (MEMORY D-121) |
 | `ENCRYPTION_KEY_CURRENT_VERSION` | Key version used for new encryption; must be one of the versions in `ENCRYPTION_KEYS`. Required. After a change, `reencrypt_with_current_key` converts older values |
-| `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md) |
+| `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md). One key of 32 random bytes in standard base64, no versions; must not be equal to any key in `ENCRYPTION_KEYS`. Required. Permanent: replaced only if it leaked (SECURITY §5.4, MEMORY D-124) |
 | `MAX_UPLOAD_MB` | Upload size limit (10) |
 | `MAX_PAGES_PER_LETTER` | Page limit per letter (10) |
 | `MAX_UPLOAD_REQUEST_MB` | Size limit of a whole upload request (30, API_DESIGN §1.8) |
@@ -1113,3 +1113,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-11-28 | 0.43 | §9.2: tables emptied before each test with `TRUNCATE` in the `test_database_session` fixture; migrations once per test run; the TestDB is at `head` between two tests (T-039) |
 | 2026-11-29 | 0.44 | §11: format of `ENCRYPTION_KEYS` (`version:base64 key`, versions 1–255, 32-byte keys); both encryption settings required (T-042, MEMORY D-121) |
 | 2026-11-29 | 0.45 | §7.8: full name normalisation rule (accents removed, hyphen → space, apostrophes removed; MEMORY D-123); only the HMAC `identity_hash` is stored, not separate normalised columns (T-044, MEMORY D-042) |
+| 2026-11-29 | 0.46 | §11.1: format and rules of `IDENTITY_HASH_KEY` (T-045, MEMORY D-124) |

@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.39
+**Document Version:** 0.40
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -729,6 +729,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Only the rules named in ARCHITECTURE §7.8 (rejected: `José` and `Jose` would be two people); `lower()` instead of `casefold()` (rejected: it does not turn the capital `ẞ` into `ss`); removing accents before the German rules (rejected: `Müller` would become `muller` and not match `Mueller`); turning letters like `ø` or `ł` into ASCII with a hand-made table (rejected: a table is easy to get wrong and makes the rule bigger).
 - Details: PRD A-07; ARCHITECTURE §7.8; SECURITY §5.4; MEMORY D-010, D-042
 
+#### D-124 · 2026-11-29 · Identity hash key and output
+- Decision: `IDENTITY_HASH_KEY` is one key of 32 random bytes in standard base64, required, without versions. The settings refuse it if it is equal to any key in `ENCRYPTION_KEYS`. The key is permanent: it is never rotated. The only exception is a leaked key: then a new key is set at once, the hashes of all accounts that still have identity data are computed again from the encrypted values, and we accept that purged people could get a second trial. Each environment has its own key, and the production key is backed up in a password manager. `build_identity_hash` in `core/encryption.py` takes the already normalised first name, last name and date of birth (MEMORY D-123) and the key as bytes passed in by the caller; it joins the parts in this order with `|` and returns HMAC-SHA256 as lowercase hex (64 characters). A part that is empty or contains `|` raises `ValueError`, and so does a date of birth that does not fully match `[0-9]{4}-[0-9]{2}-[0-9]{2}` (checked with `fullmatch`; `[0-9]`, not `\d`). The HMAC step is a private helper, checked with RFC 4231 test case 2.
+- Reason: After the identity data is purged, only the hash is left (SECURITY §16.4). Those hashes can never be computed again, so a new or lost key would let these people get a second trial (PRD A-07, A-10). A key equal to an encryption key would mean one leak breaks both. A `|` inside a part could make two different people give the same text (`a|b` + `c` and `a` + `b|c`). A wrong date form would not fail: it would silently give another hash, and the duplicate check would miss the person; `\d` would also accept digits of other scripts (for example Bengali digits), and `$` would accept a line break at the end. Hex has no special characters and is easy to read in the `text` column. The key is passed in, so the function never reads the settings (RULES §4.1, MEMORY D-121). A leaked key is worse than a few second trials, because anyone with the key could test guesses of names and dates of birth against the hashes.
+- Alternatives: Key versions like `ENCRYPTION_KEYS` (rejected: purged hashes cannot be recomputed with a new key, so a second version would never fully replace the first); base64 output (rejected: harder to read, and it holds `+`, `/` and `=`); removing `|` during normalisation (rejected: D-123 is already fixed, and a guard here also protects other callers); no date check, trusting `normalise_date_of_birth` (rejected: a mistake would not fail, it would silently weaken the duplicate check).
+- Details: SECURITY §5.4, §16.4; ARCHITECTURE §11.1; MEMORY D-042, D-121, D-123
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -881,3 +887,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-11-29 | 0.37 | D-121 (format and use of the encryption keys) |
 | 2026-11-29 | 0.38 | D-122 (associated data and empty values for column and file encryption) |
 | 2026-11-29 | 0.39 | D-123 (normalisation of names for the identity hash) |
+| 2026-11-29 | 0.40 | D-124 (identity hash key and output) |

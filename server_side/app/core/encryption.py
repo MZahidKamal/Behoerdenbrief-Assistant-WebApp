@@ -14,10 +14,18 @@ This is the only module that may call the crypto library (SECURITY §5.2).
 Repositories use the column helpers, and file storage uses the file helpers.
 They build the associated data in one fixed way (MEMORY D-122):
 `column|<table>|<column>|<row uuid>` and `file|<bucket>|<storage path>`.
+
+The identity hash for the duplicate check is here too (SECURITY §5.4,
+MEMORY D-124): HMAC-SHA256 of the normalised first name, last name and
+date of birth, joined with `|`. An HMAC is a hash that needs a secret
+key, so nobody without the key can test guesses of names against it.
 """
 
+import hashlib
+import hmac
 import json
 import logging
+import re
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -51,6 +59,17 @@ LARGEST_KEY_VERSION = 255
 # Separates the parts of the associated data (MEMORY D-122). Table, column
 # and bucket names never contain it, so the text can be read only one way.
 ASSOCIATED_DATA_SEPARATOR = "|"
+
+# The identity hash key is 32 bytes, the output length of SHA-256
+# (MEMORY D-124). The settings check it; this module only defines it.
+IDENTITY_HASH_KEY_LENGTH_IN_BYTES = 32
+
+# Joins first name, last name and date of birth (SECURITY §5.4).
+IDENTITY_PART_SEPARATOR = "|"
+
+# The form of `normalise_date_of_birth`: YYYY-MM-DD. `[0-9]`, not `\d`,
+# because `\d` also matches digits of other scripts (MEMORY D-124).
+DATE_OF_BIRTH_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
 
 logger = logging.getLogger(__name__)
 
@@ -416,6 +435,66 @@ def decrypt_file_content(
         raise
 
 
+def build_identity_hash(
+    normalised_first_name: str,
+    normalised_last_name: str,
+    normalised_date_of_birth: str,
+    identity_hash_key: bytes,
+) -> str:
+    """Build the identity hash for the duplicate check (SECURITY §5.4).
+
+    The parts must already be normalised (MEMORY D-123). The same person
+    always gives the same hash with the same key.
+
+    Args:
+        normalised_first_name: The result of `normalise_name` for the
+            first name.
+        normalised_last_name: The result of `normalise_name` for the last
+            name.
+        normalised_date_of_birth: The result of `normalise_date_of_birth`,
+            in the form `YYYY-MM-DD`.
+        identity_hash_key: The key from the settings
+            (`identity_hash_key.get_secret_value()`). The settings already
+            checked its length.
+
+    Returns:
+        HMAC-SHA256 as lowercase hex, always 64 characters (MEMORY D-124).
+
+    Raises:
+        ValueError: A part is empty or contains `|`, or the date of birth
+            is not in the form `YYYY-MM-DD`. The message names the part,
+            never its value.
+    """
+    # A `|` inside a part could make two people give the same text:
+    # "a|b" + "c" and "a" + "b|c" both give "a|b|c" (MEMORY D-124).
+    # An empty part would make the identity weaker.
+    named_parts = (
+        ("first name", normalised_first_name),
+        ("last name", normalised_last_name),
+        ("date of birth", normalised_date_of_birth),
+    )
+    for part_name, part in named_parts:
+        if not part or IDENTITY_PART_SEPARATOR in part:
+            raise ValueError(
+                f"The {part_name} must not be empty or contain "
+                f"'{IDENTITY_PART_SEPARATOR}'."
+            )
+
+    # A wrong date form would not fail. It would silently give another
+    # hash, and the duplicate check would miss the person (MEMORY D-124).
+    # `fullmatch` checks the whole text; a pattern with `$` would still
+    # accept a line break at the end.
+    if DATE_OF_BIRTH_PATTERN.fullmatch(normalised_date_of_birth) is None:
+        raise ValueError("The date of birth must have the form YYYY-MM-DD.")
+
+    # The order is fixed: first name | last name | date of birth
+    # (SECURITY §5.4). A change would make all stored hashes useless.
+    identity_text = IDENTITY_PART_SEPARATOR.join(
+        (normalised_first_name, normalised_last_name, normalised_date_of_birth)
+    )
+    return _compute_hmac_sha256_hex(identity_hash_key, identity_text.encode("utf-8"))
+
+
 def _decrypt_column_bytes(
     encrypted_value: bytes,
     table_name: str,
@@ -466,6 +545,13 @@ def _check_associated_data_name(name: str) -> None:
     # give the same associated data.
     if not name or ASSOCIATED_DATA_SEPARATOR in name:
         raise ValueError("A name in the associated data must not be empty or hold '|'.")
+
+
+def _compute_hmac_sha256_hex(key: bytes, message: bytes) -> str:
+    # The pure HMAC step, without the project rules. The RFC 4231
+    # known-answer test checks this helper with its own short key, so it
+    # does not check the key length; the settings do that (MEMORY D-124).
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
 
 
 def _encrypt_bytes_with_key(
