@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.43
+**Document Version:** 0.44
 **Status:** Draft
-**Last updated:** 2026-11-28
+**Last updated:** 2026-11-29
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md
@@ -832,8 +832,8 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RRF_K`, `RETRIEVAL_MIN_SIMILARITY` | Retrieval (6 / 20 / 60 / 0.50, RAG §6) |
 | `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` | Chat messages sent as history (10) and maximum length of a user message (1,000), RAG §7.3, §8.3 |
 | `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` | Active prompt file per step (RAG §7.1) |
-| `ENCRYPTION_KEYS` | Application-level encryption keys by version (letter content, chat, personal profile data); old versions stay for reading |
-| `ENCRYPTION_KEY_CURRENT_VERSION` | Key version used for new encryption; after a change, `reencrypt_with_current_key` converts older values |
+| `ENCRYPTION_KEYS` | Application-level encryption keys by version (letter content, chat, personal profile data); old versions stay for reading. Format `1:<base64 key>,2:<base64 key>`: version 1–255, each key 32 random bytes in standard base64. Required (MEMORY D-121) |
+| `ENCRYPTION_KEY_CURRENT_VERSION` | Key version used for new encryption; must be one of the versions in `ENCRYPTION_KEYS`. Required. After a change, `reencrypt_with_current_key` converts older values |
 | `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md) |
 | `MAX_UPLOAD_MB` | Upload size limit (10) |
 | `MAX_PAGES_PER_LETTER` | Page limit per letter (10) |
@@ -1109,3 +1109,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-11-26 | 0.41 | §2, §3.3, §9.2, §9.3, §11, §12, §13.2, §13.3, §13.5: local Supabase with two databases for development and tests, one cloud project for production (MEMORY D-039); CI with the Supabase database container, no Supabase secrets in CI (MEMORY D-116); Supabase CLI with Scoop (MEMORY D-117); §13.1, §13.5: Supabase and Render each in any EU region (MEMORY D-054) |
 | 2026-11-26 | 0.42 | §12.1, §12.3, §13.5: results of K-39 (`host.docker.internal`, firewall rule for the local Supabase ports) |
 | 2026-11-28 | 0.43 | §9.2: tables emptied before each test with `TRUNCATE` in the `test_database_session` fixture; migrations once per test run; the TestDB is at `head` between two tests (T-039) |
+| 2026-11-29 | 0.44 | §11: format of `ENCRYPTION_KEYS` (`version:base64 key`, versions 1–255, 32-byte keys); both encryption settings required (T-042, MEMORY D-121) |

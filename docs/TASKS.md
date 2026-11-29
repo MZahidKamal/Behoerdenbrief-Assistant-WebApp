@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.20
+**Document Version:** 0.21
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -351,7 +351,7 @@ Total: 389 tasks.
   - Read: SECURITY §5.2
   - Learn: Authenticated encryption
 
-- [ ] **T-042** · Encryption key versions
+- [x] **T-042** · Encryption key versions
   - Done when: `ENCRYPTION_KEYS` and `ENCRYPTION_KEY_CURRENT_VERSION` are read; the stored value starts with the key version; old versions can still decrypt; unit tests
   - Depends on: T-041
   - Read: SECURITY §5.2–§5.3
@@ -2419,6 +2419,7 @@ Total: 389 tasks.
   - Depends on: T-374
   - Read: ARCHITECTURE §13
   - Learn: Platform-as-a-service hosting
+  - Note: Create a new production encryption key for `ENCRYPTION_KEYS` (with `ENCRYPTION_KEY_CURRENT_VERSION`) and set it only in Render. It must never be the same as a local or test key (MEMORY D-121). Keep a backup outside Render, for example in a password manager (SECURITY §13).
 
 - [ ] **T-376** **[Developer]** · Production Netlify site
   - Done when: Netlify site with environment variables; auto-deploy off; build hook created
@@ -2490,3 +2491,4 @@ Total: 389 tasks.
 | 2026-11-28 | 0.18 | T-039 done (fixtures `test_database_url`, `migrated_test_database_url` and `test_database_session` in `tests/conftest.py`; tables emptied with `TRUNCATE` before each test; the TestDB is at `head` between two tests, migration tests go from `base` to `head`; helpers in `tests/support/`; `tests/factories/` created) |
 | 2026-11-28 | 0.19 | T-040 done (migration round-trip test: no migration objects left at `base`, full round trip and one-by-one "stairway" test, compared with schema snapshots from `tests/support/migrations.py`; default rights stay closed after a downgrade, MEMORY D-058; fixture `alembic_configuration_at_base` shared in `tests/integration/conftest.py`; first Allure `story` that is a document rule, RULES §10.3, MEMORY D-119) |
 | 2026-11-29 | 0.20 | T-041 done (`core/encryption.py`: `encrypt_bytes` and `decrypt_bytes` with AES-256-GCM, a new random 96-bit nonce and associated data, stored as nonce + ciphertext + tag; only 32-byte keys; `DecryptionFailedError` is not an `AppException`, MEMORY D-120; NIST CAVP known-answer test; package `cryptography`) |
+| 2026-11-29 | 0.21 | T-042 done (settings `ENCRYPTION_KEYS` as `version:base64 key` and `ENCRYPTION_KEY_CURRENT_VERSION`, both required and checked at start; `EncryptionKeys` object passed in by the caller; stored value starts with the key version (1 byte, versions 1–255); old versions can still decrypt; MEMORY D-121); note on T-375 (new production encryption key, never the same as a local or test key) |
