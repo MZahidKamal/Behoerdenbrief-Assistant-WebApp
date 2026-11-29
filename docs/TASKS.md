@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.23
+**Document Version:** 0.24
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -369,7 +369,7 @@ Total: 389 tasks.
   - Read: ARCHITECTURE §7.8
   - Learn: Comparing names reliably
 
-- [ ] **T-045** · Identity hash
+- [x] **T-045** · Identity hash
   - Done when: HMAC-SHA256 of the normalised identity with `IDENTITY_HASH_KEY`; unit tests
   - Depends on: T-044, T-014
   - Read: SECURITY §5.4
@@ -2423,6 +2423,7 @@ Total: 389 tasks.
   - Read: ARCHITECTURE §13
   - Learn: Platform-as-a-service hosting
   - Note: Create a new production encryption key for `ENCRYPTION_KEYS` (with `ENCRYPTION_KEY_CURRENT_VERSION`) and set it only in Render. It must never be the same as a local or test key (MEMORY D-121). Keep a backup outside Render, for example in a password manager (SECURITY §13).
+  - Note: Create a new production `IDENTITY_HASH_KEY` and set it only in Render. It must never be the same as a local or test key, or as an encryption key. Back it up in a password manager before the first registration: it is permanent, and a lost key lets purged people get a second trial (MEMORY D-124).
 
 - [ ] **T-376** **[Developer]** · Production Netlify site
   - Done when: Netlify site with environment variables; auto-deploy off; build hook created
@@ -2497,3 +2498,4 @@ Total: 389 tasks.
 | 2026-11-29 | 0.21 | T-042 done (settings `ENCRYPTION_KEYS` as `version:base64 key` and `ENCRYPTION_KEY_CURRENT_VERSION`, both required and checked at start; `EncryptionKeys` object passed in by the caller; stored value starts with the key version (1 byte, versions 1–255); old versions can still decrypt; MEMORY D-121); note on T-375 (new production encryption key, never the same as a local or test key) |
 | 2026-11-29 | 0.22 | T-043 done (`core/encryption.py`: helpers for text and JSON column values with associated data `column|<table>|<column>|<row uuid>`, and for files with `file|<bucket>|<storage path>`; `None` in gives `None` out; a failed decryption logs only ids and raises `DecryptionFailedError`; MEMORY D-122); note on T-131 (data exports need their own path pattern) |
 | 2026-11-29 | 0.23 | T-044 done (`features/users/identity_normalisation.py`: `normalise_name` with NFC, casefold, German rules, accents removed, hyphen → space, apostrophes removed, single spaces, trim, and `ValueError` when the result is empty; `normalise_date_of_birth` as ISO text, refuses a `datetime`; MEMORY D-123); note on T-085 (names in Latin letters) and open question on T-085 (help path for a real new person blocked by a false match) |
+| 2026-11-29 | 0.24 | T-045 done (setting `IDENTITY_HASH_KEY`: one 32-byte base64 key, required, never equal to an encryption key; `build_identity_hash` in `core/encryption.py`: HMAC-SHA256 of `first name|last name|date of birth` as 64 lowercase hex characters, `ValueError` for an empty part, a `|` or a wrong date form; RFC 4231 known-answer test; MEMORY D-124); note on T-375 (production identity hash key, backed up in a password manager) |
