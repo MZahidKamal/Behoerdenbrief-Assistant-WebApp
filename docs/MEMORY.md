@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.40
+**Document Version:** 0.41
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -735,6 +735,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Key versions like `ENCRYPTION_KEYS` (rejected: purged hashes cannot be recomputed with a new key, so a second version would never fully replace the first); base64 output (rejected: harder to read, and it holds `+`, `/` and `=`); removing `|` during normalisation (rejected: D-123 is already fixed, and a guard here also protects other callers); no date check, trusting `normalise_date_of_birth` (rejected: a mistake would not fail, it would silently weaken the duplicate check).
 - Details: SECURITY §5.4, §16.4; ARCHITECTURE §11.1; MEMORY D-042, D-121, D-123
 
+#### D-125 · 2026-11-29 · Time helpers: clock, Berlin calendar and month ranges
+- Decision: `core/date_and_time.py` is the only module that converts to Europe/Berlin (RULES §4.5). Code that needs "now" takes a `Clock` parameter (a Protocol with `now()`); real code passes `SystemClock` (`datetime.now(UTC)`), tests pass `FixedClock` from `tests/support/fixed_clock.py`. `convert_to_utc` raises `ValueError` for a naive datetime; all helpers and `FixedClock` use it, so they always return UTC. `get_berlin_calendar_day` returns a `date`, `get_berlin_calendar_month` a `CalendarMonth(year, month)`. `get_utc_range_of_berlin_month` returns a `UtcTimeRange` that is half-open: `start <= moment < end`, where `end` is the start of the next Berlin month. So a moment exactly at `end` belongs to the next month, and a query uses `>= start AND < end`. `UtcTimeRange` raises `ValueError` if the start or the end is not UTC, or if the start is not before the end. `CalendarMonth` allows the years 1900–9999 and the months 1–12. The time zone data comes from the PyPI package `tzdata` (main dependency).
+- Reason: An injected clock lets tests stand exactly at midnight or at a daylight-saving change, without the real date (RULES §10.2). A half-open range leaves no gap and no overlap between two months, also across daylight-saving changes, and needs no "last moment" value like 23:59:59.999999. Before April 1893 Berlin used local mean time (+0:53:28); for year 1 the UTC start falls before year 1 and Python raises `OverflowError`, not `ValueError`. From 1900 on, the offset is always +1:00 or +2:00, and the app never needs an older month. Windows and the slim Docker image have no system time zone data, so `ZoneInfo("Europe/Berlin")` would fail there without `tzdata`.
+- Alternatives: Calling `datetime.now(UTC)` directly and patching it in tests (rejected: hidden and fragile; RULES §10.2 asks for an injected clock); a test library like freezegun or time-machine (rejected: one more dependency, and patching hides which code needs time); a closed range that ends at 23:59:59.999999 (rejected: easy to get wrong, and it leaves a gap); the Debian `tzdata` package in the Dockerfile (rejected: it does not help on Windows; the PyPI package works the same everywhere); a `get_clock` FastAPI dependency now (postponed: T-076, the first code that needs it, adds it).
+- Details: RULES §4.5, §10.2; DATA_MODEL §1; ARCHITECTURE §3.1, §4
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -888,3 +894,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-11-29 | 0.38 | D-122 (associated data and empty values for column and file encryption) |
 | 2026-11-29 | 0.39 | D-123 (normalisation of names for the identity hash) |
 | 2026-11-29 | 0.40 | D-124 (identity hash key and output) |
+| 2026-11-29 | 0.41 | D-125 (time helpers: clock, Berlin calendar and month ranges) |

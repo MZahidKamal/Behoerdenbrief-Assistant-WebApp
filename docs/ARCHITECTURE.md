@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.46
+**Document Version:** 0.47
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -88,6 +88,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Token verification | PyJWT | Verifies Supabase access tokens in `core/security.py` with the public keys of the project's JWKS endpoint (MEMORY D-053; claim names after K-04) |
 | ASGI server | Uvicorn | Standard server for FastAPI |
 | Settings | pydantic-settings | Typed settings from environment variables (`core/config.py`) |
+| Time zone data | tzdata | Europe/Berlin rules for `zoneinfo` on Windows and in the slim Docker image (`core/date_and_time.py`, MEMORY D-125) |
 | Validation | Pydantic v2 | Request/response models, settings |
 | ORM | SQLAlchemy 2 (async) | Mature ORM, fits repository layer |
 | Database driver | asyncpg | Async Postgres driver for SQLAlchemy |
@@ -177,6 +178,7 @@ server_side/
 │   │   ├── security_headers.py       # Cache-Control no-store and security headers on every response (SECURITY §12)
 │   │   ├── request_size_limit.py     # Stops request bodies larger than MAX_UPLOAD_REQUEST_MB with 413 (API_DESIGN §1.8)
 │   │   ├── pagination.py             # page / page_size query helper and PaginatedResponse envelope (API_DESIGN §1.6)
+│   │   ├── date_and_time.py          # Injectable clock ("now" in UTC), Europe/Berlin calendar day and month, UTC range of a Berlin month (RULES §4.5)
 │   │   └── sentry.py                 # Sentry init with data scrubbing
 │   ├── integrations/                 # Adapters to external systems (each with a fake)
 │   │   ├── llm/
@@ -1114,3 +1116,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-11-29 | 0.44 | §11: format of `ENCRYPTION_KEYS` (`version:base64 key`, versions 1–255, 32-byte keys); both encryption settings required (T-042, MEMORY D-121) |
 | 2026-11-29 | 0.45 | §7.8: full name normalisation rule (accents removed, hyphen → space, apostrophes removed; MEMORY D-123); only the HMAC `identity_hash` is stored, not separate normalised columns (T-044, MEMORY D-042) |
 | 2026-11-29 | 0.46 | §11.1: format and rules of `IDENTITY_HASH_KEY` (T-045, MEMORY D-124) |
+| 2026-11-29 | 0.47 | §3.1: package `tzdata` for the Europe/Berlin time zone data; §4.1: `core/date_and_time.py` added (T-046, MEMORY D-125) |
