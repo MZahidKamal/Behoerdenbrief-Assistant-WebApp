@@ -1,5 +1,6 @@
 """Unit tests for reading the app settings in `app/core/config.py`."""
 
+import base64
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from app.core.config import (
     get_settings,
     load_settings,
 )
+from app.core.encryption import KEY_LENGTH_IN_BYTES
 
 # Allure groups the results by feature. Settings belong to no single feature.
 pytestmark = [allure.feature("server")]
@@ -37,6 +39,19 @@ EXAMPLE_DATABASE_URL = (
     "@database.example.test:5432/example_database"
 )
 
+# The rule the encryption setting tests check (RULES §10.3, MEMORY D-119).
+ENCRYPTION_SETTINGS_STORY = "ARCHITECTURE §11"
+
+# Invented keys for the encryption settings (MEMORY D-121). The base64 text
+# is made here from known bytes, so no key is typed by hand.
+EXAMPLE_ENCRYPTION_KEY = bytes([1]) * KEY_LENGTH_IN_BYTES
+OTHER_EXAMPLE_ENCRYPTION_KEY = bytes([2]) * KEY_LENGTH_IN_BYTES
+EXAMPLE_ENCRYPTION_KEY_TEXT = base64.b64encode(EXAMPLE_ENCRYPTION_KEY).decode()
+OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT = base64.b64encode(
+    OTHER_EXAMPLE_ENCRYPTION_KEY
+).decode()
+SHORT_ENCRYPTION_KEY_TEXT = base64.b64encode(bytes(16)).decode()
+
 
 @pytest.fixture(autouse=True)
 def clean_settings_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
@@ -59,6 +74,16 @@ def clean_settings_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None
     get_settings.cache_clear()
     yield
     get_settings.cache_clear()
+
+
+def _set_other_required_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The required settings that are not about encryption. The encryption
+    # settings come from `tests/conftest.py`, unless a test sets or removes
+    # them itself.
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("FRONTEND_BASE_URL", EXAMPLE_FRONTEND_BASE_URL)
+    monkeypatch.setenv("CORS_ALLOWED_ORIGINS", EXAMPLE_FRONTEND_BASE_URL)
+    monkeypatch.setenv("DATABASE_URL", EXAMPLE_DATABASE_URL)
 
 
 def test_load_settings_returns_values_when_environment_is_valid(
@@ -477,3 +502,164 @@ def test_load_settings_raises_invalid_settings_error_when_database_url_is_wrong(
     assert setting_name in str(error_information.value)
     assert "example_password" not in str(error_information.value)
     assert "example_password" not in str(error_information.value.__cause__)
+
+
+def test_load_settings_reads_encryption_keys_when_two_versions_are_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange: spaces around entries and a last comma are allowed.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(
+        "ENCRYPTION_KEYS",
+        f" 1:{EXAMPLE_ENCRYPTION_KEY_TEXT} , 2:{OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT} ,",
+    )
+    monkeypatch.setenv("ENCRYPTION_KEY_CURRENT_VERSION", "2")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert: the keys are decoded from base64 and kept by version.
+    keys_by_version = {
+        version: key.get_secret_value()
+        for version, key in settings.encryption_keys.items()
+    }
+    assert keys_by_version == {
+        1: EXAMPLE_ENCRYPTION_KEY,
+        2: OTHER_EXAMPLE_ENCRYPTION_KEY,
+    }
+    assert settings.encryption_key_current_version == 2
+
+
+def test_load_settings_hides_encryption_keys_when_settings_are_printed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("ENCRYPTION_KEYS", f"1:{EXAMPLE_ENCRYPTION_KEY_TEXT}")
+    monkeypatch.setenv("ENCRYPTION_KEY_CURRENT_VERSION", "1")
+
+    # Act
+    printed_settings = repr(load_settings(environment_file=None))
+
+    # Assert: neither the base64 text nor the raw bytes are shown.
+    assert EXAMPLE_ENCRYPTION_KEY_TEXT not in printed_settings
+    assert repr(EXAMPLE_ENCRYPTION_KEY) not in printed_settings
+    assert "**********" in printed_settings
+
+
+@pytest.mark.parametrize(
+    "missing_setting_name",
+    ["ENCRYPTION_KEYS", "ENCRYPTION_KEY_CURRENT_VERSION"],
+)
+def test_load_settings_raises_invalid_settings_error_when_encryption_setting_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    missing_setting_name: str,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange: both settings are required (MEMORY D-121).
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.delenv(missing_setting_name)
+
+    # Act and assert
+    with pytest.raises(InvalidSettingsError, match=missing_setting_name):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize(
+    ("encryption_keys_value", "expected_reason"),
+    [
+        (EXAMPLE_ENCRYPTION_KEY_TEXT, "each entry must look like"),
+        (f"one:{EXAMPLE_ENCRYPTION_KEY_TEXT}", "each entry must look like"),
+        (f"²:{EXAMPLE_ENCRYPTION_KEY_TEXT}", "each entry must look like"),
+        (
+            f"1:{EXAMPLE_ENCRYPTION_KEY_TEXT},1:{OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT}",
+            "only once",
+        ),
+        ("1:not-base64!", "valid base64"),
+        (f"1:{SHORT_ENCRYPTION_KEY_TEXT}", "32 bytes"),
+        (f"0:{EXAMPLE_ENCRYPTION_KEY_TEXT}", "from 1 to 255"),
+        (f"256:{EXAMPLE_ENCRYPTION_KEY_TEXT}", "from 1 to 255"),
+        (",", "at least one key"),
+    ],
+    ids=[
+        "no_version",
+        "version_not_a_number",
+        "version_not_ascii_digit",
+        "version_twice",
+        "key_not_base64",
+        "key_too_short",
+        "version_zero",
+        "version_too_large",
+        "no_entry",
+    ],
+)
+def test_load_settings_raises_invalid_settings_error_when_encryption_keys_are_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+    encryption_keys_value: str,
+    expected_reason: str,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("ENCRYPTION_KEYS", encryption_keys_value)
+    monkeypatch.setenv("ENCRYPTION_KEY_CURRENT_VERSION", "1")
+
+    # Act
+    with pytest.raises(
+        InvalidSettingsError, match=expected_reason
+    ) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows a key.
+    # Pydantic's own error is kept as the cause, so it is checked too.
+    message = str(error_information.value)
+    cause_message = str(error_information.value.__cause__)
+    assert "ENCRYPTION_KEYS" in message
+    assert EXAMPLE_ENCRYPTION_KEY_TEXT not in message
+    assert OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT not in message
+    assert EXAMPLE_ENCRYPTION_KEY_TEXT not in cause_message
+    assert OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT not in cause_message
+
+
+@pytest.mark.parametrize(
+    "current_version_value",
+    ["2", "latest"],
+    ids=["version_without_key", "not_a_number"],
+)
+def test_load_settings_raises_invalid_settings_error_when_current_version_is_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+    current_version_value: str,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange: only version 1 has a key.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("ENCRYPTION_KEYS", f"1:{EXAMPLE_ENCRYPTION_KEY_TEXT}")
+    monkeypatch.setenv("ENCRYPTION_KEY_CURRENT_VERSION", current_version_value)
+
+    # Act and assert
+    with pytest.raises(InvalidSettingsError, match="ENCRYPTION_KEY_CURRENT_VERSION"):
+        load_settings(environment_file=None)
+
+
+def test_settings_keeps_encryption_keys_when_value_is_already_dict() -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange and act: code that builds the settings directly, not from text.
+    settings = Settings(
+        app_env="test",
+        frontend_base_url=EXAMPLE_FRONTEND_BASE_URL,
+        cors_allowed_origins=["http://localhost:3000"],
+        database_url=EXAMPLE_DATABASE_URL,
+        encryption_keys={1: EXAMPLE_ENCRYPTION_KEY},
+        encryption_key_current_version=1,
+    )
+
+    # Assert
+    assert settings.encryption_keys[1].get_secret_value() == EXAMPLE_ENCRYPTION_KEY
