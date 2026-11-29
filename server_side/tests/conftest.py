@@ -35,6 +35,12 @@ TEST_ENCRYPTION_KEYS = "1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 os.environ["ENCRYPTION_KEYS"] = TEST_ENCRYPTION_KEYS
 os.environ["ENCRYPTION_KEY_CURRENT_VERSION"] = "1"
 
+# IDENTITY_HASH_KEY is required (MEMORY D-124). This key is invented and
+# public: it is the bytes 32, 33, 34, … 63 in base64, so it is never equal
+# to the test encryption key above. It is only for tests.
+TEST_IDENTITY_HASH_KEY = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
+os.environ["IDENTITY_HASH_KEY"] = TEST_IDENTITY_HASH_KEY
+
 # These imports come after the settings above (APP_ENV must be set first).
 from app.core.config import load_settings  # noqa: E402
 from app.core.database import (  # noqa: E402

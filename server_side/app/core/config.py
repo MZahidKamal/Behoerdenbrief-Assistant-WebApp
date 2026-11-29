@@ -24,6 +24,7 @@ from pydantic import (
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
 from app.core.encryption import (
+    IDENTITY_HASH_KEY_LENGTH_IN_BYTES,
     KEY_LENGTH_IN_BYTES,
     LARGEST_KEY_VERSION,
     SMALLEST_KEY_VERSION,
@@ -81,6 +82,11 @@ class Settings(BaseSettings):
             values can still be decrypted. Kept as secrets.
         encryption_key_current_version: The key version for new encryption.
             Required. It must be one of the versions in `encryption_keys`.
+        identity_hash_key: The secret key for the identity hash (SECURITY
+            §5.4, MEMORY D-124). Required. In the environment it is one
+            base64 text of 32 random bytes, without versions. It must not be
+            equal to any encryption key. The key is permanent: it is changed
+            only if it leaked. Kept as a secret.
     """
 
     model_config = SettingsConfigDict(
@@ -112,6 +118,9 @@ class Settings(BaseSettings):
     # text. `SecretBytes` shows `**********` when printed (SECURITY §13).
     encryption_keys: Annotated[dict[int, SecretBytes], NoDecode]
     encryption_key_current_version: int
+    # Only one key, without versions: purged identities keep only their hash,
+    # so a new key could never replace this one (MEMORY D-124).
+    identity_hash_key: SecretBytes
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -319,6 +328,71 @@ class Settings(BaseSettings):
         if keys_by_version is not None and current_version not in keys_by_version:
             raise ValueError("must be one of the versions in ENCRYPTION_KEYS")
         return current_version
+
+    @field_validator("identity_hash_key", mode="before")
+    @classmethod
+    def decode_identity_hash_key(cls, value: object) -> object:
+        """Decode the base64 text of the identity hash key into bytes.
+
+        Args:
+            value: The raw value from the environment, or ready bytes.
+
+        Returns:
+            The key as bytes, or the value unchanged if it is not a text.
+
+        Raises:
+            ValueError: The text is not valid base64. The message never
+                shows the key.
+        """
+        if not isinstance(value, str):
+            return value
+
+        # `validate=True` refuses every character that is not base64,
+        # instead of skipping it silently.
+        try:
+            return base64.b64decode(value.strip(), validate=True)
+        except binascii.Error as error:
+            raise ValueError("must be valid base64") from error
+
+    @field_validator("identity_hash_key")
+    @classmethod
+    def check_identity_hash_key(
+        cls, identity_hash_key: SecretBytes, information: ValidationInfo
+    ) -> SecretBytes:
+        """Check the length of the identity hash key and that it is its own key.
+
+        Args:
+            identity_hash_key: The decoded key.
+            information: The fields that Pydantic has already checked. The
+                encryption keys come before this field, so they are there
+                when valid.
+
+        Returns:
+            The same key.
+
+        Raises:
+            ValueError: The key is not 32 bytes long, or it is equal to an
+                encryption key. The message never shows a key.
+        """
+        # 32 bytes is the output length of SHA-256, the usual minimum for
+        # an HMAC key (MEMORY D-124).
+        key = identity_hash_key.get_secret_value()
+        if len(key) != IDENTITY_HASH_KEY_LENGTH_IN_BYTES:
+            raise ValueError(
+                f"must be {IDENTITY_HASH_KEY_LENGTH_IN_BYTES} bytes long "
+                "after base64 decoding"
+            )
+
+        # One leaked key must never break both the encryption and the
+        # identity hash (SECURITY §5.4). If the encryption keys are wrong,
+        # Pydantic already reports them, so this check is skipped then.
+        keys_by_version = information.data.get("encryption_keys")
+        if keys_by_version is not None and any(
+            key == encryption_key.get_secret_value()
+            for encryption_key in keys_by_version.values()
+        ):
+            raise ValueError("must not be equal to any key in ENCRYPTION_KEYS")
+        return identity_hash_key
 
 
 def load_settings(environment_file: Path | None = DEFAULT_ENVIRONMENT_FILE) -> Settings:

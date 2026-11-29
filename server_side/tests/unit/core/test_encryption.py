@@ -9,6 +9,7 @@ associated data `column|<table>|<column>|<row uuid>` or
 """
 
 import logging
+import re
 from uuid import UUID
 
 import allure
@@ -17,12 +18,15 @@ import pytest
 from app.core.config import load_settings
 from app.core.encryption import (
     AUTHENTICATION_TAG_LENGTH_IN_BYTES,
+    IDENTITY_HASH_KEY_LENGTH_IN_BYTES,
     KEY_LENGTH_IN_BYTES,
     NONCE_LENGTH_IN_BYTES,
     DecryptionFailedError,
     EncryptionKeys,
     JsonValue,
+    _compute_hmac_sha256_hex,
     _encrypt_bytes_with_nonce,
+    build_identity_hash,
     decrypt_bytes,
     decrypt_file_content,
     decrypt_json_column_value,
@@ -90,6 +94,27 @@ TEST_STORAGE_PATH = (
 
 # An invented text that holds Bengali letters, for the UTF-8 checks.
 TEST_BENGALI_TEXT = "ফর্মটি পূরণ করুন"
+
+# The rule the identity hash tests check (SECURITY §5.4, MEMORY D-124).
+IDENTITY_HASH_STORY = "SECURITY §5.4"
+
+# Invented identity hash keys. Not real keys.
+TEST_IDENTITY_HASH_KEY = bytes([7]) * IDENTITY_HASH_KEY_LENGTH_IN_BYTES
+OTHER_TEST_IDENTITY_HASH_KEY = bytes([8]) * IDENTITY_HASH_KEY_LENGTH_IN_BYTES
+
+# An invented, already normalised identity (MEMORY D-123).
+TEST_NORMALISED_FIRST_NAME = "anna"
+TEST_NORMALISED_LAST_NAME = "mueller"
+TEST_NORMALISED_DATE_OF_BIRTH = "1990-05-01"
+
+# An official HMAC-SHA256 test vector, a fixed known answer: RFC 4231,
+# section 4.3, Test Case 2. Its key is only 4 bytes, so it tests the pure
+# HMAC step, not the 32-byte rule of the settings (MEMORY D-124).
+RFC_4231_KEY = b"Jefe"
+RFC_4231_MESSAGE = b"what do ya want for nothing?"
+RFC_4231_HMAC_SHA256 = (
+    "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+)
 
 
 def _change_one_byte(value: bytes, position: int) -> bytes:
@@ -836,4 +861,201 @@ def test_encrypt_file_content_raises_value_error_when_place_is_wrong(
     with pytest.raises(ValueError):
         encrypt_file_content(
             TEST_PLAINTEXT, bucket_name, storage_path, ENCRYPTION_KEYS_WITH_ONE_VERSION
+        )
+
+
+def test_compute_hmac_sha256_hex_returns_rfc_result_when_rfc_vector_is_used() -> None:
+    allure.dynamic.story(IDENTITY_HASH_STORY)
+
+    # Act
+    hmac_hex = _compute_hmac_sha256_hex(RFC_4231_KEY, RFC_4231_MESSAGE)
+
+    # Assert: exactly the official result, so this really is HMAC-SHA256.
+    assert hmac_hex == RFC_4231_HMAC_SHA256
+
+
+def test_build_identity_hash_returns_hmac_of_joined_parts_when_identity_given() -> None:
+    allure.dynamic.story(IDENTITY_HASH_STORY)
+
+    # Arrange: the exact text from SECURITY §5.4, in this order.
+    expected_hash = _compute_hmac_sha256_hex(
+        TEST_IDENTITY_HASH_KEY, b"anna|mueller|1990-05-01"
+    )
+
+    # Act
+    identity_hash = build_identity_hash(
+        TEST_NORMALISED_FIRST_NAME,
+        TEST_NORMALISED_LAST_NAME,
+        TEST_NORMALISED_DATE_OF_BIRTH,
+        TEST_IDENTITY_HASH_KEY,
+    )
+
+    # Assert
+    assert identity_hash == expected_hash
+
+
+def test_build_identity_hash_returns_64_lowercase_hex_characters_when_called() -> None:
+    allure.dynamic.story(IDENTITY_HASH_STORY)
+
+    # Act
+    identity_hash = build_identity_hash(
+        TEST_NORMALISED_FIRST_NAME,
+        TEST_NORMALISED_LAST_NAME,
+        TEST_NORMALISED_DATE_OF_BIRTH,
+        TEST_IDENTITY_HASH_KEY,
+    )
+
+    # Assert: the form of the `identity_hash` column (MEMORY D-124).
+    assert re.fullmatch(r"[0-9a-f]{64}", identity_hash) is not None
+
+
+def test_build_identity_hash_returns_same_hash_when_same_identity_given_twice() -> None:
+    allure.dynamic.story(IDENTITY_HASH_STORY)
+
+    # Act
+    first_hash = build_identity_hash(
+        TEST_NORMALISED_FIRST_NAME,
+        TEST_NORMALISED_LAST_NAME,
+        TEST_NORMALISED_DATE_OF_BIRTH,
+        TEST_IDENTITY_HASH_KEY,
+    )
+    second_hash = build_identity_hash(
+        TEST_NORMALISED_FIRST_NAME,
+        TEST_NORMALISED_LAST_NAME,
+        TEST_NORMALISED_DATE_OF_BIRTH,
+        TEST_IDENTITY_HASH_KEY,
+    )
+
+    # Assert: the duplicate check needs the same hash for the same person.
+    assert first_hash == second_hash
+
+
+@pytest.mark.parametrize(
+    ("first_name", "last_name", "date_of_birth"),
+    [
+        ("anne", "mueller", "1990-05-01"),
+        ("anna", "mueller schmidt", "1990-05-01"),
+        ("anna", "mueller", "1990-05-02"),
+        ("mueller", "anna", "1990-05-01"),
+    ],
+    ids=["other_first_name", "other_last_name", "other_date", "names_swapped"],
+)
+def test_build_identity_hash_returns_other_hash_when_one_part_differs(
+    first_name: str, last_name: str, date_of_birth: str
+) -> None:
+    allure.dynamic.story(IDENTITY_HASH_STORY)
+
+    # Arrange
+    original_hash = build_identity_hash(
+        TEST_NORMALISED_FIRST_NAME,
+        TEST_NORMALISED_LAST_NAME,
+        TEST_NORMALISED_DATE_OF_BIRTH,
+        TEST_IDENTITY_HASH_KEY,
+    )
+
+    # Act
+    other_hash = build_identity_hash(
+        first_name, last_name, date_of_birth, TEST_IDENTITY_HASH_KEY
+    )
+
+    # Assert: the order counts too, so swapped names are another person.
+    assert other_hash != original_hash
+
+
+def test_build_identity_hash_returns_other_hash_when_key_differs() -> None:
+    allure.dynamic.story(IDENTITY_HASH_STORY)
+
+    # Act
+    first_hash = build_identity_hash(
+        TEST_NORMALISED_FIRST_NAME,
+        TEST_NORMALISED_LAST_NAME,
+        TEST_NORMALISED_DATE_OF_BIRTH,
+        TEST_IDENTITY_HASH_KEY,
+    )
+    other_key_hash = build_identity_hash(
+        TEST_NORMALISED_FIRST_NAME,
+        TEST_NORMALISED_LAST_NAME,
+        TEST_NORMALISED_DATE_OF_BIRTH,
+        OTHER_TEST_IDENTITY_HASH_KEY,
+    )
+
+    # Assert: without the right key, nobody gets the same hash.
+    assert first_hash != other_key_hash
+
+
+@pytest.mark.parametrize(
+    ("first_name", "last_name", "date_of_birth", "part_name", "bad_value"),
+    [
+        ("", "mueller", "1990-05-01", "first name", ""),
+        ("an|na", "mueller", "1990-05-01", "first name", "an|na"),
+        ("anna", "", "1990-05-01", "last name", ""),
+        ("anna", "muel|ler", "1990-05-01", "last name", "muel|ler"),
+        ("anna", "mueller", "", "date of birth", ""),
+        ("anna", "mueller", "1990|05|01", "date of birth", "1990|05|01"),
+    ],
+    ids=[
+        "empty_first_name",
+        "first_name_with_bar",
+        "empty_last_name",
+        "last_name_with_bar",
+        "empty_date",
+        "date_with_bar",
+    ],
+)
+def test_build_identity_hash_raises_value_error_when_part_is_empty_or_has_bar(
+    first_name: str,
+    last_name: str,
+    date_of_birth: str,
+    part_name: str,
+    bad_value: str,
+) -> None:
+    allure.dynamic.story(IDENTITY_HASH_STORY)
+
+    # Act
+    with pytest.raises(
+        ValueError, match=f"The {part_name} must not"
+    ) as error_information:
+        build_identity_hash(
+            first_name, last_name, date_of_birth, TEST_IDENTITY_HASH_KEY
+        )
+
+    # Assert: the message names the part, never its value (RULES §7).
+    if bad_value:
+        assert bad_value not in str(error_information.value)
+
+
+@pytest.mark.parametrize(
+    "date_of_birth",
+    [
+        "1990-5-1",
+        "01.05.1990",
+        "19900501",
+        "1990-05-01T00:00:00",
+        "1990-05-01\n",
+        " 1990-05-01",
+        "১৯৯০-০৫-০১",
+    ],
+    ids=[
+        "no_leading_zeros",
+        "german_form",
+        "no_hyphens",
+        "with_time",
+        "line_break_at_end",
+        "space_at_start",
+        "bengali_digits",
+    ],
+)
+def test_build_identity_hash_raises_value_error_when_date_form_is_wrong(
+    date_of_birth: str,
+) -> None:
+    allure.dynamic.story(IDENTITY_HASH_STORY)
+
+    # Act and assert: a wrong form would silently give another hash
+    # (MEMORY D-124).
+    with pytest.raises(ValueError, match="must have the form YYYY-MM-DD"):
+        build_identity_hash(
+            TEST_NORMALISED_FIRST_NAME,
+            TEST_NORMALISED_LAST_NAME,
+            date_of_birth,
+            TEST_IDENTITY_HASH_KEY,
         )

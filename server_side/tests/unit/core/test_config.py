@@ -13,7 +13,7 @@ from app.core.config import (
     get_settings,
     load_settings,
 )
-from app.core.encryption import KEY_LENGTH_IN_BYTES
+from app.core.encryption import IDENTITY_HASH_KEY_LENGTH_IN_BYTES, KEY_LENGTH_IN_BYTES
 
 # Allure groups the results by feature. Settings belong to no single feature.
 pytestmark = [allure.feature("server")]
@@ -52,6 +52,14 @@ OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT = base64.b64encode(
 ).decode()
 SHORT_ENCRYPTION_KEY_TEXT = base64.b64encode(bytes(16)).decode()
 
+# The rule the "own key" test checks (SECURITY §5.4, MEMORY D-124).
+IDENTITY_HASH_KEY_STORY = "SECURITY §5.4"
+
+# An invented identity hash key (MEMORY D-124). Its bytes differ from both
+# example encryption keys and from the key in `tests/conftest.py`.
+EXAMPLE_IDENTITY_HASH_KEY = bytes([3]) * IDENTITY_HASH_KEY_LENGTH_IN_BYTES
+EXAMPLE_IDENTITY_HASH_KEY_TEXT = base64.b64encode(EXAMPLE_IDENTITY_HASH_KEY).decode()
+
 
 @pytest.fixture(autouse=True)
 def clean_settings_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
@@ -77,9 +85,9 @@ def clean_settings_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None
 
 
 def _set_other_required_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    # The required settings that are not about encryption. The encryption
-    # settings come from `tests/conftest.py`, unless a test sets or removes
-    # them itself.
+    # The required settings that are not about keys. The encryption
+    # settings and the identity hash key come from `tests/conftest.py`,
+    # unless a test sets or removes them itself.
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("FRONTEND_BASE_URL", EXAMPLE_FRONTEND_BASE_URL)
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", EXAMPLE_FRONTEND_BASE_URL)
@@ -663,3 +671,162 @@ def test_settings_keeps_encryption_keys_when_value_is_already_dict() -> None:
 
     # Assert
     assert settings.encryption_keys[1].get_secret_value() == EXAMPLE_ENCRYPTION_KEY
+
+
+def test_load_settings_reads_identity_hash_key_when_base64_key_is_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange: spaces around the text are allowed.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("IDENTITY_HASH_KEY", f" {EXAMPLE_IDENTITY_HASH_KEY_TEXT} ")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert: the key is decoded from base64.
+    assert settings.identity_hash_key.get_secret_value() == EXAMPLE_IDENTITY_HASH_KEY
+
+
+def test_load_settings_hides_identity_hash_key_when_settings_are_printed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("IDENTITY_HASH_KEY", EXAMPLE_IDENTITY_HASH_KEY_TEXT)
+
+    # Act
+    printed_settings = repr(load_settings(environment_file=None))
+
+    # Assert: neither the base64 text nor the raw bytes are shown.
+    assert EXAMPLE_IDENTITY_HASH_KEY_TEXT not in printed_settings
+    assert repr(EXAMPLE_IDENTITY_HASH_KEY) not in printed_settings
+
+
+@pytest.mark.parametrize("missing_kind", ["removed", "empty"])
+def test_load_settings_raises_invalid_settings_error_when_identity_hash_key_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    missing_kind: str,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange: the key is required (MEMORY D-124). An empty value counts as
+    # missing, like in a copied `.env.example`.
+    _set_other_required_settings(monkeypatch)
+    if missing_kind == "removed":
+        monkeypatch.delenv("IDENTITY_HASH_KEY")
+    else:
+        monkeypatch.setenv("IDENTITY_HASH_KEY", "")
+
+    # Act and assert
+    with pytest.raises(InvalidSettingsError, match="IDENTITY_HASH_KEY"):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize(
+    ("identity_hash_key_value", "expected_reason"),
+    [
+        ("not-base64!", "valid base64"),
+        (base64.b64encode(bytes(31)).decode(), "32 bytes"),
+        (base64.b64encode(bytes(33)).decode(), "32 bytes"),
+    ],
+    ids=["not_base64", "one_byte_too_short", "one_byte_too_long"],
+)
+def test_load_settings_raises_invalid_settings_error_when_identity_hash_key_is_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+    identity_hash_key_value: str,
+    expected_reason: str,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("IDENTITY_HASH_KEY", identity_hash_key_value)
+
+    # Act
+    with pytest.raises(
+        InvalidSettingsError, match=expected_reason
+    ) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the key.
+    message = str(error_information.value)
+    cause_message = str(error_information.value.__cause__)
+    assert "IDENTITY_HASH_KEY" in message
+    assert identity_hash_key_value not in message
+    assert identity_hash_key_value not in cause_message
+
+
+@pytest.mark.parametrize(
+    "equal_encryption_key_text",
+    [OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT, EXAMPLE_ENCRYPTION_KEY_TEXT],
+    ids=["current_version", "old_version"],
+)
+def test_load_settings_raises_error_when_identity_hash_key_equals_encryption_key(
+    monkeypatch: pytest.MonkeyPatch,
+    equal_encryption_key_text: str,
+) -> None:
+    allure.dynamic.story(IDENTITY_HASH_KEY_STORY)
+
+    # Arrange: version 2 is current, version 1 is old. Both must be checked,
+    # because an old key can still decrypt data.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(
+        "ENCRYPTION_KEYS",
+        f"1:{EXAMPLE_ENCRYPTION_KEY_TEXT},2:{OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT}",
+    )
+    monkeypatch.setenv("ENCRYPTION_KEY_CURRENT_VERSION", "2")
+    monkeypatch.setenv("IDENTITY_HASH_KEY", equal_encryption_key_text)
+
+    # Act
+    with pytest.raises(
+        InvalidSettingsError, match="must not be equal"
+    ) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the key.
+    message = str(error_information.value)
+    assert "IDENTITY_HASH_KEY" in message
+    assert equal_encryption_key_text not in message
+
+
+def test_load_settings_reports_only_encryption_keys_when_both_settings_are_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(IDENTITY_HASH_KEY_STORY)
+
+    # Arrange: wrong encryption keys, but a valid identity hash key.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("ENCRYPTION_KEYS", "1:not-base64!")
+    monkeypatch.setenv("IDENTITY_HASH_KEY", EXAMPLE_IDENTITY_HASH_KEY_TEXT)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the "own key" check is skipped, so only the real problem is
+    # named. One clear error is enough.
+    message = str(error_information.value)
+    assert "ENCRYPTION_KEYS" in message
+    assert "IDENTITY_HASH_KEY" not in message
+
+
+def test_settings_keeps_identity_hash_key_when_value_is_already_bytes() -> None:
+    allure.dynamic.story(ENCRYPTION_SETTINGS_STORY)
+
+    # Arrange and act: code that builds the settings directly, not from text.
+    settings = Settings(
+        app_env="test",
+        frontend_base_url=EXAMPLE_FRONTEND_BASE_URL,
+        cors_allowed_origins=["http://localhost:3000"],
+        database_url=EXAMPLE_DATABASE_URL,
+        encryption_keys={1: EXAMPLE_ENCRYPTION_KEY},
+        encryption_key_current_version=1,
+        identity_hash_key=EXAMPLE_IDENTITY_HASH_KEY,
+    )
+
+    # Assert
+    assert settings.identity_hash_key.get_secret_value() == EXAMPLE_IDENTITY_HASH_KEY
