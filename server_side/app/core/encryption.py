@@ -11,14 +11,19 @@ are encrypted again with the new key (SECURITY §5.3). The stored format is:
 key version (1 byte) + nonce (12 bytes) + ciphertext + tag (16 bytes).
 
 This is the only module that may call the crypto library (SECURITY §5.2).
-Helpers for columns and files (T-043) come later.
+Repositories use the column helpers, and file storage uses the file helpers.
+They build the associated data in one fixed way (MEMORY D-122):
+`column|<table>|<column>|<row uuid>` and `file|<bucket>|<storage path>`.
 """
 
+import json
+import logging
 import secrets
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING, Self, overload
+from uuid import UUID
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
@@ -42,6 +47,17 @@ AUTHENTICATION_TAG_LENGTH_IN_BYTES = 16
 # used, so a value of only zero bytes never looks valid (MEMORY D-121).
 SMALLEST_KEY_VERSION = 1
 LARGEST_KEY_VERSION = 255
+
+# Separates the parts of the associated data (MEMORY D-122). Table, column
+# and bucket names never contain it, so the text can be read only one way.
+ASSOCIATED_DATA_SEPARATOR = "|"
+
+logger = logging.getLogger(__name__)
+
+# Any value that JSON can hold. Lists and dicts can hold more JSON values.
+type JsonValue = (
+    dict[str, JsonValue] | list[JsonValue] | str | int | float | bool | None
+)
 
 
 class DecryptionFailedError(Exception):
@@ -169,6 +185,287 @@ def decrypt_bytes(
 
     # A changed version byte picks another key or no key, so it fails too.
     return _decrypt_bytes_with_key(encrypted_value[1:], associated_data, key)
+
+
+@overload
+def encrypt_text_column_value(
+    plaintext: str,
+    table_name: str,
+    column_name: str,
+    row_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> bytes: ...
+@overload
+def encrypt_text_column_value(
+    plaintext: None,
+    table_name: str,
+    column_name: str,
+    row_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> None: ...
+def encrypt_text_column_value(
+    plaintext: str | None,
+    table_name: str,
+    column_name: str,
+    row_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> bytes | None:
+    """Encrypt a text value for a `*_encrypted` column.
+
+    Args:
+        plaintext: The text to hide, or `None` for an empty column.
+        table_name: The table of the column, for example `users`.
+        column_name: The column, for example `first_name_encrypted`.
+        row_id: The id of the row that holds the value.
+        encryption_keys: The keys; the current version is used.
+
+    Returns:
+        The encrypted value, or `None` when `plaintext` is `None`.
+
+    Raises:
+        ValueError: The table or column name is empty or contains `|`.
+    """
+    # An empty column stays empty (MEMORY D-122).
+    if plaintext is None:
+        return None
+
+    associated_data = _build_column_associated_data(table_name, column_name, row_id)
+    return encrypt_bytes(plaintext.encode("utf-8"), associated_data, encryption_keys)
+
+
+@overload
+def decrypt_text_column_value(
+    encrypted_value: bytes,
+    table_name: str,
+    column_name: str,
+    row_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> str: ...
+@overload
+def decrypt_text_column_value(
+    encrypted_value: None,
+    table_name: str,
+    column_name: str,
+    row_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> None: ...
+def decrypt_text_column_value(
+    encrypted_value: bytes | None,
+    table_name: str,
+    column_name: str,
+    row_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> str | None:
+    """Decrypt a value from `encrypt_text_column_value`.
+
+    Args:
+        encrypted_value: The stored value, or `None` for an empty column.
+        table_name: The same table as for encryption.
+        column_name: The same column as for encryption.
+        row_id: The same row id as for encryption.
+        encryption_keys: The keys; the version in the value picks the key.
+
+    Returns:
+        The original text, or `None` when `encrypted_value` is `None`.
+
+    Raises:
+        ValueError: The table or column name is empty or contains `|`.
+        DecryptionFailedError: The value was changed, or it belongs to
+            another table, column or row.
+    """
+    if encrypted_value is None:
+        return None
+
+    plaintext = _decrypt_column_bytes(
+        encrypted_value, table_name, column_name, row_id, encryption_keys
+    )
+    return plaintext.decode("utf-8")
+
+
+def encrypt_json_column_value(
+    value: JsonValue,
+    table_name: str,
+    column_name: str,
+    row_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> bytes | None:
+    """Encrypt a JSON value (a list or dict) for a `*_encrypted` column.
+
+    `None` means an empty column, so a JSON `null` alone is never stored.
+
+    Args:
+        value: The value to hide, or `None` for an empty column.
+        table_name: The table of the column, for example `letter_explanations`.
+        column_name: The column, for example `required_actions_encrypted`.
+        row_id: The id of the row that holds the value.
+        encryption_keys: The keys; the current version is used.
+
+    Returns:
+        The encrypted value, or `None` when `value` is `None`.
+
+    Raises:
+        ValueError: The table or column name is empty or contains `|`.
+    """
+    if value is None:
+        return None
+
+    # Real UTF-8 instead of `\u` codes and no spaces keep Bengali text
+    # small (MEMORY D-122).
+    json_text = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    return encrypt_text_column_value(
+        json_text, table_name, column_name, row_id, encryption_keys
+    )
+
+
+def decrypt_json_column_value(
+    encrypted_value: bytes | None,
+    table_name: str,
+    column_name: str,
+    row_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> JsonValue:
+    """Decrypt a value from `encrypt_json_column_value`.
+
+    Args:
+        encrypted_value: The stored value, or `None` for an empty column.
+        table_name: The same table as for encryption.
+        column_name: The same column as for encryption.
+        row_id: The same row id as for encryption.
+        encryption_keys: The keys; the version in the value picks the key.
+
+    Returns:
+        The original JSON value, or `None` when `encrypted_value` is `None`.
+
+    Raises:
+        ValueError: The table or column name is empty or contains `|`.
+        DecryptionFailedError: The value was changed, or it belongs to
+            another table, column or row.
+    """
+    if encrypted_value is None:
+        return None
+
+    json_text = decrypt_text_column_value(
+        encrypted_value, table_name, column_name, row_id, encryption_keys
+    )
+
+    # `json.loads` has no exact return type. The value passed the GCM check,
+    # so it is the JSON text that we wrote ourselves.
+    decoded_value: JsonValue = json.loads(json_text)
+    return decoded_value
+
+
+def encrypt_file_content(
+    file_content: bytes,
+    bucket_name: str,
+    storage_path: str,
+    encryption_keys: EncryptionKeys,
+) -> bytes:
+    """Encrypt a file before it is uploaded to storage (SECURITY §5.2).
+
+    Args:
+        file_content: The bytes of the file.
+        bucket_name: The bucket, for example `letters`.
+        storage_path: The generated path in the bucket (SECURITY §7).
+        encryption_keys: The keys; the current version is used.
+
+    Returns:
+        The encrypted file content.
+
+    Raises:
+        ValueError: The bucket name is empty or contains `|`, or the path
+            is empty.
+    """
+    associated_data = _build_file_associated_data(bucket_name, storage_path)
+    return encrypt_bytes(file_content, associated_data, encryption_keys)
+
+
+def decrypt_file_content(
+    encrypted_file_content: bytes,
+    bucket_name: str,
+    storage_path: str,
+    encryption_keys: EncryptionKeys,
+) -> bytes:
+    """Decrypt a file from `encrypt_file_content` after download.
+
+    Args:
+        encrypted_file_content: The bytes from storage.
+        bucket_name: The same bucket as for encryption.
+        storage_path: The same path as for encryption.
+        encryption_keys: The keys; the version in the value picks the key.
+
+    Returns:
+        The original file content.
+
+    Raises:
+        ValueError: The bucket name is empty or contains `|`, or the path
+            is empty.
+        DecryptionFailedError: The file was changed, or it belongs to
+            another bucket or path.
+    """
+    associated_data = _build_file_associated_data(bucket_name, storage_path)
+
+    # Log only the bucket and the path. The path holds only ids, never a
+    # user file name (SECURITY §5.2, §7, MEMORY D-122).
+    try:
+        return decrypt_bytes(encrypted_file_content, associated_data, encryption_keys)
+    except DecryptionFailedError:
+        logger.error(
+            "A file could not be decrypted.",
+            extra={"bucket_name": bucket_name, "storage_path": storage_path},
+        )
+        raise
+
+
+def _decrypt_column_bytes(
+    encrypted_value: bytes,
+    table_name: str,
+    column_name: str,
+    row_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> bytes:
+    associated_data = _build_column_associated_data(table_name, column_name, row_id)
+
+    # Log only where the value is, never the value (SECURITY §5.2). The
+    # error goes on to the 500 handler and Sentry (MEMORY D-120).
+    try:
+        return decrypt_bytes(encrypted_value, associated_data, encryption_keys)
+    except DecryptionFailedError:
+        logger.error(
+            "A column value could not be decrypted.",
+            extra={
+                "table_name": table_name,
+                "column_name": column_name,
+                "row_id": str(row_id),
+            },
+        )
+        raise
+
+
+def _build_column_associated_data(
+    table_name: str, column_name: str, row_id: UUID
+) -> bytes:
+    # The prefix keeps column values and files apart (MEMORY D-122).
+    _check_associated_data_name(table_name)
+    _check_associated_data_name(column_name)
+    parts = ("column", table_name, column_name, str(row_id))
+    return ASSOCIATED_DATA_SEPARATOR.join(parts).encode("utf-8")
+
+
+def _build_file_associated_data(bucket_name: str, storage_path: str) -> bytes:
+    # The path is the last part, so a `|` inside it cannot confuse the
+    # reading. It still must not be empty.
+    _check_associated_data_name(bucket_name)
+    if not storage_path:
+        raise ValueError("The storage path must not be empty.")
+    parts = ("file", bucket_name, storage_path)
+    return ASSOCIATED_DATA_SEPARATOR.join(parts).encode("utf-8")
+
+
+def _check_associated_data_name(name: str) -> None:
+    # An empty name or a `|` inside a name would let two different places
+    # give the same associated data.
+    if not name or ASSOCIATED_DATA_SEPARATOR in name:
+        raise ValueError("A name in the associated data must not be empty or hold '|'.")
 
 
 def _encrypt_bytes_with_key(

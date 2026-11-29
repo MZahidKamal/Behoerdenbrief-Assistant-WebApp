@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.21
+**Document Version:** 0.22
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -357,8 +357,8 @@ Total: 389 tasks.
   - Read: SECURITY §5.2–§5.3
   - Learn: Key rotation
 
-- [ ] **T-043** · Encrypting column values and files
-  - Done when: Helpers for text and JSON column values (associated data = table, column, row id) and for files (associated data = storage path); unit tests
+- [x] **T-043** · Encrypting column values and files
+  - Done when: Helpers for text and JSON column values (associated data = table, column, row id) and for files (associated data = bucket and storage path, MEMORY D-122); unit tests
   - Depends on: T-042
   - Read: SECURITY §5.2
   - Learn: Binding encrypted data to its place
@@ -915,6 +915,7 @@ Total: 389 tasks.
   - Depends on: T-129, T-043
   - Read: SECURITY §5.2, §7
   - Learn: Encrypting files at rest
+  - Note: Data exports have no letter id, so the path pattern `<user id>/<letter id>/<random uuid>` of SECURITY §7 does not fit them. This task decides their own pattern (for example `<user id>/<random uuid>`) and updates SECURITY §7. The file helpers of T-043 use `file|<bucket>|<storage path>` as associated data (MEMORY D-122).
 
 - [ ] **T-132** · Upload checks: size and type
   - Done when: Size per file and real type by magic bytes (JPEG, PNG, HEIC, PDF); error codes `file_too_large`, `unsupported_file_type`; unit tests with sample files
@@ -2492,3 +2493,4 @@ Total: 389 tasks.
 | 2026-11-28 | 0.19 | T-040 done (migration round-trip test: no migration objects left at `base`, full round trip and one-by-one "stairway" test, compared with schema snapshots from `tests/support/migrations.py`; default rights stay closed after a downgrade, MEMORY D-058; fixture `alembic_configuration_at_base` shared in `tests/integration/conftest.py`; first Allure `story` that is a document rule, RULES §10.3, MEMORY D-119) |
 | 2026-11-29 | 0.20 | T-041 done (`core/encryption.py`: `encrypt_bytes` and `decrypt_bytes` with AES-256-GCM, a new random 96-bit nonce and associated data, stored as nonce + ciphertext + tag; only 32-byte keys; `DecryptionFailedError` is not an `AppException`, MEMORY D-120; NIST CAVP known-answer test; package `cryptography`) |
 | 2026-11-29 | 0.21 | T-042 done (settings `ENCRYPTION_KEYS` as `version:base64 key` and `ENCRYPTION_KEY_CURRENT_VERSION`, both required and checked at start; `EncryptionKeys` object passed in by the caller; stored value starts with the key version (1 byte, versions 1–255); old versions can still decrypt; MEMORY D-121); note on T-375 (new production encryption key, never the same as a local or test key) |
+| 2026-11-29 | 0.22 | T-043 done (`core/encryption.py`: helpers for text and JSON column values with associated data `column|<table>|<column>|<row uuid>`, and for files with `file|<bucket>|<storage path>`; `None` in gives `None` out; a failed decryption logs only ids and raises `DecryptionFailedError`; MEMORY D-122); note on T-131 (data exports need their own path pattern) |

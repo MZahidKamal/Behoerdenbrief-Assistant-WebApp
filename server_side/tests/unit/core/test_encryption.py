@@ -2,7 +2,14 @@
 
 The stored format is key version (1 byte) + nonce + ciphertext + tag
 (SECURITY §5.2). Old key versions stay readable (SECURITY §5.3).
+
+The column and file helpers bind each value to its place with the
+associated data `column|<table>|<column>|<row uuid>` or
+`file|<bucket>|<storage path>` (MEMORY D-122).
 """
+
+import logging
+from uuid import UUID
 
 import allure
 import pytest
@@ -14,9 +21,16 @@ from app.core.encryption import (
     NONCE_LENGTH_IN_BYTES,
     DecryptionFailedError,
     EncryptionKeys,
+    JsonValue,
     _encrypt_bytes_with_nonce,
     decrypt_bytes,
+    decrypt_file_content,
+    decrypt_json_column_value,
+    decrypt_text_column_value,
     encrypt_bytes,
+    encrypt_file_content,
+    encrypt_json_column_value,
+    encrypt_text_column_value,
 )
 
 pytestmark = [allure.feature("server")]
@@ -60,12 +74,47 @@ NIST_AUTHENTICATION_TAG = bytes.fromhex("eca5aa77d51d4a0a14d9c51e1da474ab")
 # The NIST vector without our version byte: nonce + ciphertext + tag.
 NIST_ENCRYPTED_VALUE = NIST_NONCE + NIST_CIPHERTEXT + NIST_AUTHENTICATION_TAG
 
+# Invented places for the column and file helpers (MEMORY D-122).
+TEST_TABLE_NAME = "users"
+TEST_COLUMN_NAME = "first_name_encrypted"
+TEST_ROW_ID = UUID("11111111-1111-4111-8111-111111111111")
+OTHER_ROW_ID = UUID("22222222-2222-4222-8222-222222222222")
+TEST_BUCKET_NAME = "letters"
+
+# Only ids, like a real path: user id / letter id / random uuid (SECURITY §7).
+TEST_STORAGE_PATH = (
+    "33333333-3333-4333-8333-333333333333/"
+    "44444444-4444-4444-8444-444444444444/"
+    "55555555-5555-4555-8555-555555555555"
+)
+
+# An invented text that holds Bengali letters, for the UTF-8 checks.
+TEST_BENGALI_TEXT = "ফর্মটি পূরণ করুন"
+
 
 def _change_one_byte(value: bytes, position: int) -> bytes:
     # Flip the lowest bit of one byte. This is the smallest possible change.
     changed_value = bytearray(value)
     changed_value[position] ^= 0x01
     return bytes(changed_value)
+
+
+# The fields that every log record has, taken from a plain record. The
+# formatter adds `message` when caplog formats the record, so it is a
+# standard field too.
+STANDARD_LOG_RECORD_FIELDS = frozenset(
+    vars(logging.LogRecord("name", logging.ERROR, "path", 1, "message", None, None))
+) | {"message"}
+
+
+def _get_extra_log_fields(log_record: logging.LogRecord) -> dict[str, object]:
+    # Keep only the fields from `extra=...`, so a test can check that the
+    # log line holds nothing more than the place (MEMORY D-122).
+    return {
+        name: value
+        for name, value in vars(log_record).items()
+        if name not in STANDARD_LOG_RECORD_FIELDS
+    }
 
 
 def test_encrypt_bytes_with_nonce_returns_nist_result_when_nist_vector_used() -> None:
@@ -363,3 +412,428 @@ def test_encryption_keys_from_settings_returns_keys_when_settings_are_valid(
     # Assert
     assert dict(encryption_keys.keys_by_version) == {1: TEST_KEY, 2: OTHER_TEST_KEY}
     assert encryption_keys.current_version == 2
+
+
+@pytest.mark.parametrize(
+    "plaintext",
+    ["Erika Mustermann", TEST_BENGALI_TEXT, "Müller-Lüdenscheidt", ""],
+    ids=["english", "bengali", "umlauts", "empty_text"],
+)
+def test_decrypt_text_column_value_returns_text_when_value_comes_from_encrypt(
+    plaintext: str,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Arrange
+    encrypted_value = encrypt_text_column_value(
+        plaintext,
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Act
+    decrypted_value = decrypt_text_column_value(
+        encrypted_value,
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Assert
+    assert decrypted_value == plaintext
+
+
+def test_encrypt_text_column_value_uses_column_associated_data_when_called() -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Arrange: the exact format from MEMORY D-122.
+    expected_associated_data = (
+        f"column|{TEST_TABLE_NAME}|{TEST_COLUMN_NAME}|{TEST_ROW_ID}".encode()
+    )
+
+    # Act
+    encrypted_value = encrypt_text_column_value(
+        TEST_BENGALI_TEXT,
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Assert: the bytes helper can read it only with exactly this text.
+    decrypted_bytes = decrypt_bytes(
+        encrypted_value, expected_associated_data, ENCRYPTION_KEYS_WITH_ONE_VERSION
+    )
+    assert decrypted_bytes == TEST_BENGALI_TEXT.encode()
+
+
+def test_encrypt_text_column_value_returns_none_when_text_is_none() -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Act
+    encrypted_value = encrypt_text_column_value(
+        None,
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Assert: an empty column stays empty (MEMORY D-122).
+    assert encrypted_value is None
+
+
+def test_decrypt_text_column_value_returns_none_when_value_is_none() -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Act
+    decrypted_value = decrypt_text_column_value(
+        None,
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Assert
+    assert decrypted_value is None
+
+
+@pytest.mark.parametrize(
+    ("table_name", "column_name", "row_id"),
+    [
+        ("letters", TEST_COLUMN_NAME, TEST_ROW_ID),
+        (TEST_TABLE_NAME, "last_name_encrypted", TEST_ROW_ID),
+        (TEST_TABLE_NAME, TEST_COLUMN_NAME, OTHER_ROW_ID),
+    ],
+    ids=["other_table", "other_column", "other_row"],
+)
+def test_decrypt_text_column_value_fails_when_place_is_different(
+    table_name: str, column_name: str, row_id: UUID
+) -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Arrange: like a value copied to another place (SECURITY §5.2).
+    encrypted_value = encrypt_text_column_value(
+        TEST_BENGALI_TEXT,
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Act and assert
+    with pytest.raises(DecryptionFailedError):
+        decrypt_text_column_value(
+            encrypted_value,
+            table_name,
+            column_name,
+            row_id,
+            ENCRYPTION_KEYS_WITH_ONE_VERSION,
+        )
+
+
+def test_decrypt_text_column_value_logs_only_place_when_decryption_fails(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Arrange: a value from another row.
+    encrypted_value = encrypt_text_column_value(
+        TEST_BENGALI_TEXT,
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        OTHER_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Act
+    with (
+        caplog.at_level(logging.ERROR, logger="app.core.encryption"),
+        pytest.raises(DecryptionFailedError),
+    ):
+        decrypt_text_column_value(
+            encrypted_value,
+            TEST_TABLE_NAME,
+            TEST_COLUMN_NAME,
+            TEST_ROW_ID,
+            ENCRYPTION_KEYS_WITH_ONE_VERSION,
+        )
+
+    # Assert: one line with only the place (SECURITY §5.2, MEMORY D-122).
+    [log_record] = caplog.records
+    assert log_record.levelno == logging.ERROR
+    assert _get_extra_log_fields(log_record) == {
+        "table_name": TEST_TABLE_NAME,
+        "column_name": TEST_COLUMN_NAME,
+        "row_id": str(TEST_ROW_ID),
+    }
+
+    # Assert: no plaintext, no ciphertext and no key in the logged text.
+    assert TEST_BENGALI_TEXT not in caplog.text
+    assert encrypted_value.hex() not in caplog.text
+    assert repr(encrypted_value) not in caplog.text
+    assert TEST_KEY.hex() not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("table_name", "column_name"),
+    [
+        ("", TEST_COLUMN_NAME),
+        ("users|letters", TEST_COLUMN_NAME),
+        (TEST_TABLE_NAME, ""),
+        (TEST_TABLE_NAME, "first|name"),
+    ],
+    ids=["empty_table", "table_with_bar", "empty_column", "column_with_bar"],
+)
+def test_encrypt_text_column_value_raises_value_error_when_name_is_wrong(
+    table_name: str, column_name: str
+) -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Act and assert: such names could give two places the same text.
+    with pytest.raises(ValueError):
+        encrypt_text_column_value(
+            TEST_BENGALI_TEXT,
+            table_name,
+            column_name,
+            TEST_ROW_ID,
+            ENCRYPTION_KEYS_WITH_ONE_VERSION,
+        )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        [TEST_BENGALI_TEXT, "Antrag bis Freitag senden"],
+        {"phone": "030 1234567", "contact_person": "Frau Beispiel", "rooms": [1, 2]},
+    ],
+    ids=["list", "dict"],
+)
+def test_decrypt_json_column_value_returns_value_when_value_comes_from_encrypt(
+    value: JsonValue,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Arrange
+    encrypted_value = encrypt_json_column_value(
+        value,
+        "letter_explanations",
+        "required_actions_encrypted",
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Act
+    decrypted_value = decrypt_json_column_value(
+        encrypted_value,
+        "letter_explanations",
+        "required_actions_encrypted",
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Assert
+    assert decrypted_value == value
+
+
+def test_encrypt_json_column_value_writes_compact_utf8_json_when_value_given() -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Act
+    encrypted_value = encrypt_json_column_value(
+        {"actions": [TEST_BENGALI_TEXT], "count": 1},
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Assert: real Bengali letters and no spaces (MEMORY D-122).
+    assert encrypted_value is not None
+    json_text = decrypt_text_column_value(
+        encrypted_value,
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+    assert json_text == f'{{"actions":["{TEST_BENGALI_TEXT}"],"count":1}}'
+
+
+def test_encrypt_json_column_value_returns_none_when_value_is_none() -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Act
+    encrypted_value = encrypt_json_column_value(
+        None,
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Assert
+    assert encrypted_value is None
+
+
+def test_decrypt_json_column_value_returns_none_when_value_is_none() -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Act
+    decrypted_value = decrypt_json_column_value(
+        None,
+        TEST_TABLE_NAME,
+        TEST_COLUMN_NAME,
+        TEST_ROW_ID,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Assert
+    assert decrypted_value is None
+
+
+@pytest.mark.parametrize(
+    "file_content",
+    [b"%PDF-1.7 invented file content", b""],
+    ids=["file", "empty_file"],
+)
+def test_decrypt_file_content_returns_content_when_value_comes_from_encrypt(
+    file_content: bytes,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Arrange
+    encrypted_file_content = encrypt_file_content(
+        file_content,
+        TEST_BUCKET_NAME,
+        TEST_STORAGE_PATH,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Act
+    decrypted_file_content = decrypt_file_content(
+        encrypted_file_content,
+        TEST_BUCKET_NAME,
+        TEST_STORAGE_PATH,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Assert
+    assert decrypted_file_content == file_content
+
+
+def test_encrypt_file_content_uses_file_associated_data_when_called() -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Arrange: the exact format from MEMORY D-122.
+    expected_associated_data = f"file|{TEST_BUCKET_NAME}|{TEST_STORAGE_PATH}".encode()
+
+    # Act
+    encrypted_file_content = encrypt_file_content(
+        TEST_PLAINTEXT,
+        TEST_BUCKET_NAME,
+        TEST_STORAGE_PATH,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Assert
+    decrypted_bytes = decrypt_bytes(
+        encrypted_file_content,
+        expected_associated_data,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+    assert decrypted_bytes == TEST_PLAINTEXT
+
+
+@pytest.mark.parametrize(
+    ("bucket_name", "storage_path"),
+    [
+        ("replies", TEST_STORAGE_PATH),
+        (TEST_BUCKET_NAME, TEST_STORAGE_PATH + "-other"),
+    ],
+    ids=["other_bucket", "other_path"],
+)
+def test_decrypt_file_content_fails_when_place_is_different(
+    bucket_name: str, storage_path: str
+) -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Arrange: like a file copied to another bucket or path (MEMORY D-122).
+    encrypted_file_content = encrypt_file_content(
+        TEST_PLAINTEXT,
+        TEST_BUCKET_NAME,
+        TEST_STORAGE_PATH,
+        ENCRYPTION_KEYS_WITH_ONE_VERSION,
+    )
+
+    # Act and assert
+    with pytest.raises(DecryptionFailedError):
+        decrypt_file_content(
+            encrypted_file_content,
+            bucket_name,
+            storage_path,
+            ENCRYPTION_KEYS_WITH_ONE_VERSION,
+        )
+
+
+def test_decrypt_file_content_logs_only_place_when_decryption_fails(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Arrange: a file from another bucket.
+    encrypted_file_content = encrypt_file_content(
+        TEST_PLAINTEXT, "replies", TEST_STORAGE_PATH, ENCRYPTION_KEYS_WITH_ONE_VERSION
+    )
+
+    # Act
+    with (
+        caplog.at_level(logging.ERROR, logger="app.core.encryption"),
+        pytest.raises(DecryptionFailedError),
+    ):
+        decrypt_file_content(
+            encrypted_file_content,
+            TEST_BUCKET_NAME,
+            TEST_STORAGE_PATH,
+            ENCRYPTION_KEYS_WITH_ONE_VERSION,
+        )
+
+    # Assert: one line with only the place. The path holds only ids, so it
+    # may be logged (SECURITY §7, MEMORY D-122).
+    [log_record] = caplog.records
+    assert log_record.levelno == logging.ERROR
+    assert _get_extra_log_fields(log_record) == {
+        "bucket_name": TEST_BUCKET_NAME,
+        "storage_path": TEST_STORAGE_PATH,
+    }
+
+    # Assert: no plaintext, no ciphertext and no key in the logged text.
+    assert TEST_PLAINTEXT.decode() not in caplog.text
+    assert encrypted_file_content.hex() not in caplog.text
+    assert repr(encrypted_file_content) not in caplog.text
+    assert TEST_KEY.hex() not in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("bucket_name", "storage_path"),
+    [
+        ("", TEST_STORAGE_PATH),
+        ("letters|replies", TEST_STORAGE_PATH),
+        (TEST_BUCKET_NAME, ""),
+    ],
+    ids=["empty_bucket", "bucket_with_bar", "empty_path"],
+)
+def test_encrypt_file_content_raises_value_error_when_place_is_wrong(
+    bucket_name: str, storage_path: str
+) -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Act and assert
+    with pytest.raises(ValueError):
+        encrypt_file_content(
+            TEST_PLAINTEXT, bucket_name, storage_path, ENCRYPTION_KEYS_WITH_ONE_VERSION
+        )

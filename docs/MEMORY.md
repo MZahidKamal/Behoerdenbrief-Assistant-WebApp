@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.37
+**Document Version:** 0.38
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -717,6 +717,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: A JSON object (rejected: harder to type in a Render field); optional until the first encrypted table (rejected: the app could run without encryption); reading `get_settings()` inside `encrypt_bytes` (rejected: a hidden global, harder to test).
 - Details: ARCHITECTURE §11, SECURITY §5.2–§5.3
 
+#### D-122 · 2026-11-29 · Associated data and empty values for column and file encryption
+- Decision: The associated data is UTF-8 text with `|` between the parts and a domain prefix: `column|<table>|<column>|<row uuid>` for columns and `file|<bucket>|<storage path>` for files. The column helpers accept `None` and return `None`, for nullable columns. JSON values are written with `json.dumps(..., ensure_ascii=False, separators=(",", ":"))`. Dates (for example the date of birth) are turned into ISO text by the repository and use the text helper; there is no date helper. When decryption fails, the helper logs one error line with only the table, column and row id (columns) or the bucket and storage path (files), and raises `DecryptionFailedError` again. Storage paths hold only ids (SECURITY §7), so the path may be logged.
+- Reason: The prefix makes sure a column value and a file can never have the same associated data. The bucket binds a file to its bucket, so a file copied to another bucket under the same path cannot be decrypted. Table and column names never contain `|`, so the text can only be read one way. Handling `None` in the helpers makes every repository work the same. Compact JSON with real UTF-8 keeps Bengali text small. Logging only ids follows SECURITY §5.2 and §15.
+- Alternatives: No prefix (rejected: a column and a file could in theory have the same associated data); only the storage path for files (rejected: a file would still decrypt after a copy to another bucket); repositories check `None` themselves (rejected: easy to forget); a separate date helper (rejected: ISO text is enough and keeps the module small).
+- Details: SECURITY §5.2, §7, §15; RULES §4.1
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -867,3 +873,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-11-28 | 0.35 | D-119 (Allure story when no PRD id applies); L-10 (a test must be seen to fail) |
 | 2026-11-29 | 0.36 | D-120 (unexpected errors are not AppException) |
 | 2026-11-29 | 0.37 | D-121 (format and use of the encryption keys) |
+| 2026-11-29 | 0.38 | D-122 (associated data and empty values for column and file encryption) |
