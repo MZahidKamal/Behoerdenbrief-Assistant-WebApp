@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.24
+**Document Version:** 0.25
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -375,7 +375,7 @@ Total: 389 tasks.
   - Read: SECURITY §5.4
   - Learn: Keyed hashes (HMAC)
 
-- [ ] **T-046** · Time helpers
+- [x] **T-046** · Time helpers
   - Done when: One module gives "now" in UTC through an injectable clock and converts to the Europe/Berlin calendar day and month; unit tests around midnight and daylight-saving changes
   - Depends on: T-006
   - Read: RULES §4.5; DATA_MODEL §1
@@ -2499,3 +2499,4 @@ Total: 389 tasks.
 | 2026-11-29 | 0.22 | T-043 done (`core/encryption.py`: helpers for text and JSON column values with associated data `column|<table>|<column>|<row uuid>`, and for files with `file|<bucket>|<storage path>`; `None` in gives `None` out; a failed decryption logs only ids and raises `DecryptionFailedError`; MEMORY D-122); note on T-131 (data exports need their own path pattern) |
 | 2026-11-29 | 0.23 | T-044 done (`features/users/identity_normalisation.py`: `normalise_name` with NFC, casefold, German rules, accents removed, hyphen → space, apostrophes removed, single spaces, trim, and `ValueError` when the result is empty; `normalise_date_of_birth` as ISO text, refuses a `datetime`; MEMORY D-123); note on T-085 (names in Latin letters) and open question on T-085 (help path for a real new person blocked by a false match) |
 | 2026-11-29 | 0.24 | T-045 done (setting `IDENTITY_HASH_KEY`: one 32-byte base64 key, required, never equal to an encryption key; `build_identity_hash` in `core/encryption.py`: HMAC-SHA256 of `first name|last name|date of birth` as 64 lowercase hex characters, `ValueError` for an empty part, a `|` or a wrong date form; RFC 4231 known-answer test; MEMORY D-124); note on T-375 (production identity hash key, backed up in a password manager) |
+| 2026-11-29 | 0.25 | T-046 done (`core/date_and_time.py`: `Clock` protocol with `SystemClock`, `FixedClock` for tests in `tests/support/`; `convert_to_utc` rejects naive datetimes; Berlin calendar day and `CalendarMonth` (years 1900–9999); `get_utc_range_of_berlin_month` as a half-open `UtcTimeRange`; package `tzdata`; MEMORY D-125) |
