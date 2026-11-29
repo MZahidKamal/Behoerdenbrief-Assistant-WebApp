@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.36
+**Document Version:** 0.37
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -711,6 +711,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: `DecryptionFailedError(AppException)` with `status = 500` (rejected: it is handled like an expected error and may not reach Sentry).
 - Details: RULES §2, §7
 
+#### D-121 · 2026-11-29 · Format and use of the encryption keys
+- Decision: `ENCRYPTION_KEYS` is a comma list of `version:base64 key` (version 1–255, each key 32 random bytes in standard base64); `ENCRYPTION_KEY_CURRENT_VERSION` names one of these versions. Both settings are required, so the app never starts without encryption. Code gets the keys as an `EncryptionKeys` object passed in by the caller; the encryption functions never read the settings themselves. Every environment has its own keys: the production key is new and never the same as a local or test key.
+- Reason: The comma list has the same style as `CORS_ALLOWED_ORIGINS` and is easy to paste into Render. A missing key is found at start, not at the first letter. Passed-in keys keep tests free of global settings (RULES §4.1). A shared key would let a leaked local key read production data.
+- Alternatives: A JSON object (rejected: harder to type in a Render field); optional until the first encrypted table (rejected: the app could run without encryption); reading `get_settings()` inside `encrypt_bytes` (rejected: a hidden global, harder to test).
+- Details: ARCHITECTURE §11, SECURITY §5.2–§5.3
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -860,3 +866,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-11-28 | 0.34 | D-058 (no automatic Data API rights on new tables) |
 | 2026-11-28 | 0.35 | D-119 (Allure story when no PRD id applies); L-10 (a test must be seen to fail) |
 | 2026-11-29 | 0.36 | D-120 (unexpected errors are not AppException) |
+| 2026-11-29 | 0.37 | D-121 (format and use of the encryption keys) |

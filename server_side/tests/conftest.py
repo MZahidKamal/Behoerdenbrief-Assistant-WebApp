@@ -28,6 +28,13 @@ UNREACHABLE_DATABASE_URL = (
 )
 os.environ["DATABASE_URL"] = UNREACHABLE_DATABASE_URL
 
+# ENCRYPTION_KEYS and ENCRYPTION_KEY_CURRENT_VERSION are required (MEMORY
+# D-121). This key is invented and public: it is the bytes 0, 1, 2, … 31 in
+# base64. It is only for tests and must never be used anywhere else.
+TEST_ENCRYPTION_KEYS = "1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+os.environ["ENCRYPTION_KEYS"] = TEST_ENCRYPTION_KEYS
+os.environ["ENCRYPTION_KEY_CURRENT_VERSION"] = "1"
+
 # These imports come after the settings above (APP_ENV must be set first).
 from app.core.config import load_settings  # noqa: E402
 from app.core.database import (  # noqa: E402

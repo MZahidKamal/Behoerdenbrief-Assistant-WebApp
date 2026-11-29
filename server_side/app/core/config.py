@@ -5,13 +5,29 @@ The values come from environment variables or from the local `server_side/.env`
 file (ARCHITECTURE §11). Values are never written in the code.
 """
 
+import base64
+import binascii
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field, HttpUrl, SecretStr, ValidationError, field_validator
+from pydantic import (
+    Field,
+    HttpUrl,
+    SecretBytes,
+    SecretStr,
+    ValidationError,
+    ValidationInfo,
+    field_validator,
+)
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+from app.core.encryption import (
+    KEY_LENGTH_IN_BYTES,
+    LARGEST_KEY_VERSION,
+    SMALLEST_KEY_VERSION,
+)
 
 # The local `.env` file sits in `server_side/`, two folders above this file.
 # We use a full path, so the file is found from any working directory.
@@ -58,6 +74,13 @@ class Settings(BaseSettings):
         test_database_url: The connection string of the test database
             `behoerdenbrief_assistant_webapp_testdb` (ARCHITECTURE §11).
             Optional: only the automated tests use it, never the app.
+        encryption_keys: The encryption keys by version (SECURITY §5.2,
+            MEMORY D-121). Required. In the environment it is one text like
+            `1:<base64 key>,2:<base64 key>`. Versions are 1 to 255, and each
+            key is 32 random bytes in base64. Old versions stay here, so old
+            values can still be decrypted. Kept as secrets.
+        encryption_key_current_version: The key version for new encryption.
+            Required. It must be one of the versions in `encryption_keys`.
     """
 
     model_config = SettingsConfigDict(
@@ -85,6 +108,10 @@ class Settings(BaseSettings):
     # can never show the database password (SECURITY §13).
     database_url: SecretStr
     test_database_url: SecretStr | None = None
+    # `NoDecode`: like `cors_allowed_origins`, our own validator reads the
+    # text. `SecretBytes` shows `**********` when printed (SECURITY §13).
+    encryption_keys: Annotated[dict[int, SecretBytes], NoDecode]
+    encryption_key_current_version: int
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -183,6 +210,115 @@ class Settings(BaseSettings):
                 "must look like postgresql://user:password@host:port/database_name"
             )
         return database_url
+
+    @field_validator("encryption_keys", mode="before")
+    @classmethod
+    def split_encryption_keys(cls, value: object) -> object:
+        """Split the text `1:<key>,2:<key>` into versions and decoded keys.
+
+        Args:
+            value: The raw value from the environment, or a ready dict.
+
+        Returns:
+            The keys as bytes by version, or the value unchanged if it is not
+            a text.
+
+        Raises:
+            ValueError: An entry has a wrong form, a version appears twice,
+                or a key is not valid base64. The message never shows a key.
+        """
+        if not isinstance(value, str):
+            return value
+
+        keys_by_version: dict[int, bytes] = {}
+        for raw_entry in value.split(","):
+            # Allow spaces around entries and an empty entry after a last comma.
+            entry = raw_entry.strip()
+            if not entry:
+                continue
+
+            # The version is the text before the first ":". Base64 never uses
+            # ":", so the rest is the key. Only the digits 0-9 are a version.
+            version_text, separator, key_text = entry.partition(":")
+            version_text = version_text.strip()
+            if not separator or not (version_text.isascii() and version_text.isdigit()):
+                raise ValueError("each entry must look like 1:<base64 key>")
+            version = int(version_text)
+
+            # Two keys with one version would make old values unreadable.
+            if version in keys_by_version:
+                raise ValueError("each key version may appear only once")
+
+            # `validate=True` refuses every character that is not base64,
+            # instead of skipping it silently.
+            try:
+                keys_by_version[version] = base64.b64decode(
+                    key_text.strip(), validate=True
+                )
+            except binascii.Error as error:
+                raise ValueError("each key must be valid base64") from error
+        return keys_by_version
+
+    @field_validator("encryption_keys")
+    @classmethod
+    def check_encryption_keys(
+        cls, keys_by_version: dict[int, SecretBytes]
+    ) -> dict[int, SecretBytes]:
+        """Check the number of keys, each version and each key length.
+
+        Args:
+            keys_by_version: The split keys.
+
+        Returns:
+            The same keys.
+
+        Raises:
+            ValueError: There is no key, a version is outside 1 to 255, or a
+                key is not 32 bytes long. The message never shows a key.
+        """
+        # Without a key, nothing can be encrypted (MEMORY D-121).
+        if not keys_by_version:
+            raise ValueError("at least one key is required")
+
+        # The version must fit into 1 byte; 0 is not allowed, so a value of
+        # only zero bytes never looks valid (SECURITY §5.2).
+        for version, key in keys_by_version.items():
+            if not SMALLEST_KEY_VERSION <= version <= LARGEST_KEY_VERSION:
+                raise ValueError(
+                    f"each key version must be from {SMALLEST_KEY_VERSION} "
+                    f"to {LARGEST_KEY_VERSION}"
+                )
+            if len(key.get_secret_value()) != KEY_LENGTH_IN_BYTES:
+                raise ValueError(
+                    f"each key must be {KEY_LENGTH_IN_BYTES} bytes long "
+                    "after base64 decoding"
+                )
+        return keys_by_version
+
+    @field_validator("encryption_key_current_version")
+    @classmethod
+    def check_encryption_key_current_version(
+        cls, current_version: int, information: ValidationInfo
+    ) -> int:
+        """Check that the current version is one of the key versions.
+
+        Args:
+            current_version: The version for new encryption.
+            information: The fields that Pydantic has already checked. The
+                keys come before this field, so they are there when valid.
+
+        Returns:
+            The same version.
+
+        Raises:
+            ValueError: No key has this version.
+        """
+        # If the keys themselves are wrong, Pydantic already reports them.
+        # One clear error is enough, so this check is skipped then.
+        keys_by_version = information.data.get("encryption_keys")
+        if keys_by_version is not None and current_version not in keys_by_version:
+            raise ValueError("must be one of the versions in ENCRYPTION_KEYS")
+        return current_version
 
 
 def load_settings(environment_file: Path | None = DEFAULT_ENVIRONMENT_FILE) -> Settings:
