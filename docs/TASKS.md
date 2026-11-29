@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.22
+**Document Version:** 0.23
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -363,7 +363,7 @@ Total: 389 tasks.
   - Read: SECURITY §5.2
   - Learn: Binding encrypted data to its place
 
-- [ ] **T-044** · Name normalisation
+- [x] **T-044** · Name normalisation
   - Done when: Normalisation of first name, last name and date of birth (case, spaces, ü/ue, ß/ss) as in ARCHITECTURE §7.8; unit tests with umlaut variants
   - Depends on: T-006
   - Read: ARCHITECTURE §7.8
@@ -623,6 +623,8 @@ Total: 389 tasks.
   - Depends on: T-084, T-080
   - Read: API_DESIGN §1.12, §4.2
   - Learn: Request schemas and validation
+  - Note: First name and last name must be in Latin letters, as on German letters. The name normalisation removes some Bengali signs (virama, nukta), so names in Bengali script could give a wrong identity hash (MEMORY D-123). This task decides the exact allowed characters, and the same check applies to the name change in T-092 and to the frontend Zod schema.
+  - Open question: A real new person whose name and date of birth match another account (for example a common name with a 01.01 birth date) stays blocked, and the docs give no help path. Decide a help path (for example a contact address in the 409 message and a manual check) before T-085 is done.
 
 - [ ] **T-086** · `POST /registrations/verify`
   - Done when: A correct code sets `account_status = verified`; wrong, expired or used → `invalid_verification_code`; API tests
@@ -2494,3 +2496,4 @@ Total: 389 tasks.
 | 2026-11-29 | 0.20 | T-041 done (`core/encryption.py`: `encrypt_bytes` and `decrypt_bytes` with AES-256-GCM, a new random 96-bit nonce and associated data, stored as nonce + ciphertext + tag; only 32-byte keys; `DecryptionFailedError` is not an `AppException`, MEMORY D-120; NIST CAVP known-answer test; package `cryptography`) |
 | 2026-11-29 | 0.21 | T-042 done (settings `ENCRYPTION_KEYS` as `version:base64 key` and `ENCRYPTION_KEY_CURRENT_VERSION`, both required and checked at start; `EncryptionKeys` object passed in by the caller; stored value starts with the key version (1 byte, versions 1–255); old versions can still decrypt; MEMORY D-121); note on T-375 (new production encryption key, never the same as a local or test key) |
 | 2026-11-29 | 0.22 | T-043 done (`core/encryption.py`: helpers for text and JSON column values with associated data `column|<table>|<column>|<row uuid>`, and for files with `file|<bucket>|<storage path>`; `None` in gives `None` out; a failed decryption logs only ids and raises `DecryptionFailedError`; MEMORY D-122); note on T-131 (data exports need their own path pattern) |
+| 2026-11-29 | 0.23 | T-044 done (`features/users/identity_normalisation.py`: `normalise_name` with NFC, casefold, German rules, accents removed, hyphen → space, apostrophes removed, single spaces, trim, and `ValueError` when the result is empty; `normalise_date_of_birth` as ISO text, refuses a `datetime`; MEMORY D-123); note on T-085 (names in Latin letters) and open question on T-085 (help path for a real new person blocked by a false match) |

@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.44
+**Document Version:** 0.45
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -556,8 +556,10 @@ Admin role:
 ```
 1. User enters email, first name, last name, date of birth, password
 2. POST to backend (users.service), not directly to Supabase:
-   a. Normalise first name, last name (lowercase, trimmed, single spaces,
-      ü→ue, ö→oe, ä→ae, ß→ss) + date of birth → compare with stored normalised values
+   a. Normalise first name, last name (Unicode NFC, casefold, ü→ue, ö→oe, ä→ae,
+      ß→ss, other accents removed, hyphen → space, apostrophes removed, single
+      spaces, trimmed; MEMORY D-123) + date of birth → HMAC → compare with
+      stored identity_hash values
    b. Match with active account  → 409 with a general message
                                    ("you may already have an account; log in or reset password");
                                    no email address is ever returned
@@ -574,7 +576,7 @@ Admin role:
    (only once per account)
 ```
 
-Duplicate check and status changes happen only in the backend. The normalised name and date of birth are stored in separate indexed columns (details: DATA_MODEL.md).
+Duplicate check and status changes happen only in the backend. Only an HMAC of the normalised name and date of birth is stored, in `users.identity_hash` (SECURITY §5.4, MEMORY D-042).
 
 ### 7.9 Task and status model
 
@@ -1110,3 +1112,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-11-26 | 0.42 | §12.1, §12.3, §13.5: results of K-39 (`host.docker.internal`, firewall rule for the local Supabase ports) |
 | 2026-11-28 | 0.43 | §9.2: tables emptied before each test with `TRUNCATE` in the `test_database_session` fixture; migrations once per test run; the TestDB is at `head` between two tests (T-039) |
 | 2026-11-29 | 0.44 | §11: format of `ENCRYPTION_KEYS` (`version:base64 key`, versions 1–255, 32-byte keys); both encryption settings required (T-042, MEMORY D-121) |
+| 2026-11-29 | 0.45 | §7.8: full name normalisation rule (accents removed, hyphen → space, apostrophes removed; MEMORY D-123); only the HMAC `identity_hash` is stored, not separate normalised columns (T-044, MEMORY D-042) |

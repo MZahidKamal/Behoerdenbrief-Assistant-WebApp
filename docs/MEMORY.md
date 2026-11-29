@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.38
+**Document Version:** 0.39
 **Status:** Draft
 **Last updated:** 2026-11-29
 
@@ -723,6 +723,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: No prefix (rejected: a column and a file could in theory have the same associated data); only the storage path for files (rejected: a file would still decrypt after a copy to another bucket); repositories check `None` themselves (rejected: easy to forget); a separate date helper (rejected: ISO text is enough and keeps the module small).
 - Details: SECURITY §5.2, §7, §15; RULES §4.1
 
+#### D-123 · 2026-11-29 · Normalisation of names for the identity hash
+- Decision: `normalise_name` in `features/users/identity_normalisation.py` runs these steps in this exact order: (1) Unicode NFC; (2) `casefold()`; (3) German rules `ü→ue`, `ö→oe`, `ä→ae`, `ß→ss`; (4) Unicode NFKD and drop all combining marks, so other accents are removed (`é→e`, `ç→c`, `ñ→n`); (5) a hyphen becomes a space (`-`, `‐` U+2010, `‑` U+2011, `–` U+2013), and apostrophes (`'`, `’`, `ʼ`) are removed; (6) every run of whitespace (also tabs and line breaks) becomes one space; (7) trim. Letters that do not decompose (for example `ø`, `ł`, `ı`) stay as they are. If the result after all steps is empty, `normalise_name` raises `ValueError`; the result is checked, not the input, so names like `""`, `"   "`, `"-"`, `"'"` or `"  -  "` are rejected. The date of birth is written in ISO form (`YYYY-MM-DD`). T-045 joins first name, last name and date of birth with `|` and builds the HMAC (SECURITY §5.4).
+- Reason: People type the same name in different ways: other case, extra spaces, `ü` or `ue`, with or without accents, a hyphen or a space, with or without an apostrophe. All of these must give the same identity, so one person gets only one trial (PRD A-07). NFC first makes a decomposed `u` + U+0308 into `ü`, so the German rule catches it. The German rules run before accents are removed, so `Müller` becomes `mueller`, not `muller`. Two empty results would always match, so an empty identity must never reach the hash; the check after all steps also catches names that hold only hyphens, apostrophes or spaces. The three extra hyphen characters are often inserted by phone keyboards. The rule is permanent: once identity hashes are stored, changing any step makes old hashes stop matching, and all hashes must be computed again from the encrypted values (SECURITY §5.4).
+- Alternatives: Only the rules named in ARCHITECTURE §7.8 (rejected: `José` and `Jose` would be two people); `lower()` instead of `casefold()` (rejected: it does not turn the capital `ẞ` into `ss`); removing accents before the German rules (rejected: `Müller` would become `muller` and not match `Mueller`); turning letters like `ø` or `ł` into ASCII with a hand-made table (rejected: a table is easy to get wrong and makes the rule bigger).
+- Details: PRD A-07; ARCHITECTURE §7.8; SECURITY §5.4; MEMORY D-010, D-042
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -874,3 +880,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-11-29 | 0.36 | D-120 (unexpected errors are not AppException) |
 | 2026-11-29 | 0.37 | D-121 (format and use of the encryption keys) |
 | 2026-11-29 | 0.38 | D-122 (associated data and empty values for column and file encryption) |
+| 2026-11-29 | 0.39 | D-123 (normalisation of names for the identity hash) |
