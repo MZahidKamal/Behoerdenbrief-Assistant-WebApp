@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { SiteHeader } from "@/components/ui/SiteHeader";
+import { QueryProvider } from "@/lib/QueryProvider";
 import "./globals.css";
 
 // Noto Sans covers Latin text with German umlauts and ß. Only the
@@ -57,6 +58,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
 
   // NextIntlClientProvider gives the language and the messages to Client
   // Components. It reads both from i18n/request.ts, so it needs no props.
+  // QueryProvider gives the TanStack Query client to the header and the
+  // pages, so their hooks can load API data (MEMORY D-141).
   return (
     <html
       lang={locale}
@@ -64,13 +67,15 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <NextIntlClientProvider>
-          <SiteHeader />
-          <main
-            id="main-content"
-            className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8"
-          >
-            {children}
-          </main>
+          <QueryProvider>
+            <SiteHeader />
+            <main
+              id="main-content"
+              className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8"
+            >
+              {children}
+            </main>
+          </QueryProvider>
         </NextIntlClientProvider>
       </body>
     </html>
