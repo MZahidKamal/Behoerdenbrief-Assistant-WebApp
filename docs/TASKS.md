@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.26
+**Document Version:** 0.27
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -163,7 +163,7 @@ Total: 389 tasks.
   - Read: RULES §3; MEMORY D-108
   - Learn: When a docstring helps and when a comment inside the function helps more
 
-- [ ] **T-387** · Apply the JSDoc and comment rules to the frontend code
+- [x] **T-387** · Apply the JSDoc and comment rules to the frontend code
   - Done when: All existing code in `client_side/` follows RULES §3.3 (JSDoc only on exported code, a comment before each logical block) without any change in behaviour; `npm run lint`, `npx tsc --noEmit` and `npm run test -- --coverage` pass
   - Depends on: T-386
   - Read: RULES §3.3; MEMORY D-108
@@ -2502,3 +2502,4 @@ Total: 389 tasks.
 | 2026-11-29 | 0.24 | T-045 done (setting `IDENTITY_HASH_KEY`: one 32-byte base64 key, required, never equal to an encryption key; `build_identity_hash` in `core/encryption.py`: HMAC-SHA256 of `first name|last name|date of birth` as 64 lowercase hex characters, `ValueError` for an empty part, a `|` or a wrong date form; RFC 4231 known-answer test; MEMORY D-124); note on T-375 (production identity hash key, backed up in a password manager) |
 | 2026-11-29 | 0.25 | T-046 done (`core/date_and_time.py`: `Clock` protocol with `SystemClock`, `FixedClock` for tests in `tests/support/`; `convert_to_utc` rejects naive datetimes; Berlin calendar day and `CalendarMonth` (years 1900–9999); `get_utc_range_of_berlin_month` as a half-open `UtcTimeRange`; package `tzdata`; MEMORY D-125) |
 | 2026-12-01 | 0.26 | UI_DESIGN in "Read" of T-047, T-048, T-050, T-058; T-048 builds the components from shadcn/ui (MEMORY D-130); SCREENS S-xx in "Read" of every "Frontend:" task and of T-379 (SCREENS §1); T-101 reads SCREENS §1.1, §2.3 and T-104 reads SCREENS §1.1 (redirect rules and session errors); note on T-140 (inline responses framed only by the frontend origin); T-273 also checks the PDF frame on phones and the "open in a new tab" fallback; T-370 CSP allows the API origin as a frame source (MEMORY D-059) |
+| 2026-12-01 | 0.27 | T-387 done (JSDoc on the exported `metadata` in `app/layout.tsx`; Arrange, Act and Assert comments in the two component tests; no change in behaviour; MEMORY D-108); M00 complete |
