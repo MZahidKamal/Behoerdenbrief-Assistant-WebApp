@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.50
+**Document Version:** 0.51
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -317,6 +317,7 @@ client_side/
 ├── i18n/
 │   ├── request.ts              # next-intl: UI language from the cookie, loads the messages
 │   ├── locale-settings.ts      # Supported languages, default language, cookie name
+│   ├── locale-cookie-action.ts # Server Action: saves the chosen UI language in the cookie
 │   └── app-config.d.ts         # Message keys and languages for TypeScript
 ├── lib/
 │   ├── api/
@@ -761,7 +762,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 **Unit / component tests** (`tests/unit/`)
 
 - Vitest + React Testing Library.
-- Cover: upload component (add, reorder, remove, rotate, crop pages), form validation (Zod schemas), polling hook stops on final status, deadline display and correction, Bengali preview and chat box, PDF preview, download and "Email me" actions, locked version shown as read-only, sent marking, reminder settings, push permission flow, plan, remaining transactions and read-only banner.
+- Cover: upload component (add, reorder, remove, rotate, crop pages), form validation (Zod schemas), polling hook stops on final status, deadline display and correction, Bengali preview and chat box, PDF preview, download and "Email me" actions, locked version shown as read-only, sent marking, reminder settings, push permission flow, plan, remaining transactions and read-only banner, language switch, and the message key check (`messages/en.json` and `messages/bn.json` have the same keys in both directions and no empty text).
 - API calls are mocked at the `lib/api/client.ts` level.
 
 **E2E tests** (`tests/e2e/`)
@@ -1130,3 +1131,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-01 | 0.48 | Header: pointers to UI_DESIGN.md and SCREENS.md; §3.2: styling with shadcn/ui components, Base UI primitives and lucide icons, desktop-first responsive design (MEMORY D-130, D-132); §6: routes of SCREENS §1 named (landing page, letter history, complete-profile, notifications, admin mcp-tokens and audit-log, account-deleted) and pointer to SCREENS.md; §11.1: `FRONTEND_BASE_URL` also gives the frame-ancestors value of inline downloads (SECURITY §12, MEMORY D-059) |
 | 2026-12-01 | 0.49 | §3.2: packages of the shadcn/ui components named: `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`; setup without `init` (T-048, MEMORY D-135) |
 | 2026-12-01 | 0.50 | §3.2: next-intl without i18n routing, UI language in the cookie `NEXT_LOCALE`; §6: folder `i18n/` added (T-049, MEMORY D-136) |
+| 2026-12-01 | 0.51 | §6: `i18n/locale-cookie-action.ts` added; §9.3: unit tests also cover the language switch and the message key check (T-050, MEMORY D-139) |

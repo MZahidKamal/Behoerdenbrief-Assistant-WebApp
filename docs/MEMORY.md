@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.44
+**Document Version:** 0.45
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -804,6 +804,18 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: AI content follows the UI language (rejected: the product is a Bengali explanation); fixed sentences from the current UI language (rejected: an English sentence inside a Bengali text).
 - Details: PRD §4, §5; RAG §7.4, §8.2; MEMORY D-004, D-019; UI_DESIGN §14
 
+#### D-139 · 2026-12-01 · Setting the language cookie
+- Decision: The language switch saves the choice with a Server Action (`i18n/locale-cookie-action.ts`). The action accepts only `en` or `bn`, and ignores any other value. Cookie `NEXT_LOCALE`: `path=/`, `Max-Age` 1 year, `SameSite=Lax`, `HttpOnly`, `Secure` in production. Next.js renders the page again in the same round trip, so the new language shows at once.
+- Reason: The server checks the value, and JavaScript cannot read the cookie. No extra page refresh is needed. `Lax` keeps the language when the app is opened from a link on another site.
+- Alternatives: Cookie set by client code (rejected: no `HttpOnly`, check only in the browser, extra refresh needed); a Route Handler (rejected: more code, same result); a session cookie (rejected: the choice would be lost when the browser closes).
+- Details: UI_DESIGN §14; SECURITY §12; MEMORY D-136
+
+#### D-140 · 2026-12-01 · Language switch: dropdown with flags and language names
+- Decision: The language switch is a dropdown menu (shadcn/ui Dropdown Menu with radio items), not a Toggle Group. The trigger is a pill-shaped button with a small round flag, a short code and a chevron: UK flag and "EN", Bangladesh flag and "বাং". The menu lists each language with its flag and its name in its own language ("English", "বাংলা"); each item has its own `lang` attribute, and the current language has a check mark (`aria-checked`). Names and short codes are the same in both message files. The trigger's accessible name comes from the message `languageSwitch.triggerLabel` (for example "Language: EN") and contains the visible short code (WCAG 2.5.3). The flags are our own inline SVG components (`components/ui/FlagIcons.tsx`), decorative only (`aria-hidden`); the text label always stays.
+- Reason: Developer decision for the look: a compact switch that fits the header on phones. A user who cannot read the current UI language still finds their own language by its own name. Flags stand for countries, not languages (Bengali is also spoken in India, English in many countries), so a flag is never the only label. Windows does not show flag emoji, and own SVGs need no package.
+- Alternatives: Toggle Group with two text buttons (UI_DESIGN §9.2 before this decision; rejected by the developer for the look); language names translated into the current UI language (rejected: "Bengali" is hard to find for a user who reads only Bengali); flag emoji (rejected: not shown on Windows); a flag icon package (rejected: a new dependency for two small pictures).
+- Details: UI_DESIGN §8, §9.2, §12, §14; MEMORY D-139
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -851,6 +863,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-37 | robots.txt and terms of use of arbeitsagentur.de, bmwsb.bund.de, gesetze-im-internet.de and verwaltung.bund.de allow crawling for a commercial product | RAG §3.2 | open | |
 | K-38 | OpenAPI shows FastAPI's default `HTTPValidationError` for 422 and no Problem Details error answers (API_DESIGN §1.11); add a task before the frontend uses generated error types | API_DESIGN §1.11, §3; RULES §5 | open | |
 | K-39 | Local Supabase: asymmetric signing key and `/auth/v1/.well-known/jwks.json` in local Auth (D-053); how Compose containers reach the local Supabase (`host.docker.internal` or `--network-id`) | ARCHITECTURE §12.3, §13.5; T-388 | done | Local Auth serves an ES256 (P-256) public key at `/auth/v1/.well-known/jwks.json` without an own signing key file; that user tokens use it is confirmed with a real token in T-071 (K-04). Our containers reach the local Supabase through `host.docker.internal` (tested from the server image: API 200, database port open), so no shared Docker network is needed; Linux needs `extra_hosts` `host.docker.internal:host-gateway` (in `docker-compose.yml`; the E2E job in CI confirms it). The CLI publishes its ports on `0.0.0.0` and has no bind setting, so a Windows Firewall rule blocks incoming TCP 54320–54329 (README); Supabase Analytics is off (it would need the Docker daemon on tcp 2375). Supabase CLI 3.4.0. 2026-11-26 |
+| K-40 | Confirm with a lawyer that `NEXT_LOCALE` is strictly necessary (TDDDG §25(2)) and list it on the Datenschutz page | SECURITY §12; PRD L-02; K-30 | open | |
 
 ### 3.2 Known issues
 
@@ -961,3 +974,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-01 | 0.42 | New area 2.7 User Interface (D-130 – D-149): D-130 (UI components and icons), D-131 (colours), D-132 (desktop-first responsive design); D-059 (PDF preview in a frame); D-111 CSP part for inline downloads superseded; area 2.3 is now full; UI_DESIGN and SCREENS added to the document list |
 | 2026-12-01 | 0.43 | D-133 (file names of components from shadcn/ui), D-134 (the name `cn`), D-135 (shadcn/ui setup without init) |
 | 2026-12-01 | 0.44 | D-136 (UI language in a cookie, read on the server), D-137 (default UI language: English), D-138 (AI content is always Bengali, whatever the UI language) |
+| 2026-12-01 | 0.45 | D-139 (setting the language cookie with a Server Action), D-140 (language switch: dropdown with flags and language names); open check K-40 (lawyer: `NEXT_LOCALE` strictly necessary, listed on the Datenschutz page) |

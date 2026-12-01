@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.5
+**Document Version:** 0.6
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -192,6 +192,7 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 - Icon-only buttons need an `aria-label` from the message files; decorative icons get `aria-hidden="true"`.
 - Fixed icon meaning in the whole app (examples): deadline `CalendarClock`, uncertainty `Info`, success `CircleCheck`, error `CircleAlert`, source link `ExternalLink`, delete `Trash2`, upload `Upload`, camera `Camera` **(verify the icon names in the installed version)**.
 - No emoji as icons.
+- Exception to lucide: the language switch shows small round flags as our own inline SVGs (`components/ui/FlagIcons.tsx`). They are decorative (`aria-hidden`) and always stand next to the language name (MEMORY D-140).
 
 ## 9. Component Library
 
@@ -223,11 +224,11 @@ Names follow the shadcn/ui documentation; some components may not exist in the B
 | Sonner (toast) | Short confirmations ("সংরক্ষিত হয়েছে") | auto-hide after 5 s; never for errors that need an action |
 | Badge | Letter status, deadline, version status | icon and text |
 | Tabs | Letter detail tabs | active, focus; arrow keys move between tabs |
-| Toggle Group | Language switch, small choices | as tabs |
+| Toggle Group | Small choices (for example the source type in the admin area) | as tabs |
 | Dialog, Alert Dialog | Confirmations (delete, lock, email warning), authority change | focus trapped; `Esc` closes non-destructive dialogs |
 | Sheet | Admin create and edit forms (from the right on desktop) | as dialog |
 | Drawer | Page actions and filters on phones | as dialog |
-| Dropdown Menu | Row actions, user menu, page actions | keyboard usable |
+| Dropdown Menu | Row actions, user menu, page actions, language switch (radio items, MEMORY D-140) | keyboard usable; radio items mark the chosen one with a check mark and `aria-checked` |
 | Tooltip | Extra information on desktop only, never essential | — |
 | Table | Admin lists, invoices, letter history on desktop | sortable headers where needed, empty state row |
 | Pagination | Letter history, admin tables | — |
@@ -245,6 +246,7 @@ Built from the components above, in `components/ui/`:
 
 | Component | Content |
 |---|---|
+| `LanguageSwitch` | Pill-shaped dropdown trigger with a round flag, a short code ("EN", "বাং") and a chevron; menu with flag and language name in its own language and a check mark for the current one; saves the choice with a Server Action (MEMORY D-139, D-140) |
 | `PageHeader` | Title, optional breadcrumb, optional main action on the right |
 | `DeadlineBadge` | Amber badge: icon, "12 দিন বাকি", date `DD.MM.YYYY`; past deadline shown with a warning text (RAG §8.1) |
 | `ReassuranceBlock` | The first block of an explanation (§2 principle 1) |
@@ -307,7 +309,7 @@ Every data area has these states. Texts come from the message files.
 ## 14. UI Text and Language
 
 - UI in **Bengali and English** with a language switch (PRD §4, MEMORY D-004). All texts in `messages/bn.json` and `messages/en.json`; no text in components (RULES §5). Without a language cookie the UI is in **English**; the browser language is not used (MEMORY D-137).
-- Language switch: in the public top bar, in the sidebar and in Profile; the choice is kept in the cookie `NEXT_LOCALE`, which the server reads; the language is not part of the URL (MEMORY D-136).
+- Language switch: in the public top bar, in the sidebar and in Profile; a dropdown with a round flag, a short code ("EN", "বাং") and the language names in their own language ("English", "বাংলা"), the same in both message files (MEMORY D-140). The choice is saved by a Server Action in the cookie `NEXT_LOCALE` (`HttpOnly`, `SameSite=Lax`, 1 year, `Secure` in production), which the server reads; the language is not part of the URL (MEMORY D-136, D-139).
 - The explanation, the reply preview and the AI chat are always in Bengali, whatever the UI language (MEMORY D-138).
 - Tone: polite form "আপনি", short sentences, simple words, no blaming ("ফাইলটি পড়া যায়নি" instead of "আপনি ভুল ফাইল দিয়েছেন").
 - German terms the user will see on paper stay German with a short Bengali explanation the first time, for example "Frist (শেষ তারিখ)", "Aktenzeichen (ফাইল নম্বর)".
@@ -391,3 +393,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-01 | 0.3 | §4: the `bengali` subset name of `next/font/google` checked in Next.js 16.4.6 (T-047) |
 | 2026-12-01 | 0.4 | §3.2: own token `--destructive-hover`; §9.1: setup without `init`, `add` with `--dry-run` first and never `--overwrite` (T-048); §9.1: example packages updated (`cn`) |
 | 2026-12-01 | 0.5 | §14: language cookie `NEXT_LOCALE` read on the server, no language in the URL (verify note done, T-049); default UI language English (UI-O4 decided); AI content always Bengali (MEMORY D-136 – D-138) |
+| 2026-12-01 | 0.6 | §8: own flag SVGs in the language switch as the exception to lucide; §9.2: language switch is a Dropdown Menu with radio items, not a Toggle Group; §9.3: `LanguageSwitch`; §14: dropdown with flags, short codes and language names, cookie attributes (T-050, MEMORY D-139, D-140) |

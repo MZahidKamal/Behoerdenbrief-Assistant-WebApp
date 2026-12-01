@@ -15,3 +15,9 @@ export const defaultLocale: SupportedLocale = "en";
 
 /** Name of the cookie that keeps the chosen UI language (MEMORY D-136). */
 export const localeCookieName = "NEXT_LOCALE";
+
+/**
+ * How long the browser keeps the language cookie: one year, in seconds
+ * (MEMORY D-139).
+ */
+export const localeCookieMaxAgeInSeconds = 60 * 60 * 24 * 365;

@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.17
+**Document Version:** 0.18
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -266,6 +266,7 @@ Values come from configuration (ARCHITECTURE §11) so they can be tuned without 
 | Security headers (frontend and API) | `Strict-Transport-Security`, `Content-Security-Policy` (no inline scripts except Next.js requirements, no third-party scripts except Stripe redirect and Sentry), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera only for the app itself), `frame-ancestors 'none'`; the frontend CSP allows the API origin as a frame source for the PDF preview |
 | API header values | `Strict-Transport-Security: max-age=63072000; includeSubDomains` (no `preload`); `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, except on Swagger UI (`/docs`, `/docs/oauth2-redirect`, only outside production); exception: inline responses of `GET /downloads/{download_token}` send `frame-ancestors` with the frontend origin instead of `'none'`; attachment downloads and every other response keep `'none'` (MEMORY D-059); `Permissions-Policy: camera=(), microphone=(), geolocation=()`; set by one middleware, and by the `500` handler, which runs outside all middleware (MEMORY D-111) |
 | CSRF | The API uses Bearer tokens, not cookies, so classic CSRF does not apply; the webhook uses Stripe signatures |
+| Cookies (frontend) | The only frontend cookie is `NEXT_LOCALE` (UI language, `en` or `bn`; no personal data). It is set only by a Server Action that accepts only these two values; attributes `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` 1 year, `Secure` in production. Next.js runs a Server Action only when the `Origin` header matches `Host` (or `X-Forwarded-Host`). Whether the cookie is strictly necessary (TDDDG §25(2)) is checked in K-40 (MEMORY D-139) |
 | XSS | React escaping; no `dangerouslySetInnerHTML`; AI output and user text always rendered as text |
 | Input validation | Every request body validated by Pydantic schemas; unknown fields rejected |
 | Error responses | Uniform error format (API_DESIGN.md) with an error code; no stack traces, SQL or internal ids of other users |
@@ -421,3 +422,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-11-25 | 0.15 | §4.3: token verification with the JWKS public keys, key cache and non-blocking fetch (MEMORY D-053); §7, §13: `SUPABASE_SERVICE_ROLE_KEY` renamed to `SUPABASE_SECRET_KEY` (MEMORY D-052) |
 | 2026-11-29 | 0.16 | §5.4: the identity hash key is never equal to an encryption key and is permanent; only a leaked key is replaced, and then purged people could get a second trial (T-045, MEMORY D-124) |
 | 2026-12-01 | 0.17 | §7: inline download responses (PDF preview, original page view) may be framed only by the frontend origin; "open in a new tab" on phones; §12: inline responses of `GET /downloads/{download_token}` send `frame-ancestors` with the frontend origin, everything else keeps `'none'`; the frontend CSP allows the API origin as a frame source (MEMORY D-059) |
+| 2026-12-01 | 0.18 | §12: frontend cookie `NEXT_LOCALE` with its attributes, the Server Action that sets it and the `Origin` check of Next.js; legal check K-40 (T-050, MEMORY D-139) |
