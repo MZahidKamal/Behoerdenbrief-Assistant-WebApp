@@ -7,7 +7,24 @@
 import { QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
-import { createQueryClient, getQueryClient } from "@/lib/query-client";
+import { ApiError } from "@/lib/api/client";
+import {
+  createQueryClient,
+  getQueryClient,
+  shouldRetryQuery,
+} from "@/lib/query-client";
+
+/** Build an ApiError with the given status and code. */
+function createApiError(status: number, code: string): ApiError {
+  return new ApiError({
+    status,
+    code,
+    title: "Test error",
+    detail: null,
+    instance: null,
+    fieldErrors: [],
+  });
+}
 
 describe("createQueryClient", () => {
   it("test_create_query_client_returns_new_client_with_empty_cache_when_called", () => {
@@ -27,6 +44,44 @@ describe("createQueryClient", () => {
     // Assert
     expect(firstQueryClient).not.toBe(secondQueryClient);
   });
+
+  it("test_create_query_client_uses_retry_rule_when_queries_fail", () => {
+    // Act
+    const queryClient = createQueryClient();
+
+    // Assert
+    expect(queryClient.getDefaultOptions().queries?.retry).toBe(
+      shouldRetryQuery,
+    );
+  });
+});
+
+describe("shouldRetryQuery", () => {
+  it.each([400, 401, 403, 404, 409, 422, 429, 499])(
+    "test_should_retry_query_returns_false_when_api_error_status_is_%i",
+    (status) => {
+      // Act
+      const shouldRetry = shouldRetryQuery(0, createApiError(status, "some_code"));
+
+      // Assert
+      expect(shouldRetry).toBe(false);
+    },
+  );
+
+  it.each([
+    ["server error", createApiError(500, "internal_error")],
+    ["unavailable service", createApiError(503, "service_unavailable")],
+    ["network error", createApiError(0, "network_error")],
+    ["error that is not an ApiError", new Error("Some other problem.")],
+  ])(
+    "test_should_retry_query_retries_three_times_when_error_is_%s",
+    (_caseName, error) => {
+      // Act and Assert: retries after failures 0, 1 and 2, then stops.
+      expect(shouldRetryQuery(0, error)).toBe(true);
+      expect(shouldRetryQuery(2, error)).toBe(true);
+      expect(shouldRetryQuery(3, error)).toBe(false);
+    },
+  );
 });
 
 describe("getQueryClient", () => {

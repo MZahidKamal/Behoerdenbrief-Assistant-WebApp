@@ -2,4 +2,15 @@
  * API access: the fetch client and the API types generated from the
  * backend's OpenAPI document (ARCHITECTURE §6, RULES §5).
  */
-export {};
+export {
+  ApiError,
+  networkErrorCode,
+  requestApi,
+  unexpectedResponseErrorCode,
+} from "@/lib/api/client";
+export type {
+  ApiErrorFields,
+  ApiFieldError,
+  ApiRequestMethod,
+  ApiRequestOptions,
+} from "@/lib/api/client";
