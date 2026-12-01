@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.48
+**Document Version:** 0.49
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -121,7 +121,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 |---|---|---|
 | Runtime | Node.js 26 (LTS) | Current LTS; Vitest 5 needs Node types 22 or newer (MEMORY D-107) |
 | Framework | Next.js (App Router) + TypeScript (strict) | Modern React, server and client components |
-| Styling | Tailwind CSS with shadcn/ui components (copied into `components/ui/`), Base UI primitives and lucide icons (UI_DESIGN §8–§9) | Accessible components that we own as code; desktop-first, responsive design |
+| Styling | Tailwind CSS with shadcn/ui components (copied into `components/ui/` with the shadcn/ui tool, no `init`; MEMORY D-135), Base UI primitives (`@base-ui/react`), `class-variance-authority` for variants, `cn` for merging class names, and lucide icons (`lucide-react`) (UI_DESIGN §8–§9) | Accessible components that we own as code; desktop-first, responsive design |
 | Server state | TanStack Query | Caching, retries, mutations and status polling in the browser |
 | Forms | React Hook Form + Zod | Few re-renders, type-safe validation |
 | i18n | next-intl | All UI text in message files (English + Bengali) |
@@ -1124,3 +1124,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-11-29 | 0.46 | §11.1: format and rules of `IDENTITY_HASH_KEY` (T-045, MEMORY D-124) |
 | 2026-11-29 | 0.47 | §3.1: package `tzdata` for the Europe/Berlin time zone data; §4.1: `core/date_and_time.py` added (T-046, MEMORY D-125) |
 | 2026-12-01 | 0.48 | Header: pointers to UI_DESIGN.md and SCREENS.md; §3.2: styling with shadcn/ui components, Base UI primitives and lucide icons, desktop-first responsive design (MEMORY D-130, D-132); §6: routes of SCREENS §1 named (landing page, letter history, complete-profile, notifications, admin mcp-tokens and audit-log, account-deleted) and pointer to SCREENS.md; §11.1: `FRONTEND_BASE_URL` also gives the frame-ancestors value of inline downloads (SECURITY §12, MEMORY D-059) |
+| 2026-12-01 | 0.49 | §3.2: packages of the shadcn/ui components named: `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`; setup without `init` (T-048, MEMORY D-135) |

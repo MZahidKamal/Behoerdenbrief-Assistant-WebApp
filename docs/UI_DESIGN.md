@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.3
+**Document Version:** 0.4
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -81,6 +81,7 @@ Every text pair below was computed against WCAG 2.2 AA (text at least 4.5:1, UI 
 | `--input` | `#64748B` | Borders of inputs, checkboxes, selects, switches | 4.76 on white, 4.56 on background |
 | `--ring` | `#1D4ED8` | Focus ring | 6.70 on white, 6.42 on background |
 | `--destructive` | `#B42318` | Destructive buttons (delete) and error text | white text 6.57; 6.57 on white |
+| `--destructive-hover` (own) | `#912018` | Hover and pressed destructive button | white text 8.66 |
 | `--danger-background` (own) | `#FEF3F2` | Error alert background | danger text 6.05 |
 | `--deadline` (own) | `#92400E` | Deadline text and icon | 6.37 on deadline background, 7.09 on white |
 | `--deadline-background` (own) | `#FEF3C7` | Deadline badge and banner | — |
@@ -199,9 +200,10 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 - **shadcn/ui** (MIT licence): the components are **copied into the repository** (`components/ui/`) with its command-line tool and become our own code. Styling is Tailwind CSS; there is no component package to update.
 - **Base UI** (MIT licence) is the primitive layer underneath: it gives behaviour and accessibility (keyboard, focus, screen reader) without any look. It is the default primitive of new shadcn/ui projects; Radix is not used **(verify the `--base` option of the shadcn/ui command-line tool at setup)**.
 - Components are added **one by one, only when a task needs them**; every added component is read before it is committed.
-- Each shadcn/ui component brings its own npm packages (for example the Base UI package, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`). **Every new package needs the developer's approval** before it is added (RULES §1.2) and must appear in ARCHITECTURE §3.2 (§20).
+- Each shadcn/ui component brings its own npm packages (for example the Base UI package, `class-variance-authority`, `cn`, `lucide-react`). **Every new package needs the developer's approval** before it is added (RULES §1.2) and must appear in ARCHITECTURE §3.2 (§20).
 - shadcn/ui code that we copy follows our rules after the copy: JSDoc on exported components and a comment before each logical block (RULES §3.3), texts from the message files (RULES §5).
-- Theme: the tokens of §3.2 replace the default theme variables in `app/globals.css`.
+- Setup without `shadcn init`: `components.json` is written by hand with the style `base-nova` (Base UI), so the tool never touches `app/globals.css`; the tokens of §3.2 stay the only theme variables (MEMORY D-135).
+- `shadcn add` always runs first with `--dry-run`, and never with `--overwrite` (RULES §5).
 
 ### 9.2 Components used and their states
 
@@ -386,3 +388,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-11-22 | 0.1 | First draft (not added to the repository): calm teal palette, Noto Sans and Noto Sans Bengali, mobile-first layout, AlignUI components, Remix Icon |
 | 2026-12-01 | 0.2 | Reworked by the developer's decisions: "Soft azure" palette with the 60-30-10 rule and computed contrast; shadcn/ui with Base UI and lucide instead of AlignUI and Remix Icon; desktop-first responsive layout with a phone-friendly upload screen; new sections for layers (z-index), text length, fonts and performance, illustrations, brand and the changes needed in other documents; aligned with the documents as of M02 |
 | 2026-12-01 | 0.3 | §4: the `bengali` subset name of `next/font/google` checked in Next.js 16.4.6 (T-047) |
+| 2026-12-01 | 0.4 | §3.2: own token `--destructive-hover`; §9.1: setup without `init`, `add` with `--dry-run` first and never `--overwrite` (T-048); §9.1: example packages updated (`cn`) |

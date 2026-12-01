@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.42
+**Document Version:** 0.43
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -768,6 +768,24 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Mobile first (the earlier draft, rejected by the developer).
 - Details: UI_DESIGN §2, §7; PRD §2; ARCHITECTURE §3.2
 
+#### D-133 · 2026-12-01 · File names of components from shadcn/ui
+- Decision: Files that come from shadcn/ui keep the tool's kebab-case name (`button.tsx`); our own components stay PascalCase (`SiteHeader.tsx`).
+- Reason: Windows file names ignore case, so a later `shadcn add` could write `button.tsx` over an edited `Button.tsx`. Other shadcn/ui components also import `@/components/ui/button`.
+- Alternatives: Rename to PascalCase as in RULES §2 (rejected: overwrite risk on Windows and broken imports in later components).
+- Details: RULES §2
+
+#### D-134 · 2026-12-01 · The name `cn`
+- Decision: `cn` (package and function) keeps its own name; it is not written out.
+- Reason: It is the package's proper name and the name used in all shadcn/ui code.
+- Alternatives: A wrapper `mergeClassNames` (rejected: one more layer, and copied code would need changes).
+- Details: RULES §2
+
+#### D-135 · 2026-12-01 · shadcn/ui setup without init
+- Decision: No `shadcn init`; `components.json` is written by hand (style `base-nova`). `shadcn add` runs with `--dry-run` first and never with `--overwrite`. Packages: `@base-ui/react` (MIT), `class-variance-authority` (Apache-2.0), `cn` (MIT), `lucide-react` (ISC). `shadcn` and `tw-animate-css` are not added until a component needs them.
+- Reason: `init` has no dry run and writes its own theme into `app/globals.css`, which could replace our tokens (UI_DESIGN §3.2). The `shadcn` package is the whole command-line tool with 32 packages; the four first components do not need its CSS file. Apache-2.0 is a permissive licence and fits an MIT project.
+- Alternatives: `init` and then restore `globals.css` by hand (rejected: risk of lost tokens); copying the code without the tool (rejected: UI_DESIGN §9.1 asks for the tool).
+- Details: UI_DESIGN §9.1; RULES §5
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -923,3 +941,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-11-29 | 0.40 | D-124 (identity hash key and output) |
 | 2026-11-29 | 0.41 | D-125 (time helpers: clock, Berlin calendar and month ranges) |
 | 2026-12-01 | 0.42 | New area 2.7 User Interface (D-130 – D-149): D-130 (UI components and icons), D-131 (colours), D-132 (desktop-first responsive design); D-059 (PDF preview in a frame); D-111 CSP part for inline downloads superseded; area 2.3 is now full; UI_DESIGN and SCREENS added to the document list |
+| 2026-12-01 | 0.43 | D-133 (file names of components from shadcn/ui), D-134 (the name `cn`), D-135 (shadcn/ui setup without init) |
