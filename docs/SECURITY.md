@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.16
+**Document Version:** 0.17
 **Status:** Draft
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-01
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -143,7 +143,7 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 | Content | Letter pages, reply PDFs and exports are encrypted (§5.2); source PDFs (public official documents) are stored as they are |
 | Paths | Generated: `<user id>/<letter id>/<random uuid>`; user file names are never used |
 | Viewing and download | No signed storage URLs. After an ownership check the API issues a **one-time download token valid for 15 minutes**, stored in Redis; the download endpoint checks the token, decrypts the file and streams it with `Content-Disposition` and `Cache-Control: no-store`. The endpoint sends the whole file in one response and does not offer partial (range) requests, so a single-use token works for the PDF preview **(verify with the browsers' PDF viewers)** |
-| PDF preview | The preview frame loads the same token-protected download endpoint |
+| PDF preview | The preview frame loads the same token-protected download endpoint. Download responses shown inline (PDF preview, original page view) may be framed only by the frontend origin (`frame-ancestors` with `FRONTEND_BASE_URL`); on phones the screen also offers "open in a new tab" (SCREENS §9 SC-O6) |
 | Deletion | Files are deleted together with their rows (DATA_MODEL §4, ARCHITECTURE §7.4) |
 
 ## 8. File Upload
@@ -263,8 +263,8 @@ Values come from configuration (ARCHITECTURE §11) so they can be tuned without 
 | Area | Rule |
 |---|---|
 | CORS | Only `CORS_ALLOWED_ORIGINS` (frontend URLs); no wildcard. Each origin is exactly `http(s)://host[:port]`; methods `GET, POST, PATCH, DELETE`; request headers `Authorization, Content-Type`; exposed header `Retry-After`; no credentials (Bearer tokens, no cookies); the `500` handler adds the permission itself, because it runs outside all middleware (MEMORY D-112) |
-| Security headers (frontend and API) | `Strict-Transport-Security`, `Content-Security-Policy` (no inline scripts except Next.js requirements, no third-party scripts except Stripe redirect and Sentry), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera only for the app itself), `frame-ancestors 'none'` |
-| API header values | `Strict-Transport-Security: max-age=63072000; includeSubDomains` (no `preload`); `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, except on Swagger UI (`/docs`, `/docs/oauth2-redirect`, only outside production); `Permissions-Policy: camera=(), microphone=(), geolocation=()`; set by one middleware, and by the `500` handler, which runs outside all middleware (MEMORY D-111) |
+| Security headers (frontend and API) | `Strict-Transport-Security`, `Content-Security-Policy` (no inline scripts except Next.js requirements, no third-party scripts except Stripe redirect and Sentry), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera only for the app itself), `frame-ancestors 'none'`; the frontend CSP allows the API origin as a frame source for the PDF preview |
+| API header values | `Strict-Transport-Security: max-age=63072000; includeSubDomains` (no `preload`); `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, except on Swagger UI (`/docs`, `/docs/oauth2-redirect`, only outside production); exception: inline responses of `GET /downloads/{download_token}` send `frame-ancestors` with the frontend origin instead of `'none'`; attachment downloads and every other response keep `'none'` (MEMORY D-059); `Permissions-Policy: camera=(), microphone=(), geolocation=()`; set by one middleware, and by the `500` handler, which runs outside all middleware (MEMORY D-111) |
 | CSRF | The API uses Bearer tokens, not cookies, so classic CSRF does not apply; the webhook uses Stripe signatures |
 | XSS | React escaping; no `dangerouslySetInnerHTML`; AI output and user text always rendered as text |
 | Input validation | Every request body validated by Pydantic schemas; unknown fields rejected |
@@ -420,3 +420,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-11-23 | 0.14 | §12: exact CORS rules of the API (MEMORY D-112) |
 | 2026-11-25 | 0.15 | §4.3: token verification with the JWKS public keys, key cache and non-blocking fetch (MEMORY D-053); §7, §13: `SUPABASE_SERVICE_ROLE_KEY` renamed to `SUPABASE_SECRET_KEY` (MEMORY D-052) |
 | 2026-11-29 | 0.16 | §5.4: the identity hash key is never equal to an encryption key and is permanent; only a leaked key is replaced, and then purged people could get a second trial (T-045, MEMORY D-124) |
+| 2026-12-01 | 0.17 | §7: inline download responses (PDF preview, original page view) may be framed only by the frontend origin; "open in a new tab" on phones; §12: inline responses of `GET /downloads/{download_token}` send `frame-ancestors` with the frontend origin, everything else keeps `'none'`; the frontend CSP allows the API origin as a frame source (MEMORY D-059) |

@@ -92,6 +92,8 @@ Then start our own services with `docker compose up --build`.
 - [DATA_MODEL](docs/DATA_MODEL.md) — tables and business rules
 - [SECURITY](docs/SECURITY.md) — data protection and security rules
 - [RAG](docs/RAG.md) — knowledge ingestion, retrieval and prompts
+- [UI_DESIGN](docs/UI_DESIGN.md) — look and feel, colours, components, accessibility
+- [SCREENS](docs/SCREENS.md) — every screen: route, content, states and wireframe
 - [RULES](docs/RULES.md) — development rules
 - [TASKS](docs/TASKS.md) — build plan
 - [MEMORY](docs/MEMORY.md) — decisions and open checks

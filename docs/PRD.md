@@ -1,9 +1,9 @@
 # Product Requirements Document (PRD)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.22
+**Document Version:** 0.23
 **Status:** Draft
-**Last updated:** 2026-11-22
+**Last updated:** 2026-12-01
 
 > This document answers **what** we are building and **why**.
 > Technical details live in other documents (see [Related Documents](#14-related-documents)).
@@ -33,6 +33,8 @@ Consequences include missed deadlines, lost benefits, unnecessary costs, and str
 - Comfortable with basic apps (photo, upload, download, print).
 - Prefer explanations in **Bengali (Bangla)**; often type in **Banglish** or English.
 - Need a reply in correct **German** that they can sign and send by post.
+
+**Design priority:** desktop first; every screen is responsive for tablet and phone, and the upload screen is built for the phone camera (UI_DESIGN §2).
 
 **Secondary (internal):** Admin (product owner) who manages authorities, knowledge sources, plans and pricing, and monitors usage and billing, **without access to any user provided content**.
 
@@ -399,6 +401,8 @@ All project documents live in `docs/`:
 | SECURITY.md | Data protection, access rules, GDPR, payments security |
 | DATA_MODEL.md | Tables, relationships, enforcement of business rules |
 | RAG.md | Knowledge ingestion, retrieval, prompts, evaluation |
+| UI_DESIGN.md | Look and feel: principles, colours, type, layout, components, accessibility |
+| SCREENS.md | Every screen: route, content, API data, states and wireframe |
 
 ## 15. Change Log
 
@@ -426,3 +430,4 @@ All project documents live in `docs/`:
 | 2026-11-21 | 0.20 | Final review: MCP tokens per access token in the statistics (AD-07) |
 | 2026-11-22 | 0.21 | §4: neutral example of an external AI client (MEMORY D-101) |
 | 2026-11-22 | 0.22 | References to the API design document changed to `API_DESIGN.md` and `API_DESIGN §` (MEMORY D-105) |
+| 2026-12-01 | 0.23 | Design priority in §2: desktop first, responsive for tablet and phone, upload built for the phone camera (UI_DESIGN §2); UI_DESIGN.md and SCREENS.md added to §14 (MEMORY D-132) |
