@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.46
+**Document Version:** 0.47
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -822,6 +822,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: One module-level client for server and browser (rejected: data could leak between requests); devtools package (rejected for now: no real queries yet).
 - Details: ARCHITECTURE §6; RULES §5; Next.js guide "client-side data fetching with TanStack Query"
 
+#### D-142 · 2026-12-01 · API client and error type
+- Decision: `lib/api/client.ts` has `requestApi`. The base URL is read as `process.env.NEXT_PUBLIC_API_BASE_URL` written out in full; the path is the full API path and must start with a single `/`. The access token is an optional argument of each call, never module state. Requests use `credentials: "omit"` and `cache: "no-store"`. Every error is an `ApiError` with `status`, `code`, `title`, `detail`, `instance` and `fieldErrors`; a body that is not Problem Details gets `unexpected_response`, a network failure gets `network_error` (status 0); a cancelled request is passed on unchanged. Queries are not retried for 4xx errors; other errors keep the TanStack Query default of 3 tries.
+- Reason: One error type lets T-053 translate by `code`. A token argument avoids hidden shared state, and the path check stops the token from going to another host. A 4xx error does not change on retry.
+- Alternatives: A global token setter (rejected: hidden state, risk between users on the server); the client adds `/api/v1` itself (rejected: `/health` is outside it, and generated paths already contain it); retry for every error (rejected: wasted calls, worse on `429`).
+- Details: API_DESIGN §2.1, §3; SECURITY §12, §15; RULES §5; ARCHITECTURE §6, §11.2
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -982,3 +988,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-01 | 0.44 | D-136 (UI language in a cookie, read on the server), D-137 (default UI language: English), D-138 (AI content is always Bengali, whatever the UI language) |
 | 2026-12-01 | 0.45 | D-139 (setting the language cookie with a Server Action), D-140 (language switch: dropdown with flags and language names); open check K-40 (lawyer: `NEXT_LOCALE` strictly necessary, listed on the Datenschutz page) |
 | 2026-12-01 | 0.46 | D-141 (TanStack Query client setup) |
+| 2026-12-01 | 0.47 | D-142 (API client and error type) |
