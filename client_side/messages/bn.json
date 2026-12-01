@@ -1,5 +1,13 @@
 {
   "layout": {
     "appName": "Behördenbrief Assistant"
+  },
+  "languageSwitch": {
+    "menuLabel": "ভাষা",
+    "triggerLabel": "ভাষা: {shortCode}",
+    "englishOption": "English",
+    "bengaliOption": "বাংলা",
+    "englishShortCode": "EN",
+    "bengaliShortCode": "বাং"
   }
 }

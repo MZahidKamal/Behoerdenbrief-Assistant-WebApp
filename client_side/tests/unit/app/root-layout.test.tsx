@@ -131,8 +131,8 @@ describe("RootLayout", () => {
     const renderedDocument = await renderRootLayoutToDocument();
 
     // Assert
-    const headerElement = renderedDocument.querySelector("header");
-    expect(headerElement?.textContent).toBe("Behördenbrief Assistant");
+    const appNameElement = renderedDocument.querySelector("header p");
+    expect(appNameElement?.textContent).toBe("Behördenbrief Assistant");
   });
 });
 

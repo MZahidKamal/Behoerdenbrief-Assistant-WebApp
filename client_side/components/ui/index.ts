@@ -15,5 +15,16 @@ export {
   CardTitle,
 } from "./card";
 export type { CardProps } from "./card";
+export {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "./dropdown-menu";
+export type { DropdownMenuContentProps } from "./dropdown-menu";
+export { BangladeshFlagIcon, UnitedKingdomFlagIcon } from "./FlagIcons";
+export type { FlagIconProps } from "./FlagIcons";
 export { Input } from "./input";
+export { LanguageSwitch } from "./LanguageSwitch";
 export { SiteHeader } from "./SiteHeader";
