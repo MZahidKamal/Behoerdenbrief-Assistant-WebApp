@@ -27,6 +27,7 @@
   --input: #64748B;
   --ring: #1D4ED8;
   --destructive: #B42318;
+  --destructive-hover: #912018; /* own */
   --danger-background: #FEF3F2; /* own */
   --deadline: #92400E; /* own */
   --deadline-background: #FEF3C7; /* own */
@@ -89,6 +90,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
   --color-danger-background: var(--danger-background);
   --color-deadline: var(--deadline);
   --color-deadline-background: var(--deadline-background);
