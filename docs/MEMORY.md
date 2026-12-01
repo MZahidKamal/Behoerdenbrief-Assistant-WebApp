@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.45
+**Document Version:** 0.46
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -816,6 +816,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Toggle Group with two text buttons (UI_DESIGN §9.2 before this decision; rejected by the developer for the look); language names translated into the current UI language (rejected: "Bengali" is hard to find for a user who reads only Bengali); flag emoji (rejected: not shown on Windows); a flag icon package (rejected: a new dependency for two small pictures).
 - Details: UI_DESIGN §8, §9.2, §12, §14; MEMORY D-139
 
+#### D-141 · 2026-12-01 · TanStack Query client setup
+- Decision: `lib/query-client.ts` creates the query client. A server render always gets a new client; the browser keeps one client for the whole visit. `lib/QueryProvider.tsx` (Client Component) wraps the header and main area in the root layout. TanStack Query defaults are kept until T-052 (no retry for 4xx) and T-057 (polling). No server prefetch or hydration (RULES §5), no devtools package.
+- Reason: A shared server client could mix the cached data of two users. One browser client keeps the cache across page changes. Defaults that depend on the API error type wait for that type.
+- Alternatives: One module-level client for server and browser (rejected: data could leak between requests); devtools package (rejected for now: no real queries yet).
+- Details: ARCHITECTURE §6; RULES §5; Next.js guide "client-side data fetching with TanStack Query"
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -975,3 +981,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-01 | 0.43 | D-133 (file names of components from shadcn/ui), D-134 (the name `cn`), D-135 (shadcn/ui setup without init) |
 | 2026-12-01 | 0.44 | D-136 (UI language in a cookie, read on the server), D-137 (default UI language: English), D-138 (AI content is always Bengali, whatever the UI language) |
 | 2026-12-01 | 0.45 | D-139 (setting the language cookie with a Server Action), D-140 (language switch: dropdown with flags and language names); open check K-40 (lawyer: `NEXT_LOCALE` strictly necessary, listed on the Datenschutz page) |
+| 2026-12-01 | 0.46 | D-141 (TanStack Query client setup) |

@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.51
+**Document Version:** 0.52
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -325,7 +325,8 @@ client_side/
 │   │   ├── openapi.json        # Exported OpenAPI document (generated, do not edit)
 │   │   └── schema.d.ts         # Generated from openapi.json by openapi-typescript (do not edit)
 │   ├── supabase.ts             # Auth client only
-│   └── query-client.ts         # TanStack Query setup
+│   ├── query-client.ts         # TanStack Query setup
+│   └── QueryProvider.tsx       # Gives the query client to the app (root layout)
 ├── messages/
 │   ├── en.json
 │   └── bn.json
@@ -1132,3 +1133,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-01 | 0.49 | §3.2: packages of the shadcn/ui components named: `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`; setup without `init` (T-048, MEMORY D-135) |
 | 2026-12-01 | 0.50 | §3.2: next-intl without i18n routing, UI language in the cookie `NEXT_LOCALE`; §6: folder `i18n/` added (T-049, MEMORY D-136) |
 | 2026-12-01 | 0.51 | §6: `i18n/locale-cookie-action.ts` added; §9.3: unit tests also cover the language switch and the message key check (T-050, MEMORY D-139) |
+| 2026-12-01 | 0.52 | §6: `lib/QueryProvider.tsx` added next to `lib/query-client.ts` (T-051, MEMORY D-141) |

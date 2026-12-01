@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.31
+**Document Version:** 0.32
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -408,7 +408,7 @@ Total: 389 tasks.
   - Read: RULES §5; UI_DESIGN §7, §14
   - Learn: Keeping translations complete
 
-- [ ] **T-051** · TanStack Query provider
+- [x] **T-051** · TanStack Query provider
   - Done when: `lib/query-client.ts` and a provider in the root layout; a sample query in a test
   - Depends on: T-047
   - Read: ARCHITECTURE §6
@@ -443,6 +443,7 @@ Total: 389 tasks.
   - Depends on: T-055
   - Read: API_DESIGN §2.1
   - Learn: React context and hooks for auth state
+  - Note: On logout, empty the TanStack Query cache with `queryClient.clear()`. The cache can hold personal data, such as letter text, and the next user of the same browser must not see it (MEMORY D-141).
 
 - [ ] **T-057** · Polling hook
   - Done when: A hook polls a query every `NEXT_PUBLIC_POLL_INTERVAL_MS` and stops at `ready` or `failed`; unit tests
@@ -2507,3 +2508,4 @@ Total: 389 tasks.
 | 2026-12-01 | 0.29 | T-048 done (Button, Card, Input and Alert from shadcn/ui (Base UI, style `base-nova`) in `components/ui/`, changed to our tokens and rules: global focus ring, 44px touch height, Button loading state, Alert variants info, success, warning and error with fixed icons and `role="alert"` only for errors; own token `--destructive-hover`; `components.json` without `init`; packages `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`; `cross-spawn` updated to 7.1.2 (GHSA-ghv9-86vm-4v8m); MEMORY D-133 – D-135; UI_DESIGN 0.4, RULES 0.15) |
 | 2026-12-01 | 0.30 | T-049 done (next-intl 4.16.2 without i18n routing: `i18n/request.ts` reads the cookie `NEXT_LOCALE`, accepts only `en` or `bn`, default English, and loads `messages/en.json` or `messages/bn.json`; a language asked for by server code wins over the cookie; message keys type-checked through `AppConfig`; root layout with `<html lang>`, `NextIntlClientProvider`, title from the messages and `instant = false`; header text from the messages; placeholder `messages/index.ts` removed; `i18n/` added to the coverage list; MEMORY D-136 – D-138; UI_DESIGN 0.5, RAG 0.7) |
 | 2026-12-01 | 0.31 | T-050 done (language switch as a dropdown in the header: pill trigger with round flag, short code and chevron; menu with radio items, language names in their own language and `lang` per item (MEMORY D-140); Server Action `i18n/locale-cookie-action.ts` accepts only `en` or `bn` and sets `NEXT_LOCALE` with `HttpOnly`, `SameSite=Lax`, 1 year, `Secure` in production (MEMORY D-139); shadcn/ui Dropdown Menu trimmed to root, trigger, content, radio group and radio item, open and close animation with Base UI start and end states instead of `tw-animate-css`; own flag SVGs in `components/ui/FlagIcons.tsx`; key check test: both message files have the same keys in both directions and no empty text; open check K-40; UI_DESIGN 0.6, SCREENS 0.4, SECURITY 0.18, ARCHITECTURE 0.51, MEMORY 0.45) |
+| 2026-12-01 | 0.32 | T-051 done (@tanstack/react-query 5.108.4; `lib/query-client.ts` with `createQueryClient` and `getQueryClient`: a new client for each server render, one client in the browser, TanStack Query defaults kept; `lib/QueryProvider.tsx` wraps the header and main area in the root layout; tests for both paths (server test in the Node.js environment) and a sample query through the real provider; T-056 note: empty the cache with `queryClient.clear()` on logout; ARCHITECTURE 0.52, MEMORY 0.46 D-141) |
