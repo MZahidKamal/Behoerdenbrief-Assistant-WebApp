@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.3
+**Document Version:** 0.4
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -119,7 +119,7 @@ Phone (< 768 px):
 
 | Section | Content | Components |
 |---|---|---|
-| Top bar | Logo, language switch, "Log in" | Toggle Group, Button (ghost) |
+| Top bar | Logo, language switch, "Log in" | `LanguageSwitch` (Dropdown Menu), Button (ghost) |
 | Hero | Left: one reassuring sentence and one short line; primary button "Start free" → S-04, link "Log in". Right: a calm illustration of the three steps (icons in soft circles, UI_DESIGN §17) | Button |
 | How it works | Three steps: take a photo → get the Bengali explanation → get the German reply letter | Cards |
 | Supported authorities | Static list from the message files (the authority endpoint needs login) | Badges |
@@ -734,3 +734,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-11-22 | 0.1 | First draft (not added to the repository): screen map, redirect rules, app shell, all screens with phone-first wireframes, open points |
 | 2026-12-01 | 0.2 | Desktop-first wireframes for every main screen with tablet and phone rules; phone-friendly upload screen with camera buttons; task numbers per screen; new screen S-26 "Account deleted" (T-350); reply tab with a sticky chat panel on desktop; responsive summary; labels in English; aligned with the documents as of M02 |
 | 2026-12-01 | 0.3 | §9 SC-O4 partly solved: the routes are named in ARCHITECTURE §6 (0.48); the 2FA set-up place is still open; §1 note on routes updated; §9 SC-O1: route part removed (routes are in ARCHITECTURE §6), only the PRD feature question stays open |
+| 2026-12-01 | 0.4 | S-01 top bar: the language switch is `LanguageSwitch` (Dropdown Menu), not a Toggle Group (T-050, MEMORY D-140) |
