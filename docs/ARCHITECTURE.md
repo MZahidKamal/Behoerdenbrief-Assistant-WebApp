@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.49
+**Document Version:** 0.50
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -124,7 +124,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Styling | Tailwind CSS with shadcn/ui components (copied into `components/ui/` with the shadcn/ui tool, no `init`; MEMORY D-135), Base UI primitives (`@base-ui/react`), `class-variance-authority` for variants, `cn` for merging class names, and lucide icons (`lucide-react`) (UI_DESIGN §8–§9) | Accessible components that we own as code; desktop-first, responsive design |
 | Server state | TanStack Query | Caching, retries, mutations and status polling in the browser |
 | Forms | React Hook Form + Zod | Few re-renders, type-safe validation |
-| i18n | next-intl | All UI text in message files (English + Bengali) |
+| i18n | next-intl, without i18n routing: the UI language is in the cookie `NEXT_LOCALE`, read on the server in `i18n/request.ts` (MEMORY D-136) | All UI text in message files (English + Bengali) |
 | PWA | Web app manifest + service worker | Installable app, push notifications |
 | PDF preview | Browser's built-in PDF viewer, loading the token-protected download endpoint in an embedded frame | No extra library; files stay encrypted in storage |
 | API types | Generated from FastAPI OpenAPI schema with openapi-typescript (RULES §5) | Frontend breaks at build time if the API changes |
@@ -314,6 +314,10 @@ client_side/
 │   ├── billing/                # plan display, Stripe Checkout / Portal redirects, invoices
 │   └── admin/
 ├── components/ui/              # Shared Tailwind components (Button, Card, …)
+├── i18n/
+│   ├── request.ts              # next-intl: UI language from the cookie, loads the messages
+│   ├── locale-settings.ts      # Supported languages, default language, cookie name
+│   └── app-config.d.ts         # Message keys and languages for TypeScript
 ├── lib/
 │   ├── api/
 │   │   ├── client.ts           # fetch wrapper: base URL, JWT, error mapping
@@ -1125,3 +1129,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-11-29 | 0.47 | §3.1: package `tzdata` for the Europe/Berlin time zone data; §4.1: `core/date_and_time.py` added (T-046, MEMORY D-125) |
 | 2026-12-01 | 0.48 | Header: pointers to UI_DESIGN.md and SCREENS.md; §3.2: styling with shadcn/ui components, Base UI primitives and lucide icons, desktop-first responsive design (MEMORY D-130, D-132); §6: routes of SCREENS §1 named (landing page, letter history, complete-profile, notifications, admin mcp-tokens and audit-log, account-deleted) and pointer to SCREENS.md; §11.1: `FRONTEND_BASE_URL` also gives the frame-ancestors value of inline downloads (SECURITY §12, MEMORY D-059) |
 | 2026-12-01 | 0.49 | §3.2: packages of the shadcn/ui components named: `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`; setup without `init` (T-048, MEMORY D-135) |
+| 2026-12-01 | 0.50 | §3.2: next-intl without i18n routing, UI language in the cookie `NEXT_LOCALE`; §6: folder `i18n/` added (T-049, MEMORY D-136) |

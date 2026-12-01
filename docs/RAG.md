@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.6
+**Document Version:** 0.7
 **Status:** Draft
-**Last updated:** 2026-11-22
+**Last updated:** 2026-12-01
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -422,13 +422,13 @@ The explanation shows the uncertainty message (PRD E-05) when **either**:
 - retrieval is **weak** (§6.1), or
 - the model returns `confidence_level = low` or `readability = poor`.
 
-The message is built by the app from three parts: a fixed Bengali text from the UI translations ("the app is not sure"), the model's `uncertainty_note` (what is unclear), and the advice to contact the authority with the contact details from the letter (`authority_contact`, if present) or a counselling centre. The rest of the explanation is still shown, marked as uncertain.
+The message is built by the app from three parts: a fixed Bengali text from `messages/bn.json`, also when the UI is in English (MEMORY D-138) ("the app is not sure"), the model's `uncertainty_note` (what is unclear), and the advice to contact the authority with the contact details from the letter (`authority_contact`, if present) or a counselling centre. The rest of the explanation is still shown, marked as uncertain.
 
 **Nothing found in the official sources (PRD E-05, R-02)**
 
 | Where | Rule |
 |---|---|
-| Explanation | When retrieval is weak (§6.1 step 6), `letter_explanations.official_sources_found` is `false` and the app adds a **fixed Bengali sentence** from the UI translations saying that the official sources contain nothing on this letter's topic. Weak chunks are not sent to the model; it explains only what the letter itself says and makes no statement about rules |
+| Explanation | When retrieval is weak (§6.1 step 6), `letter_explanations.official_sources_found` is `false` and the app adds a **fixed Bengali sentence** from `messages/bn.json`, also when the UI is in English (MEMORY D-138), saying that the official sources contain nothing on this letter's topic. Weak chunks are not sent to the model; it explains only what the letter itself says and makes no statement about rules |
 | Chat | When the explanation's chunks do not cover the question and `search_official_sources` returns `found: false`, and the letter does not answer it either, the model says so plainly (`answer_basis = not_found`) and advises asking the authority; it never guesses |
 
 ### 8.3 Content limits
@@ -533,3 +533,4 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 | 2026-11-21 | 0.4 | Aligned with DESIGN 0.4: user can pick the authority after a wrong `authority_not_supported`; chat `answer_basis` and sources stored and shown; `official_sources_found` flag |
 | 2026-11-21 | 0.5 | Final review: MCP query embeddings recorded as `mcp_query`; `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` |
 | 2026-11-22 | 0.6 | References to the API design document changed to `API_DESIGN.md` and `API_DESIGN §` (MEMORY D-105) |
+| 2026-12-01 | 0.7 | §8.2: the fixed "not sure" text and the "nothing found" sentence always come from `messages/bn.json`, also when the UI is in English (MEMORY D-138) |
