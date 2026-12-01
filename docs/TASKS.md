@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.34
+**Document Version:** 0.35
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -426,7 +426,7 @@ Total: 389 tasks.
   - Read: API_DESIGN §3.5
   - Learn: Translating API errors
 
-- [ ] **T-054** · Generated API types
+- [x] **T-054** · Generated API types
   - Done when: `npm run generate:api-types` runs `export_openapi_schema` and openapi-typescript; `openapi.json` and `schema.d.ts` are committed; `client.ts` uses the generated types
   - Depends on: T-028, T-052
   - Read: RULES §5; ARCHITECTURE §10
@@ -2511,3 +2511,4 @@ Total: 389 tasks.
 | 2026-12-01 | 0.32 | T-051 done (@tanstack/react-query 5.108.4; `lib/query-client.ts` with `createQueryClient` and `getQueryClient`: a new client for each server render, one client in the browser, TanStack Query defaults kept; `lib/QueryProvider.tsx` wraps the header and main area in the root layout; tests for both paths (server test in the Node.js environment) and a sample query through the real provider; T-056 note: empty the cache with `queryClient.clear()` on logout; ARCHITECTURE 0.52, MEMORY 0.46 D-141) |
 | 2026-12-01 | 0.33 | T-052 done (`lib/api/client.ts` with `requestApi` and `ApiError`: base URL from `NEXT_PUBLIC_API_BASE_URL` written out in full, path must start with a single `/`, Bearer token as an optional argument per call, `credentials: "omit"` and `cache: "no-store"`; Problem Details become `ApiError` with `status`, `code`, `title`, `detail`, `instance` and `fieldErrors`; `unexpected_response` for a body that is not Problem Details, `network_error` (status 0) for a network failure, a cancel passed on unchanged; `lib/query-client.ts`: no retry for 4xx errors, other errors keep 3 retries; `lib/api/index.ts` exports the client; `client_side/.env.example` with `NEXT_PUBLIC_API_BASE_URL`; unit tests with a fake fetch; MEMORY 0.47 D-142) |
 | 2026-12-01 | 0.34 | T-053 done (`errors.<code>` texts in both message files for 56 codes: API_DESIGN §3.3, the endpoint codes, the background codes of letters, replies and knowledge sources, `network_error` and `unexpected_response`; `errors.fallback` for unknown codes and other errors; hook `lib/api/useApiErrorText.ts` looks a code up only when it is an own key of the `errors` texts (`Object.hasOwn`); unit tests in both languages, with mutation checks for the key check and the fallback; API_DESIGN 0.11, ARCHITECTURE 0.53, MEMORY 0.48 D-143) |
+| 2026-12-01 | 0.35 | T-054 done (openapi-typescript 7.13.0; `npm run generate:api-types` writes `lib/api/openapi.json` and `lib/api/schema.d.ts`, both committed and the same bytes on every run; ESLint ignores `schema.d.ts`; `requestApi` typed from `paths` with a required `method`, typed body and typed answer; untyped `sendApiRequest` keeps the D-142 behaviour and is not exported from `index.ts`; paths with path or query parameters not callable yet; type tests checked by `npx tsc --noEmit`, four mutation checks; MEMORY 0.49 D-144, K-38) |

@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.48
+**Document Version:** 0.49
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -834,6 +834,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: `t.has(code)` (rejected: it needs a cast for a code that is not checked, and it can match built-in properties); a hand-written list of codes in TypeScript (rejected: a second copy of the keys that can drift from the message files); `invalid_stripe_signature` and the AI tool codes (left out: they never reach a browser).
 - Details: API_DESIGN §3.5; UI_DESIGN §10, §14; RULES §5; MEMORY D-142
 
+#### D-144 · 2026-12-01 · Generated API types
+- Decision: `npm run generate:api-types` runs `uv run --directory ../server_side python -m app.command_line export_openapi_schema` and then `openapi-typescript lib/api/openapi.json --output lib/api/schema.d.ts` (openapi-typescript 7.13.0, exact version, no extra options). Both files are committed and never edited by hand; ESLint ignores `schema.d.ts`. `requestApi` is typed with `paths` from `schema.d.ts`: only a path and method that exist in the OpenAPI document compile, `method` is required, `body` has the request type (or is not allowed), and the answer has the success type (200, 201 or 202; `undefined` for 204). The untyped `sendApiRequest` keeps the D-142 behaviour; it is exported from `client.ts` only for the tests. Features import the client only from `@/lib/api` (`lib/api/index.ts`) and never call `sendApiRequest`. Operations with path or query parameters are not callable yet; the first task that needs them adds them. The block on path and query parameters has no project test yet; the first task that adds such an endpoint must add a type test for it with a real path. The answer type is not checked at run time (it comes from our own API); error bodies still are (D-142). The type tests in `tests/unit/lib/api/client-types.test.ts` are checked only by `npx tsc --noEmit`, not by `npm test`.
+- Reason: Frontend and backend types cannot drift: a wrong path, method, body or answer type fails at compile time. `--directory` avoids `cd`, so the script works in `cmd.exe` (the shell npm uses on Windows) and in Git Bash. Both generated files are the same bytes on every run (LF, no timestamp), so running the script again gives no git diff. Parameter support waits until a real endpoint can test it.
+- Alternatives: openapi-fetch (rejected: a second error model next to D-142, and a new package); an untyped path with a response type named by the caller (rejected: the type can drift from the API); exporting `sendApiRequest` from `index.ts` (rejected: features could skip the types); Problem Details types from the schema (not possible yet, K-38).
+- Details: RULES §5; ARCHITECTURE §6, §10; MEMORY D-142, K-38
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -879,7 +885,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-35 | Minimum age 18 is sufficient for contract and consent | API_DESIGN §1.12 | open | |
 | K-36 | TK terms of use allow crawling for a commercial product | RAG §3.2 | open | |
 | K-37 | robots.txt and terms of use of arbeitsagentur.de, bmwsb.bund.de, gesetze-im-internet.de and verwaltung.bund.de allow crawling for a commercial product | RAG §3.2 | open | |
-| K-38 | OpenAPI shows FastAPI's default `HTTPValidationError` for 422 and no Problem Details error answers (API_DESIGN §1.11); add a task before the frontend uses generated error types | API_DESIGN §1.11, §3; RULES §5 | open | |
+| K-38 | OpenAPI shows FastAPI's default `HTTPValidationError` for 422 and no Problem Details error answers (API_DESIGN §1.11); add a task before the frontend uses generated error types. Routes do not yet declare their Problem Details error responses, so `ProblemDetailsResponse` is missing from the OpenAPI document; when the backend declares them, switch `client.ts` to `components["schemas"]["ProblemDetailsResponse"]` | API_DESIGN §1.11, §3; RULES §5; MEMORY D-144 | open | |
 | K-39 | Local Supabase: asymmetric signing key and `/auth/v1/.well-known/jwks.json` in local Auth (D-053); how Compose containers reach the local Supabase (`host.docker.internal` or `--network-id`) | ARCHITECTURE §12.3, §13.5; T-388 | done | Local Auth serves an ES256 (P-256) public key at `/auth/v1/.well-known/jwks.json` without an own signing key file; that user tokens use it is confirmed with a real token in T-071 (K-04). Our containers reach the local Supabase through `host.docker.internal` (tested from the server image: API 200, database port open), so no shared Docker network is needed; Linux needs `extra_hosts` `host.docker.internal:host-gateway` (in `docker-compose.yml`; the E2E job in CI confirms it). The CLI publishes its ports on `0.0.0.0` and has no bind setting, so a Windows Firewall rule blocks incoming TCP 54320–54329 (README); Supabase Analytics is off (it would need the Docker daemon on tcp 2375). Supabase CLI 3.4.0. 2026-11-26 |
 | K-40 | Confirm with a lawyer that `NEXT_LOCALE` is strictly necessary (TDDDG §25(2)) and list it on the Datenschutz page | SECURITY §12; PRD L-02; K-30 | open | |
 
@@ -996,3 +1002,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-01 | 0.46 | D-141 (TanStack Query client setup) |
 | 2026-12-01 | 0.47 | D-142 (API client and error type) |
 | 2026-12-01 | 0.48 | D-143 (error texts by code) |
+| 2026-12-01 | 0.49 | D-144 (generated API types); K-38 extended (switch `client.ts` to the generated `ProblemDetailsResponse` once the routes declare it) |

@@ -1,0 +1,108 @@
+/**
+ * Type tests for the typed API client (MEMORY D-144).
+ * Only `npx tsc --noEmit` checks them: `npm test` runs this file, but
+ * type checks do nothing at run time. The request functions below are
+ * never called, so no request is sent.
+ */
+import { describe, expectTypeOf, it } from "vitest";
+
+import {
+  requestApi,
+  type ApiRequestBodyOption,
+  type ApiSuccessResponseBodyOf,
+} from "@/lib/api/client";
+
+// Fake generated operations: the OpenAPI document has no endpoint with a
+// request body or a 204 answer yet.
+type NoParameters = {
+  query?: never;
+  header?: never;
+  path?: never;
+  cookie?: never;
+};
+type OperationWithRequiredBody = {
+  parameters: NoParameters;
+  requestBody: { content: { "application/json": { name: string } } };
+  responses: {
+    201: { headers: unknown; content: { "application/json": { id: string } } };
+  };
+};
+type OperationWithOptionalBody = {
+  parameters: NoParameters;
+  requestBody?: { content: { "application/json": { name: string } } };
+  responses: {
+    200: { headers: unknown; content: { "application/json": { id: string } } };
+  };
+};
+type OperationWithNoContent = {
+  parameters: NoParameters;
+  requestBody?: never;
+  responses: { 204: { headers: unknown; content?: never } };
+};
+
+describe("requestApi types (checked by npx tsc --noEmit)", () => {
+  it("test_request_api_types_give_generated_answer_when_path_and_method_exist", () => {
+    const requestHealth = () => requestApi("/health", { method: "GET" });
+
+    expectTypeOf(requestHealth).returns.resolves.toEqualTypeOf<{
+      status: "ok";
+    }>();
+  });
+
+  it("test_request_api_types_reject_path_when_not_in_schema", () => {
+    const requestUnknownPath = () =>
+      // @ts-expect-error The path is not in the OpenAPI document.
+      requestApi("/api/v1/does-not-exist", { method: "GET" });
+
+    expectTypeOf(requestUnknownPath).toBeFunction();
+  });
+
+  it("test_request_api_types_reject_method_when_path_does_not_have_it", () => {
+    const requestWrongMethod = () =>
+      // @ts-expect-error GET is the only method of /health.
+      requestApi("/health", { method: "POST" });
+
+    expectTypeOf(requestWrongMethod).toBeFunction();
+  });
+
+  it("test_request_api_types_reject_body_when_operation_has_none", () => {
+    const requestWithBody = () =>
+      // @ts-expect-error GET /health has no request body.
+      requestApi("/health", { method: "GET", body: {} });
+
+    expectTypeOf(requestWithBody).toBeFunction();
+  });
+
+  it("test_request_api_types_reject_answer_type_when_it_does_not_match", () => {
+    const readWrongAnswerType = async () => {
+      // @ts-expect-error The answer of GET /health is { status: "ok" }.
+      const healthAnswer: { status: "other" } = await requestApi("/health", {
+        method: "GET",
+      });
+      return healthAnswer;
+    };
+
+    expectTypeOf(readWrongAnswerType).toBeFunction();
+  });
+
+  it("test_request_api_types_give_body_option_from_operation", () => {
+    expectTypeOf<
+      ApiRequestBodyOption<OperationWithRequiredBody>
+    >().toEqualTypeOf<{ body: { name: string } }>();
+    expectTypeOf<
+      ApiRequestBodyOption<OperationWithOptionalBody>
+    >().toEqualTypeOf<{ body?: { name: string } }>();
+    expectTypeOf<
+      ApiRequestBodyOption<OperationWithNoContent>
+    >().toEqualTypeOf<{ body?: never }>();
+  });
+
+  it("test_request_api_types_give_success_answer_from_operation", () => {
+    expectTypeOf<
+      ApiSuccessResponseBodyOf<OperationWithRequiredBody>
+    >().toEqualTypeOf<{ id: string }>();
+    expectTypeOf<
+      ApiSuccessResponseBodyOf<OperationWithNoContent>
+    >().toEqualTypeOf<undefined>();
+  });
+});

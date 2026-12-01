@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generate:api-types": "uv run --directory ../server_side python -m app.command_line export_openapi_schema && openapi-typescript lib/api/openapi.json --output lib/api/schema.d.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",
@@ -32,6 +33,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.4.6",
     "jsdom": "31.0.1",
+    "openapi-typescript": "7.13.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vitest": "5.1.1"

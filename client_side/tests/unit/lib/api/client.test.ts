@@ -1,5 +1,5 @@
 /**
- * Unit tests for the API client (MEMORY D-142).
+ * Unit tests for the API client (MEMORY D-142, D-144).
  * fetch is replaced by a fake for each test, so no backend runs. The
  * fake returns real Response objects, the same type the browser gives.
  */
@@ -9,6 +9,7 @@ import {
   ApiError,
   networkErrorCode,
   requestApi,
+  sendApiRequest,
   unexpectedResponseErrorCode,
 } from "@/lib/api/client";
 
@@ -61,13 +62,13 @@ afterEach(() => {
   vi.unstubAllEnvs();
 });
 
-describe("requestApi: building the request", () => {
-  it("test_request_api_sends_get_without_token_and_returns_json_when_no_options_given", async () => {
+describe("sendApiRequest: building the request", () => {
+  it("test_send_api_request_sends_get_without_token_and_returns_json_when_no_options_given", async () => {
     // Arrange
     fetchMock.mockResolvedValue(createJsonResponse({ status: "ok" }, 200));
 
     // Act
-    const responseBody = await requestApi<{ status: string }>("/health");
+    const responseBody = await sendApiRequest("/health");
 
     // Assert
     const { requestUrl, requestInit } = getFirstFetchCall();
@@ -81,12 +82,12 @@ describe("requestApi: building the request", () => {
     expect(requestHeaders.has("Content-Type")).toBe(false);
   });
 
-  it("test_request_api_sends_no_cookies_and_no_cache_when_called", async () => {
+  it("test_send_api_request_sends_no_cookies_and_no_cache_when_called", async () => {
     // Arrange
     fetchMock.mockResolvedValue(createJsonResponse({}, 200));
 
     // Act
-    await requestApi("/api/v1/me");
+    await sendApiRequest("/api/v1/me");
 
     // Assert
     const { requestInit } = getFirstFetchCall();
@@ -94,13 +95,13 @@ describe("requestApi: building the request", () => {
     expect(requestInit.cache).toBe("no-store");
   });
 
-  it("test_request_api_joins_with_one_slash_when_base_url_ends_with_slash", async () => {
+  it("test_send_api_request_joins_with_one_slash_when_base_url_ends_with_slash", async () => {
     // Arrange
     vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "http://localhost:8000/");
     fetchMock.mockResolvedValue(createJsonResponse({}, 200));
 
     // Act
-    await requestApi("/api/v1/letters");
+    await sendApiRequest("/api/v1/letters");
 
     // Assert
     expect(getFirstFetchCall().requestUrl).toBe(
@@ -108,12 +109,12 @@ describe("requestApi: building the request", () => {
     );
   });
 
-  it("test_request_api_adds_bearer_token_when_access_token_given", async () => {
+  it("test_send_api_request_adds_bearer_token_when_access_token_given", async () => {
     // Arrange
     fetchMock.mockResolvedValue(createJsonResponse({}, 200));
 
     // Act
-    await requestApi("/api/v1/me", { accessToken: testAccessToken });
+    await sendApiRequest("/api/v1/me", { accessToken: testAccessToken });
 
     // Assert
     const requestHeaders = new Headers(getFirstFetchCall().requestInit.headers);
@@ -122,12 +123,12 @@ describe("requestApi: building the request", () => {
     );
   });
 
-  it("test_request_api_sends_json_body_with_content_type_when_body_given", async () => {
+  it("test_send_api_request_sends_json_body_with_content_type_when_body_given", async () => {
     // Arrange
     fetchMock.mockResolvedValue(createJsonResponse({ is_read: true }, 200));
 
     // Act
-    await requestApi("/api/v1/letters/some-letter-id", {
+    await sendApiRequest("/api/v1/letters/some-letter-id", {
       method: "PATCH",
       body: { deadline: "2026-12-24" },
     });
@@ -140,37 +141,37 @@ describe("requestApi: building the request", () => {
     expect(requestHeaders.get("Content-Type")).toBe("application/json");
   });
 
-  it("test_request_api_passes_signal_to_fetch_when_signal_given", async () => {
+  it("test_send_api_request_passes_signal_to_fetch_when_signal_given", async () => {
     // Arrange
     const abortController = new AbortController();
     fetchMock.mockResolvedValue(createJsonResponse({}, 200));
 
     // Act
-    await requestApi("/api/v1/me", { signal: abortController.signal });
+    await sendApiRequest("/api/v1/me", { signal: abortController.signal });
 
     // Assert
     expect(getFirstFetchCall().requestInit.signal).toBe(abortController.signal);
   });
 
-  it("test_request_api_returns_undefined_when_status_is_204", async () => {
+  it("test_send_api_request_returns_undefined_when_status_is_204", async () => {
     // Arrange
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
 
     // Act
-    const responseBody = await requestApi("/api/v1/me", { method: "DELETE" });
+    const responseBody = await sendApiRequest("/api/v1/me", { method: "DELETE" });
 
     // Assert
     expect(responseBody).toBeUndefined();
   });
 });
 
-describe("requestApi: base URL and path checks", () => {
-  it("test_request_api_throws_without_fetch_when_base_url_not_set", async () => {
+describe("sendApiRequest: base URL and path checks", () => {
+  it("test_send_api_request_throws_without_fetch_when_base_url_not_set", async () => {
     // Arrange
     vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", undefined);
 
     // Act and Assert
-    await expect(requestApi("/api/v1/me")).rejects.toThrow(
+    await expect(sendApiRequest("/api/v1/me")).rejects.toThrow(
       "NEXT_PUBLIC_API_BASE_URL is not set.",
     );
     expect(fetchMock).not.toHaveBeenCalled();
@@ -182,19 +183,19 @@ describe("requestApi: base URL and path checks", () => {
     ["absolute URL", "https://evil.example/api/v1/me"],
     ["protocol-relative URL", "//evil.example/api/v1/me"],
   ])(
-    "test_request_api_throws_without_fetch_when_path_is_%s",
+    "test_send_api_request_throws_without_fetch_when_path_is_%s",
     async (_caseName, badPath) => {
       // Act and Assert
       await expect(
-        requestApi(badPath, { accessToken: testAccessToken }),
+        sendApiRequest(badPath, { accessToken: testAccessToken }),
       ).rejects.toThrow("The API path must start with a single '/'.");
       expect(fetchMock).not.toHaveBeenCalled();
     },
   );
 });
 
-describe("requestApi: errors", () => {
-  it("test_request_api_throws_api_error_with_all_members_when_problem_details_returned", async () => {
+describe("sendApiRequest: errors", () => {
+  it("test_send_api_request_throws_api_error_with_all_members_when_problem_details_returned", async () => {
     // Arrange
     fetchMock.mockResolvedValue(
       createJsonResponse(
@@ -213,7 +214,7 @@ describe("requestApi: errors", () => {
 
     // Act
     const apiError = await catchApiError(
-      requestApi("/api/v1/letters", {
+      sendApiRequest("/api/v1/letters", {
         method: "POST",
         body: {},
         accessToken: testAccessToken,
@@ -235,7 +236,7 @@ describe("requestApi: errors", () => {
     expect(apiError.message).not.toContain(testAccessToken);
   });
 
-  it("test_request_api_reads_field_errors_and_skips_broken_items_when_validation_failed", async () => {
+  it("test_send_api_request_reads_field_errors_and_skips_broken_items_when_validation_failed", async () => {
     // Arrange
     fetchMock.mockResolvedValue(
       createJsonResponse(
@@ -262,7 +263,7 @@ describe("requestApi: errors", () => {
 
     // Act
     const apiError = await catchApiError(
-      requestApi("/api/v1/registrations", { method: "POST", body: {} }),
+      sendApiRequest("/api/v1/registrations", { method: "POST", body: {} }),
     );
 
     // Assert
@@ -276,7 +277,7 @@ describe("requestApi: errors", () => {
     ]);
   });
 
-  it("test_request_api_uses_status_text_as_title_when_title_missing", async () => {
+  it("test_send_api_request_uses_status_text_as_title_when_title_missing", async () => {
     // Arrange
     fetchMock.mockResolvedValue(
       new Response(JSON.stringify({ code: "not_found" }), {
@@ -286,7 +287,7 @@ describe("requestApi: errors", () => {
     );
 
     // Act
-    const apiError = await catchApiError(requestApi("/api/v1/letters/x"));
+    const apiError = await catchApiError(sendApiRequest("/api/v1/letters/x"));
 
     // Assert
     expect(apiError.code).toBe("not_found");
@@ -302,13 +303,13 @@ describe("requestApi: errors", () => {
     ["a JSON list", JSON.stringify(["error"]), 500],
     ["an empty body", "", 503],
   ])(
-    "test_request_api_throws_unexpected_response_when_error_body_is_%s",
+    "test_send_api_request_throws_unexpected_response_when_error_body_is_%s",
     async (_caseName, responseText, status) => {
       // Arrange
       fetchMock.mockResolvedValue(new Response(responseText, { status }));
 
       // Act
-      const apiError = await catchApiError(requestApi("/api/v1/me"));
+      const apiError = await catchApiError(sendApiRequest("/api/v1/me"));
 
       // Assert
       expect(apiError.code).toBe(unexpectedResponseErrorCode);
@@ -317,24 +318,24 @@ describe("requestApi: errors", () => {
     },
   );
 
-  it("test_request_api_throws_unexpected_response_when_success_body_is_not_json", async () => {
+  it("test_send_api_request_throws_unexpected_response_when_success_body_is_not_json", async () => {
     // Arrange
     fetchMock.mockResolvedValue(new Response("not json", { status: 200 }));
 
     // Act
-    const apiError = await catchApiError(requestApi("/api/v1/me"));
+    const apiError = await catchApiError(sendApiRequest("/api/v1/me"));
 
     // Assert
     expect(apiError.code).toBe(unexpectedResponseErrorCode);
     expect(apiError.status).toBe(200);
   });
 
-  it("test_request_api_throws_network_error_when_fetch_fails_with_type_error", async () => {
+  it("test_send_api_request_throws_network_error_when_fetch_fails_with_type_error", async () => {
     // Arrange
     fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
 
     // Act
-    const apiError = await catchApiError(requestApi("/api/v1/me"));
+    const apiError = await catchApiError(sendApiRequest("/api/v1/me"));
 
     // Assert
     expect(apiError.code).toBe(networkErrorCode);
@@ -342,7 +343,7 @@ describe("requestApi: errors", () => {
     expect(apiError.detail).toBeNull();
   });
 
-  it("test_request_api_passes_cancel_on_unchanged_when_signal_aborted", async () => {
+  it("test_send_api_request_passes_cancel_on_unchanged_when_signal_aborted", async () => {
     // Arrange
     const abortController = new AbortController();
     abortController.abort();
@@ -351,16 +352,38 @@ describe("requestApi: errors", () => {
 
     // Act and Assert
     await expect(
-      requestApi("/api/v1/me", { signal: abortController.signal }),
+      sendApiRequest("/api/v1/me", { signal: abortController.signal }),
     ).rejects.toBe(abortError);
   });
 
-  it("test_request_api_passes_other_fetch_errors_on_unchanged_when_not_type_error", async () => {
+  it("test_send_api_request_passes_other_fetch_errors_on_unchanged_when_not_type_error", async () => {
     // Arrange
     const otherError = new RangeError("Some other problem.");
     fetchMock.mockRejectedValue(otherError);
 
     // Act and Assert
-    await expect(requestApi("/api/v1/me")).rejects.toBe(otherError);
+    await expect(sendApiRequest("/api/v1/me")).rejects.toBe(otherError);
+  });
+});
+
+describe("requestApi: typed request", () => {
+  it("test_request_api_sends_method_and_token_and_returns_json_when_path_is_in_schema", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({ status: "ok" }, 200));
+
+    // Act
+    const responseBody = await requestApi("/health", {
+      method: "GET",
+      accessToken: testAccessToken,
+    });
+
+    // Assert
+    const { requestUrl, requestInit } = getFirstFetchCall();
+    expect(responseBody).toEqual({ status: "ok" });
+    expect(requestUrl).toBe("http://localhost:8000/health");
+    expect(requestInit.method).toBe("GET");
+    expect(new Headers(requestInit.headers).get("Authorization")).toBe(
+      `Bearer ${testAccessToken}`,
+    );
   });
 });
