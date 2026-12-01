@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.2
+**Document Version:** 0.3
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -44,7 +44,7 @@
 | S-25 | Not found / general error | any | Global | — | — |
 | S-26 | Account deleted | `/account-deleted` | Public | Public | T-350 |
 
-Routes not yet named in ARCHITECTURE §6 are listed in §9 (SC-O4).
+All routes are named in ARCHITECTURE §6 (0.48); the place of the 2FA set-up is still open (§9 SC-O4).
 
 ### 1.1 Redirect rules (after login and on every user page)
 
@@ -720,10 +720,10 @@ Read-only table: time, admin customer number, action, table, target id, details 
 
 | # | Question | Affects |
 |---|---|---|
-| SC-O1 | The landing page (S-01) and the "account deleted" page (S-26) are not PRD features yet and need routes in ARCHITECTURE §6 | PRD §6, ARCHITECTURE §6 |
+| SC-O1 | The landing page (S-01) and the "account deleted" page (S-26) are not PRD features yet | PRD §6 |
 | SC-O2 | Home needs the nearest deadline and the letters with an open reply. `GET /letters` has no sort or filter by deadline or reply state; either add query parameters (for example `sort=effective_deadline`, `reply_open=true`) or use only the first page | API_DESIGN §4.5 |
 | SC-O3 | Return from Stripe: how the page knows it is a return (the success and cancel URLs both point to `/subscription`), how long it polls, and what it shows when the webhook is late | API_DESIGN §4.8, TASKS T-312 |
-| SC-O4 | Routes not named in ARCHITECTURE §6: `/letters` (history list), `/complete-profile`, `/notifications`, `/admin/audit-log`, `/admin/mcp-tokens`, `/account-deleted`, and where the 2FA set-up lives (Profile → Security is proposed) | ARCHITECTURE §6 |
+| SC-O4 | Partly solved: the routes are named in ARCHITECTURE §6 (0.48). Still open: where the 2FA set-up lives (Profile → Security is proposed). | ARCHITECTURE §6 |
 | SC-O5 | Language of the legal pages (German only, or German with a reading aid) — lawyer decision | S-02, TASKS T-380 |
 | SC-O6 | **Decided 2026-12-01:** the draft PDF preview and the original page view stay in an embedded frame (ARCHITECTURE §3.2, SECURITY §7). Download responses shown inline get `frame-ancestors` with the frontend origin instead of `'none'`; every other API response keeps `frame-ancestors 'none'`. The frontend CSP allows the API origin as a frame source. On phones a "open in a new tab" link is added as a fallback, because some phone browsers show PDFs in frames badly **(verify in T-273)** | SECURITY §7, §12; MEMORY D-111 and the new decision; TASKS T-140, T-273, T-370 |
 
@@ -733,3 +733,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 |---|---|---|
 | 2026-11-22 | 0.1 | First draft (not added to the repository): screen map, redirect rules, app shell, all screens with phone-first wireframes, open points |
 | 2026-12-01 | 0.2 | Desktop-first wireframes for every main screen with tablet and phone rules; phone-friendly upload screen with camera buttons; task numbers per screen; new screen S-26 "Account deleted" (T-350); reply tab with a sticky chat panel on desktop; responsive summary; labels in English; aligned with the documents as of M02 |
+| 2026-12-01 | 0.3 | §9 SC-O4 partly solved: the routes are named in ARCHITECTURE §6 (0.48); the 2FA set-up place is still open; §1 note on routes updated; §9 SC-O1: route part removed (routes are in ARCHITECTURE §6), only the PRD feature question stays open |
