@@ -1,7 +1,8 @@
 /**
  * API access: the fetch client and the API types generated from the
  * backend's OpenAPI document, and the hook for error texts
- * (ARCHITECTURE §6, RULES §5).
+ * (ARCHITECTURE §6, RULES §5). Features import only from here; the
+ * untyped `sendApiRequest` is left out on purpose (MEMORY D-144).
  */
 export {
   ApiError,
@@ -13,6 +14,5 @@ export type {
   ApiErrorFields,
   ApiFieldError,
   ApiRequestMethod,
-  ApiRequestOptions,
 } from "@/lib/api/client";
 export { useApiErrorText } from "@/lib/api/useApiErrorText";

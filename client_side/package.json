@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "generate:api-types": "uv run --directory ../server_side python -m app.command_line export_openapi_schema && openapi-typescript lib/api/openapi.json --output lib/api/schema.d.ts"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

@@ -2,8 +2,10 @@
  * The fetch client for the backend API. It builds the URL from
  * NEXT_PUBLIC_API_BASE_URL, adds the Bearer token when given, and turns
  * every error into one ApiError with a `code` (API_DESIGN §2.1, §3;
- * MEMORY D-142).
+ * MEMORY D-142). Paths, bodies and answers are typed with the types
+ * generated from the OpenAPI document (RULES §5, MEMORY D-144).
  */
+import type { paths } from "@/lib/api/schema";
 
 /** HTTP methods the API uses (API_DESIGN §1.5). */
 export type ApiRequestMethod = "GET" | "POST" | "PATCH" | "DELETE";
@@ -29,6 +31,95 @@ export type ApiRequestOptions = {
   /** Signal to cancel the request (TanStack Query gives one). */
   signal?: AbortSignal;
 };
+
+// The JSON content of a request body or a response in the generated types.
+type JsonContent<ContentBody> = {
+  content: { "application/json": ContentBody };
+};
+
+// The generated operation of one path and method, or never when the path
+// has no such method.
+type ApiOperation<
+  Path extends keyof paths,
+  Method extends ApiRequestMethod,
+> =
+  Lowercase<Method> extends keyof paths[Path]
+    ? NonNullable<paths[Path][Lowercase<Method>]>
+    : never;
+
+// The methods of a path that the client can call. Operations with path or
+// query parameters are left out until a task needs them (MEMORY D-144).
+type CallableMethodOfPath<Path extends keyof paths> = {
+  [Method in ApiRequestMethod]: [ApiOperation<Path, Method>] extends [never]
+    ? never
+    : ApiOperation<Path, Method> extends {
+          parameters: { path?: never; query?: never };
+        }
+      ? Method
+      : never;
+}[ApiRequestMethod];
+
+// Every API path the client can call, from the generated schema.
+type ApiPath = {
+  [Path in keyof paths]: [CallableMethodOfPath<Path>] extends [never]
+    ? never
+    : Path;
+}[keyof paths];
+
+// The HTTP methods the client can call for one API path.
+type ApiMethodOfPath<Path extends ApiPath> = CallableMethodOfPath<Path>;
+
+/**
+ * The `body` option of one generated operation: required, optional, or
+ * not allowed, as the OpenAPI document says. Exported for the type tests
+ * only; not part of `lib/api/index.ts`.
+ */
+export type ApiRequestBodyOption<Operation> =
+  Operation extends { requestBody: JsonContent<infer RequestBody> }
+    ? { body: RequestBody }
+    : Operation extends { requestBody?: never }
+      ? { body?: never }
+      : Operation extends { requestBody?: JsonContent<infer RequestBody> }
+        ? { body?: RequestBody }
+        : { body?: never };
+
+/**
+ * The success answer of one generated operation: the JSON body of 200,
+ * 201 or 202, and `undefined` for 204 No Content. Exported for the type
+ * tests only; not part of `lib/api/index.ts`.
+ */
+export type ApiSuccessResponseBodyOf<Operation> = Operation extends {
+  responses: infer Responses;
+}
+  ?
+      | (Responses extends { 200: JsonContent<infer ResponseBody> }
+          ? ResponseBody
+          : never)
+      | (Responses extends { 201: JsonContent<infer ResponseBody> }
+          ? ResponseBody
+          : never)
+      | (Responses extends { 202: JsonContent<infer ResponseBody> }
+          ? ResponseBody
+          : never)
+      | (Responses extends { 204: unknown } ? undefined : never)
+  : never;
+
+// Options of one typed API request. `method` is required and must exist
+// for the path; the token and the cancel signal work as in sendApiRequest.
+type TypedApiRequestOptions<
+  Path extends ApiPath,
+  Method extends ApiMethodOfPath<Path>,
+> = {
+  method: Method;
+  accessToken?: string;
+  signal?: AbortSignal;
+} & ApiRequestBodyOption<ApiOperation<Path, Method>>;
+
+// The success answer of one API path and method.
+type ApiSuccessResponseBody<
+  Path extends ApiPath,
+  Method extends ApiMethodOfPath<Path>,
+> = ApiSuccessResponseBodyOf<ApiOperation<Path, Method>>;
 
 /** All values an ApiError is built from. */
 export type ApiErrorFields = {
@@ -202,9 +293,9 @@ async function createApiErrorFromResponse(
 }
 
 /**
- * Send one request to the backend API.
- * Until T-054 brings the generated types, the caller names the type of
- * the response body.
+ * Send one request to the backend API, without types for path and
+ * answer. Features use the typed `requestApi`; this function is not
+ * exported from `lib/api/index.ts` (MEMORY D-144).
  *
  * @param path - Full API path, for example `/api/v1/letters`.
  * @param options - Method, body, access token and cancel signal.
@@ -212,10 +303,10 @@ async function createApiErrorFromResponse(
  * @throws ApiError when the API answers with an error, the answer is
  *   not valid, or the API cannot be reached.
  */
-export async function requestApi<ResponseBody>(
+export async function sendApiRequest(
   path: string,
   options: ApiRequestOptions = {},
-): Promise<ResponseBody> {
+): Promise<unknown> {
   const { method = "GET", body, accessToken, signal } = options;
   const requestUrl = buildRequestUrl(path);
 
@@ -263,11 +354,35 @@ export async function requestApi<ResponseBody>(
 
   // Success: 204 has no body; every other answer must be valid JSON.
   if (response.status === 204) {
-    return undefined as ResponseBody;
+    return undefined;
   }
   const responseBody = await readJsonBody(response);
   if (responseBody === invalidJsonBody) {
     throw createUnexpectedResponseError(response.status);
   }
-  return responseBody as ResponseBody;
+  return responseBody;
+}
+
+/**
+ * Send one typed request to the backend API. Path, method and body must
+ * match the OpenAPI document; the answer has the generated type
+ * (RULES §5, MEMORY D-144).
+ *
+ * @param path - API path from the generated schema, for example `/health`.
+ * @param options - Method, body, access token and cancel signal.
+ * @returns The success answer; `undefined` for `204 No Content`.
+ * @throws ApiError when the API answers with an error, the answer is
+ *   not valid, or the API cannot be reached.
+ */
+export async function requestApi<
+  Path extends ApiPath,
+  Method extends ApiMethodOfPath<Path>,
+>(
+  path: Path,
+  options: TypedApiRequestOptions<Path, Method>,
+): Promise<ApiSuccessResponseBody<Path, Method>> {
+  // The types check path, method and body at compile time. The answer is
+  // not checked at run time: it comes from our own API (MEMORY D-144).
+  const responseBody = await sendApiRequest(path, options);
+  return responseBody as ApiSuccessResponseBody<Path, Method>;
 }
