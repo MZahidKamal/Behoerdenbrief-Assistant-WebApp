@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.18
+**Document Version:** 0.19
 **Status:** Draft
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-02
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -79,6 +79,7 @@ Rules for the code:
 - Account deletion and password change revoke all sessions.
 - Account deletion requires a login within the last 5 minutes (password entered again, API_DESIGN §2.4).
 - Session lifetime settings are configured in Supabase Auth; the 8-hour admin limit is additionally enforced by the backend from the token's authentication time **(verify the claim name in Supabase docs)**.
+- The browser keeps the Supabase session (access and refresh token) in `localStorage`, the supabase-js default (`lib/supabase.ts`). A script that runs through an XSS bug could read it; protection: React escaping and no `dangerouslySetInnerHTML` (§12), and the frontend CSP (T-370). Logout removes the session from the browser (MEMORY D-145).
 
 ### 4.3 Token verification
 
@@ -423,3 +424,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-11-29 | 0.16 | §5.4: the identity hash key is never equal to an encryption key and is permanent; only a leaked key is replaced, and then purged people could get a second trial (T-045, MEMORY D-124) |
 | 2026-12-01 | 0.17 | §7: inline download responses (PDF preview, original page view) may be framed only by the frontend origin; "open in a new tab" on phones; §12: inline responses of `GET /downloads/{download_token}` send `frame-ancestors` with the frontend origin, everything else keeps `'none'`; the frontend CSP allows the API origin as a frame source (MEMORY D-059) |
 | 2026-12-01 | 0.18 | §12: frontend cookie `NEXT_LOCALE` with its attributes, the Server Action that sets it and the `Origin` check of Next.js; legal check K-40 (T-050, MEMORY D-139) |
+| 2026-12-02 | 0.19 | §4.2: the browser keeps the Supabase session in `localStorage`; the risk and its protection (T-055, MEMORY D-145) |
