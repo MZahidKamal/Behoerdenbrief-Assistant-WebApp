@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 
+/** Page title and other head data that Next.js adds to every page. */
 export const metadata: Metadata = {
   title: "Behördenbrief Assistant",
 };
