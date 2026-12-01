@@ -1,12 +1,12 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.47
+**Document Version:** 0.48
 **Status:** Draft
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-01
 
 > This document answers **how the system is organised and built**.
-> Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md
+> Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
 > Everything described here is built as part of the project; there is no MVP split.
 
 ---
@@ -121,7 +121,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 |---|---|---|
 | Runtime | Node.js 26 (LTS) | Current LTS; Vitest 5 needs Node types 22 or newer (MEMORY D-107) |
 | Framework | Next.js (App Router) + TypeScript (strict) | Modern React, server and client components |
-| Styling | Tailwind CSS (no component library) | Full control over a light, mobile-first UI |
+| Styling | Tailwind CSS with shadcn/ui components (copied into `components/ui/`), Base UI primitives and lucide icons (UI_DESIGN §8–§9) | Accessible components that we own as code; desktop-first, responsive design |
 | Server state | TanStack Query | Caching, retries, mutations and status polling in the browser |
 | Forms | React Hook Form + Zod | Few re-renders, type-safe validation |
 | i18n | next-intl | All UI text in message files (English + Bengali) |
@@ -295,11 +295,15 @@ Detailed coding rules: RULES.md.
 ```
 client_side/
 ├── app/
+│   ├── page.tsx                # landing page `/` (public)
 │   ├── (auth)/                 # login, register, verify-code, reset-password, reactivate
-│   ├── (user)/                 # dashboard, upload, letters/[id] (explanation with recognised authority,
-│   │                           # reply preview, chat, PDF preview), profile, notification settings, subscription
-│   ├── admin/                  # authorities, sources, plans, usage, users, billing, MCP tokens (2FA required)
+│   ├── (user)/                 # dashboard, complete-profile, upload, letters (history),
+│   │                           # letters/[id] (explanation with recognised authority, reply preview, chat,
+│   │                           # PDF preview), profile, notifications (reminder settings), subscription
+│   ├── admin/                  # authorities, sources, plans, usage, users, billing, mcp-tokens,
+│   │                           # audit-log (2FA required)
 │   ├── legal/                  # impressum, datenschutz, agb
+│   ├── account-deleted/        # public page after account deletion
 │   ├── manifest.ts             # PWA manifest
 │   └── layout.tsx
 ├── features/                   # Mirrors backend domains
@@ -330,6 +334,8 @@ client_side/
 ├── .dockerignore
 └── .env.example
 ```
+
+**Screens:** SCREENS.md (all routes in the screen map, SCREENS §1).
 
 **Frontend rules (summary)**
 
@@ -804,7 +810,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `APP_ENV` | `development` / `test` / `production` |
 | `LOG_LEVEL` | Logging level |
 | `CORS_ALLOWED_ORIGINS` | Frontend URLs allowed to call the API, comma-separated (`http://localhost:3000,https://…`) |
-| `FRONTEND_BASE_URL` | Used for Stripe redirect URLs and links in emails |
+| `FRONTEND_BASE_URL` | Used for Stripe redirect URLs and links in emails, and the frame-ancestors value of inline downloads (SECURITY §12) |
 | `DATABASE_URL` | Postgres connection string (application database); locally the `postgres` database of the local Supabase (MEMORY D-039) |
 | `TEST_DATABASE_URL` | Postgres connection string of `behoerdenbrief_assistant_webapp_testdb` in the local Supabase (tests only) |
 | `SUPABASE_URL` | Supabase project URL; also gives the JWKS address for token verification (MEMORY D-053) |
@@ -1117,3 +1123,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-11-29 | 0.45 | §7.8: full name normalisation rule (accents removed, hyphen → space, apostrophes removed; MEMORY D-123); only the HMAC `identity_hash` is stored, not separate normalised columns (T-044, MEMORY D-042) |
 | 2026-11-29 | 0.46 | §11.1: format and rules of `IDENTITY_HASH_KEY` (T-045, MEMORY D-124) |
 | 2026-11-29 | 0.47 | §3.1: package `tzdata` for the Europe/Berlin time zone data; §4.1: `core/date_and_time.py` added (T-046, MEMORY D-125) |
+| 2026-12-01 | 0.48 | Header: pointers to UI_DESIGN.md and SCREENS.md; §3.2: styling with shadcn/ui components, Base UI primitives and lucide icons, desktop-first responsive design (MEMORY D-130, D-132); §6: routes of SCREENS §1 named (landing page, letter history, complete-profile, notifications, admin mcp-tokens and audit-log, account-deleted) and pointer to SCREENS.md; §11.1: `FRONTEND_BASE_URL` also gives the frame-ancestors value of inline downloads (SECURITY §12, MEMORY D-059) |

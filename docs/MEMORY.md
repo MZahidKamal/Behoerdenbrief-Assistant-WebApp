@@ -1,12 +1,12 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.41
+**Document Version:** 0.42
 **Status:** Draft
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-01
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
-> The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
+> The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES, UI_DESIGN, SCREENS). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
 
 ---
 
@@ -396,6 +396,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Keep `true` (rejected: new tables open in development, different from the TestDB and production); only the config setting (rejected: it did not change the existing database and does not reach the TestDB or production); `supabase db reset` (rejected: deletes the TestDB and fixes only one computer); a revoke once by hand (rejected: RULES §9); a downgrade that gives the rights back (rejected: it opens new tables again).
 - Details: DATA_MODEL §8, §9; TASKS T-038, T-374
 
+#### D-059 · 2026-12-01 · PDF preview in a frame
+- Decision: Inline responses of `GET /downloads/{download_token}` (PDF preview, original page view) send `frame-ancestors` with the frontend origin (`FRONTEND_BASE_URL`); attachment downloads and every other API response keep `frame-ancestors 'none'`. The frontend CSP allows the API origin as a frame source. On phones the screen also offers "open in a new tab". This replaces the CSP rule of D-111 for inline downloads only.
+- Reason: PRD R-04 shows the draft inside the app. A new tab breaks the one-time token on reload and takes the user out of the app. Framing only by our own origin keeps the clickjacking protection.
+- Alternatives: Preview only in a new tab (rejected: a reload burns the one-time token, and the user leaves the app); framing allowed for all API responses (rejected: it removes the clickjacking protection from every response).
+- Details: SECURITY §7, §12; ARCHITECTURE §11.1; SCREENS §9 SC-O6; MEMORY D-111
+
 ### 2.4 AI and RAG (D-060 – D-079)
 
 #### D-060 · 2026-11-19 · Models on Vertex AI in the EU
@@ -656,6 +662,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decision. Two years of HSTS follows OWASP; `preload` is hard to undo and needs a domain decision. The strict CSP is the OWASP rule for JSON APIs, but it breaks Swagger UI. The API never needs a device. A separate module avoids a circular import between `main.py` and `exceptions.py`.
 - Alternatives: HSTS only in production (rejected: browsers ignore it over plain HTTP anyway); a relaxed CSP for Swagger UI (rejected: more rules to keep for a page that production does not have); the middleware in `main.py` (rejected: circular import).
 - Details: SECURITY §12; ARCHITECTURE §4.1; `server_side/app/core/security_headers.py`
+- Status: CSP part for inline downloads superseded by D-059 (inline responses of `GET /downloads/{download_token}` send `frame-ancestors` with the frontend origin); the rest stays valid
 
 #### D-112 · 2026-11-23 · CORS rules of the API
 - Decision: `CORS_ALLOWED_ORIGINS` is required and comma-separated; each origin must be exactly `http(s)://host[:port]` (no `*`, no path). Starlette's `CORSMiddleware` with methods `GET, POST, PATCH, DELETE`, request headers `Authorization, Content-Type`, exposed header `Retry-After`, no credentials; it runs inside the security headers middleware. The `500` handler adds `Access-Control-Allow-Origin` for allowed origins itself.
@@ -740,6 +747,26 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: An injected clock lets tests stand exactly at midnight or at a daylight-saving change, without the real date (RULES §10.2). A half-open range leaves no gap and no overlap between two months, also across daylight-saving changes, and needs no "last moment" value like 23:59:59.999999. Before April 1893 Berlin used local mean time (+0:53:28); for year 1 the UTC start falls before year 1 and Python raises `OverflowError`, not `ValueError`. From 1900 on, the offset is always +1:00 or +2:00, and the app never needs an older month. Windows and the slim Docker image have no system time zone data, so `ZoneInfo("Europe/Berlin")` would fail there without `tzdata`.
 - Alternatives: Calling `datetime.now(UTC)` directly and patching it in tests (rejected: hidden and fragile; RULES §10.2 asks for an injected clock); a test library like freezegun or time-machine (rejected: one more dependency, and patching hides which code needs time); a closed range that ends at 23:59:59.999999 (rejected: easy to get wrong, and it leaves a gap); the Debian `tzdata` package in the Dockerfile (rejected: it does not help on Windows; the PyPI package works the same everywhere); a `get_clock` FastAPI dependency now (postponed: T-076, the first code that needs it, adds it).
 - Details: RULES §4.5, §10.2; DATA_MODEL §1; ARCHITECTURE §3.1, §4
+
+### 2.7 User Interface (D-130 – D-149)
+
+#### D-130 · 2026-12-01 · UI components and icons
+- Decision: shadcn/ui components, copied into the repository (`client_side/components/ui/`), with Base UI primitives and lucide icons.
+- Reason: Accessible, MIT licence, our own code, large community, works on desktop and phone.
+- Alternatives: No component library (rejected: much more work and accessibility risk); HeroUI (rejected: installed package, harder to restyle; licence changed to Apache 2.0); AlignUI Base (rejected: small community, risk of PRO material in a public repository); Radix as primitive (rejected: Base UI is the shadcn/ui default and actively developed).
+- Details: UI_DESIGN §8–§9; ARCHITECTURE §3.2; RULES §5
+
+#### D-131 · 2026-12-01 · Colours
+- Decision: The "Soft azure" palette with the 60-30-10 rule; all text colour pairs are checked for WCAG 2.2 AA.
+- Reason: The developer chose light blue over the earlier teal; it feels calm and trustworthy.
+- Alternatives: Four other light palettes (Sky calm, Ocean breeze, Powder indigo, Morning mist) and the teal draft (rejected by the developer).
+- Details: UI_DESIGN §3
+
+#### D-132 · 2026-12-01 · Desktop-first responsive design
+- Decision: Wireframes and layouts are drawn desktop first and adapt to tablet and phone; the upload screen is built for the phone camera; Tailwind breakpoints stay at their defaults.
+- Reason: Developer decision.
+- Alternatives: Mobile first (the earlier draft, rejected by the developer).
+- Details: UI_DESIGN §2, §7; PRD §2; ARCHITECTURE §3.2
 
 ## 3. Open Checks and Known Issues
 
@@ -895,3 +922,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-11-29 | 0.39 | D-123 (normalisation of names for the identity hash) |
 | 2026-11-29 | 0.40 | D-124 (identity hash key and output) |
 | 2026-11-29 | 0.41 | D-125 (time helpers: clock, Berlin calendar and month ranges) |
+| 2026-12-01 | 0.42 | New area 2.7 User Interface (D-130 – D-149): D-130 (UI components and icons), D-131 (colours), D-132 (desktop-first responsive design); D-059 (PDF preview in a frame); D-111 CSP part for inline downloads superseded; area 2.3 is now full; UI_DESIGN and SCREENS added to the document list |

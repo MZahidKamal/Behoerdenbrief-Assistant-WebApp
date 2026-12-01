@@ -1,13 +1,13 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.13
+**Document Version:** 0.14
 **Status:** Draft
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-01
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
-> Structure and layers: ARCHITECTURE.md · API conventions and error format: API_DESIGN.md · Tables, migrations policy, RLS: DATA_MODEL.md · Security requirements: SECURITY.md · AI pipeline: RAG.md
+> Structure and layers: ARCHITECTURE.md · API conventions and error format: API_DESIGN.md · Tables, migrations policy, RLS: DATA_MODEL.md · Security requirements: SECURITY.md · AI pipeline: RAG.md · UI design and screens: UI_DESIGN.md, SCREENS.md
 
 ---
 
@@ -21,6 +21,7 @@
    | Task touches | Read first |
    |---|---|
    | Any backend feature | ARCHITECTURE §4–§5, this file |
+   | Frontend screens or components | UI_DESIGN.md, SCREENS.md, this file §5 |
    | Endpoints | API_DESIGN.md |
    | Tables or migrations | DATA_MODEL.md |
    | Auth, files, encryption, logging, personal data | SECURITY.md |
@@ -252,7 +253,7 @@ Structure and the general frontend rules: **ARCHITECTURE §6**. In addition:
 | Errors | `client.ts` turns Problem Details (API_DESIGN §3) into one error type; components show the text for `error.code` from `messages/*.json` |
 | Text | No UI text in components; every text comes from `messages/en.json` and `messages/bn.json` (next-intl); both files always have the same keys |
 | Forms | Zod schemas use the field limits of API_DESIGN §1.12 |
-| Styling | Tailwind classes only; shared pieces in `components/ui/` |
+| Styling | Tailwind classes only; shared pieces in `components/ui/`; components from shadcn/ui as described in UI_DESIGN §9 |
 | Types | TypeScript strict; no `any`; API types only from `schema.d.ts` |
 | Formatting | No separate formatter: ESLint (Next.js configuration) is the only check; keep the style of the surrounding code (2-space indent, semicolons, double quotes) |
 | Security | AI output and user text rendered as text only; no `dangerouslySetInnerHTML` (SECURITY §12) |
@@ -394,3 +395,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-11-23 | 0.11 | §1.2, §1.3, §11.1: the assistant also merges pull requests and cleans up branches, with the developer's permission before each command (MEMORY D-115) |
 | 2026-11-28 | 0.12 | §10.3: feature `server` for shared code and migrations; `story` is the PRD id, otherwise the document rule the test checks; example test file (T-040, MEMORY D-119) |
 | 2026-11-29 | 0.13 | §2: exceptions for unexpected problems subclass `Exception`, not `AppException` (T-041, MEMORY D-120) |
+| 2026-12-01 | 0.14 | Header: pointer to UI_DESIGN.md and SCREENS.md; §1.1: frontend screens or components read UI_DESIGN.md, SCREENS.md and §5; §5: components from shadcn/ui as described in UI_DESIGN §9 (MEMORY D-130) |

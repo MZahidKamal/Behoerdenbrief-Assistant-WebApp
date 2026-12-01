@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.25
+**Document Version:** 0.26
 **Status:** Draft
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-01
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -387,13 +387,13 @@ Total: 389 tasks.
 - [ ] **T-047** · Root layout with Tailwind
   - Done when: Tailwind configured; root layout with a simple header and main area; renders on phone and desktop widths
   - Depends on: T-013
-  - Read: ARCHITECTURE §6; RULES §5
+  - Read: ARCHITECTURE §6; RULES §5; UI_DESIGN §3–§7
   - Learn: Layouts in the App Router and Tailwind basics
 
 - [ ] **T-048** · Basic UI components
-  - Done when: `components/ui/` has Button, Card, Input and Alert with JSDoc; component tests
+  - Done when: `components/ui/` has Button, Card, Input and Alert from shadcn/ui (UI_DESIGN §9) with JSDoc; component tests
   - Depends on: T-047
-  - Read: RULES §3.3, §5
+  - Read: RULES §3.3, §5; UI_DESIGN §9, §12
   - Learn: Reusable components and props
 
 - [ ] **T-049** · Translations with next-intl
@@ -405,7 +405,7 @@ Total: 389 tasks.
 - [ ] **T-050** · Language switch and key check
   - Done when: A language switch in the header; a test fails when the two message files have different keys
   - Depends on: T-049, T-048
-  - Read: RULES §5
+  - Read: RULES §5; UI_DESIGN §7, §14
   - Learn: Keeping translations complete
 
 - [ ] **T-051** · TanStack Query provider
@@ -453,7 +453,7 @@ Total: 389 tasks.
 - [ ] **T-058** · Web app manifest
   - Done when: `manifest.ts` and icons; Chrome offers to install the app
   - Depends on: T-047
-  - Read: PRD P-01–P-02
+  - Read: PRD P-01–P-02; UI_DESIGN §18.1
   - Learn: What makes a website installable
 
 - [ ] **T-059** · Service worker shell
@@ -695,73 +695,73 @@ Total: 389 tasks.
 - [ ] **T-097** · Frontend: registration form
   - Done when: Registration page with React Hook Form and Zod using the field limits; consents and disclaimer text; component tests
   - Depends on: T-054, T-053, T-085
-  - Read: PRD A-01, A-06, §10; API_DESIGN §1.12
+  - Read: PRD A-01, A-06, §10; API_DESIGN §1.12; SCREENS S-04
   - Learn: Forms with React Hook Form and Zod
 
 - [ ] **T-098** · Frontend: registration results
   - Done when: Success leads to the code page; `possible_existing_account` and `reactivation_available` show the right messages; component tests
   - Depends on: T-097
-  - Read: PRD A-07, A-10; API_DESIGN §4.2
+  - Read: PRD A-07, A-10; API_DESIGN §4.2; SCREENS S-04
   - Learn: Handling API errors in forms
 
 - [ ] **T-099** · Frontend: verification code page
   - Done when: Enter code, resend code; success leads to login; component tests
   - Depends on: T-098, T-087
-  - Read: PRD A-08
+  - Read: PRD A-08; SCREENS S-05
   - Learn: Small focused pages
 
 - [ ] **T-100** · Frontend: login
   - Done when: Login with Supabase Auth; one general error message; component tests
   - Depends on: T-056, T-099
-  - Read: API_DESIGN §2.1; SECURITY §4.1
+  - Read: API_DESIGN §2.1; SECURITY §4.1; SCREENS S-03
   - Learn: Login flows in the browser
 
 - [ ] **T-101** · Frontend: logout and expired sessions
   - Done when: Logout button; an expired or revoked session leads to the login page; component tests
   - Depends on: T-100
-  - Read: SECURITY §4.2
+  - Read: SECURITY §4.2; SCREENS §1.1, §2.3
   - Learn: Session lifecycle
 
 - [ ] **T-102** · Frontend: password reset
   - Done when: Request page and new-password page (Supabase recovery link); component tests
   - Depends on: T-100, T-088
-  - Read: API_DESIGN §4.2
+  - Read: API_DESIGN §4.2; SCREENS S-06
   - Learn: Password reset flows
 
 - [ ] **T-103** · Frontend: reactivation
   - Done when: Request and code pages, reached from `reactivation_available`; component tests
   - Depends on: T-100, T-090
-  - Read: PRD A-10
+  - Read: PRD A-10; SCREENS S-05, S-07
   - Learn: Guiding users through an error state
 
 - [ ] **T-104** · Frontend: route protection
   - Done when: Logged-out users are sent to login; users with incomplete profile are sent to profile completion; component tests
   - Depends on: T-101, T-091
-  - Read: API_DESIGN §2.2
+  - Read: API_DESIGN §2.2; SCREENS §1.1
   - Learn: Guards in the App Router
 
 - [ ] **T-105** · Frontend: profile completion
   - Done when: Address form; after saving, the app continues to the main page; component tests
   - Depends on: T-104, T-093
-  - Read: PRD A-04, A-09
+  - Read: PRD A-04, A-09; SCREENS S-08
   - Learn: Multi-step onboarding
 
 - [ ] **T-106** · Frontend: profile page
   - Done when: Show and edit name, date of birth and address; customer number shown; component tests
   - Depends on: T-105
-  - Read: PRD A-04–A-05; API_DESIGN §4.3
+  - Read: PRD A-04–A-05; API_DESIGN §4.3; SCREENS S-13
   - Learn: Edit forms with existing data
 
 - [ ] **T-107** · Frontend: reference numbers
   - Done when: List, add, edit and delete reference numbers per authority; component tests
   - Depends on: T-106, T-096
-  - Read: PRD A-04
+  - Read: PRD A-04; SCREENS S-13
   - Learn: Lists with inline editing
 
 - [ ] **T-108** · Frontend: optional 2FA for users
   - Done when: Enrol and remove TOTP in settings; login with the second factor; component tests
   - Depends on: T-106
-  - Read: PRD A-03; SECURITY §4.1
+  - Read: PRD A-03; SECURITY §4.1; SCREENS S-03, S-13
   - Learn: TOTP multi-factor authentication
 
 
@@ -818,19 +818,19 @@ Total: 389 tasks.
 - [ ] **T-117** · Frontend: admin layout
   - Done when: `/admin` layout with navigation; only for admins; component tests
   - Depends on: T-104, T-110
-  - Read: ARCHITECTURE §6; PRD AD-12
+  - Read: ARCHITECTURE §6; PRD AD-12; SCREENS S-16
   - Learn: Role-based layouts
 
 - [ ] **T-118** · Frontend: admin 2FA gate
   - Done when: Without 2FA the admin sees a page to set it up; `admin_session_expired` asks to log in again; component tests
   - Depends on: T-117, T-108
-  - Read: API_DESIGN §2.2; SECURITY §4.2
+  - Read: API_DESIGN §2.2; SECURITY §4.2; SCREENS S-16
   - Learn: Step-up authentication
 
 - [ ] **T-119** · Frontend: admin authorities page
   - Done when: List, add, edit (including other names), activate and deactivate authorities; component tests
   - Depends on: T-118, T-115
-  - Read: PRD AD-01; API_DESIGN §5.2
+  - Read: PRD AD-01; API_DESIGN §5.2; SCREENS S-17
   - Learn: Admin tables and forms
 
 
@@ -972,6 +972,7 @@ Total: 389 tasks.
   - Depends on: T-139, T-131
   - Read: API_DESIGN §4.7; SECURITY §7
   - Learn: Streaming files from an API
+  - Note: Inline responses send `frame-ancestors` with the frontend origin; attachment responses keep `'none'` (SECURITY §12, MEMORY D-059)
 
 
 ### M09 LLM Integration
@@ -1330,19 +1331,19 @@ Total: 389 tasks.
 - [ ] **T-199** · Frontend: admin source list
   - Done when: Sources per authority with status, error code and dates; polling while `processing`; component tests
   - Depends on: T-119, T-170, T-057
-  - Read: PRD AD-04; API_DESIGN §5.3
+  - Read: PRD AD-04; API_DESIGN §5.3; SCREENS S-18
   - Learn: Showing background status
 
 - [ ] **T-200** · Frontend: add and edit sources
   - Done when: Forms for URL, text and PDF sources; edit title, text or URL; component tests
   - Depends on: T-199, T-173
-  - Read: PRD AD-02, AD-05
+  - Read: PRD AD-02, AD-05; SCREENS S-18
   - Learn: File inputs and conditional form fields
 
 - [ ] **T-201** · Frontend: source actions and settings
   - Done when: Delete with confirmation, re-index, re-crawl interval setting; component tests
   - Depends on: T-200, T-189
-  - Read: PRD AD-03, AD-05; API_DESIGN §5.4
+  - Read: PRD AD-03, AD-05; API_DESIGN §5.4; SCREENS S-18
   - Learn: Confirmation for destructive actions
 
 
@@ -1399,13 +1400,13 @@ Total: 389 tasks.
 - [ ] **T-210** · Frontend: plan and usage
   - Done when: Subscription page with plan, remaining transactions and renewal date; component tests
   - Depends on: T-209, T-104
-  - Read: PRD B-02
+  - Read: PRD B-02; SCREENS S-09, S-15
   - Learn: Showing account state
 
 - [ ] **T-211** · Frontend: read-only banner
   - Done when: A banner and disabled AI actions when `is_read_only`; component tests
   - Depends on: T-210
-  - Read: PRD B-09; API_DESIGN §2.2
+  - Read: PRD B-09; API_DESIGN §2.2; SCREENS S-09
   - Learn: Reflecting permissions in the UI
 
 
@@ -1564,49 +1565,49 @@ Total: 389 tasks.
 - [ ] **T-237** · Frontend: add pages
   - Done when: Add pages by camera, file picker or drag and drop (no authority selection); page list; component tests
   - Depends on: T-211, T-216
-  - Read: PRD U-01–U-04, U-08
+  - Read: PRD U-01–U-04, U-08; SCREENS S-10
   - Learn: File inputs and camera capture in the browser
 
 - [ ] **T-238** · Frontend: edit pages
   - Done when: Reorder, remove, rotate and crop pages; component tests
   - Depends on: T-237
-  - Read: PRD U-05–U-06
+  - Read: PRD U-05–U-06; SCREENS S-10
   - Learn: Image editing with canvas
 
 - [ ] **T-239** · Frontend: compress and submit
   - Done when: HEIC handling, image compression, size and page checks, submit with progress, limit and read-only messages; component tests
   - Depends on: T-238
-  - Read: PRD U-07, U-09; API_DESIGN §4.5
+  - Read: PRD U-07, U-09; API_DESIGN §4.5; SCREENS S-10
   - Learn: Client-side compression and upload progress
 
 - [ ] **T-240** · Frontend: letter history
   - Done when: List with status, deadline and reply state; pagination; component tests
   - Depends on: T-239, T-217
-  - Read: PRD H-01
+  - Read: PRD H-01; SCREENS S-11
   - Learn: Paginated lists
 
 - [ ] **T-241** · Frontend: processing status
   - Done when: Polling with step display (scanning, reading, analysing); failure message; retry button for retryable failures; for `authority_not_supported` a message that the authority is not supported (the button to pick one comes in T-283); component tests
   - Depends on: T-240, T-233, T-057
-  - Read: API_DESIGN §1.7, §4.5; PRD E-08
+  - Read: API_DESIGN §1.7, §4.5; PRD E-08; SCREENS S-12
   - Learn: Progress feedback for slow work
 
 - [ ] **T-242** · Frontend: explanation
   - Done when: Recognised authority on top (with the check note when confidence is low), deadline, summary, actions, reply needed with reason, sources ("source updated"), the fixed "nothing found" sentence when `official_sources_found` is false, uncertainty message with contact, disclaimer; component tests
   - Depends on: T-241
-  - Read: PRD E-01–E-06, E-09, §10; RAG §8.2; API_DESIGN §4.5
+  - Read: PRD E-01–E-06, E-09, §10; RAG §8.2; API_DESIGN §4.5; SCREENS S-12
   - Learn: Displaying AI results honestly
 
 - [ ] **T-243** · Frontend: deadline and address correction
   - Done when: Edit deadline (and remove the correction); edit recipient address and file reference; component tests
   - Depends on: T-242, T-236
-  - Read: PRD E-07, R-03
+  - Read: PRD E-07, R-03; SCREENS S-12
   - Learn: Inline editing
 
 - [ ] **T-244** · Frontend: original pages and delete
   - Done when: View original pages; delete letter content with confirmation; component tests
   - Depends on: T-242, T-235, T-234
-  - Read: PRD H-02, H-04
+  - Read: PRD H-02, H-04; SCREENS S-12
   - Learn: Viewing protected files
 
 
@@ -1781,7 +1782,7 @@ Total: 389 tasks.
   - Learn: Re-triggering background work
 
 - [ ] **T-273** **[Check K-20]** · PDF preview with one-time tokens
-  - Done when: The draft preview works in Chrome, Firefox, Safari and on mobile with a single-use token; result in MEMORY.md (if not, propose a change)
+  - Done when: The draft preview works in Chrome, Firefox, Safari and on mobile with a single-use token; the PDF frame on phones and the "open in a new tab" fallback are also checked; result in MEMORY.md (if not, propose a change)
   - Depends on: T-266
   - Read: SECURITY §7
   - Learn: How browsers load PDFs
@@ -1789,31 +1790,31 @@ Total: 389 tasks.
 - [ ] **T-274** · Frontend: Bengali preview
   - Done when: Preview with open questions; "create preview" when none exists; polling; component tests
   - Depends on: T-242, T-252
-  - Read: PRD R-01, R-11
+  - Read: PRD R-01, R-11; SCREENS S-12
   - Learn: Rendering generated text
 
 - [ ] **T-275** · Frontend: chat
   - Done when: Chat box with message list, sources under answers, the "not found in official sources" mark, limit display, waiting state, retry for failed answers, read-only handling; component tests
   - Depends on: T-274, T-258
-  - Read: PRD R-02, R-12
+  - Read: PRD R-02, R-12; SCREENS S-12
   - Learn: Building a chat interface
 
 - [ ] **T-276** · Frontend: generate and preview the German letter
   - Done when: Address and file reference check, "Generate letter", PDF preview frame, outdated warning; component tests
   - Depends on: T-275, T-266, T-243
-  - Read: PRD R-03–R-05
+  - Read: PRD R-03–R-05; SCREENS S-12
   - Learn: Embedding a PDF
 
 - [ ] **T-277** · Frontend: download with save dialog
   - Done when: Lock by download; save dialog where supported, normal download elsewhere; component tests
   - Depends on: T-276, T-267
-  - Read: PRD R-06; ARCHITECTURE §6
+  - Read: PRD R-06; ARCHITECTURE §6; SCREENS S-12
   - Learn: The File System Access API
 
 - [ ] **T-278** · Frontend: "Email me" and versions
   - Done when: "Email me" with the email warning; versions list with re-download, sent date and "send again"; component tests
   - Depends on: T-277, T-272, T-268
-  - Read: PRD R-07–R-10
+  - Read: PRD R-07–R-10; SCREENS S-12
   - Learn: Lists of immutable records
 
 - [ ] **T-279** **[Check K-19]** · Save dialog support
@@ -1843,7 +1844,7 @@ Total: 389 tasks.
 - [ ] **T-283** · Frontend: change the authority
   - Done when: A "wrong authority?" action next to the recognised authority and a "pick the authority" action on the unsupported message: list of active authorities, warning that preview, chat and draft are removed, polling after the change; hidden when `can_change_authority` is false; component tests
   - Depends on: T-282, T-242, T-113
-  - Read: PRD E-09, E-10; API_DESIGN §4.4–§4.5
+  - Read: PRD E-09, E-10; API_DESIGN §4.4–§4.5; SCREENS S-12
   - Learn: Letting the user correct the AI in the UI
 
 
@@ -1942,7 +1943,7 @@ Total: 389 tasks.
 - [ ] **T-299** · Frontend: admin MCP access tokens
   - Done when: List with partner, prefix, expiry, last use and validity; create with optional expiry, show the token once with a copy button and a warning; revoke with confirmation; component tests
   - Depends on: T-287, T-118
-  - Read: PRD AD-14; API_DESIGN §5.9
+  - Read: PRD AD-14; API_DESIGN §5.9; SCREENS S-23
   - Learn: UI for secrets that are shown only once
 
 - [ ] **T-300** · README: connecting an MCP client
@@ -2017,19 +2018,19 @@ Total: 389 tasks.
 - [ ] **T-311** · Frontend: choose a plan and pay
   - Done when: Plan cards, redirect to Checkout, upgrade message at the limit; component tests
   - Depends on: T-210, T-304
-  - Read: PRD B-03–B-04, B-07
+  - Read: PRD B-03–B-04, B-07; SCREENS S-15
   - Learn: Payment user experience
 
 - [ ] **T-312** · Frontend: return from Checkout
   - Done when: Return page waits (polling) until the webhook result is visible; component tests
   - Depends on: T-311, T-308
-  - Read: ARCHITECTURE §7.6
+  - Read: ARCHITECTURE §7.6; SCREENS S-15
   - Learn: Eventual consistency in the UI
 
 - [ ] **T-313** · Frontend: manage subscription and invoices
   - Done when: "Manage subscription" opens the Portal; invoice list with Stripe links; component tests
   - Depends on: T-312, T-305, T-306
-  - Read: PRD B-05–B-06
+  - Read: PRD B-05–B-06; SCREENS S-15
   - Learn: Linking to hosted pages
 
 
@@ -2086,13 +2087,13 @@ Total: 389 tasks.
 - [ ] **T-322** · Frontend: reminder settings
   - Done when: Email and push switches and reminder days; component tests
   - Depends on: T-318, T-106
-  - Read: PRD N-01–N-03
+  - Read: PRD N-01–N-03; SCREENS S-14
   - Learn: Settings pages
 
 - [ ] **T-323** · Frontend: push permission and notifications
   - Done when: Permission asked only after enabling push; the service worker shows notifications; device list; component tests
   - Depends on: T-322, T-320, T-059
-  - Read: PRD N-02, P-03; ARCHITECTURE §6
+  - Read: PRD N-02, P-03; ARCHITECTURE §6; SCREENS S-14
   - Learn: Browser permissions at the right time
 
 - [ ] **T-324** **[Check K-18]** · Push on iPhone and iPad
@@ -2149,25 +2150,25 @@ Total: 389 tasks.
 - [ ] **T-332** · Frontend: admin transactions and statistics
   - Done when: Tables and period filter, including the recognition, tool and MCP numbers; transactions without an authority shown as such; component tests
   - Depends on: T-118, T-326
-  - Read: PRD AD-06–AD-07
+  - Read: PRD AD-06–AD-07; SCREENS S-20
   - Learn: Data tables
 
 - [ ] **T-333** · Frontend: admin users and invoices
   - Done when: Search, tables and pagination; component tests
   - Depends on: T-118, T-327, T-328
-  - Read: PRD AD-08–AD-09
+  - Read: PRD AD-08–AD-09; SCREENS S-21, S-22
   - Learn: Search UIs
 
 - [ ] **T-334** · Frontend: admin audit log
   - Done when: Filters and pagination; component tests
   - Depends on: T-118, T-331
-  - Read: PRD AD-13
+  - Read: PRD AD-13; SCREENS S-24
   - Learn: Read-only views
 
 - [ ] **T-335** · Frontend: admin plans
   - Done when: List, create, edit plans, set a new price, Stripe sync status; component tests
   - Depends on: T-118, T-330
-  - Read: PRD AD-11
+  - Read: PRD AD-11; SCREENS S-19
   - Learn: Forms with business constraints
 
 - [ ] **T-336** · Privacy test for admin
@@ -2260,13 +2261,13 @@ Total: 389 tasks.
 - [ ] **T-350** · Frontend: delete account
   - Done when: Password re-entry, confirmation and the result page; component tests
   - Depends on: T-338, T-106
-  - Read: PRD H-05; API_DESIGN §2.4
+  - Read: PRD H-05; API_DESIGN §2.4; SCREENS S-13, S-26
   - Learn: Dangerous actions in the UI
 
 - [ ] **T-351** · Frontend: download my data
   - Done when: Request export, wait (polling), download; component tests
   - Depends on: T-340, T-106
-  - Read: PRD H-06
+  - Read: PRD H-06; SCREENS S-13
   - Learn: Asynchronous downloads
 
 
@@ -2384,7 +2385,7 @@ Total: 389 tasks.
   - Learn: Frontend error monitoring
 
 - [ ] **T-370** · Frontend security headers and CSP
-  - Done when: The headers of SECURITY §12 on the frontend, including a Content-Security-Policy that allows only needed sources; the app still works
+  - Done when: The headers of SECURITY §12 on the frontend, including a Content-Security-Policy that allows only needed sources and the API origin as a frame source; the app still works
   - Depends on: T-278, T-313
   - Read: SECURITY §12
   - Learn: Content Security Policy
@@ -2450,7 +2451,7 @@ Total: 389 tasks.
 - [ ] **T-379** · Legal pages
   - Done when: Impressum, Datenschutzerklärung and AGB pages with the drafted content and the processors from MEMORY §5
   - Depends on: T-373, T-047
-  - Read: PRD L-01, §10; SECURITY §16
+  - Read: PRD L-01, §10; SECURITY §16; SCREENS S-02
   - Learn: Required legal pages for a German web service
 
 - [ ] **T-380** **[Developer]** **[Check K-30, K-31, K-33, K-35]** · Lawyer review
@@ -2500,3 +2501,4 @@ Total: 389 tasks.
 | 2026-11-29 | 0.23 | T-044 done (`features/users/identity_normalisation.py`: `normalise_name` with NFC, casefold, German rules, accents removed, hyphen → space, apostrophes removed, single spaces, trim, and `ValueError` when the result is empty; `normalise_date_of_birth` as ISO text, refuses a `datetime`; MEMORY D-123); note on T-085 (names in Latin letters) and open question on T-085 (help path for a real new person blocked by a false match) |
 | 2026-11-29 | 0.24 | T-045 done (setting `IDENTITY_HASH_KEY`: one 32-byte base64 key, required, never equal to an encryption key; `build_identity_hash` in `core/encryption.py`: HMAC-SHA256 of `first name|last name|date of birth` as 64 lowercase hex characters, `ValueError` for an empty part, a `|` or a wrong date form; RFC 4231 known-answer test; MEMORY D-124); note on T-375 (production identity hash key, backed up in a password manager) |
 | 2026-11-29 | 0.25 | T-046 done (`core/date_and_time.py`: `Clock` protocol with `SystemClock`, `FixedClock` for tests in `tests/support/`; `convert_to_utc` rejects naive datetimes; Berlin calendar day and `CalendarMonth` (years 1900–9999); `get_utc_range_of_berlin_month` as a half-open `UtcTimeRange`; package `tzdata`; MEMORY D-125) |
+| 2026-12-01 | 0.26 | UI_DESIGN in "Read" of T-047, T-048, T-050, T-058; T-048 builds the components from shadcn/ui (MEMORY D-130); SCREENS S-xx in "Read" of every "Frontend:" task and of T-379 (SCREENS §1); T-101 reads SCREENS §1.1, §2.3 and T-104 reads SCREENS §1.1 (redirect rules and session errors); note on T-140 (inline responses framed only by the frontend origin); T-273 also checks the PDF frame on phones and the "open in a new tab" fallback; T-370 CSP allows the API origin as a frame source (MEMORY D-059) |
