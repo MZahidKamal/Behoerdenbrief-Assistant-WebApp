@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.10
+**Document Version:** 0.11
 **Status:** Draft
-**Last updated:** 2026-11-23
+**Last updated:** 2026-12-01
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -318,7 +318,7 @@ Background work does not return an HTTP error; the resource gets `failed` and an
 ### 3.5 Where codes live
 
 - Each feature defines its error codes as a string enum in its `constants.py` (ARCHITECTURE §4); the HTTP `code` and the background `error_code` use the same values.
-- The frontend has a translation for every code in `messages/en.json` and `messages/bn.json` under `errors.<code>`, and a generic fallback text for unknown codes.
+- The frontend has a translation for every code a browser can show in `messages/en.json` and `messages/bn.json` under `errors.<code>`, and a generic fallback text (`errors.fallback`) for unknown codes. Not translated: `invalid_stripe_signature` and the AI tool codes, because they never reach a browser. The field error codes inside `errors[]` are added by the form tasks (MEMORY D-143).
 
 ## 4. User Endpoints
 
@@ -1336,3 +1336,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-11-22 | 0.8 | Document renamed to `API_DESIGN.md` with `git mv`; title line changed to match (MEMORY D-105) |
 | 2026-11-23 | 0.9 | §3.1: JSON pointers for body fields and other request parts; §3.3: codes for HTTP statuses that are not listed (MEMORY D-110) |
 | 2026-11-23 | 0.10 | §1.6: total_pages is 0 for an empty list (MEMORY D-114) |
+| 2026-12-01 | 0.11 | §3.5: which codes get a text, `errors.fallback` (T-053, MEMORY D-143) |
