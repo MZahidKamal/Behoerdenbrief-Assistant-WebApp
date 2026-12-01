@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.29
+**Document Version:** 0.30
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -396,7 +396,7 @@ Total: 389 tasks.
   - Read: RULES §3.3, §5; UI_DESIGN §9, §12
   - Learn: Reusable components and props
 
-- [ ] **T-049** · Translations with next-intl
+- [x] **T-049** · Translations with next-intl
   - Done when: `messages/en.json` and `messages/bn.json`; the layout text comes from them
   - Depends on: T-047
   - Read: RULES §5; PRD §4
@@ -2505,3 +2505,4 @@ Total: 389 tasks.
 | 2026-12-01 | 0.27 | T-387 done (JSDoc on the exported `metadata` in `app/layout.tsx`; Arrange, Act and Assert comments in the two component tests; no change in behaviour; MEMORY D-108); M00 complete |
 | 2026-12-01 | 0.28 | T-047 done (design tokens of UI_DESIGN §3.2 and the type scale of §4 in `app/globals.css` with Tailwind `@theme inline`; Noto Sans and Noto Sans Bengali with `next/font/google`; `SiteHeader` in `components/ui/`; root layout with header and one `main`; `--sidebar-*` tokens left for the Sidebar component; UI_DESIGN 0.3) |
 | 2026-12-01 | 0.29 | T-048 done (Button, Card, Input and Alert from shadcn/ui (Base UI, style `base-nova`) in `components/ui/`, changed to our tokens and rules: global focus ring, 44px touch height, Button loading state, Alert variants info, success, warning and error with fixed icons and `role="alert"` only for errors; own token `--destructive-hover`; `components.json` without `init`; packages `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`; `cross-spawn` updated to 7.1.2 (GHSA-ghv9-86vm-4v8m); MEMORY D-133 – D-135; UI_DESIGN 0.4, RULES 0.15) |
+| 2026-12-01 | 0.30 | T-049 done (next-intl 4.16.2 without i18n routing: `i18n/request.ts` reads the cookie `NEXT_LOCALE`, accepts only `en` or `bn`, default English, and loads `messages/en.json` or `messages/bn.json`; a language asked for by server code wins over the cookie; message keys type-checked through `AppConfig`; root layout with `<html lang>`, `NextIntlClientProvider`, title from the messages and `instant = false`; header text from the messages; placeholder `messages/index.ts` removed; `i18n/` added to the coverage list; MEMORY D-136 – D-138; UI_DESIGN 0.5, RAG 0.7) |

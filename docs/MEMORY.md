@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.43
+**Document Version:** 0.44
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -786,6 +786,24 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: `init` and then restore `globals.css` by hand (rejected: risk of lost tokens); copying the code without the tool (rejected: UI_DESIGN §9.1 asks for the tool).
 - Details: UI_DESIGN §9.1; RULES §5
 
+#### D-136 · 2026-12-01 · UI language in a cookie, read on the server
+- Decision: The UI language is kept in the cookie `NEXT_LOCALE`, not in the URL. next-intl runs without i18n routing: `i18n/request.ts` reads the cookie on the server, accepts only `bn` or `en`, and loads the matching message file. A language that server code asks for on purpose (`getTranslations({ locale })`) wins over the cookie (needed for D-138). Because `cacheComponents` is on, the root layout sets `export const instant = false`, so the app may render per request; without it `next build` fails.
+- Reason: UI_DESIGN §14 asks for a cookie without the language in the URL. Reading it on the server puts the right `<html lang>` and texts in the first HTML, so there is no flash of the wrong language. Our pages load user data in the browser anyway, so a static shell gains little.
+- Alternatives: Static shell plus an inline script that switches the language (rejected: wrong language for a moment, inline script needs a CSP nonce); turning off `cacheComponents` (rejected: changes the T-047 setup); language in the URL (rejected: UI_DESIGN §14).
+- Details: UI_DESIGN §14; RULES §5
+
+#### D-137 · 2026-12-01 · Default UI language
+- Decision: Without a language cookie the UI is in English. The browser language is not used. Users can switch the whole UI to Bengali with the language switch (T-050); the choice is kept in the cookie (D-136).
+- Reason: Developer decision. A fixed default is simple and predictable: no `Accept-Language` logic to build and test.
+- Alternatives: Bengali as default (the UI_DESIGN §19 UI-O4 proposal, rejected by the developer); the browser language (rejected).
+- Details: UI_DESIGN §14, §19 UI-O4
+
+#### D-138 · 2026-12-01 · AI content is always Bengali, whatever the UI language
+- Decision: The letter explanation, the Bengali reply preview and the AI chat answers are always in Bengali, also when the UI is in English. Fixed sentences that are part of this content (the "not sure" text, RAG §8.2; the "nothing found" sentence, D-019) are always taken from `messages/bn.json`. Labels around the content (headings, buttons, the chat input hint, status marks) follow the UI language.
+- Reason: The users need the explanation in their own language (PRD §2, D-004). The UI language is only a display choice; it must not change the AI content or mix English sentences into a Bengali explanation.
+- Alternatives: AI content follows the UI language (rejected: the product is a Bengali explanation); fixed sentences from the current UI language (rejected: an English sentence inside a Bengali text).
+- Details: PRD §4, §5; RAG §7.4, §8.2; MEMORY D-004, D-019; UI_DESIGN §14
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -942,3 +960,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-11-29 | 0.41 | D-125 (time helpers: clock, Berlin calendar and month ranges) |
 | 2026-12-01 | 0.42 | New area 2.7 User Interface (D-130 – D-149): D-130 (UI components and icons), D-131 (colours), D-132 (desktop-first responsive design); D-059 (PDF preview in a frame); D-111 CSP part for inline downloads superseded; area 2.3 is now full; UI_DESIGN and SCREENS added to the document list |
 | 2026-12-01 | 0.43 | D-133 (file names of components from shadcn/ui), D-134 (the name `cn`), D-135 (shadcn/ui setup without init) |
+| 2026-12-01 | 0.44 | D-136 (UI language in a cookie, read on the server), D-137 (default UI language: English), D-138 (AI content is always Bengali, whatever the UI language) |

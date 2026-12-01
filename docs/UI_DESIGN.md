@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.4
+**Document Version:** 0.5
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -306,8 +306,9 @@ Every data area has these states. Texts come from the message files.
 
 ## 14. UI Text and Language
 
-- UI in **Bengali and English** with a language switch (PRD §4, MEMORY D-004). All texts in `messages/bn.json` and `messages/en.json`; no text in components (RULES §5). The default language is an open point (§19 UI-O4).
-- Language switch: in the public top bar, in the sidebar and in Profile; the choice is kept in a cookie **(verify the next-intl setup without locale in the URL)**.
+- UI in **Bengali and English** with a language switch (PRD §4, MEMORY D-004). All texts in `messages/bn.json` and `messages/en.json`; no text in components (RULES §5). Without a language cookie the UI is in **English**; the browser language is not used (MEMORY D-137).
+- Language switch: in the public top bar, in the sidebar and in Profile; the choice is kept in the cookie `NEXT_LOCALE`, which the server reads; the language is not part of the URL (MEMORY D-136).
+- The explanation, the reply preview and the AI chat are always in Bengali, whatever the UI language (MEMORY D-138).
 - Tone: polite form "আপনি", short sentences, simple words, no blaming ("ফাইলটি পড়া যায়নি" instead of "আপনি ভুল ফাইল দিয়েছেন").
 - German terms the user will see on paper stay German with a short Bengali explanation the first time, for example "Frist (শেষ তারিখ)", "Aktenzeichen (ফাইল নম্বর)".
 - Buttons start with a verb and say what happens ("চিঠি আপলোড করুন", not "ঠিক আছে").
@@ -362,7 +363,7 @@ Every data area has these states. Texts come from the message files.
 | UI-O1 | Numbers in Bengali UI text: Bengali digits (১২) or Latin digits (12)? Dates and amounts taken from German letters are proposed to stay in Latin digits |
 | UI-O2 | App name and logo for the PWA icon and splash screen (PRD P-02) |
 | UI-O3 | Dark theme later (the tokens are prepared) |
-| UI-O4 | Default UI language for new visitors: Bengali (proposal) or the browser language |
+| UI-O4 | Default UI language for new visitors: Bengali (proposal) or the browser language. **Decided 2026-12-01:** English; the browser language is not used (MEMORY D-137) |
 
 ## 20. Changes Needed in Other Documents
 
@@ -389,3 +390,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-01 | 0.2 | Reworked by the developer's decisions: "Soft azure" palette with the 60-30-10 rule and computed contrast; shadcn/ui with Base UI and lucide instead of AlignUI and Remix Icon; desktop-first responsive layout with a phone-friendly upload screen; new sections for layers (z-index), text length, fonts and performance, illustrations, brand and the changes needed in other documents; aligned with the documents as of M02 |
 | 2026-12-01 | 0.3 | §4: the `bengali` subset name of `next/font/google` checked in Next.js 16.4.6 (T-047) |
 | 2026-12-01 | 0.4 | §3.2: own token `--destructive-hover`; §9.1: setup without `init`, `add` with `--dry-run` first and never `--overwrite` (T-048); §9.1: example packages updated (`cn`) |
+| 2026-12-01 | 0.5 | §14: language cookie `NEXT_LOCALE` read on the server, no language in the URL (verify note done, T-049); default UI language English (UI-O4 decided); AI content always Bengali (MEMORY D-136 – D-138) |
