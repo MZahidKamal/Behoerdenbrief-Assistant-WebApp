@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.35
+**Document Version:** 0.36
 **Status:** Draft
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-02
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -432,7 +432,7 @@ Total: 389 tasks.
   - Read: RULES §5; ARCHITECTURE §10
   - Learn: Keeping frontend and backend types in sync
 
-- [ ] **T-055** · Supabase auth client
+- [x] **T-055** · Supabase auth client
   - Done when: `lib/supabase.ts` (auth only) with `NEXT_PUBLIC_SUPABASE_URL` and the publishable key (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, MEMORY D-052)
   - Depends on: T-052
   - Read: API_DESIGN §2.1; ARCHITECTURE §7.7
@@ -444,6 +444,7 @@ Total: 389 tasks.
   - Read: API_DESIGN §2.1
   - Learn: React context and hooks for auth state
   - Note: On logout, empty the TanStack Query cache with `queryClient.clear()`. The cache can hold personal data, such as letter text, and the next user of the same browser must not see it (MEMORY D-141).
+  - Note: Call `getSupabaseAuthClient()` only in an effect or an event handler, never during render; Supabase types such as `Session` are re-exported from `lib/supabase.ts`, because ESLint blocks `@supabase/*` imports everywhere else (MEMORY D-145).
 
 - [ ] **T-057** · Polling hook
   - Done when: A hook polls a query every `NEXT_PUBLIC_POLL_INTERVAL_MS` and stops at `ready` or `failed`; unit tests
@@ -2390,6 +2391,7 @@ Total: 389 tasks.
   - Depends on: T-278, T-313
   - Read: SECURITY §12
   - Learn: Content Security Policy
+  - Note: `connect-src` must allow `NEXT_PUBLIC_SUPABASE_URL`: the browser calls Supabase Auth for login, logout and token refresh (MEMORY D-145).
 
 - [ ] **T-371** · Security tests
   - Done when: The security tests of SECURITY §17 exist and pass; findings become tasks (with approval)
@@ -2512,3 +2514,4 @@ Total: 389 tasks.
 | 2026-12-01 | 0.33 | T-052 done (`lib/api/client.ts` with `requestApi` and `ApiError`: base URL from `NEXT_PUBLIC_API_BASE_URL` written out in full, path must start with a single `/`, Bearer token as an optional argument per call, `credentials: "omit"` and `cache: "no-store"`; Problem Details become `ApiError` with `status`, `code`, `title`, `detail`, `instance` and `fieldErrors`; `unexpected_response` for a body that is not Problem Details, `network_error` (status 0) for a network failure, a cancel passed on unchanged; `lib/query-client.ts`: no retry for 4xx errors, other errors keep 3 retries; `lib/api/index.ts` exports the client; `client_side/.env.example` with `NEXT_PUBLIC_API_BASE_URL`; unit tests with a fake fetch; MEMORY 0.47 D-142) |
 | 2026-12-01 | 0.34 | T-053 done (`errors.<code>` texts in both message files for 56 codes: API_DESIGN §3.3, the endpoint codes, the background codes of letters, replies and knowledge sources, `network_error` and `unexpected_response`; `errors.fallback` for unknown codes and other errors; hook `lib/api/useApiErrorText.ts` looks a code up only when it is an own key of the `errors` texts (`Object.hasOwn`); unit tests in both languages, with mutation checks for the key check and the fallback; API_DESIGN 0.11, ARCHITECTURE 0.53, MEMORY 0.48 D-143) |
 | 2026-12-01 | 0.35 | T-054 done (openapi-typescript 7.13.0; `npm run generate:api-types` writes `lib/api/openapi.json` and `lib/api/schema.d.ts`, both committed and the same bytes on every run; ESLint ignores `schema.d.ts`; `requestApi` typed from `paths` with a required `method`, typed body and typed answer; untyped `sendApiRequest` keeps the D-142 behaviour and is not exported from `index.ts`; paths with path or query parameters not callable yet; type tests checked by `npx tsc --noEmit`, four mutation checks; MEMORY 0.49 D-144, K-38) |
+| 2026-12-02 | 0.36 | T-055 done (@supabase/supabase-js 2.120.0; `lib/supabase.ts` gives only the auth part through `getSupabaseAuthClient()`: browser only, one client per browser, session in `localStorage`, `detectSessionInUrl: false`, a `sb_secret_` key refused; ESLint blocks `@supabase/*` imports outside `lib/supabase.ts`; `client_side/.env.example` with `NEXT_PUBLIC_SUPABASE_URL` (local Supabase) and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; unit tests for the browser and server paths with five mutation checks; T-056 note: call the client only in effects or event handlers, types from `lib/supabase.ts`; T-370 note: `connect-src` allows the Supabase URL; SECURITY 0.19, MEMORY 0.50 D-145) |

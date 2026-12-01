@@ -1,9 +1,9 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.49
+**Document Version:** 0.50
 **Status:** Draft
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-02
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
 > The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES, UI_DESIGN, SCREENS). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
@@ -840,6 +840,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: openapi-fetch (rejected: a second error model next to D-142, and a new package); an untyped path with a response type named by the caller (rejected: the type can drift from the API); exporting `sendApiRequest` from `index.ts` (rejected: features could skip the types); Problem Details types from the schema (not possible yet, K-38).
 - Details: RULES §5; ARCHITECTURE §6, §10; MEMORY D-142, K-38
 
+#### D-145 · 2026-12-02 · Supabase auth client
+- Decision: `lib/supabase.ts` (@supabase/supabase-js 2.120.0, exact version) exports `getSupabaseAuthClient()` and the type `SupabaseAuthClient` (`SupabaseClient["auth"]`): only the auth part of the client. It reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` written out in full and refuses a key that starts with `sb_secret_`; the error text never contains the key. The client exists only in the browser: on the server (no `window`) the function throws; in the browser one client is created on first use and then kept. Call `getSupabaseAuthClient()` only in effects or event handlers, never during render, because a Client Component is also rendered on the server. Auth options: `persistSession: true` (the session stays in `localStorage`, the supabase-js default), `autoRefreshToken: true`, `detectSessionInUrl: false` (the reset-password task decides how the reset link is handled). ESLint `no-restricted-imports` blocks `@supabase/*` in every file except `lib/supabase.ts`; Supabase types that other files need are re-exported from there. The frontend CSP must allow the Supabase URL in `connect-src` (T-370).
+- Reason: All other data goes through the backend API (API_DESIGN §2.1), so features get no `.from()`, `.rpc()` or `.storage`. One browser client means one session and one token refresh timer. A client on the server could hold one user's session during another user's render. `localStorage` keeps the 30-day login (SECURITY §4.2). Refusing `sb_secret_` stops a secret key from reaching the browser code by mistake.
+- Alternatives: `sessionStorage` (rejected: the login is lost when the tab closes, against the 30 days); memory only (rejected: the login is lost on every reload); cookies with `@supabase/ssr` (rejected: a new package and server-side auth that is not planned, and scripts can still read these cookies); `detectSessionInUrl: true` (rejected: tokens in the URL would be read without a check, and the backend starts the reset, so the browser has no PKCE code verifier); returning the whole client (rejected: features could read the database directly).
+- Details: API_DESIGN §2.1; ARCHITECTURE §6, §7.7, §11.2; SECURITY §4.2, §12; MEMORY D-052
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1003,3 +1009,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-01 | 0.47 | D-142 (API client and error type) |
 | 2026-12-01 | 0.48 | D-143 (error texts by code) |
 | 2026-12-01 | 0.49 | D-144 (generated API types); K-38 extended (switch `client.ts` to the generated `ProblemDetailsResponse` once the routes declare it) |
+| 2026-12-02 | 0.50 | D-145 (Supabase auth client) |
