@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.28
+**Document Version:** 0.29
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -390,7 +390,7 @@ Total: 389 tasks.
   - Read: ARCHITECTURE §6; RULES §5; UI_DESIGN §3–§7
   - Learn: Layouts in the App Router and Tailwind basics
 
-- [ ] **T-048** · Basic UI components
+- [x] **T-048** · Basic UI components
   - Done when: `components/ui/` has Button, Card, Input and Alert from shadcn/ui (UI_DESIGN §9) with JSDoc; component tests
   - Depends on: T-047
   - Read: RULES §3.3, §5; UI_DESIGN §9, §12
@@ -2504,3 +2504,4 @@ Total: 389 tasks.
 | 2026-12-01 | 0.26 | UI_DESIGN in "Read" of T-047, T-048, T-050, T-058; T-048 builds the components from shadcn/ui (MEMORY D-130); SCREENS S-xx in "Read" of every "Frontend:" task and of T-379 (SCREENS §1); T-101 reads SCREENS §1.1, §2.3 and T-104 reads SCREENS §1.1 (redirect rules and session errors); note on T-140 (inline responses framed only by the frontend origin); T-273 also checks the PDF frame on phones and the "open in a new tab" fallback; T-370 CSP allows the API origin as a frame source (MEMORY D-059) |
 | 2026-12-01 | 0.27 | T-387 done (JSDoc on the exported `metadata` in `app/layout.tsx`; Arrange, Act and Assert comments in the two component tests; no change in behaviour; MEMORY D-108); M00 complete |
 | 2026-12-01 | 0.28 | T-047 done (design tokens of UI_DESIGN §3.2 and the type scale of §4 in `app/globals.css` with Tailwind `@theme inline`; Noto Sans and Noto Sans Bengali with `next/font/google`; `SiteHeader` in `components/ui/`; root layout with header and one `main`; `--sidebar-*` tokens left for the Sidebar component; UI_DESIGN 0.3) |
+| 2026-12-01 | 0.29 | T-048 done (Button, Card, Input and Alert from shadcn/ui (Base UI, style `base-nova`) in `components/ui/`, changed to our tokens and rules: global focus ring, 44px touch height, Button loading state, Alert variants info, success, warning and error with fixed icons and `role="alert"` only for errors; own token `--destructive-hover`; `components.json` without `init`; packages `@base-ui/react`, `class-variance-authority`, `cn`, `lucide-react`; `cross-spawn` updated to 7.1.2 (GHSA-ghv9-86vm-4v8m); MEMORY D-133 – D-135; UI_DESIGN 0.4, RULES 0.15) |

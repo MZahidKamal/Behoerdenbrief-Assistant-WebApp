@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.14
+**Document Version:** 0.15
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -116,6 +116,8 @@ The full-word naming rule applies. Only these well-known technical abbreviations
 
 `id`, `ids`, `url`, `urls`, `uuid`, `api`, `pdf`, `llm`, `mcp`, `jwt`, `http`, `https`, `json`, `html`, `css`, `sql`, `smtp`, `vapid`, `rrf`, `hnsw`, `zip`, `mfa`, `totp`, `ip`, `utc`
 
+`cn` is the proper name of the class-name package and its function; it stays as it is (MEMORY D-134).
+
 Names of protocols and transports used only in prose (for example "stdio", the MCP transport over standard input and output) are not abbreviations in code; code names write them out or use another word (`run_mcp_server_local`, caller `mcp_local`).
 
 Everything else is written out (`database`, `request`, `message`, `configuration`, `response`, `error`, `temporary`, `number`). Proper names stay as they are (`Supabase`, `Stripe`, `Celery`, `ClamAV`).
@@ -131,6 +133,7 @@ Project naming patterns:
 | AI tools | snake_case verb phrase; the handler function in the feature's `tools.py` has the same name as the tool; input schema `<ToolName>ToolInput` | `search_official_sources`, `SearchOfficialSourcesToolInput` |
 | Constants and enums | UPPER_SNAKE_CASE members, values as in DATA_MODEL | `ProcessingStatus.QUEUED = "queued"` |
 | React components | PascalCase file and name | `ReplyChatBox.tsx` |
+| Components copied from shadcn/ui | kebab-case file name as the shadcn/ui tool writes it; our own components stay PascalCase (MEMORY D-133) | `components/ui/button.tsx`, `components/ui/SiteHeader.tsx` |
 | Hooks | `use` + PascalCase | `useLetterQuery` |
 | Other TypeScript files | kebab-case | `query-client.ts` |
 | Test files | `test_<module>.py`, `<Component>.test.tsx`, `<flow>.spec.ts` | `test_service.py` |
@@ -258,6 +261,7 @@ Structure and the general frontend rules: **ARCHITECTURE §6**. In addition:
 | Formatting | No separate formatter: ESLint (Next.js configuration) is the only check; keep the style of the surrounding code (2-space indent, semicolons, double quotes) |
 | Security | AI output and user text rendered as text only; no `dangerouslySetInnerHTML` (SECURITY §12) |
 | Documentation | JSDoc only on exported functions, hooks, components and types; a short comment of 1–3 lines before each logical block; details in §3.3 |
+| shadcn/ui tool | Never `shadcn init`; `npx shadcn@<version> add <components> --dry-run` first, the real `add` only after the developer's OK; never `--overwrite` (MEMORY D-135) |
 
 ## 6. LLM Rules
 
@@ -396,3 +400,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-11-28 | 0.12 | §10.3: feature `server` for shared code and migrations; `story` is the PRD id, otherwise the document rule the test checks; example test file (T-040, MEMORY D-119) |
 | 2026-11-29 | 0.13 | §2: exceptions for unexpected problems subclass `Exception`, not `AppException` (T-041, MEMORY D-120) |
 | 2026-12-01 | 0.14 | Header: pointer to UI_DESIGN.md and SCREENS.md; §1.1: frontend screens or components read UI_DESIGN.md, SCREENS.md and §5; §5: components from shadcn/ui as described in UI_DESIGN §9 (MEMORY D-130) |
+| 2026-12-01 | 0.15 | §2: components copied from shadcn/ui keep the tool's kebab-case file names; `cn` stays as it is (MEMORY D-133, D-134); §5: rule for the shadcn/ui tool: no `init`, `add` with `--dry-run` first, never `--overwrite` (T-048, MEMORY D-135) |
