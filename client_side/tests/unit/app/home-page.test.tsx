@@ -8,10 +8,11 @@ import HomePage from "@/app/page";
 
 describe("HomePage", () => {
   it("test_render_home_page_shows_main_element_when_page_opens", () => {
+    // Act
     render(<HomePage />);
 
+    // Assert
     const mainElement = screen.getByRole("main");
-
     expect(mainElement).toBeDefined();
   });
 });

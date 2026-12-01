@@ -10,12 +10,15 @@ import RootLayout from "@/app/layout";
 
 describe("RootLayout", () => {
   it("test_render_root_layout_wraps_children_in_body_when_rendered", () => {
+    // Arrange
     const childContent = <p>Child content</p>;
 
+    // Act
     const htmlMarkup = renderToStaticMarkup(
       <RootLayout params={Promise.resolve({})}>{childContent}</RootLayout>,
     );
 
+    // Assert
     expect(htmlMarkup).toContain('<html lang="en"');
     expect(htmlMarkup).toMatch(/<body[^>]*><p>Child content<\/p><\/body>/);
   });
