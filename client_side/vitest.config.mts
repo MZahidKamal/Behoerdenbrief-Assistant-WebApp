@@ -17,6 +17,7 @@ export default defineConfig({
         "app/**/*.{ts,tsx}",
         "features/**/*.{ts,tsx}",
         "components/**/*.{ts,tsx}",
+        "i18n/**/*.{ts,tsx}",
         "lib/**/*.{ts,tsx}",
       ],
       // Generated files are not measured (RULES §10.1).
