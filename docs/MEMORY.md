@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.47
+**Document Version:** 0.48
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -828,6 +828,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: A global token setter (rejected: hidden state, risk between users on the server); the client adds `/api/v1` itself (rejected: `/health` is outside it, and generated paths already contain it); retry for every error (rejected: wasted calls, worse on `429`).
 - Details: API_DESIGN §2.1, §3; SECURITY §12, §15; RULES §5; ARCHITECTURE §6, §11.2
 
+#### D-143 · 2026-12-01 · Error texts by code
+- Decision: `messages/*.json` has `errors.<code>` for every error code a browser can show: API_DESIGN §3.3, the endpoint codes of §4, the background codes of §3.4 (letters, replies, knowledge sources), and the client codes `network_error` and `unexpected_response`. Field error codes inside `errors[]` are added by the form tasks. `errors.fallback` covers unknown codes and errors that are not an `ApiError`. Components use the hook `useApiErrorText` (`lib/api/useApiErrorText.ts`); it looks a code up only when the code is a key of the `errors` messages (`Object.hasOwn`).
+- Reason: One place that maps a code to a text. A code from the network is never used as a message path without this check, so a value like `constructor` cannot reach a built-in property.
+- Alternatives: `t.has(code)` (rejected: it needs a cast for a code that is not checked, and it can match built-in properties); a hand-written list of codes in TypeScript (rejected: a second copy of the keys that can drift from the message files); `invalid_stripe_signature` and the AI tool codes (left out: they never reach a browser).
+- Details: API_DESIGN §3.5; UI_DESIGN §10, §14; RULES §5; MEMORY D-142
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -989,3 +995,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-01 | 0.45 | D-139 (setting the language cookie with a Server Action), D-140 (language switch: dropdown with flags and language names); open check K-40 (lawyer: `NEXT_LOCALE` strictly necessary, listed on the Datenschutz page) |
 | 2026-12-01 | 0.46 | D-141 (TanStack Query client setup) |
 | 2026-12-01 | 0.47 | D-142 (API client and error type) |
+| 2026-12-01 | 0.48 | D-143 (error texts by code) |

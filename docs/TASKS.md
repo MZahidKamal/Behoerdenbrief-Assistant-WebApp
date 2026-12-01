@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.33
+**Document Version:** 0.34
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -420,7 +420,7 @@ Total: 389 tasks.
   - Read: API_DESIGN §3; RULES §5
   - Learn: A typed fetch wrapper
 
-- [ ] **T-053** · Error texts by code
+- [x] **T-053** · Error texts by code
   - Done when: Error messages come from `errors.<code>` in both message files, with a generic fallback; unit tests
   - Depends on: T-052, T-050
   - Read: API_DESIGN §3.5
@@ -2510,3 +2510,4 @@ Total: 389 tasks.
 | 2026-12-01 | 0.31 | T-050 done (language switch as a dropdown in the header: pill trigger with round flag, short code and chevron; menu with radio items, language names in their own language and `lang` per item (MEMORY D-140); Server Action `i18n/locale-cookie-action.ts` accepts only `en` or `bn` and sets `NEXT_LOCALE` with `HttpOnly`, `SameSite=Lax`, 1 year, `Secure` in production (MEMORY D-139); shadcn/ui Dropdown Menu trimmed to root, trigger, content, radio group and radio item, open and close animation with Base UI start and end states instead of `tw-animate-css`; own flag SVGs in `components/ui/FlagIcons.tsx`; key check test: both message files have the same keys in both directions and no empty text; open check K-40; UI_DESIGN 0.6, SCREENS 0.4, SECURITY 0.18, ARCHITECTURE 0.51, MEMORY 0.45) |
 | 2026-12-01 | 0.32 | T-051 done (@tanstack/react-query 5.108.4; `lib/query-client.ts` with `createQueryClient` and `getQueryClient`: a new client for each server render, one client in the browser, TanStack Query defaults kept; `lib/QueryProvider.tsx` wraps the header and main area in the root layout; tests for both paths (server test in the Node.js environment) and a sample query through the real provider; T-056 note: empty the cache with `queryClient.clear()` on logout; ARCHITECTURE 0.52, MEMORY 0.46 D-141) |
 | 2026-12-01 | 0.33 | T-052 done (`lib/api/client.ts` with `requestApi` and `ApiError`: base URL from `NEXT_PUBLIC_API_BASE_URL` written out in full, path must start with a single `/`, Bearer token as an optional argument per call, `credentials: "omit"` and `cache: "no-store"`; Problem Details become `ApiError` with `status`, `code`, `title`, `detail`, `instance` and `fieldErrors`; `unexpected_response` for a body that is not Problem Details, `network_error` (status 0) for a network failure, a cancel passed on unchanged; `lib/query-client.ts`: no retry for 4xx errors, other errors keep 3 retries; `lib/api/index.ts` exports the client; `client_side/.env.example` with `NEXT_PUBLIC_API_BASE_URL`; unit tests with a fake fetch; MEMORY 0.47 D-142) |
+| 2026-12-01 | 0.34 | T-053 done (`errors.<code>` texts in both message files for 56 codes: API_DESIGN §3.3, the endpoint codes, the background codes of letters, replies and knowledge sources, `network_error` and `unexpected_response`; `errors.fallback` for unknown codes and other errors; hook `lib/api/useApiErrorText.ts` looks a code up only when it is an own key of the `errors` texts (`Object.hasOwn`); unit tests in both languages, with mutation checks for the key check and the fallback; API_DESIGN 0.11, ARCHITECTURE 0.53, MEMORY 0.48 D-143) |
