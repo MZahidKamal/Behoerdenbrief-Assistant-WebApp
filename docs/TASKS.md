@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.27
+**Document Version:** 0.28
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -384,7 +384,7 @@ Total: 389 tasks.
 
 ### M03 Frontend Foundation
 
-- [ ] **T-047** · Root layout with Tailwind
+- [x] **T-047** · Root layout with Tailwind
   - Done when: Tailwind configured; root layout with a simple header and main area; renders on phone and desktop widths
   - Depends on: T-013
   - Read: ARCHITECTURE §6; RULES §5; UI_DESIGN §3–§7
@@ -2503,3 +2503,4 @@ Total: 389 tasks.
 | 2026-11-29 | 0.25 | T-046 done (`core/date_and_time.py`: `Clock` protocol with `SystemClock`, `FixedClock` for tests in `tests/support/`; `convert_to_utc` rejects naive datetimes; Berlin calendar day and `CalendarMonth` (years 1900–9999); `get_utc_range_of_berlin_month` as a half-open `UtcTimeRange`; package `tzdata`; MEMORY D-125) |
 | 2026-12-01 | 0.26 | UI_DESIGN in "Read" of T-047, T-048, T-050, T-058; T-048 builds the components from shadcn/ui (MEMORY D-130); SCREENS S-xx in "Read" of every "Frontend:" task and of T-379 (SCREENS §1); T-101 reads SCREENS §1.1, §2.3 and T-104 reads SCREENS §1.1 (redirect rules and session errors); note on T-140 (inline responses framed only by the frontend origin); T-273 also checks the PDF frame on phones and the "open in a new tab" fallback; T-370 CSP allows the API origin as a frame source (MEMORY D-059) |
 | 2026-12-01 | 0.27 | T-387 done (JSDoc on the exported `metadata` in `app/layout.tsx`; Arrange, Act and Assert comments in the two component tests; no change in behaviour; MEMORY D-108); M00 complete |
+| 2026-12-01 | 0.28 | T-047 done (design tokens of UI_DESIGN §3.2 and the type scale of §4 in `app/globals.css` with Tailwind `@theme inline`; Noto Sans and Noto Sans Bengali with `next/font/google`; `SiteHeader` in `components/ui/`; root layout with header and one `main`; `--sidebar-*` tokens left for the Sidebar component; UI_DESIGN 0.3) |

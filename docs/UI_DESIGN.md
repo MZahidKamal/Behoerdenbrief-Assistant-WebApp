@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.2
+**Document Version:** 0.3
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -103,7 +103,7 @@ Every text pair below was computed against WCAG 2.2 AA (text at least 4.5:1, UI 
 
 | Item | Value |
 |---|---|
-| Fonts | **Noto Sans** (Latin, German umlauts) and **Noto Sans Bengali**, loaded with `next/font/google` (§16) **(verify the `bengali` subset name)** |
+| Fonts | **Noto Sans** (Latin, German umlauts) and **Noto Sans Bengali**, loaded with `next/font/google` (§16); the Bengali subset is `bengali` (checked in Next.js 16.4.6) |
 | Font stack | `"Noto Sans", "Noto Sans Bengali", system-ui, sans-serif` |
 | Base size | **16 px** body text; never below 14 px for content |
 | Line height | 1.6 for body text (Bengali conjuncts and vowel signs need room), 1.3 for headings |
@@ -385,3 +385,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 |---|---|---|
 | 2026-11-22 | 0.1 | First draft (not added to the repository): calm teal palette, Noto Sans and Noto Sans Bengali, mobile-first layout, AlignUI components, Remix Icon |
 | 2026-12-01 | 0.2 | Reworked by the developer's decisions: "Soft azure" palette with the 60-30-10 rule and computed contrast; shadcn/ui with Base UI and lucide instead of AlignUI and Remix Icon; desktop-first responsive layout with a phone-friendly upload screen; new sections for layers (z-index), text length, fonts and performance, illustrations, brand and the changes needed in other documents; aligned with the documents as of M02 |
+| 2026-12-01 | 0.3 | §4: the `bengali` subset name of `next/font/google` checked in Next.js 16.4.6 (T-047) |
