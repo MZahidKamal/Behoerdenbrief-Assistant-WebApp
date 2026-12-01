@@ -1,1 +1,155 @@
 @import "tailwindcss";
+
+/*
+ * Design tokens of UI_DESIGN §3.2 ("Soft azure", MEMORY D-131).
+ * Light theme only for now. The names follow shadcn/ui, so its
+ * components use our colours without changes (UI_DESIGN §9.1).
+ * Tokens marked "own" are not part of shadcn/ui.
+ */
+:root {
+  --background: #F8FAFF;
+  --foreground: #0F172A;
+  --card: #FFFFFF;
+  --card-foreground: #0F172A;
+  --popover: #FFFFFF;
+  --popover-foreground: #0F172A;
+  --primary: #1D4ED8;
+  --primary-foreground: #FFFFFF;
+  --primary-hover: #1E40AF; /* own */
+  --secondary: #E6EEFF;
+  --secondary-strong: #D6E2FF; /* own */
+  --secondary-foreground: #1E3A8A;
+  --muted: #F1F5F9;
+  --muted-foreground: #475569;
+  --accent: #E6EEFF;
+  --accent-foreground: #1E3A8A;
+  --border: #DCE3F0;
+  --input: #64748B;
+  --ring: #1D4ED8;
+  --destructive: #B42318;
+  --danger-background: #FEF3F2; /* own */
+  --deadline: #92400E; /* own */
+  --deadline-background: #FEF3C7; /* own */
+  --success: #067647; /* own */
+  --success-background: #ECFDF3; /* own */
+  --info: #1E40AF; /* own */
+  --info-background: #EFF4FF; /* own */
+  --disabled-foreground: #94A3B8; /* own */
+
+  /*
+   * Type scale of UI_DESIGN §4, phone sizes first (1rem = 16px).
+   * The media query below switches to the desktop sizes.
+   */
+  --type-h1-size: 1.5rem; /* 24px */
+  --type-h1-line-height: 2rem; /* 32px */
+  --type-h2-size: 1.25rem; /* 20px */
+  --type-h2-line-height: 1.75rem; /* 28px */
+  --type-h3-size: 1.125rem; /* 18px */
+  --type-h3-line-height: 1.625rem; /* 26px */
+  --type-lead-size: 1.0625rem; /* 17px */
+  --type-lead-line-height: 1.6875rem; /* 27px */
+}
+
+/* From the tablet width (768px) the larger sizes apply (UI_DESIGN §4, §7.1). */
+@media (min-width: 48rem) {
+  :root {
+    --type-h1-size: 1.875rem; /* 30px */
+    --type-h1-line-height: 2.375rem; /* 38px */
+    --type-h2-size: 1.5rem; /* 24px */
+    --type-h2-line-height: 2rem; /* 32px */
+    --type-h3-size: 1.25rem; /* 20px */
+    --type-h3-line-height: 1.75rem; /* 28px */
+    --type-lead-size: 1.125rem; /* 18px */
+    --type-lead-line-height: 1.8125rem; /* 29px */
+  }
+}
+
+/*
+ * Links the tokens to Tailwind classes, for example bg-primary,
+ * text-muted-foreground, border-border and text-h1.
+ */
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-hover: var(--primary-hover);
+  --color-secondary: var(--secondary);
+  --color-secondary-strong: var(--secondary-strong);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-destructive: var(--destructive);
+  --color-danger-background: var(--danger-background);
+  --color-deadline: var(--deadline);
+  --color-deadline-background: var(--deadline-background);
+  --color-success: var(--success);
+  --color-success-background: var(--success-background);
+  --color-info: var(--info);
+  --color-info-background: var(--info-background);
+  --color-disabled-foreground: var(--disabled-foreground);
+
+  /* Font stack of UI_DESIGN §4; the font files come from app/layout.tsx. */
+  --font-sans:
+    var(--font-noto-sans), var(--font-noto-sans-bengali), system-ui, sans-serif;
+
+  /* Headings are semibold (600); lead and body are regular (UI_DESIGN §4). */
+  --text-h1: var(--type-h1-size);
+  --text-h1--line-height: var(--type-h1-line-height);
+  --text-h1--font-weight: 600;
+  --text-h2: var(--type-h2-size);
+  --text-h2--line-height: var(--type-h2-line-height);
+  --text-h2--font-weight: 600;
+  --text-h3: var(--type-h3-size);
+  --text-h3--line-height: var(--type-h3-line-height);
+  --text-h3--font-weight: 600;
+  --text-lead: var(--type-lead-size);
+  --text-lead--line-height: var(--type-lead-line-height);
+  --text-body: 1rem; /* 16px */
+  --text-body--line-height: 1.625rem; /* 26px */
+  --text-small: 0.875rem; /* 14px */
+  --text-small--line-height: 1.375rem; /* 22px */
+  --text-caption: 0.75rem; /* 12px */
+  --text-caption--line-height: 1.125rem; /* 18px */
+}
+
+@layer base {
+  /* Page background, main text colour and body text (UI_DESIGN §3.1, §4). */
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
+    font-size: 1rem;
+    line-height: 1.625rem;
+  }
+
+  /*
+   * A visible focus ring on every focusable element: 2px outline
+   * with 2px space. It is never removed (UI_DESIGN §12).
+   */
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+}
+
+/* Users who ask for less motion get no animations (UI_DESIGN §12, §13). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
