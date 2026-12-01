@@ -1,0 +1,735 @@
+# SCREENS
+
+**Product:** Behördenbrief Assistant (Web App)
+**Document Version:** 0.2
+**Status:** Draft
+**Last updated:** 2026-12-01
+
+> This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
+> Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later
+> **Wireframes are drawn for desktop first** (1440 px, UI_DESIGN §7). Each screen then says how it changes on tablet (768 px) and phone (375 px).
+> Wireframe labels are in **English for readability**. The real texts are keys in `messages/bn.json` and `messages/en.json`; Bengali examples in this document are not final wording. Symbols in wireframes (`[i]`, `(!)`, `↗`) only stand for lucide icons (UI_DESIGN §8).
+> API paths are shown without the `/api/v1` prefix.
+
+---
+
+## 1. Screen Map
+
+| ID | Screen | Route | Area | Access (API_DESIGN §2.2) | Main tasks |
+|---|---|---|---|---|---|
+| S-01 | Landing page | `/` | Public | Public | — (§9 SC-O1) |
+| S-02 | Legal pages | `/legal/impressum`, `/legal/datenschutz`, `/legal/agb` | Public | Public | T-379 |
+| S-03 | Login (with 2FA step) | `/login` | Auth | Public | T-100, T-108 |
+| S-04 | Register | `/register` | Auth | Public | T-097, T-098 |
+| S-05 | Verification code | `/verify-code` | Auth | Public | T-099, T-103 |
+| S-06 | Reset password | `/reset-password` | Auth | Public | T-102 |
+| S-07 | Reactivate account | `/reactivate` | Auth | Public | T-103 |
+| S-08 | Complete profile | `/complete-profile` | User | User | T-105 |
+| S-09 | Home | `/dashboard` | User | User | T-104, T-210, T-211 |
+| S-10 | Upload letter | `/upload` | User | Plan user | T-237–T-239 |
+| S-11 | Letter history | `/letters` | User | User | T-240 |
+| S-12 | Letter detail (tabs) | `/letters/[id]?tab=explanation\|reply\|original` | User | User | T-241–T-244, T-274–T-278, T-283 |
+| S-13 | Profile | `/profile` | User | User | T-106–T-108, T-350, T-351 |
+| S-14 | Reminder settings | `/notifications` | User | User | T-322, T-323 |
+| S-15 | Subscription | `/subscription` | User | User | T-210, T-311–T-313 |
+| S-16 | Admin access gate | `/admin` (layout state) | Admin | Admin | T-117, T-118 |
+| S-17 | Authorities | `/admin/authorities` | Admin | Admin | T-119 |
+| S-18 | Knowledge sources | `/admin/sources` | Admin | Admin | T-199–T-201 |
+| S-19 | Plans | `/admin/plans` | Admin | Admin | T-335 |
+| S-20 | Usage | `/admin/usage` | Admin | Admin | T-332 |
+| S-21 | Users | `/admin/users` | Admin | Admin | T-333 |
+| S-22 | Billing | `/admin/billing` | Admin | Admin | T-333 |
+| S-23 | MCP access tokens | `/admin/mcp-tokens` | Admin | Admin | T-299 |
+| S-24 | Audit log | `/admin/audit-log` | Admin | Admin | T-334 |
+| S-25 | Not found / general error | any | Global | — | — |
+| S-26 | Account deleted | `/account-deleted` | Public | Public | T-350 |
+
+Routes not yet named in ARCHITECTURE §6 are listed in §9 (SC-O4).
+
+### 1.1 Redirect rules (after login and on every user page)
+
+| Condition (from `GET /me`) | Goes to |
+|---|---|
+| Not logged in, user or admin route | `/login?next=<route>` |
+| `account_status = verified` and `is_profile_complete = false` | `/complete-profile` (all other user routes redirect here) (TASKS T-104) |
+| `role = admin` | Lands on `/dashboard` like a user; the sidebar shows an "Admin" link |
+| `is_read_only = true` | Pages open normally with the read-only banner (UI_DESIGN §10) |
+| API returns `403 account_deleted` | Logout → `/login` with the info "account deleted; you can reactivate it" and a link to S-07 |
+| Logged in, opens `/`, `/login` or `/register` | `/dashboard` |
+
+## 2. Global Patterns
+
+### 2.1 App shell (user area)
+
+Desktop (≥ 1024 px):
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ [logo] Behördenbrief │  Page title                                   [ Main action ]         │
+│        Assistant     │  Breadcrumb (detail pages only)                                       │
+│                      ├───────────────────────────────────────────────────────────────────────┤
+│  ▌Home               │  [Read-only banner, only when is_read_only]                           │
+│   Letters            │                                                                       │
+│   New letter         │                                                                       │
+│   Subscription       │                         content (max 1280 px)                         │
+│   Reminders          │                                                                       │
+│   Profile            │                                                                       │
+│                      │                                                                       │
+│   (Admin)            │                                                                       │
+│ ──────────────────── │                                                                       │
+│   বাংলা | English     │                                                                       │
+│   [RU] Rahim Uddin ▾ │                                                                       │
+└──────────────────────┴───────────────────────────────────────────────────────────────────────┘
+ sidebar 256 px, secondary background; ▌= active item (secondary-strong + primary mark)
+```
+
+Tablet (768–1023 px): the sidebar becomes an 80 px icon rail with short labels under the icons.
+Phone (< 768 px):
+
+```
+┌───────────────────────────┐
+│ ←  Page title          ⋮   │  top bar
+├───────────────────────────┤
+│ [Read-only banner]         │
+│          content           │
+├───────────────────────────┤
+│ Home  Letters  +New  Profile│  bottom tab bar
+└───────────────────────────┘
+```
+
+### 2.2 Shared components (UI_DESIGN §9.3)
+
+`PageHeader`, `ReadOnlyBanner`, `DeadlineBadge`, `ReassuranceBlock`, `DisclaimerNote`, `SourceList`, `UncertaintyNote`, `ProcessingSteps`, `EmptyState`, `ErrorState`, `ConfirmDialog`, toasts (Sonner).
+
+### 2.3 Error handling on every screen
+
+- Problem Details errors are shown by `code` with the text `errors.<code>` (API_DESIGN §3, TASKS T-053).
+- `401` → session ended → `/login?next=…` (T-101); `403 account_read_only` → upgrade message with a link to S-15; `429 rate_limited` → "একটু পরে আবার চেষ্টা করুন" with the `Retry-After` time; `503` or network error → `ErrorState` with retry.
+- `404 not_found` on a detail page → S-25 (also for resources of other users, API_DESIGN §2.3).
+
+---
+
+## 3. Public Screens
+
+### S-01 Landing page — `/`
+
+**Purpose:** explain calmly what the app does and lead to registration. Logged-in users go to `/dashboard`.
+**PRD:** not a PRD feature yet (§9 SC-O1); disclaimer PRD §10; authorities PRD §4.
+**API:** none (static page).
+
+| Section | Content | Components |
+|---|---|---|
+| Top bar | Logo, language switch, "Log in" | Toggle Group, Button (ghost) |
+| Hero | Left: one reassuring sentence and one short line; primary button "Start free" → S-04, link "Log in". Right: a calm illustration of the three steps (icons in soft circles, UI_DESIGN §17) | Button |
+| How it works | Three steps: take a photo → get the Bengali explanation → get the German reply letter | Cards |
+| Supported authorities | Static list from the message files (the authority endpoint needs login) | Badges |
+| Privacy | "Admin can never see your letters" (PRD AD-10); "data stays in the EU" (PRD §12) | Alert (info) |
+| Price | Trial and monthly plan in short text (static; values from PRD §9, checked before launch) | Card |
+| Questions | 4–6 questions | Accordion |
+| Disclaimer | Short form | `DisclaimerNote` |
+| Footer | Impressum · Datenschutz · AGB | Links |
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│ [logo] Behördenbrief Assistant                                   বাংলা | English   Log in    │
+├──────────────────────────────────────────────────────────────────────────────────────────────┤
+│                                                                                              │
+│   Understand official letters and reply —           ┌──────────────────────────────────┐     │
+│   in Bengali.                                        │  (camera)  →  (text)  →  (letter) │     │
+│   Short line about help and privacy.                 │   photo      explain     reply    │     │
+│   [ Start free ]   Log in                            └──────────────────────────────────┘     │
+│                                                                                              │
+├──────────────────────────────────────────────────────────────────────────────────────────────┤
+│  ┌ 1 Take a photo ───────┐  ┌ 2 Read in Bengali ────┐  ┌ 3 Get the German reply ─┐           │
+│  │ icon + one sentence   │  │ icon + one sentence   │  │ icon + one sentence      │           │
+│  └───────────────────────┘  └───────────────────────┘  └──────────────────────────┘           │
+├──────────────────────────────────────────────────────────────────────────────────────────────┤
+│  Supported: [TK] [Jobcenter] [Agentur für Arbeit] [Wohngeldstelle] [Wohnungsamt] [Familienkasse]
+│  [i] Admin never sees your letters. Your data stays in the EU.                               │
+│  Price: free trial, then 4,99 € / month                                                      │
+│  ▸ Question 1   ▸ Question 2   ▸ Question 3                                                  │
+│  [i] Disclaimer (short)                                                                      │
+├──────────────────────────────────────────────────────────────────────────────────────────────┤
+│  Impressum · Datenschutz · AGB                                                               │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+**Tablet / phone:** hero becomes one column (text first, illustration below or hidden on phone); step cards stack.
+
+### S-02 Legal pages — `/legal/impressum`, `/legal/datenschutz`, `/legal/agb`
+
+**Purpose:** legal texts (PRD L-01, L-02). **Content:** static text, reading width at most 720 px, headings with anchors; on desktop a small table of contents on the right. The binding language is decided with the lawyer (§9 SC-O5). **API:** none.
+
+---
+
+## 4. Auth Screens
+
+All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info column (`secondary` background, one sentence, three short points: Bengali help, privacy, EU data). Right: the form (max 440 px), language switch at the top, footer links. Tablet and phone: only the form column, centered.
+
+### S-03 Login — `/login`
+
+**Purpose:** log in (PRD A-01, A-03, A-11).
+**Fields:** email, password (show and hide). Links: "Forgot password?" → S-06, "Create an account" → S-04.
+**Auth:** Supabase Auth in the browser (API_DESIGN §2.1). If the user has 2FA, a second step asks for the 6-digit code from the authenticator app **(verify the Supabase MFA challenge flow)**.
+**After login:** `GET /me` → redirect rules §1.1, or `next`.
+**Errors:** every failed login (wrong email or password, email not confirmed yet) → one general message, which never reveals whether an account exists (SECURITY §4.1); too many tries → rate-limit text. A link "Confirm your email with a code" → S-05 is always shown under the form, so unconfirmed users find the code page without a special error.
+
+```
+┌──────────────────────────────────────────────┬───────────────────────────────────────────────┐
+│ [logo]                                       │                         বাংলা | English        │
+│                                              │                                               │
+│  Help with official letters,                 │   Log in                                      │
+│  in Bengali.                                 │   Email     [                              ]  │
+│                                              │   Password  [                          (eye)]  │
+│  [check] Explanation in Bengali              │   [               Log in                   ]  │
+│  [check] Admin never sees your letters       │   Forgot password?                            │
+│  [check] Data stays in the EU                │   No account yet? Create an account           │
+│                                              │   Confirm your email with a code              │
+│                                              │                                               │
+│ (secondary background)                       │   Impressum · Datenschutz · AGB               │
+└──────────────────────────────────────────────┴───────────────────────────────────────────────┘
+2FA step (same column): "Enter the code from your authenticator app"  [_ _ _ _ _ _]  [ Verify ]
+```
+
+### S-04 Register — `/register`
+
+**Purpose:** create an account (PRD A-01, A-06, A-07, A-11).
+**Fields:** email, first name, last name, date of birth (`DD.MM.YYYY`), password (at least 12 characters, hint), checkbox "I accept the disclaimer" (full text in an expandable block, PRD §10), checkbox "privacy terms and consent to process health and social data" (link to S-02). Limits: API_DESIGN §1.12. On desktop first name and last name share one row.
+**API:** `POST /registrations` → `201 { "next_step": "enter_verification_code" }` → S-05 with the email kept in memory (not in the URL).
+
+| Response | UI |
+|---|---|
+| `409 possible_existing_account` | Info alert: "You may already have an account. Log in or reset your password." No email shown (PRD A-07) |
+| `409 reactivation_available` | Info alert with button "Reactivate account" → S-07 |
+| `422 validation_failed` | Error summary and field errors (`minimum_age_not_met`, `consent_required`, `password_too_short`) |
+| `422 password_rejected` | Field error under the password: this password is in a leaked-password list |
+
+```
+                                               ┌───────────────────────────────────────────────┐
+  (info column as S-03)                        │  Create an account                            │
+                                               │  [(!) Please fix: …]   ← only after submit     │
+                                               │  Email          [                          ]  │
+                                               │  First name [            ] Last name [     ]  │
+                                               │  Date of birth  [DD.MM.YYYY]                  │
+                                               │  Password       [                      (eye)] │
+                                               │                 At least 12 characters        │
+                                               │  ☐ I accept the disclaimer   ▸ read           │
+                                               │  ☐ Privacy terms and data consent  ↗          │
+                                               │  [          Create account            ]       │
+                                               │  Already have an account? Log in              │
+                                               └───────────────────────────────────────────────┘
+```
+
+### S-05 Verification code — `/verify-code`
+
+**Purpose:** confirm the email (PRD A-08). Also used after a reactivation request (S-07), then with the reactivation endpoint.
+**Content:** "We sent a code to <email>", Input OTP (6 digits), "Send code again" (disabled with a countdown after use).
+**API:** `POST /registrations/verify` (or `POST /reactivations/verify`); resend: `POST /registrations/verification-code` (always `202`).
+**Success:** "Email confirmed" → S-03. **Error:** `400 invalid_verification_code` → one message for wrong, expired or used.
+**Edge case:** page opened without an email in memory → an email field above the code.
+
+### S-06 Reset password — `/reset-password`
+
+**Purpose:** PRD A-02. Two states on one route:
+
+1. **Request:** email field → `POST /password-resets` → always the same confirmation ("If the email exists, we sent a link").
+2. **New password:** opened from the email link; new password and repeat; set with Supabase Auth in the browser (API_DESIGN §2.1) **(verify the Supabase recovery link handling)** → success → S-03.
+
+### S-07 Reactivate account — `/reactivate`
+
+**Purpose:** PRD A-10. Text: a deleted account can be reactivated; there is no new free trial. Email field → `POST /reactivations` (always `202`) → S-05 (reactivation mode) → login → S-08 (the address must be entered again).
+
+---
+
+## 5. User Screens
+
+### S-08 Complete profile — `/complete-profile`
+
+**Purpose:** enter the address so the trial can start (PRD A-09, B-01).
+**Content:** short reason (the reply letter needs your address; the free trial starts after this step), name and date of birth read-only from `GET /me`, fields: street and number, postal code (5 digits), city.
+**API:** `PATCH /me` with all three address fields together → `200`. Then `GET /billing/subscription` → success message "Free trial started, ends DD.MM.YYYY" (reactivated accounts get no trial: text and link to S-15).
+**After:** → S-09. Reference numbers can be added later in S-13.
+**Layout:** a single centered card (max 640 px) inside the app shell without the sidebar items (only logo and logout), because nothing else works before this step.
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────────────────┐
+│ [logo]                                                                        Log out        │
+├──────────────────────────────────────────────────────────────────────────────────────────────┤
+│                     ┌──────────────────────────────────────────────────┐                      │
+│                     │ Complete your profile                            │                      │
+│                     │ Your reply letters need your address. Your free  │                      │
+│                     │ trial starts after this step.                    │                      │
+│                     │ Name: Rahim Uddin · born 14.05.1990              │                      │
+│                     │ Street and number [                           ]  │                      │
+│                     │ Postal code [     ]   City [                  ]  │                      │
+│                     │                                   [ Save ]       │                      │
+│                     └──────────────────────────────────────────────────┘                      │
+└──────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+### S-09 Home — `/dashboard`
+
+**Purpose:** show first what needs attention.
+**PRD:** E-03, H-01, B-02, B-09.
+
+| Section | Content | Data |
+|---|---|---|
+| Banners | Read-only banner; trial-ending note when the trial ends within a few days | `GET /me` (`is_read_only`), `GET /billing/subscription` |
+| Page header | "Home" and the main action "New letter" (disabled with a reason when read-only) | — |
+| Nearest deadline | Card: authority, `DeadlineBadge` ("12 দিন বাকি · 03.12.2026"), button "Open letter" | `GET /letters` (§9 SC-O2) |
+| Reply still open | Letters with `reply_needed = true` and `is_sent = false` | `GET /letters` |
+| Recent letters | Last 5 letters (authority, date, status, deadline), link "All letters" → S-11 | `GET /letters?page_size=5` |
+| Usage | "3 of 5 letters left this month · resets 01.12.2026", Progress, link → S-15 | `GET /billing/subscription` |
+
+**States:** skeleton cards; no letters → `EmptyState` "No letters yet" and "Upload your first letter"; an error in one card does not block the others.
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ (sidebar)            │  Home                                              [ + New letter ]   │
+│                      ├───────────────────────────────────────────────────────────────────────┤
+│                      │ ┌ Nearest deadline (amber) ────────────────┐ ┌ This month ───────────┐ │
+│                      │ │ Techniker Krankenkasse                   │ │ 2 of 5 letters used    │ │
+│                      │ │ [calendar] 12 days left · 03.12.2026     │ │ ▓▓▓▓░░░░░░             │ │
+│                      │ │ [ Open letter ]                          │ │ Resets 01.12.2026  →   │ │
+│                      │ └──────────────────────────────────────────┘ └───────────────────────┘ │
+│                      │ ┌ Reply still open (2) ──────────────────────────────────────────────┐ │
+│                      │ │ TK · letter of 19.11.2026 · deadline 03.12.2026              Open → │ │
+│                      │ │ Jobcenter · letter of 12.11.2026 · deadline 15.12.2026       Open → │ │
+│                      │ └────────────────────────────────────────────────────────────────────┘ │
+│                      │ ┌ Recent letters ──────────────────────────────────── All letters → ┐ │
+│                      │ │ Authority          Uploaded     Status        Deadline     Reply    │ │
+│                      │ │ TK                 19.11.2026   ✓ Ready       03.12.2026   v1 sent  │ │
+│                      │ │ —                  18.11.2026   ⟳ Reading…    —            —        │ │
+│                      │ └────────────────────────────────────────────────────────────────────┘ │
+└──────────────────────┴───────────────────────────────────────────────────────────────────────┘
+```
+
+**Tablet:** the two top cards stay side by side; lists full width. **Phone:** one column in this order: deadline card, "New letter" button (full width), reply open, recent letters as cards, usage.
+
+### S-10 Upload letter — `/upload`
+
+**Purpose:** add 1–10 pages and send them (PRD U-01–U-09, B-07). **Built for desktop and for the phone camera** (UI_DESIGN §2 principle 6).
+
+| Section | Content | Components |
+|---|---|---|
+| Info line | "You do not need to choose the authority — the app finds it" (U-08) | Alert (info) |
+| Add pages | Desktop: large drop zone ("Drag files here or choose files") (U-03) and a "Choose files" button; phone: two large buttons "Take a photo" (camera, `capture`) and "Choose file" (U-01, U-02). JPEG, PNG, HEIC, PDF; at most 10 MB per file and 10 pages (U-09) | File input |
+| Page list | Thumbnails with page number; reorder by dragging **and** with up/down buttons (UI_DESIGN §12); rotate, crop, remove, retake (U-04–U-06) | Cards, icon buttons |
+| Crop / rotate | Dialog on desktop, full-screen Drawer on phone | Dialog, Drawer |
+| Tips | Short tips for good photos (flat, bright, whole page) | Accordion |
+| Send | "Send (2 pages)"; disabled with 0 pages and while running; upload progress | Button (loading), Progress |
+
+**Checks in the browser before sending:** type, 10 MB per file, 10 pages, image compression (ARCHITECTURE §6), HEIC accepted (U-07) **(verify the HEIC preview in browsers; a placeholder thumbnail may be needed)**.
+**API:** `POST /letters` (multipart `pages`) → `202` Letter → S-12 (`tab=explanation`), which polls.
+
+| Error | UI |
+|---|---|
+| `403 transaction_limit_reached` | Dialog: this month's limit is used up, button "See plans" → S-15 (B-07) |
+| `403 account_read_only` | Same pattern with the read-only text |
+| `413 file_too_large`, `413 request_too_large`, `415 unsupported_file_type`, `422 too_many_pages`, `422 invalid_pdf` | Inline error at the page card or above the list; pages stay |
+| Network error | Pages stay; "Try again" |
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ (sidebar)            │  New letter                                                           │
+│                      │  [i] You do not need to choose the authority — the app finds it.      │
+│                      ├───────────────────────────────────┬───────────────────────────────────┤
+│                      │ ┌ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┐   │ Pages (2 of 10)                   │
+│                      │   [upload]                         │ ┌──────┐ Page 1                   │
+│                      │   Drag files here                  │ │ img  │ [↑] [↓] [rotate] [crop]   │
+│                      │   or [ Choose files ]              │ └──────┘ [remove]                 │
+│                      │   JPEG, PNG, HEIC, PDF ·           │ ┌──────┐ Page 2                   │
+│                      │   max 10 MB per file, 10 pages     │ │ img  │ [↑] [↓] [rotate] [crop]   │
+│                      │ └ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ┘   │ └──────┘ [remove]                 │
+│                      │ ▸ Tips for good photos             │                                   │
+│                      │                                    │ [      Send (2 pages)      ]      │
+└──────────────────────┴───────────────────────────────────┴───────────────────────────────────┘
+```
+
+Phone:
+
+```
+┌───────────────────────────┐
+│ ←  New letter              │
+│ [i] No need to choose the  │
+│     authority              │
+│ ┌───────────┐┌───────────┐ │
+│ │ [camera]  ││ [file]    │ │  two large buttons
+│ │Take photo ││Choose file│ │
+│ └───────────┘└───────────┘ │
+│ Pages (2 of 10)            │
+│ [img] Page 1 [↑][↓][⟳][…] │
+│ [img] Page 2 [↑][↓][⟳][…] │
+│ ▸ Tips for good photos     │
+├───────────────────────────┤
+│ [    Send (2 pages)     ]  │  sticky at the bottom
+└───────────────────────────┘
+```
+
+On the phone, `[…]` opens a Drawer with crop, retake and remove.
+**Tablet:** drop zone above the page list (one column); camera button shown when the device has a camera.
+
+### S-11 Letter history — `/letters`
+
+**Purpose:** all letters (PRD H-01).
+**API:** `GET /letters?page=&page_size=20` (newest first).
+**Columns:** authority (or "Authority not recognised" when `null`), uploaded (`created_at`), status (`processing_status`), deadline (`DeadlineBadge` from `effective_deadline`), reply (`latest_version_number` "v2", `is_sent` "sent", or "reply needed"), transaction number (small text).
+**States:** skeleton rows; empty → `EmptyState` and "New letter"; error → `ErrorState`; Pagination at the bottom.
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ (sidebar)            │  Letters                                           [ + New letter ]   │
+│                      ├───────────────────────────────────────────────────────────────────────┤
+│                      │ Authority               Uploaded    Status          Deadline     Reply│
+│                      │ Techniker Krankenkasse  19.11.2026  ✓ Ready         12 days left v2 ✓ │
+│                      │ TX-2026-000123                                      03.12.2026   sent │
+│                      │ ───────────────────────────────────────────────────────────────────── │
+│                      │ Authority not recognised 18.11.2026 [i] Not supported  —         —    │
+│                      │ TX-2026-000122                                                        │
+│                      │ ───────────────────────────────────────────────────────────────────── │
+│                      │                              ‹ 1 2 3 ›                                │
+└──────────────────────┴───────────────────────────────────────────────────────────────────────┘
+```
+
+**Tablet:** the same table without the transaction number line. **Phone:** each letter is a card (authority, date and status, deadline and reply state).
+
+### S-12 Letter detail — `/letters/[id]`
+
+**Purpose:** everything about one letter in three tabs. The tab is kept in the URL (`?tab=`), so back, forward and links work.
+**Header (all tabs):** breadcrumb "Letters / Techniker Krankenkasse", authority name, transaction number, `DeadlineBadge` with "Change" link, page actions menu: "Delete letter content" (H-04).
+**Tabs:** Explanation · Reply · Original pages.
+**API:** `GET /letters/{letter_id}` (poll while `queued` or `processing`); the reply tab adds `GET /letters/{letter_id}/reply` (poll while anything is `queued` or `processing`).
+
+#### S-12 processing state (letter `queued` or `processing`)
+
+In the explanation tab instead of the content: `ProcessingSteps` with three steps from `processing_step` (scanning → reading → analysing) and `aria-live="polite"`, the note "You can close this page; the work continues", and "Delete letter". The reply tab is disabled with a reason (TASKS T-241).
+
+#### S-12 failed state (letter `failed`)
+
+| `error_code` | UI |
+|---|---|
+| `invalid_llm_output`, `llm_unavailable`, `internal_error` (`is_retryable = true`) | Error alert and "Try again" → `POST /letters/{letter_id}/retry`; text "This does not count as a new letter" (E-08) |
+| `letter_unreadable` | "The letter could not be read", tips for better photos and "Upload again" → S-10 |
+| `malware_detected` | "The file was not safe and was removed" and a new upload |
+| `authority_not_supported` | Info style (not an error): "Letters from this authority are not supported yet; this letter was not counted" and "Wrong? Choose the authority" → authority change (E-10, T-283) |
+| `transaction_limit_reached` | "This authority's monthly limit is used up; the letter was not counted" and a link to S-15 (B-07) |
+
+#### S-12a Tab "Explanation" (letter `ready`)
+
+**PRD:** E-01–E-07, E-09. **Layout on desktop (≥ 1280 px):** main column (max 720 px) and a right side column (320 px) with the deadline card, the reply card and the sources. **1024–1279 px, tablet and phone:** one column in the order of the table.
+
+| Order | Section | Content / rule |
+|---|---|---|
+| 1 | Authority check note | Only when `authority_recognition_confidence = low`: info "Please check that the authority is right" |
+| 2 | Recognised authority | Name and "Wrong authority?" (only when `can_change_authority = true`) → authority change dialog (E-09) |
+| 3 | **Reassurance block** | `ReassuranceBlock`: first sentence of `summary`, the deadline in words, reply needed yes or no (UI_DESIGN §2 principle 1) |
+| 4 | Deadline (side column) | `DeadlineBadge` and date; "Correct the date" → date picker → `PATCH /letters/{letter_id}` with `user_deadline`; "Use the date from the letter again" when a user date exists (sends `null`) (E-07). A deadline in the past has a warning (RAG §8.1) |
+| 5 | Summary | Full `summary` (E-01) |
+| 6 | What to do | `required_actions[]`: action, needed documents, due date, shown like a checklist (not saved) (E-02) |
+| 7 | Reply (side column) | `reply_needed` and `reply_needed_reason`; button "Prepare the reply" → reply tab (E-06) |
+| 8 | Uncertainty | `UncertaintyNote` when `is_uncertain` (fixed text, `uncertainty_note`, `authority_contact` phone, email, contact person); fixed sentence when `official_sources_found = false` (E-05, RAG §8.2) |
+| 9 | Sources (side column) | `SourceList` from `sources[]`; `is_still_available = false` → "source updated" (E-04) |
+| 10 | Disclaimer | `DisclaimerNote` (PRD §10) |
+
+**Authority change dialog (E-09, E-10):** `GET /authorities` → Select; warning "The reply preview, chat and draft will be removed. This is not counted again." → `POST /letters/{letter_id}/authority-change`. Errors: `403 transaction_limit_reached`, `409 authority_change_not_allowed`, `422 authority_unchanged`, `422 authority_not_found`. After success the page shows the processing state again.
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ (sidebar)            │ Letters / Techniker Krankenkasse                                      │
+│                      │ Techniker Krankenkasse   TX-2026-000123   [cal] 12 days left · 03.12. ⋮│
+│                      │ [ Explanation ]  Reply   Original pages                               │
+│                      ├──────────────────────────────────────────────┬────────────────────────┤
+│                      │ Authority: Techniker Krankenkasse  Wrong? →  │ ┌ Deadline (amber) ────┐│
+│                      │ ┌ Reassurance (secondary) ─────────────────┐ │ │ 03.12.2026           ││
+│                      │ │ TK asks for your family insurance data.  │ │ │ 12 days left         ││
+│                      │ │ Send the form back by 03.12.2026.        │ │ │ Correct the date     ││
+│                      │ │ A reply is needed.                       │ │ └──────────────────────┘│
+│                      │ └──────────────────────────────────────────┘ │ ┌ Reply ───────────────┐│
+│                      │ Summary                                      │ │ A reply is needed:   ││
+│                      │ Bengali summary text …                       │ │ the letter asks …    ││
+│                      │ What to do                                   │ │ [ Prepare the reply ]││
+│                      │ ☐ Fill in the form                           │ └──────────────────────┘│
+│                      │   Documents: proof of income · by 03.12.     │ ┌ Sources ─────────────┐│
+│                      │ [i] The app is not sure about … (if any)     │ │ Familienversicherung↗││
+│                      │ [i] Disclaimer                               │ └──────────────────────┘│
+└──────────────────────┴──────────────────────────────────────────────┴────────────────────────┘
+```
+
+#### S-12b Tab "Reply"
+
+**PRD:** R-01–R-13, B-09. **Data:** `GET /letters/{letter_id}/reply`.
+**Layout on desktop:** two columns. Left (about 60 %): Bengali preview, recipient and file reference, "Generate letter", PDF preview, lock actions, versions. Right (about 40 %): the chat panel, sticky, with its own scroll area and the input at the bottom. **Tablet:** the chat moves under the preview with a sticky input. **Phone:** one column with a segmented switch at the top "Preview | Chat"; the chat input is sticky at the bottom.
+
+| Section | Content / rule |
+|---|---|
+| No preview yet | `preview = null` (for example `reply_needed = false`): text and "Prepare a reply anyway" → `POST /letters/{letter_id}/reply/preview` |
+| Bengali preview | `preview_text`; `open_questions[]` as a soft list ("This information would make the reply better"); `queued` / `processing` → skeleton and step text; `failed` → error and retry (`POST …/reply/preview`) (R-01) |
+| Recipient and file reference | `recipient_address` (several lines, at most 6) and `authority_file_reference`, each with "Correct" → `PATCH /letters/{letter_id}` (R-03) |
+| Chat | Messages oldest first; assistant answers show `SourceList` and the mark "not found in the official sources" when `answer_basis = not_found`; mark "preview updated" when `preview_was_updated`; a failed answer has "Try again" (`POST …/chat-messages/{chat_message_id}/retry`). Input: Textarea (1–1,000 characters, counter), hint "Write in Banglish, English or Bengali", send button. Counter "3 / 20 messages" from `user_messages_used` / `user_message_limit` (R-02, R-11, R-12) |
+| Generate | "Generate the German letter" → `POST …/reply/draft`; disabled while a chat answer or a draft is running (R-04) |
+| Draft | `generation_status` running → progress; `ready` → PDF preview in an embedded frame from `POST …/reply/draft/preview-token`, on phones with an extra link "Open in a new tab" (§9 SC-O6); `is_outdated` → warning "The preview changed — generate again" (locking is still allowed) (R-05); `failed` → by `error_code`: `missing_reference_number` → link to the reference numbers in S-13; other codes → retry |
+| Lock actions | "Download" → `POST …/reply/draft/lock` with `download` → save dialog where supported, normal download elsewhere (R-06, ARCHITECTURE §6); "Email me" → dialog that email is less protected (SECURITY §14a) → `lock` with `email` (R-07). Both create the next version |
+| Versions | List v1, v2 …: date, delivery method, `email_delivery_status`, status. Actions: download again (`…/download-token`), email again (`…/email`), "Mark as sent" with a date (`PATCH …/versions/{reply_version_id}`, not in the future, not before the lock) (R-08–R-10) |
+| Disclaimer | Under the preview and under the PDF preview |
+
+**Read-only account:** chat, preview creation and generation are disabled with a reason and a link to S-15; locking an existing draft, the versions and "Mark as sent" stay available (B-09).
+**Errors:** `403 chat_message_limit_reached` → input disabled with an explanation; `409 invalid_state` → reload the reply state and show "Another step is running; try again in a moment"; `422 recipient_address_missing` → focus the address field.
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ (sidebar)            │ Techniker Krankenkasse   TX-2026-000123   [cal] 12 days left · 03.12. ⋮│
+│                      │  Explanation  [ Reply ]  Original pages                               │
+│                      ├─────────────────────────────────────────┬─────────────────────────────┤
+│                      │ Bengali preview                         │ Chat              3 / 20    │
+│                      │ উদ্দেশ্য: …                               │ ┌─────────────────────────┐ │
+│                      │ বিষয়বস্তু: …                               │ │ You: amar wife er       │ │
+│                      │ [i] This would make the reply better:   │ │ income 450 euro         │ │
+│                      │     • Monthly income of your wife?      │ │ App: ধন্যবাদ, যোগ করেছি │ │
+│                      │ Recipient: TK, 20905 Hamburg  Correct   │ │ ✓ preview updated       │ │
+│                      │ File ref.: FV-2026-4711       Correct   │ │ Sources ↗               │ │
+│                      │ [ Generate the German letter ]          │ └─────────────────────────┘ │
+│                      │ ┌ PDF preview ────────────────────────┐ │                             │
+│                      │ │                                     │ │                             │
+│                      │ └─────────────────────────────────────┘ │                             │
+│                      │ [ Download ]  [ Email me ]              │ ┌─────────────────────────┐ │
+│                      │ Versions: v1 · 20.11.2026 · download ·  │ │ Write in Banglish,      │ │
+│                      │           sent 21.11.2026  ⋮            │ │ English or Bengali  [➤] │ │
+│                      │ [i] Disclaimer                          │ └─────────────────────────┘ │
+└──────────────────────┴─────────────────────────────────────────┴─────────────────────────────┘
+```
+
+#### S-12c Tab "Original pages"
+
+**PRD:** H-02. A grid of the pages (page number). Click → `POST /letters/{letter_id}/pages/{letter_page_id}/download-token` → the image or PDF opens inline in a Dialog (desktop) or full screen (phone). The token works once for 15 minutes, so a new token is requested each time (API_DESIGN §1.8). Alt text "চিঠির পাতা ১".
+
+#### S-12 Delete letter content (H-04)
+
+`ConfirmDialog` (destructive): images, explanation, chat, reply and all versions are deleted forever and cannot be restored; the letter still counts for the monthly limit. Button "Delete forever" → `DELETE /letters/{letter_id}` → toast → S-11.
+
+### S-13 Profile — `/profile`
+
+**Purpose:** personal data and account control (PRD A-03, A-04, A-05, H-05, H-06).
+**Layout on desktop:** a section navigation on the left inside the content (Account · Personal data · Reference numbers · Security · My data · Delete account) and the sections on the right as cards. **Phone:** one column of cards.
+
+| Section | Content | API |
+|---|---|---|
+| Account | Customer number (shown only here, A-05), email (read-only), language switch, logout | `GET /me` |
+| Personal data | First name, last name, date of birth, address; edit form | `PATCH /me`; `409 possible_existing_account` |
+| Reference numbers | List per authority (label and number), add, edit, delete; hint "used in your reply letters" | `GET/POST/PATCH/DELETE /me/reference-numbers`; `409 reference_number_exists` |
+| Links | Reminder settings → S-14, Subscription → S-15 | — |
+| Security | Change password; 2FA on and off (optional for users, A-03, T-108) **(verify the Supabase MFA enrolment flow)** | Supabase Auth |
+| My data | "Download my data" → `POST /me/data-exports`; list with status (poll `GET /me/data-exports`), download when `ready`, expiry date (7 days) | H-06; `410 data_export_expired` |
+| Delete account | Danger zone: what happens (H-05) → password again (Supabase login) → `ConfirmDialog` → `DELETE /me` with `{ "confirmation": "delete_my_account" }` → logout → S-26 | `403 recent_login_required` → ask for the password again |
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ (sidebar)            │  Profile                                                              │
+│                      ├──────────────────┬────────────────────────────────────────────────────┤
+│                      │ ▌Account         │ ┌ Account ───────────────────────────────────────┐ │
+│                      │  Personal data   │ │ Customer number C-000123                       │ │
+│                      │  Reference no.   │ │ Email rahim@example.com     Language বাংলা|EN  │ │
+│                      │  Security        │ └────────────────────────────────────────────────┘ │
+│                      │  My data         │ ┌ Personal data ───────────────────────── Edit ─┐ │
+│                      │  Delete account  │ │ Rahim Uddin · 14.05.1990                       │ │
+│                      │                  │ │ Musterstraße 1, 60311 Frankfurt am Main        │ │
+│                      │                  │ └────────────────────────────────────────────────┘ │
+│                      │                  │ ┌ Reference numbers ───────────────────── + Add ─┐ │
+│                      │                  │ │ TK · Versichertennummer · A123456789    ⋮      │ │
+│                      │                  │ └────────────────────────────────────────────────┘ │
+│                      │                  │ … Security · My data · Delete account (danger)     │
+└──────────────────────┴──────────────────┴────────────────────────────────────────────────────┘
+```
+
+### S-14 Reminder settings — `/notifications`
+
+**Purpose:** PRD N-01–N-04, P-03.
+
+| Section | Content | API |
+|---|---|---|
+| Email reminders | Switch | `PATCH /me/notification-settings` |
+| Push reminders | Switch; turning it on asks for the browser permission **only now** (ARCHITECTURE §6), then `POST /me/push-subscriptions`; denied → help text on how to allow it in the browser; iPhone and iPad: push needs the app on the home screen **(verify current iOS PWA push requirements)** | `POST/DELETE /me/push-subscriptions` |
+| Days before the deadline | Choice chips for 7, 3, 1 and an own value (1–60), at least one | `PATCH /me/notification-settings` |
+| Devices with push | List (`device_description`), remove | `GET/DELETE /me/push-subscriptions` |
+| Privacy note | Reminders never contain the authority or letter details (N-04) | — |
+
+Each switch saves at once with a toast; on an error the switch goes back and shows an inline error. **Desktop:** one card (max 720 px) with the settings and a second card with the devices.
+
+### S-15 Subscription — `/subscription`
+
+**Purpose:** PRD B-01–B-09. Stripe returns to this page after Checkout (API_DESIGN §4.8).
+
+| Section | Content | API |
+|---|---|---|
+| Current plan | Plan name, trial or paid, status, renewal or end date (`current_period_end`), payment method type, price; cancel date when `canceled_at` is set | `GET /billing/subscription` |
+| Usage | "x of y this month" Progress, `resets_on`; per authority when `limit_scope = per_authority` | same |
+| Read-only | When `is_read_only`: what still works and what does not (B-09) | same |
+| Plans | Cards from `GET /billing/plans`: price (`4,99 €` / month), letters per month, chat messages per letter; "Choose this plan" → `POST /billing/checkout-sessions` → Stripe | `409 subscription_already_active`, `409 plan_not_available` |
+| Manage | "Manage payment and cancel" → `POST /billing/portal-sessions` → Stripe (B-05) | `409 no_billing_account` → hidden |
+| Invoices | Table: number, date, amount, status, "PDF" (Stripe link, new tab) | `GET /billing/invoices` |
+
+**Return from Stripe:** the subscription becomes active only through the webhook (ARCHITECTURE §7.6), so after the return the page polls `GET /billing/subscription` for a short time and shows "Checking your payment…" until the status changes (TASKS T-312; details §9 SC-O3).
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ (sidebar)            │  Subscription                                                         │
+│                      ├───────────────────────────────────────┬───────────────────────────────┤
+│                      │ ┌ Current plan ─────────────────────┐ │ ┌ This month ───────────────┐ │
+│                      │ │ Free trial · ends 19.12.2026      │ │ │ 2 of 5 used  ▓▓▓▓░░░░░░   │ │
+│                      │ │ Manage payment and cancel ↗       │ │ │ Resets 01.12.2026         │ │
+│                      │ └───────────────────────────────────┘ │ └───────────────────────────┘ │
+│                      ├───────────────────────────────────────┴───────────────────────────────┤
+│                      │ Plans                                                                 │
+│                      │ ┌ Monthly ──────────────────┐                                         │
+│                      │ │ 4,99 € / month            │                                         │
+│                      │ │ 15 letters · 20 messages  │                                         │
+│                      │ │ [ Choose this plan ]      │                                         │
+│                      │ └───────────────────────────┘                                         │
+│                      │ Invoices                                                              │
+│                      │ Number          Date        Amount   Status   PDF                     │
+│                      │ A1B2C3D4-0001   19.12.2026  4,99 €   Paid     ↗                       │
+└──────────────────────┴───────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 6. Admin Screens
+
+All admin screens use the admin shell (UI_DESIGN §7.3) with the "Admin" label. Admin screens **never show letter content, images, explanations, chat, previews or replies** (PRD AD-10). Every admin view and change is audit-logged by the backend (AD-13); the users and billing pages show a small note that viewing them is recorded.
+
+Admin shell (desktop):
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ [logo]   [Admin]     │  Page title                                   [ + Main action ]       │
+│  ▌Authorities        ├───────────────────────────────────────────────────────────────────────┤
+│   Sources            │  Filters                                                              │
+│   Plans              │  Table                                                                │
+│   Usage              │                                                                       │
+│   Users              │                                                                       │
+│   Billing            │                                                                       │
+│   MCP tokens         │                                                                       │
+│   Audit log          │                                                                       │
+│ ──────────────────── │                                                                       │
+│  ← Back to the app   │                                                                       │
+└──────────────────────┴───────────────────────────────────────────────────────────────────────┘
+```
+
+Create and edit forms open in a **Sheet** from the right on desktop and tablet, and in a full-screen Drawer on phones.
+
+### S-16 Admin access gate — `/admin`
+
+`/admin` redirects to `/admin/authorities`. The admin layout checks access with the first admin request (T-117, T-118):
+
+| Response | UI |
+|---|---|
+| `403 forbidden` | `/dashboard` with a toast "No permission" |
+| `403 mfa_required` | Page "Admin access needs 2FA" with a button to set up or enter 2FA (Supabase MFA) **(verify the flow)** (AD-12) |
+| `403 admin_session_expired` | "8 hours have passed; please log in again" → `/login?next=/admin` |
+
+### S-17 Authorities — `/admin/authorities`
+
+**PRD:** AD-01. **API:** `GET/POST/PATCH /admin/authorities`.
+Table: display name, active (Switch), indexed sources of total, updated. "+ New authority" → Sheet: display name, description, other names (tag input, at most 20), active. Errors: `409 authority_name_exists`, field limits API_DESIGN §1.12. No delete (deactivate only; a short text says why).
+
+### S-18 Knowledge sources — `/admin/sources`
+
+**PRD:** AD-02–AD-05. **API:** `GET /admin/knowledge-sources?authority_id=&indexing_status=`, single `GET` (poll while `pending` or `processing`), `POST` (text or URL), `POST …/pdf-uploads`, `PATCH`, `POST …/pdf-file`, `POST …/reindex`, `DELETE`; settings `GET/PATCH /admin/settings`.
+
+- Settings card at the top: "Re-crawl URL sources every [30] days" (1–365) with "Save".
+- Filters: authority (Select), status (pending, processing, indexed, failed).
+- Table: title, type (PDF, text, URL), status badge, chunks, last indexed, next crawl, row actions (edit, re-index, delete).
+- "+ Add source" → Sheet with a type switch (Toggle Group): PDF upload, text block, URL (`https://` only).
+- A failed source shows its `error_code` text (`robots_disallowed`, `fetch_failed`, `no_text_layer`, `empty_content`, `embedding_failed`).
+- Delete → `ConfirmDialog`: the source and all its knowledge are deleted forever.
+
+```
+┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
+│ (admin sidebar)      │  Knowledge sources                                [ + Add source ]    │
+│                      ├───────────────────────────────────────────────────────────────────────┤
+│                      │ ┌ Re-crawl URL sources every [ 30 ] days   [ Save ] ────────────────┐ │
+│                      │ └───────────────────────────────────────────────────────────────────┘ │
+│                      │ Authority [ TK ▾ ]   Status [ All ▾ ]                                 │
+│                      │ Title                 Type  Status         Chunks  Last indexed   ⋮   │
+│                      │ Familienversicherung  URL   ✓ Indexed      14      19.11.2026     ⋮   │
+│                      │ Beitragssätze         PDF   ⟳ Processing   –       –              ⋮   │
+│                      │ Krankengeld           URL   (!) Failed:    –       –              ⋮   │
+│                      │                             fetch failed                              │
+│                      │                              ‹ 1 2 ›                                  │
+└──────────────────────┴───────────────────────────────────────────────────────────────────────┘
+```
+
+### S-19 Plans — `/admin/plans`
+
+**PRD:** AD-11. **API:** `GET/POST/PATCH /admin/plans`, `POST /admin/plans/{plan_id}/prices`.
+Table: name, type (trial or paid), current price with Stripe sync status (`pending`, `synced`, `failed`), trial days, transaction limit and scope, chat limit, active. Edit Sheet (the type cannot change). "New price" is a separate action with the note "only for new subscribers" (AD-11); price history below. Errors: `409 active_trial_plan_exists`, `422 price_not_allowed_for_trial_plan`.
+
+### S-20 Usage — `/admin/usage`
+
+**PRD:** AD-06, AD-07. **API:** `GET /admin/statistics?from=&to=`, `GET /admin/transactions?authority_id=&from=&to=`.
+Date range (default: this month). Stat cards in one row on desktop: user transaction tokens (input, output), ingestion tokens, fallback calls, unsupported-authority letters, letters with a user-changed authority. Tables: transactions per authority; tool calls per tool (calls, failed); MCP calls per token (partner, prefix, calls, query tokens). Transactions table below: number, authority (or "—"), status, input and output tokens, started, completed.
+
+### S-21 Users — `/admin/users`
+
+**PRD:** AD-08. **API:** `GET /admin/users?search=`.
+Search by customer number or email (prefix). Table: customer number, email, name, account status, subscription status, transactions, downloads, created. Purged accounts show "—". No address, date of birth or letter data.
+
+### S-22 Billing — `/admin/billing`
+
+**PRD:** AD-09. **API:** `GET /admin/invoices?invoice_status=&from=&to=`.
+Filters: status, date range. Table: invoice number, customer number, amount, status, payment method **type only**, issued, paid.
+
+### S-23 MCP access tokens — `/admin/mcp-tokens`
+
+**PRD:** AD-14, MC-05. **API:** `GET/POST /admin/mcp-access-tokens`, `POST /admin/mcp-access-tokens/{mcp_access_token_id}/revoke`.
+Table: partner, prefix, expires, last used, valid or revoked badge, "Revoke". "+ New token" → Sheet (partner name, optional expiry date in the future) → **one-time result dialog**: the full token with a copy button and the warning "This token is never shown again"; the dialog closes only after the checkbox "I copied it" (T-299). Revoke → `ConfirmDialog`; `409 invalid_state` when already revoked.
+
+### S-24 Audit log — `/admin/audit-log`
+
+**PRD:** AD-13. **API:** `GET /admin/audit-logs?admin_user_id=&target_table=&action_type=&from=&to=`.
+Read-only table: time, admin customer number, action, table, target id, details (expandable, old → new). No edit or delete controls.
+
+---
+
+## 7. Global Screens
+
+### S-25 Not found / general error
+
+- **404 / `not_found`:** "Page not found" and a button to Home (also for letters of other users, API_DESIGN §2.3).
+- **Unexpected error:** "Something went wrong", retry and Home; the error goes to Sentry without personal data (SECURITY §15).
+- **Offline:** banner "No internet connection" (no offline content, API_DESIGN §1.3).
+
+### S-26 Account deleted — `/account-deleted`
+
+**Purpose:** confirm the account deletion (PRD H-05, TASKS T-350). Public page (the user is logged out). Content: the account is deleted; all letters and files are removed; invoices and transaction records stay, and email, name and date of birth stay only until the legal retention period of the invoices ends (PRD H-05); the account can be reactivated with the same email until then, without a new free trial (PRD A-10, link to S-07); link to the landing page.
+
+## 8. Responsive Summary
+
+| Screen | Desktop (≥ 1024) | Tablet (768–1023) | Phone (< 768) |
+|---|---|---|---|
+| App shell | Sidebar 256 px | Icon rail 80 px | Top bar and bottom tabs |
+| Auth pages | Two columns | Form only, centered | Form only |
+| Home | Two cards side by side, tables | Two cards side by side, lists | One column, cards |
+| Upload | Drop zone and page list side by side | One column, drop zone and camera | Camera and file buttons, sticky send |
+| Letter history | Table | Table, fewer columns | Cards |
+| Explanation | Main column and side column (≥ 1280) | One column | One column |
+| Reply | Preview left, chat right (sticky) | Chat under the preview | Switch "Preview / Chat" |
+| Profile | Section navigation and cards | Cards | Cards |
+| Admin tables | Tables, Sheets for forms | Tables (horizontal scroll inside the table only) | Stacked cards, Drawers for forms |
+
+## 9. Open Points
+
+| # | Question | Affects |
+|---|---|---|
+| SC-O1 | The landing page (S-01) and the "account deleted" page (S-26) are not PRD features yet and need routes in ARCHITECTURE §6 | PRD §6, ARCHITECTURE §6 |
+| SC-O2 | Home needs the nearest deadline and the letters with an open reply. `GET /letters` has no sort or filter by deadline or reply state; either add query parameters (for example `sort=effective_deadline`, `reply_open=true`) or use only the first page | API_DESIGN §4.5 |
+| SC-O3 | Return from Stripe: how the page knows it is a return (the success and cancel URLs both point to `/subscription`), how long it polls, and what it shows when the webhook is late | API_DESIGN §4.8, TASKS T-312 |
+| SC-O4 | Routes not named in ARCHITECTURE §6: `/letters` (history list), `/complete-profile`, `/notifications`, `/admin/audit-log`, `/admin/mcp-tokens`, `/account-deleted`, and where the 2FA set-up lives (Profile → Security is proposed) | ARCHITECTURE §6 |
+| SC-O5 | Language of the legal pages (German only, or German with a reading aid) — lawyer decision | S-02, TASKS T-380 |
+| SC-O6 | **Decided 2026-12-01:** the draft PDF preview and the original page view stay in an embedded frame (ARCHITECTURE §3.2, SECURITY §7). Download responses shown inline get `frame-ancestors` with the frontend origin instead of `'none'`; every other API response keeps `frame-ancestors 'none'`. The frontend CSP allows the API origin as a frame source. On phones a "open in a new tab" link is added as a fallback, because some phone browsers show PDFs in frames badly **(verify in T-273)** | SECURITY §7, §12; MEMORY D-111 and the new decision; TASKS T-140, T-273, T-370 |
+
+## 10. Change Log
+
+| Date | Version | Changes |
+|---|---|---|
+| 2026-11-22 | 0.1 | First draft (not added to the repository): screen map, redirect rules, app shell, all screens with phone-first wireframes, open points |
+| 2026-12-01 | 0.2 | Desktop-first wireframes for every main screen with tablet and phone rules; phone-friendly upload screen with camera buttons; task numbers per screen; new screen S-26 "Account deleted" (T-350); reply tab with a sticky chat panel on desktop; responsive summary; labels in English; aligned with the documents as of M02 |

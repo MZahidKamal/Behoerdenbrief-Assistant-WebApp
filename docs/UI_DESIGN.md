@@ -1,0 +1,387 @@
+# UI_DESIGN
+
+**Product:** Behördenbrief Assistant (Web App)
+**Document Version:** 0.2
+**Status:** Draft
+**Last updated:** 2026-12-01
+
+> This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
+> Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a
+> Items marked **(verify)** must be confirmed in the library or browser documentation during implementation.
+> Where this document needs a change in another document, it is listed in §20 and is not yet approved there.
+
+---
+
+## 1. Users and Emotional Context
+
+The typical user has just received a letter from a German authority. They often:
+
+- do not understand the German text,
+- fear a fine, a cut in money or a missed deadline,
+- feel time pressure and confusion.
+
+The design therefore aims to **calm first, then guide**. Every rule below serves this goal.
+
+Note: research on the psychological effect of colours is mixed. Blue is often reported as calm and trustworthy, and red as linked to anxiety, but results do not always replicate. The colour choices here are guidance, not proven effects.
+
+## 2. Design Principles
+
+| # | Principle | What it means in the UI |
+|---|---|---|
+| 1 | **Reassurance first, details after** | Every explanation starts with one short block: what happened, what to do, how much time is left. Details follow below |
+| 2 | **Deadline is never red** | Deadlines use the amber "deadline" colour with an icon and text (e.g. "12 দিন বাকি"). Red is used only for real errors and destructive actions |
+| 3 | **Soft, slow motion** | Animations 150–300 ms; no shaking, bouncing or flashing; reduced motion is respected (§13) |
+| 4 | **Honest about uncertainty** | When the AI is unsure or finds no official source, the UI says so plainly (PRD E-05, RAG §8.2) in a calm info style, not as an error |
+| 5 | **Never colour alone** | Status is always shown with colour **and** icon **and** text (WCAG 1.4.1) |
+| 6 | **Desktop first, responsive everywhere** | Layouts are designed for desktop first (1440 and 1024 px) and adapt to tablet (768 px) and phone (375 px) without losing any feature (§7). The upload screen is built for the phone camera as well (SCREENS S-10) |
+| 7 | **Trust and privacy visible** | Disclaimer on every explanation and reply (PRD §10); no personal data in notifications or file names (SECURITY §14a) |
+| 8 | **Quiet by default** | One primary action per view; few colours; whitespace instead of lines and boxes |
+
+Style direction: minimal and clean. No purple or pink "AI" gradients, no glassmorphism, no emoji as icons, no stock photos of people.
+
+## 3. Colour
+
+### 3.1 Palette: "Soft azure" and the 60-30-10 rule
+
+The palette follows the **60-30-10 rule**, adapted for an app:
+
+| Share | Role | Colours | Where |
+|---|---|---|---|
+| **60 %** | Base | `background` `#F8FAFF`, `card` `#FFFFFF` | Page background, cards, inputs, dialogs |
+| **30 %** | Secondary | `secondary` `#E6EEFF`, text colours, borders | Sidebar, selected rows and menu items, soft highlight blocks, info notes, all text |
+| **10 %** | Accent | `primary` `#1D4ED8` | Primary buttons, links, focus ring, active navigation mark, progress |
+
+The status colours (deadline, danger, success) are **outside** the 60-30-10 shares: they appear only when there is a real status to show.
+
+### 3.2 Tokens
+
+All colours are CSS variables in `app/globals.css`, so a dark theme can be added later without changing components (§19 UI-O3). **Light theme only for now.**
+
+The token names follow the **shadcn/ui theme variables** (§9), so its components use our palette without changes **(verify the variable names in the shadcn/ui version in use)**. Project tokens that shadcn/ui does not have are marked "own".
+
+Every text pair below was computed against WCAG 2.2 AA (text at least 4.5:1, UI parts at least 3:1).
+
+| Token | Hex | Use | Contrast |
+|---|---|---|---|
+| `--background` | `#F8FAFF` | Page background (60 %) | — |
+| `--foreground` | `#0F172A` | Main text | 17.10 on background, 17.85 on white, 15.33 on secondary |
+| `--card`, `--popover` | `#FFFFFF` | Cards, menus, dialogs, inputs | — |
+| `--card-foreground`, `--popover-foreground` | `#0F172A` | Text on cards | 17.85 |
+| `--primary` | `#1D4ED8` | Main buttons, links, active marks (10 %) | 6.42 on background, 6.70 on white, 5.76 on secondary |
+| `--primary-foreground` | `#FFFFFF` | Text on primary | 6.70 |
+| `--primary-hover` (own) | `#1E40AF` | Hover and pressed primary | white text 8.72 |
+| `--secondary` | `#E6EEFF` | Sidebar, selected items, soft blocks (30 %) | — |
+| `--secondary-strong` (own) | `#D6E2FF` | Active sidebar item, hover on secondary | primary text 5.16 |
+| `--secondary-foreground` | `#1E3A8A` | Text on secondary when it carries a label | 8.90 on secondary, 7.98 on secondary-strong |
+| `--muted` | `#F1F5F9` | Disabled backgrounds, skeletons | — |
+| `--muted-foreground` | `#475569` | Secondary text, hints, meta data | 7.26 on background, 7.58 on white, 6.51 on secondary |
+| `--accent` | `#E6EEFF` | Hover background of ghost buttons and menu items (shadcn/ui name; same value as `secondary`) | — |
+| `--accent-foreground` | `#1E3A8A` | Text on accent | 8.90 |
+| `--border` | `#DCE3F0` | Card borders and dividers (decorative only) | 1.29 (decorative, not essential UI) |
+| `--input` | `#64748B` | Borders of inputs, checkboxes, selects, switches | 4.76 on white, 4.56 on background |
+| `--ring` | `#1D4ED8` | Focus ring | 6.70 on white, 6.42 on background |
+| `--destructive` | `#B42318` | Destructive buttons (delete) and error text | white text 6.57; 6.57 on white |
+| `--danger-background` (own) | `#FEF3F2` | Error alert background | danger text 6.05 |
+| `--deadline` (own) | `#92400E` | Deadline text and icon | 6.37 on deadline background, 7.09 on white |
+| `--deadline-background` (own) | `#FEF3C7` | Deadline badge and banner | — |
+| `--success` (own) | `#067647` | Success text and icon | 5.40 on success background |
+| `--success-background` (own) | `#ECFDF3` | Success alert background | — |
+| `--info` (own) | `#1E40AF` | Info notes, "the app is not sure", disclaimer icon | 7.91 on info background |
+| `--info-background` (own) | `#EFF4FF` | Info alert background | — |
+| `--disabled-foreground` (own) | `#94A3B8` | Disabled text only (exempt from contrast rules) | 2.56 |
+| `--sidebar` and `--sidebar-*` | as `secondary`, `foreground`, `primary`, `ring` | shadcn/ui sidebar variables mapped to the same values | as above |
+
+### 3.3 Rules
+
+- Never use a light grey such as `#94A3B8` for essential text or borders; it is only for disabled text.
+- Status colours always come with an icon and a text label (§2 principle 5).
+- Red (`destructive`) only for: form errors, failed uploads or processing, destructive actions and their confirmation.
+- Primary blue is used sparingly: at most **one primary button per view**; other buttons are secondary, outline or ghost.
+- Chart colours (admin statistics) use the primary blue and neutral greys; no rainbow palettes.
+
+## 4. Typography
+
+| Item | Value |
+|---|---|
+| Fonts | **Noto Sans** (Latin, German umlauts) and **Noto Sans Bengali**, loaded with `next/font/google` (§16) **(verify the `bengali` subset name)** |
+| Font stack | `"Noto Sans", "Noto Sans Bengali", system-ui, sans-serif` |
+| Base size | **16 px** body text; never below 14 px for content |
+| Line height | 1.6 for body text (Bengali conjuncts and vowel signs need room), 1.3 for headings |
+| Weights | 400 regular, 500 medium (labels, buttons), 600 semibold (headings) |
+| Numbers | Tabular numbers (`font-variant-numeric: tabular-nums`) in tables, counters and amounts |
+| Reading width | Long text (explanation, legal pages) at most 720 px wide, about 65–75 characters per line |
+| Long German words | Elements with German text get `lang="de"` and `hyphens: auto`; names and file references may break with `overflow-wrap: anywhere` (§15) |
+
+Type scale (desktop / phone):
+
+| Token | Desktop size / line height | Phone | Use |
+|---|---|---|---|
+| `text-h1` | 30 / 38 px | 24 / 32 px | Page title |
+| `text-h2` | 24 / 32 px | 20 / 28 px | Section title |
+| `text-h3` | 20 / 28 px | 18 / 26 px | Card title |
+| `text-lead` | 18 / 29 px | 17 / 27 px | Reassurance block, first line of the summary |
+| `text-body` | 16 / 26 px | 16 / 26 px | Default text |
+| `text-small` | 14 / 22 px | 14 / 22 px | Hints, meta data, table cells |
+| `text-caption` | 12 / 18 px | 12 / 18 px | Only badges and tiny labels; never for content |
+
+## 5. Spacing, Radius, Shadow
+
+| Item | Value |
+|---|---|
+| Spacing scale | 4 px base: 4, 8, 12, 16, 24, 32, 48, 64 (Tailwind default scale) |
+| Page padding | 32 px desktop, 24 px tablet, 16 px phone |
+| Content width | App content at most 1280 px; reading text at most 720 px; auth forms at most 440 px |
+| Gaps | 24 px between cards on desktop, 16 px on phone; 8 px between related controls |
+| Radius | 8 px inputs and buttons, 12 px cards, dialogs and sheets, full for badges and avatars |
+| Shadow | Two levels only: a soft shadow for cards that float (menus, popovers), a stronger one for dialogs and sheets. Normal cards use the `border` colour, not a shadow |
+
+## 6. Layers (z-index)
+
+Overlays follow the shadcn/ui defaults; own elements stay below them **(verify the z-index values of the components in use)**.
+
+| Layer | Elements | Rule |
+|---|---|---|
+| 0 | Page content | — |
+| 10 | Sticky page header, sticky chat input, sticky table header | Never above a menu or dialog |
+| 20 | Sidebar, top bar, phone bottom tab bar | — |
+| Overlay layer (shadcn/ui default) | Dropdown menu, popover, select, tooltip, dialog, sheet, drawer | At most **two** floating layers at the same time (for example a dialog with a select inside); never a menu over a menu |
+| Top layer | Toasts | Always visible above everything |
+
+## 7. Layout and Breakpoints
+
+### 7.1 Breakpoints and test widths
+
+| Name | Width | Tailwind | Layout |
+|---|---|---|---|
+| Desktop large | ≥ 1280 px | `xl` | Sidebar 256 px; content up to 1280 px; detail pages may show a right side column |
+| Desktop | 1024–1279 px | `lg` | Sidebar 256 px; one main content column |
+| Tablet | 768–1023 px | `md` | Collapsed sidebar (icon rail with short labels, 80 px); content full width |
+| Phone | < 768 px | default | Top bar and bottom tab bar; one column |
+
+- All Tailwind breakpoints stay at their defaults (`sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px) **(verify in the Tailwind version in use)**. Layout changes happen only at `md`, `lg` and `xl` (the table above). `sm` and `2xl` are used only for small adjustments, for example two short form fields in one row on a large phone (`sm`), or more whitespace around the 1280 px content on very wide screens (`2xl`).
+- Test widths: **1440** and **1024** (desktop), **768** (tablet, iPad), **375** (phone) (ARCHITECTURE §9.3).
+- The design is drawn **desktop first** (§2 principle 6). Tailwind writes its classes mobile-first (base classes for the phone, `md:`, `lg:`, `xl:` for larger screens); this is only the coding style and does not change the design priority.
+- No feature may be missing on a smaller screen. Tables become stacked cards below 768 px; two-column pages become one column.
+- At 200 % zoom and 320 px width there is no horizontal scrolling, except inside admin tables (§12).
+
+### 7.2 User area
+
+| Width | Navigation |
+|---|---|
+| Desktop (≥ 1024 px) | **Left sidebar** (256 px, `secondary` background): logo, Home, Letters, New letter, Subscription, Reminders, Profile; at the bottom the language switch, the user menu (name, logout) and, for admins, a link "Admin". Content area to the right with a page header (title, breadcrumb on detail pages, main action) |
+| Tablet (768–1023 px) | The same sidebar collapsed to an **icon rail** with short labels under each icon; the user menu opens from the rail |
+| Phone (< 768 px) | **Top bar** (title, back arrow on detail pages, menu) and **bottom tab bar** with 4 tabs: Home · Letters · New letter · Profile. Subscription and Reminders are reached from Profile. Bottom bar 64 px plus the safe-area inset |
+
+### 7.3 Admin area
+
+- Same shell as the user area, with its own sidebar items: Authorities · Sources · Plans · Usage · Users · Billing · MCP tokens · Audit log, and a link back to the user area.
+- A visible "Admin" label in the page header, so admin and user areas are never confused.
+- Tables are the main element; on phones they become stacked cards.
+
+### 7.4 Public and auth pages
+
+- Public pages: top bar (logo, language switch, login link), content up to 1280 px, footer (Impressum · Datenschutz · AGB).
+- Auth pages on desktop: **two columns**: a calm info column on the left (`secondary` background, one sentence, three short points about privacy and help) and the form column on the right (max 440 px). On tablet and phone only the form column, centered.
+
+## 8. Icons
+
+- **lucide** (`lucide-react`), the default icon set of shadcn/ui **(verify the licence at install)**.
+- Outline style, stroke width 2 (lucide default).
+- Sizes: 16 px in small text and badges, 20 px in buttons and inputs, 24 px in navigation.
+- Icon-only buttons need an `aria-label` from the message files; decorative icons get `aria-hidden="true"`.
+- Fixed icon meaning in the whole app (examples): deadline `CalendarClock`, uncertainty `Info`, success `CircleCheck`, error `CircleAlert`, source link `ExternalLink`, delete `Trash2`, upload `Upload`, camera `Camera` **(verify the icon names in the installed version)**.
+- No emoji as icons.
+
+## 9. Component Library
+
+### 9.1 shadcn/ui with Base UI
+
+- **shadcn/ui** (MIT licence): the components are **copied into the repository** (`components/ui/`) with its command-line tool and become our own code. Styling is Tailwind CSS; there is no component package to update.
+- **Base UI** (MIT licence) is the primitive layer underneath: it gives behaviour and accessibility (keyboard, focus, screen reader) without any look. It is the default primitive of new shadcn/ui projects; Radix is not used **(verify the `--base` option of the shadcn/ui command-line tool at setup)**.
+- Components are added **one by one, only when a task needs them**; every added component is read before it is committed.
+- Each shadcn/ui component brings its own npm packages (for example the Base UI package, `class-variance-authority`, `clsx`, `tailwind-merge`, `lucide-react`). **Every new package needs the developer's approval** before it is added (RULES §1.2) and must appear in ARCHITECTURE §3.2 (§20).
+- shadcn/ui code that we copy follows our rules after the copy: JSDoc on exported components and a comment before each logical block (RULES §3.3), texts from the message files (RULES §5).
+- Theme: the tokens of §3.2 replace the default theme variables in `app/globals.css`.
+
+### 9.2 Components used and their states
+
+Names follow the shadcn/ui documentation; some components may not exist in the Base UI variant **(verify each component when it is first needed)**.
+
+| Component | Used for | Required states |
+|---|---|---|
+| Button | Primary, secondary, outline, ghost, destructive, link | default, hover, focus, pressed, disabled, loading (spinner and text kept) |
+| Input, Textarea | Forms, chat input | default, focus, filled, error, disabled; label above, hint below |
+| Label, Field | Labels, hints and field errors together | — |
+| Select | Authority change, filters | as input; keyboard usable |
+| Checkbox, Radio Group | Consents, delivery method | default, checked, focus, error, disabled |
+| Switch | Email and push reminders | on, off, focus, disabled |
+| Input OTP | 6-digit verification and 2FA codes | default, focus, error, paste of the whole code |
+| Calendar with Popover (date picker) | Deadline correction, "sent on" date | shows `DD.MM.YYYY`; Europe/Berlin day |
+| Alert | Inline info, success, warning, error | always icon, title and text |
+| Sonner (toast) | Short confirmations ("সংরক্ষিত হয়েছে") | auto-hide after 5 s; never for errors that need an action |
+| Badge | Letter status, deadline, version status | icon and text |
+| Tabs | Letter detail tabs | active, focus; arrow keys move between tabs |
+| Toggle Group | Language switch, small choices | as tabs |
+| Dialog, Alert Dialog | Confirmations (delete, lock, email warning), authority change | focus trapped; `Esc` closes non-destructive dialogs |
+| Sheet | Admin create and edit forms (from the right on desktop) | as dialog |
+| Drawer | Page actions and filters on phones | as dialog |
+| Dropdown Menu | Row actions, user menu, page actions | keyboard usable |
+| Tooltip | Extra information on desktop only, never essential | — |
+| Table | Admin lists, invoices, letter history on desktop | sortable headers where needed, empty state row |
+| Pagination | Letter history, admin tables | — |
+| Progress | Upload progress, monthly usage | the value also as text |
+| Accordion | Landing page questions, long source lists | — |
+| Avatar | User menu initials | — |
+| Separator | Section breaks | — |
+| Skeleton | Loading placeholders | respects reduced motion |
+| Sidebar | User and admin navigation (§7) | expanded, icon rail, phone hidden |
+| Breadcrumb | Letter detail, admin sub-pages | — |
+
+### 9.3 Own shared components
+
+Built from the components above, in `components/ui/`:
+
+| Component | Content |
+|---|---|
+| `PageHeader` | Title, optional breadcrumb, optional main action on the right |
+| `DeadlineBadge` | Amber badge: icon, "12 দিন বাকি", date `DD.MM.YYYY`; past deadline shown with a warning text (RAG §8.1) |
+| `ReassuranceBlock` | The first block of an explanation (§2 principle 1) |
+| `UncertaintyNote` | Info style: fixed text, the AI's note and the authority contact (RAG §8.2) |
+| `SourceList` | Official sources with title, external link, "source updated" mark |
+| `DisclaimerNote` | Small info text with icon (PRD §10; placement in §18.2) |
+| `ReadOnlyBanner` | Read-only account message with a link to the subscription page (PRD B-09) |
+| `EmptyState` | Illustration icon, one sentence, one main action (§17) |
+| `ErrorState` | What happened, what to do, retry button when possible |
+| `ConfirmDialog` | Alert Dialog with a clear title and a destructive or primary action |
+| `ProcessingSteps` | Calm step display for background work (§10) |
+
+## 10. States
+
+Every data area has these states. Texts come from the message files.
+
+| State | Pattern |
+|---|---|
+| Loading (first load) | `Skeleton` in the shape of the content; no full-page spinner |
+| Loading (background job) | `ProcessingSteps` with the step text from `processing_step` (for example "চিঠি পড়া হচ্ছে… (ধাপ ২/৩)"); polling with TanStack Query `refetchInterval` (ARCHITECTURE §6, API_DESIGN §1.7) |
+| Empty | `EmptyState`: icon, one sentence, one main action |
+| Error | `ErrorState` or an inline Alert: the text for `errors.<code>` (API_DESIGN §3.5), what to do next, a retry button when `is_retryable` is true; input is never lost |
+| Read-only account | `ReadOnlyBanner` at the top; blocked AI actions are disabled with a reason text, not hidden (PRD B-09) |
+| Offline | Banner "ইন্টারনেট সংযোগ নেই"; no offline content, because API answers are never cached (API_DESIGN §1.3) |
+
+## 11. Forms
+
+- The label is always visible above the field; no placeholder-only labels. A placeholder, if any, shows a real example.
+- Hint text below the label when a format matters (for example "৫ সংখ্যার postal code").
+- Validation with Zod using the limits of API_DESIGN §1.12 (RULES §5); validate on blur and on submit.
+- On submit with errors: an **error summary** at the top (`role="alert"`, links to each field) and the message under each field; focus moves to the summary.
+- Server field errors (`errors[]` in Problem Details, API_DESIGN §3.1) are shown at the same fields, using the JSON pointer.
+- Submit buttons show a loading state and are disabled while the request runs (no double submit, API_DESIGN §4.5).
+- Password fields have a show and hide toggle.
+- Desktop forms use one column up to 640 px wide; short related fields (postal code and city) may share a row; on phones every field has its own row.
+
+## 12. Accessibility (WCAG 2.2 AA)
+
+| Area | Rule |
+|---|---|
+| Contrast | Text at least 4.5:1, large text and UI parts at least 3:1 (all tokens in §3.2 pass) |
+| Touch targets | At least **44 × 44 px** on touch screens, 8 px gap between targets; at least 24 × 24 px with a mouse (WCAG 2.5.8) |
+| Focus | Visible focus ring: 2 px `--ring` outline with 2 px offset on every focusable element; never removed; focused elements are never hidden under sticky bars (WCAG 2.4.11) |
+| Keyboard | Everything usable by keyboard; logical tab order; a "skip to content" link; dialogs trap focus and return it on close |
+| Screen readers | Semantic HTML first; `aria-live="polite"` for background job progress and new chat answers; `role="alert"` for errors |
+| Language | `<html lang="bn">` or `lang="en"` by the chosen language; German text inside a page (authority names, quotes from the letter, file references) gets `lang="de"` |
+| Motion | `prefers-reduced-motion: reduce` turns off all non-essential animation |
+| Zoom and reflow | Works at 200 % zoom and at 320 px width without horizontal scrolling (except admin tables) |
+| Images | Letter page previews have alt text ("চিঠির পাতা ১"); decorative icons are hidden from screen readers |
+| Dragging | Every drag action (reordering pages) also has buttons (up and down) (WCAG 2.5.7) |
+| Time limits | No time limit inside a form without a warning |
+
+## 13. Motion
+
+- Durations: 150 ms (hover, press), 200 ms (fade, small move), 300 ms (dialog, sheet, drawer, tab change).
+- Easing: `ease-out` for entering, `ease-in` for leaving.
+- Allowed: fade, short slide (at most 8 px), progress bar growth, the shadcn/ui open and close animations.
+- Not allowed: shaking on error, bouncing, flashing, auto-playing carousels, parallax.
+
+## 14. UI Text and Language
+
+- UI in **Bengali and English** with a language switch (PRD §4, MEMORY D-004). All texts in `messages/bn.json` and `messages/en.json`; no text in components (RULES §5). The default language is an open point (§19 UI-O4).
+- Language switch: in the public top bar, in the sidebar and in Profile; the choice is kept in a cookie **(verify the next-intl setup without locale in the URL)**.
+- Tone: polite form "আপনি", short sentences, simple words, no blaming ("ফাইলটি পড়া যায়নি" instead of "আপনি ভুল ফাইল দিয়েছেন").
+- German terms the user will see on paper stay German with a short Bengali explanation the first time, for example "Frist (শেষ তারিখ)", "Aktenzeichen (ফাইল নম্বর)".
+- Buttons start with a verb and say what happens ("চিঠি আপলোড করুন", not "ঠিক আছে").
+- Dates: **DD.MM.YYYY**, Europe/Berlin (API_DESIGN §1.4). Money: `4,99 €` (German format).
+- Error texts: one per `error.code` under `errors.<code>`, plus a general fallback (API_DESIGN §3.5).
+- Notifications and emails: generic text only, no authority or letter details (PRD N-04, SECURITY §14a).
+
+## 15. Text Length and Long Words
+
+- Bengali text is often longer than English, and German words from letters can be very long ("Familienversicherung", "Versichertennummer").
+- No fixed widths for buttons, tabs, badges or table columns with text; they grow or wrap.
+- Navigation labels are short (one or two words); if a label does not fit, it wraps to a second line instead of being cut.
+- Long German words and file references may break (`overflow-wrap: anywhere`); German text uses `hyphens: auto` with `lang="de"`.
+- Every screen is checked with the longest texts of both message files at 375 px and 1024 px.
+
+## 16. Fonts and Performance
+
+| Topic | Rule |
+|---|---|
+| Font loading | `next/font/google` downloads the fonts at build time and serves them from our own domain, so the browser never calls Google and the frontend CSP needs no font host (SECURITY §12, TASKS T-370) |
+| Font subsets and weights | Only the `latin`, `latin-ext` (umlauts, ß) and Bengali subsets, only the weights 400, 500 and 600 |
+| Font display | `display: swap`, so text is visible at once with the fallback font |
+| Images | Letter page thumbnails are made in the browser from the selected files; no large images on public pages; icons are SVG |
+| Code | Components are added only when needed (§9.1); heavy parts (the crop tool, the PDF preview frame) load only on the screens that use them |
+| Targets | Largest Contentful Paint under 2.5 s, layout shift under 0.1 and interaction delay under 200 ms on a mid-range phone (Core Web Vitals "good") **(verify with Lighthouse before launch)** |
+
+## 17. Illustrations and Images
+
+- No photos of people and no generated pictures.
+- Empty states and the landing page use a lucide icon (40–48 px) inside a soft circle with the `secondary` colour, plus one sentence.
+- The landing page "How it works" section shows three steps with icons, not screenshots.
+- Real letter images appear only in the user's own letter screens, never on public pages, never as examples.
+
+## 18. Brand, App Icon and Disclaimer Placement
+
+### 18.1 Brand
+
+- App name and logo are still open (§19 UI-O2). Until then the name "Behördenbrief Assistant" is set in the font as a word mark with a simple icon (letter with a check mark) in `primary`.
+- PWA (PRD P-01, P-02, TASKS T-058): icons 192 and 512 px (also maskable) and a 180 px Apple touch icon, `primary` background with a white mark; manifest `theme_color` `#1D4ED8`, `background_color` `#F8FAFF` **(verify the current iOS splash screen requirements)**.
+- Favicon: the same mark as SVG and 32 px PNG.
+
+### 18.2 Disclaimer placement (PRD §10)
+
+- `DisclaimerNote` (info style, small text, icon) at the **end of every explanation**, **under the Bengali reply preview** and **under the PDF preview**.
+- Short form on the landing page; the full text at registration with the consent checkbox (PRD A-06).
+- Never hidden behind a tooltip.
+
+## 19. Open Points
+
+| # | Question |
+|---|---|
+| UI-O1 | Numbers in Bengali UI text: Bengali digits (১২) or Latin digits (12)? Dates and amounts taken from German letters are proposed to stay in Latin digits |
+| UI-O2 | App name and logo for the PWA icon and splash screen (PRD P-02) |
+| UI-O3 | Dark theme later (the tokens are prepared) |
+| UI-O4 | Default UI language for new visitors: Bengali (proposal) or the browser language |
+
+## 20. Changes Needed in Other Documents
+
+These changes follow from this document. They are **not made yet**; each one needs the developer's approval (RULES §1.2).
+
+| Document | Change |
+|---|---|
+| ARCHITECTURE §3.2 | "Styling: Tailwind CSS (no component library) … light, mobile-first UI" → Tailwind CSS with **shadcn/ui** components (copied into `components/ui/`), **Base UI** primitives and **lucide** icons; desktop-first, responsive design. Add the packages that shadcn/ui brings (names confirmed at install) |
+| ARCHITECTURE §6 | Mention `UI_DESIGN.md` and `SCREENS.md`; add the missing routes (SCREENS §9) |
+| PRD §2 | Developer decision 2026-12-01: add one line "Design priority: desktop first; every screen is responsive for tablet and phone, and the upload screen is built for the phone camera (UI_DESIGN §2)." The user facts stay as they are |
+| PRD §14 | Add `UI_DESIGN.md` and `SCREENS.md` to the document list |
+| MEMORY | New decisions: shadcn/ui with Base UI and lucide; the "Soft azure" palette with 60-30-10; desktop-first responsive design with a phone-friendly upload screen |
+| TASKS T-047, T-048 and every "Frontend:" task | Add `UI_DESIGN.md` (and `SCREENS.md` for screen tasks) to the "Read" fields; T-048 builds the components with shadcn/ui |
+| RULES §5 | "Styling: Tailwind classes only; shared pieces in `components/ui/`" → add "shadcn/ui components as described in UI_DESIGN §9" |
+| ARCHITECTURE (document header), RULES §1.1 table, README document list | Add pointers to `UI_DESIGN.md` and `SCREENS.md` ("Frontend screens and look → UI_DESIGN.md, SCREENS.md") |
+| SECURITY §7, §12, MEMORY D-111, TASKS T-140, T-273, T-370 | Developer decision 2026-12-01 (SCREENS §9 SC-O6): inline download responses allow framing by the frontend origin only; all other API responses keep `frame-ancestors 'none'`; the frontend CSP allows the API origin as a frame source |
+| Project instructions file of the AI coding assistant (local only) | Add both documents to the document table |
+
+## 21. Change Log
+
+| Date | Version | Changes |
+|---|---|---|
+| 2026-11-22 | 0.1 | First draft (not added to the repository): calm teal palette, Noto Sans and Noto Sans Bengali, mobile-first layout, AlignUI components, Remix Icon |
+| 2026-12-01 | 0.2 | Reworked by the developer's decisions: "Soft azure" palette with the 60-30-10 rule and computed contrast; shadcn/ui with Base UI and lucide instead of AlignUI and Remix Icon; desktop-first responsive layout with a phone-friendly upload screen; new sections for layers (z-index), text length, fonts and performance, illustrations, brand and the changes needed in other documents; aligned with the documents as of M02 |
