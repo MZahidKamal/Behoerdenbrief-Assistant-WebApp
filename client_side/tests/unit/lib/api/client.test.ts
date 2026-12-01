@@ -1,0 +1,366 @@
+/**
+ * Unit tests for the API client (MEMORY D-142).
+ * fetch is replaced by a fake for each test, so no backend runs. The
+ * fake returns real Response objects, the same type the browser gives.
+ */
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  ApiError,
+  networkErrorCode,
+  requestApi,
+  unexpectedResponseErrorCode,
+} from "@/lib/api/client";
+
+// Test values only; never a real token.
+const testApiBaseUrl = "http://localhost:8000";
+const testAccessToken = "test-access-token";
+
+// The fake fetch. Each test says what it returns.
+const fetchMock = vi.fn<typeof fetch>();
+
+/** Build a JSON response like the API sends. */
+function createJsonResponse(
+  body: unknown,
+  status: number,
+  contentType = "application/json",
+): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "Content-Type": contentType },
+  });
+}
+
+/** Wait for a request that must fail and give back its ApiError. */
+async function catchApiError(request: Promise<unknown>): Promise<ApiError> {
+  try {
+    await request;
+  } catch (error) {
+    if (error instanceof ApiError) {
+      return error;
+    }
+    throw error;
+  }
+  throw new Error("Expected an ApiError, but the request succeeded.");
+}
+
+/** Read the URL and options of the first fetch call. */
+function getFirstFetchCall(): { requestUrl: string; requestInit: RequestInit } {
+  const [requestUrl, requestInit] = fetchMock.mock.calls[0];
+  return { requestUrl: String(requestUrl), requestInit: requestInit ?? {} };
+}
+
+beforeEach(() => {
+  fetchMock.mockReset();
+  vi.stubGlobal("fetch", fetchMock);
+  vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", testApiBaseUrl);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
+
+describe("requestApi: building the request", () => {
+  it("test_request_api_sends_get_without_token_and_returns_json_when_no_options_given", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({ status: "ok" }, 200));
+
+    // Act
+    const responseBody = await requestApi<{ status: string }>("/health");
+
+    // Assert
+    const { requestUrl, requestInit } = getFirstFetchCall();
+    const requestHeaders = new Headers(requestInit.headers);
+    expect(responseBody).toEqual({ status: "ok" });
+    expect(requestUrl).toBe("http://localhost:8000/health");
+    expect(requestInit.method).toBe("GET");
+    expect(requestInit.body).toBeUndefined();
+    expect(requestHeaders.get("Accept")).toBe("application/json");
+    expect(requestHeaders.has("Authorization")).toBe(false);
+    expect(requestHeaders.has("Content-Type")).toBe(false);
+  });
+
+  it("test_request_api_sends_no_cookies_and_no_cache_when_called", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+
+    // Act
+    await requestApi("/api/v1/me");
+
+    // Assert
+    const { requestInit } = getFirstFetchCall();
+    expect(requestInit.credentials).toBe("omit");
+    expect(requestInit.cache).toBe("no-store");
+  });
+
+  it("test_request_api_joins_with_one_slash_when_base_url_ends_with_slash", async () => {
+    // Arrange
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", "http://localhost:8000/");
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+
+    // Act
+    await requestApi("/api/v1/letters");
+
+    // Assert
+    expect(getFirstFetchCall().requestUrl).toBe(
+      "http://localhost:8000/api/v1/letters",
+    );
+  });
+
+  it("test_request_api_adds_bearer_token_when_access_token_given", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+
+    // Act
+    await requestApi("/api/v1/me", { accessToken: testAccessToken });
+
+    // Assert
+    const requestHeaders = new Headers(getFirstFetchCall().requestInit.headers);
+    expect(requestHeaders.get("Authorization")).toBe(
+      `Bearer ${testAccessToken}`,
+    );
+  });
+
+  it("test_request_api_sends_json_body_with_content_type_when_body_given", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({ is_read: true }, 200));
+
+    // Act
+    await requestApi("/api/v1/letters/some-letter-id", {
+      method: "PATCH",
+      body: { deadline: "2026-12-24" },
+    });
+
+    // Assert
+    const { requestInit } = getFirstFetchCall();
+    const requestHeaders = new Headers(requestInit.headers);
+    expect(requestInit.method).toBe("PATCH");
+    expect(requestInit.body).toBe('{"deadline":"2026-12-24"}');
+    expect(requestHeaders.get("Content-Type")).toBe("application/json");
+  });
+
+  it("test_request_api_passes_signal_to_fetch_when_signal_given", async () => {
+    // Arrange
+    const abortController = new AbortController();
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+
+    // Act
+    await requestApi("/api/v1/me", { signal: abortController.signal });
+
+    // Assert
+    expect(getFirstFetchCall().requestInit.signal).toBe(abortController.signal);
+  });
+
+  it("test_request_api_returns_undefined_when_status_is_204", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+
+    // Act
+    const responseBody = await requestApi("/api/v1/me", { method: "DELETE" });
+
+    // Assert
+    expect(responseBody).toBeUndefined();
+  });
+});
+
+describe("requestApi: base URL and path checks", () => {
+  it("test_request_api_throws_without_fetch_when_base_url_not_set", async () => {
+    // Arrange
+    vi.stubEnv("NEXT_PUBLIC_API_BASE_URL", undefined);
+
+    // Act and Assert
+    await expect(requestApi("/api/v1/me")).rejects.toThrow(
+      "NEXT_PUBLIC_API_BASE_URL is not set.",
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["no leading slash", "api/v1/me"],
+    ["user info trick", "@evil.example/api/v1/me"],
+    ["absolute URL", "https://evil.example/api/v1/me"],
+    ["protocol-relative URL", "//evil.example/api/v1/me"],
+  ])(
+    "test_request_api_throws_without_fetch_when_path_is_%s",
+    async (_caseName, badPath) => {
+      // Act and Assert
+      await expect(
+        requestApi(badPath, { accessToken: testAccessToken }),
+      ).rejects.toThrow("The API path must start with a single '/'.");
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+});
+
+describe("requestApi: errors", () => {
+  it("test_request_api_throws_api_error_with_all_members_when_problem_details_returned", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(
+      createJsonResponse(
+        {
+          type: "https://example.app/problems/transaction_limit_reached",
+          title: "Monthly transaction limit reached",
+          status: 403,
+          detail: "The monthly transaction limit of the current plan is used up.",
+          instance: "/api/v1/letters",
+          code: "transaction_limit_reached",
+        },
+        403,
+        "application/problem+json",
+      ),
+    );
+
+    // Act
+    const apiError = await catchApiError(
+      requestApi("/api/v1/letters", {
+        method: "POST",
+        body: {},
+        accessToken: testAccessToken,
+      }),
+    );
+
+    // Assert
+    expect(apiError.name).toBe("ApiError");
+    expect(apiError.status).toBe(403);
+    expect(apiError.code).toBe("transaction_limit_reached");
+    expect(apiError.title).toBe("Monthly transaction limit reached");
+    expect(apiError.message).toBe("Monthly transaction limit reached");
+    expect(apiError.detail).toBe(
+      "The monthly transaction limit of the current plan is used up.",
+    );
+    expect(apiError.instance).toBe("/api/v1/letters");
+    expect(apiError.fieldErrors).toEqual([]);
+    expect(JSON.stringify(apiError)).not.toContain(testAccessToken);
+    expect(apiError.message).not.toContain(testAccessToken);
+  });
+
+  it("test_request_api_reads_field_errors_and_skips_broken_items_when_validation_failed", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(
+      createJsonResponse(
+        {
+          title: "Request validation failed",
+          status: 422,
+          detail: "One or more fields are invalid.",
+          instance: "/api/v1/registrations",
+          code: "validation_failed",
+          errors: [
+            {
+              pointer: "/password",
+              code: "password_too_short",
+              detail: "At least 12 characters are required.",
+            },
+            "not an object",
+            { pointer: "/email", code: 42, detail: "Code is not a string." },
+          ],
+        },
+        422,
+        "application/problem+json",
+      ),
+    );
+
+    // Act
+    const apiError = await catchApiError(
+      requestApi("/api/v1/registrations", { method: "POST", body: {} }),
+    );
+
+    // Assert
+    expect(apiError.code).toBe("validation_failed");
+    expect(apiError.fieldErrors).toEqual([
+      {
+        pointer: "/password",
+        code: "password_too_short",
+        detail: "At least 12 characters are required.",
+      },
+    ]);
+  });
+
+  it("test_request_api_uses_status_text_as_title_when_title_missing", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(
+      new Response(JSON.stringify({ code: "not_found" }), {
+        status: 404,
+        statusText: "Not Found",
+      }),
+    );
+
+    // Act
+    const apiError = await catchApiError(requestApi("/api/v1/letters/x"));
+
+    // Assert
+    expect(apiError.code).toBe("not_found");
+    expect(apiError.title).toBe("Not Found");
+    expect(apiError.detail).toBeNull();
+    expect(apiError.instance).toBeNull();
+  });
+
+  it.each([
+    ["an HTML page", "<html>Bad Gateway</html>", 502],
+    ["JSON without code", JSON.stringify({ title: "Bad Gateway" }), 502],
+    ["JSON with an empty code", JSON.stringify({ code: "" }), 500],
+    ["a JSON list", JSON.stringify(["error"]), 500],
+    ["an empty body", "", 503],
+  ])(
+    "test_request_api_throws_unexpected_response_when_error_body_is_%s",
+    async (_caseName, responseText, status) => {
+      // Arrange
+      fetchMock.mockResolvedValue(new Response(responseText, { status }));
+
+      // Act
+      const apiError = await catchApiError(requestApi("/api/v1/me"));
+
+      // Assert
+      expect(apiError.code).toBe(unexpectedResponseErrorCode);
+      expect(apiError.status).toBe(status);
+      expect(apiError.fieldErrors).toEqual([]);
+    },
+  );
+
+  it("test_request_api_throws_unexpected_response_when_success_body_is_not_json", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(new Response("not json", { status: 200 }));
+
+    // Act
+    const apiError = await catchApiError(requestApi("/api/v1/me"));
+
+    // Assert
+    expect(apiError.code).toBe(unexpectedResponseErrorCode);
+    expect(apiError.status).toBe(200);
+  });
+
+  it("test_request_api_throws_network_error_when_fetch_fails_with_type_error", async () => {
+    // Arrange
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    // Act
+    const apiError = await catchApiError(requestApi("/api/v1/me"));
+
+    // Assert
+    expect(apiError.code).toBe(networkErrorCode);
+    expect(apiError.status).toBe(0);
+    expect(apiError.detail).toBeNull();
+  });
+
+  it("test_request_api_passes_cancel_on_unchanged_when_signal_aborted", async () => {
+    // Arrange
+    const abortController = new AbortController();
+    abortController.abort();
+    const abortError = new DOMException("The request was cancelled.", "AbortError");
+    fetchMock.mockRejectedValue(abortError);
+
+    // Act and Assert
+    await expect(
+      requestApi("/api/v1/me", { signal: abortController.signal }),
+    ).rejects.toBe(abortError);
+  });
+
+  it("test_request_api_passes_other_fetch_errors_on_unchanged_when_not_type_error", async () => {
+    // Arrange
+    const otherError = new RangeError("Some other problem.");
+    fetchMock.mockRejectedValue(otherError);
+
+    // Act and Assert
+    await expect(requestApi("/api/v1/me")).rejects.toBe(otherError);
+  });
+});

@@ -1,22 +1,50 @@
 /**
  * TanStack Query setup: creates the query client that holds the cache of
- * API data in the browser (ARCHITECTURE §6, MEMORY D-141).
+ * API data in the browser (ARCHITECTURE §6, MEMORY D-141, D-142).
  */
 import { QueryClient } from "@tanstack/react-query";
+
+import { ApiError } from "@/lib/api/client";
+
+// How often a failed query is tried again; the TanStack Query default.
+const maximumQueryRetryCount = 3;
 
 // The one query client of the browser. It is created on first use and
 // then kept for the whole visit, so the cache survives page changes.
 let browserQueryClient: QueryClient | undefined;
 
 /**
+ * Decide if a failed query is tried again.
+ * A 4xx error (for example 401, 404, 422 or 429) does not change on a
+ * retry, so it is never retried. Other errors, such as 5xx or a network
+ * error, get up to 3 retries.
+ *
+ * @param failureCount - How often the query has failed so far.
+ * @param error - The error of the last try.
+ * @returns True when the query should run again.
+ */
+export function shouldRetryQuery(failureCount: number, error: Error): boolean {
+  if (error instanceof ApiError && error.status >= 400 && error.status < 500) {
+    return false;
+  }
+  return failureCount < maximumQueryRetryCount;
+}
+
+/**
  * Create a new query client with the app's settings.
- * The TanStack Query defaults are kept for now. T-052 adds "no retry for
- * 4xx errors" and T-057 adds polling (MEMORY D-141).
+ * Queries are not retried for 4xx errors (MEMORY D-142); the other
+ * TanStack Query defaults are kept. T-057 adds polling (MEMORY D-141).
  *
  * @returns A new query client with an empty cache.
  */
 export function createQueryClient(): QueryClient {
-  return new QueryClient();
+  return new QueryClient({
+    defaultOptions: {
+      queries: {
+        retry: shouldRetryQuery,
+      },
+    },
+  });
 }
 
 /**
