@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.54
+**Document Version:** 0.55
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -748,6 +748,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Calling `datetime.now(UTC)` directly and patching it in tests (rejected: hidden and fragile; RULES §10.2 asks for an injected clock); a test library like freezegun or time-machine (rejected: one more dependency, and patching hides which code needs time); a closed range that ends at 23:59:59.999999 (rejected: easy to get wrong, and it leaves a gap); the Debian `tzdata` package in the Dockerfile (rejected: it does not help on Windows; the PyPI package works the same everywhere); a `get_clock` FastAPI dependency now (postponed: T-076, the first code that needs it, adds it).
 - Details: RULES §4.5, §10.2; DATA_MODEL §1; ARCHITECTURE §3.1, §4
 
+#### D-126 · 2026-12-02 · Frontend container for local development
+- Decision: `client_side/Dockerfile` is for local development only; Netlify builds the frontend itself. Base image `node:26.14.0-trixie-slim`: Node 26.14.0 ("Lithium") was the newest LTS on 2026-12-02 (`nodejs.org/dist/index.json`), with npm 11.21.3, and Debian trixie is also the server's base. The image copies only `package.json` and `package-lock.json` and runs `npm ci`; the code comes from the Compose mount `./client_side:/app`. It runs as the image's non-root user `node` (uid 1000) and sets `NEXT_TELEMETRY_DISABLED=1`. The `client` service has `env_file: client_side/.env.local`, the port only on `127.0.0.1:3000`, anonymous volumes for `/app/node_modules` and `/app/.next`, `init: true`, `depends_on: server (healthy)` and a healthcheck that asks `/` with `node`. The `NEXT_PUBLIC_*` addresses stay `http://127.0.0.1:…`, because the browser runs that code, not the container. File polling: `lib/development-file-watch.ts` reads `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS` (only digits, 100–60000, else the start fails; not set means no polling), and `next.config.ts` passes it to `watchOptions.pollIntervalMs`. Only `docker-compose.yml` sets it (`1000`).
+- Reason: Docker Desktop on Windows does not pass file change events from the Windows folder into the container. In the hand test on 2026-12-02, a saved change in `messages/en.json` did not appear without polling, not even after a reload. With polling every 1000 ms, the change appeared by itself within 1–2 seconds and went back after undo. The installed Next.js 16.4.6 passes `watchOptions.pollIntervalMs` to Turbopack in `next dev` (`server/dev/hot-reloader-turbopack.js`); its docs call polling a last resort because of CPU use. Measured idle CPU of the client: about 3 % of one core with polling, 0 % without. Polling also covers `node_modules` (about 37,000 files). At start, Turbopack logs a few harmless `watch error (…): … NotFound` lines for paths that do not exist (for example `/app/src`); the server still answers 200. The anonymous volumes keep the Linux `node_modules` and `.next` apart from the Windows folders. The build shows npm's `install-scripts` warning for `@parcel/watcher` and `@swc/core` (a warning, not a block; the project has no `allowScripts` policy); nothing is compiled, because the lock file has the Linux binaries.
+- Alternatives: Polling always on in `next.config.ts` (rejected: native `npm run dev` would poll without need); Docker Desktop synchronized file shares (not chosen: a Docker Desktop setting on every computer); an Alpine image (rejected: musl instead of glibc, and the server uses Debian); a read-only code mount (rejected: `next dev` writes files such as `next-env.d.ts`); copying the code into the image (rejected: the mount brings it, and rebuilds stay fast); only native `npm run dev` (still allowed, ARCHITECTURE §12.4).
+- Details: ARCHITECTURE §3.2, §11.2, §12.2–§12.4; T-060
+
 ### 2.7 User Interface (D-130 – D-149)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -918,6 +924,8 @@ Status: `open` until checked; then `done` with result and date.
 | K-38 | OpenAPI shows FastAPI's default `HTTPValidationError` for 422 and no Problem Details error answers (API_DESIGN §1.11); add a task before the frontend uses generated error types. Routes do not yet declare their Problem Details error responses, so `ProblemDetailsResponse` is missing from the OpenAPI document; when the backend declares them, switch `client.ts` to `components["schemas"]["ProblemDetailsResponse"]` | API_DESIGN §1.11, §3; RULES §5; MEMORY D-144 | open | |
 | K-39 | Local Supabase: asymmetric signing key and `/auth/v1/.well-known/jwks.json` in local Auth (D-053); how Compose containers reach the local Supabase (`host.docker.internal` or `--network-id`) | ARCHITECTURE §12.3, §13.5; T-388 | done | Local Auth serves an ES256 (P-256) public key at `/auth/v1/.well-known/jwks.json` without an own signing key file; that user tokens use it is confirmed with a real token in T-071 (K-04). Our containers reach the local Supabase through `host.docker.internal` (tested from the server image: API 200, database port open), so no shared Docker network is needed; Linux needs `extra_hosts` `host.docker.internal:host-gateway` (in `docker-compose.yml`; the E2E job in CI confirms it). The CLI publishes its ports on `0.0.0.0` and has no bind setting, so a Windows Firewall rule blocks incoming TCP 54320–54329 (README); Supabase Analytics is off (it would need the Docker daemon on tcp 2375). Supabase CLI 3.4.0. 2026-11-26 |
 | K-40 | Confirm with a lawyer that `NEXT_LOCALE` is strictly necessary (TDDDG §25(2)) and list it on the Datenschutz page | SECURITY §12; PRD L-02; K-30 | open | |
+| K-41 | `client_side/package.json` has five dev packages with a range instead of an exact version: `"eslint": "^9"`, `"@types/node": "^26.6.6"`, `"@types/react": "^19"`, `"@types/react-dom": "^19"` and `"typescript": "^5"`; npm also marks `eslint@9.39.5` as deprecated. Pin exact versions, and move ESLint to a supported major version | ARCHITECTURE §3.2; T-060 | open | |
+| K-42 | Supabase CLI 3.5.0 is available; the project stays on the pinned 3.4.0 (README, K-39). Read the release notes, then update the CLI, the README version and the CI version together | ARCHITECTURE §3.3, §12.1; README | open | |
 
 ### 3.2 Known issues
 
@@ -1038,3 +1046,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-02 | 0.52 | D-147 (polling hook) |
 | 2026-12-02 | 0.53 | D-148 (web app manifest and app icons drawn in code; Chrome offers install without a service worker) |
 | 2026-12-02 | 0.54 | D-149 (service worker shell: push and notification click only, no `fetch` handler, no cache; registered on every page; update at once) |
+| 2026-12-02 | 0.55 | D-126 (frontend container for local development; file polling with `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS`); new open checks K-41 (version ranges in `client_side/package.json`, ESLint 9 deprecated) and K-42 (Supabase CLI 3.5.0 available) |

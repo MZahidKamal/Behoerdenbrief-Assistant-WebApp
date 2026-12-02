@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.57
+**Document Version:** 0.58
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -337,7 +337,8 @@ client_side/
 │   ├── QueryProvider.tsx       # Gives the query client to the app (root layout)
 │   ├── usePollingQuery.ts      # Hook: polls a query while its background work runs
 │   ├── AuthSessionProvider.tsx # Login state, user and access token for the app (root layout)
-│   └── ServiceWorkerRegistration.tsx # Registers public/service-worker.js on every page (root layout)
+│   ├── ServiceWorkerRegistration.tsx # Registers public/service-worker.js on every page (root layout)
+│   └── development-file-watch.ts # File polling interval of the development server in Docker (§12.3)
 ├── messages/
 │   ├── en.json
 │   └── bn.json
@@ -902,6 +903,7 @@ Supabase Auth's custom SMTP (Mailjet) is configured in the Supabase dashboard, n
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push public key for subscribing |
 | `NEXT_PUBLIC_SENTRY_DSN` | Sentry project for frontend |
 | `NEXT_PUBLIC_POLL_INTERVAL_MS` | Status polling interval in milliseconds; required, a whole number from 1000 to 60000 (MEMORY D-147) |
+| `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS` | File polling interval of the development server in milliseconds; set only by `docker-compose.yml` for the `client` service (`1000`), never in `.env.local`; a whole number from 100 to 60000; not set means no polling (MEMORY D-126) |
 
 > `NEXT_PUBLIC_*` values are visible in the browser. Never put secrets there.
 
@@ -951,7 +953,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 
 **`client_side/Dockerfile`** (local development only; Netlify builds the frontend itself)
 
-- Node LTS base image; `npm ci`; runs `npm run dev` on port 3000.
+- Node 26 LTS slim base image (`node:26.14.0-trixie-slim`, MEMORY D-107); only `package.json` and `package-lock.json` are copied, then `npm ci`; the code comes from the Compose mount; runs as the image's non-root user `node`; `npm run dev` on port 3000; no secrets in the image (MEMORY D-126).
 
 **`.dockerignore`** in both folders excludes `.venv`, `node_modules`, `.next`, `.env*`, `.idea`, test reports and Git data.
 
@@ -962,7 +964,9 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | `redis` | Official `redis` image | default | 6379 | Healthcheck with `redis-cli ping` |
 | `server` | `./server_side` | API with `--reload` | 8000 | `env_file: server_side/.env`; source code mounted as volume for auto-reload; `depends_on: redis (healthy)`; healthcheck on `/health` |
 | `worker` | `./server_side` (same image) | Celery worker with `-B` (Beat embedded) | — | `env_file: server_side/.env`; source mounted; `depends_on: redis (healthy)`; exactly one instance |
-| `client` | `./client_side` | `npm run dev` | 3000 | `env_file: client_side/.env.local`; source mounted; `node_modules` kept in the container; `depends_on: server` |
+| `client` | `./client_side` | `npm run dev` | 3000 | `env_file: client_side/.env.local`; `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS: "1000"` (file polling, MEMORY D-126); port only on `127.0.0.1`; source mounted; `node_modules` and `.next` kept in the container (anonymous volumes); `init: true`; `depends_on: server (healthy)`; healthcheck on `/` with `node` |
+
+The browser on the developer's computer runs the frontend code, so `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_SUPABASE_URL` keep the addresses `http://127.0.0.1:8000` and `http://127.0.0.1:54321`, also when the frontend runs in Docker. The `client` service therefore needs no `host.docker.internal`.
 
 Database, Auth, Storage and Mailpit come from the local Supabase, started with `supabase start` from the repository root (settings in `supabase/config.toml`). Our containers reach it through `host.docker.internal`; on Linux the `server` service needs `extra_hosts` `host.docker.internal:host-gateway` (MEMORY K-39). Its database server has two databases: `postgres` (DevelopmentDB) and `behoerdenbrief_assistant_webapp_testdb` (TestDB) (MEMORY D-039).
 
@@ -992,7 +996,8 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
 **Notes**
 
 - Celery does not officially support Windows; it always runs inside Docker.
-- File watching inside Docker on Windows can be slow; running the frontend natively (`npm run dev`) is an acceptable alternative.
+- Docker Desktop on Windows does not pass file change events into containers, so the `client` service checks the files every second (about 3 % of one CPU core when idle; MEMORY D-126). Running the frontend natively (`npm run dev`) is an acceptable alternative; stop the container first (`docker compose stop client`), because both use port 3000.
+- After a change in `client_side/package.json`, start with `docker compose up --build -V`, so the `client` service gets a new `node_modules` volume.
 - Service workers and push notifications require HTTPS, except on `localhost`.
 - Useful commands (tests, lint, type generation) are listed in RULES.md.
 
@@ -1151,3 +1156,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-02 | 0.55 | §6: `lib/usePollingQuery.ts` added; polling rule: active statuses `queued`, `pending`, `processing`, no polling after a failed fetch or in a hidden tab; §11.2: `NEXT_PUBLIC_POLL_INTERVAL_MS` is required, 1000–60000 ms (T-057, MEMORY D-147) |
 | 2026-12-02 | 0.56 | §6: icon files in `app/` (`icon.svg`, `icon.tsx`, `apple-icon.tsx`, `icons/`) and `lib/brand/app-mark.tsx` added; `public/icons/` removed, `public/` keeps `service-worker.js`; rule: app icons drawn in code (T-058, MEMORY D-148) |
 | 2026-12-02 | 0.57 | §6: `lib/ServiceWorkerRegistration.tsx` added; service worker rule: only `push` and `notificationclick` (plus `install`, `activate`), no `fetch` handler, registered on every page, update at once (T-059, MEMORY D-149) |
+| 2026-12-02 | 0.58 | §6: `lib/development-file-watch.ts` added; §11.2: `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS` (set only by Docker Compose); §12.2: client image `node:26.14.0-trixie-slim`, only the package files and `npm ci`, non-root user `node`; §12.3: `client` row with polling, port on `127.0.0.1`, anonymous volumes, `init`, healthy `server`, healthcheck, and the browser addresses; §12.4: polling note and `--build -V` after package changes (T-060, MEMORY D-126) |

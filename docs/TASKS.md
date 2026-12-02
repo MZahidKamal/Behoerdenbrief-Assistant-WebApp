@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.40
+**Document Version:** 0.41
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -467,11 +467,12 @@ Total: 389 tasks.
   - Learn: Service workers and their lifecycle
   - Note: Hand test on 2026-12-02 in Google Chrome with `npm start`: registered with scope `/`, no request through the worker and empty Cache storage; push with JSON and with broken data (fallback) shown; the click focused the open tab or opened a new one; a foreign URL opened `/`; a changed worker was taken on the first page load. Details in MEMORY D-149.
 
-- [ ] **T-060** · Client in Docker Compose
+- [x] **T-060** · Client in Docker Compose
   - Done when: `client_side/Dockerfile` (development) and the `client` service; `docker compose up` shows the frontend on port 3000
   - Depends on: T-031, T-047
   - Read: ARCHITECTURE §12.2–§12.3
   - Learn: Running Next.js in a container
+  - Note: Hand test on 2026-12-02 with `docker compose up -d`: `redis`, `server` and `client` healthy; `http://127.0.0.1:3000/` answered 200; the container runs as `node` (uid 1000); the image holds only the two package files, `node_modules` and an empty `.next`. In Google Chrome the landing page loaded, the language switch worked, the service worker was active for `http://localhost:3000/` and the console had no errors. Without polling, a saved change in `messages/en.json` did not appear, not even after a reload; with `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS=1000` it appeared by itself within 1–2 seconds and went back after undo. Details in MEMORY D-126.
 
 
 ### M04 Continuous Integration
@@ -2529,3 +2530,4 @@ Total: 389 tasks.
 | 2026-12-02 | 0.38 | T-057 done (`lib/usePollingQuery.ts` with `usePollingQuery`: the caller lists the statuses of its data with `getBackgroundStatuses`; polling every `NEXT_PUBLIC_POLL_INTERVAL_MS` while any status is `queued`, `pending` or `processing`; an unknown status stops polling; no polling after a failed fetch and in a hidden tab; polling starts again when new data has an active status; the interval must be a whole number from 1000 to 60000, otherwise an error; `client_side/.env.example` sets 3000; unit tests with fake timers and nine mutation checks; notes for T-199, T-241, T-274, T-283, T-312 and T-351; API_DESIGN 0.12, ARCHITECTURE 0.55, MEMORY 0.52 D-147) |
 | 2026-12-02 | 0.39 | T-058 done (`app/manifest.ts`: fixed English manifest, `standalone`, id, start URL and scope `/`, colours from the `primary` and `background` tokens; icons drawn in code with `next/og` from one mark in `lib/brand/app-mark.tsx`: favicon as SVG and 32 px PNG, 180 px Apple touch icon, manifest icons of 192, 512 and maskable 512 px as static route handlers; no new package; unit tests read the real PNG size, a spy test checks size and mark share of each icon, eight mutation checks; hand test: Chrome offers install without a service worker; note on T-324 (iOS splash screen check); UI_DESIGN 0.7, ARCHITECTURE 0.56, MEMORY 0.53 D-148) |
 | 2026-12-02 | 0.40 | T-059 done (`public/service-worker.js`: only `install`, `activate`, `push` and `notificationclick`, no `fetch` handler, no cache; JSON push `{ title, body, url }` with an English fallback pair and same-origin paths only; `lib/ServiceWorkerRegistration.tsx` in the root layout registers it on every page with scope `/` and `updateViaCache: "none"`, update at once with `skipWaiting` and `clients.claim`; no new package; unit tests run the real worker in a Node vm with a fake `self`, ten mutation checks; hand test in Chrome including the update; ARCHITECTURE 0.57, SECURITY 0.20, MEMORY 0.54 D-149) |
+| 2026-12-02 | 0.41 | T-060 done (`client_side/Dockerfile` for development only: `node:26.14.0-trixie-slim`, only the two package files and `npm ci`, non-root user `node`, `npm run dev` on port 3000; `client_side/.dockerignore`; `client` service in `docker-compose.yml` with `env_file: client_side/.env.local`, port only on `127.0.0.1`, code mounted, anonymous volumes for `node_modules` and `.next`, `init: true`, `depends_on: server (healthy)`, healthcheck with `node`; file polling every 1000 ms through `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS`, read by `lib/development-file-watch.ts` in `next.config.ts`; unit tests with two mutation checks; hand test passed; MEMORY D-126) |
