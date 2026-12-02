@@ -82,7 +82,16 @@ supabase stop    # stops the containers; the data stays
 | Studio (database web page) | `http://127.0.0.1:54323` | — |
 | Mailpit (all local emails) | `http://127.0.0.1:54324` | — |
 
-Then start our own services with `docker compose up --build`.
+Then start our own services with `docker compose up --build`:
+
+| Service | Address |
+|---|---|
+| Web app | `http://localhost:3000` |
+| API docs | `http://127.0.0.1:8000/docs` |
+
+The web app container checks the files every second, so a saved change
+appears after 1–2 seconds (MEMORY D-126). After a change in
+`client_side/package.json`, start with `docker compose up --build -V`.
 
 ## Documents
 

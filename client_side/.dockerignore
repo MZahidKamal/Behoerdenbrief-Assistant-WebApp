@@ -1,0 +1,31 @@
+# Files that never go into the Docker build (ARCHITECTURE §12.2).
+# The image copies only package.json and package-lock.json, but Docker still
+# sends the whole folder as build context. This list keeps the context small
+# and keeps secrets out.
+
+# Secrets and local settings. Never in an image.
+.env
+.env.*
+
+# Installed packages and build output from Windows; the image installs its own.
+node_modules/
+.next/
+tsconfig.tsbuildinfo
+
+# Test and coverage reports.
+coverage/
+allure-results/
+allure-report/
+playwright-report/
+test-results/
+
+# IDE folders, local tool settings and Git data.
+.idea/
+.vscode/
+.mcp.json
+.git/
+.gitignore
+
+# The Docker files themselves.
+Dockerfile
+.dockerignore

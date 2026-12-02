@@ -1,9 +1,16 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { getDevelopmentFileWatchPollIntervalInMilliseconds } from "./lib/development-file-watch";
 
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  // Polling only when docker-compose.yml sets the variable (ARCHITECTURE §12.3).
+  watchOptions: {
+    pollIntervalMs: getDevelopmentFileWatchPollIntervalInMilliseconds(
+      process.env.DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS,
+    ),
+  },
   turbopack: {
     rules: {
       "*.css": {
