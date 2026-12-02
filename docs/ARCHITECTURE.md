@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.55
+**Document Version:** 0.56
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -304,7 +304,12 @@ client_side/
 │   │                           # audit-log (2FA required)
 │   ├── legal/                  # impressum, datenschutz, agb
 │   ├── account-deleted/        # public page after account deletion
-│   ├── manifest.ts             # PWA manifest
+│   ├── manifest.ts             # PWA manifest, served at /manifest.webmanifest
+│   ├── icon.svg                # Favicon (SVG)
+│   ├── icon.tsx                # Favicon, 32 px PNG
+│   ├── apple-icon.tsx          # Apple touch icon, 180 px PNG
+│   ├── icons/                  # Manifest icons as route handlers: icon-192.png, icon-512.png,
+│   │                           # icon-maskable-512.png (built once at build time)
 │   └── layout.tsx
 ├── features/                   # Mirrors backend domains
 │   ├── letters/                # components, hooks (TanStack Query), zod schemas
@@ -325,6 +330,8 @@ client_side/
 │   │   ├── useApiErrorText.ts  # Hook: text for an error code from messages/*.json
 │   │   ├── openapi.json        # Exported OpenAPI document (generated, do not edit)
 │   │   └── schema.d.ts         # Generated from openapi.json by openapi-typescript (do not edit)
+│   ├── brand/
+│   │   └── app-mark.tsx        # Brand colours, temporary app mark, draws the mark as PNG for all icons
 │   ├── supabase.ts             # Auth client only
 │   ├── query-client.ts         # TanStack Query setup
 │   ├── QueryProvider.tsx       # Gives the query client to the app (root layout)
@@ -334,8 +341,7 @@ client_side/
 │   ├── en.json
 │   └── bn.json
 ├── public/
-│   ├── service-worker.js       # Receives push notifications
-│   └── icons/                  # PWA icons
+│   └── service-worker.js       # Receives push notifications
 ├── tests/
 │   ├── unit/                   # Vitest + RTL
 │   └── e2e/                    # Playwright
@@ -354,6 +360,7 @@ client_side/
 - Images are compressed in the browser before upload.
 - Push permission is requested only after the user turns on push reminders, never on first visit.
 - The service worker handles push only and never caches API requests (API_DESIGN §1.3).
+- App icons are drawn in code with `ImageResponse` from `next/og`, from the one mark in `lib/brand/app-mark.tsx`; there are no icon image files in `public/` (MEMORY D-148).
 - **Download with save dialog:** where the browser supports the File System Access API (`showSaveFilePicker`, mainly Chromium-based desktop browsers), the app opens a "save as" dialog; elsewhere the browser's normal download applies (on phones the file goes to Downloads / Files). Browser support must be verified during implementation.
 - No secrets in `NEXT_PUBLIC_*` variables.
 
@@ -1141,3 +1148,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-01 | 0.53 | §6: `lib/api/useApiErrorText.ts` added (T-053, MEMORY D-143) |
 | 2026-12-02 | 0.54 | §6: `lib/AuthSessionProvider.tsx` added; rule: the access token comes from `getAccessToken()` per call (T-056, MEMORY D-146) |
 | 2026-12-02 | 0.55 | §6: `lib/usePollingQuery.ts` added; polling rule: active statuses `queued`, `pending`, `processing`, no polling after a failed fetch or in a hidden tab; §11.2: `NEXT_PUBLIC_POLL_INTERVAL_MS` is required, 1000–60000 ms (T-057, MEMORY D-147) |
+| 2026-12-02 | 0.56 | §6: icon files in `app/` (`icon.svg`, `icon.tsx`, `apple-icon.tsx`, `icons/`) and `lib/brand/app-mark.tsx` added; `public/icons/` removed, `public/` keeps `service-worker.js`; rule: app icons drawn in code (T-058, MEMORY D-148) |

@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.52
+**Document Version:** 0.53
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -858,6 +858,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: `isPollingFinished(data)` per caller (rejected: each feature writes its own rule, and a mistake can poll forever); a list of final statuses (rejected: an unknown status would poll forever); a default interval when the value is missing (rejected: a mistake stays hidden); polling as a default in `query-client.ts` (rejected: most queries do not poll); polling on after an error (rejected: wasted calls, worse on `429`).
 - Details: API_DESIGN §1.7; ARCHITECTURE §6, §7.9, §11.2; DATA_MODEL; MEMORY D-141, D-142, D-146
 
+#### D-148 · 2026-12-02 · Web app manifest and app icons
+- Decision: `app/manifest.ts` returns a fixed English manifest (D-137): `id`, `start_url` and `scope` `/`, `display` `standalone`, `lang` `en`, `dir` `ltr`, `name` from `messages/en.json` (`layout.appName`), `short_name` "Behördenbrief", `theme_color` and `background_color` from the `primary` and `background` tokens. All icons are drawn in code with `ImageResponse` from `next/og` (part of Next.js, no new package) from one mark in `lib/brand/app-mark.tsx`: the paths of the lucide icon "mail-check" (ISC licence), white on `primary`. Files: `app/icon.svg` and `app/icon.tsx` (favicon as SVG and 32 px PNG, mark at 75 %), `app/apple-icon.tsx` (180 px), and three fixed route handlers `app/icons/icon-192.png`, `icon-512.png` (mark at 60 %) and `icon-maskable-512.png` (mark at 50 %, inside the 80 % safe zone). All icons and the manifest are static and built once at build time. No service worker is added for install: in the hand test on 2026-12-02 (Google Chrome, `npm start` on localhost) Chrome offered install through the install icon in the address bar without a service worker, with no installability errors.
+- Reason: One file holds the temporary mark, so a new name and logo (UI_DESIGN §19 UI-O2) change one place; no binary files in the repository and no image tool. A fixed manifest stays static; reading the language cookie would make it dynamic. Fixed routes are prerendered with Cache Components; a route with a parameter would need `generateStaticParams` and `use cache`. Chrome no longer needs a service worker with a `fetch` handler to install from the browser (since version 108 on Android and 112 on desktop); the Chrome blog still names a `fetch` handler for the automatic install prompt, but the hand test shows that the install icon is offered without one.
+- Alternatives: PNG files made by a script with a package like `sharp` (rejected: new package, binary files are hard to review); PNG files drawn by hand (rejected: every logo change means new exports); one route `app/icons/[iconName]/route.tsx` (rejected: needs `generateStaticParams` with `use cache`); manifest texts in the UI language from the cookie (rejected: dynamic route, little gain); an empty `fetch` handler in the service worker to get the automatic prompt (rejected: it only tricks the old rule, and the service worker handles push only, ARCHITECTURE §6).
+- Details: PRD P-01, P-02; UI_DESIGN §18.1, §19 UI-O2; ARCHITECTURE §6; TASKS T-058, T-059
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1024,3 +1030,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-02 | 0.50 | D-145 (Supabase auth client) |
 | 2026-12-02 | 0.51 | D-146 (session hook) |
 | 2026-12-02 | 0.52 | D-147 (polling hook) |
+| 2026-12-02 | 0.53 | D-148 (web app manifest and app icons drawn in code; Chrome offers install without a service worker) |
