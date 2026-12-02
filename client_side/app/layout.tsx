@@ -6,6 +6,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import { AuthSessionProvider } from "@/lib/AuthSessionProvider";
 import { QueryProvider } from "@/lib/QueryProvider";
+import { ServiceWorkerRegistration } from "@/lib/ServiceWorkerRegistration";
 import "./globals.css";
 
 // Noto Sans covers Latin text with German umlauts and ß. Only the
@@ -64,12 +65,15 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // AuthSessionProvider gives the login state and the access token to the
   // header and the pages; it sits inside QueryProvider, because it empties
   // the query cache on logout and when the user changes (MEMORY D-146).
+  // ServiceWorkerRegistration registers the push service worker on every
+  // page; it needs no provider and shows nothing (MEMORY D-149).
   return (
     <html
       lang={locale}
       className={`${notoSans.variable} ${notoSansBengali.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
+        <ServiceWorkerRegistration />
         <NextIntlClientProvider>
           <QueryProvider>
             <AuthSessionProvider>

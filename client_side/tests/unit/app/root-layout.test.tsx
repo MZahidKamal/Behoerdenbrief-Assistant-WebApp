@@ -17,6 +17,14 @@ import type { SupportedLocale } from "@/i18n/locale-settings";
 // the vi.mock factories run.
 const fakeRequest = vi.hoisted(() => ({ locale: "en" as SupportedLocale }));
 
+// A spy in place of the real ServiceWorkerRegistration. It renders
+// nothing, like the real one, and shows whether the layout uses it.
+const serviceWorkerRegistrationSpy = vi.hoisted(() => vi.fn(() => null));
+
+vi.mock("@/lib/ServiceWorkerRegistration", () => ({
+  ServiceWorkerRegistration: serviceWorkerRegistrationSpy,
+}));
+
 // Each fake font gives only the CSS variable class that the layout uses.
 vi.mock("next/font/google", () => ({
   Noto_Sans: () => ({ variable: "noto-sans-variable" }),
@@ -80,6 +88,7 @@ async function renderRootLayoutToDocument(): Promise<Document> {
 describe("RootLayout", () => {
   beforeEach(() => {
     fakeRequest.locale = "en";
+    serviceWorkerRegistrationSpy.mockClear();
   });
 
   it("test_render_root_layout_puts_children_inside_main_when_rendered", async () => {
@@ -133,6 +142,14 @@ describe("RootLayout", () => {
     // Assert
     const appNameElement = renderedDocument.querySelector("header p");
     expect(appNameElement?.textContent).toBe("Behördenbrief Assistant");
+  });
+
+  it("test_render_root_layout_renders_service_worker_registration_once_when_rendered", async () => {
+    // Act
+    await renderRootLayoutToDocument();
+
+    // Assert
+    expect(serviceWorkerRegistrationSpy).toHaveBeenCalledOnce();
   });
 });
 
