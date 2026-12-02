@@ -4,6 +4,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 
 import { SiteHeader } from "@/components/ui/SiteHeader";
+import { AuthSessionProvider } from "@/lib/AuthSessionProvider";
 import { QueryProvider } from "@/lib/QueryProvider";
 import "./globals.css";
 
@@ -60,6 +61,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // Components. It reads both from i18n/request.ts, so it needs no props.
   // QueryProvider gives the TanStack Query client to the header and the
   // pages, so their hooks can load API data (MEMORY D-141).
+  // AuthSessionProvider gives the login state and the access token to the
+  // header and the pages; it sits inside QueryProvider, because it empties
+  // the query cache on logout and when the user changes (MEMORY D-146).
   return (
     <html
       lang={locale}
@@ -68,13 +72,15 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <NextIntlClientProvider>
           <QueryProvider>
-            <SiteHeader />
-            <main
-              id="main-content"
-              className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8"
-            >
-              {children}
-            </main>
+            <AuthSessionProvider>
+              <SiteHeader />
+              <main
+                id="main-content"
+                className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8"
+              >
+                {children}
+              </main>
+            </AuthSessionProvider>
           </QueryProvider>
         </NextIntlClientProvider>
       </body>

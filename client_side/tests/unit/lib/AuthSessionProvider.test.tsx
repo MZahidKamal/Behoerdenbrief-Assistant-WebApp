@@ -1,0 +1,311 @@
+/**
+ * Unit tests for AuthSessionProvider and useAuthSession in the browser.
+ * The Supabase auth client is a fake: the test keeps the listener that
+ * the provider registers and fires auth events by hand, so no network
+ * call is made. Each test gets a new query client with one cached letter,
+ * so cached data never leaks from one test to the next. The server
+ * render is tested in AuthSessionProvider-server.test.tsx.
+ */
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { act, renderHook } from "@testing-library/react";
+import type { ReactNode } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  AuthSessionProvider,
+  useAuthSession,
+} from "@/lib/AuthSessionProvider";
+import { createQueryClient } from "@/lib/query-client";
+import type { AuthChangeEvent, Session, User } from "@/lib/supabase";
+
+// The listener type of onAuthStateChange, as the provider passes it.
+type AuthStateChangeListener = (
+  authChangeEvent: AuthChangeEvent,
+  session: Session | null,
+) => void;
+
+// The mocks are created before vi.mock runs, so the factory can use them.
+const {
+  getSupabaseAuthClientMock,
+  onAuthStateChangeMock,
+  getSessionMock,
+  unsubscribeMock,
+} = vi.hoisted(() => ({
+  getSupabaseAuthClientMock: vi.fn(),
+  onAuthStateChangeMock: vi.fn(),
+  getSessionMock: vi.fn(),
+  unsubscribeMock: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  getSupabaseAuthClient: getSupabaseAuthClientMock,
+}));
+
+// A cached query that stands for personal data, such as letter text.
+const sampleQueryKey = ["sample-letter"];
+const sampleLetterText = "Sample letter text";
+
+// The listener the provider registered; set when its effect runs.
+let registeredAuthStateChangeListener: AuthStateChangeListener | undefined;
+
+beforeEach(() => {
+  registeredAuthStateChangeListener = undefined;
+
+  // The fake auth client keeps the listener and gives a subscription
+  // whose unsubscribe the tests can check.
+  onAuthStateChangeMock.mockReset();
+  onAuthStateChangeMock.mockImplementation(
+    (authStateChangeListener: AuthStateChangeListener) => {
+      registeredAuthStateChangeListener = authStateChangeListener;
+      return { data: { subscription: { unsubscribe: unsubscribeMock } } };
+    },
+  );
+  getSessionMock.mockReset();
+  unsubscribeMock.mockReset();
+  getSupabaseAuthClientMock.mockReset();
+  getSupabaseAuthClientMock.mockReturnValue({
+    onAuthStateChange: onAuthStateChangeMock,
+    getSession: getSessionMock,
+  });
+});
+
+// A fake user with only the required fields; it holds no token.
+function createFakeUser(userId: string): User {
+  return {
+    id: userId,
+    app_metadata: {},
+    user_metadata: {},
+    aud: "authenticated",
+    created_at: "2026-12-01T00:00:00Z",
+  };
+}
+
+// A fake session of one user with the given access token.
+function createFakeSession(userId: string, accessToken: string): Session {
+  return {
+    access_token: accessToken,
+    refresh_token: `refresh-token-of-${userId}`,
+    expires_in: 3600,
+    token_type: "bearer",
+    user: createFakeUser(userId),
+  };
+}
+
+// Render useAuthSession inside a query client and the provider. The cache
+// holds one sample letter before the first auth event.
+function renderAuthSessionHook() {
+  const queryClient: QueryClient = createQueryClient();
+  queryClient.setQueryData(sampleQueryKey, sampleLetterText);
+
+  function AuthSessionTestWrapper({ children }: { children: ReactNode }) {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <AuthSessionProvider>{children}</AuthSessionProvider>
+      </QueryClientProvider>
+    );
+  }
+
+  const renderedHook = renderHook(() => useAuthSession(), {
+    wrapper: AuthSessionTestWrapper,
+  });
+  return { ...renderedHook, queryClient };
+}
+
+// Fire one auth event through the listener the provider registered.
+function fireAuthEvent(
+  authChangeEvent: AuthChangeEvent,
+  session: Session | null,
+): void {
+  const authStateChangeListener = registeredAuthStateChangeListener;
+  if (!authStateChangeListener) {
+    throw new Error("The provider has not registered a listener.");
+  }
+  act(() => {
+    authStateChangeListener(authChangeEvent, session);
+  });
+}
+
+describe("AuthSessionProvider and useAuthSession", () => {
+  it("test_use_auth_session_returns_loading_and_no_user_when_no_auth_event_has_come", () => {
+    // Act
+    const { result } = renderAuthSessionHook();
+
+    // Assert
+    expect(result.current.status).toBe("loading");
+    expect(result.current.user).toBeNull();
+    expect(onAuthStateChangeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("test_use_auth_session_returns_authenticated_user_when_initial_session_has_user", () => {
+    // Arrange
+    const { result } = renderAuthSessionHook();
+
+    // Act
+    fireAuthEvent("INITIAL_SESSION", createFakeSession("user-a", "access-token-a"));
+
+    // Assert
+    expect(result.current.status).toBe("authenticated");
+    expect(result.current.user?.id).toBe("user-a");
+  });
+
+  it("test_use_auth_session_gives_no_session_or_token_when_user_is_logged_in", () => {
+    // Arrange
+    const { result } = renderAuthSessionHook();
+
+    // Act
+    fireAuthEvent("INITIAL_SESSION", createFakeSession("user-a", "access-token-a"));
+
+    // Assert: only status, user and the token function reach components.
+    expect(Object.keys(result.current).sort()).toEqual([
+      "getAccessToken",
+      "status",
+      "user",
+    ]);
+    expect(JSON.stringify(result.current)).not.toContain("access-token-a");
+    expect(JSON.stringify(result.current)).not.toContain("refresh-token-of-user-a");
+  });
+
+  it("test_use_auth_session_returns_unauthenticated_when_initial_session_is_empty", () => {
+    // Arrange
+    const { result } = renderAuthSessionHook();
+
+    // Act
+    fireAuthEvent("INITIAL_SESSION", null);
+
+    // Assert
+    expect(result.current.status).toBe("unauthenticated");
+    expect(result.current.user).toBeNull();
+  });
+
+  it("test_auth_session_provider_keeps_query_cache_when_first_event_is_initial_session", () => {
+    // Arrange
+    const { queryClient } = renderAuthSessionHook();
+
+    // Act
+    fireAuthEvent("INITIAL_SESSION", createFakeSession("user-a", "access-token-a"));
+
+    // Assert
+    expect(queryClient.getQueryData(sampleQueryKey)).toBe(sampleLetterText);
+  });
+
+  it("test_auth_session_provider_keeps_query_cache_when_token_refreshes_for_same_user", () => {
+    // Arrange
+    const { result, queryClient } = renderAuthSessionHook();
+    fireAuthEvent("INITIAL_SESSION", createFakeSession("user-a", "access-token-a"));
+
+    // Act
+    fireAuthEvent("TOKEN_REFRESHED", createFakeSession("user-a", "access-token-a-new"));
+
+    // Assert
+    expect(queryClient.getQueryData(sampleQueryKey)).toBe(sampleLetterText);
+    expect(result.current.status).toBe("authenticated");
+    expect(result.current.user?.id).toBe("user-a");
+  });
+
+  it("test_auth_session_provider_clears_query_cache_when_user_signs_out", () => {
+    // Arrange
+    const { result, queryClient } = renderAuthSessionHook();
+    fireAuthEvent("INITIAL_SESSION", createFakeSession("user-a", "access-token-a"));
+
+    // Act
+    fireAuthEvent("SIGNED_OUT", null);
+
+    // Assert
+    expect(queryClient.getQueryData(sampleQueryKey)).toBeUndefined();
+    expect(result.current.status).toBe("unauthenticated");
+    expect(result.current.user).toBeNull();
+  });
+
+  it("test_auth_session_provider_clears_query_cache_when_user_logs_in_after_no_user", () => {
+    // Arrange: nobody logged in first (none to A).
+    const { result, queryClient } = renderAuthSessionHook();
+    fireAuthEvent("INITIAL_SESSION", null);
+
+    // Act
+    fireAuthEvent("SIGNED_IN", createFakeSession("user-a", "access-token-a"));
+
+    // Assert
+    expect(queryClient.getQueryData(sampleQueryKey)).toBeUndefined();
+    expect(result.current.status).toBe("authenticated");
+    expect(result.current.user?.id).toBe("user-a");
+  });
+
+  it("test_auth_session_provider_clears_query_cache_when_user_changes_to_another_user", () => {
+    // Arrange: user A first (A to B).
+    const { result, queryClient } = renderAuthSessionHook();
+    fireAuthEvent("INITIAL_SESSION", createFakeSession("user-a", "access-token-a"));
+
+    // Act
+    fireAuthEvent("SIGNED_IN", createFakeSession("user-b", "access-token-b"));
+
+    // Assert
+    expect(queryClient.getQueryData(sampleQueryKey)).toBeUndefined();
+    expect(result.current.user?.id).toBe("user-b");
+  });
+
+  it("test_auth_session_provider_clears_query_cache_when_first_event_is_signed_out", () => {
+    // Arrange
+    const { queryClient } = renderAuthSessionHook();
+
+    // Act
+    fireAuthEvent("SIGNED_OUT", null);
+
+    // Assert
+    expect(queryClient.getQueryData(sampleQueryKey)).toBeUndefined();
+  });
+
+  it("test_get_access_token_returns_token_of_current_session_when_called", async () => {
+    // Arrange: Supabase holds a newer token than the first event had.
+    const { result } = renderAuthSessionHook();
+    fireAuthEvent("INITIAL_SESSION", createFakeSession("user-a", "access-token-a"));
+    getSessionMock.mockResolvedValue({
+      data: { session: createFakeSession("user-a", "access-token-a-new") },
+      error: null,
+    });
+
+    // Act
+    const accessToken = await result.current.getAccessToken();
+
+    // Assert
+    expect(accessToken).toBe("access-token-a-new");
+    expect(getSessionMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("test_get_access_token_returns_undefined_when_no_user_is_logged_in", async () => {
+    // Arrange
+    const { result } = renderAuthSessionHook();
+    fireAuthEvent("INITIAL_SESSION", null);
+    getSessionMock.mockResolvedValue({ data: { session: null }, error: null });
+
+    // Act
+    const accessToken = await result.current.getAccessToken();
+
+    // Assert
+    expect(accessToken).toBeUndefined();
+  });
+
+  it("test_auth_session_provider_stops_listening_when_unmounted", () => {
+    // Arrange
+    const { unmount } = renderAuthSessionHook();
+    expect(unsubscribeMock).not.toHaveBeenCalled();
+
+    // Act
+    unmount();
+
+    // Assert
+    expect(unsubscribeMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("test_use_auth_session_throws_when_used_outside_provider", () => {
+    // Arrange: React reports the render error; keep the test output clean.
+    const consoleErrorSpy = vi
+      .spyOn(console, "error")
+      .mockImplementation(() => undefined);
+
+    // Act and Assert
+    expect(() => renderHook(() => useAuthSession())).toThrow(
+      "useAuthSession must be used inside AuthSessionProvider.",
+    );
+    consoleErrorSpy.mockRestore();
+  });
+});
