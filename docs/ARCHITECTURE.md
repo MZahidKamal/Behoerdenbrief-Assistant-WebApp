@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.54
+**Document Version:** 0.55
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -328,6 +328,7 @@ client_side/
 │   ├── supabase.ts             # Auth client only
 │   ├── query-client.ts         # TanStack Query setup
 │   ├── QueryProvider.tsx       # Gives the query client to the app (root layout)
+│   ├── usePollingQuery.ts      # Hook: polls a query while its background work runs
 │   └── AuthSessionProvider.tsx # Login state, user and access token for the app (root layout)
 ├── messages/
 │   ├── en.json
@@ -349,7 +350,7 @@ client_side/
 
 - All API calls go through `lib/api/client.ts` and TanStack Query hooks inside `features/*/hooks`.
 - The access token comes from `getAccessToken()` of `useAuthSession` at the moment of each call; it is never kept in a query key or in module state (MEMORY D-146).
-- Polling uses TanStack Query `refetchInterval` and stops when status is final.
+- Polling uses `usePollingQuery` (`lib/usePollingQuery.ts`, TanStack Query `refetchInterval`): it polls while any status of the data is `queued`, `pending` or `processing`, and not after a failed fetch or while the tab is hidden (MEMORY D-147).
 - Images are compressed in the browser before upload.
 - Push permission is requested only after the user turns on push reminders, never on first visit.
 - The service worker handles push only and never caches API requests (API_DESIGN §1.3).
@@ -892,7 +893,7 @@ Supabase Auth's custom SMTP (Mailjet) is configured in the Supabase dashboard, n
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key (`sb_publishable_…`, auth only, MEMORY D-052) |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | Web Push public key for subscribing |
 | `NEXT_PUBLIC_SENTRY_DSN` | Sentry project for frontend |
-| `NEXT_PUBLIC_POLL_INTERVAL_MS` | Status polling interval |
+| `NEXT_PUBLIC_POLL_INTERVAL_MS` | Status polling interval in milliseconds; required, a whole number from 1000 to 60000 (MEMORY D-147) |
 
 > `NEXT_PUBLIC_*` values are visible in the browser. Never put secrets there.
 
@@ -1139,3 +1140,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-01 | 0.52 | §6: `lib/QueryProvider.tsx` added next to `lib/query-client.ts` (T-051, MEMORY D-141) |
 | 2026-12-01 | 0.53 | §6: `lib/api/useApiErrorText.ts` added (T-053, MEMORY D-143) |
 | 2026-12-02 | 0.54 | §6: `lib/AuthSessionProvider.tsx` added; rule: the access token comes from `getAccessToken()` per call (T-056, MEMORY D-146) |
+| 2026-12-02 | 0.55 | §6: `lib/usePollingQuery.ts` added; polling rule: active statuses `queued`, `pending`, `processing`, no polling after a failed fetch or in a hidden tab; §11.2: `NEXT_PUBLIC_POLL_INTERVAL_MS` is required, 1000–60000 ms (T-057, MEMORY D-147) |

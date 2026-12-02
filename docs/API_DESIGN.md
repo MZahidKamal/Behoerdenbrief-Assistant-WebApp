@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.11
+**Document Version:** 0.12
 **Status:** Draft
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-02
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -95,14 +95,14 @@ A `page` beyond the last page returns an empty `items` list (not an error). With
 
 ### 1.7 Background work and polling
 
-- Background work uses the common status model (ARCHITECTURE §7.9): `queued → processing → ready | failed`.
-- The starting `POST` returns `202` with the resource; the frontend then **polls the normal `GET` of that resource** (no separate status endpoints) every few seconds and stops at `ready` or `failed` (ARCHITECTURE §6).
+- Background work uses the common status model (ARCHITECTURE §7.9): `queued → processing → ready | failed`. Knowledge sources start with `pending` and end in `indexed` instead of `ready`; data exports can also become `expired`.
+- The starting `POST` returns `202` with the resource; the frontend then **polls the normal `GET` of that resource** (no separate status endpoints) every `NEXT_PUBLIC_POLL_INTERVAL_MS` while any status in the response is `queued`, `pending` or `processing`, and stops when none is (ARCHITECTURE §6, MEMORY D-147).
 - A failed item has an `error_code` (lowercase snake_case). Error codes of AI steps: RAG §8.1; of ingestion: RAG §4; of malware scanning: SECURITY §8. `is_retryable` tells the frontend whether a retry button is shown.
 
 | Resource | Status field | Poll with |
 |---|---|---|
 | Letter | `processing_status` (+ `processing_step`) | `GET /letters/{letter_id}` |
-| Bengali reply preview, chat answers, draft | `generation_status` / `processing_status` | `GET /letters/{letter_id}/reply` |
+| Bengali reply preview, chat answers, draft, version emails | `generation_status` / `processing_status` / `email_delivery_status` | `GET /letters/{letter_id}/reply` |
 | Data export | `export_status` | `GET /me/data-exports` |
 | Knowledge source | `indexing_status` | `GET /admin/knowledge-sources/{knowledge_source_id}` |
 
@@ -1337,3 +1337,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-11-23 | 0.9 | §3.1: JSON pointers for body fields and other request parts; §3.3: codes for HTTP statuses that are not listed (MEMORY D-110) |
 | 2026-11-23 | 0.10 | §1.6: total_pages is 0 for an empty list (MEMORY D-114) |
 | 2026-12-01 | 0.11 | §3.5: which codes get a text, `errors.fallback` (T-053, MEMORY D-143) |
+| 2026-12-02 | 0.12 | §1.7: polling interval `NEXT_PUBLIC_POLL_INTERVAL_MS`; polling stops when no status is `queued`, `pending` or `processing`; knowledge sources (`pending`, `indexed`) and data exports (`expired`) named; version emails in the reply row (T-057, MEMORY D-147) |

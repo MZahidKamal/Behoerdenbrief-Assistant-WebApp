@@ -33,7 +33,8 @@ export function shouldRetryQuery(failureCount: number, error: Error): boolean {
 /**
  * Create a new query client with the app's settings.
  * Queries are not retried for 4xx errors (MEMORY D-142); the other
- * TanStack Query defaults are kept. T-057 adds polling (MEMORY D-141).
+ * TanStack Query defaults are kept. Polling is set per query by
+ * `usePollingQuery` (MEMORY D-147), not here.
  *
  * @returns A new query client with an empty cache.
  */
