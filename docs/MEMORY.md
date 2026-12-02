@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.51
+**Document Version:** 0.52
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -852,6 +852,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: A plain hook with its own listener in each component (rejected: many listeners and separate loading states); the session or the access token as a context value (rejected: tokens in React state, and a value can be stale for a moment); the token in the query key (rejected: the token lands in the cache, and every refresh reloads all data); clearing only on `SIGNED_OUT` (rejected: A to B without `SIGNED_OUT` would keep A's data); clearing on every auth event (rejected: every token refresh would reload all data).
 - Details: API_DESIGN §2.1; ARCHITECTURE §6, §7.7; RULES §5; MEMORY D-141, D-142, D-145
 
+#### D-147 · 2026-12-02 · Polling hook
+- Decision: `lib/usePollingQuery.ts` has `usePollingQuery(options)`: the `useQuery` options plus `getBackgroundStatuses(data)`, which lists every status of the raw API data (before `select`). The hook sets `refetchInterval` to `NEXT_PUBLIC_POLL_INTERVAL_MS` while any status is `queued`, `pending` or `processing`. It sets `false` for every other value (also `null` and unknown values), before the first data, and after a failed fetch (the retries of D-142 come first). `refetchIntervalInBackground` is `false`: a hidden tab does not poll; when the tab is shown again, `refetchOnWindowFocus` fetches once and polling goes on. The caller cannot set `refetchInterval` or `refetchIntervalInBackground` (both are left out of the type). New data with an active status starts polling again, for example the `202` answer of a retry `POST` that the feature puts into the cache with `setQueryData`. `getPollingIntervalInMilliseconds()` reads `process.env.NEXT_PUBLIC_POLL_INTERVAL_MS` written out in full, on every render; a missing value, a value that is not only digits, or a value outside 1000–60000 throws an error. `client_side/.env.example` sets 3000. T-057 asks to stop "at `ready` or `failed`"; on purpose the hook stops when nothing is active, because knowledge sources end in `indexed`, data exports can be `expired`, and a reply state holds many statuses.
+- Reason: One rule for all four polled resources (API_DESIGN §1.7), also for the reply state with preview, draft, chat answers and version emails. An unknown status stops polling, so a new status value can never make the app poll forever. A failed fetch would only fail again. A hidden tab needs no fresh data and should not use the API. The lower limit stops a wrong value from flooding the API; the upper limit stops screens from looking stuck. Failing at once, like the other `NEXT_PUBLIC_*` values (D-142, D-145), makes a missing value visible in development.
+- Alternatives: `isPollingFinished(data)` per caller (rejected: each feature writes its own rule, and a mistake can poll forever); a list of final statuses (rejected: an unknown status would poll forever); a default interval when the value is missing (rejected: a mistake stays hidden); polling as a default in `query-client.ts` (rejected: most queries do not poll); polling on after an error (rejected: wasted calls, worse on `429`).
+- Details: API_DESIGN §1.7; ARCHITECTURE §6, §7.9, §11.2; DATA_MODEL; MEMORY D-141, D-142, D-146
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1017,3 +1023,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-01 | 0.49 | D-144 (generated API types); K-38 extended (switch `client.ts` to the generated `ProblemDetailsResponse` once the routes declare it) |
 | 2026-12-02 | 0.50 | D-145 (Supabase auth client) |
 | 2026-12-02 | 0.51 | D-146 (session hook) |
+| 2026-12-02 | 0.52 | D-147 (polling hook) |

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.37
+**Document Version:** 0.38
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -446,11 +446,12 @@ Total: 389 tasks.
   - Note: On logout, empty the TanStack Query cache with `queryClient.clear()`. The cache can hold personal data, such as letter text, and the next user of the same browser must not see it (MEMORY D-141).
   - Note: Call `getSupabaseAuthClient()` only in an effect or an event handler, never during render; Supabase types such as `Session` are re-exported from `lib/supabase.ts`, because ESLint blocks `@supabase/*` imports everywhere else (MEMORY D-145).
 
-- [ ] **T-057** · Polling hook
+- [x] **T-057** · Polling hook
   - Done when: A hook polls a query every `NEXT_PUBLIC_POLL_INTERVAL_MS` and stops at `ready` or `failed`; unit tests
   - Depends on: T-051
   - Read: API_DESIGN §1.7; ARCHITECTURE §6
   - Learn: Polling with `refetchInterval`
+  - Note: The hook stops when no status of the data is `queued`, `pending` or `processing`, not only at `ready` or `failed`, because knowledge sources end in `indexed`, data exports can be `expired`, and a reply state holds many statuses (MEMORY D-147).
 
 - [ ] **T-058** · Web app manifest
   - Done when: `manifest.ts` and icons; Chrome offers to install the app
@@ -1335,6 +1336,7 @@ Total: 389 tasks.
   - Depends on: T-119, T-170, T-057
   - Read: PRD AD-04; API_DESIGN §5.3; SCREENS S-18
   - Learn: Showing background status
+  - Note: Use `usePollingQuery` (`lib/usePollingQuery.ts`); `getBackgroundStatuses` lists the `indexing_status` of every source on the page, so polling also runs while a source is `pending` (MEMORY D-147).
 
 - [ ] **T-200** · Frontend: add and edit sources
   - Done when: Forms for URL, text and PDF sources; edit title, text or URL; component tests
@@ -1593,6 +1595,7 @@ Total: 389 tasks.
   - Depends on: T-240, T-233, T-057
   - Read: API_DESIGN §1.7, §4.5; PRD E-08; SCREENS S-12
   - Learn: Progress feedback for slow work
+  - Note: Use `usePollingQuery` with `getBackgroundStatuses: (letter) => [letter.processing_status]`. After a retry, put the `202` letter into the cache with `setQueryData`; polling then starts again by itself (MEMORY D-147).
 
 - [ ] **T-242** · Frontend: explanation
   - Done when: Recognised authority on top (with the check note when confidence is low), deadline, summary, actions, reply needed with reason, sources ("source updated"), the fixed "nothing found" sentence when `official_sources_found` is false, uncertainty message with contact, disclaimer; component tests
@@ -1794,6 +1797,7 @@ Total: 389 tasks.
   - Depends on: T-242, T-252
   - Read: PRD R-01, R-11; SCREENS S-12
   - Learn: Rendering generated text
+  - Note: Use `usePollingQuery` on the reply state; `getBackgroundStatuses` lists every status: `preview.generation_status`, `draft.generation_status`, the `processing_status` of every chat message and the `email_delivery_status` of every version (MEMORY D-147).
 
 - [ ] **T-275** · Frontend: chat
   - Done when: Chat box with message list, sources under answers, the "not found in official sources" mark, limit display, waiting state, retry for failed answers, read-only handling; component tests
@@ -1848,6 +1852,7 @@ Total: 389 tasks.
   - Depends on: T-282, T-242, T-113
   - Read: PRD E-09, E-10; API_DESIGN §4.4–§4.5; SCREENS S-12
   - Learn: Letting the user correct the AI in the UI
+  - Note: Put the `202` letter of the authority change into the cache with `setQueryData`; `usePollingQuery` then polls again by itself (MEMORY D-147).
 
 
 ### M14 MCP Server
@@ -2028,6 +2033,7 @@ Total: 389 tasks.
   - Depends on: T-311, T-308
   - Read: ARCHITECTURE §7.6; SCREENS S-15
   - Learn: Eventual consistency in the UI
+  - Note: `usePollingQuery` polls only while a status is `queued`, `pending` or `processing`; a subscription status is none of these, so this task must decide how "still waiting for the webhook" maps to the hook (MEMORY D-147).
 
 - [ ] **T-313** · Frontend: manage subscription and invoices
   - Done when: "Manage subscription" opens the Portal; invoice list with Stripe links; component tests
@@ -2271,6 +2277,7 @@ Total: 389 tasks.
   - Depends on: T-340, T-106
   - Read: PRD H-06; SCREENS S-13
   - Learn: Asynchronous downloads
+  - Note: Use `usePollingQuery` with the `export_status` of every item of `GET /me/data-exports`; `ready`, `failed` and `expired` stop polling (MEMORY D-147).
 
 
 ### M19 RAG Evaluation
@@ -2516,3 +2523,4 @@ Total: 389 tasks.
 | 2026-12-01 | 0.35 | T-054 done (openapi-typescript 7.13.0; `npm run generate:api-types` writes `lib/api/openapi.json` and `lib/api/schema.d.ts`, both committed and the same bytes on every run; ESLint ignores `schema.d.ts`; `requestApi` typed from `paths` with a required `method`, typed body and typed answer; untyped `sendApiRequest` keeps the D-142 behaviour and is not exported from `index.ts`; paths with path or query parameters not callable yet; type tests checked by `npx tsc --noEmit`, four mutation checks; MEMORY 0.49 D-144, K-38) |
 | 2026-12-02 | 0.36 | T-055 done (@supabase/supabase-js 2.120.0; `lib/supabase.ts` gives only the auth part through `getSupabaseAuthClient()`: browser only, one client per browser, session in `localStorage`, `detectSessionInUrl: false`, a `sb_secret_` key refused; ESLint blocks `@supabase/*` imports outside `lib/supabase.ts`; `client_side/.env.example` with `NEXT_PUBLIC_SUPABASE_URL` (local Supabase) and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; unit tests for the browser and server paths with five mutation checks; T-056 note: call the client only in effects or event handlers, types from `lib/supabase.ts`; T-370 note: `connect-src` allows the Supabase URL; SECURITY 0.19, MEMORY 0.50 D-145) |
 | 2026-12-02 | 0.37 | T-056 done (`lib/AuthSessionProvider.tsx` with `useAuthSession()`: `status`, `user` and `getAccessToken()`, the session with its tokens never in React state; one `onAuthStateChange` listener, removed on unmount; mounted in the root layout inside `QueryProvider`; `queryClient.clear()` on `SIGNED_OUT` and on every user id change after the first known state; `lib/supabase.ts` also re-exports `Session`, `User` and `AuthChangeEvent`; unit tests for the browser and a server render with nine mutation checks; ARCHITECTURE 0.54, MEMORY 0.51 D-146) |
+| 2026-12-02 | 0.38 | T-057 done (`lib/usePollingQuery.ts` with `usePollingQuery`: the caller lists the statuses of its data with `getBackgroundStatuses`; polling every `NEXT_PUBLIC_POLL_INTERVAL_MS` while any status is `queued`, `pending` or `processing`; an unknown status stops polling; no polling after a failed fetch and in a hidden tab; polling starts again when new data has an active status; the interval must be a whole number from 1000 to 60000, otherwise an error; `client_side/.env.example` sets 3000; unit tests with fake timers and nine mutation checks; notes for T-199, T-241, T-274, T-283, T-312 and T-351; API_DESIGN 0.12, ARCHITECTURE 0.55, MEMORY 0.52 D-147) |
