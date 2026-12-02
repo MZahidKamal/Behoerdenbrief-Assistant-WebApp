@@ -1,9 +1,9 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.6
+**Document Version:** 0.7
 **Status:** Draft
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-02
 
 > This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
 > Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a
@@ -349,7 +349,7 @@ Every data area has these states. Texts come from the message files.
 ### 18.1 Brand
 
 - App name and logo are still open (§19 UI-O2). Until then the name "Behördenbrief Assistant" is set in the font as a word mark with a simple icon (letter with a check mark) in `primary`.
-- PWA (PRD P-01, P-02, TASKS T-058): icons 192 and 512 px (also maskable) and a 180 px Apple touch icon, `primary` background with a white mark; manifest `theme_color` `#1D4ED8`, `background_color` `#F8FAFF` **(verify the current iOS splash screen requirements)**.
+- PWA (PRD P-01, P-02, TASKS T-058): icons 192 and 512 px (also maskable) and a 180 px Apple touch icon, `primary` background with a white mark; manifest `theme_color` `#1D4ED8`, `background_color` `#F8FAFF`. All icons are drawn in code from one mark in `lib/brand/app-mark.tsx`, so a new logo (§19 UI-O2) changes one file (MEMORY D-148). **(Verify the current iOS splash screen requirements: still open, checked on an installed PWA on iPhone in TASKS T-324.)**
 - Favicon: the same mark as SVG and 32 px PNG.
 
 ### 18.2 Disclaimer placement (PRD §10)
@@ -394,3 +394,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-01 | 0.4 | §3.2: own token `--destructive-hover`; §9.1: setup without `init`, `add` with `--dry-run` first and never `--overwrite` (T-048); §9.1: example packages updated (`cn`) |
 | 2026-12-01 | 0.5 | §14: language cookie `NEXT_LOCALE` read on the server, no language in the URL (verify note done, T-049); default UI language English (UI-O4 decided); AI content always Bengali (MEMORY D-136 – D-138) |
 | 2026-12-01 | 0.6 | §8: own flag SVGs in the language switch as the exception to lucide; §9.2: language switch is a Dropdown Menu with radio items, not a Toggle Group; §9.3: `LanguageSwitch`; §14: dropdown with flags, short codes and language names, cookie attributes (T-050, MEMORY D-139, D-140) |
+| 2026-12-02 | 0.7 | §18.1: icons and manifest built in T-058, all icons drawn in code from one mark (MEMORY D-148); the iOS splash screen check stays open and points to T-324 |

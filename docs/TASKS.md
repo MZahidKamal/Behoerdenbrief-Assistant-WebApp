@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.38
+**Document Version:** 0.39
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -453,11 +453,12 @@ Total: 389 tasks.
   - Learn: Polling with `refetchInterval`
   - Note: The hook stops when no status of the data is `queued`, `pending` or `processing`, not only at `ready` or `failed`, because knowledge sources end in `indexed`, data exports can be `expired`, and a reply state holds many statuses (MEMORY D-147).
 
-- [ ] **T-058** · Web app manifest
+- [x] **T-058** · Web app manifest
   - Done when: `manifest.ts` and icons; Chrome offers to install the app
   - Depends on: T-047
   - Read: PRD P-01–P-02; UI_DESIGN §18.1
   - Learn: What makes a website installable
+  - Note: Hand test on 2026-12-02 in Google Chrome with `npm start`: Chrome offered install through the install icon in the address bar without a service worker. Application → Manifest showed the right name, short name, start URL, colours and three icons, with no installability errors; the maskable mark stayed inside the safe area; the favicon showed in the tab; the app opened in its own window with the right name and icon; uninstall worked. The service worker of T-059 therefore stays push only, without a `fetch` handler (MEMORY D-148).
 
 - [ ] **T-059** · Service worker shell
   - Done when: A registered service worker that handles only push events and never caches API requests
@@ -2109,6 +2110,7 @@ Total: 389 tasks.
   - Depends on: T-323
   - Read: ARCHITECTURE §13.5
   - Learn: Platform limits of PWAs
+  - Note: Also check the current iOS splash screen requirements of UI_DESIGN §18.1 on the installed PWA (open since T-058).
 
 
 ### M17 Admin Overviews
@@ -2524,3 +2526,4 @@ Total: 389 tasks.
 | 2026-12-02 | 0.36 | T-055 done (@supabase/supabase-js 2.120.0; `lib/supabase.ts` gives only the auth part through `getSupabaseAuthClient()`: browser only, one client per browser, session in `localStorage`, `detectSessionInUrl: false`, a `sb_secret_` key refused; ESLint blocks `@supabase/*` imports outside `lib/supabase.ts`; `client_side/.env.example` with `NEXT_PUBLIC_SUPABASE_URL` (local Supabase) and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; unit tests for the browser and server paths with five mutation checks; T-056 note: call the client only in effects or event handlers, types from `lib/supabase.ts`; T-370 note: `connect-src` allows the Supabase URL; SECURITY 0.19, MEMORY 0.50 D-145) |
 | 2026-12-02 | 0.37 | T-056 done (`lib/AuthSessionProvider.tsx` with `useAuthSession()`: `status`, `user` and `getAccessToken()`, the session with its tokens never in React state; one `onAuthStateChange` listener, removed on unmount; mounted in the root layout inside `QueryProvider`; `queryClient.clear()` on `SIGNED_OUT` and on every user id change after the first known state; `lib/supabase.ts` also re-exports `Session`, `User` and `AuthChangeEvent`; unit tests for the browser and a server render with nine mutation checks; ARCHITECTURE 0.54, MEMORY 0.51 D-146) |
 | 2026-12-02 | 0.38 | T-057 done (`lib/usePollingQuery.ts` with `usePollingQuery`: the caller lists the statuses of its data with `getBackgroundStatuses`; polling every `NEXT_PUBLIC_POLL_INTERVAL_MS` while any status is `queued`, `pending` or `processing`; an unknown status stops polling; no polling after a failed fetch and in a hidden tab; polling starts again when new data has an active status; the interval must be a whole number from 1000 to 60000, otherwise an error; `client_side/.env.example` sets 3000; unit tests with fake timers and nine mutation checks; notes for T-199, T-241, T-274, T-283, T-312 and T-351; API_DESIGN 0.12, ARCHITECTURE 0.55, MEMORY 0.52 D-147) |
+| 2026-12-02 | 0.39 | T-058 done (`app/manifest.ts`: fixed English manifest, `standalone`, id, start URL and scope `/`, colours from the `primary` and `background` tokens; icons drawn in code with `next/og` from one mark in `lib/brand/app-mark.tsx`: favicon as SVG and 32 px PNG, 180 px Apple touch icon, manifest icons of 192, 512 and maskable 512 px as static route handlers; no new package; unit tests read the real PNG size, a spy test checks size and mark share of each icon, eight mutation checks; hand test: Chrome offers install without a service worker; note on T-324 (iOS splash screen check); UI_DESIGN 0.7, ARCHITECTURE 0.56, MEMORY 0.53 D-148) |
