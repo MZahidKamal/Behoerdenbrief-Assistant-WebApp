@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.53
+**Document Version:** 0.54
 **Status:** Draft
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-02
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -327,7 +327,8 @@ client_side/
 │   │   └── schema.d.ts         # Generated from openapi.json by openapi-typescript (do not edit)
 │   ├── supabase.ts             # Auth client only
 │   ├── query-client.ts         # TanStack Query setup
-│   └── QueryProvider.tsx       # Gives the query client to the app (root layout)
+│   ├── QueryProvider.tsx       # Gives the query client to the app (root layout)
+│   └── AuthSessionProvider.tsx # Login state, user and access token for the app (root layout)
 ├── messages/
 │   ├── en.json
 │   └── bn.json
@@ -347,6 +348,7 @@ client_side/
 **Frontend rules (summary)**
 
 - All API calls go through `lib/api/client.ts` and TanStack Query hooks inside `features/*/hooks`.
+- The access token comes from `getAccessToken()` of `useAuthSession` at the moment of each call; it is never kept in a query key or in module state (MEMORY D-146).
 - Polling uses TanStack Query `refetchInterval` and stops when status is final.
 - Images are compressed in the browser before upload.
 - Push permission is requested only after the user turns on push reminders, never on first visit.
@@ -1136,3 +1138,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-01 | 0.51 | §6: `i18n/locale-cookie-action.ts` added; §9.3: unit tests also cover the language switch and the message key check (T-050, MEMORY D-139) |
 | 2026-12-01 | 0.52 | §6: `lib/QueryProvider.tsx` added next to `lib/query-client.ts` (T-051, MEMORY D-141) |
 | 2026-12-01 | 0.53 | §6: `lib/api/useApiErrorText.ts` added (T-053, MEMORY D-143) |
+| 2026-12-02 | 0.54 | §6: `lib/AuthSessionProvider.tsx` added; rule: the access token comes from `getAccessToken()` per call (T-056, MEMORY D-146) |

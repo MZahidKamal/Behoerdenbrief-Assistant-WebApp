@@ -7,6 +7,15 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+/**
+ * Supabase types that other files need. ESLint blocks `@supabase/*`
+ * imports outside this file, so they are re-exported here (MEMORY D-145).
+ * `Session` is the login session with its tokens; `User` is the logged-in
+ * user without tokens; `AuthChangeEvent` names what changed, for example
+ * `SIGNED_OUT` or `TOKEN_REFRESHED`.
+ */
+export type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
+
 /** The auth part of the Supabase client; the only part the app uses. */
 export type SupabaseAuthClient = SupabaseClient["auth"];
 
