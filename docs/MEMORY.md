@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.53
+**Document Version:** 0.54
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -864,6 +864,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: PNG files made by a script with a package like `sharp` (rejected: new package, binary files are hard to review); PNG files drawn by hand (rejected: every logo change means new exports); one route `app/icons/[iconName]/route.tsx` (rejected: needs `generateStaticParams` with `use cache`); manifest texts in the UI language from the cookie (rejected: dynamic route, little gain); an empty `fetch` handler in the service worker to get the automatic prompt (rejected: it only tricks the old rule, and the service worker handles push only, ARCHITECTURE §6).
 - Details: PRD P-01, P-02; UI_DESIGN §18.1, §19 UI-O2; ARCHITECTURE §6; TASKS T-058, T-059
 
+#### D-149 · 2026-12-02 · Service worker shell
+- Decision: `public/service-worker.js` is a plain script served at `/service-worker.js` with scope `/`. It listens only to `install` (`skipWaiting()`), `activate` (`clients.claim()`), `push` and `notificationclick`; it has no `fetch` handler and never reads `caches` or `fetch`, so it never sees or stores an API request. `push` reads JSON `{ title, body, url }`; title and body are used only as a pair (both strings, not empty after trimming), otherwise the fixed English fallback "Behördenbrief Assistant" / "A deadline for one of your letters is coming up." is shown. Every push shows a notification (`userVisibleOnly`), with the icon `/icons/icon-192.png`. `url` is kept only as a path (with query and hash) of the app's own origin; another origin, a protocol-relative URL, `javascript:` or a URL that cannot be read gives `/`, and the click checks the path again. `notificationclick` closes the notification and focuses an open app window without changing its page, or else opens a new window at the path. `lib/ServiceWorkerRegistration.tsx` (Client Component in the root layout, renders nothing) registers the worker on every page and in every environment after the page has loaded, only when `"serviceWorker" in navigator`, with `{ scope: "/", updateViaCache: "none" }`; a failed registration is ignored (push then stays unavailable, shown in T-323). The push texts in the user's language come from the backend (T-321). Hand test on 2026-12-02 in Google Chrome with `npm start`: registered and running with scope `/`; no request "(ServiceWorker)" and empty Cache storage; a JSON push showed its title and body, and the click focused the open tab without changing the page; the text `abc` showed the fallback; with no app tab, a click opened `/?from=click`; a notification with `https://example.com/` opened `http://localhost:3000/`; after a changed comment and a new build, the first page load took the new version (Install → Wait → Activate, no "waiting to activate").
+- Reason: Push is the worker's only job (ARCHITECTURE §6). Without a `fetch` handler no API answer can be cached (API_DESIGN §1.3) and no old app files can be served; this makes `skipWaiting` safe and lets the worker run in development too. A fixed URL in `public/` keeps the scope `/` and the same registration across builds. `updateViaCache: "none"` finds a new version without waiting for the HTTP cache. Title and body as a pair never mix two languages. The same-origin check stops a push message from sending the user to another site (SECURITY §14a). Focusing without changing the page keeps unsaved work in the open tab.
+- Alternatives: registration only in production (rejected: no risk in development without a `fetch` handler, and push could not be tried locally); registration only when push is turned on (rejected: T-059 needs a registered worker, and T-323 waits for `navigator.serviceWorker.ready`); the default update flow with a waiting worker (rejected: there is no cache to protect, old code would only stay longer); a bundled worker through `new URL(…, import.meta.url)` as in the Next.js PWA guide (rejected: a new hashed URL with each build and a scope below `/_next/`); a fallback per field (rejected: mixed languages); Bengali fallback texts (rejected: the worker does not know the UI language, and normal pushes carry the backend's texts); moving the focused window to the path (rejected: can lose unsaved work); an empty `fetch` handler (rejected in D-148).
+- Details: PRD P-03, N-02, N-04; ARCHITECTURE §6, §7.5; API_DESIGN §1.3; SECURITY §12, §14a; TASKS T-059, T-319–T-324; MEMORY D-148
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1031,3 +1037,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-02 | 0.51 | D-146 (session hook) |
 | 2026-12-02 | 0.52 | D-147 (polling hook) |
 | 2026-12-02 | 0.53 | D-148 (web app manifest and app icons drawn in code; Chrome offers install without a service worker) |
+| 2026-12-02 | 0.54 | D-149 (service worker shell: push and notification click only, no `fetch` handler, no cache; registered on every page; update at once) |

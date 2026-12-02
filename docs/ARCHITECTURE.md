@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.56
+**Document Version:** 0.57
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -336,12 +336,13 @@ client_side/
 │   ├── query-client.ts         # TanStack Query setup
 │   ├── QueryProvider.tsx       # Gives the query client to the app (root layout)
 │   ├── usePollingQuery.ts      # Hook: polls a query while its background work runs
-│   └── AuthSessionProvider.tsx # Login state, user and access token for the app (root layout)
+│   ├── AuthSessionProvider.tsx # Login state, user and access token for the app (root layout)
+│   └── ServiceWorkerRegistration.tsx # Registers public/service-worker.js on every page (root layout)
 ├── messages/
 │   ├── en.json
 │   └── bn.json
 ├── public/
-│   └── service-worker.js       # Receives push notifications
+│   └── service-worker.js       # Push and notification clicks only; no fetch handler, no cache
 ├── tests/
 │   ├── unit/                   # Vitest + RTL
 │   └── e2e/                    # Playwright
@@ -359,7 +360,7 @@ client_side/
 - Polling uses `usePollingQuery` (`lib/usePollingQuery.ts`, TanStack Query `refetchInterval`): it polls while any status of the data is `queued`, `pending` or `processing`, and not after a failed fetch or while the tab is hidden (MEMORY D-147).
 - Images are compressed in the browser before upload.
 - Push permission is requested only after the user turns on push reminders, never on first visit.
-- The service worker handles push only and never caches API requests (API_DESIGN §1.3).
+- The service worker (`public/service-worker.js`) handles only `push` and `notificationclick`, plus `install` and `activate` for updates; it has no `fetch` handler and never caches API requests (API_DESIGN §1.3). `lib/ServiceWorkerRegistration.tsx` registers it on every page with scope `/` and `updateViaCache: "none"`; a new version takes over at once (MEMORY D-149).
 - App icons are drawn in code with `ImageResponse` from `next/og`, from the one mark in `lib/brand/app-mark.tsx`; there are no icon image files in `public/` (MEMORY D-148).
 - **Download with save dialog:** where the browser supports the File System Access API (`showSaveFilePicker`, mainly Chromium-based desktop browsers), the app opens a "save as" dialog; elsewhere the browser's normal download applies (on phones the file goes to Downloads / Files). Browser support must be verified during implementation.
 - No secrets in `NEXT_PUBLIC_*` variables.
@@ -1149,3 +1150,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-02 | 0.54 | §6: `lib/AuthSessionProvider.tsx` added; rule: the access token comes from `getAccessToken()` per call (T-056, MEMORY D-146) |
 | 2026-12-02 | 0.55 | §6: `lib/usePollingQuery.ts` added; polling rule: active statuses `queued`, `pending`, `processing`, no polling after a failed fetch or in a hidden tab; §11.2: `NEXT_PUBLIC_POLL_INTERVAL_MS` is required, 1000–60000 ms (T-057, MEMORY D-147) |
 | 2026-12-02 | 0.56 | §6: icon files in `app/` (`icon.svg`, `icon.tsx`, `apple-icon.tsx`, `icons/`) and `lib/brand/app-mark.tsx` added; `public/icons/` removed, `public/` keeps `service-worker.js`; rule: app icons drawn in code (T-058, MEMORY D-148) |
+| 2026-12-02 | 0.57 | §6: `lib/ServiceWorkerRegistration.tsx` added; service worker rule: only `push` and `notificationclick` (plus `install`, `activate`), no `fetch` handler, registered on every page, update at once (T-059, MEMORY D-149) |

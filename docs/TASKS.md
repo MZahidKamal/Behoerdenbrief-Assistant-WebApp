@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.39
+**Document Version:** 0.40
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -460,11 +460,12 @@ Total: 389 tasks.
   - Learn: What makes a website installable
   - Note: Hand test on 2026-12-02 in Google Chrome with `npm start`: Chrome offered install through the install icon in the address bar without a service worker. Application → Manifest showed the right name, short name, start URL, colours and three icons, with no installability errors; the maskable mark stayed inside the safe area; the favicon showed in the tab; the app opened in its own window with the right name and icon; uninstall worked. The service worker of T-059 therefore stays push only, without a `fetch` handler (MEMORY D-148).
 
-- [ ] **T-059** · Service worker shell
+- [x] **T-059** · Service worker shell
   - Done when: A registered service worker that handles only push events and never caches API requests
   - Depends on: T-058
   - Read: PRD P-03; RULES §5; API_DESIGN §1.3
   - Learn: Service workers and their lifecycle
+  - Note: Hand test on 2026-12-02 in Google Chrome with `npm start`: registered with scope `/`, no request through the worker and empty Cache storage; push with JSON and with broken data (fallback) shown; the click focused the open tab or opened a new one; a foreign URL opened `/`; a changed worker was taken on the first page load. Details in MEMORY D-149.
 
 - [ ] **T-060** · Client in Docker Compose
   - Done when: `client_side/Dockerfile` (development) and the `client` service; `docker compose up` shows the frontend on port 3000
@@ -2527,3 +2528,4 @@ Total: 389 tasks.
 | 2026-12-02 | 0.37 | T-056 done (`lib/AuthSessionProvider.tsx` with `useAuthSession()`: `status`, `user` and `getAccessToken()`, the session with its tokens never in React state; one `onAuthStateChange` listener, removed on unmount; mounted in the root layout inside `QueryProvider`; `queryClient.clear()` on `SIGNED_OUT` and on every user id change after the first known state; `lib/supabase.ts` also re-exports `Session`, `User` and `AuthChangeEvent`; unit tests for the browser and a server render with nine mutation checks; ARCHITECTURE 0.54, MEMORY 0.51 D-146) |
 | 2026-12-02 | 0.38 | T-057 done (`lib/usePollingQuery.ts` with `usePollingQuery`: the caller lists the statuses of its data with `getBackgroundStatuses`; polling every `NEXT_PUBLIC_POLL_INTERVAL_MS` while any status is `queued`, `pending` or `processing`; an unknown status stops polling; no polling after a failed fetch and in a hidden tab; polling starts again when new data has an active status; the interval must be a whole number from 1000 to 60000, otherwise an error; `client_side/.env.example` sets 3000; unit tests with fake timers and nine mutation checks; notes for T-199, T-241, T-274, T-283, T-312 and T-351; API_DESIGN 0.12, ARCHITECTURE 0.55, MEMORY 0.52 D-147) |
 | 2026-12-02 | 0.39 | T-058 done (`app/manifest.ts`: fixed English manifest, `standalone`, id, start URL and scope `/`, colours from the `primary` and `background` tokens; icons drawn in code with `next/og` from one mark in `lib/brand/app-mark.tsx`: favicon as SVG and 32 px PNG, 180 px Apple touch icon, manifest icons of 192, 512 and maskable 512 px as static route handlers; no new package; unit tests read the real PNG size, a spy test checks size and mark share of each icon, eight mutation checks; hand test: Chrome offers install without a service worker; note on T-324 (iOS splash screen check); UI_DESIGN 0.7, ARCHITECTURE 0.56, MEMORY 0.53 D-148) |
+| 2026-12-02 | 0.40 | T-059 done (`public/service-worker.js`: only `install`, `activate`, `push` and `notificationclick`, no `fetch` handler, no cache; JSON push `{ title, body, url }` with an English fallback pair and same-origin paths only; `lib/ServiceWorkerRegistration.tsx` in the root layout registers it on every page with scope `/` and `updateViaCache: "none"`, update at once with `skipWaiting` and `clients.claim`; no new package; unit tests run the real worker in a Node vm with a fake `self`, ten mutation checks; hand test in Chrome including the update; ARCHITECTURE 0.57, SECURITY 0.20, MEMORY 0.54 D-149) |

@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.19
+**Document Version:** 0.20
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -304,7 +304,7 @@ Values come from configuration (ARCHITECTURE §11) so they can be tuned without 
 | Reminder content | **Generic text only**, e.g. "A deadline for one of your letters is in 3 days" plus a link to the app; no authority name, letter subject, amount or deadline details (lock screens and shared inboxes) |
 | Trial, inactivity and account emails | No letter content |
 | "Email me" | The German reply PDF is sent only to the user's own verified email address, on the user's explicit action; email transport uses TLS through Mailjet. Email is less protected than the app; the user is told this before sending |
-| Links | Links in emails and notifications open the app, which requires login; they never contain tokens or ids that grant access on their own |
+| Links | Links in emails and notifications open the app, which requires login; they never contain tokens or ids that grant access on their own. A notification click opens only a path of the app itself: the service worker turns any other origin into `/` (MEMORY D-149) |
 
 ## 15. Logging and Monitoring
 
@@ -425,3 +425,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-01 | 0.17 | §7: inline download responses (PDF preview, original page view) may be framed only by the frontend origin; "open in a new tab" on phones; §12: inline responses of `GET /downloads/{download_token}` send `frame-ancestors` with the frontend origin, everything else keeps `'none'`; the frontend CSP allows the API origin as a frame source (MEMORY D-059) |
 | 2026-12-01 | 0.18 | §12: frontend cookie `NEXT_LOCALE` with its attributes, the Server Action that sets it and the `Origin` check of Next.js; legal check K-40 (T-050, MEMORY D-139) |
 | 2026-12-02 | 0.19 | §4.2: the browser keeps the Supabase session in `localStorage`; the risk and its protection (T-055, MEMORY D-145) |
+| 2026-12-02 | 0.20 | §14a: a notification click opens only a path of the app itself (T-059, MEMORY D-149) |
