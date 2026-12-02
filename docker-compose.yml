@@ -1,10 +1,13 @@
 # Local development stack (ARCHITECTURE §12.3, §12.4).
 # First start the local Supabase from the repository root: supabase start
 # (database, Auth, Storage and Mailpit; see the README).
-# Start all:     docker compose up --build  (API on http://127.0.0.1:8000)
+# Start all:     docker compose up --build  (API on http://127.0.0.1:8000,
+#                web app on http://localhost:3000)
+# After a change in client_side/package.json: docker compose up --build -V
+#                (-V gives the client a new node_modules volume)
 # Only Redis:    docker compose up -d redis
 # Stop all:      docker compose down        (keeps the data volume)
-# Later tasks add the services `worker` and `client`.
+# A later task adds the service `worker`.
 
 # A fixed project name, so containers, network and volume always get the
 # same names, from any folder.
@@ -85,6 +88,52 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+
+  # The web app in development mode, built from client_side/Dockerfile.
+  client:
+    build: ./client_side
+    # A tiny init process runs as process 1. It passes the stop signal to npm
+    # and Next.js, so `docker compose down` stops the container at once.
+    init: true
+    # The settings come from the developer's own .env.local file. They are
+    # given to the container when it starts and are never stored in the image.
+    # The NEXT_PUBLIC_* addresses stay http://127.0.0.1:...: the code runs in
+    # the browser on this computer, not in the container.
+    env_file: client_side/.env.local
+    environment:
+      # Docker Desktop on Windows does not pass file change events into the
+      # container, so Turbopack checks the files every second (MEMORY D-126).
+      DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS: "1000"
+    ports:
+      # Only this computer can reach the development server.
+      - "127.0.0.1:3000:3000"
+    volumes:
+      # The whole client folder, so saved changes reach the development
+      # server. Writable, because `next dev` writes files such as
+      # next-env.d.ts.
+      - ./client_side:/app
+      # Anonymous volumes: the container keeps its own Linux node_modules
+      # and .next. Without them, the Windows folders from the mount would
+      # hide the image's folders.
+      - /app/node_modules
+      - /app/.next
+    depends_on:
+      # Start the web app only when the API answers on /health.
+      server:
+        condition: service_healthy
+    healthcheck:
+      # The slim image has no curl, so Node asks the start page. An answer
+      # that is not 2xx, or no answer, makes the check fail.
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:3000/').then((response) => process.exit(response.ok ? 0 : 1)).catch(() => process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      # The first page is compiled on the first request, which can take time.
+      start_period: 60s
 
 volumes:
   redis_data:
