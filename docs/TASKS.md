@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.36
+**Document Version:** 0.37
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -438,7 +438,7 @@ Total: 389 tasks.
   - Read: API_DESIGN §2.1; ARCHITECTURE §7.7
   - Learn: Client-side authentication
 
-- [ ] **T-056** · Session hook
+- [x] **T-056** · Session hook
   - Done when: A hook gives the current session and access token to the API client and reacts to token refresh and logout; unit tests with a mocked client
   - Depends on: T-055
   - Read: API_DESIGN §2.1
@@ -2515,3 +2515,4 @@ Total: 389 tasks.
 | 2026-12-01 | 0.34 | T-053 done (`errors.<code>` texts in both message files for 56 codes: API_DESIGN §3.3, the endpoint codes, the background codes of letters, replies and knowledge sources, `network_error` and `unexpected_response`; `errors.fallback` for unknown codes and other errors; hook `lib/api/useApiErrorText.ts` looks a code up only when it is an own key of the `errors` texts (`Object.hasOwn`); unit tests in both languages, with mutation checks for the key check and the fallback; API_DESIGN 0.11, ARCHITECTURE 0.53, MEMORY 0.48 D-143) |
 | 2026-12-01 | 0.35 | T-054 done (openapi-typescript 7.13.0; `npm run generate:api-types` writes `lib/api/openapi.json` and `lib/api/schema.d.ts`, both committed and the same bytes on every run; ESLint ignores `schema.d.ts`; `requestApi` typed from `paths` with a required `method`, typed body and typed answer; untyped `sendApiRequest` keeps the D-142 behaviour and is not exported from `index.ts`; paths with path or query parameters not callable yet; type tests checked by `npx tsc --noEmit`, four mutation checks; MEMORY 0.49 D-144, K-38) |
 | 2026-12-02 | 0.36 | T-055 done (@supabase/supabase-js 2.120.0; `lib/supabase.ts` gives only the auth part through `getSupabaseAuthClient()`: browser only, one client per browser, session in `localStorage`, `detectSessionInUrl: false`, a `sb_secret_` key refused; ESLint blocks `@supabase/*` imports outside `lib/supabase.ts`; `client_side/.env.example` with `NEXT_PUBLIC_SUPABASE_URL` (local Supabase) and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`; unit tests for the browser and server paths with five mutation checks; T-056 note: call the client only in effects or event handlers, types from `lib/supabase.ts`; T-370 note: `connect-src` allows the Supabase URL; SECURITY 0.19, MEMORY 0.50 D-145) |
+| 2026-12-02 | 0.37 | T-056 done (`lib/AuthSessionProvider.tsx` with `useAuthSession()`: `status`, `user` and `getAccessToken()`, the session with its tokens never in React state; one `onAuthStateChange` listener, removed on unmount; mounted in the root layout inside `QueryProvider`; `queryClient.clear()` on `SIGNED_OUT` and on every user id change after the first known state; `lib/supabase.ts` also re-exports `Session`, `User` and `AuthChangeEvent`; unit tests for the browser and a server render with nine mutation checks; ARCHITECTURE 0.54, MEMORY 0.51 D-146) |

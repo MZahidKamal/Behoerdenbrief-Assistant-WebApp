@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.50
+**Document Version:** 0.51
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -846,6 +846,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: `sessionStorage` (rejected: the login is lost when the tab closes, against the 30 days); memory only (rejected: the login is lost on every reload); cookies with `@supabase/ssr` (rejected: a new package and server-side auth that is not planned, and scripts can still read these cookies); `detectSessionInUrl: true` (rejected: tokens in the URL would be read without a check, and the backend starts the reset, so the browser has no PKCE code verifier); returning the whole client (rejected: features could read the database directly).
 - Details: API_DESIGN §2.1; ARCHITECTURE §6, §7.7, §11.2; SECURITY §4.2, §12; MEMORY D-052
 
+#### D-146 · 2026-12-02 · Session hook
+- Decision: `lib/AuthSessionProvider.tsx` (Client Component) keeps one `onAuthStateChange` listener for the whole app. `useAuthSession()` gives `status` (`loading`, `authenticated` or `unauthenticated`), `user` (the Supabase `User`, without tokens) and `getAccessToken()`. T-056 asks for "the current session", but on purpose the context gives only the user and `getAccessToken()`: the session with its access and refresh tokens is never kept in React state and never reaches components. `getAccessToken()` reads the session from Supabase at call time; features pass the result to `requestApi` as `accessToken` inside the query function and never put the token in a query key (D-142). The root layout mounts the provider inside `QueryProvider`, around the header and the main area. The status is `loading` on the server and on the first browser render; the listener starts in `useEffect`, so the auth client is never called during render (D-145). Every auth event sets the new state; the listener is removed on unmount. The query cache is emptied with `queryClient.clear()` on `SIGNED_OUT` and on every change of the user id after the first known state (A to nobody, A to B, nobody to A), before the new state is set. The first `INITIAL_SESSION` and a token refresh for the same user keep the cache. Logout itself (`signOut`) is not part of this decision (T-101). The provider runs on every page, so `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` must be set for every page, also in local development.
+- Reason: One listener and one source of truth instead of one per component. A token read at call time is fresh also after a tab was asleep, and it stays out of shared state and out of the cache. Tokens that never reach components cannot be logged, shown or seen in React DevTools by mistake. The cache can hold personal data such as letter text, so the next user of the same browser must not see it (D-141); every login starts with an empty cache, also when the old session ended without a `SIGNED_OUT` event. The same `loading` state on server and browser avoids a hydration mismatch.
+- Alternatives: A plain hook with its own listener in each component (rejected: many listeners and separate loading states); the session or the access token as a context value (rejected: tokens in React state, and a value can be stale for a moment); the token in the query key (rejected: the token lands in the cache, and every refresh reloads all data); clearing only on `SIGNED_OUT` (rejected: A to B without `SIGNED_OUT` would keep A's data); clearing on every auth event (rejected: every token refresh would reload all data).
+- Details: API_DESIGN §2.1; ARCHITECTURE §6, §7.7; RULES §5; MEMORY D-141, D-142, D-145
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1010,3 +1016,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-01 | 0.48 | D-143 (error texts by code) |
 | 2026-12-01 | 0.49 | D-144 (generated API types); K-38 extended (switch `client.ts` to the generated `ProblemDetailsResponse` once the routes declare it) |
 | 2026-12-02 | 0.50 | D-145 (Supabase auth client) |
+| 2026-12-02 | 0.51 | D-146 (session hook) |
