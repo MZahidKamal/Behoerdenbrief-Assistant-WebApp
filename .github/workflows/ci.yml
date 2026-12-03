@@ -124,3 +124,51 @@ jobs:
           path: server_side/allure-results
           retention-days: 14
           if-no-files-found: warn
+
+  # Frontend checks: lint, types and unit tests with coverage
+  # (RULES §1.5, §10.1, MEMORY D-150). Runs in parallel with the backend job.
+  frontend:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: client_side
+    steps:
+      # Get the code. The Git token is not stored on disk, because later
+      # steps do not need it.
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Install Node.js with the same version as client_side/Dockerfile.
+      # The npm cache is keyed on the lock file, so a new lock file gets a
+      # new cache.
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.14.0"
+          cache: npm
+          cache-dependency-path: client_side/package-lock.json
+
+      # Install the exact packages from package-lock.json. `npm ci` fails if
+      # the lock file does not match package.json.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      # Next.js generates route types such as `LayoutProps` into .next/.
+      # A clean checkout has no .next/, so tsc would fail without this step.
+      # It also changes the import paths in next-env.d.ts, but only on the
+      # runner; nothing is committed.
+      - name: Generate route types (next typegen)
+        run: npx next typegen
+
+      - name: Check types (tsc)
+        run: npx tsc --noEmit
+
+      # Fails below 70 % line coverage (vitest.config.mts, RULES §10.1).
+      - name: Run tests with coverage
+        run: npm run test -- --coverage

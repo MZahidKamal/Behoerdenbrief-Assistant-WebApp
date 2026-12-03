@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.61
+**Document Version:** 0.62
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -1041,7 +1041,8 @@ ci.yml — on every pull request to main and every push to main:
     → pytest: all tests in one run (unit, API, Celery tasks, integration; migrations applied first), coverage ≥ 80 %
     → Allure results uploaded as artifact (also when tests fail; kept 14 days)
   frontend job (runs in client_side/):
-    npm ci → npm audit --audit-level=high → eslint → tsc --noEmit → vitest → next build
+    npm ci → npm audit --audit-level=high → eslint → next typegen → tsc --noEmit
+    → vitest with coverage ≥ 70 % → next build
     → regenerate API types from OpenAPI and fail if schema.d.ts changed
   Dependabot (.github/dependabot.yml): weekly update pull requests for uv, npm, Docker and GitHub Actions
   docker job:
@@ -1161,3 +1162,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-03 | 0.59 | §13.3: `ci.yml` runs on pull requests to `main` and pushes to `main`; `uv sync --locked` instead of `--frozen` (T-062, MEMORY D-127) |
 | 2026-12-03 | 0.60 | §9.2: CI stores the Allure results, not a report; §13.3: one pytest run for all backend tests after `supabase db start` and the TestDB, coverage ≥ 80 %; Allure results uploaded also when tests fail, kept 14 days (T-063, MEMORY D-128) |
 | 2026-12-03 | 0.61 | §3.1: pip-audit as dev dependency; §13.3: pip-audit checks all packages of `uv.lock` and fails on any known vulnerability (T-064, MEMORY D-129) |
+| 2026-12-03 | 0.62 | §13.3: frontend job generates the Next.js route types (`next typegen`) before `tsc --noEmit`; Vitest with coverage ≥ 70 % (T-065, MEMORY D-150) |

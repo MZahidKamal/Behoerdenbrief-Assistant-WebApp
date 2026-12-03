@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.44
+**Document Version:** 0.45
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -505,11 +505,12 @@ Total: 389 tasks.
   - Learn: Known vulnerabilities in dependencies
   - Note: Step "Audit dependencies (pip-audit)" in job `backend`, right after `uv sync --locked`: `pip-audit` 2.10.1 (dev dependency) checks all packages of `uv.lock` (main and dev, exported with `uv export --quiet --locked`) against OSV with `--require-hashes --disable-pip --strict --aliases on`; any known vulnerability fails the step. Failure proof on the throwaway PR #76 (closed without merging): a `flask==2.2.4` line added in the GitHub web editor turned the audit step red with GHSA-m2qf-hxjv-5gpq and GHSA-68rp-wp8r-4726 (run #13, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47044950088) (MEMORY D-129).
 
-- [ ] **T-065** · CI: frontend checks
+- [x] **T-065** · CI: frontend checks
   - Done when: A frontend job runs `npm ci`, ESLint, `tsc --noEmit` and Vitest with coverage ≥ 70 %
   - Depends on: T-062, T-013
   - Read: ARCHITECTURE §13
   - Learn: Running Node.js jobs in CI
+  - Note: Job `frontend` in `ci.yml` on `ubuntu-26.04` in `client_side/`, 10-minute timeout, in parallel with `backend`: `actions/setup-node` v7.2.0 pinned to its commit SHA with Node.js 26.14.0 as in `client_side/Dockerfile`, npm cache keyed on `client_side/package-lock.json`; `npm ci` → `npm run lint` → `npx next typegen` → `npx tsc --noEmit` → `npm run test -- --coverage` (fails below 70 % line coverage). `next typegen` is needed because Next.js generates `LayoutProps` into `.next/`, which a clean checkout does not have; without it, `tsc` failed with TS2304 in a clean clone. Green run on PR #77 (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47049550456). Failure proofs on the throwaway PR #78 (closed without merging), one isolated change per run, each first checked locally in a clean clone in the `node:26.14.0-trixie-slim` container: (A) a restricted Supabase import turned the lint step red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47050254809); (B) a wrong argument type turned the tsc step red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47050930587); (C) a wrong expected value turned the test step red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47051597117); (D) running only one test file turned it red on the coverage gate alone, 3.77 % with all 16 tests passing (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47053596740) (MEMORY D-150).
 
 - [ ] **T-066** · CI: frontend build, audit and type check
   - Done when: The job runs `npm audit`, `next build` and fails if `schema.d.ts` changes after `generate:api-types`
@@ -2538,3 +2539,4 @@ Total: 389 tasks.
 | 2026-12-03 | 0.42 | T-062 done (`.github/workflows/ci.yml`: job `backend` with `uv sync --locked`, `ruff check`, `ruff format --check`, `mypy`; actions pinned to commit SHAs, uv 0.13.6, Python 3.14.10, `contents: read`, concurrency, uv cache; failure proof with a mypy error on a throwaway branch; ARCHITECTURE 0.59, MEMORY 0.56 D-127); T-061 partial status note (MEMORY K-43) |
 | 2026-12-03 | 0.43 | T-063 done (job `backend`: Supabase CLI 3.4.0 with `supabase/setup-cli` pinned to a commit SHA, `supabase db start`, TestDB, one pytest run with coverage ≥ 80 %, Allure results artifact with `if: always()` and 14 days; timeout 15 minutes; failure proofs for a failing test and for coverage below 80 %; ARCHITECTURE 0.60, MEMORY 0.57 D-128) |
 | 2026-12-03 | 0.44 | T-064 done (step "Audit dependencies (pip-audit)" in job `backend`: pip-audit 2.10.1 as dev dependency, all of `uv.lock` exported, OSV, fails on any known vulnerability; failure proof with `flask==2.2.4` on a throwaway branch; SECURITY 0.21, ARCHITECTURE 0.61, RULES 0.16, MEMORY 0.58 D-129) |
+| 2026-12-03 | 0.45 | T-065 done (job `frontend` in `ci.yml`: `actions/setup-node` v7.2.0 pinned to a commit SHA, Node.js 26.14.0, npm cache; `npm ci`, ESLint, `next typegen`, `tsc --noEmit`, Vitest with coverage ≥ 70 %; four isolated failure proofs on a throwaway branch: lint, types, failing test, coverage below 70 %; ARCHITECTURE 0.62, MEMORY 0.59 D-150) |
