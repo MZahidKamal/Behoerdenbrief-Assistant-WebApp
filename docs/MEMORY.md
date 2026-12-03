@@ -1,9 +1,9 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.55
+**Document Version:** 0.56
 **Status:** Draft
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-03
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
 > The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES, UI_DESIGN, SCREENS). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
@@ -754,6 +754,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Polling always on in `next.config.ts` (rejected: native `npm run dev` would poll without need); Docker Desktop synchronized file shares (not chosen: a Docker Desktop setting on every computer); an Alpine image (rejected: musl instead of glibc, and the server uses Debian); a read-only code mount (rejected: `next dev` writes files such as `next-env.d.ts`); copying the code into the image (rejected: the mount brings it, and rebuilds stay fast); only native `npm run dev` (still allowed, ARCHITECTURE §12.4).
 - Details: ARCHITECTURE §3.2, §11.2, §12.2–§12.4; T-060
 
+#### D-127 · 2026-12-03 · CI workflow basics
+- Decision: `.github/workflows/ci.yml` runs on `pull_request` to `main` and `push` to `main`, with no path filter and never `pull_request_target`. Top-level `permissions: contents: read`; checkout with `persist-credentials: false`. Concurrency per workflow and branch: a new run cancels the older one, except on `main`. Runner `ubuntu-26.04`, not `ubuntu-latest`. Actions are pinned to full commit SHAs with the version as a comment: `actions/checkout` v7.0.1 (`3d3c42e5aac5ba805825da76410c181273ba90b1`) and `astral-sh/setup-uv` v10.4.1 (`2a39bcff78b189a5800d31cfcf0205c7a3e8381e`), the latest releases on 2026-12-03 (GitHub API). uv 0.13.6 and Python 3.14.10, as in `server_side/Dockerfile`. `uv sync --locked`. setup-uv cache keyed on `server_side/uv.lock`.
+- Reason: A tag can be moved to other code; a commit SHA cannot (public repository, D-051). The job only reads code, so it gets only read rights. A path filter could skip a check that T-069 makes required. `pull_request_target` runs code from forks with secrets. `--locked` also fails when `uv.lock` does not match `pyproject.toml`; `--frozen` does not notice this. The same versions as the Dockerfile and the developer's computer give the same results everywhere. A `push` trigger on every branch would run each pull request twice.
+- Alternatives: Version tags such as `@v7` (rejected: can move); `ubuntu-latest` (rejected: changes the OS without notice); `uv sync --frozen` (rejected, see reason); no cache (rejected: slower; the lock check stays the same); `push` on every branch (rejected: double runs).
+- Details: ARCHITECTURE §13.3; TASKS T-062
+
 ### 2.7 User Interface (D-130 – D-149)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -926,6 +932,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-40 | Confirm with a lawyer that `NEXT_LOCALE` is strictly necessary (TDDDG §25(2)) and list it on the Datenschutz page | SECURITY §12; PRD L-02; K-30 | open | |
 | K-41 | `client_side/package.json` has five dev packages with a range instead of an exact version: `"eslint": "^9"`, `"@types/node": "^26.6.6"`, `"@types/react": "^19"`, `"@types/react-dom": "^19"` and `"typescript": "^5"`; npm also marks `eslint@9.39.5` as deprecated. Pin exact versions, and move ESLint to a supported major version | ARCHITECTURE §3.2; T-060 | open | |
 | K-42 | Supabase CLI 3.5.0 is available; the project stays on the pinned 3.4.0 (README, K-39). Read the release notes, then update the CLI, the README version and the CI version together | ARCHITECTURE §3.3, §12.1; README | open | |
+| K-43 | Stripe webhook secret for E2E in CI: a fixed `STRIPE_TEST_WEBHOOK_SECRET` repository secret, or the secret from `stripe listen --print-secret` at run time. `STRIPE_TEST_SECRET_KEY` is set (2026-12-03) | ARCHITECTURE §11.3, §13.3; T-061, T-377 | open | |
 
 ### 3.2 Known issues
 
@@ -1047,3 +1054,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-02 | 0.53 | D-148 (web app manifest and app icons drawn in code; Chrome offers install without a service worker) |
 | 2026-12-02 | 0.54 | D-149 (service worker shell: push and notification click only, no `fetch` handler, no cache; registered on every page; update at once) |
 | 2026-12-02 | 0.55 | D-126 (frontend container for local development; file polling with `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS`); new open checks K-41 (version ranges in `client_side/package.json`, ESLint 9 deprecated) and K-42 (Supabase CLI 3.5.0 available) |
+| 2026-12-03 | 0.56 | D-127 (CI workflow basics: triggers, read-only rights, concurrency, actions pinned to commit SHAs, uv 0.13.6, Python 3.14.10, `uv sync --locked`, uv cache); new open check K-43 (Stripe webhook secret for E2E in CI) |
