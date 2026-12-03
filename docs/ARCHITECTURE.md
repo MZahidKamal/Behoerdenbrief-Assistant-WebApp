@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.58
+**Document Version:** 0.59
 **Status:** Draft
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-03
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -1031,9 +1031,9 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
 Workflow files in `.github/workflows/`. Branch strategy and pull request rules: RULES.md.
 
 ```
-ci.yml — on every pull request and every push:
+ci.yml — on every pull request to main and every push to main:
   backend job (runs in server_side/):
-    uv sync --frozen
+    uv sync --locked
     → pip-audit (fails on high or critical vulnerabilities)
     → ruff check → ruff format --check → mypy
     → pytest: unit, API, Celery tasks (fakes)
@@ -1157,3 +1157,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-02 | 0.56 | §6: icon files in `app/` (`icon.svg`, `icon.tsx`, `apple-icon.tsx`, `icons/`) and `lib/brand/app-mark.tsx` added; `public/icons/` removed, `public/` keeps `service-worker.js`; rule: app icons drawn in code (T-058, MEMORY D-148) |
 | 2026-12-02 | 0.57 | §6: `lib/ServiceWorkerRegistration.tsx` added; service worker rule: only `push` and `notificationclick` (plus `install`, `activate`), no `fetch` handler, registered on every page, update at once (T-059, MEMORY D-149) |
 | 2026-12-02 | 0.58 | §6: `lib/development-file-watch.ts` added; §11.2: `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS` (set only by Docker Compose); §12.2: client image `node:26.14.0-trixie-slim`, only the package files and `npm ci`, non-root user `node`; §12.3: `client` row with polling, port on `127.0.0.1`, anonymous volumes, `init`, healthy `server`, healthcheck, and the browser addresses; §12.4: polling note and `--build -V` after package changes (T-060, MEMORY D-126) |
+| 2026-12-03 | 0.59 | §13.3: `ci.yml` runs on pull requests to `main` and pushes to `main`; `uv sync --locked` instead of `--frozen` (T-062, MEMORY D-127) |
