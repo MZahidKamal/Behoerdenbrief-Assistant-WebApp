@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.23
+**Document Version:** 0.24
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -60,7 +60,7 @@ Rules for the code:
 | Rule | Value |
 |---|---|
 | Provider | Supabase Auth |
-| Password | At least **12 characters**; leaked-password check enabled in Supabase **(verify plan availability)** |
+| Password | At least **12 characters** (Supabase Auth setting); leaked passwords are rejected by the backend with a Have I Been Pwned range check: only the first 5 characters of the SHA-1 hash leave the server (k-anonymity); if the service fails or takes longer than 3 seconds, the password is allowed and a warning without password data is logged. Every new password goes through the backend: registration and `POST /me/password` (MEMORY D-170) |
 | Email verification | 6-digit code before the account is usable (ARCHITECTURE §7.8) |
 | Duplicate check | Through the backend only (ARCHITECTURE §7.8); responses never reveal another account's email |
 | Password reset | Supabase Auth reset by email; the same general response whether the email exists or not |
@@ -72,13 +72,13 @@ Rules for the code:
 
 | Role | Session lifetime | Notes |
 |---|---|---|
-| User | **30 days** of refresh-token validity | Access tokens are short-lived (Supabase default) |
+| User | **30 days** after the login | Access tokens are short-lived (Supabase default). The backend enforces the 30 days from the token's authentication time: 30 days or more → `401 session_expired`, and the Supabase session is revoked (MEMORY D-170) |
 | Admin | **8 hours** | After 8 hours the admin must log in again with 2FA |
 
 - Logout revokes the refresh token.
 - Account deletion and password change revoke all sessions.
 - Account deletion requires a login within the last 5 minutes (password entered again, API_DESIGN §2.4).
-- Session lifetime settings are configured in Supabase Auth; the 8-hour admin limit is additionally enforced by the backend from the token's authentication time **(verify the claim name in Supabase docs)**.
+- Supabase Auth on the Free plan has no session time-box, so refresh tokens do not expire on their own (MEMORY D-170). The backend enforces both limits from the token's authentication time: 30 days for users, 8 hours for admins. The claim name is confirmed in T-071 (MEMORY K-04).
 - The browser keeps the Supabase session (access and refresh token) in `localStorage`, the supabase-js default (`lib/supabase.ts`). A script that runs through an XSS bug could read it; protection: React escaping and no `dangerouslySetInnerHTML` (§12), and the frontend CSP (T-370). Logout removes the session from the browser (MEMORY D-145).
 
 ### 4.3 Token verification
@@ -429,3 +429,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-03 | 0.21 | §12: `pip-audit` fails on any known vulnerability (it has no severity filter); exceptions only with `--ignore-vuln` and a MEMORY entry (T-064, MEMORY D-129) |
 | 2026-12-03 | 0.22 | §12: `npm audit --audit-level=high` checks all packages of `package-lock.json`, dev packages too; low and moderate findings do not fail (T-066, MEMORY D-151) |
 | 2026-12-03 | 0.23 | §12: Dependabot version updates weekly with a 7-day cooldown; alerts and security updates turned on in the repository settings (T-068, MEMORY D-153) |
+| 2026-12-03 | 0.24 | §4.1: leaked-password check in the backend with Have I Been Pwned k-anonymity, fail open; every new password through the backend; §4.2: 30-day user session limit in the backend, no Supabase time-box on the Free plan (T-070, MEMORY D-170) |

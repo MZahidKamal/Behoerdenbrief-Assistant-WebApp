@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.49
+**Document Version:** 0.50
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -34,7 +34,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
 | M03 Frontend Foundation | T-047 – T-060 (14) | Layout, translations, API client, generated types, auth client, PWA shell |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
-| M05 Users and Authentication | T-070 – T-108 (39) | Register, verify, log in, profile, reference numbers |
+| M05 Users and Authentication | T-070 – T-108, T-390 – T-393 (43) | Register, verify, log in, profile, reference numbers |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
 | M07 Background Worker | T-120 – T-127, T-389 (9) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382 (4) | Legal pages, legal checks, launch checklist |
 
-Total: 389 tasks.
+Total: 393 tasks.
 
 ## 3. Tasks
 
@@ -544,14 +544,14 @@ Total: 389 tasks.
 
 ### M05 Users and Authentication
 
-- [ ] **T-070** **[Developer]** **[Check K-08]** · Supabase Auth settings
+- [x] **T-070** **[Developer]** **[Check K-08]** · Supabase Auth settings
   - Done when: Email signup with code, 30-day user sessions and TOTP MFA are configured in `supabase/config.toml` (MEMORY D-039); the leaked-password check of the production plan is checked; K-08 result in MEMORY.md
   - Depends on: T-388
   - Read: SECURITY §4.1–§4.2
   - Learn: Auth provider settings
 
 - [ ] **T-071** **[Check K-04]** · Supabase token verification and claims
-  - Done when: The claim names for MFA level and authentication time are confirmed (the verification method is decided in MEMORY D-053); result in MEMORY.md
+  - Done when: The claim names for MFA level and authentication time are confirmed (the verification method is decided in MEMORY D-053), and whether the authentication time stays the same when the token is refreshed (needed for T-393); result in MEMORY.md
   - Depends on: T-070
   - Read: SECURITY §4.2–§4.3; API_DESIGN §2.4
   - Learn: JWT structure, signature and claims
@@ -598,6 +598,12 @@ Total: 389 tasks.
   - Read: API_DESIGN §2.5
   - Learn: Cheap writes on frequently used code paths
 
+- [ ] **T-393** · 30-day user session limit
+  - Done when: `get_current_user` rejects a token whose session started 30 days or more ago with `401 session_expired` and revokes that Supabase session; the session start comes from the claim confirmed in T-071; tests with the injected clock one second before, at and after 30 days, with mutation checks
+  - Depends on: T-076, T-071, T-046, T-082
+  - Read: SECURITY §4.2; API_DESIGN §2.2, §3.3; MEMORY D-170
+  - Learn: Enforcing session lifetime on the server
+
 - [ ] **T-079** · Rate limiter
   - Done when: `core/rate_limit.py` counts requests in Redis per key and window; exceeded → `429 rate_limited` with `Retry-After`; tests
   - Depends on: T-022, T-030
@@ -611,7 +617,7 @@ Total: 389 tasks.
   - Learn: Limits per user and per IP address
 
 - [ ] **T-081** · Auth adapter interface and fake
-  - Done when: An interface for creating unconfirmed users, checking codes, sending reset emails, enabling and disabling users and revoking sessions; a fake for tests
+  - Done when: An interface for creating unconfirmed users, checking codes, sending reset emails, setting a user's password, enabling and disabling users and revoking sessions; a fake for tests
   - Depends on: T-072
   - Read: ARCHITECTURE §8; API_DESIGN §2.1
   - Learn: Adapters and fakes
@@ -634,9 +640,15 @@ Total: 389 tasks.
   - Read: ARCHITECTURE §7.8; DATA_MODEL §5; PRD A-07, A-10
   - Learn: Business rules in a service
 
+- [ ] **T-390** · Leaked-password check
+  - Done when: `integrations/leaked_passwords/` has an interface, an adapter for the Have I Been Pwned range API and a fake; only the first 5 characters of the SHA-1 hash leave the server (k-anonymity), with the header `Add-Padding: true`; a password counts as leaked when its hash suffix appears with a count of at least 1; timeout and outage behaviour as in MEMORY D-170; unit tests with `httpx.MockTransport` for found, not found, padding lines, timeout and error status, with mutation checks
+  - Depends on: T-014
+  - Read: SECURITY §4.1; ARCHITECTURE §8; MEMORY D-170
+  - Learn: k-anonymity and calling a public API safely
+
 - [ ] **T-085** · `POST /registrations`
-  - Done when: Validation (field limits, age ≥ 18, consents), authentication rate limit, responses and error codes of API_DESIGN §4.2; API tests
-  - Depends on: T-084, T-080
+  - Done when: Validation (field limits, age ≥ 18, consents), leaked-password check with T-390 (`422 password_rejected`), authentication rate limit, responses and error codes of API_DESIGN §4.2; API tests
+  - Depends on: T-084, T-080, T-390
   - Read: API_DESIGN §1.12, §4.2
   - Learn: Request schemas and validation
   - Note: First name and last name must be in Latin letters, as on German letters. The name normalisation removes some Bengali signs (virama, nukta), so names in Bengali script could give a wrong identity hash (MEMORY D-123). This task decides the exact allowed characters, and the same check applies to the name change in T-092 and to the frontend Zod schema.
@@ -659,6 +671,12 @@ Total: 389 tasks.
   - Depends on: T-081, T-080
   - Read: API_DESIGN §4.2; SECURITY §4.1
   - Learn: Safe password reset requests
+
+- [ ] **T-391** · `POST /me/password`
+  - Done when: An authenticated request (normal session or Supabase recovery session) with a new password: length check and leaked-password check (T-390, `422 password_rejected`); the backend sets the password through the Auth adapter and revokes all other sessions (SECURITY §4.2); from a normal session it needs a login within the last 5 minutes (`403 recent_login_required`); authentication rate limit; API tests
+  - Depends on: T-390, T-076, T-080, T-082
+  - Read: API_DESIGN §2.1, §2.4; SECURITY §4.1–§4.2
+  - Learn: Moving a security check from the browser to the server
 
 - [ ] **T-089** · `POST /reactivations`
   - Done when: Always 202; a code is sent only for a deleted account; API tests
@@ -733,14 +751,14 @@ Total: 389 tasks.
   - Learn: Login flows in the browser
 
 - [ ] **T-101** · Frontend: logout and expired sessions
-  - Done when: Logout button; an expired or revoked session leads to the login page; component tests
-  - Depends on: T-100
+  - Done when: Logout button; an expired or revoked session, or `401 session_expired` from the API, signs the user out and leads to the login page; component tests
+  - Depends on: T-100, T-393
   - Read: SECURITY §4.2; SCREENS §1.1, §2.3
   - Learn: Session lifecycle
 
 - [ ] **T-102** · Frontend: password reset
-  - Done when: Request page and new-password page (Supabase recovery link); component tests
-  - Depends on: T-100, T-088
+  - Done when: Request page and new-password page (Supabase recovery link); the new password is sent to `POST /me/password` (T-391), not set with Supabase Auth in the browser; component tests
+  - Depends on: T-100, T-088, T-391
   - Read: API_DESIGN §4.2; SCREENS S-06
   - Learn: Password reset flows
 
@@ -767,6 +785,12 @@ Total: 389 tasks.
   - Depends on: T-105
   - Read: PRD A-04–A-05; API_DESIGN §4.3; SCREENS S-13
   - Learn: Edit forms with existing data
+
+- [ ] **T-392** · Frontend: change password in settings
+  - Done when: In S-13, "Change password" asks for the current password again (Supabase login), then the new password twice, and sends it to `POST /me/password`; `password_rejected` and `recent_login_required` are shown; component tests
+  - Depends on: T-106, T-391
+  - Read: SCREENS S-13; SECURITY §4.1
+  - Learn: Re-authentication before sensitive changes
 
 - [ ] **T-107** · Frontend: reference numbers
   - Done when: List, add, edit and delete reference numbers per authority; component tests
@@ -2436,7 +2460,7 @@ Total: 389 tasks.
   - Learn: Processor agreements under the DSGVO
 
 - [ ] **T-374** **[Developer]** · Production Supabase
-  - Done when: The existing cloud project in `eu-west-1` is renamed to `Behoerdenbrief_Assistant_WebApp_ProductionDB` (MEMORY D-054), with buckets, Auth settings as in `supabase/config.toml`, custom SMTP and backups; the secret API key from T-032 is revoked and a new one is created for Render only; secrets only in Render
+  - Done when: The existing cloud project in `eu-west-1` is renamed to `Behoerdenbrief_Assistant_WebApp_ProductionDB` (MEMORY D-054), with buckets, Auth settings as in `supabase/config.toml`, custom SMTP and backups; the confirmation email (`supabase/templates/confirmation.html`) gets its final English and Bengali text and layout and is tested with a real email through Mailjet; the secret API key from T-032 is revoked and a new one is created for Render only; secrets only in Render
   - Depends on: T-372
   - Read: ARCHITECTURE §11, §13; SECURITY §13
   - Learn: Separating environments
@@ -2549,3 +2573,4 @@ Total: 389 tasks.
 | 2026-12-03 | 0.47 | T-067 done (job `docker` in `ci.yml`: plain `docker build` of the server image, no push and no registry secret; smoke test starts the container with `APP_ENV=production` and public test values and waits for `GET /health`; two isolated failure proofs on a throwaway branch: missing folder in the Dockerfile (build), dev-only import in the app (smoke test); ARCHITECTURE 0.64, MEMORY 0.61 D-152) |
 | 2026-12-03 | 0.48 | T-068 done (`.github/dependabot.yml`: weekly update pull requests for uv, npm, GitHub Actions, Docker and Docker Compose, 7-day cooldown, minor and patch grouped, prefixes as in RULES §11.2; schema check passed; "Done when" says uv instead of pip; ARCHITECTURE 0.65, SECURITY 0.23, RULES 0.17, MEMORY 0.62 D-153) |
 | 2026-12-03 | 0.49 | T-069 done (ruleset `main` replaces `protect-main`: required checks `backend`, `frontend` and `docker` from GitHub Actions, branch up to date, squash only, linear history, no bypass; failure proof on PR #84 showed `BLOCKED`; secret scanning and push protection on again); T-068 Note: Dependabot not yet processed after the merge of PR #83 (K-44); ARCHITECTURE 0.66, RULES 0.18, MEMORY 0.63 D-154 |
+| 2026-12-03 | 0.50 | T-070 done (`supabase/config.toml`: password at least 12 characters, email confirmation with a 6-digit code and template `supabase/templates/confirmation.html`, code valid 1 hour, 60 seconds between emails, TOTP enrolment and verification on, no session time-box; local proofs and mutation proofs for password, signup code and TOTP; K-08 done; SECURITY 0.24, MEMORY 0.64 D-170, API_DESIGN 0.13, SCREENS 0.5); new tasks T-390 – T-393 in M05 (leaked-password check, `POST /me/password`, change password in settings, 30-day session limit); T-071, T-081, T-085, T-101, T-102 and T-374 changed; 393 tasks |

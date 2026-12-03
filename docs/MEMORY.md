@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.63
+**Document Version:** 0.64
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -280,7 +280,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Cloud development project with a test database in it (D-029, D-032, replaced); two local Supabase projects at the same time (rejected: needs the experimental `supabase stack` feature); a plain Postgres container (rejected: no Supabase roles, no Auth and no Storage).
 - Details: ARCHITECTURE §9, §12, §13.2; DATA_MODEL §9
 
-### 2.3 Data and Security (D-040 – D-059)
+### 2.3 Data and Security (D-040 – D-059, D-170 – D-189)
 
 #### D-040 · 2026-11-19 · Application-level encryption
 - Decision: Letter content, personal data and stored files are encrypted with AES-256-GCM in the application (key versions, rotation); repositories encrypt and decrypt; admin queries never read encrypted columns.
@@ -401,6 +401,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: PRD R-04 shows the draft inside the app. A new tab breaks the one-time token on reload and takes the user out of the app. Framing only by our own origin keeps the clickjacking protection.
 - Alternatives: Preview only in a new tab (rejected: a reload burns the one-time token, and the user leaves the app); framing allowed for all API responses (rejected: it removes the clickjacking protection from every response).
 - Details: SECURITY §7, §12; ARCHITECTURE §11.1; SCREENS §9 SC-O6; MEMORY D-111
+
+#### D-170 · 2026-12-03 · Supabase Free plan: leaked-password check and 30-day session limit in the backend
+- Decision: Production stays on the Supabase Free plan. The backend rejects leaked passwords with a Have I Been Pwned range check: only the first 5 characters of the SHA-1 hash leave the server (k-anonymity), with the header `Add-Padding: true`; a password is leaked when its count is at least 1; timeout 3 seconds, no retry; if the service fails or is too slow, the password is allowed and a warning without any password data is logged. Every new password goes through the backend: registration (T-085) and `POST /me/password` (T-391) for the reset link and the settings page; the browser no longer sets passwords with Supabase Auth. The backend ends a user session when the authentication time in the token is 30 days old or more (`401 session_expired`, and the Supabase session is revoked), like the 8-hour admin limit. `supabase/config.toml` has no `[auth.sessions]` time-box, so local behaves like production.
+- Reason: Developer decision: no paid Supabase plan. Supabase offers the leaked-password check and the session time-box only on Pro and above; TOTP MFA is free on all plans (Supabase docs, checked 2026-12-03). Fail open, because the 12-character minimum still applies and an outage of an outside service must not block registration. A check only at registration or only in the browser would leave a gap.
+- Alternatives: Pro plan (rejected: monthly cost); check only at registration (rejected: the reset link and the settings page would skip it); check in the browser before `updateUser` (rejected: can be skipped); fail closed with `503` (rejected: an outside outage blocks registration); the backend stores the first time it sees each `session_id` (rejected for now: needs storage; used only if T-071 shows that the authentication time changes on token refresh).
+- Details: SECURITY §4.1–§4.2; TASKS T-071, T-085, T-101, T-102, T-390 – T-393; MEMORY K-04, K-08
 
 ### 2.4 AI and RAG (D-060 – D-079)
 
@@ -939,7 +945,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-05 | Supabase signup code: `{{ .Token }}` in the "Confirm signup" template and server-side code check; fallback: own code via Mailjet | ARCHITECTURE §13.5; API_DESIGN §4.2 | open | |
 | K-06 | Supabase Admin API provides verification codes for E2E test users | ARCHITECTURE §9.3 | open | |
 | K-07 | Extra database `behoerdenbrief_testdb` with pgvector in the Supabase dev project (else separate test project) | ARCHITECTURE §13.5 | done | Not needed: the TestDB is a second database in the local Supabase (D-039); CI uses `supabase db start` (D-116). 2026-11-26 |
-| K-08 | Supabase leaked-password check on the chosen plan | SECURITY §4.1 | open | |
+| K-08 | Supabase leaked-password check on the chosen plan | SECURITY §4.1 | done | Supabase offers the leaked-password check and the session time-box only on Pro and above (Supabase docs, checked 2026-12-03). Production stays on the Free plan; both protections are built in the backend (D-170, T-390, T-393). 2026-12-03 |
 | K-09 | Provider disk encryption, Supabase backup encryption and backup retention | SECURITY §5.2, §6, §16.3 | open | |
 | K-10 | EU availability: Render (web service, background worker and Key Value in one EU region), Sentry EU region; Supabase in an EU region | ARCHITECTURE §13.5 | open | Supabase done: any EU region (D-054); production is the existing project in `eu-west-1`. 2026-11-26 |
 | K-11 | Prices and free-tier limits: Render, Supabase, Sentry, Stripe fees, Mailjet | ARCHITECTURE §13.5 | open | |
@@ -1105,3 +1111,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-03 | 0.61 | D-152 (CI server image: own job `docker`, plain `docker build` with no new action, no push and no registry secret; smoke test with `APP_ENV=production` and public test values waits for `GET /health`; two failure proofs on PR #81) |
 | 2026-12-03 | 0.62 | D-153 (Dependabot: weekly version updates for uv, npm, GitHub Actions, Docker and Docker Compose, Monday 06:00 Europe/Berlin, 7-day cooldown, minor and patch grouped, Python minor and Node.js major ignored in Docker, prefixes as in RULES §11.2; security updates in the repository settings; `ci.yml` versions follow Docker updates by hand) |
 | 2026-12-03 | 0.63 | D-154 (required CI checks on `main`: ruleset `main` replaces `protect-main`, checks `backend`, `frontend` and `docker` from GitHub Actions, branch up to date, squash only, linear history, no bypass; failure proof on PR #84; secret scanning and push protection on again); D-051 points to D-154; new open check K-44 (Dependabot not yet processed after the merge of PR #83) |
+| 2026-12-03 | 0.64 | D-170 (Supabase Free plan: leaked-password check with Have I Been Pwned k-anonymity and 30-day session limit in the backend; fail open with a 3-second timeout; every new password through the backend; no local session time-box); K-08 done; area 2.3 gets a second range D-170 – D-189, because D-040 – D-059 is full |
