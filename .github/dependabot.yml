@@ -1,0 +1,99 @@
+# Dependabot: weekly update pull requests for all dependencies
+# (ARCHITECTURE §13.3, SECURITY §12, MEMORY D-153).
+# Security updates are a repository setting, not part of this file.
+# They use the matching entry below for the commit message.
+version: 2
+
+updates:
+  # Backend Python packages: server_side/pyproject.toml and uv.lock.
+  - package-ecosystem: uv
+    directory: /server_side
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    # Wait 7 days after a release, so a broken or malicious release is
+    # usually found and removed first. Security updates never wait.
+    cooldown:
+      default-days: 7
+    # One pull request for all minor and patch updates.
+    # Each major update gets its own pull request.
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+    # Pull request titles follow RULES §11.2.
+    commit-message:
+      prefix: build(server)
+
+  # Frontend packages: client_side/package.json and package-lock.json.
+  - package-ecosystem: npm
+    directory: /client_side
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: build(client)
+
+  # Actions in .github/workflows/ (pinned to commit SHAs; Dependabot
+  # updates the SHA and the version comment on the same line).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    groups:
+      actions-minor-and-patch:
+        update-types: [minor, patch]
+    commit-message:
+      prefix: ci(ci)
+
+  # Base images in the two Dockerfiles.
+  - package-ecosystem: docker
+    directories:
+      - /server_side
+      - /client_side
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    ignore:
+      # A new Python minor version is a project decision: Celery must
+      # support it first (MEMORY K-03).
+      - dependency-name: python
+        update-types:
+          - version-update:semver-major
+          - version-update:semver-minor
+      # A new Node.js major version is a project decision (MEMORY D-107).
+      - dependency-name: node
+        update-types:
+          - version-update:semver-major
+    commit-message:
+      prefix: build(docker)
+
+  # The Redis image in docker-compose.yml (local development only).
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "06:00"
+      timezone: Europe/Berlin
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: build(docker)

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.47
+**Document Version:** 0.48
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -526,11 +526,12 @@ Total: 389 tasks.
   - Learn: Building images in CI
   - Note: Job `docker` in `ci.yml` on `ubuntu-26.04` in `server_side/`, 10-minute timeout, in parallel with `backend` and `frontend`: checkout as in the other jobs (same SHA, no stored credentials), then plain `docker build --tag behoerdenbrief-server:ci .` (the runner's Docker uses BuildKit, so no new action), then a smoke test: the container starts with `APP_ENV=production` and the invented public test values of `server_side/tests/conftest.py` (on that step only, passed with `--env NAME`), and the step waits up to 30 s for `GET /health`; if it does not answer, the step prints the container log and fails. Nothing is pushed: no registry, no login, no secret; `permissions: contents: read` stays. Green run on PR #82 (run 32, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47118379932). Failure proofs on the throwaway PR #81 (closed without merging), one isolated change per run, each first checked locally in a clean clone with Docker Desktop: (P1) the Dockerfile copies a folder that does not exist, and only the build step turned red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47106646658); (P2) `app/main.py` imports the dev-only package `pytest`: the build passed, and only the smoke test turned red with `ModuleNotFoundError` (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47107030674) (MEMORY D-152).
 
-- [ ] **T-068** · Dependabot
-  - Done when: `.github/dependabot.yml` for pip, npm and GitHub Actions
+- [x] **T-068** · Dependabot
+  - Done when: `.github/dependabot.yml` for uv, npm, GitHub Actions, Docker and Docker Compose
   - Depends on: T-062
   - Read: SECURITY §12
   - Learn: Automatic dependency updates
+  - Note: `.github/dependabot.yml` (version 2) with five entries: `uv` in `/server_side`, `npm` in `/client_side`, `github-actions` in `/`, `docker` in `/server_side` and `/client_side`, `docker-compose` in `/`. All run weekly on Monday at 06:00 Europe/Berlin and wait 7 days after a release (`cooldown`). For uv, npm and GitHub Actions, minor and patch updates come in one grouped pull request per ecosystem; each major update gets its own. Docker ignores Python minor and major updates and Node.js major updates. Prefixes follow RULES §11.2: `build(server)`, `build(client)`, `ci(ci)`, `build(docker)`. Dependabot alerts and security updates are turned on in the repository settings by the developer. Before the commit, `check-jsonschema` 0.40.0 with `--builtin-schema vendor.dependabot` passed (MEMORY D-153).
 
 - [ ] **T-069** **[Developer]** · Required CI checks on `main`
   - Done when: Branch protection requires all CI jobs to pass before merge
@@ -2544,3 +2545,4 @@ Total: 389 tasks.
 | 2026-12-03 | 0.45 | T-065 done (job `frontend` in `ci.yml`: `actions/setup-node` v7.2.0 pinned to a commit SHA, Node.js 26.14.0, npm cache; `npm ci`, ESLint, `next typegen`, `tsc --noEmit`, Vitest with coverage ≥ 70 %; four isolated failure proofs on a throwaway branch: lint, types, failing test, coverage below 70 %; ARCHITECTURE 0.62, MEMORY 0.59 D-150) |
 | 2026-12-03 | 0.46 | T-066 done (job `frontend`: `npm audit --audit-level=high`, `next build` without `NEXT_PUBLIC_*` values, OpenAPI export with uv and public test values, fails if `openapi.json` or `schema.d.ts` changed; threshold proven lock-only; four isolated failure proofs on a throwaway branch: audit, build, backend change without new types, hand edit of `schema.d.ts`; ARCHITECTURE 0.63, SECURITY 0.22, MEMORY 0.60 D-151) |
 | 2026-12-03 | 0.47 | T-067 done (job `docker` in `ci.yml`: plain `docker build` of the server image, no push and no registry secret; smoke test starts the container with `APP_ENV=production` and public test values and waits for `GET /health`; two isolated failure proofs on a throwaway branch: missing folder in the Dockerfile (build), dev-only import in the app (smoke test); ARCHITECTURE 0.64, MEMORY 0.61 D-152) |
+| 2026-12-03 | 0.48 | T-068 done (`.github/dependabot.yml`: weekly update pull requests for uv, npm, GitHub Actions, Docker and Docker Compose, 7-day cooldown, minor and patch grouped, prefixes as in RULES §11.2; schema check passed; "Done when" says uv instead of pip; ARCHITECTURE 0.65, SECURITY 0.23, RULES 0.17, MEMORY 0.62 D-153) |

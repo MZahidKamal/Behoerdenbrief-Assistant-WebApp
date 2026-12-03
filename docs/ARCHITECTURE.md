@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.64
+**Document Version:** 0.65
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -1045,12 +1045,15 @@ ci.yml — on every pull request to main and every push to main:
     → vitest with coverage ≥ 70 % → next build (no NEXT_PUBLIC_* values needed)
     → uv sync --locked (server_side/) → regenerate API types from OpenAPI
     → fail if openapi.json or schema.d.ts changed
-  Dependabot (.github/dependabot.yml): weekly update pull requests for uv, npm, Docker and GitHub Actions
   docker job (runs in server_side/, in parallel with the other jobs):
     docker build (proves the production image builds; nothing is pushed)
     → start the container with APP_ENV=production and public test values
     → wait up to 30 s for GET /health (proves the image starts; fails
       with the container log otherwise)
+  Dependabot (.github/dependabot.yml, a separate file, not a job of ci.yml):
+    weekly update pull requests (Monday 06:00 Europe/Berlin, 7-day cooldown)
+    for uv, npm, GitHub Actions, Docker and Docker Compose; minor and patch
+    grouped per ecosystem; its pull requests run ci.yml like any other
 
 deploy.yml — on push to main, only after ci.yml succeeded:
   e2e job:
@@ -1169,3 +1172,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-03 | 0.62 | §13.3: frontend job generates the Next.js route types (`next typegen`) before `tsc --noEmit`; Vitest with coverage ≥ 70 % (T-065, MEMORY D-150) |
 | 2026-12-03 | 0.63 | §10: the API types check compares `openapi.json` and `schema.d.ts`; §13.3: `next build` needs no `NEXT_PUBLIC_*` values, and the frontend job installs the backend packages (`uv sync --locked`) for the OpenAPI export (T-066, MEMORY D-151) |
 | 2026-12-03 | 0.64 | §13.3: the docker job builds the server image without pushing it and smoke tests `GET /health` with `APP_ENV=production` and public test values (T-067, MEMORY D-152) |
+| 2026-12-03 | 0.65 | §13.3: Dependabot moved below the jobs, because it is not a job; adds Docker Compose, Monday 06:00 Europe/Berlin, a 7-day cooldown and grouped minor and patch updates (T-068, MEMORY D-153) |
