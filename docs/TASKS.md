@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.50
+**Document Version:** 0.51
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -51,9 +51,9 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M19 RAG Evaluation | T-352 – T-356 (5) | Evaluation dataset for all launch authorities and chat questions, metrics, calibration |
 | M20 End-to-End and Hardening | T-357 – T-371 (15) | Playwright scenarios, Sentry, security headers, security tests |
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
-| M22 Legal and Launch | T-379 – T-382 (4) | Legal pages, legal checks, launch checklist |
+| M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 393 tasks.
+Total: 394 tasks.
 
 ## 3. Tasks
 
@@ -2520,6 +2520,12 @@ Total: 393 tasks.
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
 
+- [ ] **T-394** **[Developer]** · Switch the repository to private
+  - Done when: Before the switch, the current GitHub documentation is checked for what a private repository keeps on the chosen GitHub plan (rulesets and required checks on `main`, secret scanning, push protection, Dependabot, Actions minutes), and the result is in MEMORY.md; the developer switches the repository to private; after the switch, the repository shows "Private", and the ruleset, required checks and secret scanning are checked again; documents that say "public repository" are updated
+  - Depends on: T-382
+  - Read: MEMORY D-051, D-171, K-21; SECURITY §12–§13
+  - Learn: What repository visibility changes
+
 ## 4. Change Log
 
 | Date | Version | Changes |
@@ -2574,3 +2580,4 @@ Total: 393 tasks.
 | 2026-12-03 | 0.48 | T-068 done (`.github/dependabot.yml`: weekly update pull requests for uv, npm, GitHub Actions, Docker and Docker Compose, 7-day cooldown, minor and patch grouped, prefixes as in RULES §11.2; schema check passed; "Done when" says uv instead of pip; ARCHITECTURE 0.65, SECURITY 0.23, RULES 0.17, MEMORY 0.62 D-153) |
 | 2026-12-03 | 0.49 | T-069 done (ruleset `main` replaces `protect-main`: required checks `backend`, `frontend` and `docker` from GitHub Actions, branch up to date, squash only, linear history, no bypass; failure proof on PR #84 showed `BLOCKED`; secret scanning and push protection on again); T-068 Note: Dependabot not yet processed after the merge of PR #83 (K-44); ARCHITECTURE 0.66, RULES 0.18, MEMORY 0.63 D-154 |
 | 2026-12-03 | 0.50 | T-070 done (`supabase/config.toml`: password at least 12 characters, email confirmation with a 6-digit code and template `supabase/templates/confirmation.html`, code valid 1 hour, 60 seconds between emails, TOTP enrolment and verification on, no session time-box; local proofs and mutation proofs for password, signup code and TOTP; K-08 done; SECURITY 0.24, MEMORY 0.64 D-170, API_DESIGN 0.13, SCREENS 0.5); new tasks T-390 – T-393 in M05 (leaked-password check, `POST /me/password`, change password in settings, 30-day session limit); T-071, T-081, T-085, T-101, T-102 and T-374 changed; 393 tasks |
+| 2026-12-03 | 0.51 | New task T-394 in M22 (switch the repository to private after the project is finished, MEMORY D-171); 394 tasks; MEMORY 0.65 D-171 |
