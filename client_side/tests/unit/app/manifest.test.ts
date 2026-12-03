@@ -45,7 +45,7 @@ describe("manifest", () => {
     const webAppManifest = manifest();
 
     // Assert
-    expect(webAppManifest.display).toBe("standalone");
+    expect(webAppManifest.display).toBe("browser");
   });
 
   it("test_manifest_language_is_english_left_to_right", () => {
