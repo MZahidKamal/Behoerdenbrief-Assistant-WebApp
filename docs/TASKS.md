@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.42
+**Document Version:** 0.43
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -491,11 +491,12 @@ Total: 389 tasks.
   - Learn: Workflows, jobs, steps and runners
   - Note: `.github/workflows/ci.yml`, job `backend` on `ubuntu-26.04` in `server_side/`, 10-minute timeout: `pull_request` and `push` to `main`, `permissions: contents: read`, checkout without stored credentials, a new run cancels the older one except on `main`; `actions/checkout` v7.0.1 and `astral-sh/setup-uv` v10.4.1 pinned to commit SHAs; uv 0.13.6 and Python 3.14.10 as in `server_side/Dockerfile`; uv cache keyed on `server_side/uv.lock`. Failure proof: a mypy error made in the GitHub web editor on a throwaway branch turned the job red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47020641733) (MEMORY D-127).
 
-- [ ] **T-063** · CI: backend tests
+- [x] **T-063** · CI: backend tests
   - Done when: The job starts the database with `supabase/setup-cli` (pinned version) and `supabase db start`, creates the TestDB, runs pytest against it with coverage ≥ 80 % and uploads the Allure results as an artifact (MEMORY D-116)
   - Depends on: T-062, T-040
   - Read: ARCHITECTURE §13; RULES §10
   - Learn: Secrets, artifacts and test reports in CI
+  - Note: Job `backend` in `ci.yml`, timeout 15 minutes: `supabase/setup-cli` v3.2.0 pinned to its commit SHA with Supabase CLI 3.4.0 (as in the README); `supabase db start` from the repository root (38–52 s in CI); TestDB created with the README `docker exec … psql` command; one pytest run with `--cov=app --cov-fail-under=80 --alluredir=allure-results`, `TEST_DATABASE_URL` (public local default, not a secret) only on that step; `actions/upload-artifact` v7.0.2 pinned to its commit SHA, `if: always()`, kept 14 days. Failure proof on the throwaway PR #73 (closed without merging), both changes made in the GitHub web editor: a failing test turned the test step red (run #6, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47028150981; the Allure results were still uploaded), and running only one test file turned it red on the coverage gate alone (run #8, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47029760061; 39.68 %) (MEMORY D-128).
 
 - [ ] **T-064** · CI: Python dependency audit
   - Done when: `pip-audit` runs in the backend job
@@ -2534,3 +2535,4 @@ Total: 389 tasks.
 | 2026-12-02 | 0.40 | T-059 done (`public/service-worker.js`: only `install`, `activate`, `push` and `notificationclick`, no `fetch` handler, no cache; JSON push `{ title, body, url }` with an English fallback pair and same-origin paths only; `lib/ServiceWorkerRegistration.tsx` in the root layout registers it on every page with scope `/` and `updateViaCache: "none"`, update at once with `skipWaiting` and `clients.claim`; no new package; unit tests run the real worker in a Node vm with a fake `self`, ten mutation checks; hand test in Chrome including the update; ARCHITECTURE 0.57, SECURITY 0.20, MEMORY 0.54 D-149) |
 | 2026-12-02 | 0.41 | T-060 done (`client_side/Dockerfile` for development only: `node:26.14.0-trixie-slim`, only the two package files and `npm ci`, non-root user `node`, `npm run dev` on port 3000; `client_side/.dockerignore`; `client` service in `docker-compose.yml` with `env_file: client_side/.env.local`, port only on `127.0.0.1`, code mounted, anonymous volumes for `node_modules` and `.next`, `init: true`, `depends_on: server (healthy)`, healthcheck with `node`; file polling every 1000 ms through `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS`, read by `lib/development-file-watch.ts` in `next.config.ts`; unit tests with two mutation checks; hand test passed; MEMORY D-126) |
 | 2026-12-03 | 0.42 | T-062 done (`.github/workflows/ci.yml`: job `backend` with `uv sync --locked`, `ruff check`, `ruff format --check`, `mypy`; actions pinned to commit SHAs, uv 0.13.6, Python 3.14.10, `contents: read`, concurrency, uv cache; failure proof with a mypy error on a throwaway branch; ARCHITECTURE 0.59, MEMORY 0.56 D-127); T-061 partial status note (MEMORY K-43) |
+| 2026-12-03 | 0.43 | T-063 done (job `backend`: Supabase CLI 3.4.0 with `supabase/setup-cli` pinned to a commit SHA, `supabase db start`, TestDB, one pytest run with coverage ≥ 80 %, Allure results artifact with `if: always()` and 14 days; timeout 15 minutes; failure proofs for a failing test and for coverage below 80 %; ARCHITECTURE 0.60, MEMORY 0.57 D-128) |

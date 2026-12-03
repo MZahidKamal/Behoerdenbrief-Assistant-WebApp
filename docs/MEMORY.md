@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.56
+**Document Version:** 0.57
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -760,6 +760,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Version tags such as `@v7` (rejected: can move); `ubuntu-latest` (rejected: changes the OS without notice); `uv sync --frozen` (rejected, see reason); no cache (rejected: slower; the lock check stays the same); `push` on every branch (rejected: double runs).
 - Details: ARCHITECTURE §13.3; TASKS T-062
 
+#### D-128 · 2026-12-03 · CI backend tests
+- Decision: The `backend` job in `ci.yml` (timeout 15 minutes) installs Supabase CLI 3.4.0, the version in the README, with `supabase/setup-cli` v3.2.0 (`689adcfb80d947100a1eab127289b97d1fb07b13`). It starts only the database with `supabase db start` from the repository root and creates the TestDB with the README `docker exec … psql` command. All backend tests run in one pytest run with `--cov=app --cov-fail-under=80 --alluredir=allure-results`. `TEST_DATABASE_URL` is a plain `env` value on the test step only (`postgres:postgres@127.0.0.1:54322`, the public local default); all other settings are the dummy values from `tests/conftest.py`. `actions/upload-artifact` v7.0.2 (`cf430e030ddbb5b0abf93d22962f4752f3646cd9`) uploads `server_side/allure-results` with `if: always()`, `if-no-files-found: warn` and 14 days retention. The tests stay in the same job as lint and types.
+- Reason: The same CLI version and database image as on the developer's computer give the same results. The tests need only Postgres, pgvector and the Supabase roles; the database start took 38–52 s in CI. The README command keeps one way to create the TestDB. One run lets coverage count all tests. The URL holds no secret, and setting it only on the test step keeps it away from other steps. Results help most after a failure, so they are always uploaded; `warn` keeps a missing folder after an earlier failure from hiding the real error. One job matches ARCHITECTURE §13.3 and does not repeat checkout and setup. Failure proof on the throwaway PR #73: a failing test and coverage below 80 % (39.68 %) each turned the test step red.
+- Alternatives: Supabase CLI 3.5.0 (not now: CI and the README stay on the same version, K-42); `supabase start` (rejected: also starts Auth, Storage and other services that the tests do not use); `psql` on the runner (rejected: a second way next to the README); two pytest runs with `--cov-append` (rejected: the gate would have to run only on the last run, which is easy to get wrong); `TEST_DATABASE_URL` as a GitHub secret (rejected: it is not secret, D-116); a separate `backend-tests` job (rejected: repeats checkout and setup, and adds one more required check in T-069); upload only on success or `if-no-files-found: error` (rejected, see reason).
+- Details: ARCHITECTURE §9.2, §13.3; RULES §10.1, §10.3; TASKS T-063
+
 ### 2.7 User Interface (D-130 – D-149)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -1055,3 +1061,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-02 | 0.54 | D-149 (service worker shell: push and notification click only, no `fetch` handler, no cache; registered on every page; update at once) |
 | 2026-12-02 | 0.55 | D-126 (frontend container for local development; file polling with `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS`); new open checks K-41 (version ranges in `client_side/package.json`, ESLint 9 deprecated) and K-42 (Supabase CLI 3.5.0 available) |
 | 2026-12-03 | 0.56 | D-127 (CI workflow basics: triggers, read-only rights, concurrency, actions pinned to commit SHAs, uv 0.13.6, Python 3.14.10, `uv sync --locked`, uv cache); new open check K-43 (Stripe webhook secret for E2E in CI) |
+| 2026-12-03 | 0.57 | D-128 (CI backend tests: Supabase CLI 3.4.0 with pinned `supabase/setup-cli`, `supabase db start`, TestDB, one pytest run with coverage ≥ 80 %, Allure results artifact with `if: always()` and 14 days) |
