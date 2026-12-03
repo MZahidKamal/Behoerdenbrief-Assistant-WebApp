@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.17
+**Document Version:** 0.18
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -361,7 +361,8 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 
 ### 11.1 Branches
 
-- `main` is always deployable and protected: changes only through pull requests with green CI.
+- `main` is always deployable and protected: changes only through pull requests with green CI. GitHub enforces this with the branch ruleset `main`: required checks `backend`, `frontend` and `docker` (GitHub Actions), branch up to date with `main`, squash merge only, no force push, no deletion, no bypass (MEMORY D-154).
+- If a job in `ci.yml` is renamed, removed or added, the developer changes the required checks of the ruleset before that pull request is merged; otherwise the old name waits forever and blocks every merge (MEMORY D-154).
 - One short-lived branch per task: **`<type>/<task id>-<short-description>`**, e.g. `feat/T-012-letter-upload` (task ids from TASKS.md).
 - The assistant does all Git and GitHub work: creates the branch, commits, pushes, opens the pull request, squash-merges it after the developer's review, checks the merge on GitHub, updates `main` and deletes the branch. **Before each of these commands it asks the developer and waits for the permission** (MEMORY D-115).
 - Exception: Dependabot opens its own branches (`dependabot/…`) and pull requests; their titles follow §11.2 through the prefixes in `.github/dependabot.yml`. They are reviewed and squash-merged like any other pull request, only with green CI. If a Docker update changes Python, Node.js or uv, the same version in `ci.yml` is changed in the same pull request (MEMORY D-153).
@@ -405,3 +406,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-01 | 0.15 | §2: components copied from shadcn/ui keep the tool's kebab-case file names; `cn` stays as it is (MEMORY D-133, D-134); §5: rule for the shadcn/ui tool: no `init`, `add` with `--dry-run` first, never `--overwrite` (T-048, MEMORY D-135) |
 | 2026-12-03 | 0.16 | §1.5: local pip-audit command with the same flags as CI (T-064, MEMORY D-129) |
 | 2026-12-03 | 0.17 | §11.1: Dependabot branches and pull requests are the only exception to the branch name rule; a Docker update also changes the version in `ci.yml` (T-068, MEMORY D-153) |
+| 2026-12-03 | 0.18 | §11.1: the ruleset `main` enforces green CI (`backend`, `frontend`, `docker`), squash only and no bypass; renaming a CI job needs a ruleset change (T-069, MEMORY D-154) |

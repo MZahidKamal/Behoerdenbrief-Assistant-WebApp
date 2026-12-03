@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.62
+**Document Version:** 0.63
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -349,7 +349,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: DATA_MODEL `token_usages`, §5; API_DESIGN §5.6
 
 #### D-051 · 2026-11-22 · Public GitHub repository
-- Decision: The GitHub repository is public; `main` is protected by the branch ruleset `protect-main` (pull request required, squash merge only, no force push, no deletion, empty bypass list); secret scanning and push protection are on; fork pull request workflows need approval.
+- Decision: The GitHub repository is public; `main` is protected by the branch ruleset `protect-main` (pull request required, squash merge only, no force push, no deletion, empty bypass list); secret scanning and push protection are on; fork pull request workflows need approval. Since 2026-12-03, the ruleset `main` replaces `protect-main` and also requires the CI checks (D-154).
 - Reason: On GitHub Free, a private personal repository has no protected branches, no secret scanning and no push protection; a public repository has all three for free. Security does not depend on hidden code, and secrets are never in Git (SECURITY §13). The full history was checked for secrets before the change.
 - Alternatives: Private repository with GitHub Pro (protected branches, but still no secret scanning); private repository on GitHub Free without protection (both rejected by the developer).
 - Details: RULES §11.1; SECURITY §12
@@ -796,6 +796,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: `pip` (rejected: not our package manager); the `pre-commit` ecosystem (not now: only one hook from `pre-commit-hooks`); one pull request per package (rejected: too many pull requests); one group for all updates (rejected: one breaking major update blocks all others); the default cooldown of 3 days, or none (rejected, see reason); a random time chosen by Dependabot (not chosen); Dependabot's default titles `Bump x from …` (rejected: RULES §11.2); no ignore rules (rejected: pull requests that we would always close); no schema check (rejected: a typo would show only after the merge); pinning Docker base images by digest (not now).
 - Details: ARCHITECTURE §13.3; SECURITY §12; RULES §11.1; TASKS T-068
 
+#### D-154 · 2026-12-03 · Required CI checks on `main`
+- Decision: The branch ruleset `main` (id 28689719, enforcement active, target: default branch) protects `main`. Rules: restrict deletions, block force pushes, require linear history, require a pull request before merging with 0 approvals and squash as the only merge method, and require the status checks `backend`, `frontend` and `docker`, each from GitHub Actions (app id 15368), with "Require branches to be up to date before merging". The bypass list is empty; in an emergency the developer sets the ruleset to "Disabled" and back. The repository allows only squash merging and deletes head branches after merge. "Require an additional approval for unattributed Copilot pull requests" stays on (the default); it has no effect with 0 approvals. The ruleset replaces `protect-main` (D-051), which the developer deleted. If a job in `ci.yml` is renamed, removed or added, the developer changes the required checks before that pull request is merged.
+- Reason: Required checks turn RULES §11.1 ("changes only through pull requests with green CI") into a rule that GitHub enforces. The check names are the job ids, because the jobs have no `name:` (proven with the check runs of `main`). Fixing the source to GitHub Actions means no other app can report a green status with the same name. "Up to date" means CI has tested the pull request together with the newest `main`; Dependabot updates its own branches. With one developer, a required approval could never be given. A ruleset, not a classic branch protection rule, because it can be switched off without deleting it and everyone with read access can see it; one ruleset instead of two keeps all rules in one place. With an empty bypass list, the admin also cannot merge a red pull request; switching the ruleset off is logged. A renamed job would leave the old required name waiting forever and block every merge. Failure proof on the throwaway PR #84 (closed without merging, no merge tried): a wrong expected value in a frontend test turned only `frontend` red, and `mergeStateStatus` was `BLOCKED`, not `UNSTABLE` (run https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47192299757). When this task started, secret scanning and push protection were off, against D-051 and SECURITY §12; the developer turned them on again (Secret Protection), proven with the REST repository settings.
+- Alternatives: Classic branch protection rule (rejected, see reason); keeping `protect-main` next to `main` (rejected: two places); repository admin in the bypass list (rejected: could merge a red pull request); "up to date" off (rejected: a pull request could be tested against an old `main`); "Evaluate" mode (not available: GitHub Enterprise only); a draft pull request for the proof (rejected: GitHub reports `DRAFT`, not `BLOCKED`); a merge try or a direct push to `main` as proof (rejected: the change would land on `main` if the ruleset were wrong); a required approval (rejected: one developer).
+- Details: RULES §11.1; ARCHITECTURE §13.3; SECURITY §12; TASKS T-069
+
 ### 2.7 User Interface (D-130 – D-149)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -969,6 +975,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-41 | `client_side/package.json` has five dev packages with a range instead of an exact version: `"eslint": "^9"`, `"@types/node": "^26.6.6"`, `"@types/react": "^19"`, `"@types/react-dom": "^19"` and `"typescript": "^5"`; npm also marks `eslint@9.39.5` as deprecated. Pin exact versions, and move ESLint to a supported major version | ARCHITECTURE §3.2; T-060 | open | |
 | K-42 | Supabase CLI 3.5.0 is available; the project stays on the pinned 3.4.0 (README, K-39). Read the release notes, then update the CLI, the README version and the CI version together | ARCHITECTURE §3.3, §12.1; README | open | |
 | K-43 | Stripe webhook secret for E2E in CI: a fixed `STRIPE_TEST_WEBHOOK_SECRET` repository secret, or the secret from `stripe listen --print-secret` at run time. `STRIPE_TEST_SECRET_KEY` is set (2026-12-03) | ARCHITECTURE §11.3, §13.3; T-061, T-377 | open | |
+| K-44 | Dependabot version updates: on 2026-12-03 the dependency graph had not processed the merge of PR #83 (it still showed commit 4d5ea6d), and the Dependabot tab said "Dependabot version updates aren't configured yet"; no update job and no pull request. Re-check after Monday 2026-12-07 06:00 Europe/Berlin: the Dependabot tab lists all ecosystems of D-153 with "Last checked", update jobs ran, and pull requests use the prefixes of D-153; if not, look for a config error under "Recent update jobs" | SECURITY §12; ARCHITECTURE §13.3; T-068 | open | |
 
 ### 3.2 Known issues
 
@@ -1097,3 +1104,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-03 | 0.60 | D-151 (CI frontend audit, build and API types check: `npm audit --audit-level=high` on all packages, threshold proven lock-only; `next build` without `NEXT_PUBLIC_*` values and with telemetry off; OpenAPI export with uv 0.13.6 and public test values, fails if `openapi.json` or `schema.d.ts` changed; npm 11.21.3 lock metadata and "No build cache found" accepted for now; four failure proofs on PR #79) |
 | 2026-12-03 | 0.61 | D-152 (CI server image: own job `docker`, plain `docker build` with no new action, no push and no registry secret; smoke test with `APP_ENV=production` and public test values waits for `GET /health`; two failure proofs on PR #81) |
 | 2026-12-03 | 0.62 | D-153 (Dependabot: weekly version updates for uv, npm, GitHub Actions, Docker and Docker Compose, Monday 06:00 Europe/Berlin, 7-day cooldown, minor and patch grouped, Python minor and Node.js major ignored in Docker, prefixes as in RULES §11.2; security updates in the repository settings; `ci.yml` versions follow Docker updates by hand) |
+| 2026-12-03 | 0.63 | D-154 (required CI checks on `main`: ruleset `main` replaces `protect-main`, checks `backend`, `frontend` and `docker` from GitHub Actions, branch up to date, squash only, linear history, no bypass; failure proof on PR #84; secret scanning and push protection on again); D-051 points to D-154; new open check K-44 (Dependabot not yet processed after the merge of PR #83) |

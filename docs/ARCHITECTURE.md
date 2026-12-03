@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.65
+**Document Version:** 0.66
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -1071,6 +1071,7 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 
 **Rules**
 
+- A pull request into `main` can be merged only when the jobs `backend`, `frontend` and `docker` of `ci.yml` are green and the branch is up to date with `main` (branch ruleset `main`, MEMORY D-154).
 - Nothing is deployed if any check, E2E test or migration fails.
 - Because migrations run before the new code starts, every migration must be **backward-compatible** with the currently running version (add first, remove in a later release).
 - Allure and Playwright reports are kept as workflow artifacts.
@@ -1173,3 +1174,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-03 | 0.63 | §10: the API types check compares `openapi.json` and `schema.d.ts`; §13.3: `next build` needs no `NEXT_PUBLIC_*` values, and the frontend job installs the backend packages (`uv sync --locked`) for the OpenAPI export (T-066, MEMORY D-151) |
 | 2026-12-03 | 0.64 | §13.3: the docker job builds the server image without pushing it and smoke tests `GET /health` with `APP_ENV=production` and public test values (T-067, MEMORY D-152) |
 | 2026-12-03 | 0.65 | §13.3: Dependabot moved below the jobs, because it is not a job; adds Docker Compose, Monday 06:00 Europe/Berlin, a 7-day cooldown and grouped minor and patch updates (T-068, MEMORY D-153) |
+| 2026-12-03 | 0.66 | §13.3: a pull request into `main` merges only when `backend`, `frontend` and `docker` are green and the branch is up to date (T-069, MEMORY D-154) |
