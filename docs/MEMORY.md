@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.64
+**Document Version:** 0.65
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -349,7 +349,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: DATA_MODEL `token_usages`, §5; API_DESIGN §5.6
 
 #### D-051 · 2026-11-22 · Public GitHub repository
-- Decision: The GitHub repository is public; `main` is protected by the branch ruleset `protect-main` (pull request required, squash merge only, no force push, no deletion, empty bypass list); secret scanning and push protection are on; fork pull request workflows need approval. Since 2026-12-03, the ruleset `main` replaces `protect-main` and also requires the CI checks (D-154).
+- Decision: The GitHub repository is public; `main` is protected by the branch ruleset `protect-main` (pull request required, squash merge only, no force push, no deletion, empty bypass list); secret scanning and push protection are on; fork pull request workflows need approval. Since 2026-12-03, the ruleset `main` replaces `protect-main` and also requires the CI checks (D-154). After the project is finished, the repository becomes private (D-171).
 - Reason: On GitHub Free, a private personal repository has no protected branches, no secret scanning and no push protection; a public repository has all three for free. Security does not depend on hidden code, and secrets are never in Git (SECURITY §13). The full history was checked for secrets before the change.
 - Alternatives: Private repository with GitHub Pro (protected branches, but still no secret scanning); private repository on GitHub Free without protection (both rejected by the developer).
 - Details: RULES §11.1; SECURITY §12
@@ -407,6 +407,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decision: no paid Supabase plan. Supabase offers the leaked-password check and the session time-box only on Pro and above; TOTP MFA is free on all plans (Supabase docs, checked 2026-12-03). Fail open, because the 12-character minimum still applies and an outage of an outside service must not block registration. A check only at registration or only in the browser would leave a gap.
 - Alternatives: Pro plan (rejected: monthly cost); check only at registration (rejected: the reset link and the settings page would skip it); check in the browser before `updateUser` (rejected: can be skipped); fail closed with `503` (rejected: an outside outage blocks registration); the backend stores the first time it sees each `session_id` (rejected for now: needs storage; used only if T-071 shows that the authentication time changes on token refresh).
 - Details: SECURITY §4.1–§4.2; TASKS T-071, T-085, T-101, T-102, T-390 – T-393; MEMORY K-04, K-08
+
+#### D-171 · 2026-12-03 · Repository becomes private after the project is finished
+- Decision: The GitHub repository stays public until the project is finished. After the project is finished, the developer switches it to private.
+- Reason: Developer decision: protecting the code for business and production use.
+- Alternatives: not compared.
+- Details: MEMORY D-051; TASKS T-394
 
 ### 2.4 AI and RAG (D-060 – D-079)
 
@@ -1112,3 +1118,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-03 | 0.62 | D-153 (Dependabot: weekly version updates for uv, npm, GitHub Actions, Docker and Docker Compose, Monday 06:00 Europe/Berlin, 7-day cooldown, minor and patch grouped, Python minor and Node.js major ignored in Docker, prefixes as in RULES §11.2; security updates in the repository settings; `ci.yml` versions follow Docker updates by hand) |
 | 2026-12-03 | 0.63 | D-154 (required CI checks on `main`: ruleset `main` replaces `protect-main`, checks `backend`, `frontend` and `docker` from GitHub Actions, branch up to date, squash only, linear history, no bypass; failure proof on PR #84; secret scanning and push protection on again); D-051 points to D-154; new open check K-44 (Dependabot not yet processed after the merge of PR #83) |
 | 2026-12-03 | 0.64 | D-170 (Supabase Free plan: leaked-password check with Have I Been Pwned k-anonymity and 30-day session limit in the backend; fail open with a 3-second timeout; every new password through the backend; no local session time-box); K-08 done; area 2.3 gets a second range D-170 – D-189, because D-040 – D-059 is full |
+| 2026-12-03 | 0.65 | D-171 (repository stays public until the project is finished, then the developer switches it to private); D-051 points to D-171 |
