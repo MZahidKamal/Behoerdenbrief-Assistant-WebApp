@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.46
+**Document Version:** 0.47
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -519,11 +519,12 @@ Total: 389 tasks.
   - Learn: Contract checks between frontend and backend
   - Note: New steps in job `frontend` (timeout stays 10 minutes): `npm audit --audit-level=high` right after `npm ci` (all packages of `package-lock.json`, dev packages too); `npm run build` after the tests, with `NEXT_TELEMETRY_DISABLED=1` and no `NEXT_PUBLIC_*` values; then `astral-sh/setup-uv` v10.4.1 (same SHA as the backend job) with uv 0.13.6 and Python 3.14.10, `uv sync --locked` in `server_side/`, `npm run generate:api-types` with the invented public test values of `server_side/tests/conftest.py` on that step only, and `git diff --exit-code` on `lib/api/openapi.json` and `lib/api/schema.d.ts` only (`next-env.d.ts` is ignored). The first green run took 63 s (the proof runs, which stopped at their red step, took 22–55 s). Green run on PR #80 (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47099365573). Threshold proven lock-only: lodash 4.17.20 (rated high) exits 0 with `--audit-level=critical` and 1 with `--audit-level=high`. Failure proofs on the throwaway PR #79 (closed without merging), one isolated change per run, each first checked locally in a clean clone in the `node:26.14.0-trixie-slim` container: (A) lodash 4.17.20 turned the audit step red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47065440560); (B) `new Date()` in a Server Component turned the build step red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47094617737); (C1) a backend docstring change without new API types turned the API types check red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47096374344); (C2) a hand edit of `schema.d.ts` turned the API types check red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47098075950) (MEMORY D-151).
 
-- [ ] **T-067** · CI: Docker build
+- [x] **T-067** · CI: Docker build
   - Done when: A job builds the server image
   - Depends on: T-062, T-029
   - Read: ARCHITECTURE §13
   - Learn: Building images in CI
+  - Note: Job `docker` in `ci.yml` on `ubuntu-26.04` in `server_side/`, 10-minute timeout, in parallel with `backend` and `frontend`: checkout as in the other jobs (same SHA, no stored credentials), then plain `docker build --tag behoerdenbrief-server:ci .` (the runner's Docker uses BuildKit, so no new action), then a smoke test: the container starts with `APP_ENV=production` and the invented public test values of `server_side/tests/conftest.py` (on that step only, passed with `--env NAME`), and the step waits up to 30 s for `GET /health`; if it does not answer, the step prints the container log and fails. Nothing is pushed: no registry, no login, no secret; `permissions: contents: read` stays. Green run on PR #82 (run 32, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47118379932). Failure proofs on the throwaway PR #81 (closed without merging), one isolated change per run, each first checked locally in a clean clone with Docker Desktop: (P1) the Dockerfile copies a folder that does not exist, and only the build step turned red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47106646658); (P2) `app/main.py` imports the dev-only package `pytest`: the build passed, and only the smoke test turned red with `ModuleNotFoundError` (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47107030674) (MEMORY D-152).
 
 - [ ] **T-068** · Dependabot
   - Done when: `.github/dependabot.yml` for pip, npm and GitHub Actions
@@ -2542,3 +2543,4 @@ Total: 389 tasks.
 | 2026-12-03 | 0.44 | T-064 done (step "Audit dependencies (pip-audit)" in job `backend`: pip-audit 2.10.1 as dev dependency, all of `uv.lock` exported, OSV, fails on any known vulnerability; failure proof with `flask==2.2.4` on a throwaway branch; SECURITY 0.21, ARCHITECTURE 0.61, RULES 0.16, MEMORY 0.58 D-129) |
 | 2026-12-03 | 0.45 | T-065 done (job `frontend` in `ci.yml`: `actions/setup-node` v7.2.0 pinned to a commit SHA, Node.js 26.14.0, npm cache; `npm ci`, ESLint, `next typegen`, `tsc --noEmit`, Vitest with coverage ≥ 70 %; four isolated failure proofs on a throwaway branch: lint, types, failing test, coverage below 70 %; ARCHITECTURE 0.62, MEMORY 0.59 D-150) |
 | 2026-12-03 | 0.46 | T-066 done (job `frontend`: `npm audit --audit-level=high`, `next build` without `NEXT_PUBLIC_*` values, OpenAPI export with uv and public test values, fails if `openapi.json` or `schema.d.ts` changed; threshold proven lock-only; four isolated failure proofs on a throwaway branch: audit, build, backend change without new types, hand edit of `schema.d.ts`; ARCHITECTURE 0.63, SECURITY 0.22, MEMORY 0.60 D-151) |
+| 2026-12-03 | 0.47 | T-067 done (job `docker` in `ci.yml`: plain `docker build` of the server image, no push and no registry secret; smoke test starts the container with `APP_ENV=production` and public test values and waits for `GET /health`; two isolated failure proofs on a throwaway branch: missing folder in the Dockerfile (build), dev-only import in the app (smoke test); ARCHITECTURE 0.64, MEMORY 0.61 D-152) |
