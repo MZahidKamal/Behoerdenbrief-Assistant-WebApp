@@ -125,8 +125,9 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  # Frontend checks: lint, types and unit tests with coverage
-  # (RULES §1.5, §10.1, MEMORY D-150). Runs in parallel with the backend job.
+  # Frontend checks: dependency audit, lint, types, unit tests with coverage,
+  # production build and API types in sync (RULES §1.5, §10.1,
+  # MEMORY D-150, D-151). Runs in parallel with the backend job.
   frontend:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -156,6 +157,12 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      # Fails on a known high or critical vulnerability (SECURITY §12,
+      # MEMORY D-151). It checks all packages in package-lock.json, dev
+      # packages too. Low and moderate findings are shown but do not fail.
+      - name: Audit dependencies (npm audit)
+        run: npm audit --audit-level=high
+
       - name: Lint (ESLint)
         run: npm run lint
 
@@ -172,3 +179,53 @@ jobs:
       # Fails below 70 % line coverage (vitest.config.mts, RULES §10.1).
       - name: Run tests with coverage
         run: npm run test -- --coverage
+
+      # Proves that the production build works. It needs no NEXT_PUBLIC_*
+      # values, because the code reads them only when it runs (MEMORY D-151).
+      # Telemetry is off, so the build sends no usage data to Next.js.
+      - name: Build (next build)
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run build
+
+      # The OpenAPI export builds the backend app in memory, so it needs uv
+      # and Python, with the same versions as server_side/Dockerfile.
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.6"
+          python-version: "3.14.10"
+          enable-cache: true
+          cache-dependency-glob: server_side/uv.lock
+
+      # Install the exact packages from uv.lock. `--locked` fails if uv.lock
+      # does not match pyproject.toml.
+      - name: Install backend dependencies
+        working-directory: server_side
+        run: uv sync --locked
+
+      # Writes lib/api/openapi.json and lib/api/schema.d.ts again (RULES §5).
+      # The app needs its required settings to build. These are the invented,
+      # public test values from server_side/tests/conftest.py: they are not
+      # secrets, and nothing connects to a database. The OpenAPI document
+      # does not depend on them.
+      - name: Regenerate API types
+        env:
+          APP_ENV: test
+          FRONTEND_BASE_URL: https://app.example.test
+          CORS_ALLOWED_ORIGINS: https://app.example.test
+          DATABASE_URL: postgresql://test_user:test_password@127.0.0.1:1/no_database
+          ENCRYPTION_KEYS: "1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+          ENCRYPTION_KEY_CURRENT_VERSION: "1"
+          IDENTITY_HASH_KEY: "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
+        run: npm run generate:api-types
+
+      # Fails if a generated file differs from the committed one. Only these
+      # two files are compared: next typegen and next build change
+      # next-env.d.ts on the runner, and that is expected.
+      - name: Check that the API types are up to date
+        run: |
+          if ! git diff --exit-code -- lib/api/openapi.json lib/api/schema.d.ts; then
+            echo "::error::API types are out of date. Run 'npm run generate:api-types' and commit both files."
+            exit 1
+          fi
