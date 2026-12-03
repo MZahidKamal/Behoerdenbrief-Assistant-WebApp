@@ -147,3 +147,4 @@ def create_app() -> FastAPI:
 
 # Uvicorn looks for this variable: `uvicorn app.main:app`.
 app = create_app()
+failure_proof_value: int = "not a number"
