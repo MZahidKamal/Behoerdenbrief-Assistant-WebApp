@@ -1,0 +1,64 @@
+# Continuous integration: checks every pull request and every push to main
+# (ARCHITECTURE §13.3, MEMORY D-127).
+# Actions are pinned to a full commit SHA, because a tag can be moved to other
+# code. The comment after each SHA names its version.
+name: CI
+
+# Run for pull requests into main and for pushes to main only.
+# No path filter: a skipped job could block a required check (T-069).
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+# Least privilege: the jobs only read the code.
+permissions:
+  contents: read
+
+# One run per branch: a new push cancels the older run.
+# Runs on main are never cancelled, so every main commit is checked.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+jobs:
+  # Backend checks: lint, format and types (RULES §1.5).
+  backend:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server_side
+    steps:
+      # Get the code. The Git token is not stored on disk, because later
+      # steps do not need it.
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Install uv and Python with the same versions as server_side/Dockerfile.
+      # The uv cache is keyed on the lock file, so a new lock file gets a new cache.
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@2a39bcff78b189a5800d31cfcf0205c7a3e8381e # v10.4.1
+        with:
+          version: "0.13.6"
+          python-version: "3.14.10"
+          enable-cache: true
+          cache-dependency-glob: server_side/uv.lock
+
+      # Install the exact packages from uv.lock. `--locked` fails if uv.lock
+      # does not match pyproject.toml.
+      - name: Install dependencies
+        run: uv sync --locked
+
+      # `--no-sync`: use the environment from the step above and change nothing.
+      - name: Lint (ruff check)
+        run: uv run --no-sync ruff check .
+
+      - name: Check formatting (ruff format --check)
+        run: uv run --no-sync ruff format --check .
+
+      - name: Check types (mypy strict)
+        run: uv run --no-sync mypy app tests
