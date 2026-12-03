@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.48
+**Document Version:** 0.49
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -532,12 +532,14 @@ Total: 389 tasks.
   - Read: SECURITY §12
   - Learn: Automatic dependency updates
   - Note: `.github/dependabot.yml` (version 2) with five entries: `uv` in `/server_side`, `npm` in `/client_side`, `github-actions` in `/`, `docker` in `/server_side` and `/client_side`, `docker-compose` in `/`. All run weekly on Monday at 06:00 Europe/Berlin and wait 7 days after a release (`cooldown`). For uv, npm and GitHub Actions, minor and patch updates come in one grouped pull request per ecosystem; each major update gets its own. Docker ignores Python minor and major updates and Node.js major updates. Prefixes follow RULES §11.2: `build(server)`, `build(client)`, `ci(ci)`, `build(docker)`. Dependabot alerts and security updates are turned on in the repository settings by the developer. Before the commit, `check-jsonschema` 0.40.0 with `--builtin-schema vendor.dependabot` passed (MEMORY D-153).
+  - Note: Check on 2026-12-03 after the merge of PR #83 (commit 108a80a): `.github/dependabot.yml` is on `main`; Dependabot alerts and security updates are on, with no open alert. There was no Dependabot pull request and no version update job yet: the dependency graph still showed commit 4d5ea6d, and the Dependabot tab said "Dependabot version updates aren't configured yet", with no error. Most likely GitHub had not processed the push yet; re-check in MEMORY K-44.
 
-- [ ] **T-069** **[Developer]** · Required CI checks on `main`
+- [x] **T-069** **[Developer]** · Required CI checks on `main`
   - Done when: Branch protection requires all CI jobs to pass before merge
   - Depends on: T-063, T-066, T-067
   - Read: RULES §11.1
   - Learn: Merge gates
+  - Note: Set by the developer on 2026-12-03 in the repository settings: branch ruleset `main` (id 28689719), active on the default branch, empty bypass list: restrict deletions, block force pushes, require linear history, require a pull request (0 approvals, squash only), and require the checks `backend`, `frontend` and `docker` from GitHub Actions (app id 15368) with the branch up to date. The repository allows only squash merging and deletes head branches after merge. The ruleset replaces `protect-main` (MEMORY D-051), which the developer deleted. Proven with the read-only REST endpoints for the rulesets, the rules of `main` and the repository settings. Failure proof on the throwaway PR #84 (closed without merging, no merge tried): a wrong expected value in `manifest.test.ts` turned only `frontend` red, and the pull request showed `mergeStateStatus` `BLOCKED` (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47192299757). Secret scanning and push protection were found off and are on again (MEMORY D-154).
 
 
 ### M05 Users and Authentication
@@ -2546,3 +2548,4 @@ Total: 389 tasks.
 | 2026-12-03 | 0.46 | T-066 done (job `frontend`: `npm audit --audit-level=high`, `next build` without `NEXT_PUBLIC_*` values, OpenAPI export with uv and public test values, fails if `openapi.json` or `schema.d.ts` changed; threshold proven lock-only; four isolated failure proofs on a throwaway branch: audit, build, backend change without new types, hand edit of `schema.d.ts`; ARCHITECTURE 0.63, SECURITY 0.22, MEMORY 0.60 D-151) |
 | 2026-12-03 | 0.47 | T-067 done (job `docker` in `ci.yml`: plain `docker build` of the server image, no push and no registry secret; smoke test starts the container with `APP_ENV=production` and public test values and waits for `GET /health`; two isolated failure proofs on a throwaway branch: missing folder in the Dockerfile (build), dev-only import in the app (smoke test); ARCHITECTURE 0.64, MEMORY 0.61 D-152) |
 | 2026-12-03 | 0.48 | T-068 done (`.github/dependabot.yml`: weekly update pull requests for uv, npm, GitHub Actions, Docker and Docker Compose, 7-day cooldown, minor and patch grouped, prefixes as in RULES §11.2; schema check passed; "Done when" says uv instead of pip; ARCHITECTURE 0.65, SECURITY 0.23, RULES 0.17, MEMORY 0.62 D-153) |
+| 2026-12-03 | 0.49 | T-069 done (ruleset `main` replaces `protect-main`: required checks `backend`, `frontend` and `docker` from GitHub Actions, branch up to date, squash only, linear history, no bypass; failure proof on PR #84 showed `BLOCKED`; secret scanning and push protection on again); T-068 Note: Dependabot not yet processed after the merge of PR #83 (K-44); ARCHITECTURE 0.66, RULES 0.18, MEMORY 0.63 D-154 |
