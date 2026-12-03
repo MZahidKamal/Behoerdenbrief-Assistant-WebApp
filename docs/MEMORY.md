@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.58
+**Document Version:** 0.59
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -522,7 +522,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: `authority_id` in `PATCH /letters/{letter_id}` (rejected); `DELETE` for revoke (rejected: misleading); SDK default error bodies (rejected).
 - Details: API_DESIGN §4.5, §5.6, §5.9, §6
 
-### 2.6 Development Workflow (D-090 – D-129)
+### 2.6 Development Workflow (D-090 – D-129, D-150 – D-169)
 
 #### D-090 · 2026-11-19 · Documents first
 - Decision: All documents in `docs/` are written in English before any code, without duplication, and every decision is asked with options.
@@ -771,6 +771,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: pip-audit has no severity filter: exit code 1 means "one or more known vulnerabilities", and it cannot be suppressed (pip-audit README). A script that keeps only high or critical would be more code, and many Python advisories have no severity score. A dev dependency is locked with hashes, runs locally in the same version, and Dependabot updates it; its own packages are audited too. Dev tools also run in CI and on the developer's computer, so dev packages are audited as well. `--require-hashes --disable-pip` audits exactly the locked versions, with no new resolution; `--strict` fails if a package cannot be checked. OSV has PYSEC and GitHub (GHSA) advisories; `uv sync --locked` has already checked the hashes, so the warning does not matter. `--aliases on` shows the GHSA and CVE IDs next to the PYSEC ID; `--quiet` keeps about 800 lines of hashes out of the log. `main` can turn red without a code change when a new advisory appears; then the package is upgraded, or the ID is ignored as above. In the local failure test, a second `requests` line (already in `uv.lock`) failed with "duplicate requirements", not with advisories; so the failure proof uses `flask==2.2.4`, which is not in `uv.lock` (GHSA-m2qf-hxjv-5gpq, GHSA-68rp-wp8r-4726). Failure proof on the throwaway PR #76: that line turned the audit step red.
 - Alternatives: Fail only on high or critical (rejected: pip-audit cannot, see reason); report only (rejected: SECURITY §12); `uvx pip-audit@2.10.1` only in CI (rejected: its own packages are not locked); `pypa/gh-action-pip-audit` v1.1.0 (rejected: last release 2024-08-08); `uv audit` (rejected for now: still a preview feature in uv); only main dependencies with `--no-dev` (rejected, see reason); `--vulnerability-service pypi` (not chosen: it also checks hash validity, which `uv sync --locked` already does); auditing the installed environment (rejected: the export audits exactly `uv.lock`).
 - Details: SECURITY §12; ARCHITECTURE §3.1, §13.3; RULES §1.5; TASKS T-064
+
+#### D-150 · 2026-12-03 · CI frontend checks
+- Decision: `ci.yml` gets its own job `frontend` in `client_side/` (`ubuntu-26.04`, timeout 10 minutes), in parallel with `backend`, with the basics of D-127 (checkout with `persist-credentials: false`, actions pinned to full commit SHAs). `actions/setup-node` v7.2.0 (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`), the latest release on 2026-12-03 (GitHub API; published 2026-12-02 as an immutable release), installs Node.js 26.14.0, the version in `client_side/Dockerfile`; the npm cache (`cache: npm`) is keyed on `client_side/package-lock.json`. Steps: `npm ci` → `npm run lint` → `npx next typegen` → `npx tsc --noEmit` → `npm run test -- --coverage`; the 70 % line threshold in `vitest.config.mts` fails the step. `npm ci` runs with install scripts. No coverage artifact.
+- Reason: A separate job matches ARCHITECTURE §13.3 and runs in parallel with the backend job. The same Node version as the Dockerfile gives the same results in CI and in the container. `npm ci` installs exactly `package-lock.json` and fails when it does not match `package.json`; so the version ranges of K-41 do not change what CI runs. Next.js generates route types such as `LayoutProps` into `.next/`, which a clean checkout does not have: in a clean clone, `tsc` failed with TS2304 without `next typegen`. `next typegen` writes only types, with no build; it changes the import paths in `next-env.d.ts`, but only on the runner. `npm run test` is `vitest run`, so it never starts watch mode. Plain `npm ci` is the same as the Dockerfile and the developer's computer; the job has no secrets and only read rights. The coverage table is in the log, and the gate is enough. Two npm warnings are accepted for now and change nothing: npm 11.21.3 says that `@parcel/watcher` and `@swc/core` have install scripts "not yet covered by allowScripts" (only a warning; all checks pass), and npm marks `eslint@9.39.5` as deprecated (K-41). Failure proofs on the throwaway PR #78, one isolated change per run: a restricted Supabase import (lint), a wrong argument type (tsc), a wrong expected value (test) and one test file only (coverage 3.77 %, all tests passing) each turned exactly one step red.
+- Alternatives: Steps inside the `backend` job (rejected: runs one after the other, and mixes two code bases in one job); `node-version: "26"` (rejected: changes without notice); no npm cache (rejected: slower); `npm ci --ignore-scripts` (not chosen: differs from the Dockerfile and the developer's computer, and may break native packages); `tsc` after `next build` (rejected: slower, and `next build` belongs to T-066); a coverage report artifact (not chosen, see reason); only two failure proofs (rejected: every check should be proven to fail).
+- Details: ARCHITECTURE §13.3; RULES §1.5, §10.1; TASKS T-065
 
 ### 2.7 User Interface (D-130 – D-149)
 
@@ -1069,3 +1075,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-03 | 0.56 | D-127 (CI workflow basics: triggers, read-only rights, concurrency, actions pinned to commit SHAs, uv 0.13.6, Python 3.14.10, `uv sync --locked`, uv cache); new open check K-43 (Stripe webhook secret for E2E in CI) |
 | 2026-12-03 | 0.57 | D-128 (CI backend tests: Supabase CLI 3.4.0 with pinned `supabase/setup-cli`, `supabase db start`, TestDB, one pytest run with coverage ≥ 80 %, Allure results artifact with `if: always()` and 14 days) |
 | 2026-12-03 | 0.58 | D-129 (CI Python dependency audit: pip-audit as dev dependency on all of `uv.lock`, main and dev, with OSV; fails on any known vulnerability; exceptions only with `--ignore-vuln` and a MEMORY entry) |
+| 2026-12-03 | 0.59 | D-150 (CI frontend checks: own job `frontend`, `actions/setup-node` v7.2.0 pinned to a commit SHA, Node.js 26.14.0, npm cache; `npm ci`, ESLint, `next typegen`, `tsc --noEmit`, Vitest with coverage ≥ 70 %; npm allowScripts and ESLint 9 deprecated warnings accepted for now); area 2.6 gets a second range D-150 – D-169, because D-130 – D-149 belong to 2.7 |
