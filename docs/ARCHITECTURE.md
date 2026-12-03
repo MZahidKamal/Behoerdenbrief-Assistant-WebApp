@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.62
+**Document Version:** 0.63
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -815,7 +815,7 @@ Run manually with the real LLM against a fixed set of anonymised letters of all 
 | Python types | mypy | Pre-commit hook and CI |
 | TypeScript lint | ESLint | CI (and IDE) |
 | TypeScript types | `tsc --noEmit` (strict) | CI |
-| API types in sync | Regenerate `schema.d.ts` from OpenAPI; CI fails if it changed | CI |
+| API types in sync | Regenerate `openapi.json` and `schema.d.ts`; CI fails if either changed | CI |
 | Docker image builds | `docker build` of `server_side` | CI |
 | Coverage | pytest-cov ≥ 80 % backend, Vitest coverage ≥ 70 % frontend (RULES §10.1) | CI (fails below) |
 
@@ -1042,8 +1042,9 @@ ci.yml — on every pull request to main and every push to main:
     → Allure results uploaded as artifact (also when tests fail; kept 14 days)
   frontend job (runs in client_side/):
     npm ci → npm audit --audit-level=high → eslint → next typegen → tsc --noEmit
-    → vitest with coverage ≥ 70 % → next build
-    → regenerate API types from OpenAPI and fail if schema.d.ts changed
+    → vitest with coverage ≥ 70 % → next build (no NEXT_PUBLIC_* values needed)
+    → uv sync --locked (server_side/) → regenerate API types from OpenAPI
+    → fail if openapi.json or schema.d.ts changed
   Dependabot (.github/dependabot.yml): weekly update pull requests for uv, npm, Docker and GitHub Actions
   docker job:
     docker build server_side (proves the production image builds)
@@ -1163,3 +1164,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-03 | 0.60 | §9.2: CI stores the Allure results, not a report; §13.3: one pytest run for all backend tests after `supabase db start` and the TestDB, coverage ≥ 80 %; Allure results uploaded also when tests fail, kept 14 days (T-063, MEMORY D-128) |
 | 2026-12-03 | 0.61 | §3.1: pip-audit as dev dependency; §13.3: pip-audit checks all packages of `uv.lock` and fails on any known vulnerability (T-064, MEMORY D-129) |
 | 2026-12-03 | 0.62 | §13.3: frontend job generates the Next.js route types (`next typegen`) before `tsc --noEmit`; Vitest with coverage ≥ 70 % (T-065, MEMORY D-150) |
+| 2026-12-03 | 0.63 | §10: the API types check compares `openapi.json` and `schema.d.ts`; §13.3: `next build` needs no `NEXT_PUBLIC_*` values, and the frontend job installs the backend packages (`uv sync --locked`) for the OpenAPI export (T-066, MEMORY D-151) |

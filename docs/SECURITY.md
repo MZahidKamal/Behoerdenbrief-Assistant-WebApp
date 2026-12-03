@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.21
+**Document Version:** 0.22
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -273,7 +273,7 @@ Values come from configuration (ARCHITECTURE §11) so they can be tuned without 
 | Error responses | Uniform error format (API_DESIGN.md) with an error code; no stack traces, SQL or internal ids of other users |
 | API documentation | `/docs` and `/openapi.json` disabled in production; ReDoc (`/redoc`) disabled everywhere (MEMORY D-109) |
 | Caching | `Cache-Control: no-store` on every API response; the PWA service worker never caches API requests (API_DESIGN §1.3) |
-| Dependencies | GitHub **Dependabot** update pull requests; `pip-audit` in CI checks every package in `server_side/uv.lock` (main and dev) against OSV — **any** known vulnerability fails the build, because pip-audit has no severity filter; an exception needs `--ignore-vuln <ID>` and a MEMORY entry with the reason (MEMORY D-129); `npm audit` in CI — a known **high or critical** vulnerability fails the build |
+| Dependencies | GitHub **Dependabot** update pull requests; `pip-audit` in CI checks every package in `server_side/uv.lock` (main and dev) against OSV — **any** known vulnerability fails the build, because pip-audit has no severity filter; an exception needs `--ignore-vuln <ID>` and a MEMORY entry with the reason (MEMORY D-129); `npm audit --audit-level=high` in CI checks every package in `client_side/package-lock.json` (dev packages too) — a known **high or critical** vulnerability fails the build; low and moderate findings are shown but do not fail (MEMORY D-151) |
 | Secrets in Git | GitHub secret scanning and push protection enabled (public repository, MEMORY D-051) |
 | Containers | Non-root user, slim image, no build tools at runtime (ARCHITECTURE §12.2) |
 | Redis | Password-protected and reachable only from API and worker (Render internal network), TLS where offered **(verify)**; it holds task ids, download tokens and rate-limit counters, never decrypted content |
@@ -427,3 +427,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-02 | 0.19 | §4.2: the browser keeps the Supabase session in `localStorage`; the risk and its protection (T-055, MEMORY D-145) |
 | 2026-12-02 | 0.20 | §14a: a notification click opens only a path of the app itself (T-059, MEMORY D-149) |
 | 2026-12-03 | 0.21 | §12: `pip-audit` fails on any known vulnerability (it has no severity filter); exceptions only with `--ignore-vuln` and a MEMORY entry (T-064, MEMORY D-129) |
+| 2026-12-03 | 0.22 | §12: `npm audit --audit-level=high` checks all packages of `package-lock.json`, dev packages too; low and moderate findings do not fail (T-066, MEMORY D-151) |
