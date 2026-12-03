@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.57
+**Document Version:** 0.58
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -766,6 +766,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Supabase CLI 3.5.0 (not now: CI and the README stay on the same version, K-42); `supabase start` (rejected: also starts Auth, Storage and other services that the tests do not use); `psql` on the runner (rejected: a second way next to the README); two pytest runs with `--cov-append` (rejected: the gate would have to run only on the last run, which is easy to get wrong); `TEST_DATABASE_URL` as a GitHub secret (rejected: it is not secret, D-116); a separate `backend-tests` job (rejected: repeats checkout and setup, and adds one more required check in T-069); upload only on success or `if-no-files-found: error` (rejected, see reason).
 - Details: ARCHITECTURE §9.2, §13.3; RULES §10.1, §10.3; TASKS T-063
 
+#### D-129 · 2026-12-03 · CI Python dependency audit
+- Decision: The `backend` job in `ci.yml` runs pip-audit right after `uv sync --locked`, before lint. `pip-audit>=2.10.1` is a dev dependency (2.10.1 in `uv.lock`, the latest release on 2026-12-03, PyPI). The step exports all of `uv.lock` (main and dev) with `uv export --quiet --locked --format requirements.txt --no-emit-project` to `$RUNNER_TEMP` and runs `pip-audit --require-hashes --disable-pip --strict --vulnerability-service osv --aliases on --progress-spinner off`. Any known vulnerability fails the step. An exception needs `--ignore-vuln <ID>` in the step and a MEMORY entry with the reason. pip-audit's warning that with `osv` it checks only that hashes exist, not that they are correct, is accepted.
+- Reason: pip-audit has no severity filter: exit code 1 means "one or more known vulnerabilities", and it cannot be suppressed (pip-audit README). A script that keeps only high or critical would be more code, and many Python advisories have no severity score. A dev dependency is locked with hashes, runs locally in the same version, and Dependabot updates it; its own packages are audited too. Dev tools also run in CI and on the developer's computer, so dev packages are audited as well. `--require-hashes --disable-pip` audits exactly the locked versions, with no new resolution; `--strict` fails if a package cannot be checked. OSV has PYSEC and GitHub (GHSA) advisories; `uv sync --locked` has already checked the hashes, so the warning does not matter. `--aliases on` shows the GHSA and CVE IDs next to the PYSEC ID; `--quiet` keeps about 800 lines of hashes out of the log. `main` can turn red without a code change when a new advisory appears; then the package is upgraded, or the ID is ignored as above. In the local failure test, a second `requests` line (already in `uv.lock`) failed with "duplicate requirements", not with advisories; so the failure proof uses `flask==2.2.4`, which is not in `uv.lock` (GHSA-m2qf-hxjv-5gpq, GHSA-68rp-wp8r-4726). Failure proof on the throwaway PR #76: that line turned the audit step red.
+- Alternatives: Fail only on high or critical (rejected: pip-audit cannot, see reason); report only (rejected: SECURITY §12); `uvx pip-audit@2.10.1` only in CI (rejected: its own packages are not locked); `pypa/gh-action-pip-audit` v1.1.0 (rejected: last release 2024-08-08); `uv audit` (rejected for now: still a preview feature in uv); only main dependencies with `--no-dev` (rejected, see reason); `--vulnerability-service pypi` (not chosen: it also checks hash validity, which `uv sync --locked` already does); auditing the installed environment (rejected: the export audits exactly `uv.lock`).
+- Details: SECURITY §12; ARCHITECTURE §3.1, §13.3; RULES §1.5; TASKS T-064
+
 ### 2.7 User Interface (D-130 – D-149)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -1062,3 +1068,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-02 | 0.55 | D-126 (frontend container for local development; file polling with `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS`); new open checks K-41 (version ranges in `client_side/package.json`, ESLint 9 deprecated) and K-42 (Supabase CLI 3.5.0 available) |
 | 2026-12-03 | 0.56 | D-127 (CI workflow basics: triggers, read-only rights, concurrency, actions pinned to commit SHAs, uv 0.13.6, Python 3.14.10, `uv sync --locked`, uv cache); new open check K-43 (Stripe webhook secret for E2E in CI) |
 | 2026-12-03 | 0.57 | D-128 (CI backend tests: Supabase CLI 3.4.0 with pinned `supabase/setup-cli`, `supabase db start`, TestDB, one pytest run with coverage ≥ 80 %, Allure results artifact with `if: always()` and 14 days) |
+| 2026-12-03 | 0.58 | D-129 (CI Python dependency audit: pip-audit as dev dependency on all of `uv.lock`, main and dev, with OSV; fails on any known vulnerability; exceptions only with `--ignore-vuln` and a MEMORY entry) |

@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.15
+**Document Version:** 0.16
 **Status:** Draft
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-03
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -86,6 +86,7 @@ Run before every commit and before saying a task is done:
 | `server_side/` | `uv run ruff format --check .` | Python formatting |
 | `server_side/` | `uv run mypy app tests` | Types (strict) |
 | `server_side/` | `uv run pytest --cov=app --cov-fail-under=80 --alluredir=allure-results` | All backend tests (including `tests/mcp/`), coverage, Allure results |
+| `server_side/` | `uv export --quiet --locked --format requirements.txt --no-emit-project --output-file $env:TEMP\locked-requirements.txt`, then `uv run pip-audit --requirement $env:TEMP\locked-requirements.txt --require-hashes --disable-pip --strict --vulnerability-service osv --aliases on` (PowerShell) | Known vulnerabilities in all locked packages; same flags as CI (MEMORY D-129) |
 | `client_side/` | `npm run lint` | ESLint |
 | `client_side/` | `npx tsc --noEmit` | TypeScript types (strict) |
 | `client_side/` | `npm run test -- --coverage` | Vitest with coverage (70 %) |
@@ -401,3 +402,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-11-29 | 0.13 | §2: exceptions for unexpected problems subclass `Exception`, not `AppException` (T-041, MEMORY D-120) |
 | 2026-12-01 | 0.14 | Header: pointer to UI_DESIGN.md and SCREENS.md; §1.1: frontend screens or components read UI_DESIGN.md, SCREENS.md and §5; §5: components from shadcn/ui as described in UI_DESIGN §9 (MEMORY D-130) |
 | 2026-12-01 | 0.15 | §2: components copied from shadcn/ui keep the tool's kebab-case file names; `cn` stays as it is (MEMORY D-133, D-134); §5: rule for the shadcn/ui tool: no `init`, `add` with `--dry-run` first, never `--overwrite` (T-048, MEMORY D-135) |
+| 2026-12-03 | 0.16 | §1.5: local pip-audit command with the same flags as CI (T-064, MEMORY D-129) |

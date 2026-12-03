@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.60
+**Document Version:** 0.61
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -113,6 +113,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Error monitoring | Sentry SDK | Errors from API and Celery, personal data scrubbed |
 | Lint / format | Ruff (incl. pydocstyle rules, Google convention), `pre-commit` framework | One fast tool for linting, formatting and docstring checks; hooks before every commit (RULES §11.3) |
 | Type check | mypy | Catches type errors before runtime |
+| Dependency audit | pip-audit (dev dependency) | Checks the locked packages against known vulnerabilities in CI (SECURITY §12, MEMORY D-129) |
 | Testing | pytest, pytest-asyncio, pytest-cov, Allure (`allure-pytest`) | Unit, integration, API and task tests with coverage and readable reports (RULES §10) |
 
 ### 3.2 Frontend
@@ -1034,7 +1035,7 @@ Workflow files in `.github/workflows/`. Branch strategy and pull request rules: 
 ci.yml — on every pull request to main and every push to main:
   backend job (runs in server_side/):
     uv sync --locked
-    → pip-audit (fails on high or critical vulnerabilities)
+    → pip-audit on all packages of uv.lock (fails on any known vulnerability)
     → ruff check → ruff format --check → mypy
     → supabase db start (pinned Supabase CLI) → create TestDB
     → pytest: all tests in one run (unit, API, Celery tasks, integration; migrations applied first), coverage ≥ 80 %
@@ -1159,3 +1160,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-02 | 0.58 | §6: `lib/development-file-watch.ts` added; §11.2: `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS` (set only by Docker Compose); §12.2: client image `node:26.14.0-trixie-slim`, only the package files and `npm ci`, non-root user `node`; §12.3: `client` row with polling, port on `127.0.0.1`, anonymous volumes, `init`, healthy `server`, healthcheck, and the browser addresses; §12.4: polling note and `--build -V` after package changes (T-060, MEMORY D-126) |
 | 2026-12-03 | 0.59 | §13.3: `ci.yml` runs on pull requests to `main` and pushes to `main`; `uv sync --locked` instead of `--frozen` (T-062, MEMORY D-127) |
 | 2026-12-03 | 0.60 | §9.2: CI stores the Allure results, not a report; §13.3: one pytest run for all backend tests after `supabase db start` and the TestDB, coverage ≥ 80 %; Allure results uploaded also when tests fail, kept 14 days (T-063, MEMORY D-128) |
+| 2026-12-03 | 0.61 | §3.1: pip-audit as dev dependency; §13.3: pip-audit checks all packages of `uv.lock` and fails on any known vulnerability (T-064, MEMORY D-129) |

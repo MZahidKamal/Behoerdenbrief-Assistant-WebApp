@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.43
+**Document Version:** 0.44
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -498,11 +498,12 @@ Total: 389 tasks.
   - Learn: Secrets, artifacts and test reports in CI
   - Note: Job `backend` in `ci.yml`, timeout 15 minutes: `supabase/setup-cli` v3.2.0 pinned to its commit SHA with Supabase CLI 3.4.0 (as in the README); `supabase db start` from the repository root (38–63 s in CI); TestDB created with the README `docker exec … psql` command; one pytest run with `--cov=app --cov-fail-under=80 --alluredir=allure-results`, `TEST_DATABASE_URL` (public local default, not a secret) only on that step; `actions/upload-artifact` v7.0.2 pinned to its commit SHA, `if: always()`, kept 14 days. Failure proof on the throwaway PR #73 (closed without merging), both changes made in the GitHub web editor: a failing test turned the test step red (run #6, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47028150981; the Allure results were still uploaded), and running only one test file turned it red on the coverage gate alone (run #8, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47029760061; 39.68 %) (MEMORY D-128).
 
-- [ ] **T-064** · CI: Python dependency audit
+- [x] **T-064** · CI: Python dependency audit
   - Done when: `pip-audit` runs in the backend job
   - Depends on: T-062
   - Read: SECURITY §12; ARCHITECTURE §13
   - Learn: Known vulnerabilities in dependencies
+  - Note: Step "Audit dependencies (pip-audit)" in job `backend`, right after `uv sync --locked`: `pip-audit` 2.10.1 (dev dependency) checks all packages of `uv.lock` (main and dev, exported with `uv export --quiet --locked`) against OSV with `--require-hashes --disable-pip --strict --aliases on`; any known vulnerability fails the step. Failure proof on the throwaway PR #76 (closed without merging): a `flask==2.2.4` line added in the GitHub web editor turned the audit step red with GHSA-m2qf-hxjv-5gpq and GHSA-68rp-wp8r-4726 (run #13, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47044950088) (MEMORY D-129).
 
 - [ ] **T-065** · CI: frontend checks
   - Done when: A frontend job runs `npm ci`, ESLint, `tsc --noEmit` and Vitest with coverage ≥ 70 %
@@ -2536,3 +2537,4 @@ Total: 389 tasks.
 | 2026-12-02 | 0.41 | T-060 done (`client_side/Dockerfile` for development only: `node:26.14.0-trixie-slim`, only the two package files and `npm ci`, non-root user `node`, `npm run dev` on port 3000; `client_side/.dockerignore`; `client` service in `docker-compose.yml` with `env_file: client_side/.env.local`, port only on `127.0.0.1`, code mounted, anonymous volumes for `node_modules` and `.next`, `init: true`, `depends_on: server (healthy)`, healthcheck with `node`; file polling every 1000 ms through `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS`, read by `lib/development-file-watch.ts` in `next.config.ts`; unit tests with two mutation checks; hand test passed; MEMORY D-126) |
 | 2026-12-03 | 0.42 | T-062 done (`.github/workflows/ci.yml`: job `backend` with `uv sync --locked`, `ruff check`, `ruff format --check`, `mypy`; actions pinned to commit SHAs, uv 0.13.6, Python 3.14.10, `contents: read`, concurrency, uv cache; failure proof with a mypy error on a throwaway branch; ARCHITECTURE 0.59, MEMORY 0.56 D-127); T-061 partial status note (MEMORY K-43) |
 | 2026-12-03 | 0.43 | T-063 done (job `backend`: Supabase CLI 3.4.0 with `supabase/setup-cli` pinned to a commit SHA, `supabase db start`, TestDB, one pytest run with coverage ≥ 80 %, Allure results artifact with `if: always()` and 14 days; timeout 15 minutes; failure proofs for a failing test and for coverage below 80 %; ARCHITECTURE 0.60, MEMORY 0.57 D-128) |
+| 2026-12-03 | 0.44 | T-064 done (step "Audit dependencies (pip-audit)" in job `backend`: pip-audit 2.10.1 as dev dependency, all of `uv.lock` exported, OSV, fails on any known vulnerability; failure proof with `flask==2.2.4` on a throwaway branch; SECURITY 0.21, ARCHITECTURE 0.61, RULES 0.16, MEMORY 0.58 D-129) |
