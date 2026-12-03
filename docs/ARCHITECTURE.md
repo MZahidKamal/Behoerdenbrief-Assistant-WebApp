@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.59
+**Document Version:** 0.60
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -768,7 +768,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 
 - No real LLM, email, push, Stripe or crawling calls in backend automated tests.
 - Test data uses invented names and addresses; never real letters.
-- Allure report generated in CI and stored as an artifact.
+- Allure results of each CI run stored as an artifact (RULES §10.3).
 - Coverage target and naming conventions: RULES.md.
 
 ### 9.3 Frontend
@@ -1036,9 +1036,9 @@ ci.yml — on every pull request to main and every push to main:
     uv sync --locked
     → pip-audit (fails on high or critical vulnerabilities)
     → ruff check → ruff format --check → mypy
-    → pytest: unit, API, Celery tasks (fakes)
-    → supabase db start (pinned Supabase CLI) → create TestDB → pytest: integration (migrations applied first)
-    → Allure report uploaded as artifact
+    → supabase db start (pinned Supabase CLI) → create TestDB
+    → pytest: all tests in one run (unit, API, Celery tasks, integration; migrations applied first), coverage ≥ 80 %
+    → Allure results uploaded as artifact (also when tests fail; kept 14 days)
   frontend job (runs in client_side/):
     npm ci → npm audit --audit-level=high → eslint → tsc --noEmit → vitest → next build
     → regenerate API types from OpenAPI and fail if schema.d.ts changed
@@ -1158,3 +1158,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-02 | 0.57 | §6: `lib/ServiceWorkerRegistration.tsx` added; service worker rule: only `push` and `notificationclick` (plus `install`, `activate`), no `fetch` handler, registered on every page, update at once (T-059, MEMORY D-149) |
 | 2026-12-02 | 0.58 | §6: `lib/development-file-watch.ts` added; §11.2: `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS` (set only by Docker Compose); §12.2: client image `node:26.14.0-trixie-slim`, only the package files and `npm ci`, non-root user `node`; §12.3: `client` row with polling, port on `127.0.0.1`, anonymous volumes, `init`, healthy `server`, healthcheck, and the browser addresses; §12.4: polling note and `--build -V` after package changes (T-060, MEMORY D-126) |
 | 2026-12-03 | 0.59 | §13.3: `ci.yml` runs on pull requests to `main` and pushes to `main`; `uv sync --locked` instead of `--frozen` (T-062, MEMORY D-127) |
+| 2026-12-03 | 0.60 | §9.2: CI stores the Allure results, not a report; §13.3: one pytest run for all backend tests after `supabase db start` and the TestDB, coverage ≥ 80 %; Allure results uploaded also when tests fail, kept 14 days (T-063, MEMORY D-128) |
