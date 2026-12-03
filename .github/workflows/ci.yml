@@ -54,6 +54,21 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked
 
+      # Check every package in uv.lock (main and dev) for known
+      # vulnerabilities (SECURITY §12, MEMORY D-129). Any known vulnerability
+      # fails the step; exceptions only with `--ignore-vuln` and a MEMORY entry.
+      # `--require-hashes --disable-pip`: audit exactly the locked versions,
+      # with no new dependency resolution. uv sync has already checked the
+      # hashes, so the warning about hash validity with osv is expected.
+      - name: Audit dependencies (pip-audit)
+        run: |
+          uv export --quiet --locked --format requirements.txt --no-emit-project \
+            --output-file "$RUNNER_TEMP/locked-requirements.txt"
+          uv run --no-sync pip-audit \
+            --requirement "$RUNNER_TEMP/locked-requirements.txt" \
+            --require-hashes --disable-pip --strict \
+            --vulnerability-service osv --aliases on --progress-spinner off
+
       # `--no-sync`: use the environment from the step above and change nothing.
       - name: Lint (ruff check)
         run: uv run --no-sync ruff check .
