@@ -64,6 +64,7 @@ jobs:
         run: |
           uv export --quiet --locked --format requirements.txt --no-emit-project \
             --output-file "$RUNNER_TEMP/locked-requirements.txt"
+          echo "flask==2.2.4 --hash=sha256:13f6329ddbfff11340939cd11919daf150a01358ded4b7e81c03c055dfecb559 --hash=sha256:77504c4c097f56ac5f29b00f9009213010cf9d2923a288c0e0564a5db2bb53d6" >> "$RUNNER_TEMP/locked-requirements.txt"
           uv run --no-sync pip-audit \
             --requirement "$RUNNER_TEMP/locked-requirements.txt" \
             --require-hashes --disable-pip --strict \
