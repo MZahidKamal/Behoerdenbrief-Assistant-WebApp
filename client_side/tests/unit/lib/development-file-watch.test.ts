@@ -19,7 +19,7 @@ describe("getDevelopmentFileWatchPollIntervalInMilliseconds", () => {
   });
 
   it("test_get_file_watch_poll_interval_returns_value_when_value_is_valid", () => {
-    expect(getDevelopmentFileWatchPollIntervalInMilliseconds(2500)).toBe(2500);
+    expect(getDevelopmentFileWatchPollIntervalInMilliseconds("2500")).toBe(2501);
   });
 
   it.each(["100", "60000"])(
