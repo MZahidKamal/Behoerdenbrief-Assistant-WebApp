@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.4
+**Document Version:** 0.5
 **Status:** Draft
 **Last updated:** 2026-12-01
 
@@ -233,7 +233,7 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 **Purpose:** PRD A-02. Two states on one route:
 
 1. **Request:** email field → `POST /password-resets` → always the same confirmation ("If the email exists, we sent a link").
-2. **New password:** opened from the email link; new password and repeat; set with Supabase Auth in the browser (API_DESIGN §2.1) **(verify the Supabase recovery link handling)** → success → S-03.
+2. **New password:** opened from the email link; new password and repeat; sent to the backend with `POST /me/password` (API_DESIGN §2.1, MEMORY D-170) **(verify the Supabase recovery link handling)** → success → S-03.
 
 ### S-07 Reactivate account — `/reactivate`
 
@@ -517,7 +517,7 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 | Personal data | First name, last name, date of birth, address; edit form | `PATCH /me`; `409 possible_existing_account` |
 | Reference numbers | List per authority (label and number), add, edit, delete; hint "used in your reply letters" | `GET/POST/PATCH/DELETE /me/reference-numbers`; `409 reference_number_exists` |
 | Links | Reminder settings → S-14, Subscription → S-15 | — |
-| Security | Change password; 2FA on and off (optional for users, A-03, T-108) **(verify the Supabase MFA enrolment flow)** | Supabase Auth |
+| Security | Change password (current password again, then `POST /me/password`, T-392); 2FA on and off (optional for users, A-03, T-108) **(verify the Supabase MFA enrolment flow)** | Backend (password); Supabase Auth (2FA) |
 | My data | "Download my data" → `POST /me/data-exports`; list with status (poll `GET /me/data-exports`), download when `ready`, expiry date (7 days) | H-06; `410 data_export_expired` |
 | Delete account | Danger zone: what happens (H-05) → password again (Supabase login) → `ConfirmDialog` → `DELETE /me` with `{ "confirmation": "delete_my_account" }` → logout → S-26 | `403 recent_login_required` → ask for the password again |
 
@@ -735,3 +735,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-01 | 0.2 | Desktop-first wireframes for every main screen with tablet and phone rules; phone-friendly upload screen with camera buttons; task numbers per screen; new screen S-26 "Account deleted" (T-350); reply tab with a sticky chat panel on desktop; responsive summary; labels in English; aligned with the documents as of M02 |
 | 2026-12-01 | 0.3 | §9 SC-O4 partly solved: the routes are named in ARCHITECTURE §6 (0.48); the 2FA set-up place is still open; §1 note on routes updated; §9 SC-O1: route part removed (routes are in ARCHITECTURE §6), only the PRD feature question stays open |
 | 2026-12-01 | 0.4 | S-01 top bar: the language switch is `LanguageSwitch` (Dropdown Menu), not a Toggle Group (T-050, MEMORY D-140) |
+| 2026-12-03 | 0.5 | S-06: the new password is sent to `POST /me/password`; S-13: "Change password" goes through the backend (T-070, MEMORY D-170) |

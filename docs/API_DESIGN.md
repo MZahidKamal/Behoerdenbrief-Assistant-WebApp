@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.12
+**Document Version:** 0.13
 **Status:** Draft
 **Last updated:** 2026-12-02
 
@@ -179,8 +179,8 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 
 | Concern | Handled by |
 |---|---|
-| Login, logout, token refresh, TOTP enrolment and challenge, setting a new password from the reset link | **Browser with Supabase Auth** (`lib/supabase.ts`); no backend endpoint |
-| Registration, verification code, resend code, password reset request, reactivation | **Backend** (§4.2), because duplicate check, status changes and rate limits live there (ARCHITECTURE §7.8) |
+| Login, logout, token refresh, TOTP enrolment and challenge | **Browser with Supabase Auth** (`lib/supabase.ts`); no backend endpoint |
+| Registration, verification code, resend code, password reset request, setting a new password (from the reset link or the settings page; `POST /me/password` is added to §4.3 in T-391), reactivation | **Backend** (§4.2), because duplicate check, leaked-password check, status changes and rate limits live there (ARCHITECTURE §7.8, MEMORY D-170) |
 | Everything else | Backend, with `Authorization: Bearer <Supabase access token>` |
 
 Token verification: SECURITY §4.3.
@@ -434,7 +434,7 @@ Request: `{ "email": "rahim@example.com" }` · Response `202` always (no body). 
 
 #### `POST /api/v1/password-resets` — Request a password reset email
 
-Request: `{ "email": "rahim@example.com" }` · Response `202` always (no body). The backend asks Supabase Auth to send the reset email; the new password is set in the browser with Supabase Auth (§2.1).
+Request: `{ "email": "rahim@example.com" }` · Response `202` always (no body). The backend asks Supabase Auth to send the reset email; the new password is then sent to the backend (§2.1, MEMORY D-170).
 
 #### `POST /api/v1/reactivations` — Request a reactivation code
 
@@ -1338,3 +1338,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-11-23 | 0.10 | §1.6: total_pages is 0 for an empty list (MEMORY D-114) |
 | 2026-12-01 | 0.11 | §3.5: which codes get a text, `errors.fallback` (T-053, MEMORY D-143) |
 | 2026-12-02 | 0.12 | §1.7: polling interval `NEXT_PUBLIC_POLL_INTERVAL_MS`; polling stops when no status is `queued`, `pending` or `processing`; knowledge sources (`pending`, `indexed`) and data exports (`expired`) named; version emails in the reply row (T-057, MEMORY D-147) |
+| 2026-12-03 | 0.13 | §2.1: setting a new password moves from the browser to the backend (`POST /me/password`, from the reset link or the settings page; added in T-391); §4.2 `POST /password-resets` points to it (T-070, MEMORY D-170) |
