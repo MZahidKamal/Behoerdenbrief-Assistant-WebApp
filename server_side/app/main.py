@@ -43,7 +43,7 @@ health_router = APIRouter(tags=["health"])
 
 @health_router.get("/health", operation_id="get_health")
 async def get_health() -> HealthResponse:
-    """Tell Docker and Render that the API is alive.
+    """Tell Docker and Render that the app is alive.
 
     Returns:
         Always `{"status": "ok"}`.

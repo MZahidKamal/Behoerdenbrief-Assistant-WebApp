@@ -13,7 +13,7 @@ export interface paths {
         };
         /**
          * Get Health
-         * @description Tell Docker and Render that the app is alive.
+         * @description Tell Docker and Render that the app is running.
          *
          *     Returns:
          *         Always `{"status": "ok"}`.
