@@ -229,3 +229,44 @@ jobs:
             echo "::error::API types are out of date. Run 'npm run generate:api-types' and commit both files."
             exit 1
           fi
+
+  # Server image: proves the production image builds and starts
+  # (ARCHITECTURE §12.2, §13.3, MEMORY D-152). Nothing is pushed.
+  docker:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: server_side
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build the server image
+        run: docker build --tag behoerdenbrief-server:ci .
+
+      - name: Start the container and check /health
+        env:
+          APP_ENV: production
+          FRONTEND_BASE_URL: https://app.example.test
+          CORS_ALLOWED_ORIGINS: https://app.example.test
+          DATABASE_URL: postgresql://test_user:test_password@127.0.0.1:1/no_database
+          ENCRYPTION_KEYS: "1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+          ENCRYPTION_KEY_CURRENT_VERSION: "1"
+          IDENTITY_HASH_KEY: "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
+        run: |
+          docker run --detach --name server-smoke-test \
+            --publish 127.0.0.1:8000:8000 \
+            --env APP_ENV --env FRONTEND_BASE_URL --env CORS_ALLOWED_ORIGINS \
+            --env DATABASE_URL --env ENCRYPTION_KEYS \
+            --env ENCRYPTION_KEY_CURRENT_VERSION --env IDENTITY_HASH_KEY \
+            behoerdenbrief-server:ci
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:8000/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs server-smoke-test
+          echo "::error::The server container did not answer /health within 30 seconds."
+          exit 1
