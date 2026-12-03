@@ -53,7 +53,7 @@ ENV PATH="/app/.venv/bin:$PATH" \
 
 # The files belong to root, so the app can read but never change its code.
 COPY --link --from=builder /app/.venv /app/.venv
-COPY --link app ./app
+COPY --link application ./app
 
 # Alembic needs its settings file and the migration scripts, so the same image
 # can run `alembic upgrade head` (ARCHITECTURE §12.4, DATA_MODEL §9).
