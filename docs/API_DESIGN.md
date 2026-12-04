@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.14
+**Document Version:** 0.15
 **Status:** Draft
 **Last updated:** 2026-12-04
 
@@ -418,7 +418,7 @@ Errors:
 
 #### `POST /api/v1/registrations/verify` — Enter verification code
 
-The backend checks the code with Supabase Auth and sets `account_status = verified` **(verify the server-side code check API)**. The user then logs in with Supabase Auth.
+The backend checks the code with Supabase Auth (`POST /auth/v1/verify`, type `signup`, publishable key) and sets `account_status = verified`. Supabase returns a session; the backend never returns or logs its tokens and ends it at once with `POST /auth/v1/logout?scope=local` (MEMORY D-173). The user then logs in with Supabase Auth.
 
 Request: `{ "email": "rahim@example.com", "code": "482913" }`
 
@@ -430,7 +430,7 @@ Response `200`: `{ "account_status": "verified" }`
 
 #### `POST /api/v1/registrations/verification-code` — Send the code again
 
-Request: `{ "email": "rahim@example.com" }` · Response `202` always (no body). A code is sent only if an unverified account with this email exists.
+Request: `{ "email": "rahim@example.com" }` · Response `202` always (no body). A code is sent only if an unverified account with this email exists. The backend asks Supabase Auth for a new code (`POST /auth/v1/resend`, type `signup`); after that only the new code works (MEMORY D-173).
 
 #### `POST /api/v1/password-resets` — Request a password reset email
 
@@ -1340,3 +1340,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-02 | 0.12 | §1.7: polling interval `NEXT_PUBLIC_POLL_INTERVAL_MS`; polling stops when no status is `queued`, `pending` or `processing`; knowledge sources (`pending`, `indexed`) and data exports (`expired`) named; version emails in the reply row (T-057, MEMORY D-147) |
 | 2026-12-03 | 0.13 | §2.1: setting a new password moves from the browser to the backend (`POST /me/password`, from the reset link or the settings page; added in T-391); §4.2 `POST /password-resets` points to it (T-070, MEMORY D-170) |
 | 2026-12-04 | 0.14 | §2.4: the recent login uses the `password` timestamp in the `amr` claim; no `password` entry → `403 recent_login_required`; "verify the claim name" removed (T-071, MEMORY D-172) |
+| 2026-12-04 | 0.15 | §4.2: the backend checks the signup code with `POST /auth/v1/verify` and ends the returned session; "send the code again" uses `POST /auth/v1/resend`; "verify the server-side code check API" removed (T-072, MEMORY D-173) |

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.53
+**Document Version:** 0.54
 **Status:** Draft
 **Last updated:** 2026-12-04
 
@@ -564,11 +564,12 @@ Total: 395 tasks.
   - Learn: JWT structure, signature and claims
   - Note: Checked on 2026-12-04 with a check script outside the repository against the local Supabase, with one test user that the developer deleted afterwards: email code, password login, two refreshes, TOTP step, two refreshes, second password login. All 8 access tokens have `alg` ES256, the `kid` of the local JWKS key, a valid signature and `aud` `authenticated`. MFA level: `aal`; authentication time: `amr` (`{method, timestamp}`); no `auth_time` claim. A refresh keeps the `amr` timestamps, `session_id` and `aal`, also after TOTP; only `iat` and `exp` change. 46 checks passed; each of the 18 failure variants failed exactly its target checks. Result in MEMORY K-04 and D-172.
 
-- [ ] **T-072** **[Check K-05]** · Signup verification code
+- [x] **T-072** **[Check K-05]** · Signup verification code
   - Done when: It is tested in the local Supabase (emails in Mailpit) whether "Confirm signup" can send a 6-digit code and how the backend checks it; the chosen way is in MEMORY.md
   - Depends on: T-070
   - Read: ARCHITECTURE §7.8, §13.5; API_DESIGN §4.2
   - Learn: Email one-time-code flows
+  - Note: Checked on 2026-12-04 with a check script outside the repository against the local Supabase (emails in Mailpit), with four test users that the developer deleted afterwards: sign-up, password login before confirming, wrong, right and used code, logout of the returned session, refresh and user call after the logout, password login after confirming, resend after 61 seconds, `type` `email`, and a code tried after 10432 seconds. The "Confirm signup" email sends a 6-digit code; `POST /auth/v1/verify` confirms it (`200`); wrong, used and expired codes get `403 otp_expired`; after a resend only the new code works; `type` `signup` and `email` both work. 41 checks passed; each of the 41 failure variants failed only its check. Result in MEMORY K-05 and D-173; new open checks K-47 and K-48.
 
 - [ ] **T-073** · Table `users`
   - Done when: Migration and model with all columns, checks, indexes, RLS deny-all and the `updated_at` trigger; downgrade works; integration test
@@ -2591,3 +2592,4 @@ Total: 395 tasks.
 | 2026-12-03 | 0.51 | New task T-394 in M22 (switch the repository to private after the project is finished, MEMORY D-171); 394 tasks; MEMORY 0.65 D-171 |
 | 2026-12-04 | 0.52 | New task T-395 in M03, done (exact versions for five client dev packages, `eslint` 10.15.0, `typescript` stays on 5.9.3, Dependabot ignores `typescript` and `@types/node` major updates); 395 tasks; ARCHITECTURE 0.67, MEMORY 0.67 D-155, K-41 done, K-46 new |
 | 2026-12-04 | 0.53 | T-071 done (Supabase access tokens: ES256 with the local JWKS key, MFA level `aal`, authentication time `amr`; a refresh keeps `amr`, `session_id` and `aal`); SECURITY 0.25, API_DESIGN 0.14, MEMORY 0.68 D-172, K-04 done |
+| 2026-12-04 | 0.54 | T-072 done (signup code: "Confirm signup" sends `{{ .Token }}`, the backend checks it with `POST /auth/v1/verify` type `signup` and ends the returned session; resend with `POST /auth/v1/resend`); API_DESIGN 0.15, ARCHITECTURE 0.68, MEMORY 0.69 D-173, K-05 done, K-47 and K-48 new |

@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.67
+**Document Version:** 0.68
 **Status:** Draft
 **Last updated:** 2026-12-04
 
@@ -1093,7 +1093,7 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 - **Push on iPhone/iPad:** web push on iOS works only for PWAs added to the home screen; confirm current iOS/Safari requirements.
 - **Save dialog:** confirm current browser support of the File System Access API (`showSaveFilePicker`).
 - **Mailjet:** verify EU data location, pricing, free-tier limits and attachment size limits; verify the sending domain (SPF, DKIM, DMARC). Supabase Auth emails use Mailjet through Supabase's custom SMTP settings.
-- **Signup verification code:** Supabase `verifyOtp` supports the `signup` type, and email templates can contain a 6-digit `{{ .Token }}`; sources disagree whether `{{ .Token }}` is available in the "Confirm signup" template. Test this in the local Supabase first (emails in Mailpit); fallback: generate and verify the code in our backend and send it with Mailjet.
+- **Signup verification code (K-05):** done; the "Confirm signup" template sends the 6-digit `{{ .Token }}`, and the backend checks it with `POST /auth/v1/verify` (T-072, MEMORY D-173). Open: the production email rate limit (K-47) and protection against code guessing (K-48).
 - **E2E verification codes:** confirm that the Supabase Admin API can provide a signup verification code for test users.
 - **Retention after account deletion:** name and date of birth are kept for the duplicate check; the legal basis must be stated in the Datenschutzerklärung (SECURITY.md).
 - **Crawling:** respect robots.txt and each site's terms of use; JavaScript-heavy pages may not be crawlable (PDF upload and text blocks remain available).
@@ -1176,3 +1176,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-03 | 0.65 | §13.3: Dependabot moved below the jobs, because it is not a job; adds Docker Compose, Monday 06:00 Europe/Berlin, a 7-day cooldown and grouped minor and patch updates (T-068, MEMORY D-153) |
 | 2026-12-03 | 0.66 | §13.3: a pull request into `main` merges only when `backend`, `frontend` and `docker` are green and the branch is up to date (T-069, MEMORY D-154) |
 | 2026-12-04 | 0.67 | §3.2: ESLint 10 with exact versions; TypeScript stays on 5.x (T-395, MEMORY D-155) |
+| 2026-12-04 | 0.68 | §13.5: signup verification code checked; open checks K-47 and K-48 (T-072, MEMORY D-173) |
