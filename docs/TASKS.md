@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.52
+**Document Version:** 0.53
 **Status:** Draft
 **Last updated:** 2026-12-04
 
@@ -557,11 +557,12 @@ Total: 395 tasks.
   - Read: SECURITY §4.1–§4.2
   - Learn: Auth provider settings
 
-- [ ] **T-071** **[Check K-04]** · Supabase token verification and claims
+- [x] **T-071** **[Check K-04]** · Supabase token verification and claims
   - Done when: The claim names for MFA level and authentication time are confirmed (the verification method is decided in MEMORY D-053), and whether the authentication time stays the same when the token is refreshed (needed for T-393); result in MEMORY.md
   - Depends on: T-070
   - Read: SECURITY §4.2–§4.3; API_DESIGN §2.4
   - Learn: JWT structure, signature and claims
+  - Note: Checked on 2026-12-04 with a check script outside the repository against the local Supabase, with one test user that the developer deleted afterwards: email code, password login, two refreshes, TOTP step, two refreshes, second password login. All 8 access tokens have `alg` ES256, the `kid` of the local JWKS key, a valid signature and `aud` `authenticated`. MFA level: `aal`; authentication time: `amr` (`{method, timestamp}`); no `auth_time` claim. A refresh keeps the `amr` timestamps, `session_id` and `aal`, also after TOTP; only `iat` and `exp` change. 46 checks passed; each of the 18 failure variants failed exactly its target checks. Result in MEMORY K-04 and D-172.
 
 - [ ] **T-072** **[Check K-05]** · Signup verification code
   - Done when: It is tested in the local Supabase (emails in Mailpit) whether "Confirm signup" can send a 6-digit code and how the backend checks it; the chosen way is in MEMORY.md
@@ -2589,3 +2590,4 @@ Total: 395 tasks.
 | 2026-12-03 | 0.50 | T-070 done (`supabase/config.toml`: password at least 12 characters, email confirmation with a 6-digit code and template `supabase/templates/confirmation.html`, code valid 1 hour, 60 seconds between emails, TOTP enrolment and verification on, no session time-box; local proofs and mutation proofs for password, signup code and TOTP; K-08 done; SECURITY 0.24, MEMORY 0.64 D-170, API_DESIGN 0.13, SCREENS 0.5); new tasks T-390 – T-393 in M05 (leaked-password check, `POST /me/password`, change password in settings, 30-day session limit); T-071, T-081, T-085, T-101, T-102 and T-374 changed; 393 tasks |
 | 2026-12-03 | 0.51 | New task T-394 in M22 (switch the repository to private after the project is finished, MEMORY D-171); 394 tasks; MEMORY 0.65 D-171 |
 | 2026-12-04 | 0.52 | New task T-395 in M03, done (exact versions for five client dev packages, `eslint` 10.15.0, `typescript` stays on 5.9.3, Dependabot ignores `typescript` and `@types/node` major updates); 395 tasks; ARCHITECTURE 0.67, MEMORY 0.67 D-155, K-41 done, K-46 new |
+| 2026-12-04 | 0.53 | T-071 done (Supabase access tokens: ES256 with the local JWKS key, MFA level `aal`, authentication time `amr`; a refresh keeps `amr`, `session_id` and `aal`); SECURITY 0.25, API_DESIGN 0.14, MEMORY 0.68 D-172, K-04 done |

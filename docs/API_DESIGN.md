@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.13
+**Document Version:** 0.14
 **Status:** Draft
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-04
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -206,7 +206,7 @@ A user can only reach their own resources. A resource of another user, or one th
 
 ### 2.4 Recent login
 
-Account deletion requires a login within the last **5 minutes**. The frontend asks for the password again, logs in with Supabase Auth, and sends the new access token. The backend reads the authentication time from the token (the same claim as for the 8-hour admin limit, SECURITY §4.2, **(verify the claim name)**). Too old → `403 recent_login_required`.
+Account deletion requires a login within the last **5 minutes**. The frontend asks for the password again, logs in with Supabase Auth, and sends the new access token. The backend reads the `timestamp` of the `password` entry in the token's `amr` claim (MEMORY D-172); the 8-hour admin limit uses the session start instead (SECURITY §4.2). Too old, or no `password` entry → `403 recent_login_required`.
 
 ### 2.5 Last activity
 
@@ -1339,3 +1339,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-01 | 0.11 | §3.5: which codes get a text, `errors.fallback` (T-053, MEMORY D-143) |
 | 2026-12-02 | 0.12 | §1.7: polling interval `NEXT_PUBLIC_POLL_INTERVAL_MS`; polling stops when no status is `queued`, `pending` or `processing`; knowledge sources (`pending`, `indexed`) and data exports (`expired`) named; version emails in the reply row (T-057, MEMORY D-147) |
 | 2026-12-03 | 0.13 | §2.1: setting a new password moves from the browser to the backend (`POST /me/password`, from the reset link or the settings page; added in T-391); §4.2 `POST /password-resets` points to it (T-070, MEMORY D-170) |
+| 2026-12-04 | 0.14 | §2.4: the recent login uses the `password` timestamp in the `amr` claim; no `password` entry → `403 recent_login_required`; "verify the claim name" removed (T-071, MEMORY D-172) |

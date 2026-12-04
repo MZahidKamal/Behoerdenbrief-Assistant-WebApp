@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.24
+**Document Version:** 0.25
 **Status:** Draft
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-04
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -77,13 +77,13 @@ Rules for the code:
 
 - Logout revokes the refresh token.
 - Account deletion and password change revoke all sessions.
-- Account deletion requires a login within the last 5 minutes (password entered again, API_DESIGN §2.4).
-- Supabase Auth on the Free plan has no session time-box, so refresh tokens do not expire on their own (MEMORY D-170). The backend enforces both limits from the token's authentication time: 30 days for users, 8 hours for admins. The claim name is confirmed in T-071 (MEMORY K-04).
+- Account deletion requires a login within the last 5 minutes (password entered again, API_DESIGN §2.4); the time is the `timestamp` of the `password` entry in the token's `amr` claim (MEMORY D-172).
+- Supabase Auth on the Free plan has no session time-box, so refresh tokens do not expire on their own (MEMORY D-170). The backend enforces both limits from the token's authentication time: 30 days for users, 8 hours for admins. The authentication time is the smallest timestamp in the `amr` claim (the session start); a token refresh and the TOTP step do not change it (T-071, MEMORY D-172, K-04).
 - The browser keeps the Supabase session (access and refresh token) in `localStorage`, the supabase-js default (`lib/supabase.ts`). A script that runs through an XSS bug could read it; protection: React escaping and no `dangerouslySetInnerHTML` (§12), and the frontend CSP (T-370). Logout removes the session from the browser (MEMORY D-145).
 
 ### 4.3 Token verification
 
-- Every request: verify the Supabase JWT signature with the public keys from the project's JWKS endpoint (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`), and check expiry and audience, in `core/security.py`; read user id, role and MFA level. The keys are kept in memory for at most 10 minutes, and fetching them must not block the event loop (RULES §4.3) (MEMORY D-053).
+- Every request: verify the Supabase JWT signature with the public keys from the project's JWKS endpoint (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`), and check expiry and audience, in `core/security.py`; read user id, role, MFA level (`aal`) and authentication time (`amr`, MEMORY D-172). The keys are kept in memory for at most 10 minutes, and fetching them must not block the event loop (RULES §4.3) (MEMORY D-053).
 - The role is taken from the backend's `users.role`, not from client-provided data.
 
 ### 4.4 Public endpoints (no login)
@@ -430,3 +430,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-03 | 0.22 | §12: `npm audit --audit-level=high` checks all packages of `package-lock.json`, dev packages too; low and moderate findings do not fail (T-066, MEMORY D-151) |
 | 2026-12-03 | 0.23 | §12: Dependabot version updates weekly with a 7-day cooldown; alerts and security updates turned on in the repository settings (T-068, MEMORY D-153) |
 | 2026-12-03 | 0.24 | §4.1: leaked-password check in the backend with Have I Been Pwned k-anonymity, fail open; every new password through the backend; §4.2: 30-day user session limit in the backend, no Supabase time-box on the Free plan (T-070, MEMORY D-170) |
+| 2026-12-04 | 0.25 | §4.2: the authentication time for the 30-day and 8-hour limits is the smallest `amr` timestamp (session start); the 5-minute recent login uses the `password` timestamp in `amr`; §4.3: read the MFA level (`aal`) and the authentication time (`amr`) (T-071, MEMORY D-172) |
