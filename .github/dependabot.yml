@@ -36,6 +36,19 @@ updates:
       timezone: Europe/Berlin
     cooldown:
       default-days: 7
+    ignore:
+      # TypeScript stays on 5.x: openapi-typescript 7.13.0 needs ^5.x,
+      # and typescript-eslint 8.73.0 needs < 6.1.0 (MEMORY K-46, D-155).
+      # Before TypeScript 6 or 7, check the new npm releaser
+      # microsoft1es (PR #90).
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
+      # Node.js types follow the Node.js major version, which is a
+      # project decision (MEMORY D-107).
+      - dependency-name: "@types/node"
+        update-types:
+          - version-update:semver-major
     groups:
       npm-minor-and-patch:
         update-types: [minor, patch]

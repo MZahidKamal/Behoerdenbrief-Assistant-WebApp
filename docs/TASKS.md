@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.51
+**Document Version:** 0.52
 **Status:** Draft
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-04
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -32,7 +32,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060 (14) | Layout, translations, API client, generated types, auth client, PWA shell |
+| M03 Frontend Foundation | T-047 – T-060, T-395 (15) | Layout, translations, API client, generated types, auth client, PWA shell |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393 (43) | Register, verify, log in, profile, reference numbers |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 394 tasks.
+Total: 395 tasks.
 
 ## 3. Tasks
 
@@ -473,6 +473,13 @@ Total: 394 tasks.
   - Read: ARCHITECTURE §12.2–§12.3
   - Learn: Running Next.js in a container
   - Note: Hand test on 2026-12-02 with `docker compose up -d`: `redis`, `server` and `client` healthy; `http://127.0.0.1:3000/` answered 200; the container runs as `node` (uid 1000); the image holds only the two package files, `node_modules` and an empty `.next`. In Google Chrome the landing page loaded, the language switch worked, the service worker was active for `http://localhost:3000/` and the console had no errors. Without polling, a saved change in `messages/en.json` did not appear, not even after a reload; with `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS=1000` it appeared by itself within 1–2 seconds and went back after undo. Details in MEMORY D-126.
+
+- [x] **T-395** · Exact client dev versions and a supported ESLint
+  - Done when: The five range entries in `client_side/package.json` (`eslint`, `@types/node`, `@types/react`, `@types/react-dom`, `typescript`) have exact versions; ESLint runs on a supported major version; `.github/dependabot.yml` ignores major updates of `typescript` and `@types/node`, with a comment; lint, `tsc`, tests with coverage and build pass
+  - Depends on: T-060, T-068
+  - Read: ARCHITECTURE §3.2; MEMORY K-41, D-153
+  - Learn: Exact versions, peer dependencies, and how to prove that lint plugins still work after a major update
+  - Note: Proofs on 2026-12-04: `eslint` 10.15.0, not 10.16.0, because 10.16.0 was less than 7 days old (cooldown idea of D-153). Installed with `npm install --save-exact --before 2026-11-27`, after a lock-only check in an empty scratch folder: no ERESOLVE error, only three peer warnings (`eslint-plugin-react`, `eslint-plugin-import` and `eslint-plugin-jsx-a11y` list `eslint` only up to 9), `npm audit` found 0 vulnerabilities. `npm ci`, lint, `next typegen`, `tsc`, 262 tests (lines 98.86 %) and `next build` passed. Rule-firing check through `eslint --stdin`: `react/jsx-key`, `react-hooks/rules-of-hooks`, `jsx-a11y/aria-props`, `import/no-anonymous-default-export` and `@next/next/no-img-element` each reported their probe; a clean control reported nothing. PR #90 is closed by hand; PR #89 is expected to close by itself after the merge; if it does not, it is closed by hand. Details in MEMORY D-155.
 
 
 ### M04 Continuous Integration
@@ -2581,3 +2588,4 @@ Total: 394 tasks.
 | 2026-12-03 | 0.49 | T-069 done (ruleset `main` replaces `protect-main`: required checks `backend`, `frontend` and `docker` from GitHub Actions, branch up to date, squash only, linear history, no bypass; failure proof on PR #84 showed `BLOCKED`; secret scanning and push protection on again); T-068 Note: Dependabot not yet processed after the merge of PR #83 (K-44); ARCHITECTURE 0.66, RULES 0.18, MEMORY 0.63 D-154 |
 | 2026-12-03 | 0.50 | T-070 done (`supabase/config.toml`: password at least 12 characters, email confirmation with a 6-digit code and template `supabase/templates/confirmation.html`, code valid 1 hour, 60 seconds between emails, TOTP enrolment and verification on, no session time-box; local proofs and mutation proofs for password, signup code and TOTP; K-08 done; SECURITY 0.24, MEMORY 0.64 D-170, API_DESIGN 0.13, SCREENS 0.5); new tasks T-390 – T-393 in M05 (leaked-password check, `POST /me/password`, change password in settings, 30-day session limit); T-071, T-081, T-085, T-101, T-102 and T-374 changed; 393 tasks |
 | 2026-12-03 | 0.51 | New task T-394 in M22 (switch the repository to private after the project is finished, MEMORY D-171); 394 tasks; MEMORY 0.65 D-171 |
+| 2026-12-04 | 0.52 | New task T-395 in M03, done (exact versions for five client dev packages, `eslint` 10.15.0, `typescript` stays on 5.9.3, Dependabot ignores `typescript` and `@types/node` major updates); 395 tasks; ARCHITECTURE 0.67, MEMORY 0.67 D-155, K-41 done, K-46 new |

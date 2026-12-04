@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.66
+**Document Version:** 0.67
 **Status:** Draft
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-04
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -131,7 +131,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | API types | Generated from FastAPI OpenAPI schema with openapi-typescript (RULES §5) | Frontend breaks at build time if the API changes |
 | Auth client | Supabase JS (auth only) | Login, session, password reset, 2FA |
 | Payments UI | Stripe Checkout and Customer Portal (hosted by Stripe) | Payment pages handled by Stripe; less security burden |
-| Lint | ESLint | Already set up by create-next-app |
+| Lint | ESLint 10 with the Next.js configuration (`eslint-config-next`); exact versions, and TypeScript stays on 5.x (MEMORY D-155) | Already set up by create-next-app |
 | Unit / component tests | Vitest + React Testing Library (with `@testing-library/dom`), `jsdom`, `@vitejs/plugin-react`, `@vitest/coverage-v8` | Fast, modern test runner with coverage (RULES §10) |
 | E2E tests | Playwright, `allure-playwright` | Real browser tests including mobile and tablet viewports; results in the Allure report |
 | Error monitoring | Sentry (Next.js SDK) | Frontend errors in the same place as backend errors |
@@ -1175,3 +1175,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-03 | 0.64 | §13.3: the docker job builds the server image without pushing it and smoke tests `GET /health` with `APP_ENV=production` and public test values (T-067, MEMORY D-152) |
 | 2026-12-03 | 0.65 | §13.3: Dependabot moved below the jobs, because it is not a job; adds Docker Compose, Monday 06:00 Europe/Berlin, a 7-day cooldown and grouped minor and patch updates (T-068, MEMORY D-153) |
 | 2026-12-03 | 0.66 | §13.3: a pull request into `main` merges only when `backend`, `frontend` and `docker` are green and the branch is up to date (T-069, MEMORY D-154) |
+| 2026-12-04 | 0.67 | §3.2: ESLint 10 with exact versions; TypeScript stays on 5.x (T-395, MEMORY D-155) |
