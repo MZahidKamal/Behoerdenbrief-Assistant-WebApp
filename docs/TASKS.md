@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.56
+**Document Version:** 0.57
 **Status:** Draft
 **Last updated:** 2026-12-05
 
@@ -585,11 +585,12 @@ Total: 395 tasks.
   - Learn: Reference tables
   - Note: Done on 2026-12-05. Migration `5e93c88baaae_add_authorities_table` (after `702f98213465`) creates the helper function `text_array_values_are_trimmed_with_length_between`, the table with 6 CHECKs and the unique index on `lower(display_name)`, enables RLS without policies, revokes the rights on the table and `EXECUTE` on the function (also from `PUBLIC`), and attaches `set_updated_at_on_authorities`; the downgrade drops the table and the function. Model `Authority`; `app/database_models.py` imports every feature's `models.py` for `migrations/env.py`. 44 test cases in `tests/integration/features/authorities/test_authorities_table.py`; the `compare_metadata` test of T-073 became the `alembic check` test in `tests/integration/test_database_models.py`; all 529 tests passed with 100% coverage. Each of the 25 failure variants failed its target test. The file was made with `alembic revision -m` (MEMORY K-49). Decisions in MEMORY D-175.
 
-- [ ] **T-075** · Token verification
+- [x] **T-075** · Token verification
   - Done when: `core/security.py` verifies a Supabase access token with the JWKS public keys (signature, expiry, audience) and reads user id, role, MFA level and authentication time; unit tests with test tokens
   - Depends on: T-071, T-014
   - Read: SECURITY §4.3
   - Learn: Verifying JWTs on the server
+  - Note: Done on 2026-12-05. `core/security.py` has `SupabaseJsonWebKeySetCache` (keys from `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`, kept 10 minutes, fetch for an unknown `kid` at most every 30 seconds, 30-second wait after a failed fetch, timeout 3 seconds, no retry, one lock) and `SupabaseAccessTokenVerifier` (`verify_access_token` returns `VerifiedAccessToken`; `InvalidTokenError` gives `401 invalid_token`, `TokenVerificationUnavailableError` gives `503 service_unavailable`; the client gets only the general title, the reason only goes into the log). New required setting `SUPABASE_JWT_ISSUER` and new checks for `SUPABASE_URL` in `core/config.py`, with `.env.example`, CI and README "Local development" step 6. Test helper `tests/support/manual_clock.py`. 86 tests in `tests/unit/core/test_security.py` with test tokens signed by a key made in the test, without network; 4 new tests (24 cases) in `test_config.py`; 4 `ManualClock` tests in `test_date_and_time.py`; all 648 tests passed with 100% coverage. Each of the 30 failure variants failed its target test. `pyjwt[crypto]` added and `httpx` moved to the main dependencies in a separate commit. Decisions in MEMORY D-176.
 
 - [ ] **T-076** · Current user
   - Done when: `get_current_user` loads the user for the token; missing or invalid token → 401; deleted or purged → `403 account_deleted`; API tests
@@ -2597,3 +2598,4 @@ Total: 395 tasks.
 | 2026-12-04 | 0.54 | T-072 done (signup code: "Confirm signup" sends `{{ .Token }}`, the backend checks it with `POST /auth/v1/verify` type `signup` and ends the returned session; resend with `POST /auth/v1/resend`); API_DESIGN 0.15, ARCHITECTURE 0.68, MEMORY 0.69 D-173, K-05 done, K-47 and K-48 new |
 | 2026-12-05 | 0.55 | T-073 done (table `users`: migration, model, constants and integration tests); DATA_MODEL 0.18, MEMORY 0.70 D-174, K-49 new |
 | 2026-12-05 | 0.56 | T-074 done (table `authorities`: migration, helper function, model, `app/database_models.py`, integration tests, `alembic check` test); DATA_MODEL 0.19, API_DESIGN 0.16, MEMORY 0.71 D-175 |
+| 2026-12-05 | 0.57 | T-075 done (access token check in `core/security.py`: ES256 with the JWKS keys, exact `iss` from the new setting `SUPABASE_JWT_ISSUER`, required claims, 10-minute key cache, `401`/`503` with the reason only in the log); SECURITY 0.26, ARCHITECTURE 0.69, MEMORY 0.72 D-176, README step 6 |

@@ -68,6 +68,15 @@ ARCHITECTURE §12.4.
    different, or the app does not start. These keys are only for your
    computer; production gets its own new keys (T-375).
 
+6. Add the two Supabase settings to `server_side/.env`. The app does not
+   start without them (MEMORY D-176):
+
+   - `SUPABASE_URL=http://127.0.0.1:54321` when the API runs directly on
+     Windows, or `SUPABASE_URL=http://host.docker.internal:54321` when it
+     runs in Docker (MEMORY K-39).
+   - `SUPABASE_JWT_ISSUER=http://127.0.0.1:54321/auth/v1`, always this value
+     locally, also in Docker (MEMORY D-176).
+
 ### Every day
 
 ```powershell

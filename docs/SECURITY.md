@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.25
+**Document Version:** 0.26
 **Status:** Draft
-**Last updated:** 2026-12-04
+**Last updated:** 2026-12-05
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -83,7 +83,11 @@ Rules for the code:
 
 ### 4.3 Token verification
 
-- Every request: verify the Supabase JWT signature with the public keys from the project's JWKS endpoint (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`), and check expiry and audience, in `core/security.py`; read user id, role, MFA level (`aal`) and authentication time (`amr`, MEMORY D-172). The keys are kept in memory for at most 10 minutes, and fetching them must not block the event loop (RULES §4.3) (MEMORY D-053).
+- Every request: verify the Supabase JWT signature with the public keys from the project's JWKS endpoint (`<SUPABASE_URL>/auth/v1/.well-known/jwks.json`), and check expiry and audience, in `core/security.py`; read user id, role, MFA level (`aal`) and authentication time (`amr`, MEMORY D-172). The keys are kept in memory for at most 10 minutes, and fetching them must not block the event loop (RULES §4.3) (MEMORY D-053, D-176).
+- Only `alg` ES256 is accepted. The token header must have a `kid` (a non-empty text); the key with that `kid` checks the signature. Only public EC P-256 keys are used; a key with another `alg`, or a `use` other than `sig`, is skipped.
+- Required claims: `exp`, `sub`, `aud` and `iss`. `aud` must be `authenticated`, and `iss` must be exactly `SUPABASE_JWT_ISSUER` (ARCHITECTURE §11.1). `exp` is checked with the injected clock, without leeway. `role` must be `authenticated`, `is_anonymous` must be `false`, `aal` must be `aal1` or `aal2`, `sub` and `session_id` must be UUIDs, and `amr` must be a non-empty list with at most one `password` entry.
+- Key fetch: timeout 3 seconds, no retry. An unknown `kid` starts a new fetch at most once every 30 seconds; if that fetch fails, the keys that are still fresh stay in use. After a failed fetch, the next fetch waits 30 seconds. Keys older than 10 minutes are never used. If no usable keys are available: `503 service_unavailable`.
+- Errors: an invalid token gets `401 invalid_token`. The client gets only the general title as `detail` ("Invalid or expired token", "Service unavailable"), never which check failed. The reason goes only into the log: one INFO line for each refused token, without the token or a claim value (RULES §7); a failed fetch writes one WARNING line with the error type.
 - The role is taken from the backend's `users.role`, not from client-provided data.
 
 ### 4.4 Public endpoints (no login)
@@ -431,3 +435,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-03 | 0.23 | §12: Dependabot version updates weekly with a 7-day cooldown; alerts and security updates turned on in the repository settings (T-068, MEMORY D-153) |
 | 2026-12-03 | 0.24 | §4.1: leaked-password check in the backend with Have I Been Pwned k-anonymity, fail open; every new password through the backend; §4.2: 30-day user session limit in the backend, no Supabase time-box on the Free plan (T-070, MEMORY D-170) |
 | 2026-12-04 | 0.25 | §4.2: the authentication time for the 30-day and 8-hour limits is the smallest `amr` timestamp (session start); the 5-minute recent login uses the `password` timestamp in `amr`; §4.3: read the MFA level (`aal`) and the authentication time (`amr`) (T-071, MEMORY D-172) |
+| 2026-12-05 | 0.26 | §4.3: ES256 only, required claims, exact `iss` from `SUPABASE_JWT_ISSUER`, key fetch with 3-second timeout and no retry, fetch for an unknown `kid` at most every 30 seconds, 30-second wait after a failed fetch, `503` when no keys are available, general client text with the reason only in the log (T-075, MEMORY D-176) |
