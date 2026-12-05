@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.68
+**Document Version:** 0.69
 **Status:** Draft
-**Last updated:** 2026-12-04
+**Last updated:** 2026-12-05
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -85,7 +85,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Tooling | uv | Fast dependency and virtual-environment management |
 | Web framework | FastAPI | Async, typed, automatic OpenAPI schema |
 | File uploads | python-multipart | Required by FastAPI for `multipart/form-data` |
-| Token verification | PyJWT | Verifies Supabase access tokens in `core/security.py` with the public keys of the project's JWKS endpoint (MEMORY D-053; claim names after K-04) |
+| Token verification | PyJWT (`pyjwt[crypto]`) | Verifies Supabase access tokens in `core/security.py` with the public keys of the project's JWKS endpoint: ES256 only, exact `iss` (SECURITY §4.3, MEMORY D-053, D-176) |
 | ASGI server | Uvicorn | Standard server for FastAPI |
 | Settings | pydantic-settings | Typed settings from environment variables (`core/config.py`) |
 | Time zone data | tzdata | Europe/Berlin rules for `zoneinfo` on Windows and in the slim Docker image (`core/date_and_time.py`, MEMORY D-125) |
@@ -102,7 +102,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Images | Pillow + pillow-heif | Resize, rotate, re-encode (removes metadata), iPhone HEIC support |
 | Encryption | `cryptography` (AES-256-GCM) | Application-level encryption of columns and files (SECURITY §5) |
 | Malware scan | ClamAV (in the worker image) | Scans every uploaded file before processing (SECURITY §8) |
-| HTTP client | httpx | Async calls to external APIs and crawling; also used in API tests |
+| HTTP client | httpx | Async calls to external APIs and crawling, and the fetch of the Supabase JWKS keys (main dependency, MEMORY D-176); also used in API tests |
 | Web crawling | httpx + trafilatura | Fetch official pages and linked PDFs; trafilatura extracts the main text without menus and footers; robots.txt respected |
 | PDF text extraction | pypdf | Text layer of knowledge-source PDFs with page numbers (RAG §4) |
 | PDF page rendering | pypdfium2 | Renders pages of uploaded PDF letters to images before letter reading (RAG §7.7) |
@@ -833,7 +833,8 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `FRONTEND_BASE_URL` | Used for Stripe redirect URLs and links in emails, and the frame-ancestors value of inline downloads (SECURITY §12) |
 | `DATABASE_URL` | Postgres connection string (application database); locally the `postgres` database of the local Supabase (MEMORY D-039) |
 | `TEST_DATABASE_URL` | Postgres connection string of `behoerdenbrief_assistant_webapp_testdb` in the local Supabase (tests only) |
-| `SUPABASE_URL` | Supabase project URL; also gives the JWKS address for token verification (MEMORY D-053) |
+| `SUPABASE_URL` | Supabase project URL with only scheme, host and port (no path); also gives the JWKS address for token verification (MEMORY D-053, D-176). Required. Local values on Windows and in Docker: README "Local development" |
+| `SUPABASE_JWT_ISSUER` | The exact `iss` value of Supabase access tokens, `<project address>/auth/v1`, for example `http://127.0.0.1:54321/auth/v1` locally. Required. Its own setting, not built from `SUPABASE_URL` (SECURITY §4.3, MEMORY D-176) |
 | `SUPABASE_SECRET_KEY` | Secret API key (`sb_secret_…`) for server-side Storage and Auth admin access; sent only in the `apikey` header; never exposed to the frontend (MEMORY D-052) |
 | `STORAGE_BUCKET_LETTERS` | Letter pages bucket |
 | `STORAGE_BUCKET_REPLIES` | Reply drafts and versions bucket |
@@ -1177,3 +1178,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-03 | 0.66 | §13.3: a pull request into `main` merges only when `backend`, `frontend` and `docker` are green and the branch is up to date (T-069, MEMORY D-154) |
 | 2026-12-04 | 0.67 | §3.2: ESLint 10 with exact versions; TypeScript stays on 5.x (T-395, MEMORY D-155) |
 | 2026-12-04 | 0.68 | §13.5: signup verification code checked; open checks K-47 and K-48 (T-072, MEMORY D-173) |
+| 2026-12-05 | 0.69 | §3.1: PyJWT row with ES256 only and exact `iss`; httpx also fetches the JWKS keys and is a main dependency; §11.1: `SUPABASE_URL` without a path, required, with a reference to README "Local development"; new required setting `SUPABASE_JWT_ISSUER` (T-075, MEMORY D-176) |

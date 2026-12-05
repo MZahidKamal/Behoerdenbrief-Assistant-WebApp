@@ -60,6 +60,9 @@ IDENTITY_HASH_KEY_STORY = "SECURITY §5.4"
 EXAMPLE_IDENTITY_HASH_KEY = bytes([3]) * IDENTITY_HASH_KEY_LENGTH_IN_BYTES
 EXAMPLE_IDENTITY_HASH_KEY_TEXT = base64.b64encode(EXAMPLE_IDENTITY_HASH_KEY).decode()
 
+# The rule the Supabase setting tests check (token verification).
+SUPABASE_SETTINGS_STORY = "SECURITY §4.3"
+
 
 @pytest.fixture(autouse=True)
 def clean_settings_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
@@ -86,8 +89,8 @@ def clean_settings_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None
 
 def _set_other_required_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     # The required settings that are not about keys. The encryption
-    # settings and the identity hash key come from `tests/conftest.py`,
-    # unless a test sets or removes them itself.
+    # settings, the identity hash key and the Supabase settings come from
+    # `tests/conftest.py`, unless a test sets or removes them itself.
     monkeypatch.setenv("APP_ENV", "development")
     monkeypatch.setenv("FRONTEND_BASE_URL", EXAMPLE_FRONTEND_BASE_URL)
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", EXAMPLE_FRONTEND_BASE_URL)
@@ -830,3 +833,152 @@ def test_settings_keeps_identity_hash_key_when_value_is_already_bytes() -> None:
 
     # Assert
     assert settings.identity_hash_key.get_secret_value() == EXAMPLE_IDENTITY_HASH_KEY
+
+
+def test_load_settings_reads_supabase_settings_when_values_are_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(SUPABASE_SETTINGS_STORY)
+
+    # Arrange: the local values (T-071, MEMORY K-39).
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("SUPABASE_URL", "http://127.0.0.1:54321")
+    monkeypatch.setenv("SUPABASE_JWT_ISSUER", "http://127.0.0.1:54321/auth/v1")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert: Pydantic adds "/" to a URL without a path; the issuer stays
+    # exactly as given, because it is compared exactly with the token.
+    assert str(settings.supabase_url) == "http://127.0.0.1:54321/"
+    assert settings.supabase_jwt_issuer == "http://127.0.0.1:54321/auth/v1"
+
+
+@pytest.mark.parametrize("setting_name", ["SUPABASE_URL", "SUPABASE_JWT_ISSUER"])
+@pytest.mark.parametrize("missing_kind", ["removed", "empty"])
+def test_load_settings_raises_invalid_settings_error_when_supabase_setting_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    setting_name: str,
+    missing_kind: str,
+) -> None:
+    allure.dynamic.story(SUPABASE_SETTINGS_STORY)
+
+    # Arrange: both are required. An empty value counts as missing.
+    _set_other_required_settings(monkeypatch)
+    if missing_kind == "removed":
+        monkeypatch.delenv(setting_name)
+    else:
+        monkeypatch.setenv(setting_name, "")
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: only this setting is named.
+    message = str(error_information.value)
+    assert f"{setting_name} (Field required)" in message
+    assert message.count("(") == 2
+
+
+@pytest.mark.parametrize(
+    "wrong_supabase_url",
+    [
+        "not a url",
+        "ftp://supabase.example.test",
+        "https://supabase.example.test/auth/v1",
+        "https://user@supabase.example.test",
+        "https://user:password@supabase.example.test",
+        "https://supabase.example.test?x=1",
+        "https://supabase.example.test#x",
+        "http://127.0.0.1:abc",
+    ],
+    ids=[
+        "not_url",
+        "not_http",
+        "with_path",
+        "with_user",
+        "with_password",
+        "with_query",
+        "with_fragment",
+        "port_not_number",
+    ],
+)
+def test_load_settings_raises_invalid_settings_error_when_supabase_url_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, wrong_supabase_url: str
+) -> None:
+    allure.dynamic.story(SUPABASE_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("SUPABASE_URL", wrong_supabase_url)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the value.
+    message = str(error_information.value)
+    assert "SUPABASE_URL" in message
+    assert "SUPABASE_JWT_ISSUER" not in message
+    assert wrong_supabase_url not in message
+
+
+@pytest.mark.parametrize(
+    "wrong_issuer",
+    [
+        "https://supabase.example.test",
+        "https://supabase.example.test/",
+        "https://supabase.example.test/auth",
+        "https://supabase.example.test/auth/v1/",
+        "ftp://supabase.example.test/auth/v1",
+        "supabase.example.test/auth/v1",
+        "https:///auth/v1",
+        "https://user@supabase.example.test/auth/v1",
+        "https://supabase.example.test/auth/v1?",
+        "https://supabase.example.test/auth/v1#",
+        " https://supabase.example.test/auth/v1",
+        "https://supabase.example.test/auth/v1 ",
+        "http://127.0.0.1:abc/auth/v1",
+        "http://127.0.0.1:65536/auth/v1",
+        "http://127.0.0.1:0/auth/v1",
+        "http://127.0.0.1:/auth/v1",
+    ],
+    ids=[
+        "no_path",
+        "root_path",
+        "short_path",
+        "trailing_slash",
+        "not_http",
+        "no_scheme",
+        "no_host",
+        "with_user",
+        "with_query_mark",
+        "with_fragment_mark",
+        "leading_space",
+        "trailing_space",
+        "port_not_number",
+        "port_too_large",
+        "port_zero",
+        "port_empty",
+    ],
+)
+def test_load_settings_raises_invalid_settings_error_when_supabase_issuer_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, wrong_issuer: str
+) -> None:
+    allure.dynamic.story(SUPABASE_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("SUPABASE_JWT_ISSUER", wrong_issuer)
+
+    # Act
+    with pytest.raises(
+        InvalidSettingsError, match="must look like https://host/auth/v1"
+    ) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names only this setting, never the value.
+    message = str(error_information.value)
+    assert "SUPABASE_JWT_ISSUER" in message
+    assert "SUPABASE_URL" not in message
+    assert wrong_issuer.strip() not in message

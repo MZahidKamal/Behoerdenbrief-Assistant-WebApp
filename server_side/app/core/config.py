@@ -10,7 +10,7 @@ import binascii
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from pydantic import (
     Field,
@@ -42,6 +42,28 @@ class InvalidSettingsError(Exception):
     The message names only the variables, never their values, because a value
     can be a secret (SECURITY §13).
     """
+
+
+def _has_valid_port(address_parts: SplitResult) -> bool:
+    """Check the port of a web address that `urlsplit` has split.
+
+    `urlsplit` does not check the port; only reading `port` does.
+
+    Args:
+        address_parts: The parts of the address.
+
+    Returns:
+        True when the address has no port, or a port from 1 to 65535.
+    """
+    try:
+        port = address_parts.port
+    except ValueError:
+        # The port is not a number, or it is larger than 65535.
+        return False
+    if port is None:
+        # `host:` with nothing after the ":" also gives no port.
+        return not address_parts.netloc.endswith(":")
+    return port >= 1
 
 
 class Settings(BaseSettings):
@@ -87,6 +109,15 @@ class Settings(BaseSettings):
             base64 text of 32 random bytes, without versions. It must not be
             equal to any encryption key. The key is permanent: it is changed
             only if it leaked. Kept as a secret.
+        supabase_url: The address of the Supabase project, for example
+            `http://127.0.0.1:54321` locally. Required. Only a scheme and a
+            host with an optional port, without a path. The address of the
+            public keys for the token check is built from it (SECURITY §4.3,
+            MEMORY D-053).
+        supabase_jwt_issuer: The exact `iss` value of the Supabase access
+            tokens, for example `http://127.0.0.1:54321/auth/v1` locally.
+            Required. It is its own setting, because inside Docker the API
+            reaches Supabase at another address than the one in the tokens.
     """
 
     model_config = SettingsConfigDict(
@@ -121,6 +152,11 @@ class Settings(BaseSettings):
     # Only one key, without versions: purged identities keep only their hash,
     # so a new key could never replace this one (MEMORY D-124).
     identity_hash_key: SecretBytes
+    # The public keys for the token check are at this address plus
+    # `/auth/v1/.well-known/jwks.json` (SECURITY §4.3).
+    supabase_url: HttpUrl
+    # Compared exactly with the `iss` claim of a token, so it stays a text.
+    supabase_jwt_issuer: str
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -393,6 +429,74 @@ class Settings(BaseSettings):
         ):
             raise ValueError("must not be equal to any key in ENCRYPTION_KEYS")
         return identity_hash_key
+
+    @field_validator("supabase_url")
+    @classmethod
+    def check_supabase_url(cls, supabase_url: HttpUrl) -> HttpUrl:
+        """Check that the Supabase URL has only a scheme and a host.
+
+        The token check adds the path of the public keys itself, so a path
+        here would build a wrong address.
+
+        Args:
+            supabase_url: The URL, already checked by Pydantic as an http or
+                https address.
+
+        Returns:
+            The same URL.
+
+        Raises:
+            ValueError: The URL has a path, a query, a fragment or a user
+                name.
+        """
+        # Pydantic gives a URL without a path the path "/".
+        has_only_scheme_and_host = (
+            supabase_url.username is None
+            and supabase_url.password is None
+            and supabase_url.path in (None, "/")
+            and supabase_url.query is None
+            and supabase_url.fragment is None
+        )
+        if not has_only_scheme_and_host:
+            raise ValueError(
+                "must look like https://host or http://host:port, without a path"
+            )
+        return supabase_url
+
+    @field_validator("supabase_jwt_issuer")
+    @classmethod
+    def check_supabase_jwt_issuer(cls, issuer: str) -> str:
+        """Check that the issuer looks like the `iss` claim of Supabase.
+
+        Supabase writes `<project address>/auth/v1` into every access token.
+        The token check compares the claim exactly with this setting, so a
+        small mistake here would reject every token.
+
+        Args:
+            issuer: The issuer text.
+
+        Returns:
+            The same issuer.
+
+        Raises:
+            ValueError: The issuer has a wrong form.
+        """
+        parts = urlsplit(issuer)
+        has_issuer_form = (
+            parts.scheme in ("http", "https")
+            and parts.hostname is not None
+            and "@" not in parts.netloc
+            and _has_valid_port(parts)
+            and parts.path == "/auth/v1"
+            and "?" not in issuer
+            and "#" not in issuer
+            and issuer == issuer.strip()
+        )
+        if not has_issuer_form:
+            raise ValueError(
+                "must look like https://host/auth/v1 or http://host:port/auth/v1"
+            )
+        return issuer
 
 
 def load_settings(environment_file: Path | None = DEFAULT_ENVIRONMENT_FILE) -> Settings:

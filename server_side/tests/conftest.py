@@ -41,6 +41,14 @@ os.environ["ENCRYPTION_KEY_CURRENT_VERSION"] = "1"
 TEST_IDENTITY_HASH_KEY = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
 os.environ["IDENTITY_HASH_KEY"] = TEST_IDENTITY_HASH_KEY
 
+# SUPABASE_URL and SUPABASE_JWT_ISSUER are required (SECURITY §4.3). These
+# addresses are invented; nothing connects to them. The token tests use their
+# own fake key server instead of the network.
+TEST_SUPABASE_URL = "https://supabase.example.test"
+TEST_SUPABASE_JWT_ISSUER = f"{TEST_SUPABASE_URL}/auth/v1"
+os.environ["SUPABASE_URL"] = TEST_SUPABASE_URL
+os.environ["SUPABASE_JWT_ISSUER"] = TEST_SUPABASE_JWT_ISSUER
+
 # These imports come after the settings above (APP_ENV must be set first).
 from app.core.config import load_settings  # noqa: E402
 from app.core.database import (  # noqa: E402
