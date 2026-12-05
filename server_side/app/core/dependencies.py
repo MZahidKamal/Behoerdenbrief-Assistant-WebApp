@@ -1,18 +1,49 @@
-"""Shared FastAPI dependencies: the database session (later also the current user).
+"""Shared FastAPI dependencies: the database session, the clock and the current user.
 
 Routes declare what they need with these types, and FastAPI provides it
 (RULES §4.1, §4.2).
 """
 
+import logging
 from collections.abc import AsyncIterator
-from typing import Annotated
+from dataclasses import dataclass
+from typing import Annotated, Final
 
 from fastapi import Depends, Request
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.database import (
     commit_and_run_after_commit_callbacks,
     discard_after_commit_callbacks,
+)
+from app.core.date_and_time import Clock
+from app.core.security import (
+    AccountDeletedError,
+    AuthenticationRequiredError,
+    InvalidTokenError,
+    SupabaseAccessTokenVerifier,
+    VerifiedAccessToken,
+)
+from app.features.users.constants import AccountStatus
+from app.features.users.models import User
+from app.features.users.repository import get_user_by_id
+
+logger = logging.getLogger(__name__)
+
+# Only these accounts may use the API as a user (API_DESIGN §2.2).
+USABLE_ACCOUNT_STATUSES: Final = (AccountStatus.VERIFIED, AccountStatus.ACTIVE)
+
+# These accounts get `403 account_deleted` (API_DESIGN §2.2).
+DELETED_ACCOUNT_STATUSES: Final = (AccountStatus.DELETED, AccountStatus.PURGED)
+
+# Reads `Authorization: Bearer <token>`; the scheme name may have any letter
+# case. With `auto_error=False` it only reads the header and gives `None` when
+# there is no Bearer token, so our own code raises our own error (MEMORY
+# D-177). It also shows the Bearer login in `/docs`.
+bearer_token_reader = HTTPBearer(
+    auto_error=False,
+    description="The Supabase access token of the logged-in user.",
 )
 
 
@@ -70,3 +101,125 @@ async def get_database_session(request: Request) -> AsyncIterator[AsyncSession]:
 DatabaseSession = Annotated[
     AsyncSession, Depends(get_database_session, scope="function")
 ]
+
+
+def get_clock(request: Request) -> Clock:
+    """Return the clock that `create_app` stored in the app state.
+
+    Code that needs "now" gets it from here, so a test can put a fake clock
+    into the app state (RULES §10.2, MEMORY D-125).
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The clock.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    clock = getattr(request.app.state, "clock", None)
+    if not isinstance(clock, Clock):
+        raise RuntimeError("the app has no clock")
+    return clock
+
+
+def get_access_token_verifier(request: Request) -> SupabaseAccessTokenVerifier:
+    """Return the token verifier that `create_app` stored in the app state.
+
+    There is one verifier per app, so its key cache lives as long as the app
+    (SECURITY §4.3).
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The token verifier.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    access_token_verifier = getattr(request.app.state, "access_token_verifier", None)
+    if not isinstance(access_token_verifier, SupabaseAccessTokenVerifier):
+        raise RuntimeError("the app has no access token verifier")
+    return access_token_verifier
+
+
+@dataclass(frozen=True)
+class AuthenticatedUser:
+    """The account of the request and its checked access token.
+
+    Attributes:
+        user: The `users` row. Its status is `verified` or `active`.
+        access_token: The checked token content, for example the session
+            start and the MFA level for later checks (MEMORY D-172).
+    """
+
+    user: User
+    access_token: VerifiedAccessToken
+
+
+def _log_refused_request(reason: str) -> None:
+    # Only the fixed reason text, never an id, an email or the token
+    # (RULES §8, MEMORY D-177).
+    logger.info("The request was refused (%s)", reason)
+
+
+async def get_current_user(
+    database_session: DatabaseSession,
+    access_token_verifier: Annotated[
+        SupabaseAccessTokenVerifier, Depends(get_access_token_verifier)
+    ],
+    authorization_credentials: Annotated[
+        HTTPAuthorizationCredentials | None, Depends(bearer_token_reader)
+    ],
+) -> AuthenticatedUser:
+    """Check the access token and load its account (API_DESIGN §2.2).
+
+    Args:
+        database_session: The session of the current request.
+        access_token_verifier: Checks the Supabase access token.
+        authorization_credentials: The Bearer token, or `None` when the
+            request has none.
+
+    Returns:
+        The account and its checked token.
+
+    Raises:
+        AuthenticationRequiredError: The request has no Bearer token.
+        InvalidTokenError: The token is invalid or expired, no account has
+            its user id, or the account is not verified yet.
+        TokenVerificationUnavailableError: The Supabase keys could not be
+            fetched.
+        AccountDeletedError: The account is deleted or purged.
+    """
+    if authorization_credentials is None:
+        raise AuthenticationRequiredError()
+
+    verified_access_token = await access_token_verifier.verify_access_token(
+        authorization_credentials.credentials
+    )
+
+    user = await get_user_by_id(database_session, verified_access_token.user_id)
+    if user is None:
+        # A Supabase user without an account in our app (MEMORY D-177).
+        reason = "No account exists for the token user."
+        _log_refused_request(reason)
+        raise InvalidTokenError(reason)
+
+    if user.account_status in DELETED_ACCOUNT_STATUSES:
+        _log_refused_request("The account is deleted or purged.")
+        raise AccountDeletedError()
+
+    if user.account_status not in USABLE_ACCOUNT_STATUSES:
+        # Today only `registered`: the email is not confirmed yet. A new
+        # status is refused here until a task allows it.
+        reason = "The account is not verified yet."
+        _log_refused_request(reason)
+        raise InvalidTokenError(reason)
+
+    return AuthenticatedUser(user=user, access_token=verified_access_token)
+
+
+# Routes that need a logged-in user use only this type (API_DESIGN §2.2).
+CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]

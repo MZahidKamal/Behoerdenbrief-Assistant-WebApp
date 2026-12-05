@@ -9,6 +9,8 @@ from fastapi import FastAPI
 import app.core.config as config_module
 import app.main as main_module
 from app.core.config import InvalidSettingsError, get_settings
+from app.core.date_and_time import SystemClock
+from app.core.security import SupabaseAccessTokenVerifier
 from app.main import create_app
 
 # Allure groups the results by feature. The app factory belongs to no feature.
@@ -91,6 +93,30 @@ def test_main_module_exposes_app_when_imported() -> None:
 
     # Assert
     assert isinstance(module_app, FastAPI)
+
+
+def test_create_app_stores_one_clock_and_token_verifier_when_app_is_built() -> None:
+    allure.dynamic.story("SECURITY §4.3")
+
+    # Arrange: tests/conftest.py has set SUPABASE_URL and SUPABASE_JWT_ISSUER.
+    settings = get_settings()
+
+    # Act
+    application = create_app()
+
+    # Assert: the verifier uses the settings and the same clock as the app
+    # state (MEMORY D-177). The private values are read only in this test.
+    clock = application.state.clock
+    access_token_verifier = application.state.access_token_verifier
+    assert isinstance(clock, SystemClock)
+    assert isinstance(access_token_verifier, SupabaseAccessTokenVerifier)
+    assert access_token_verifier._issuer == settings.supabase_jwt_issuer
+    assert access_token_verifier._clock is clock
+    json_web_key_set_cache = access_token_verifier._json_web_key_set_cache
+    assert json_web_key_set_cache._json_web_key_set_url == (
+        "https://supabase.example.test/auth/v1/.well-known/jwks.json"
+    )
+    assert json_web_key_set_cache._clock is clock
 
 
 async def test_create_app_closes_database_engine_when_app_stops(

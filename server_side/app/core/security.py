@@ -6,6 +6,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
+from types import MappingProxyType
 from typing import Any, Final
 from uuid import UUID
 
@@ -52,6 +53,25 @@ PASSWORD_AUTHENTICATION_METHOD: Final = "password"  # noqa: S105  (a method name
 # The start of Unix time. Timestamps in tokens count seconds from here.
 _UNIX_TIME_START: Final = datetime(1970, 1, 1, tzinfo=UTC)
 
+# The login challenge of RFC 6750 on both `401` answers, without extra
+# parameters (API_DESIGN §3.3, MEMORY D-177).
+BEARER_CHALLENGE_HEADERS: Final[Mapping[str, str]] = MappingProxyType(
+    {"WWW-Authenticate": "Bearer"}
+)
+
+
+class AuthenticationRequiredError(AppException):
+    """The request has no Bearer token (API_DESIGN §3.3).
+
+    A missing `Authorization` header, another scheme than `Bearer`, or an
+    empty token all raise this error (MEMORY D-177).
+    """
+
+    code = CommonErrorCode.AUTHENTICATION_REQUIRED
+    status = 401
+    title = "Authentication required"
+    headers = BEARER_CHALLENGE_HEADERS
+
 
 class InvalidTokenError(AppException):
     """The access token is missing parts, wrongly signed, expired or invalid.
@@ -67,6 +87,7 @@ class InvalidTokenError(AppException):
     code = CommonErrorCode.INVALID_TOKEN
     status = 401
     title = "Invalid or expired token"
+    headers = BEARER_CHALLENGE_HEADERS
 
     def __init__(self, reason: str) -> None:
         super().__init__()
@@ -91,6 +112,18 @@ class TokenVerificationUnavailableError(AppException):
     def __init__(self, reason: str) -> None:
         super().__init__()
         self.reason = reason
+
+
+class AccountDeletedError(AppException):
+    """The account of the token is deleted or purged (API_DESIGN §2.2).
+
+    The frontend logs out and offers reactivation (SCREENS S-07). A `403`
+    has no login challenge, so there is no `WWW-Authenticate` header.
+    """
+
+    code = CommonErrorCode.ACCOUNT_DELETED
+    status = 403
+    title = "Account deleted"
 
 
 class MfaLevel(StrEnum):
@@ -301,7 +334,7 @@ class SupabaseAccessTokenVerifier:
             return await self._verify_access_token(access_token)
         except InvalidTokenError as error:
             # Only the fixed reason text is logged, never the token or a
-            # claim value (RULES §7).
+            # claim value (RULES §8).
             logger.info("The access token was refused (%s)", error.reason)
             raise
 

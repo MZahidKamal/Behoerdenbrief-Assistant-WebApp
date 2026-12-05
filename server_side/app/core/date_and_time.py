@@ -12,7 +12,7 @@ depend on the real date (RULES §10.2).
 
 from dataclasses import dataclass
 from datetime import MAXYEAR, UTC, date, datetime, time, timedelta
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 from zoneinfo import ZoneInfo
 
 # The time zone for calendar days and months (DATA_MODEL §1). The time zone
@@ -28,6 +28,9 @@ BERLIN_TIME_ZONE = ZoneInfo("Europe/Berlin")
 CALENDAR_MONTH_YEAR_MINIMUM = 1900
 
 
+# `runtime_checkable` lets `isinstance` check a value from the untyped app
+# state (`get_clock`). It only checks that a `now` method exists.
+@runtime_checkable
 class Clock(Protocol):
     """Anything that can tell the current time.
 

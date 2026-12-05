@@ -13,9 +13,15 @@ from pydantic import BaseModel
 
 from app.core.config import get_settings
 from app.core.database import create_database_engine, create_session_factory
+from app.core.date_and_time import SystemClock
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import RequestIdMiddleware, configure_logging
 from app.core.request_size_limit import RequestSizeLimitMiddleware
+from app.core.security import (
+    SupabaseAccessTokenVerifier,
+    SupabaseJsonWebKeySetCache,
+    build_json_web_key_set_url,
+)
 from app.core.security_headers import SecurityHeadersMiddleware
 
 # CORS rules (SECURITY §12, MEMORY D-112). Only the methods of API_DESIGN.
@@ -104,6 +110,22 @@ def create_app() -> FastAPI:
 
     # `get_database_session` takes each request's session from this factory.
     application.state.database_session_factory = create_session_factory(database_engine)
+
+    # One clock for the whole app: `get_clock` and the token check use the same
+    # one, so a test can replace both at once (MEMORY D-125, D-177).
+    clock = SystemClock()
+    application.state.clock = clock
+
+    # One token verifier for the whole app, so its key cache keeps the
+    # Supabase public keys for 10 minutes (SECURITY §4.3). Creating it does
+    # not fetch the keys yet; the first token check does.
+    application.state.access_token_verifier = SupabaseAccessTokenVerifier(
+        SupabaseJsonWebKeySetCache(
+            build_json_web_key_set_url(settings.supabase_url), clock
+        ),
+        settings.supabase_jwt_issuer,
+        clock,
+    )
 
     # Give every request its own id, so all log lines of one request can be
     # found together (RULES §8).

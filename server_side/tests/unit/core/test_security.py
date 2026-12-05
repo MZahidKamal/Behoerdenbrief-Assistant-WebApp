@@ -33,6 +33,16 @@ from app.core.security import (
     TokenVerificationUnavailableError,
     build_json_web_key_set_url,
 )
+from tests.support.access_tokens import (
+    TEST_KEY_ID,
+    FakeJsonWebKeySetServer,
+)
+from tests.support.access_tokens import build_key_set as _build_key_set
+from tests.support.access_tokens import (
+    build_public_key_entry as _build_public_key_entry,
+)
+from tests.support.access_tokens import create_test_signing_key as _create_private_key
+from tests.support.access_tokens import sign_access_token as _sign_token
 from tests.support.manual_clock import ManualClock
 
 pytestmark = [allure.feature("server")]
@@ -45,7 +55,6 @@ TEST_ISSUER = "https://supabase.example.test/auth/v1"
 TEST_JSON_WEB_KEY_SET_URL = (
     "https://supabase.example.test/auth/v1/.well-known/jwks.json"
 )
-TEST_KEY_ID = "test-key-1"
 OTHER_KEY_ID = "test-key-2"
 
 # The test "now". Tokens expire one hour later.
@@ -60,49 +69,6 @@ TEST_SESSION_ID = "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d"
 
 # A timestamp far too large for a Python datetime.
 TOO_LARGE_TIMESTAMP = 10**20
-
-
-class FakeJsonWebKeySetServer:
-    """A fake Supabase key endpoint for one test.
-
-    Args:
-        json_web_key_set: The JSON answer. Change it later to act like a
-            key change in Supabase.
-    """
-
-    def __init__(self, json_web_key_set: object) -> None:
-        self.json_web_key_set = json_web_key_set
-        self.status_code = 200
-        self.raw_content: bytes | None = None
-        self.error_to_raise: type[httpx.TransportError] | None = None
-        self.requests: list[httpx.Request] = []
-        self.transport = httpx.MockTransport(self._handle_request)
-
-    async def _handle_request(self, request: httpx.Request) -> httpx.Response:
-        self.requests.append(request)
-        # Give other waiting tasks a chance to run, like a real network wait.
-        await asyncio.sleep(0)
-        if self.error_to_raise is not None:
-            raise self.error_to_raise("fake network error", request=request)
-        if self.raw_content is not None:
-            return httpx.Response(self.status_code, content=self.raw_content)
-        return httpx.Response(self.status_code, json=self.json_web_key_set)
-
-
-def _create_private_key() -> ec.EllipticCurvePrivateKey:
-    return ec.generate_private_key(ec.SECP256R1())
-
-
-def _build_public_key_entry(
-    private_key: ec.EllipticCurvePrivateKey, key_id: str
-) -> dict[str, Any]:
-    key_entry = ECAlgorithm.to_jwk(private_key.public_key(), as_dict=True)
-    key_entry.update({"kid": key_id, "alg": "ES256", "use": "sig"})
-    return key_entry
-
-
-def _build_key_set(*key_entries: object) -> dict[str, Any]:
-    return {"keys": list(key_entries)}
 
 
 def _build_claims() -> dict[str, Any]:
@@ -123,14 +89,6 @@ def _build_claims() -> dict[str, Any]:
         "sub": TEST_USER_ID,
         "user_metadata": {},
     }
-
-
-def _sign_token(
-    claims: dict[str, Any],
-    private_key: ec.EllipticCurvePrivateKey,
-    key_id: str = TEST_KEY_ID,
-) -> str:
-    return jwt.encode(claims, private_key, algorithm="ES256", headers={"kid": key_id})
 
 
 def _create_verifier(
