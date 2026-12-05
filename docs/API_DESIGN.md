@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.15
+**Document Version:** 0.16
 **Status:** Draft
-**Last updated:** 2026-12-04
+**Last updated:** 2026-12-05
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -163,9 +163,9 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | `device_description` | 0–200 characters |
 | `email` | Valid email address, at most 254 characters, stored in lowercase |
 | `password` | At least 12 characters (SECURITY §4.1) |
-| Authority `display_name` (admin) | 1–100 characters |
-| Authority `description` (admin) | 0–1,000 characters |
-| Authority `alternative_names` (admin) | At most 20 names, each 1–100 characters, no duplicates (case ignored) |
+| Authority `display_name` (admin) | 1–100 characters; saved trimmed (MEMORY D-175) |
+| Authority `description` (admin) | 0–1,000 characters; saved trimmed; an empty text is saved as `null` (MEMORY D-175) |
+| Authority `alternative_names` (admin) | At most 20 names, each 1–100 characters, no duplicates (case ignored); each name saved trimmed (MEMORY D-175) |
 | MCP access token `partner_name` (admin) | 1–100 characters |
 | MCP access token `expires_at` (admin) | Optional; in the future |
 | Knowledge source `title` (admin) | 1–300 characters |
@@ -1341,3 +1341,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-03 | 0.13 | §2.1: setting a new password moves from the browser to the backend (`POST /me/password`, from the reset link or the settings page; added in T-391); §4.2 `POST /password-resets` points to it (T-070, MEMORY D-170) |
 | 2026-12-04 | 0.14 | §2.4: the recent login uses the `password` timestamp in the `amr` claim; no `password` entry → `403 recent_login_required`; "verify the claim name" removed (T-071, MEMORY D-172) |
 | 2026-12-04 | 0.15 | §4.2: the backend checks the signup code with `POST /auth/v1/verify` and ends the returned session; "send the code again" uses `POST /auth/v1/resend`; "verify the server-side code check API" removed (T-072, MEMORY D-173) |
+| 2026-12-05 | 0.16 | §1.12: authority texts are saved trimmed; an empty `description` is saved as `null` (T-074, MEMORY D-175) |
