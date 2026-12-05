@@ -14,6 +14,7 @@ import re
 from collections.abc import Mapping, Sequence
 from enum import StrEnum
 from http import HTTPStatus
+from types import MappingProxyType
 from typing import ClassVar
 
 from fastapi import FastAPI, Request
@@ -121,6 +122,8 @@ class AppException(Exception):
             happens.
         detail: An English text about this one case, for developers and logs.
             It must never contain personal data or letter content (RULES §7).
+        headers: Fixed response headers of this kind of error, the same every
+            time. Empty for most errors.
 
     Args:
         detail: Optional text about this one case. Without it, the response
@@ -130,6 +133,9 @@ class AppException(Exception):
     code: ClassVar[str]
     status: ClassVar[int]
     title: ClassVar[str]
+    # Fixed response headers of this error. Most errors have none; the login
+    # errors send `WWW-Authenticate: Bearer` (API_DESIGN §3.3).
+    headers: ClassVar[Mapping[str, str]] = MappingProxyType({})
 
     def __init__(self, detail: str | None = None) -> None:
         self.detail = detail if detail is not None else self.title
@@ -338,7 +344,7 @@ def register_exception_handlers(application: FastAPI, settings: Settings) -> Non
             title=error.title,
             detail=error.detail,
         )
-        return create_problem_details_response(problem_details)
+        return create_problem_details_response(problem_details, headers=error.headers)
 
     # FastAPI checks every request with Pydantic. If the check fails, it
     # raises this error with one entry per problem.

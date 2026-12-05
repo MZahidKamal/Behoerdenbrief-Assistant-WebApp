@@ -5,6 +5,7 @@ methods and `HTTPException` (API_DESIGN §3.1, §3.3).
 """
 
 from collections.abc import AsyncIterator
+from types import MappingProxyType
 
 import allure
 import pytest
@@ -31,6 +32,15 @@ class ExampleItemNotFoundError(AppException):
     code = "not_found"
     status = 404
     title = "Resource not found"
+
+
+class ExampleLoginMissingError(AppException):
+    """An invented error with fixed response headers, only for these tests."""
+
+    code = "authentication_required"
+    status = 401
+    title = "Authentication required"
+    headers = MappingProxyType({"WWW-Authenticate": "Bearer"})
 
 
 class ExampleItemCreateRequest(BaseModel):
@@ -63,6 +73,11 @@ async def failing_route_client() -> AsyncIterator[AsyncClient]:
     @application.get("/test/example-items/with-detail")
     async def get_example_item_with_detail() -> None:
         raise ExampleItemNotFoundError("The example item does not exist.")
+
+    # A route raises our own error that has fixed response headers.
+    @application.get("/test/example-login-missing")
+    async def get_example_login_missing() -> None:
+        raise ExampleLoginMissingError()
 
     # A route with a checked body and a checked query value. A GET to the
     # same path is a wrong method (405).
@@ -142,6 +157,37 @@ async def test_app_exception_returns_title_as_detail_when_detail_is_missing(
 
     # Assert
     assert response.json()["detail"] == "Resource not found"
+
+
+async def test_app_exception_returns_its_headers_when_error_has_headers(
+    failing_route_client: AsyncClient,
+) -> None:
+    allure.dynamic.story("API_DESIGN §3.3")
+
+    # Arrange: the fixture has built the app with the failing routes.
+
+    # Act
+    response = await failing_route_client.get("/test/example-login-missing")
+
+    # Assert
+    assert response.status_code == 401
+    assert response.json()["code"] == "authentication_required"
+    assert response.headers.get("www-authenticate") == "Bearer"
+
+
+async def test_app_exception_returns_no_login_header_when_error_has_no_headers(
+    failing_route_client: AsyncClient,
+) -> None:
+    allure.dynamic.story("API_DESIGN §3.3")
+
+    # Arrange: the fixture has built the app with the failing routes.
+
+    # Act
+    response = await failing_route_client.get("/test/example-items/without-detail")
+
+    # Assert
+    assert response.status_code == 404
+    assert "www-authenticate" not in response.headers
 
 
 async def test_invalid_fields_return_422_validation_failed_when_body_and_query_wrong(
