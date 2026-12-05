@@ -19,34 +19,14 @@ from pydantic import SecretStr
 from sqlalchemy import text
 
 from app.core.database import create_database_engine
+from tests.support.default_rights import (
+    CLOSED_DEFAULT_RIGHTS_STATEMENTS,
+    DATA_API_ROLE_NAMES,
+    OPEN_DEFAULT_RIGHTS_STATEMENTS,
+    execute_statements,
+)
 
 pytestmark = [allure.feature("server")]
-
-# The roles of the Supabase Data API (MEMORY D-058).
-DATA_API_ROLE_NAMES = ("anon", "authenticated", "service_role")
-
-# The default rights that the local development database gives these roles
-# before the base migration runs (checked on 2026-11-28).
-OPEN_DEFAULT_RIGHTS_STATEMENTS = [
-    "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
-    f"GRANT ALL ON {object_type} TO anon, authenticated, service_role"
-    for object_type in ("TABLES", "SEQUENCES", "FUNCTIONS")
-]
-CLOSED_DEFAULT_RIGHTS_STATEMENTS = [
-    "ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public "
-    f"REVOKE ALL ON {object_type} FROM anon, authenticated, service_role"
-    for object_type in ("TABLES", "SEQUENCES", "FUNCTIONS")
-]
-
-
-async def _execute_statements(database_url: SecretStr, statements: list[str]) -> None:
-    engine = create_database_engine(database_url)
-    try:
-        async with engine.begin() as connection:
-            for statement in statements:
-                await connection.execute(text(statement))
-    finally:
-        await engine.dispose()
 
 
 async def _read_vector_extension_schema(database_url: SecretStr) -> str | None:
@@ -192,14 +172,14 @@ def test_database_with_open_default_rights(
     Yields:
         Nothing; the TestDB has the open default rights during the test.
     """
-    asyncio.run(_execute_statements(test_database_url, OPEN_DEFAULT_RIGHTS_STATEMENTS))
+    asyncio.run(execute_statements(test_database_url, OPEN_DEFAULT_RIGHTS_STATEMENTS))
 
     # Always close the rights again, also when the migration failed.
     try:
         yield
     finally:
         asyncio.run(
-            _execute_statements(test_database_url, CLOSED_DEFAULT_RIGHTS_STATEMENTS)
+            execute_statements(test_database_url, CLOSED_DEFAULT_RIGHTS_STATEMENTS)
         )
 
 
