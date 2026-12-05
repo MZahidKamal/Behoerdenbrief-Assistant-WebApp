@@ -23,6 +23,7 @@ from app.core.date_and_time import (
     get_utc_range_of_berlin_month,
 )
 from tests.support.fixed_clock import FixedClock
+from tests.support.manual_clock import ManualClock
 
 pytestmark = [allure.feature("server")]
 
@@ -68,6 +69,57 @@ def test_fixed_clock_raises_value_error_when_moment_is_naive() -> None:
     # Act and assert
     with pytest.raises(ValueError, match="time zone"):
         FixedClock(datetime(2026, 7, 1, 0, 0))  # noqa: DTZ001 - naive on purpose
+
+
+def test_manual_clock_returns_given_moment_in_utc_when_berlin_time_is_given() -> None:
+    allure.dynamic.story(CLOCK_STORY)
+
+    # Arrange
+    berlin_moment = datetime(2026, 7, 1, 0, 0, tzinfo=BERLIN_TIME_ZONE)
+    clock = ManualClock(berlin_moment)
+
+    # Act
+    moment = clock.now()
+
+    # Assert
+    assert moment == datetime(2026, 6, 30, 22, 0, tzinfo=UTC)
+    assert moment.tzinfo is UTC
+
+
+def test_manual_clock_tells_later_moment_when_moved_forward() -> None:
+    allure.dynamic.story(CLOCK_STORY)
+
+    # Arrange
+    clock = ManualClock(datetime(2026, 12, 5, 12, 0, tzinfo=UTC))
+
+    # Act: zero is allowed and changes nothing.
+    clock.move_forward(timedelta(minutes=9, seconds=59))
+    clock.move_forward(timedelta(0))
+    clock.move_forward(timedelta(seconds=1))
+
+    # Assert
+    assert clock.now() == datetime(2026, 12, 5, 12, 10, tzinfo=UTC)
+
+
+def test_manual_clock_raises_value_error_when_moved_back() -> None:
+    allure.dynamic.story(CLOCK_STORY)
+
+    # Arrange
+    start = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
+    clock = ManualClock(start)
+
+    # Act and assert: the time stays the same.
+    with pytest.raises(ValueError, match="only move forward"):
+        clock.move_forward(timedelta(seconds=-1))
+    assert clock.now() == start
+
+
+def test_manual_clock_raises_value_error_when_moment_is_naive() -> None:
+    allure.dynamic.story(UTC_STORY)
+
+    # Act and assert
+    with pytest.raises(ValueError, match="time zone"):
+        ManualClock(datetime(2026, 7, 1, 0, 0))  # noqa: DTZ001 - naive on purpose
 
 
 def test_convert_to_utc_returns_same_moment_in_utc_when_berlin_time_is_given() -> None:
