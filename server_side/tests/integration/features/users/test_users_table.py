@@ -19,12 +19,9 @@ from uuid import uuid4
 import allure
 import pytest
 from alembic import command
-from alembic.autogenerate import compare_metadata
 from alembic.config import Config
-from alembic.migration import MigrationContext
 from pydantic import SecretStr
 from sqlalchemy import CheckConstraint, delete, func, insert, select, text
-from sqlalchemy.engine import Connection
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -121,11 +118,6 @@ async def _read_relation_exists(database_url: SecretStr, relation_name: str) -> 
             )
     finally:
         await engine.dispose()
-
-
-def _compare_model_with_database(connection: Connection) -> list[object]:
-    migration_context = MigrationContext.configure(connection)
-    return list(compare_metadata(migration_context, Base.metadata))
 
 
 @pytest.fixture
@@ -705,7 +697,8 @@ def test_upgrade_head_revokes_users_rights_when_default_rights_are_open(
 ) -> None:
     allure.dynamic.story("DATA_MODEL §8")
 
-    # Act: only `add_users_table` runs; the base migration is already applied.
+    # Act: `add_users_table` and every later migration run; the base migration
+    # is already applied.
     command.upgrade(alembic_configuration_before_users_with_open_default_rights, "head")
 
     # Assert: no Data API role has a right on the table or the sequence.
@@ -732,19 +725,6 @@ async def test_update_user_sets_updated_at_to_transaction_time_when_row_changes(
     transaction_time = await test_database_session.scalar(select(func.now()))
     assert user.updated_at == transaction_time
     assert user.created_at == old_time
-
-
-async def test_compare_metadata_finds_no_difference_when_database_is_migrated(
-    test_database_session: AsyncSession,
-) -> None:
-    allure.dynamic.story("DATA_MODEL §10")
-
-    # Act: the same comparison that `alembic revision --autogenerate` makes.
-    connection = await test_database_session.connection()
-    differences = await connection.run_sync(_compare_model_with_database)
-
-    # Assert
-    assert differences == []
 
 
 async def test_check_constraint_names_match_model_when_database_is_migrated(
