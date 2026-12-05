@@ -15,6 +15,11 @@ from sqlalchemy.engine import Connection
 from app.core.config import get_settings
 from app.core.database import Base, create_database_engine
 
+# Each feature's `models.py` is imported only so that its tables are part of
+# `Base.metadata`. The name is never used, so Ruff's unused-import rule is off
+# for this line.
+from app.features.users import models as users_models  # noqa: F401
+
 # The Alembic settings from `alembic.ini`, plus values a caller passes in.
 config = context.config
 
@@ -26,8 +31,8 @@ if config.config_file_name is not None and config.attributes.get(
 ):
     fileConfig(config.config_file_name, disable_existing_loggers=False)
 
-# The tables that autogenerate compares with the database. Later tasks import
-# each feature's `models.py` here, so their tables are part of `Base.metadata`.
+# The tables that autogenerate compares with the database: all models
+# imported above. Later tasks add their feature's `models.py` the same way.
 target_metadata = Base.metadata
 
 
