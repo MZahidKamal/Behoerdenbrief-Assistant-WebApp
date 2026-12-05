@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.16
+**Document Version:** 0.17
 **Status:** Draft
 **Last updated:** 2026-12-05
 
@@ -193,7 +193,7 @@ Token verification: SECURITY §4.3.
 | **Download token** | Holder of a valid one-time token (§1.8) | `404 download_token_invalid` |
 | **Stripe signature** | Stripe, verified by `Stripe-Signature` (SECURITY §14) | `400 invalid_stripe_signature` |
 | **MCP token** | External AI client with a valid MCP access token (§6, SECURITY §10a.2) | `401 invalid_mcp_access_token` |
-| **User** | Valid token; `account_status` `verified` or `active` | `401 authentication_required` / `401 invalid_token`; deleted or purged account → `403 account_deleted` |
+| **User** | Valid token; `account_status` `verified` or `active` | `401 authentication_required` / `401 invalid_token` (also when no account has the token's user id, or the account is still `registered`); deleted or purged account → `403 account_deleted` |
 | **Active user** | User whose profile is complete (`account_status = active`) | `403 profile_incomplete` |
 | **Plan user** | Active user with a `trialing` or `active` subscription (not read-only, PRD B-09) | `403 account_read_only` |
 | **Admin** | User with `role = admin`, MFA level `aal2`, and login not older than 8 hours (SECURITY §4.2) | Not admin → `403 forbidden`; no 2FA → `403 mfa_required`; too old → `403 admin_session_expired` |
@@ -293,6 +293,8 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 429 | `rate_limited` | Rate limit exceeded (§1.9) |
 | 500 | `internal_error` | Unexpected error |
 | 503 | `service_unavailable` | A required external service (database, storage, Stripe) is unreachable |
+
+Both `401` answers (`authentication_required`, `invalid_token`) send the header `WWW-Authenticate: Bearer` (RFC 6750), without extra parameters (MEMORY D-177).
 
 Field error codes inside `errors` include `required`, `too_long`, `too_short`, `invalid_format`, `out_of_range`, `password_too_short`, `consent_required`, `minimum_age_not_met`.
 
@@ -1342,3 +1344,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-04 | 0.14 | §2.4: the recent login uses the `password` timestamp in the `amr` claim; no `password` entry → `403 recent_login_required`; "verify the claim name" removed (T-071, MEMORY D-172) |
 | 2026-12-04 | 0.15 | §4.2: the backend checks the signup code with `POST /auth/v1/verify` and ends the returned session; "send the code again" uses `POST /auth/v1/resend`; "verify the server-side code check API" removed (T-072, MEMORY D-173) |
 | 2026-12-05 | 0.16 | §1.12: authority texts are saved trimmed; an empty `description` is saved as `null` (T-074, MEMORY D-175) |
+| 2026-12-05 | 0.17 | §2.2: no account for the token, or status `registered` → `401 invalid_token`; §3.3: both `401` answers send `WWW-Authenticate: Bearer` (T-076, MEMORY D-177) |

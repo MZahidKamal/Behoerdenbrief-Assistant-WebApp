@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.57
+**Document Version:** 0.58
 **Status:** Draft
 **Last updated:** 2026-12-05
 
@@ -592,11 +592,12 @@ Total: 395 tasks.
   - Learn: Verifying JWTs on the server
   - Note: Done on 2026-12-05. `core/security.py` has `SupabaseJsonWebKeySetCache` (keys from `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`, kept 10 minutes, fetch for an unknown `kid` at most every 30 seconds, 30-second wait after a failed fetch, timeout 3 seconds, no retry, one lock) and `SupabaseAccessTokenVerifier` (`verify_access_token` returns `VerifiedAccessToken`; `InvalidTokenError` gives `401 invalid_token`, `TokenVerificationUnavailableError` gives `503 service_unavailable`; the client gets only the general title, the reason only goes into the log). New required setting `SUPABASE_JWT_ISSUER` and new checks for `SUPABASE_URL` in `core/config.py`, with `.env.example`, CI and README "Local development" step 6. Test helper `tests/support/manual_clock.py`. 86 tests in `tests/unit/core/test_security.py` with test tokens signed by a key made in the test, without network; 4 new tests (24 cases) in `test_config.py`; 4 `ManualClock` tests in `test_date_and_time.py`; all 648 tests passed with 100% coverage. Each of the 30 failure variants failed its target test. `pyjwt[crypto]` added and `httpx` moved to the main dependencies in a separate commit. Decisions in MEMORY D-176.
 
-- [ ] **T-076** · Current user
+- [x] **T-076** · Current user
   - Done when: `get_current_user` loads the user for the token; missing or invalid token → 401; deleted or purged → `403 account_deleted`; API tests
   - Depends on: T-075, T-073, T-035
   - Read: API_DESIGN §2.2, §3.3
   - Learn: FastAPI dependencies for authentication
+  - Note: Done on 2026-12-05. `get_current_user` in `core/dependencies.py` reads the Bearer header with `HTTPBearer(auto_error=False)`, checks the token with the one `SupabaseAccessTokenVerifier` in `app.state`, and loads the account with `get_user_by_id` in `features/users/repository.py`. No Bearer token → `401 authentication_required`; invalid token, no `users` row or status `registered` → `401 invalid_token`; `deleted` or `purged` → `403 account_deleted`. Both `401` answers send `WWW-Authenticate: Bearer` through the new `AppException.headers`. It returns `AuthenticatedUser` (type `CurrentUser`). `create_app` stores one `SystemClock` and one verifier in `app.state`; `get_clock` and `get_access_token_verifier` read them. The token test helpers moved to `tests/support/access_tokens.py`; `test_security.py` still has 86 tests. 23 API test cases in `tests/api/test_current_user.py` on the TestDB with a test-only route that exists only in the fixture, 2 repository integration tests, and new tests in `test_dependencies.py`, `test_main.py` and `test_problem_details.py`; all 680 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 22 failure variants failed its target test. No new dependency. Decisions in MEMORY D-177.
 
 - [ ] **T-077** · Access levels Active user and Plan user
   - Done when: Dependencies for Active user (`profile_incomplete`) and Plan user (`account_read_only`, a placeholder that always allows until M11); API tests
@@ -2599,3 +2600,4 @@ Total: 395 tasks.
 | 2026-12-05 | 0.55 | T-073 done (table `users`: migration, model, constants and integration tests); DATA_MODEL 0.18, MEMORY 0.70 D-174, K-49 new |
 | 2026-12-05 | 0.56 | T-074 done (table `authorities`: migration, helper function, model, `app/database_models.py`, integration tests, `alembic check` test); DATA_MODEL 0.19, API_DESIGN 0.16, MEMORY 0.71 D-175 |
 | 2026-12-05 | 0.57 | T-075 done (access token check in `core/security.py`: ES256 with the JWKS keys, exact `iss` from the new setting `SUPABASE_JWT_ISSUER`, required claims, 10-minute key cache, `401`/`503` with the reason only in the log); SECURITY 0.26, ARCHITECTURE 0.69, MEMORY 0.72 D-176, README step 6 |
+| 2026-12-05 | 0.58 | T-076 done (`get_current_user` in `core/dependencies.py`: Bearer header, token check, account from `features/users/repository.py`, `401`/`403 account_deleted`, `WWW-Authenticate: Bearer`; API tests on the TestDB); API_DESIGN 0.17, SECURITY 0.27, MEMORY 0.73 D-177 |
