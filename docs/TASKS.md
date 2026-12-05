@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.55
+**Document Version:** 0.56
 **Status:** Draft
 **Last updated:** 2026-12-05
 
@@ -578,11 +578,12 @@ Total: 395 tasks.
   - Learn: Mapping a table with SQLAlchemy and writing its migration
   - Note: Done on 2026-12-05. Migration `702f98213465_add_users_table` (after `36e00defc17a`) creates the customer number sequence, the table with 9 CHECKs, 4 unique constraints, the foreign key with `RESTRICT` and 3 indexes, enables RLS without policies, revokes the rights on the table and the sequence, and attaches `set_updated_at_on_users`; the downgrade drops the table and the owned sequence. Model `User`; `AccountStatus` and `UserRole` in `constants.py`. 52 test cases in `tests/integration/features/users/test_users_table.py`, including the `compare_metadata` test; all 485 tests passed with 100% coverage. Each of the 24 failure variants failed its target test. The file was made with `alembic revision -m`, because autogenerate could not connect from Windows (MEMORY K-49). Decisions in MEMORY D-174.
 
-- [ ] **T-074** · Table `authorities`
+- [x] **T-074** · Table `authorities`
   - Done when: Migration and model; integration test
   - Depends on: T-073
   - Read: DATA_MODEL `authorities`
   - Learn: Reference tables
+  - Note: Done on 2026-12-05. Migration `5e93c88baaae_add_authorities_table` (after `702f98213465`) creates the helper function `text_array_values_are_trimmed_with_length_between`, the table with 6 CHECKs and the unique index on `lower(display_name)`, enables RLS without policies, revokes the rights on the table and `EXECUTE` on the function (also from `PUBLIC`), and attaches `set_updated_at_on_authorities`; the downgrade drops the table and the function. Model `Authority`; `app/database_models.py` imports every feature's `models.py` for `migrations/env.py`. 44 test cases in `tests/integration/features/authorities/test_authorities_table.py`; the `compare_metadata` test of T-073 became the `alembic check` test in `tests/integration/test_database_models.py`; all 529 tests passed with 100% coverage. Each of the 25 failure variants failed its target test. The file was made with `alembic revision -m` (MEMORY K-49). Decisions in MEMORY D-175.
 
 - [ ] **T-075** · Token verification
   - Done when: `core/security.py` verifies a Supabase access token with the JWKS public keys (signature, expiry, audience) and reads user id, role, MFA level and authentication time; unit tests with test tokens
@@ -2595,3 +2596,4 @@ Total: 395 tasks.
 | 2026-12-04 | 0.53 | T-071 done (Supabase access tokens: ES256 with the local JWKS key, MFA level `aal`, authentication time `amr`; a refresh keeps `amr`, `session_id` and `aal`); SECURITY 0.25, API_DESIGN 0.14, MEMORY 0.68 D-172, K-04 done |
 | 2026-12-04 | 0.54 | T-072 done (signup code: "Confirm signup" sends `{{ .Token }}`, the backend checks it with `POST /auth/v1/verify` type `signup` and ends the returned session; resend with `POST /auth/v1/resend`); API_DESIGN 0.15, ARCHITECTURE 0.68, MEMORY 0.69 D-173, K-05 done, K-47 and K-48 new |
 | 2026-12-05 | 0.55 | T-073 done (table `users`: migration, model, constants and integration tests); DATA_MODEL 0.18, MEMORY 0.70 D-174, K-49 new |
+| 2026-12-05 | 0.56 | T-074 done (table `authorities`: migration, helper function, model, `app/database_models.py`, integration tests, `alembic check` test); DATA_MODEL 0.19, API_DESIGN 0.16, MEMORY 0.71 D-175 |

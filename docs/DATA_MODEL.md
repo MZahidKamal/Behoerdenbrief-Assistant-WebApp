@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.18
+**Document Version:** 0.19
 **Status:** Draft
 **Last updated:** 2026-12-05
 
@@ -277,11 +277,24 @@ One row per device that allowed push notifications (owned by feature `notificati
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
-| `display_name` | text | no | E.g. "Techniker Krankenkasse (TK)"; unique |
-| `description` | text | yes | Short description shown to users |
-| `alternative_names` | text[] | no | Other names that can appear on letters (e.g. "Bundesagentur für Arbeit – Familienkasse", "Kindergeld"); edited by admin; given to the AI by the `list_authorities` tool for recognition (default empty list) |
-| `is_active` | boolean | no | Only active authorities are offered to the AI for recognition and to users when they change the authority |
+| `display_name` | text | no | E.g. "Techniker Krankenkasse (TK)"; unique, case ignored (unique index on `lower(display_name)`); 1–100 characters, no space at the start or end |
+| `description` | text | yes | Short description shown to users; 1–1,000 characters, no space at the start or end; no description is stored as `NULL`, never as an empty text |
+| `alternative_names` | text[] | no | Other names that can appear on letters (e.g. "Bundesagentur für Arbeit – Familienkasse", "Kindergeld"); edited by admin; given to the AI by the `list_authorities` tool for recognition (default empty list); at most 20 names, each 1–100 characters, no `NULL` value, no space at the start or end |
+| `is_active` | boolean | no | Only active authorities are offered to the AI for recognition and to users when they change the authority; no default |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+CHECK constraints of `authorities` (T-074, MEMORY D-175):
+
+| Name | Rule |
+|---|---|
+| `ck_authorities_display_name_length` | `char_length(display_name) BETWEEN 1 AND 100` |
+| `ck_authorities_display_name_trimmed` | `display_name = btrim(display_name)` |
+| `ck_authorities_description_length` | `char_length(description) BETWEEN 1 AND 1000` |
+| `ck_authorities_description_trimmed` | `description = btrim(description)` |
+| `ck_authorities_alternative_names_count` | `cardinality(alternative_names) <= 20` |
+| `ck_authorities_alternative_names_values_valid` | `public.text_array_values_are_trimmed_with_length_between(alternative_names, 1, 100)`: true when every value is not `NULL`, has no space at the start or end, and has 1–100 characters; an empty list is allowed |
+
+`btrim` removes only the normal space character. "No duplicates (case ignored)" in `alternative_names` is checked only by the API (API_DESIGN §1.12).
 
 ### 3.3 Feature `knowledge`
 
@@ -751,6 +764,7 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `users` | `identity_hash` (unique); `previous_user_id` | Duplicate check; trial rule |
 | `users` | `customer_number` (unique), `stripe_customer_id` (unique) | Lookup |
 | `users` | `email` (unique); `last_login_at`; `identity_data_retained_until` (partial, `WHERE account_status = 'deleted'`) | Admin search and sync; inactivity job; purge job |
+| `authorities` | `lower(display_name)` (unique) | One name per authority, case ignored (`409 authority_name_exists`) |
 | `data_exports` | `(user_id, created_at)`; `expires_at` | Export list; expiry job |
 | `user_authority_reference_numbers` | `(user_id, authority_id)` (unique: one number per authority) | Reply generation; fills `{{REFERENCE_NUMBER}}` (RAG §7.6) |
 | `push_subscriptions` | `user_id` | Sending reminders |
@@ -782,6 +796,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | No policies for `anon` and `authenticated` | Without a policy, these roles can read or write nothing (deny-all) |
 | Table privileges for `anon` and `authenticated` revoked | Additional protection against the Supabase Data API |
 | `users` (T-073) | Rights on the table and on `users_customer_number_sequence` are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-174) |
+| `authorities` (T-074) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `text_array_values_are_trimmed_with_length_between` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-175) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
 
@@ -793,7 +808,7 @@ Storage bucket access rules: SECURITY.md.
 |---|---|
 | Tool | Alembic with the async engine; migration files in `server_side/migrations/` |
 | Supabase CLI | Its migration folder (`supabase/migrations/`) is not used; Alembic is the only migration tool (MEMORY D-039) |
-| Creation | Generated with Alembic autogenerate from the SQLAlchemy models, then **reviewed and completed by hand** (triggers, partial indexes, CHECK constraints, RLS statements, extensions). In T-073, autogenerate could not connect from Windows, so the file was made with `alembic revision -m` and written by hand; an integration test compares the model with the migrated TestDB (`compare_metadata`) (MEMORY K-49) |
+| Creation | Generated with Alembic autogenerate from the SQLAlchemy models, then **reviewed and completed by hand** (triggers, partial indexes, CHECK constraints, RLS statements, extensions). In T-073 and T-074, autogenerate could not connect from Windows, so the files were made with `alembic revision -m` and written by hand; the integration test `tests/integration/test_database_models.py` runs `alembic check` against the migrated TestDB, with the models that `migrations/env.py` imports (MEMORY K-49, D-175) |
 | File names | Alembic revision id plus a descriptive name in full words, e.g. `add_reply_documents_table` |
 | Downgrade | **Every migration has a working downgrade** |
 | Testing | Integration tests run upgrade to head, downgrade to base and upgrade again on `behoerdenbrief_assistant_webapp_testdb` (local, and in CI the Supabase database container) |
@@ -803,7 +818,8 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for append-only tables); on `users` the trigger is `set_updated_at_on_users` |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for append-only tables); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities` |
+| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175) |
 
 ## 10. ORM Models
 
@@ -838,6 +854,8 @@ One SQLAlchemy model class per table, in the owning feature's `models.py` (ARCHI
 | `mcp_access_tokens` | `McpAccessToken` | `features/mcp_access/models.py` |
 
 Allowed status values are defined once per feature in `constants.py` and match the CHECK constraints. Relationships between models of different features are declared only by foreign key columns; cross-feature access goes through services (ARCHITECTURE §5).
+
+`app/database_models.py` imports every feature's `models.py`; `migrations/env.py` imports it, so Alembic sees all tables. A new table task adds its feature's `models.py` there (T-074, MEMORY D-175).
 
 ## 11. Status Transitions
 
@@ -905,3 +923,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-11-26 | 0.16 | §9: TestDB name, local Supabase and CI database container; Supabase CLI migrations not used (MEMORY D-039, D-116) |
 | 2026-11-28 | 0.17 | §9: the first migration enables `pgvector` in the schema `extensions`, creates only `set_updated_at()` and removes the default Data API rights in `public`; no `pgcrypto`; other sequences and trigger functions come with the first table task that needs them; the downgrade keeps the schema `extensions` and does not give the rights back (T-038, MEMORY D-058) |
 | 2026-12-05 | 0.18 | T-073 `users`: `id` without default; `customer_number` default from `users_customer_number_sequence` (`MAXVALUE 999999`, `NO CYCLE`, owned by the column) with a format CHECK; `account_status` without default; extra CHECKs (email lowercase and at most 254 characters, identity data and `identity_hash` present when not purged, `previous_user_id <> id`, reminder days not empty and without `NULL`); no CHECK on `deleted_at`; partial index `WHERE account_status = 'deleted'`; revoke also from `service_role` and on the sequence, RLS not forced; trigger `set_updated_at_on_users`; migration made with `alembic revision -m` (MEMORY D-174, K-49) |
+| 2026-12-05 | 0.19 | T-074 `authorities`: `display_name` unique without case (unique index on `lower(display_name)`); `is_active` without default; CHECKs for the API limits (lengths, at most 20 alternative names, no `NULL` value, no space at the start or end); empty `description` stored as `NULL`; helper function `text_array_values_are_trimmed_with_length_between`; revoke also from `service_role`, `EXECUTE` on the function also from `PUBLIC`, RLS not forced; trigger `set_updated_at_on_authorities`; `app/database_models.py`; `alembic check` test instead of `compare_metadata` (MEMORY D-175) |
