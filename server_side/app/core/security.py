@@ -126,6 +126,34 @@ class AccountDeletedError(AppException):
     title = "Account deleted"
 
 
+class ProfileIncompleteError(AppException):
+    """The endpoint needs an active user, but the profile is not complete.
+
+    Only an account with the status `active` has a complete profile
+    (API_DESIGN §2.2). A `403` has no login challenge, so there is no
+    `WWW-Authenticate` header.
+    """
+
+    code = CommonErrorCode.PROFILE_INCOMPLETE
+    status = 403
+    title = "Profile incomplete"
+
+
+class AccountReadOnlyError(AppException):
+    """The endpoint needs a plan user, but the account is read-only.
+
+    A read-only account has no `trialing` or `active` subscription. It can
+    still see its data, but it cannot use the AI (API_DESIGN §2.2, PRD B-09).
+    Nothing raises this error yet; the subscription check comes later
+    (TASKS T-206). A `403` has no login challenge, so there is no
+    `WWW-Authenticate` header.
+    """
+
+    code = CommonErrorCode.ACCOUNT_READ_ONLY
+    status = 403
+    title = "Account is read-only"
+
+
 class MfaLevel(StrEnum):
     """The MFA level of a session, from the `aal` claim (MEMORY D-172)."""
 
