@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.69
+**Document Version:** 0.70
 **Status:** Draft
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-06
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -172,7 +172,7 @@ server_side/
 │   │   ├── security.py               # Supabase JWT verification, MFA level check, admin session age
 │   │   ├── encryption.py             # AES-256-GCM with key versions; identity HMAC (SECURITY §5)
 │   │   ├── download_tokens.py        # One-time 15-minute download tokens in Redis (SECURITY §7)
-│   │   ├── dependencies.py           # get_database_session, get_current_user, require_admin_role
+│   │   ├── dependencies.py           # get_database_session, get_current_user, get_active_user, get_plan_user, require_admin_role
 │   │   ├── exceptions.py             # AppException base + global handlers (RFC 9457 Problem Details, API_DESIGN §3)
 │   │   ├── rate_limit.py             # Redis-backed limiter
 │   │   ├── logging.py                # Structured logging, no personal data
@@ -1179,3 +1179,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-04 | 0.67 | §3.2: ESLint 10 with exact versions; TypeScript stays on 5.x (T-395, MEMORY D-155) |
 | 2026-12-04 | 0.68 | §13.5: signup verification code checked; open checks K-47 and K-48 (T-072, MEMORY D-173) |
 | 2026-12-05 | 0.69 | §3.1: PyJWT row with ES256 only and exact `iss`; httpx also fetches the JWKS keys and is a main dependency; §11.1: `SUPABASE_URL` without a path, required, with a reference to README "Local development"; new required setting `SUPABASE_JWT_ISSUER` (T-075, MEMORY D-176) |
+| 2026-12-06 | 0.70 | §4.1: `core/dependencies.py` also has `get_active_user` and `get_plan_user` (T-077, MEMORY D-178) |

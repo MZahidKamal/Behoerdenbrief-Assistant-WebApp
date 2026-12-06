@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.75
+**Document Version:** 0.76
 **Status:** Draft
 **Last updated:** 2026-12-06
 
@@ -449,6 +449,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decision in T-076 (answers to Q1–Q12). FastAPI 0.165.0: `get_authorization_scheme_param` strips the text after the scheme, so `HTTPBearer(auto_error=False)` returns `None` for `Bearer` with only spaces. Each rule is tested in `tests/api/test_current_user.py`, `tests/api/test_problem_details.py`, `tests/integration/features/users/test_users_repository.py`, `tests/unit/core/test_dependencies.py` and `tests/unit/test_main.py`; each of the 22 failure variants failed its target test.
 - Alternatives (all not chosen): no row → `403 account_deleted` or `404 not_found`; `registered` → a new code `403 account_not_verified`, or allowed; return only `User`, or two dependencies for token and user; the verifier from an `lru_cache` function, or built per request; reading the header by hand without an OpenAPI scheme; `HTTPBearer(auto_error=True)`; no `WWW-Authenticate` header, or one with `error="invalid_token"`; `session.get(User, id)` in the dependency, or a users service; `AccountDeletedError` in `features/users/exceptions.py`, or both errors in `core/exceptions.py`; API tests with a fake repository, or unit tests plus a few API tests; copying the token helpers, or a second helper; tests that call the dependency without a route, or a real `GET /api/v1/me` now; log lines with the user id, or no log line.
 - Details: API_DESIGN §2.2, §3.3; SECURITY §4.3; RULES §8; TASKS T-076; MEMORY D-056, D-125, D-172, D-176
+
+#### D-178 · 2026-12-06 · Access levels Active user and Plan user: dependencies, errors and tests
+- Decision: `get_active_user` in `core/dependencies.py` takes `CurrentUser` and lets only the status `active` pass; any other status (today only `verified`) gets `403 profile_incomplete` and one INFO line "The request was refused (The profile is not complete yet.)" without user id, session id, email or token. Routes use the type `ActiveUser`. `get_plan_user` takes `ActiveUser`, so the order is token → account → profile → plan, and a `verified` account on a Plan user route gets `403 profile_incomplete`, not `account_read_only`. Until T-206 it is a placeholder that lets every active user pass; routes use the type `PlanUser`. Both dependencies are `async def`. `ProfileIncompleteError` and `AccountReadOnlyError` (both `403`, no `WWW-Authenticate`) are in `core/security.py` next to `AccountDeletedError`; `AccountReadOnlyError` is defined now and is raised only from T-206. The shared fixtures of the API tests are in `tests/api/conftest.py` (`access_level_client` with routes under `/test-only` for the current user, the active user, the plan user and `AccountReadOnlyError`), and the shared values and helpers are in `tests/support/authenticated_requests.py`.
+- Reason: Developer decision in T-077 (answers to Q1–Q8). API_DESIGN §2.2 defines a Plan user as an Active user with a `trialing` or `active` subscription, so each level builds on the one below. Each rule is tested in `tests/api/test_access_levels.py`; each of the 8 failure variants failed its target tests. Failure variant M6 showed that a read-only refusal writes no log line; T-206 decides about that line and its test.
+- Alternatives (all not chosen): the errors in `core/exceptions.py` or `features/users/exceptions.py`; `AccountReadOnlyError` only in T-206; `account_read_only` for a `verified` account on a Plan user route; no log line for `profile_incomplete`; the new tests in `test_current_user.py`; importing the helpers from `tests/api/conftest.py`, or copying them into both test files.
+- Details: API_DESIGN §2.2, §3.3; ARCHITECTURE §4.1; RULES §8; TASKS T-077, T-206; MEMORY D-177
 
 ### 2.4 AI and RAG (D-060 – D-079)
 
@@ -1183,3 +1189,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-05 | 0.73 | D-177 (current user: `HTTPBearer(auto_error=False)`, one verifier and one clock in `app.state`, no row or `registered` → `401 invalid_token`, `deleted`/`purged` → `403 account_deleted`, `AuthenticatedUser`, `WWW-Authenticate: Bearer` on both `401` answers through `AppException.headers`, INFO log without ids) |
 | 2026-12-05 | 0.74 | D-156 (Dependabot security pull requests do not wait for the 7-day cooldown; merged once CI passes and the diff is checked; first case PR #99, `minimatch` 11.0.10, alert 1 fixed); D-153 points to D-156 |
 | 2026-12-06 | 0.75 | D-155 update line (`eslint` 10.16.0 and `@eslint/config-array` 0.23.7 through Dependabot PR #101, after the 7-day cooldown); D-155 details name PR #101 |
+| 2026-12-06 | 0.76 | D-178 (access levels: `get_active_user` lets only `active` pass, otherwise `403 profile_incomplete` with one INFO line; `get_plan_user` builds on it and is a placeholder until T-206; `ProfileIncompleteError` and `AccountReadOnlyError` in `core/security.py`; shared API test fixtures in `tests/api/conftest.py`) |
