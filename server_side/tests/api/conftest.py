@@ -1,0 +1,163 @@
+"""Shared fixtures for API tests with a logged-in user (T-076, T-077).
+
+The real app runs with all its error handlers. Its token verifier uses a fake
+key server and a test signing key, so no network is used. Its sessions use
+the TestDB, so the real query and the real `users` columns are checked
+(API_DESIGN §2.2, §3.3).
+
+The fixture `access_level_client` adds routes under `/test-only` to its own
+app. Two tests in `test_current_user.py` prove that `create_app` never adds
+them.
+"""
+
+from collections.abc import AsyncIterator
+
+import httpx
+import pytest
+from cryptography.hazmat.primitives.asymmetric import ec
+from pydantic import SecretStr
+from sqlalchemy.ext.asyncio import AsyncEngine
+
+from app.core.database import create_database_engine, create_session_factory
+from app.core.dependencies import (
+    ActiveUser,
+    AuthenticatedUser,
+    CurrentUser,
+    PlanUser,
+)
+from app.core.security import (
+    AccountReadOnlyError,
+    SupabaseAccessTokenVerifier,
+    SupabaseJsonWebKeySetCache,
+)
+from app.main import create_app
+from tests.support.access_tokens import (
+    TEST_KEY_ID,
+    FakeJsonWebKeySetServer,
+    build_key_set,
+    build_public_key_entry,
+    create_test_signing_key,
+)
+from tests.support.authenticated_requests import (
+    ACCOUNT_READ_ONLY_ROUTE_PATH,
+    ACTIVE_USER_ROUTE_PATH,
+    CURRENT_USER_ROUTE_PATH,
+    NOW,
+    PLAN_USER_ROUTE_PATH,
+    TEST_ISSUER,
+    TEST_JSON_WEB_KEY_SET_URL,
+)
+from tests.support.database_cleanup import empty_application_tables
+from tests.support.manual_clock import ManualClock
+
+
+def _describe_authenticated_user(
+    authenticated_user: AuthenticatedUser,
+) -> dict[str, str]:
+    # What every test-only route sends back: what its dependency gave it.
+    return {
+        "user_id": str(authenticated_user.user.id),
+        "account_status": authenticated_user.user.account_status,
+        "session_id": str(authenticated_user.access_token.session_id),
+    }
+
+
+@pytest.fixture
+def signing_key() -> ec.EllipticCurvePrivateKey:
+    """Give a new test signing key, made only for this test.
+
+    Returns:
+        An EC P-256 private key.
+    """
+    return create_test_signing_key()
+
+
+@pytest.fixture
+def key_server(signing_key: ec.EllipticCurvePrivateKey) -> FakeJsonWebKeySetServer:
+    """Give a fake key server that knows the public key of `signing_key`.
+
+    Args:
+        signing_key: The test signing key.
+
+    Returns:
+        The fake server.
+    """
+    return FakeJsonWebKeySetServer(
+        build_key_set(build_public_key_entry(signing_key, TEST_KEY_ID))
+    )
+
+
+@pytest.fixture
+async def test_database_engine(
+    migrated_test_database_url: SecretStr,
+) -> AsyncIterator[AsyncEngine]:
+    """Give an engine for the migrated TestDB, with all tables empty.
+
+    Args:
+        migrated_test_database_url: The TestDB URL after the migrations.
+
+    Yields:
+        The engine. It is closed after the test.
+    """
+    engine = create_database_engine(migrated_test_database_url)
+    try:
+        async with engine.begin() as connection:
+            await empty_application_tables(connection)
+        yield engine
+    finally:
+        await engine.dispose()
+
+
+@pytest.fixture
+async def access_level_client(
+    test_database_engine: AsyncEngine, key_server: FakeJsonWebKeySetServer
+) -> AsyncIterator[httpx.AsyncClient]:
+    """Give an HTTP client for the real app with the test-only routes.
+
+    Args:
+        test_database_engine: The engine for the TestDB.
+        key_server: The fake key server.
+
+    Yields:
+        A client that talks to the app in memory.
+    """
+    # The real app, with a test clock, the TestDB and the fake key server.
+    application = create_app()
+    clock = ManualClock(NOW)
+    application.state.clock = clock
+    application.state.database_session_factory = create_session_factory(
+        test_database_engine
+    )
+    application.state.access_token_verifier = SupabaseAccessTokenVerifier(
+        SupabaseJsonWebKeySetCache(
+            TEST_JSON_WEB_KEY_SET_URL, clock, http_transport=key_server.transport
+        ),
+        TEST_ISSUER,
+        clock,
+    )
+
+    # One route per access level. Each one shows what its dependency gave
+    # it (API_DESIGN §2.2).
+    @application.get(CURRENT_USER_ROUTE_PATH)
+    async def get_current_user_for_test(current_user: CurrentUser) -> dict[str, str]:
+        return _describe_authenticated_user(current_user)
+
+    @application.get(ACTIVE_USER_ROUTE_PATH)
+    async def get_active_user_for_test(active_user: ActiveUser) -> dict[str, str]:
+        return _describe_authenticated_user(active_user)
+
+    @application.get(PLAN_USER_ROUTE_PATH)
+    async def get_plan_user_for_test(plan_user: PlanUser) -> dict[str, str]:
+        return _describe_authenticated_user(plan_user)
+
+    # Nothing raises `AccountReadOnlyError` yet (TASKS T-206). This route
+    # raises it, so a test can check its Problem Details.
+    @application.get(ACCOUNT_READ_ONLY_ROUTE_PATH)
+    async def raise_account_read_only_error_for_test() -> None:
+        raise AccountReadOnlyError()
+
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=application),
+        base_url="http://test",
+    ) as client:
+        yield client

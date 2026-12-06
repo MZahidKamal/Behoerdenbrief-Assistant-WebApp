@@ -1,4 +1,4 @@
-"""Shared FastAPI dependencies: the database session, the clock and the current user.
+"""Shared FastAPI dependencies: database session, clock, current user, access levels.
 
 Routes declare what they need with these types, and FastAPI provides it
 (RULES §4.1, §4.2).
@@ -22,6 +22,7 @@ from app.core.security import (
     AccountDeletedError,
     AuthenticationRequiredError,
     InvalidTokenError,
+    ProfileIncompleteError,
     SupabaseAccessTokenVerifier,
     VerifiedAccessToken,
 )
@@ -223,3 +224,59 @@ async def get_current_user(
 
 # Routes that need a logged-in user use only this type (API_DESIGN §2.2).
 CurrentUser = Annotated[AuthenticatedUser, Depends(get_current_user)]
+
+
+async def get_active_user(current_user: CurrentUser) -> AuthenticatedUser:
+    """Allow only a user whose profile is complete (API_DESIGN §2.2).
+
+    `CurrentUser` runs first, so a missing token or a deleted account still
+    gets its own error.
+
+    Args:
+        current_user: The account and its checked token.
+
+    Returns:
+        The same account and token. Its status is `active`.
+
+    Raises:
+        ProfileIncompleteError: The account is not `active`. Today this
+            means `verified`: the email is confirmed, but the profile is not
+            complete yet.
+    """
+    # Only `active` means a complete profile (API_DESIGN §2.2). The log line
+    # has only the fixed reason, never an id (RULES §8, MEMORY D-177).
+    if current_user.user.account_status != AccountStatus.ACTIVE:
+        _log_refused_request("The profile is not complete yet.")
+        raise ProfileIncompleteError()
+
+    return current_user
+
+
+# Routes that need a complete profile use only this type (API_DESIGN §2.2).
+ActiveUser = Annotated[AuthenticatedUser, Depends(get_active_user)]
+
+
+async def get_plan_user(active_user: ActiveUser) -> AuthenticatedUser:
+    """Allow only an active user who may use the AI (API_DESIGN §2.2).
+
+    `ActiveUser` runs first, so an incomplete profile gets
+    `403 profile_incomplete` before the plan is checked.
+
+    For now every active user passes. The subscription check, which raises
+    `AccountReadOnlyError` (`403 account_read_only`) for a read-only account,
+    comes later (TASKS T-206, PRD B-09).
+
+    Args:
+        active_user: The account and its checked token. Its status is
+            `active`.
+
+    Returns:
+        The same account and token.
+    """
+    # Placeholder: there are no subscriptions yet, so nobody is read-only
+    # (TASKS T-077, T-206).
+    return active_user
+
+
+# Routes that use the AI use only this type (API_DESIGN §2.2).
+PlanUser = Annotated[AuthenticatedUser, Depends(get_plan_user)]
