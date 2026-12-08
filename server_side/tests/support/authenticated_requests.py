@@ -1,7 +1,8 @@
 """Shared values and helpers for API tests with a logged-in user.
 
-`tests/api/conftest.py`, `tests/api/test_current_user.py` and
-`tests/api/test_access_levels.py` use them. All values are invented.
+`tests/api/conftest.py`, `tests/api/test_current_user.py`,
+`tests/api/test_access_levels.py` and `tests/api/test_last_activity.py` use
+them. All values are invented.
 """
 
 from datetime import UTC, datetime
@@ -9,10 +10,12 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
 from app.features.users.constants import AccountStatus
+from app.features.users.models import User
 from tests.factories.users import build_user
 
 # Invented addresses; the fake key server answers every key request.
@@ -35,22 +38,50 @@ PLAN_USER_ROUTE_PATH = "/test-only/plan-user"
 ACCOUNT_READ_ONLY_ROUTE_PATH = "/test-only/account-read-only"
 
 
-async def save_user(engine: AsyncEngine, account_status: AccountStatus) -> UUID:
+async def save_user(
+    engine: AsyncEngine,
+    account_status: AccountStatus,
+    last_login_at: datetime | None = None,
+) -> UUID:
     """Save one invented user with this status in the TestDB.
 
     Args:
         engine: The engine for the TestDB.
         account_status: The status of the new account.
+        last_login_at: The stored last activity; `None` means none yet.
 
     Returns:
         The id of the new user.
     """
-    user = build_user(account_status=account_status.value)
+    user = build_user(account_status=account_status.value, last_login_at=last_login_at)
     user_id = user.id
     async with create_session_factory(engine)() as session:
         session.add(user)
         await session.commit()
     return user_id
+
+
+async def read_last_activity(
+    engine: AsyncEngine, user_id: UUID
+) -> tuple[datetime | None, datetime]:
+    """Read the last activity and the last change time of one user.
+
+    A new session reads the row, so the result is what the TestDB really
+    stores, not an object that the app loaded earlier.
+
+    Args:
+        engine: The engine for the TestDB.
+        user_id: The id of the user.
+
+    Returns:
+        `last_login_at` and `updated_at` of the row.
+    """
+    async with create_session_factory(engine)() as session:
+        result = await session.execute(
+            select(User.last_login_at, User.updated_at).where(User.id == user_id)
+        )
+        last_login_at, updated_at = result.one()
+        return last_login_at, updated_at
 
 
 def build_claims(user_id: UUID) -> dict[str, Any]:
