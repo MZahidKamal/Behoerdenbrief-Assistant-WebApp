@@ -7,6 +7,7 @@ Routes declare what they need with these types, and FastAPI provides it
 import logging
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated, Final
 
 from fastapi import Depends, Request
@@ -26,9 +27,9 @@ from app.core.security import (
     SupabaseAccessTokenVerifier,
     VerifiedAccessToken,
 )
-from app.features.users.constants import AccountStatus
+from app.features.users.constants import LAST_ACTIVITY_UPDATE_INTERVAL, AccountStatus
 from app.features.users.models import User
-from app.features.users.repository import get_user_by_id
+from app.features.users.repository import get_user_by_id, update_last_login_at
 
 logger = logging.getLogger(__name__)
 
@@ -166,8 +167,17 @@ def _log_refused_request(reason: str) -> None:
     logger.info("The request was refused (%s)", reason)
 
 
+def _last_activity_is_outdated(
+    last_login_at: datetime | None, outdated_before: datetime
+) -> bool:
+    # Empty means no activity was recorded yet. A value exactly one day old
+    # is still fresh; only an older value is outdated (MEMORY D-179).
+    return last_login_at is None or last_login_at < outdated_before
+
+
 async def get_current_user(
     database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
     access_token_verifier: Annotated[
         SupabaseAccessTokenVerifier, Depends(get_access_token_verifier)
     ],
@@ -177,8 +187,12 @@ async def get_current_user(
 ) -> AuthenticatedUser:
     """Check the access token and load its account (API_DESIGN §2.2).
 
+    It also records the last activity of the account, at most once a day
+    (API_DESIGN §2.5).
+
     Args:
         database_session: The session of the current request.
+        clock: Tells "now" for the last activity.
         access_token_verifier: Checks the Supabase access token.
         authorization_credentials: The Bearer token, or `None` when the
             request has none.
@@ -218,6 +232,20 @@ async def get_current_user(
         reason = "The account is not verified yet."
         _log_refused_request(reason)
         raise InvalidTokenError(reason)
+
+    # Only an account that passed every check above gets here. The write is
+    # part of the request's transaction, so it is undone if the request
+    # fails later. A fresh value costs no query (API_DESIGN §2.5,
+    # MEMORY D-179).
+    now = clock.now()
+    outdated_before = now - LAST_ACTIVITY_UPDATE_INTERVAL
+    if _last_activity_is_outdated(user.last_login_at, outdated_before):
+        await update_last_login_at(
+            database_session,
+            user.id,
+            last_login_at=now,
+            outdated_before=outdated_before,
+        )
 
     return AuthenticatedUser(user=user, access_token=verified_access_token)
 

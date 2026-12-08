@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.59
+**Document Version:** 0.60
 **Status:** Draft
 **Last updated:** 2026-12-06
 
@@ -606,11 +606,12 @@ Total: 395 tasks.
   - Learn: Layered authorisation
   - Note: Done on 2026-12-06. `get_active_user` in `core/dependencies.py` takes `CurrentUser` and lets only `active` pass; any other status (today `verified`) gets `403 profile_incomplete` and one INFO log line without ids. `get_plan_user` takes `ActiveUser`, so a `verified` account also gets `403 profile_incomplete` there; until T-206 adds the subscription check, it lets every active user pass. Routes use the types `ActiveUser` and `PlanUser`. `ProfileIncompleteError` and `AccountReadOnlyError` (both `403`, no `WWW-Authenticate`) are in `core/security.py`; nothing raises `AccountReadOnlyError` before T-206. The shared fixtures of the API tests moved to `tests/api/conftest.py`, and the shared values and helpers to `tests/support/authenticated_requests.py`; all 23 cases of `test_current_user.py` still pass. 15 API test cases in `tests/api/test_access_levels.py`; all 695 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 8 failure variants failed its target tests. No new dependency. Decisions in MEMORY D-178.
 
-- [ ] **T-078** · Last activity
+- [x] **T-078** · Last activity
   - Done when: An authenticated request sets `last_login_at` when it is older than one day; tests with the injected clock
   - Depends on: T-076, T-046
   - Read: API_DESIGN §2.5
   - Learn: Cheap writes on frequently used code paths
+  - Note: Done on 2026-12-06. `get_current_user` in `core/dependencies.py` takes the clock from `get_clock` and, after all status checks, writes `last_login_at` when it is empty or older than 24 hours (`LAST_ACTIVITY_UPDATE_INTERVAL` in `features/users/constants.py`); a value exactly 24 hours old is kept. A fresh value sends no query; an outdated one is written with one conditional `UPDATE` by `update_last_login_at` in `features/users/repository.py`. The write is part of the request's transaction, so a request that fails later (for example `403 profile_incomplete`) keeps the old value. `save_user` got `last_login_at`, and the new `read_last_activity` in `tests/support/authenticated_requests.py` reads the row with a new session. 14 API test cases in `tests/api/test_last_activity.py`, including a check that a fresh value sends no `UPDATE`, and 4 repository integration tests; all 713 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 7 failure variants failed its target tests on their own assertions. No new dependency. Decisions in MEMORY D-179.
 
 - [ ] **T-393** · 30-day user session limit
   - Done when: `get_current_user` rejects a token whose session started 30 days or more ago with `401 session_expired` and revokes that Supabase session; the session start comes from the claim confirmed in T-071; tests with the injected clock one second before, at and after 30 days, with mutation checks
@@ -2603,3 +2604,4 @@ Total: 395 tasks.
 | 2026-12-05 | 0.57 | T-075 done (access token check in `core/security.py`: ES256 with the JWKS keys, exact `iss` from the new setting `SUPABASE_JWT_ISSUER`, required claims, 10-minute key cache, `401`/`503` with the reason only in the log); SECURITY 0.26, ARCHITECTURE 0.69, MEMORY 0.72 D-176, README step 6 |
 | 2026-12-05 | 0.58 | T-076 done (`get_current_user` in `core/dependencies.py`: Bearer header, token check, account from `features/users/repository.py`, `401`/`403 account_deleted`, `WWW-Authenticate: Bearer`; API tests on the TestDB); API_DESIGN 0.17, SECURITY 0.27, MEMORY 0.73 D-177 |
 | 2026-12-06 | 0.59 | T-077 done (`get_active_user` / `ActiveUser` and `get_plan_user` / `PlanUser` in `core/dependencies.py`: `403 profile_incomplete`, Plan user placeholder until T-206; API tests); ARCHITECTURE 0.70, MEMORY 0.76 D-178 |
+| 2026-12-06 | 0.60 | T-078 done (last activity: `get_current_user` writes `last_login_at` at most once a day with the injected clock, one conditional `UPDATE` in the users repository, inside the request's transaction; API tests and repository integration tests); API_DESIGN 0.18, MEMORY 0.77 D-179 |
