@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.76
+**Document Version:** 0.77
 **Status:** Draft
 **Last updated:** 2026-12-06
 
@@ -455,6 +455,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decision in T-077 (answers to Q1–Q8). API_DESIGN §2.2 defines a Plan user as an Active user with a `trialing` or `active` subscription, so each level builds on the one below. Each rule is tested in `tests/api/test_access_levels.py`; each of the 8 failure variants failed its target tests. Failure variant M6 showed that a read-only refusal writes no log line; T-206 decides about that line and its test.
 - Alternatives (all not chosen): the errors in `core/exceptions.py` or `features/users/exceptions.py`; `AccountReadOnlyError` only in T-206; `account_read_only` for a `verified` account on a Plan user route; no log line for `profile_incomplete`; the new tests in `test_current_user.py`; importing the helpers from `tests/api/conftest.py`, or copying them into both test files.
 - Details: API_DESIGN §2.2, §3.3; ARCHITECTURE §4.1; RULES §8; TASKS T-077, T-206; MEMORY D-177
+
+#### D-179 · 2026-12-06 · Last activity: when and how `last_login_at` is written
+- Decision: `get_current_user` in `core/dependencies.py` gets the injected `Clock` through `get_clock`. After all status checks it writes `users.last_login_at` = now when the stored value is empty or older than now minus `LAST_ACTIVITY_UPDATE_INTERVAL`. This is `timedelta(days=1)`, a constant in `features/users/constants.py`, not a setting. A value exactly 24 hours old is still fresh. The check first runs on the loaded row, so a fresh value sends no query. Only an outdated value calls `update_last_login_at` in `features/users/repository.py`, which sends one conditional `UPDATE users … WHERE id = :id AND (last_login_at IS NULL OR last_login_at < :outdated_before)` and never commits. The write is part of the request's transaction, so it is rolled back when the request fails later (for example `403 profile_incomplete`). No log line is written. Every access level (User, Active user, Plan user) gets it through `CurrentUser`. No code relies on the update changing the loaded `User` object; the tests read the row again with a new session (`read_last_activity` in `tests/support/authenticated_requests.py`).
+- Reason: Developer decision in T-078 (answers to Q1–Q6, all A). API_DESIGN §2.5 says "older than one day" and "at most one write per user per day". ARCHITECTURE §11 does not list this value, so RULES §4.1 does not ask for a setting. Each rule is tested in `tests/api/test_last_activity.py` (14 cases) and `tests/integration/features/users/test_users_repository.py` (4 new cases). Each of the 7 failure variants failed exactly its target tests, on their own assertions.
+- Alternatives (all not chosen): 24 hours or more (`<=`); a change of the Berlin calendar day; setting only the ORM attribute; a conditional `UPDATE` on every request; a separate short transaction that commits at once; a separate dependency that each route must add; a setting in `core/config.py`; a DEBUG log line.
+- Details: API_DESIGN §2.5; DATA_MODEL `users`; RULES §4.1, §4.2, §8, §10.2; TASKS T-078, T-342, T-343; MEMORY D-056, D-125, D-177, D-178
 
 ### 2.4 AI and RAG (D-060 – D-079)
 
@@ -1190,3 +1196,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-05 | 0.74 | D-156 (Dependabot security pull requests do not wait for the 7-day cooldown; merged once CI passes and the diff is checked; first case PR #99, `minimatch` 11.0.10, alert 1 fixed); D-153 points to D-156 |
 | 2026-12-06 | 0.75 | D-155 update line (`eslint` 10.16.0 and `@eslint/config-array` 0.23.7 through Dependabot PR #101, after the 7-day cooldown); D-155 details name PR #101 |
 | 2026-12-06 | 0.76 | D-178 (access levels: `get_active_user` lets only `active` pass, otherwise `403 profile_incomplete` with one INFO line; `get_plan_user` builds on it and is a placeholder until T-206; `ProfileIncompleteError` and `AccountReadOnlyError` in `core/security.py`; shared API test fixtures in `tests/api/conftest.py`) |
+| 2026-12-06 | 0.77 | D-179 (last activity: `get_current_user` writes `last_login_at` with the injected clock when it is empty or older than 24 hours; check on the loaded row first, then one conditional `UPDATE` in the users repository; part of the request's transaction; constant `LAST_ACTIVITY_UPDATE_INTERVAL`; no log line) |

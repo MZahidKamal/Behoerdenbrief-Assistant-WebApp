@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.17
+**Document Version:** 0.18
 **Status:** Draft
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-06
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -211,6 +211,11 @@ Account deletion requires a login within the last **5 minutes**. The frontend as
 ### 2.5 Last activity
 
 On any authenticated request, the backend sets `users.last_login_at` to now if it is older than one day (at most one write per user per day). This is the basis for the 3-year inactivity deletion (PRD H-07).
+
+- "Older than one day" means more than 24 hours before now. A value exactly 24 hours old is kept; an empty value is always set.
+- Only an account that passes the **User** level (§2.2) is written. A refused request writes nothing.
+- The write is part of the request's database transaction. If the request fails later (for example `403 profile_incomplete`), the write is rolled back.
+- A fresh value costs no database query. An outdated value is written with one conditional `UPDATE`, so two requests at the same moment write only once (MEMORY D-179).
 
 ## 3. Error Format
 
@@ -1345,3 +1350,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-04 | 0.15 | §4.2: the backend checks the signup code with `POST /auth/v1/verify` and ends the returned session; "send the code again" uses `POST /auth/v1/resend`; "verify the server-side code check API" removed (T-072, MEMORY D-173) |
 | 2026-12-05 | 0.16 | §1.12: authority texts are saved trimmed; an empty `description` is saved as `null` (T-074, MEMORY D-175) |
 | 2026-12-05 | 0.17 | §2.2: no account for the token, or status `registered` → `401 invalid_token`; §3.3: both `401` answers send `WWW-Authenticate: Bearer` (T-076, MEMORY D-177) |
+| 2026-12-06 | 0.18 | §2.5: "older than one day" means more than 24 hours; only accounts that pass the User level are written; the write is part of the request's transaction; no query for a fresh value, one conditional `UPDATE` for an outdated one (T-078, MEMORY D-179) |
