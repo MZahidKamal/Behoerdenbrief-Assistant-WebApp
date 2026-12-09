@@ -23,6 +23,7 @@ from pydantic import (
 )
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 
+from app.core.client_ip_address import RATE_LIMIT_IP_HASH_KEY_LENGTH_IN_BYTES
 from app.core.encryption import (
     IDENTITY_HASH_KEY_LENGTH_IN_BYTES,
     KEY_LENGTH_IN_BYTES,
@@ -165,6 +166,36 @@ class Settings(BaseSettings):
             database before each test, so the path must be a database from 1
             to 15 (never 0), without a query. It must also name another
             database than `redis_url` (not the same host, port and database).
+        rate_limit_per_minute_ip: Requests per IP address per minute, for
+            every request except `/health` and CORS preflights (SECURITY
+            §11). Optional, the default is 120. Must be larger than 0.
+        rate_limit_per_minute_user: Requests per logged-in user per minute
+            (SECURITY §11). Optional, the default is 60. Must be larger
+            than 0.
+        rate_limit_authentication_per_15_minutes_ip: Registration, code,
+            password reset and reactivation requests per IP address in 15
+            minutes (SECURITY §11). Optional, the default is 10. Must be
+            larger than 0.
+        rate_limit_uploads_per_hour_user: Letter uploads per user per hour
+            (SECURITY §11). Optional, the default is 20. Must be larger
+            than 0.
+        rate_limit_chat_per_minute_user: Chat messages per user per minute
+            (SECURITY §11). Optional, the default is 10. Must be larger
+            than 0.
+        rate_limit_exports_per_day_user: Data export requests per user per
+            day (SECURITY §11). Optional, the default is 3. Must be larger
+            than 0.
+        trusted_proxy_count: How many proxies in front of the API add an
+            entry to `X-Forwarded-For` (SECURITY §11, MEMORY D-181).
+            Optional, the default is 0: the address of the direct
+            connection is used and the header is ignored. Must be 0 or
+            larger. The value for Render is set after open check K-54.
+        rate_limit_ip_hash_key: The secret key that turns an IP address
+            into the identifier of a rate limit counter (HMAC), so Redis
+            never holds an IP address (SECURITY §11, MEMORY D-181).
+            Required. In the environment it is one base64 text of 32 random
+            bytes. It must not be equal to `identity_hash_key` or to any
+            encryption key. Kept as a secret.
     """
 
     model_config = SettingsConfigDict(
@@ -208,6 +239,19 @@ class Settings(BaseSettings):
     # log line or an error must never show it (SECURITY §13).
     redis_url: SecretStr
     test_redis_url: SecretStr | None = None
+    # The values of SECURITY §11. The window of each limit and its rule for
+    # a Redis outage are fixed in code (`core/rate_limit_groups.py`).
+    rate_limit_per_minute_ip: int = Field(default=120, gt=0)
+    rate_limit_per_minute_user: int = Field(default=60, gt=0)
+    rate_limit_authentication_per_15_minutes_ip: int = Field(default=10, gt=0)
+    rate_limit_uploads_per_hour_user: int = Field(default=20, gt=0)
+    rate_limit_chat_per_minute_user: int = Field(default=10, gt=0)
+    rate_limit_exports_per_day_user: int = Field(default=3, gt=0)
+    # 0 means: trust no `X-Forwarded-For` entry at all (MEMORY D-181).
+    trusted_proxy_count: int = Field(default=0, ge=0)
+    # This field comes after the other keys, so its check can compare it
+    # with them. `SecretBytes` shows `**********` when printed (SECURITY §13).
+    rate_limit_ip_hash_key: SecretBytes
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -506,10 +550,12 @@ class Settings(BaseSettings):
             raise ValueError("must be one of the versions in ENCRYPTION_KEYS")
         return current_version
 
-    @field_validator("identity_hash_key", mode="before")
+    @field_validator("identity_hash_key", "rate_limit_ip_hash_key", mode="before")
     @classmethod
-    def decode_identity_hash_key(cls, value: object) -> object:
-        """Decode the base64 text of the identity hash key into bytes.
+    def decode_hash_key(cls, value: object) -> object:
+        """Decode the base64 text of a hash key into bytes.
+
+        Used for the identity hash key and the rate limit IP hash key.
 
         Args:
             value: The raw value from the environment, or ready bytes.
@@ -570,6 +616,52 @@ class Settings(BaseSettings):
         ):
             raise ValueError("must not be equal to any key in ENCRYPTION_KEYS")
         return identity_hash_key
+
+    @field_validator("rate_limit_ip_hash_key")
+    @classmethod
+    def check_rate_limit_ip_hash_key(
+        cls, rate_limit_ip_hash_key: SecretBytes, information: ValidationInfo
+    ) -> SecretBytes:
+        """Check the length of the IP hash key and that it is its own key.
+
+        Args:
+            rate_limit_ip_hash_key: The decoded key.
+            information: The fields that Pydantic has already checked. The
+                encryption keys and the identity hash key come before this
+                field, so they are there when valid.
+
+        Returns:
+            The same key.
+
+        Raises:
+            ValueError: The key is not 32 bytes long, or it is equal to the
+                identity hash key or to an encryption key. The message never
+                shows a key.
+        """
+        # 32 bytes is the output length of SHA-256, the usual minimum for an
+        # HMAC key (MEMORY D-124, D-181).
+        key = rate_limit_ip_hash_key.get_secret_value()
+        if len(key) != RATE_LIMIT_IP_HASH_KEY_LENGTH_IN_BYTES:
+            raise ValueError(
+                f"must be {RATE_LIMIT_IP_HASH_KEY_LENGTH_IN_BYTES} bytes long "
+                "after base64 decoding"
+            )
+
+        # One key, one purpose: a leaked key must never break the identity
+        # hash or the encryption too. A key that is already wrong is
+        # reported by Pydantic, so it is skipped here.
+        identity_hash_key = information.data.get("identity_hash_key")
+        if identity_hash_key is not None and (
+            key == identity_hash_key.get_secret_value()
+        ):
+            raise ValueError("must not be equal to IDENTITY_HASH_KEY")
+        keys_by_version = information.data.get("encryption_keys")
+        if keys_by_version is not None and any(
+            key == encryption_key.get_secret_value()
+            for encryption_key in keys_by_version.values()
+        ):
+            raise ValueError("must not be equal to any key in ENCRYPTION_KEYS")
+        return rate_limit_ip_hash_key
 
     @field_validator("supabase_url")
     @classmethod

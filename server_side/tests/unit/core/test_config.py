@@ -7,6 +7,7 @@ from pathlib import Path
 import allure
 import pytest
 
+from app.core.client_ip_address import RATE_LIMIT_IP_HASH_KEY_LENGTH_IN_BYTES
 from app.core.config import (
     InvalidSettingsError,
     Settings,
@@ -28,6 +29,13 @@ SETTING_NAMES = [
     "DATABASE_URL",
     "TEST_DATABASE_URL",
     "TEST_REDIS_URL",
+    "RATE_LIMIT_PER_MINUTE_IP",
+    "RATE_LIMIT_PER_MINUTE_USER",
+    "RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP",
+    "RATE_LIMIT_UPLOADS_PER_HOUR_USER",
+    "RATE_LIMIT_CHAT_PER_MINUTE_USER",
+    "RATE_LIMIT_EXPORTS_PER_DAY_USER",
+    "TRUSTED_PROXY_COUNT",
 ]
 
 # An invented address for the required FRONTEND_BASE_URL.
@@ -70,6 +78,26 @@ REDIS_SETTINGS_STORY = "ARCHITECTURE §11"
 # An invented Redis password. It lets the tests check that a value is never
 # shown.
 EXAMPLE_REDIS_PASSWORD = "example_redis_password"  # noqa: S105  (invented)
+
+# The rule the rate limit setting tests check (SECURITY §11, MEMORY D-181).
+RATE_LIMIT_SETTINGS_STORY = "SECURITY §11"
+
+# The six settings with a number of requests. Each must be larger than 0.
+RATE_LIMIT_COUNT_SETTING_NAMES = [
+    "RATE_LIMIT_PER_MINUTE_IP",
+    "RATE_LIMIT_PER_MINUTE_USER",
+    "RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP",
+    "RATE_LIMIT_UPLOADS_PER_HOUR_USER",
+    "RATE_LIMIT_CHAT_PER_MINUTE_USER",
+    "RATE_LIMIT_EXPORTS_PER_DAY_USER",
+]
+
+# An invented rate limit IP hash key. Its bytes differ from the example keys
+# above and from the key in `tests/conftest.py`.
+EXAMPLE_RATE_LIMIT_IP_HASH_KEY = bytes([4]) * RATE_LIMIT_IP_HASH_KEY_LENGTH_IN_BYTES
+EXAMPLE_RATE_LIMIT_IP_HASH_KEY_TEXT = base64.b64encode(
+    EXAMPLE_RATE_LIMIT_IP_HASH_KEY
+).decode()
 
 
 @pytest.fixture(autouse=True)
@@ -1291,3 +1319,290 @@ def test_load_settings_names_only_redis_url_when_redis_url_is_wrong(
     message = str(error_information.value)
     assert "REDIS_URL" in message
     assert "TEST_REDIS_URL" not in message
+
+
+def test_load_settings_uses_security_values_when_rate_limit_settings_are_not_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert: the values of SECURITY §11; no trusted proxy by default.
+    assert settings.rate_limit_per_minute_ip == 120
+    assert settings.rate_limit_per_minute_user == 60
+    assert settings.rate_limit_authentication_per_15_minutes_ip == 10
+    assert settings.rate_limit_uploads_per_hour_user == 20
+    assert settings.rate_limit_chat_per_minute_user == 10
+    assert settings.rate_limit_exports_per_day_user == 3
+    assert settings.trusted_proxy_count == 0
+
+
+def test_load_settings_reads_rate_limit_settings_when_values_are_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange: a different number for each setting, so a mix-up shows.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("RATE_LIMIT_PER_MINUTE_IP", "11")
+    monkeypatch.setenv("RATE_LIMIT_PER_MINUTE_USER", "12")
+    monkeypatch.setenv("RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP", "13")
+    monkeypatch.setenv("RATE_LIMIT_UPLOADS_PER_HOUR_USER", "14")
+    monkeypatch.setenv("RATE_LIMIT_CHAT_PER_MINUTE_USER", "15")
+    monkeypatch.setenv("RATE_LIMIT_EXPORTS_PER_DAY_USER", "16")
+    monkeypatch.setenv("TRUSTED_PROXY_COUNT", "2")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.rate_limit_per_minute_ip == 11
+    assert settings.rate_limit_per_minute_user == 12
+    assert settings.rate_limit_authentication_per_15_minutes_ip == 13
+    assert settings.rate_limit_uploads_per_hour_user == 14
+    assert settings.rate_limit_chat_per_minute_user == 15
+    assert settings.rate_limit_exports_per_day_user == 16
+    assert settings.trusted_proxy_count == 2
+
+
+@pytest.mark.parametrize("invalid_value", ["0", "-1", "ten"])
+@pytest.mark.parametrize("setting_name", RATE_LIMIT_COUNT_SETTING_NAMES)
+def test_load_settings_raises_invalid_settings_error_when_rate_limit_is_not_positive(
+    monkeypatch: pytest.MonkeyPatch,
+    setting_name: str,
+    invalid_value: str,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange: a limit of 0 would refuse every request.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(setting_name, invalid_value)
+
+    # Act and assert: the message names the setting.
+    with pytest.raises(InvalidSettingsError, match=setting_name):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize("invalid_value", ["-1", "two"])
+def test_load_settings_raises_invalid_settings_error_when_trusted_proxy_count_is_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+    invalid_value: str,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("TRUSTED_PROXY_COUNT", invalid_value)
+
+    # Act and assert
+    with pytest.raises(InvalidSettingsError, match="TRUSTED_PROXY_COUNT"):
+        load_settings(environment_file=None)
+
+
+def test_load_settings_accepts_zero_when_trusted_proxy_count_is_zero(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange: 0 is the safe value, so it must be allowed.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("TRUSTED_PROXY_COUNT", "0")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.trusted_proxy_count == 0
+
+
+def test_load_settings_reads_rate_limit_ip_hash_key_when_base64_key_is_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange: spaces around the text are allowed.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(
+        "RATE_LIMIT_IP_HASH_KEY", f" {EXAMPLE_RATE_LIMIT_IP_HASH_KEY_TEXT} "
+    )
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert: the key is decoded from base64.
+    assert (
+        settings.rate_limit_ip_hash_key.get_secret_value()
+        == EXAMPLE_RATE_LIMIT_IP_HASH_KEY
+    )
+
+
+def test_load_settings_hides_rate_limit_ip_hash_key_when_settings_are_printed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("RATE_LIMIT_IP_HASH_KEY", EXAMPLE_RATE_LIMIT_IP_HASH_KEY_TEXT)
+
+    # Act
+    printed_settings = repr(load_settings(environment_file=None))
+
+    # Assert: neither the base64 text nor the raw bytes are shown.
+    assert EXAMPLE_RATE_LIMIT_IP_HASH_KEY_TEXT not in printed_settings
+    assert repr(EXAMPLE_RATE_LIMIT_IP_HASH_KEY) not in printed_settings
+
+
+@pytest.mark.parametrize("missing_kind", ["removed", "empty"])
+def test_load_settings_raises_invalid_settings_error_when_ip_hash_key_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    missing_kind: str,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange: the key is required (MEMORY D-181). An empty value counts as
+    # missing, like in a copied `.env.example`.
+    _set_other_required_settings(monkeypatch)
+    if missing_kind == "removed":
+        monkeypatch.delenv("RATE_LIMIT_IP_HASH_KEY")
+    else:
+        monkeypatch.setenv("RATE_LIMIT_IP_HASH_KEY", "")
+
+    # Act and assert
+    with pytest.raises(InvalidSettingsError, match="RATE_LIMIT_IP_HASH_KEY"):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize(
+    ("ip_hash_key_value", "expected_reason"),
+    [
+        ("not-base64!", "valid base64"),
+        (base64.b64encode(bytes(31)).decode(), "32 bytes"),
+        (base64.b64encode(bytes(33)).decode(), "32 bytes"),
+    ],
+    ids=["not_base64", "one_byte_too_short", "one_byte_too_long"],
+)
+def test_load_settings_raises_invalid_settings_error_when_ip_hash_key_is_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+    ip_hash_key_value: str,
+    expected_reason: str,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("RATE_LIMIT_IP_HASH_KEY", ip_hash_key_value)
+
+    # Act
+    with pytest.raises(
+        InvalidSettingsError, match=expected_reason
+    ) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the key.
+    message = str(error_information.value)
+    cause_message = str(error_information.value.__cause__)
+    assert "RATE_LIMIT_IP_HASH_KEY" in message
+    assert ip_hash_key_value not in message
+    assert ip_hash_key_value not in cause_message
+
+
+def test_load_settings_raises_error_when_ip_hash_key_equals_identity_hash_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange: one key for two purposes would let one leak break both.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("IDENTITY_HASH_KEY", EXAMPLE_IDENTITY_HASH_KEY_TEXT)
+    monkeypatch.setenv("RATE_LIMIT_IP_HASH_KEY", EXAMPLE_IDENTITY_HASH_KEY_TEXT)
+
+    # Act
+    with pytest.raises(
+        InvalidSettingsError, match="must not be equal to IDENTITY_HASH_KEY"
+    ) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the key.
+    message = str(error_information.value)
+    assert "RATE_LIMIT_IP_HASH_KEY" in message
+    assert EXAMPLE_IDENTITY_HASH_KEY_TEXT not in message
+
+
+@pytest.mark.parametrize(
+    "equal_encryption_key_text",
+    [OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT, EXAMPLE_ENCRYPTION_KEY_TEXT],
+    ids=["current_version", "old_version"],
+)
+def test_load_settings_raises_error_when_ip_hash_key_equals_encryption_key(
+    monkeypatch: pytest.MonkeyPatch,
+    equal_encryption_key_text: str,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange: version 2 is current, version 1 is old. Both must be checked,
+    # because an old key can still decrypt data.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(
+        "ENCRYPTION_KEYS",
+        f"1:{EXAMPLE_ENCRYPTION_KEY_TEXT},2:{OTHER_EXAMPLE_ENCRYPTION_KEY_TEXT}",
+    )
+    monkeypatch.setenv("ENCRYPTION_KEY_CURRENT_VERSION", "2")
+    monkeypatch.setenv("RATE_LIMIT_IP_HASH_KEY", equal_encryption_key_text)
+
+    # Act
+    with pytest.raises(
+        InvalidSettingsError, match="must not be equal to any key in ENCRYPTION_KEYS"
+    ) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the key.
+    message = str(error_information.value)
+    assert "RATE_LIMIT_IP_HASH_KEY" in message
+    assert equal_encryption_key_text not in message
+
+
+def test_load_settings_reports_only_encryption_keys_when_ip_hash_key_is_valid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange: wrong encryption keys, but a valid rate limit IP hash key.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("ENCRYPTION_KEYS", "1:not-base64!")
+    monkeypatch.setenv("RATE_LIMIT_IP_HASH_KEY", EXAMPLE_RATE_LIMIT_IP_HASH_KEY_TEXT)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the "own key" check is skipped, so only the real problem is named.
+    message = str(error_information.value)
+    assert "ENCRYPTION_KEYS" in message
+    assert "RATE_LIMIT_IP_HASH_KEY" not in message
+
+
+def test_settings_keeps_rate_limit_ip_hash_key_when_value_is_already_bytes() -> None:
+    allure.dynamic.story(RATE_LIMIT_SETTINGS_STORY)
+
+    # Arrange and act: code that builds the settings directly, not from text.
+    settings = Settings(
+        app_env="test",
+        frontend_base_url=EXAMPLE_FRONTEND_BASE_URL,
+        cors_allowed_origins=["http://localhost:3000"],
+        database_url=EXAMPLE_DATABASE_URL,
+        encryption_keys={1: EXAMPLE_ENCRYPTION_KEY},
+        encryption_key_current_version=1,
+        rate_limit_ip_hash_key=EXAMPLE_RATE_LIMIT_IP_HASH_KEY,
+    )
+
+    # Assert
+    assert (
+        settings.rate_limit_ip_hash_key.get_secret_value()
+        == EXAMPLE_RATE_LIMIT_IP_HASH_KEY
+    )

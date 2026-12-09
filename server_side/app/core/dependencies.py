@@ -14,12 +14,14 @@ from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.client_ip_address import identify_client
 from app.core.database import (
     commit_and_run_after_commit_callbacks,
     discard_after_commit_callbacks,
 )
 from app.core.date_and_time import Clock
 from app.core.rate_limit import RateLimiter
+from app.core.rate_limit_groups import RateLimitGroups
 from app.core.security import (
     AccountDeletedError,
     AuthenticationRequiredError,
@@ -169,6 +171,46 @@ def get_rate_limiter(request: Request) -> RateLimiter:
     return rate_limiter
 
 
+def get_rate_limit_groups(request: Request) -> RateLimitGroups:
+    """Return the rate limit groups that `create_app` stored in the app state.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The groups (SECURITY §11).
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    rate_limit_groups = getattr(request.app.state, "rate_limit_groups", None)
+    if not isinstance(rate_limit_groups, RateLimitGroups):
+        raise RuntimeError("the app has no rate limit groups")
+    return rate_limit_groups
+
+
+def get_client_identifier(request: Request) -> str:
+    """Return the counter identifier of the IP address of this request.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The HMAC identifier, or `unknown` when the address was not found
+        (MEMORY D-181).
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    trusted_proxy_count = getattr(request.app.state, "trusted_proxy_count", None)
+    rate_limit_ip_hash_key = getattr(request.app.state, "rate_limit_ip_hash_key", None)
+    if not isinstance(trusted_proxy_count, int) or not isinstance(
+        rate_limit_ip_hash_key, bytes
+    ):
+        raise RuntimeError("the app has no client identification settings")
+    return identify_client(request.scope, trusted_proxy_count, rate_limit_ip_hash_key)
+
+
 @dataclass(frozen=True)
 class AuthenticatedUser:
     """The account of the request and its checked access token.
@@ -203,19 +245,24 @@ async def get_current_user(
     access_token_verifier: Annotated[
         SupabaseAccessTokenVerifier, Depends(get_access_token_verifier)
     ],
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
     authorization_credentials: Annotated[
         HTTPAuthorizationCredentials | None, Depends(bearer_token_reader)
     ],
 ) -> AuthenticatedUser:
     """Check the access token and load its account (API_DESIGN §2.2).
 
-    It also records the last activity of the account, at most once a day
+    It also counts the request for the general limit of the user (SECURITY
+    §11) and records the last activity of the account, at most once a day
     (API_DESIGN §2.5).
 
     Args:
         database_session: The session of the current request.
         clock: Tells "now" for the last activity.
         access_token_verifier: Checks the Supabase access token.
+        rate_limiter: Counts the requests of the user.
+        rate_limit_groups: The general limit per user is in it.
         authorization_credentials: The Bearer token, or `None` when the
             request has none.
 
@@ -228,6 +275,8 @@ async def get_current_user(
             its user id, or the account is not verified yet.
         TokenVerificationUnavailableError: The Supabase keys could not be
             fetched.
+        RateLimitExceededError: The user sent too many requests in one
+            minute (`429 rate_limited`).
         AccountDeletedError: The account is deleted or purged.
     """
     if authorization_credentials is None:
@@ -235,6 +284,13 @@ async def get_current_user(
 
     verified_access_token = await access_token_verifier.verify_access_token(
         authorization_credentials.credentials
+    )
+
+    # Count the request of this user before any database work, so a user over
+    # the limit costs no query (SECURITY §11). Only a valid token has a user
+    # id; requests with a bad token are counted by the IP limit.
+    await rate_limiter.check_rate_limit(
+        rate_limit_groups.general_user, str(verified_access_token.user_id)
     )
 
     user = await get_user_by_id(database_session, verified_access_token.user_id)
@@ -330,3 +386,101 @@ async def get_plan_user(active_user: ActiveUser) -> AuthenticatedUser:
 
 # Routes that use the AI use only this type (API_DESIGN §2.2).
 PlanUser = Annotated[AuthenticatedUser, Depends(get_plan_user)]
+
+
+async def check_authentication_rate_limit(
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
+    client_identifier: Annotated[str, Depends(get_client_identifier)],
+) -> None:
+    """Count a request for the authentication limit, per IP address.
+
+    Args:
+        rate_limiter: Counts the requests.
+        rate_limit_groups: The authentication limit is in it.
+        client_identifier: The identifier of the IP address of the request.
+
+    Raises:
+        RateLimitExceededError: Too many requests from this address
+            (`429 rate_limited`).
+        RateLimitServiceUnavailableError: Redis is down. This group fails
+            closed (`503 service_unavailable`).
+    """
+    await rate_limiter.check_rate_limit(
+        rate_limit_groups.authentication, client_identifier
+    )
+
+
+async def check_upload_rate_limit(
+    plan_user: PlanUser,
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
+) -> None:
+    """Count a letter upload for the upload limit, per user.
+
+    Args:
+        plan_user: The account that uploads. The check runs after the access
+            level, so a refused request is not counted.
+        rate_limiter: Counts the requests.
+        rate_limit_groups: The upload limit is in it.
+
+    Raises:
+        RateLimitExceededError: Too many uploads (`429 rate_limited`).
+        RateLimitServiceUnavailableError: Redis is down. This group fails
+            closed (`503 service_unavailable`).
+    """
+    await rate_limiter.check_rate_limit(
+        rate_limit_groups.upload, str(plan_user.user.id)
+    )
+
+
+async def check_chat_rate_limit(
+    plan_user: PlanUser,
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
+) -> None:
+    """Count a chat message for the chat limit, per user.
+
+    Args:
+        plan_user: The account that writes. The check runs after the access
+            level, so a refused request is not counted.
+        rate_limiter: Counts the requests.
+        rate_limit_groups: The chat limit is in it.
+
+    Raises:
+        RateLimitExceededError: Too many messages (`429 rate_limited`).
+        RateLimitServiceUnavailableError: Redis is down. This group fails
+            closed (`503 service_unavailable`).
+    """
+    await rate_limiter.check_rate_limit(rate_limit_groups.chat, str(plan_user.user.id))
+
+
+async def check_export_rate_limit(
+    current_user: CurrentUser,
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
+) -> None:
+    """Count a data export request for the export limit, per user.
+
+    Args:
+        current_user: The account that asks. The export needs only a login
+            (API_DESIGN §4.3).
+        rate_limiter: Counts the requests.
+        rate_limit_groups: The export limit is in it.
+
+    Raises:
+        RateLimitExceededError: Too many exports (`429 rate_limited`).
+        RateLimitServiceUnavailableError: Redis is down. This group fails
+            closed (`503 service_unavailable`).
+    """
+    await rate_limiter.check_rate_limit(
+        rate_limit_groups.export, str(current_user.user.id)
+    )
+
+
+# A route lists the group it needs, for example
+# `@router.post("/letters", dependencies=[UploadRateLimit])` (API_DESIGN §1.9).
+AuthenticationRateLimit = Depends(check_authentication_rate_limit)
+UploadRateLimit = Depends(check_upload_rate_limit)
+ChatRateLimit = Depends(check_chat_rate_limit)
+ExportRateLimit = Depends(check_export_rate_limit)

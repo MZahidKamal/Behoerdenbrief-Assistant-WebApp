@@ -69,4 +69,7 @@ LABEL org.opencontainers.image.source="https://github.com/MZahidKamal/Behoerdenb
 
 # The API. The worker and the developer commands use the same image with
 # another command, so this is CMD and not ENTRYPOINT.
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+# `--no-proxy-headers`: Uvicorn must not read `X-Forwarded-For` itself. Our own
+# code reads it, and only the entries of our trusted proxies
+# (`TRUSTED_PROXY_COUNT`, MEMORY D-181).
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-proxy-headers"]

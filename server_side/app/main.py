@@ -15,12 +15,14 @@ from app.core.config import get_settings
 from app.core.database import create_database_engine, create_session_factory
 from app.core.date_and_time import SystemClock
 from app.core.exceptions import register_exception_handlers
+from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
 from app.core.logging import RequestIdMiddleware, configure_logging
 from app.core.rate_limit import (
     RateLimiter,
     RedisRateLimitCounterStore,
     create_redis_client,
 )
+from app.core.rate_limit_groups import build_rate_limit_groups
 from app.core.request_size_limit import RequestSizeLimitMiddleware
 from app.core.security import (
     SupabaseAccessTokenVerifier,
@@ -129,10 +131,18 @@ def create_app() -> FastAPI:
     clock = SystemClock()
     application.state.clock = clock
 
-    # One rate limiter for the whole app. The groups and the routes that use
-    # it come in the next task (T-080).
+    # One rate limiter for the whole app, and the groups with their limits
+    # (SECURITY §11). A route lists the group it needs as a dependency.
     application.state.rate_limiter = RateLimiter(
         RedisRateLimitCounterStore(redis_client), clock
+    )
+    application.state.rate_limit_groups = build_rate_limit_groups(settings)
+
+    # How the IP address of a client becomes a counter identifier (MEMORY
+    # D-181). The key is stored as plain bytes; no log or error shows it.
+    application.state.trusted_proxy_count = settings.trusted_proxy_count
+    application.state.rate_limit_ip_hash_key = (
+        settings.rate_limit_ip_hash_key.get_secret_value()
     )
 
     # One token verifier for the whole app, so its key cache keeps the
@@ -144,6 +154,14 @@ def create_app() -> FastAPI:
         ),
         settings.supabase_jwt_issuer,
         clock,
+    )
+
+    # Count every request per IP address (SECURITY §11). The first middleware
+    # added is the innermost one. So CORS answers a preflight before it and
+    # a preflight is not counted; its `429` answer gets the CORS headers; and
+    # the request id is already set, so its log lines have it.
+    application.add_middleware(
+        GeneralRateLimitMiddleware, frontend_base_url=settings.frontend_base_url
     )
 
     # Give every request its own id, so all log lines of one request can be
