@@ -42,6 +42,10 @@ services:
     # Restart Uvicorn when a file in our code changes. Without the package
     # `watchfiles`, Uvicorn checks the files every second; this also works
     # with folders from Windows, where change events often do not arrive.
+    # `--no-proxy-headers`: Uvicorn must not read `X-Forwarded-For` itself. Our
+    # own code reads it, and only the entries of our trusted proxies
+    # (`TRUSTED_PROXY_COUNT`, SECURITY §11). The Dockerfile starts the API with
+    # the same flag.
     command:
       - uvicorn
       - app.main:app
@@ -49,6 +53,7 @@ services:
       - 0.0.0.0
       - --port
       - "8000"
+      - --no-proxy-headers
       - --reload
       - --reload-dir
       - /app/app
