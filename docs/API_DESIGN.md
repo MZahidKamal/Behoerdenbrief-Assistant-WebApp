@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.18
+**Document Version:** 0.19
 **Status:** Draft
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-09
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -131,7 +131,7 @@ The token remembers whether the file is shown in the browser (`inline`, PDF prev
 
 ### 1.9 Rate limits
 
-Limits and values: SECURITY §11. Every endpoint below names its group: **general** (all requests), **authentication** (registration, codes, reset, reactivation, failed MCP token checks), **upload**, **chat**, **export**, **mcp** (per MCP access token). An exceeded limit returns `429 rate_limited` with a `Retry-After` header (seconds).
+Limits and values: SECURITY §11. Every endpoint below names its group: **general** (every request except `GET /health` and CORS preflights: counted per IP address, and also per user on every endpoint that needs a login), **authentication** (registration, codes, reset, reactivation, failed MCP token checks), **upload**, **chat**, **export**, **mcp** (per MCP access token). An exceeded limit returns `429 rate_limited` with a `Retry-After` header (the seconds until the window ends, rounded up; a browser can read it, SECURITY §12). If Redis is down, the general limits let the request pass; the authentication, upload, chat and export limits answer `503 service_unavailable` (SECURITY §11, MEMORY D-181).
 
 ### 1.10 Language of responses
 
@@ -297,7 +297,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 422 | `validation_failed` | Field validation failed (`errors` lists the fields) |
 | 429 | `rate_limited` | Rate limit exceeded (§1.9) |
 | 500 | `internal_error` | Unexpected error |
-| 503 | `service_unavailable` | A required external service (database, storage, Stripe) is unreachable |
+| 503 | `service_unavailable` | A required external service (database, storage, Stripe) is unreachable; also Redis, for a limit that fails closed (§1.9) |
 
 Both `401` answers (`authentication_required`, `invalid_token`) send the header `WWW-Authenticate: Bearer` (RFC 6750), without extra parameters (MEMORY D-177).
 
@@ -1351,3 +1351,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-05 | 0.16 | §1.12: authority texts are saved trimmed; an empty `description` is saved as `null` (T-074, MEMORY D-175) |
 | 2026-12-05 | 0.17 | §2.2: no account for the token, or status `registered` → `401 invalid_token`; §3.3: both `401` answers send `WWW-Authenticate: Bearer` (T-076, MEMORY D-177) |
 | 2026-12-06 | 0.18 | §2.5: "older than one day" means more than 24 hours; only accounts that pass the User level are written; the write is part of the request's transaction; no query for a fresh value, one conditional `UPDATE` for an outdated one (T-078, MEMORY D-179) |
+| 2026-12-09 | 0.19 | §1.9: the general group covers every request except `/health` and CORS preflights (per IP address, and also per user on every endpoint that needs a login), `Retry-After` is the seconds until the window ends, rounded up, and the Redis-down answer per group; §3: `503 service_unavailable` also for Redis when a limit fails closed (T-080, MEMORY D-181) |

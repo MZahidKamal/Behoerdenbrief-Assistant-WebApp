@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.28
+**Document Version:** 0.29
 **Status:** Draft
 **Last updated:** 2026-12-09
 
@@ -249,12 +249,12 @@ Prompt texts and evaluation are documented in RAG.md.
 
 ## 11. Rate Limiting
 
-Redis-backed, applied in `core/rate_limit.py`; exceeded limits return **429** with a retry time.
+Redis-backed, applied in `core/rate_limit.py`; the groups and their windows are defined in `core/rate_limit_groups.py`; exceeded limits return **429** with a retry time.
 
 | Scope | Limit |
 |---|---|
 | All authenticated requests | 60 per minute per user |
-| All requests | 120 per minute per IP address |
+| All requests except `/health` and CORS preflights | 120 per minute per IP address |
 | Registration, verification code, login support endpoints, password reset, reactivation | 10 per 15 minutes per IP address |
 | Letter upload | 20 per hour per user |
 | Chat messages | 10 per minute per user (in addition to the per-letter plan limit) |
@@ -262,11 +262,28 @@ Redis-backed, applied in `core/rate_limit.py`; exceeded limits return **429** wi
 | MCP requests (`/mcp`) | 30 per minute and 1,000 per day per MCP access token |
 | Failed MCP token checks | 10 per 15 minutes per IP address (the authentication limit above) |
 
-Values come from configuration (ARCHITECTURE §11) so they can be tuned without code changes.
+Values come from configuration (ARCHITECTURE §11) so they can be tuned without code changes. The window and the Redis-down rule of each limit are fixed in code. The MCP limits are added with the MCP server (T-292).
 
-**Counting.** A request is counted in a fixed window (for example one minute). The counter lives in Redis under a key with the name of the limit, the number of the window and who is counted, and it is deleted at most one window length after its first request. A request over the limit gets `429 rate_limited` with `Retry-After`: the seconds until the window ends, rounded up. The identifier is never written to a log.
+**Counting.** A request is counted in a fixed window (for example one minute). The counter lives in Redis under a key with the name of the limit, the number of the window and who is counted, and it is deleted at most one window length after its first request. A request over the limit gets `429 rate_limited` with `Retry-After`: the seconds until the window ends, rounded up. The identifier is never written to a log. The windows start at fixed times (UTC); the one-day window of the data export limit starts at 00:00 UTC.
 
-**When Redis is down.** If Redis cannot be reached or answers too slowly (1 second), each limit has its own rule, set in code when the limit is defined: *fail open* (the request passes) or *fail closed* (`503 service_unavailable`). Either way, one WARNING line with the name of the limit is written, without the identifier. The rule of each group is chosen when the group is added (T-080) and recorded in MEMORY with T-080; the switch itself is MEMORY D-180.
+**Who is counted.** The per-IP limits (general and authentication) count the client IP address. Redis never holds an address: the identifier is the HMAC-SHA256 of the address with the secret `RATE_LIMIT_IP_HASH_KEY`, written as 64 hexadecimal characters. An IPv6 address counts as its /64 network (all addresses with the same first 64 bits are one client). An IPv4 address inside an IPv6 address (IPv4-mapped) counts as the plain IPv4 address. The per-user limits (general per user, upload, chat, export) count the user id. The general per-user limit runs in the login check, after the token check and before the database read, so a request with an invalid token is counted only by the per-IP limit. The upload and chat limits run after the login and plan check, and the export limit after the login check, so a request that is refused with 401 or 403 is not counted by them.
+
+**Client IP address.** The setting `TRUSTED_PROXY_COUNT` says how many proxies in front of the API add an entry to `X-Forwarded-For`. With 0 (the default), the address of the direct connection is used and `X-Forwarded-For` is ignored, because anyone can send that header. With N above 0, the API takes the N-th entry from the right of all `X-Forwarded-For` headers, joined in the order they were sent; the entries on the left were written by the client and are never used. If the header is missing, has fewer than N entries, or the entry is not an IP address (an entry with a port is not one), the identifier is `unknown`: all such requests share one counter, which is safer than no limit, and one WARNING line without the address is written. Uvicorn runs with `--no-proxy-headers`, so it does not use the header by itself. The right value for production is checked in MEMORY K-54 before the first production deploy.
+
+**What is not counted.** `GET /health` (the health check of Docker and Render must always work) and CORS preflight requests (`OPTIONS` with `Origin` and `Access-Control-Request-Method`): the CORS middleware is outside the rate limit middleware and answers them itself (MEMORY D-181).
+
+**When Redis is down.** If Redis cannot be reached or answers too slowly (1 second), each limit has its own rule, set in code when the limit is defined: *fail open* (the request passes) or *fail closed* (`503 service_unavailable`). Either way, one WARNING line with the name of the limit is written, without the identifier. The rules of the groups are in the table below (MEMORY D-181); the switch itself is MEMORY D-180.
+
+| Limit | Counted by | Window | When Redis is down |
+|---|---|---|---|
+| General, per IP address | client IP address | 1 minute | fail open |
+| General, per user | user id | 1 minute | fail open |
+| Authentication endpoints | client IP address | 15 minutes | fail closed (it stops people who guess codes, MEMORY K-48) |
+| Letter upload | user id | 1 hour | fail closed |
+| Chat messages | user id | 1 minute | fail closed |
+| Data export | user id | 1 day (from 00:00 UTC) | fail closed |
+
+The general limits fail open, so an outage of Redis does not stop the whole API. Upload, chat and export fail closed: Redis is also the broker of the background tasks (ARCHITECTURE §8), and letter reading, chat answers and exports are background tasks (ARCHITECTURE §1, §7.10), so they could not run during an outage anyway. A clear `503` comes before any row or file is written.
 
 ## 12. Web and API Security
 
@@ -295,7 +312,7 @@ Values come from configuration (ARCHITECTURE §11) so they can be tuned without 
 | Storage | Local: `.env` files (in `.gitignore`); production: Render and Netlify secret settings; CI: GitHub Actions secrets (ARCHITECTURE §11.3) |
 | Frontend | Only public values (`NEXT_PUBLIC_*`); never a secret |
 | Logs and errors | Secrets and MCP access tokens are never logged; Sentry scrubbing removes headers such as `Authorization` |
-| Most sensitive | `ENCRYPTION_KEYS`, `IDENTITY_HASH_KEY`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `VAPID_PRIVATE_KEY`, `GOOGLE_CLOUD_CREDENTIALS_JSON` (Vertex AI) and Mailjet keys |
+| Most sensitive | `ENCRYPTION_KEYS`, `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `VAPID_PRIVATE_KEY`, `GOOGLE_CLOUD_CREDENTIALS_JSON` (Vertex AI) and Mailjet keys |
 | Rotation | Immediately on suspected leak; encryption keys as in §5.3 |
 | Backup of encryption keys | Stored securely outside the hosting provider (e.g., a password manager); losing all key versions makes all encrypted data unreadable |
 
@@ -443,3 +460,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-05 | 0.26 | §4.3: ES256 only, required claims, exact `iss` from `SUPABASE_JWT_ISSUER`, key fetch with 3-second timeout and no retry, fetch for an unknown `kid` at most every 30 seconds, 30-second wait after a failed fetch, `503` when no keys are available, general client text with the reason only in the log (T-075, MEMORY D-176) |
 | 2026-12-05 | 0.27 | §4.3: account check after the token check (no row or `registered` → `401 invalid_token`, `deleted` or `purged` → `403 account_deleted`, INFO log without ids); the log rule reference is RULES §8 (Logging), not §7 (Error Handling) (T-076, MEMORY D-177) |
 | 2026-12-09 | 0.28 | §11: how requests are counted (fixed window, `Retry-After`) and what happens when Redis is down (a fail-open or fail-closed rule per limit, one WARNING line without the identifier) (T-079, MEMORY D-180) |
+| 2026-12-09 | 0.29 | §11: who is counted (HMAC identifier of the client IP address, IPv6 per /64, the user id), the client IP rule with `TRUSTED_PROXY_COUNT`, every request except `/health` and CORS preflights, the fail rule per group, the one-day window from 00:00 UTC; §13: `RATE_LIMIT_IP_HASH_KEY` (T-080, MEMORY D-181) |
