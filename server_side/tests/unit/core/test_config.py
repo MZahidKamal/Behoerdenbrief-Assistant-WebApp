@@ -27,6 +27,7 @@ SETTING_NAMES = [
     "MAX_UPLOAD_REQUEST_MB",
     "DATABASE_URL",
     "TEST_DATABASE_URL",
+    "TEST_REDIS_URL",
 ]
 
 # An invented address for the required FRONTEND_BASE_URL.
@@ -63,6 +64,13 @@ EXAMPLE_IDENTITY_HASH_KEY_TEXT = base64.b64encode(EXAMPLE_IDENTITY_HASH_KEY).dec
 # The rule the Supabase setting tests check (token verification).
 SUPABASE_SETTINGS_STORY = "SECURITY §4.3"
 
+# The rule the Redis setting tests check (the settings table).
+REDIS_SETTINGS_STORY = "ARCHITECTURE §11"
+
+# An invented Redis password. It lets the tests check that a value is never
+# shown.
+EXAMPLE_REDIS_PASSWORD = "example_redis_password"  # noqa: S105  (invented)
+
 
 @pytest.fixture(autouse=True)
 def clean_settings_environment(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
@@ -95,6 +103,21 @@ def _set_other_required_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("FRONTEND_BASE_URL", EXAMPLE_FRONTEND_BASE_URL)
     monkeypatch.setenv("CORS_ALLOWED_ORIGINS", EXAMPLE_FRONTEND_BASE_URL)
     monkeypatch.setenv("DATABASE_URL", EXAMPLE_DATABASE_URL)
+
+
+def _set_redis_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    redis_url: str | None = None,
+    test_redis_url: str | None = None,
+) -> None:
+    # `REDIS_URL` comes from `tests/conftest.py` (an address that never
+    # connects) unless a test gives its own. `TEST_REDIS_URL` is removed by the
+    # fixture above, so only a test that gives one has it.
+    _set_other_required_settings(monkeypatch)
+    if redis_url is not None:
+        monkeypatch.setenv("REDIS_URL", redis_url)
+    if test_redis_url is not None:
+        monkeypatch.setenv("TEST_REDIS_URL", test_redis_url)
 
 
 def test_load_settings_returns_values_when_environment_is_valid(
@@ -982,3 +1005,289 @@ def test_load_settings_raises_invalid_settings_error_when_supabase_issuer_is_wro
     assert "SUPABASE_JWT_ISSUER" in message
     assert "SUPABASE_URL" not in message
     assert wrong_issuer.strip() not in message
+
+
+def test_load_settings_raises_error_when_redis_url_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange
+    _set_redis_settings(monkeypatch)
+    monkeypatch.delenv("REDIS_URL")
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert
+    assert "REDIS_URL" in str(error_information.value)
+    assert "required" in str(error_information.value)
+
+
+@pytest.mark.parametrize("setting_name", ["REDIS_URL", "TEST_REDIS_URL"])
+@pytest.mark.parametrize(
+    "wrong_redis_url",
+    [
+        "http://redis.example.test:6379/0",
+        "redis:///0",
+        f"redis://:{EXAMPLE_REDIS_PASSWORD}@/0",
+        f"redis+tls://:{EXAMPLE_REDIS_PASSWORD}@redis.example.test:6379/0",
+        EXAMPLE_REDIS_PASSWORD,
+    ],
+)
+def test_load_settings_raises_error_when_redis_url_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, setting_name: str, wrong_redis_url: str
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: one setting gets a wrong form.
+    _set_redis_settings(monkeypatch)
+    monkeypatch.setenv(setting_name, wrong_redis_url)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the password.
+    assert setting_name in str(error_information.value)
+    assert EXAMPLE_REDIS_PASSWORD not in str(error_information.value)
+    assert EXAMPLE_REDIS_PASSWORD not in str(error_information.value.__cause__)
+
+
+@pytest.mark.parametrize(
+    "redis_url",
+    [
+        "redis://127.0.0.1:6379/0",
+        f"rediss://:{EXAMPLE_REDIS_PASSWORD}@redis.example.test:6380/0",
+    ],
+    ids=["redis", "rediss"],
+)
+def test_load_settings_keeps_redis_url_secret_when_form_is_valid(
+    monkeypatch: pytest.MonkeyPatch, redis_url: str
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange
+    _set_redis_settings(monkeypatch, redis_url=redis_url)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert: the value is kept, but printing never shows the password.
+    assert settings.redis_url.get_secret_value() == redis_url
+    assert EXAMPLE_REDIS_PASSWORD not in repr(settings)
+
+
+@pytest.mark.parametrize("database_number", [1, 15])
+def test_load_settings_accepts_test_redis_url_when_database_is_1_or_15(
+    monkeypatch: pytest.MonkeyPatch, database_number: int
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange
+    test_redis_url = f"redis://127.0.0.1:6379/{database_number}"
+    _set_redis_settings(monkeypatch, test_redis_url=test_redis_url)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.test_redis_url is not None
+    assert settings.test_redis_url.get_secret_value() == test_redis_url
+
+
+@pytest.mark.parametrize(
+    "test_redis_url",
+    ["redis://127.0.0.1:6379/0", "redis://127.0.0.1:6379/00"],
+)
+def test_load_settings_raises_error_when_test_redis_url_uses_database_0(
+    monkeypatch: pytest.MonkeyPatch, test_redis_url: str
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: database 0 is the one the app uses; the tests empty theirs.
+    _set_redis_settings(monkeypatch, test_redis_url=test_redis_url)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert
+    assert "TEST_REDIS_URL" in str(error_information.value)
+
+
+@pytest.mark.parametrize(
+    "test_redis_url",
+    [
+        "redis://127.0.0.1:6379",
+        "redis://127.0.0.1:6379/",
+        "redis://127.0.0.1:6379/abc",
+        "redis://127.0.0.1:6379/15/1",
+    ],
+)
+def test_load_settings_raises_error_when_test_redis_url_has_no_database(
+    monkeypatch: pytest.MonkeyPatch, test_redis_url: str
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: no number in the path means database 0.
+    _set_redis_settings(monkeypatch, test_redis_url=test_redis_url)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert
+    assert "TEST_REDIS_URL" in str(error_information.value)
+
+
+@pytest.mark.parametrize(
+    "test_redis_url",
+    ["redis://127.0.0.1:6379/16", "redis://127.0.0.1:6379/99"],
+)
+def test_load_settings_raises_error_when_test_redis_url_uses_database_16(
+    monkeypatch: pytest.MonkeyPatch, test_redis_url: str
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: a Redis server has the databases 0 to 15.
+    _set_redis_settings(monkeypatch, test_redis_url=test_redis_url)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert
+    assert "TEST_REDIS_URL" in str(error_information.value)
+
+
+@pytest.mark.parametrize(
+    "test_redis_url",
+    ["redis://127.0.0.1:6379/15?db=0", "redis://127.0.0.1:6379/15#fragment"],
+    ids=["query", "fragment"],
+)
+def test_load_settings_raises_error_when_test_redis_url_has_query(
+    monkeypatch: pytest.MonkeyPatch, test_redis_url: str
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: a query could name another database than the path does.
+    _set_redis_settings(monkeypatch, test_redis_url=test_redis_url)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert
+    assert "TEST_REDIS_URL" in str(error_information.value)
+
+
+def test_load_settings_hides_test_redis_url_when_error_is_raised(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: a wrong database, and a password in the address.
+    test_redis_url = f"redis://:{EXAMPLE_REDIS_PASSWORD}@127.0.0.1:6379/0"
+    _set_redis_settings(monkeypatch, test_redis_url=test_redis_url)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert
+    assert EXAMPLE_REDIS_PASSWORD not in str(error_information.value)
+    assert EXAMPLE_REDIS_PASSWORD not in str(error_information.value.__cause__)
+
+
+def test_load_settings_raises_error_when_test_redis_url_equals_redis_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: the same host (in another letter case), the same port (6379 is
+    # the default) and the same database, but another password.
+    _set_redis_settings(
+        monkeypatch,
+        redis_url="redis://:first_example_password@redis.example.test:6379/3",
+        test_redis_url="redis://:second_example_password@REDIS.example.test/3",
+    )
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: refused, and no password is shown.
+    message = str(error_information.value)
+    assert "TEST_REDIS_URL" in message
+    assert "first_example_password" not in message
+    assert "second_example_password" not in message
+
+
+def test_load_settings_accepts_test_redis_url_when_database_differs_from_redis_url(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: the same host and port, but another database.
+    test_redis_url = "redis://redis.example.test:6379/4"
+    _set_redis_settings(
+        monkeypatch,
+        redis_url="redis://redis.example.test:6379/3",
+        test_redis_url=test_redis_url,
+    )
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.test_redis_url is not None
+    assert settings.test_redis_url.get_secret_value() == test_redis_url
+
+
+@pytest.mark.parametrize(
+    "wrong_port",
+    ["99999", "abc"],
+    ids=["out_of_range", "not_a_number"],
+)
+def test_load_settings_raises_error_when_redis_url_has_invalid_port(
+    monkeypatch: pytest.MonkeyPatch, wrong_port: str
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: `urlsplit` raises an error with the port in its text when the
+    # port is read, so our own check must catch it first.
+    _set_redis_settings(monkeypatch, redis_url=f"redis://127.0.0.1:{wrong_port}/0")
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: the message names the setting, but never shows the port value.
+    assert "REDIS_URL" in str(error_information.value)
+    assert wrong_port not in str(error_information.value)
+    assert wrong_port not in str(error_information.value.__cause__)
+
+
+def test_load_settings_names_only_redis_url_when_redis_url_is_wrong(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: both URLs are set, but `REDIS_URL` has a wrong scheme. So the
+    # check of the test URL has no `REDIS_URL` to compare with.
+    _set_redis_settings(
+        monkeypatch,
+        redis_url="http://redis.example.test:6379/0",
+        test_redis_url="redis://127.0.0.1:6379/15",
+    )
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: only `REDIS_URL` is reported. The test URL is fine on its own.
+    message = str(error_information.value)
+    assert "REDIS_URL" in message
+    assert "TEST_REDIS_URL" not in message

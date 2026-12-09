@@ -1,6 +1,7 @@
 """Unit tests for the app errors and Problem Details in `app/core/exceptions.py`."""
 
 import json
+from types import MappingProxyType
 
 import allure
 import pytest
@@ -41,6 +42,15 @@ class ExampleItemNotFoundError(AppException):
     code = "not_found"
     status = 404
     title = "Resource not found"
+
+
+class ExampleHeaderError(AppException):
+    """An invented error with a fixed header, only for these tests."""
+
+    code = "example_header"
+    status = 401
+    title = "Example header error"
+    headers = MappingProxyType({"WWW-Authenticate": "Bearer"})
 
 
 def test_common_error_code_has_all_documented_codes_when_enum_is_read() -> None:
@@ -108,6 +118,16 @@ def test_app_exception_uses_given_detail_when_detail_is_given() -> None:
     # Assert
     assert error.detail == "The example item does not exist."
     assert str(error) == "The example item does not exist."
+
+
+def test_get_response_headers_returns_class_headers_when_not_overridden() -> None:
+    # Arrange and act
+    headers_of_fixed_error = ExampleHeaderError().get_response_headers()
+    headers_of_plain_error = ExampleItemNotFoundError().get_response_headers()
+
+    # Assert: the fixed header is kept, and an error without headers has none.
+    assert headers_of_fixed_error == {"WWW-Authenticate": "Bearer"}
+    assert headers_of_plain_error == {}
 
 
 def test_create_problem_details_response_sets_status_and_media_type_when_called() -> (

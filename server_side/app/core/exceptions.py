@@ -123,7 +123,8 @@ class AppException(Exception):
         detail: An English text about this one case, for developers and logs.
             It must never contain personal data or letter content (RULES §7).
         headers: Fixed response headers of this kind of error, the same every
-            time. Empty for most errors.
+            time. Empty for most errors. An error whose headers depend on the
+            case (for example `Retry-After`) overrides `get_response_headers`.
 
     Args:
         detail: Optional text about this one case. Without it, the response
@@ -140,6 +141,17 @@ class AppException(Exception):
     def __init__(self, detail: str | None = None) -> None:
         self.detail = detail if detail is not None else self.title
         super().__init__(self.detail)
+
+    def get_response_headers(self) -> Mapping[str, str]:
+        """Return the headers for the response of this error.
+
+        Most errors have fixed headers, so this returns `headers`. An error
+        whose headers change from case to case overrides this method.
+
+        Returns:
+            The response headers. Empty when the error has none.
+        """
+        return self.headers
 
 
 class FieldErrorResponse(BaseModel):
@@ -344,7 +356,9 @@ def register_exception_handlers(application: FastAPI, settings: Settings) -> Non
             title=error.title,
             detail=error.detail,
         )
-        return create_problem_details_response(problem_details, headers=error.headers)
+        return create_problem_details_response(
+            problem_details, headers=error.get_response_headers()
+        )
 
     # FastAPI checks every request with Pydantic. If the check fails, it
     # raises this error with one entry per problem.

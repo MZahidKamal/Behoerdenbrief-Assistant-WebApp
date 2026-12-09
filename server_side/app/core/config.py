@@ -34,6 +34,15 @@ from app.core.encryption import (
 # We use a full path, so the file is found from any working directory.
 DEFAULT_ENVIRONMENT_FILE = Path(__file__).resolve().parents[2] / ".env"
 
+# The tests empty their Redis database before each test. A Redis server has
+# the databases 0 to 15, and database 0 is the one the app uses locally. So the
+# test database must be 1 to 15. The test code checks this again before it
+# empties anything.
+ALLOWED_TEST_REDIS_DATABASE_NUMBERS = range(1, 16)
+
+# The port Redis uses when a URL names none.
+DEFAULT_REDIS_PORT = 6379
+
 
 class InvalidSettingsError(Exception):
     """A setting is missing or has a wrong value.
@@ -64,6 +73,33 @@ def _has_valid_port(address_parts: SplitResult) -> bool:
         # `host:` with nothing after the ":" also gives no port.
         return not address_parts.netloc.endswith(":")
     return port >= 1
+
+
+def _read_redis_address(redis_url: str) -> tuple[str, int, int | None]:
+    """Read host, port and database number of a Redis URL.
+
+    Only call this for a URL that `check_redis_url` has already accepted, so
+    the port is a valid number.
+
+    Args:
+        redis_url: The URL, for example `redis://localhost:6379/15`.
+
+    Returns:
+        The host in lower case, the port (6379 when the URL has none) and the
+        database number. A URL without a path means database 0. The number is
+        `None` when the path is not a plain number.
+    """
+    parts = urlsplit(redis_url)
+    host = (parts.hostname or "").lower()
+    port = parts.port or DEFAULT_REDIS_PORT
+
+    # The path `/15` names database 15. No path means the default database 0.
+    database_text = parts.path.removeprefix("/")
+    if database_text == "":
+        return host, port, 0
+    if database_text.isascii() and database_text.isdigit():
+        return host, port, int(database_text)
+    return host, port, None
 
 
 class Settings(BaseSettings):
@@ -118,6 +154,17 @@ class Settings(BaseSettings):
             tokens, for example `http://127.0.0.1:54321/auth/v1` locally.
             Required. It is its own setting, because inside Docker the API
             reaches Supabase at another address than the one in the tokens.
+        redis_url: The connection string of Redis, for example
+            `redis://127.0.0.1:6379/0` locally. Required. It counts the
+            requests for the rate limits (SECURITY §11). Only `redis://` or
+            `rediss://` (Redis with TLS). Kept as a secret, because the
+            production address can hold the password (SECURITY §12, §13).
+        test_redis_url: The connection string of the Redis database for the
+            automated tests, for example `redis://127.0.0.1:6379/15`. Optional:
+            only the tests use it, never the app. The tests empty this
+            database before each test, so the path must be a database from 1
+            to 15 (never 0), without a query. It must also name another
+            database than `redis_url` (not the same host, port and database).
     """
 
     model_config = SettingsConfigDict(
@@ -157,6 +204,10 @@ class Settings(BaseSettings):
     supabase_url: HttpUrl
     # Compared exactly with the `iss` claim of a token, so it stays a text.
     supabase_jwt_issuer: str
+    # `SecretStr`: the production address can hold the Redis password, so a
+    # log line or an error must never show it (SECURITY §13).
+    redis_url: SecretStr
+    test_redis_url: SecretStr | None = None
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -255,6 +306,96 @@ class Settings(BaseSettings):
                 "must look like postgresql://user:password@host:port/database_name"
             )
         return database_url
+
+    @field_validator("redis_url", "test_redis_url")
+    @classmethod
+    def check_redis_url(cls, redis_url: SecretStr | None) -> SecretStr | None:
+        """Check that a Redis URL has the scheme `redis` or `rediss` and a host.
+
+        `rediss` is Redis with TLS. The local Redis has no password and no TLS,
+        so both forms are allowed. Production uses TLS where the host offers
+        it (SECURITY §12, MEMORY K-13).
+
+        Args:
+            redis_url: The URL as a secret, or `None` when it is not set.
+
+        Returns:
+            The same URL.
+
+        Raises:
+            ValueError: The URL has a wrong form. The message never shows the
+                value, because it can hold the password.
+        """
+        # An optional URL that is not set is fine.
+        if redis_url is None:
+            return None
+
+        # The port is checked here, so later code can read it safely.
+        parts = urlsplit(redis_url.get_secret_value())
+        has_redis_form = (
+            parts.scheme in ("redis", "rediss")
+            and parts.hostname is not None
+            and _has_valid_port(parts)
+        )
+        if not has_redis_form:
+            raise ValueError(
+                "must look like redis://host:port/0 or rediss://host:port/0"
+            )
+        return redis_url
+
+    @field_validator("test_redis_url")
+    @classmethod
+    def check_test_redis_url(
+        cls, test_redis_url: SecretStr | None, information: ValidationInfo
+    ) -> SecretStr | None:
+        """Check that the test Redis URL can never point to a database in use.
+
+        The tests empty this database before each test (`FLUSHDB`). If it were
+        database 0, or the database of `REDIS_URL`, they would delete the data
+        of the development Redis.
+
+        Args:
+            test_redis_url: The URL as a secret, or `None` when it is not set.
+            information: The fields that Pydantic has already checked. The
+                `redis_url` comes before this field, so it is there when valid.
+
+        Returns:
+            The same URL.
+
+        Raises:
+            ValueError: The path is not a database from 1 to 15, the URL has a
+                query or a fragment, or host, port and database are the same
+                as in `REDIS_URL`. The message never shows a value.
+        """
+        if test_redis_url is None:
+            return None
+
+        # No path means database 0, so it is refused too. A query is refused,
+        # because it could name another database (for example `?db=0`).
+        test_url_text = test_redis_url.get_secret_value()
+        test_host, test_port, test_database_number = _read_redis_address(test_url_text)
+        test_parts = urlsplit(test_url_text)
+        has_safe_database = (
+            test_database_number in ALLOWED_TEST_REDIS_DATABASE_NUMBERS
+            and test_parts.query == ""
+            and test_parts.fragment == ""
+        )
+        if not has_safe_database:
+            raise ValueError(
+                "must name a Redis database from 1 to 15 in the path, "
+                "for example redis://127.0.0.1:6379/15, without a query"
+            )
+
+        # The same host, port and database as `REDIS_URL` would empty the
+        # app's own database. A different password does not make it another
+        # database, so only these three parts are compared. If `REDIS_URL` is
+        # wrong, Pydantic already reports it.
+        redis_url = information.data.get("redis_url")
+        if redis_url is not None:
+            app_address = _read_redis_address(redis_url.get_secret_value())
+            if app_address == (test_host, test_port, test_database_number):
+                raise ValueError("must not be the same Redis database as REDIS_URL")
+        return test_redis_url
 
     @field_validator("encryption_keys", mode="before")
     @classmethod

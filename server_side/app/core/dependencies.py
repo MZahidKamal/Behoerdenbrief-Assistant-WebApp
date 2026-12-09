@@ -19,6 +19,7 @@ from app.core.database import (
     discard_after_commit_callbacks,
 )
 from app.core.date_and_time import Clock
+from app.core.rate_limit import RateLimiter
 from app.core.security import (
     AccountDeletedError,
     AuthenticationRequiredError,
@@ -145,6 +146,27 @@ def get_access_token_verifier(request: Request) -> SupabaseAccessTokenVerifier:
     if not isinstance(access_token_verifier, SupabaseAccessTokenVerifier):
         raise RuntimeError("the app has no access token verifier")
     return access_token_verifier
+
+
+def get_rate_limiter(request: Request) -> RateLimiter:
+    """Return the rate limiter that `create_app` stored in the app state.
+
+    There is one limiter per app. It counts the requests in Redis
+    (SECURITY §11).
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The rate limiter.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    rate_limiter = getattr(request.app.state, "rate_limiter", None)
+    if not isinstance(rate_limiter, RateLimiter):
+        raise RuntimeError("the app has no rate limiter")
+    return rate_limiter
 
 
 @dataclass(frozen=True)
