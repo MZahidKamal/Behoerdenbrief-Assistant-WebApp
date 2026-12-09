@@ -10,6 +10,7 @@ import app.core.config as config_module
 import app.main as main_module
 from app.core.config import InvalidSettingsError, get_settings
 from app.core.date_and_time import SystemClock
+from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
 from app.core.security import SupabaseAccessTokenVerifier
 from app.main import create_app
 
@@ -26,6 +27,26 @@ class FakeEngine:
     async def dispose(self) -> None:
         """Count the close."""
         self.dispose_count += 1
+
+
+class FailingFakeEngine(FakeEngine):
+    """An engine whose close fails, like a broken database connection."""
+
+    async def dispose(self) -> None:
+        """Count the close and fail."""
+        await super().dispose()
+        raise RuntimeError("The engine cannot be closed.")
+
+
+class FakeRedisClient:
+    """A Redis client that only counts how often it is closed."""
+
+    def __init__(self) -> None:
+        self.close_count = 0
+
+    async def aclose(self) -> None:
+        """Count the close."""
+        self.close_count += 1
 
 
 @pytest.fixture(autouse=True)
@@ -133,3 +154,61 @@ async def test_create_app_closes_database_engine_when_app_stops(
 
     # Assert
     assert fake_engine.dispose_count == 1
+
+
+def test_create_app_stores_rate_limiter_when_app_is_built() -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange and act: tests/conftest.py has set REDIS_URL.
+    application = create_app()
+
+    # Assert: the limiter uses Redis and the same clock as the app state.
+    # The private values are read only in this test.
+    rate_limiter = application.state.rate_limiter
+    assert isinstance(rate_limiter, RateLimiter)
+    assert isinstance(rate_limiter._counter_store, RedisRateLimitCounterStore)
+    assert rate_limiter._clock is application.state.clock
+
+
+async def test_create_app_closes_redis_client_when_app_stops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange: `create_app` gets a fake Redis client instead of a real one.
+    fake_redis_client = FakeRedisClient()
+    monkeypatch.setattr(
+        main_module, "create_redis_client", lambda _url: fake_redis_client
+    )
+    application = create_app()
+
+    # Act: start and stop the app, as Uvicorn does.
+    async with application.router.lifespan_context(application):
+        assert fake_redis_client.close_count == 0
+
+    # Assert
+    assert fake_redis_client.close_count == 1
+
+
+async def test_create_app_closes_redis_client_when_closing_database_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange: closing the database fails.
+    fake_redis_client = FakeRedisClient()
+    monkeypatch.setattr(
+        main_module, "create_redis_client", lambda _url: fake_redis_client
+    )
+    monkeypatch.setattr(
+        main_module, "create_database_engine", lambda _url: FailingFakeEngine()
+    )
+    application = create_app()
+
+    # Act
+    with pytest.raises(RuntimeError):
+        async with application.router.lifespan_context(application):
+            pass
+
+    # Assert: Redis is closed anyway.
+    assert fake_redis_client.close_count == 1

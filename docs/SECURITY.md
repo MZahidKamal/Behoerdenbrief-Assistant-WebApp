@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.27
+**Document Version:** 0.28
 **Status:** Draft
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-09
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -264,6 +264,10 @@ Redis-backed, applied in `core/rate_limit.py`; exceeded limits return **429** wi
 
 Values come from configuration (ARCHITECTURE §11) so they can be tuned without code changes.
 
+**Counting.** A request is counted in a fixed window (for example one minute). The counter lives in Redis under a key with the name of the limit, the number of the window and who is counted, and it is deleted at most one window length after its first request. A request over the limit gets `429 rate_limited` with `Retry-After`: the seconds until the window ends, rounded up. The identifier is never written to a log.
+
+**When Redis is down.** If Redis cannot be reached or answers too slowly (1 second), each limit has its own rule, set in code when the limit is defined: *fail open* (the request passes) or *fail closed* (`503 service_unavailable`). Either way, one WARNING line with the name of the limit is written, without the identifier. The rule of each group is chosen when the group is added (T-080) and recorded in MEMORY with T-080; the switch itself is MEMORY D-180.
+
 ## 12. Web and API Security
 
 | Area | Rule |
@@ -438,3 +442,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-04 | 0.25 | §4.2: the authentication time for the 30-day and 8-hour limits is the smallest `amr` timestamp (session start); the 5-minute recent login uses the `password` timestamp in `amr`; §4.3: read the MFA level (`aal`) and the authentication time (`amr`) (T-071, MEMORY D-172) |
 | 2026-12-05 | 0.26 | §4.3: ES256 only, required claims, exact `iss` from `SUPABASE_JWT_ISSUER`, key fetch with 3-second timeout and no retry, fetch for an unknown `kid` at most every 30 seconds, 30-second wait after a failed fetch, `503` when no keys are available, general client text with the reason only in the log (T-075, MEMORY D-176) |
 | 2026-12-05 | 0.27 | §4.3: account check after the token check (no row or `registered` → `401 invalid_token`, `deleted` or `purged` → `403 account_deleted`, INFO log without ids); the log rule reference is RULES §8 (Logging), not §7 (Error Handling) (T-076, MEMORY D-177) |
+| 2026-12-09 | 0.28 | §11: how requests are counted (fixed window, `Retry-After`) and what happens when Redis is down (a fail-open or fail-closed rule per limit, one WARNING line without the identifier) (T-079, MEMORY D-180) |

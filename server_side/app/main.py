@@ -16,6 +16,11 @@ from app.core.database import create_database_engine, create_session_factory
 from app.core.date_and_time import SystemClock
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import RequestIdMiddleware, configure_logging
+from app.core.rate_limit import (
+    RateLimiter,
+    RedisRateLimitCounterStore,
+    create_redis_client,
+)
 from app.core.request_size_limit import RequestSizeLimitMiddleware
 from app.core.security import (
     SupabaseAccessTokenVerifier,
@@ -80,17 +85,25 @@ def create_app() -> FastAPI:
     # app also starts (and tests run) when the database is not reachable.
     database_engine = create_database_engine(settings.database_url)
 
+    # One Redis client for the whole app. Creating it does not connect either,
+    # so the app also starts when Redis is not reachable (SECURITY §11).
+    redis_client = create_redis_client(settings.redis_url)
+
     @asynccontextmanager
-    async def close_database_engine_on_shutdown(
+    async def close_connections_on_shutdown(
         _application: FastAPI,
     ) -> AsyncIterator[None]:
-        """Close all database connections when the app stops.
+        """Close all database and Redis connections when the app stops.
 
         Yields:
             Nothing. The app runs between start and stop.
         """
         yield
-        await database_engine.dispose()
+        try:
+            await database_engine.dispose()
+        finally:
+            # Close Redis even when closing the database fails.
+            await redis_client.aclose()
 
     # The API documentation is a full map of all endpoints. It helps us while
     # we build, but in production it would only help an attacker, so there
@@ -105,7 +118,7 @@ def create_app() -> FastAPI:
         docs_url=None if is_production else "/docs",
         openapi_url=None if is_production else "/openapi.json",
         redoc_url=None,
-        lifespan=close_database_engine_on_shutdown,
+        lifespan=close_connections_on_shutdown,
     )
 
     # `get_database_session` takes each request's session from this factory.
@@ -115,6 +128,12 @@ def create_app() -> FastAPI:
     # one, so a test can replace both at once (MEMORY D-125, D-177).
     clock = SystemClock()
     application.state.clock = clock
+
+    # One rate limiter for the whole app. The groups and the routes that use
+    # it come in the next task (T-080).
+    application.state.rate_limiter = RateLimiter(
+        RedisRateLimitCounterStore(redis_client), clock
+    )
 
     # One token verifier for the whole app, so its key cache keeps the
     # Supabase public keys for 10 minutes (SECURITY §4.3). Creating it does

@@ -28,6 +28,20 @@ jobs:
     runs-on: ubuntu-26.04
     # 15 minutes: starting the database container adds time (T-063).
     timeout-minutes: 15
+    # Redis for the tests of the rate limiter (T-079). The same image version
+    # as in docker-compose.yml. The runner is deleted after the job, so the
+    # container needs no password. The health check makes the job wait until
+    # Redis answers.
+    services:
+      redis:
+        image: redis:8.12.0-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
     defaults:
       run:
         working-directory: server_side
@@ -105,10 +119,13 @@ jobs:
       # Below 80 % line coverage the step fails (RULES §10.1).
       # TEST_DATABASE_URL is not a secret: `postgres:postgres` is the public
       # default of the local Supabase, and the runner is deleted after the job.
+      # TEST_REDIS_URL names database 15 of the Redis container above. The app
+      # itself gets an invented address from tests/conftest.py.
       # All other settings are dummy values from tests/conftest.py.
       - name: Run tests with coverage
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/behoerdenbrief_assistant_webapp_testdb
+          TEST_REDIS_URL: redis://127.0.0.1:6379/15
         run: >-
           uv run --no-sync pytest
           --cov=app --cov-fail-under=80
@@ -208,13 +225,14 @@ jobs:
       # The app needs its required settings to build. These are the invented,
       # public test values from server_side/tests/conftest.py: they are not
       # secrets, and nothing connects to a database. The OpenAPI document
-      # does not depend on them.
+      # does not depend on them. The Redis client does not connect either.
       - name: Regenerate API types
         env:
           APP_ENV: test
           FRONTEND_BASE_URL: https://app.example.test
           CORS_ALLOWED_ORIGINS: https://app.example.test
           DATABASE_URL: postgresql://test_user:test_password@127.0.0.1:1/no_database
+          REDIS_URL: redis://127.0.0.1:1/0
           ENCRYPTION_KEYS: "1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
           ENCRYPTION_KEY_CURRENT_VERSION: "1"
           IDENTITY_HASH_KEY: "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
@@ -255,6 +273,7 @@ jobs:
           FRONTEND_BASE_URL: https://app.example.test
           CORS_ALLOWED_ORIGINS: https://app.example.test
           DATABASE_URL: postgresql://test_user:test_password@127.0.0.1:1/no_database
+          REDIS_URL: redis://127.0.0.1:1/0
           ENCRYPTION_KEYS: "1:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
           ENCRYPTION_KEY_CURRENT_VERSION: "1"
           IDENTITY_HASH_KEY: "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
@@ -264,7 +283,7 @@ jobs:
           docker run --detach --name server-smoke-test \
             --publish 127.0.0.1:8000:8000 \
             --env APP_ENV --env FRONTEND_BASE_URL --env CORS_ALLOWED_ORIGINS \
-            --env DATABASE_URL --env ENCRYPTION_KEYS \
+            --env DATABASE_URL --env REDIS_URL --env ENCRYPTION_KEYS \
             --env ENCRYPTION_KEY_CURRENT_VERSION --env IDENTITY_HASH_KEY \
             --env SUPABASE_URL --env SUPABASE_JWT_ISSUER \
             behoerdenbrief-server:ci

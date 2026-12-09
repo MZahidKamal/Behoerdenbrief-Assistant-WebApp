@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.60
+**Document Version:** 0.61
 **Status:** Draft
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-09
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -619,11 +619,12 @@ Total: 395 tasks.
   - Read: SECURITY §4.2; API_DESIGN §2.2, §3.3; MEMORY D-170
   - Learn: Enforcing session lifetime on the server
 
-- [ ] **T-079** · Rate limiter
+- [x] **T-079** · Rate limiter
   - Done when: `core/rate_limit.py` counts requests in Redis per key and window; exceeded → `429 rate_limited` with `Retry-After`; tests
   - Depends on: T-022, T-030
   - Read: SECURITY §11; API_DESIGN §1.9
   - Learn: Rate limiting with Redis counters
+  - Note: Done on 2026-12-09. `core/rate_limit.py` has `RateLimit` (name, limit, window in seconds and the required switch `allow_requests_when_store_unavailable`) and `RateLimiter.check_rate_limit(rate_limit, identifier)`. It counts in fixed windows: the window number comes from the injected clock, and one Redis transaction (`INCR` and `EXPIRE … NX`) changes the counter with the key `rate_limit:<name>:<window>:<identifier>`. Over the limit → `429 rate_limited` with `Retry-After` (seconds until the window ends, rounded up); for this, `AppException` got `get_response_headers()`. If Redis cannot be reached or does not answer within 1 second, the switch of the limit decides: the request passes, or the answer is `503 service_unavailable`; one WARNING line without the identifier. `create_app` stores the limiter in `app.state` (`get_rate_limiter` in `core/dependencies.py`) and closes the Redis client when the app stops. New settings `REDIS_URL` (required) and `TEST_REDIS_URL` (database 1 to 15, never the same as `REDIS_URL`). Only the Redis tests use a real Redis (`docker compose up -d redis` locally, a service container in CI); all other tests use an in-memory counter store. 788 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 26 failure variants failed its target tests, each with at least one failure on its own assertion or `pytest.raises`. New dependency `redis` 8.2.0 (uploaded 2026-11-23). No route uses the limiter yet; T-080 adds the groups. Decisions in MEMORY D-180.
 
 - [ ] **T-080** · Rate limit groups
   - Done when: The groups general, authentication, upload, chat and export with the values of SECURITY §11 can be attached to routes; tests
@@ -2605,3 +2606,4 @@ Total: 395 tasks.
 | 2026-12-05 | 0.58 | T-076 done (`get_current_user` in `core/dependencies.py`: Bearer header, token check, account from `features/users/repository.py`, `401`/`403 account_deleted`, `WWW-Authenticate: Bearer`; API tests on the TestDB); API_DESIGN 0.17, SECURITY 0.27, MEMORY 0.73 D-177 |
 | 2026-12-06 | 0.59 | T-077 done (`get_active_user` / `ActiveUser` and `get_plan_user` / `PlanUser` in `core/dependencies.py`: `403 profile_incomplete`, Plan user placeholder until T-206; API tests); ARCHITECTURE 0.70, MEMORY 0.76 D-178 |
 | 2026-12-06 | 0.60 | T-078 done (last activity: `get_current_user` writes `last_login_at` at most once a day with the injected clock, one conditional `UPDATE` in the users repository, inside the request's transaction; API tests and repository integration tests); API_DESIGN 0.18, MEMORY 0.77 D-179 |
+| 2026-12-09 | 0.61 | T-079 done (rate limiter: `core/rate_limit.py` with fixed windows in Redis, `429 rate_limited` with `Retry-After`, a switch per limit for Redis down, new settings `REDIS_URL` and `TEST_REDIS_URL`, Redis tests on a real Redis and a Redis service in CI; new dependency `redis` 8.2.0); ARCHITECTURE 0.71, SECURITY 0.28, MEMORY 0.78 D-180, README step 7 |

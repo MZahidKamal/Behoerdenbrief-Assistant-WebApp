@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.70
+**Document Version:** 0.71
 **Status:** Draft
-**Last updated:** 2026-12-06
+**Last updated:** 2026-12-09
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -727,7 +727,8 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 - Run repositories against a **separate test database** (`behoerdenbrief_assistant_webapp_testdb`) in the local Supabase (in CI: the Supabase database container, MEMORY D-116). It is an exact copy of the application database structure, created by running the same Alembic migrations, with `pgvector` enabled.
 - Tables are emptied **before each test**: the fixture `test_database_session` in `tests/conftest.py` runs one `TRUNCATE … RESTART IDENTITY CASCADE` on all tables in `public` except `alembic_version`. The development database (`postgres`) is never touched by tests.
 - The migrations run once per test run (`upgrade head`). Between two tests the TestDB is always at `head`: migration tests start with `downgrade base` and end with `upgrade head`, so no result depends on the test order (RULES §10.2).
-- Only Postgres and pgvector are needed here; Supabase Auth and Storage are not used in integration tests.
+- Postgres and pgvector are needed here, and a Redis for the tests of the Redis code (the rate limiter); Supabase Auth and Storage are not used in integration tests.
+- The Redis tests use the Redis database named in `TEST_REDIS_URL`: a database from 1 to 15, never database 0, which the app uses locally. The check of the settings refuses database 0 and the same host, port and database as `REDIS_URL`. The fixture `test_redis_client` in `tests/conftest.py` empties the database with `FLUSHDB` before each test and refuses again if the database of the client is not 1 to 15. The app itself gets an invented `REDIS_URL` in `tests/conftest.py` that never connects, so only these tests touch a real Redis. Locally you start Redis with `docker compose up -d redis`; in CI it is a service container (MEMORY D-180).
 - Cover: CRUD per repository, vector similarity search with pgvector, migration up/down.
 
 **API tests** (`tests/api/`)
@@ -739,6 +740,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 - `/health` returns 200.
 - Authority change endpoint: active authorities only, refused after a lock, not counted again.
 - MCP access-token admin endpoints: create (token shown once), list, revoke.
+- The rules of the rate limiter and its `429` answer are tested with an in-memory counter store and a fixed clock; only the Redis store itself is tested against a real Redis (MEMORY D-180).
 
 **Celery task tests** (`tests/tasks/`)
 
@@ -840,7 +842,8 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `STORAGE_BUCKET_REPLIES` | Reply drafts and versions bucket |
 | `STORAGE_BUCKET_SOURCES` | Knowledge source PDFs bucket |
 | `STORAGE_BUCKET_EXPORTS` | Data export ZIP bucket |
-| `REDIS_URL` | Redis connection (rate limiting) |
+| `REDIS_URL` | Redis connection of the rate limiter. Required. Scheme `redis` or `rediss`, a host and a valid port, the database in the path (for example `/0`); kept as a secret. Local values on Windows and in Docker: README "Local development" (MEMORY D-180) |
+| `TEST_REDIS_URL` | Redis database for the Redis tests only. Optional. The path must name a database from 1 to 15, no query, and not the same host, port and database as `REDIS_URL`; the tests empty this database before each test (§9.2, MEMORY D-180) |
 | `CELERY_BROKER_URL` | Celery broker (Redis) |
 | `CELERY_RESULT_BACKEND` | Celery results (Redis) |
 | `LLM_PROVIDER` | Primary provider name: `vertex_gemini` (`fake` in tests) |
@@ -1039,6 +1042,8 @@ ci.yml — on every pull request to main and every push to main:
     → pip-audit on all packages of uv.lock (fails on any known vulnerability)
     → ruff check → ruff format --check → mypy
     → supabase db start (pinned Supabase CLI) → create TestDB
+    → Redis service container (same image version as docker-compose.yml);
+      TEST_REDIS_URL names its database 15
     → pytest: all tests in one run (unit, API, Celery tasks, integration; migrations applied first), coverage ≥ 80 %
     → Allure results uploaded as artifact (also when tests fail; kept 14 days)
   frontend job (runs in client_side/):
@@ -1076,6 +1081,7 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 - Nothing is deployed if any check, E2E test or migration fails.
 - Because migrations run before the new code starts, every migration must be **backward-compatible** with the currently running version (add first, remove in a later release).
 - Allure and Playwright reports are kept as workflow artifacts.
+- The Redis image version in `docker-compose.yml` and in `ci.yml` (`services.redis.image`) is the same. Dependabot changes only the compose file, so a Redis update changes both files in one pull request (MEMORY D-180).
 
 ### 13.4 Health and operations
 
@@ -1180,3 +1186,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-04 | 0.68 | §13.5: signup verification code checked; open checks K-47 and K-48 (T-072, MEMORY D-173) |
 | 2026-12-05 | 0.69 | §3.1: PyJWT row with ES256 only and exact `iss`; httpx also fetches the JWKS keys and is a main dependency; §11.1: `SUPABASE_URL` without a path, required, with a reference to README "Local development"; new required setting `SUPABASE_JWT_ISSUER` (T-075, MEMORY D-176) |
 | 2026-12-06 | 0.70 | §4.1: `core/dependencies.py` also has `get_active_user` and `get_plan_user` (T-077, MEMORY D-178) |
+| 2026-12-09 | 0.71 | §9.2: Redis tests on a real Redis (database 1 to 15 from `TEST_REDIS_URL`, two guards against emptying database 0), rate limiter rules tested with an in-memory store; §11.1: `REDIS_URL` required with its form, new `TEST_REDIS_URL`; §13.3: Redis service container in the backend job and the rule that the Redis version is equal in compose and CI (T-079, MEMORY D-180) |

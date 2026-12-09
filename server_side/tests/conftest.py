@@ -8,6 +8,8 @@ import pytest
 from alembic import command
 from httpx import ASGITransport, AsyncClient
 from pydantic import SecretStr
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +29,13 @@ UNREACHABLE_DATABASE_URL = (
     "postgresql://test_user:test_password@127.0.0.1:1/no_database"
 )
 os.environ["DATABASE_URL"] = UNREACHABLE_DATABASE_URL
+
+# REDIS_URL is required (SECURITY §11). Like the database address above, this
+# one can never connect (nothing listens on port 1), so no test that builds the
+# app can reach the development Redis by mistake. Only the tests of the Redis
+# store connect, and they use TEST_REDIS_URL.
+UNREACHABLE_REDIS_URL = "redis://127.0.0.1:1/0"
+os.environ["REDIS_URL"] = UNREACHABLE_REDIS_URL
 
 # ENCRYPTION_KEYS and ENCRYPTION_KEY_CURRENT_VERSION are required (MEMORY
 # D-121). This key is invented and public: it is the bytes 0, 1, 2, … 31 in
@@ -55,10 +64,14 @@ from app.core.database import (  # noqa: E402
     create_database_engine,
     create_session_factory,
 )
+from app.core.rate_limit import create_redis_client  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.support.database_cleanup import empty_application_tables  # noqa: E402
 from tests.support.migrations import (  # noqa: E402
     build_alembic_configuration_for_test_database,
+)
+from tests.support.redis_test_database import (  # noqa: E402
+    empty_test_redis_database,
 )
 
 # The name from T-033 and ARCHITECTURE §9.2.
@@ -168,3 +181,52 @@ async def test_database_session(
             yield session
     finally:
         await engine.dispose()
+
+
+@pytest.fixture(scope="session")
+def test_redis_url() -> SecretStr:
+    """Give the URL of the Redis test database.
+
+    The URL was already checked when the settings were read: it names a
+    database from 1 to 15, never the database of `REDIS_URL`
+    (`app/core/config.py`).
+
+    Returns:
+        The address as a secret, so it is never printed.
+    """
+    # The URL comes from the environment (CI) or server_side/.env.
+    settings = load_settings()
+    if settings.test_redis_url is None:
+        pytest.fail(
+            "TEST_REDIS_URL is not set. Start Redis (docker compose up -d redis) "
+            "and set TEST_REDIS_URL in server_side/.env (README)."
+        )
+    return settings.test_redis_url
+
+
+@pytest.fixture
+async def test_redis_client(test_redis_url: SecretStr) -> AsyncIterator[Redis]:
+    """Give a Redis client on the test database, with all keys deleted.
+
+    The keys are deleted before the test, not after it, so keys left by an
+    earlier test run that crashed are removed too. A new client is made for
+    each test, because each test has its own event loop.
+
+    Args:
+        test_redis_url: The URL of the Redis test database.
+
+    Yields:
+        The client. It is closed after the test.
+    """
+    redis_client = create_redis_client(test_redis_url)
+    try:
+        try:
+            await empty_test_redis_database(redis_client)
+        except RedisError:
+            pytest.fail(
+                "TEST_REDIS_URL cannot be reached. Start Redis "
+                "(docker compose up -d redis)."
+            )
+        yield redis_client
+    finally:
+        await redis_client.aclose()
