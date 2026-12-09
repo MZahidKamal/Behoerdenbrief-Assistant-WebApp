@@ -77,6 +77,21 @@ ARCHITECTURE §12.4.
    - `SUPABASE_JWT_ISSUER=http://127.0.0.1:54321/auth/v1`, always this value
      locally, also in Docker (MEMORY D-176).
 
+7. Add the Redis settings to `server_side/.env`. The app does not start
+   without `REDIS_URL` (MEMORY D-180):
+
+   - `REDIS_URL=redis://127.0.0.1:6379/0` when the API runs directly on
+     Windows, or `REDIS_URL=redis://redis:6379/0` when it runs in Docker (the
+     Compose service is called `redis`).
+   - `TEST_REDIS_URL=redis://127.0.0.1:6379/15`, always this form locally. Only
+     the tests use it, and they run on Windows. The database number in the
+     path must be 1 to 15 and must not be the one of `REDIS_URL`: the tests
+     empty this database before each test, so never use database 0, which the
+     app uses.
+
+   Start Redis with `docker compose up -d redis` before you run the tests,
+   and stop it with `docker compose stop redis`.
+
 ### Every day
 
 ```powershell
