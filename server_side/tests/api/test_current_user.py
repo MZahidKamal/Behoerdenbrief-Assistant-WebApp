@@ -10,12 +10,14 @@ it or any other `/test-only` route.
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from uuid import UUID, uuid4
 
 import allure
 import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.features.users.constants import AccountStatus
@@ -27,6 +29,7 @@ from tests.support.access_tokens import (
 )
 from tests.support.authenticated_requests import (
     CURRENT_USER_ROUTE_PATH,
+    NOW,
     NOW_TIMESTAMP,
     TEST_ONLY_PATH_PREFIX,
     TEST_SESSION_ID,
@@ -35,14 +38,21 @@ from tests.support.authenticated_requests import (
     build_claims,
     save_user,
 )
+from tests.support.in_memory_rate_limit_counter_store import (
+    InMemoryRateLimitCounterStore,
+)
 
 pytestmark = [allure.feature("server")]
 
 # The rules these tests check (RULES §10.3, MEMORY D-119).
 ACCESS_LEVEL_STORY = "API_DESIGN §2.2"
 LOGGING_STORY = "SECURITY §15"
+RATE_LIMIT_STORY = "SECURITY §11"
 
 DEPENDENCIES_LOGGER_NAME = "app.core.dependencies"
+
+# The general limit per user, lowered so a test needs only a few requests.
+USER_LIMIT = 2
 
 
 # --- A valid request ---------------------------------------------------------
@@ -284,6 +294,136 @@ async def test_get_current_user_returns_503_service_unavailable_when_key_fetch_f
     # Assert: the token may be fine, so there is no login challenge.
     assert_problem(response, 503, "service_unavailable", "Service unavailable")
     assert "www-authenticate" not in response.headers
+
+
+# --- General limit per user --------------------------------------------------
+
+
+def _lower_user_limit(application: FastAPI) -> None:
+    # The real limit is 60 per minute. Two requests are enough for a test.
+    groups = application.state.rate_limit_groups
+    application.state.rate_limit_groups = replace(
+        groups, general_user=replace(groups.general_user, limit=USER_LIMIT)
+    )
+
+
+async def test_get_current_user_returns_429_when_user_limit_is_passed(
+    access_level_client: httpx.AsyncClient,
+    access_level_application: FastAPI,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_STORY)
+
+    # Arrange: a valid token, and a limit of two requests.
+    user_id = await save_user(test_database_engine, AccountStatus.ACTIVE)
+    headers = build_bearer_header(sign_access_token(build_claims(user_id), signing_key))
+    _lower_user_limit(access_level_application)
+
+    # Act
+    responses = [
+        await access_level_client.get(CURRENT_USER_ROUTE_PATH, headers=headers)
+        for _ in range(USER_LIMIT + 1)
+    ]
+
+    # Assert: the third request is refused. The seconds that are left in the
+    # window of 60 seconds come from the time of the fixed clock.
+    expected_retry_after = str(60 - int(NOW.timestamp()) % 60)
+    assert [response.status_code for response in responses] == [200, 200, 429]
+    assert_problem(responses[-1], 429, "rate_limited", "Too many requests")
+    assert responses[-1].headers["retry-after"] == expected_retry_after
+
+
+async def test_get_current_user_counts_each_user_separately_when_limit_is_passed(
+    access_level_client: httpx.AsyncClient,
+    access_level_application: FastAPI,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_STORY)
+
+    # Arrange: the first user passes the limit. Both users send from the same
+    # IP address.
+    first_user_id = await save_user(test_database_engine, AccountStatus.ACTIVE)
+    second_user_id = await save_user(test_database_engine, AccountStatus.ACTIVE)
+    first_headers = build_bearer_header(
+        sign_access_token(build_claims(first_user_id), signing_key)
+    )
+    second_headers = build_bearer_header(
+        sign_access_token(build_claims(second_user_id), signing_key)
+    )
+    _lower_user_limit(access_level_application)
+    for _ in range(USER_LIMIT + 1):
+        await access_level_client.get(CURRENT_USER_ROUTE_PATH, headers=first_headers)
+
+    # Act
+    response = await access_level_client.get(
+        CURRENT_USER_ROUTE_PATH, headers=second_headers
+    )
+
+    # Assert
+    assert response.status_code == 200
+
+
+async def test_get_current_user_counts_by_user_id_when_token_is_valid(
+    access_level_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+    rate_limit_counter_store: InMemoryRateLimitCounterStore,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_STORY)
+
+    # Arrange
+    user_id = await save_user(test_database_engine, AccountStatus.ACTIVE)
+    headers = build_bearer_header(sign_access_token(build_claims(user_id), signing_key))
+
+    # Act
+    response = await access_level_client.get(CURRENT_USER_ROUTE_PATH, headers=headers)
+
+    # Assert: the counter has the group name, the window number and the user id.
+    window_number = int(NOW.timestamp() // 60)
+    expected_key = f"rate_limit:general_user:{window_number}:{user_id}"
+    assert response.status_code == 200
+    assert rate_limit_counter_store.counters.get(expected_key) == 1
+
+
+async def test_get_current_user_does_not_count_user_when_token_is_invalid(
+    access_level_client: httpx.AsyncClient,
+    rate_limit_counter_store: InMemoryRateLimitCounterStore,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_STORY)
+
+    # Arrange and act: a token that is not a token has no user to count.
+    response = await access_level_client.get(
+        CURRENT_USER_ROUTE_PATH, headers=build_bearer_header("not-a-token")
+    )
+
+    # Assert: only the general limit per IP address counted the request.
+    assert response.status_code == 401
+    assert not any(
+        key.startswith("rate_limit:general_user:")
+        for key in rate_limit_counter_store.counters
+    )
+
+
+async def test_get_current_user_returns_200_when_store_down_and_limit_open(
+    access_level_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+    rate_limit_counter_store: InMemoryRateLimitCounterStore,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_STORY)
+
+    # Arrange: Redis is down. The general limits fail open (MEMORY D-181).
+    user_id = await save_user(test_database_engine, AccountStatus.ACTIVE)
+    headers = build_bearer_header(sign_access_token(build_claims(user_id), signing_key))
+    rate_limit_counter_store.is_unavailable = True
+
+    # Act
+    response = await access_level_client.get(CURRENT_USER_ROUTE_PATH, headers=headers)
+
+    # Assert
+    assert response.status_code == 200
 
 
 # --- Logging -----------------------------------------------------------------

@@ -1,5 +1,7 @@
 """A counter store in memory for tests of the rate limiter."""
 
+from redis.asyncio import Redis
+
 from app.core.rate_limit import RateLimitStoreUnavailableError
 
 
@@ -39,3 +41,17 @@ class InMemoryRateLimitCounterStore:
         self.calls.append((key, expiry_seconds))
         self.counters[key] = self.counters.get(key, 0) + 1
         return self.counters[key]
+
+
+class InMemoryRateLimitCounterStoreForApp(InMemoryRateLimitCounterStore):
+    """The in-memory store, with the constructor of `RedisRateLimitCounterStore`.
+
+    `tests/conftest.py` puts it in place of the Redis store in `app.main`, so
+    `create_app` can build it with the Redis client as its only argument.
+
+    Args:
+        redis_client: The Redis client of the app. It is not used.
+    """
+
+    def __init__(self, redis_client: Redis) -> None:
+        super().__init__()

@@ -1,18 +1,24 @@
 """Unit tests for the shared dependencies in `app/core/dependencies.py`."""
 
+import ipaddress
 from datetime import UTC, datetime
 
 import allure
 import pytest
 from fastapi import FastAPI, Request
 
+from app.core.client_ip_address import build_client_ip_identifier
+from app.core.config import load_settings
 from app.core.dependencies import (
     get_access_token_verifier,
+    get_client_identifier,
     get_clock,
     get_database_session_factory,
+    get_rate_limit_groups,
     get_rate_limiter,
 )
 from app.core.rate_limit import RateLimiter
+from app.core.rate_limit_groups import build_rate_limit_groups
 from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
 )
@@ -129,3 +135,107 @@ def test_get_rate_limiter_raises_runtime_error_when_app_has_no_rate_limiter(
 
     # Assert
     assert "no rate limiter" in str(error_information.value)
+
+
+def test_get_rate_limit_groups_returns_app_groups_when_app_has_them() -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange
+    application = FastAPI()
+    groups = build_rate_limit_groups(load_settings(environment_file=None))
+    application.state.rate_limit_groups = groups
+    request = Request({"type": "http", "app": application})
+
+    # Act
+    returned_groups = get_rate_limit_groups(request)
+
+    # Assert
+    assert returned_groups is groups
+
+
+@pytest.mark.parametrize(
+    "stored_value",
+    [None, "not rate limit groups"],
+    ids=["missing", "wrong_type"],
+)
+def test_get_rate_limit_groups_raises_runtime_error_when_app_has_none(
+    stored_value: object,
+) -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange: an app that was not built with `create_app`.
+    application = FastAPI()
+    if stored_value is not None:
+        application.state.rate_limit_groups = stored_value
+    request = Request({"type": "http", "app": application})
+
+    # Act
+    with pytest.raises(RuntimeError) as error_information:
+        get_rate_limit_groups(request)
+
+    # Assert
+    assert "no rate limit groups" in str(error_information.value)
+
+
+def test_get_client_identifier_returns_hashed_address_when_app_has_settings() -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange: no proxy is trusted, so the connection address counts.
+    application = FastAPI()
+    hash_key = bytes([7]) * 32
+    application.state.trusted_proxy_count = 0
+    application.state.rate_limit_ip_hash_key = hash_key
+    request = Request(
+        {
+            "type": "http",
+            "app": application,
+            "client": ("203.0.113.7", 50000),
+            "headers": [],
+        }
+    )
+
+    # Act
+    identifier = get_client_identifier(request)
+
+    # Assert
+    assert identifier == build_client_ip_identifier(
+        ipaddress.ip_address("203.0.113.7"), hash_key
+    )
+
+
+@pytest.mark.parametrize(
+    ("trusted_proxy_count", "hash_key"),
+    [
+        (None, bytes([7]) * 32),
+        (0, None),
+        ("0", bytes([7]) * 32),
+        (0, "not bytes"),
+    ],
+    ids=["no_count", "no_key", "count_wrong_type", "key_wrong_type"],
+)
+def test_get_client_identifier_raises_runtime_error_when_settings_are_missing(
+    trusted_proxy_count: object, hash_key: object
+) -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange: an app that was not built with `create_app`.
+    application = FastAPI()
+    if trusted_proxy_count is not None:
+        application.state.trusted_proxy_count = trusted_proxy_count
+    if hash_key is not None:
+        application.state.rate_limit_ip_hash_key = hash_key
+    request = Request(
+        {
+            "type": "http",
+            "app": application,
+            "client": ("203.0.113.7", 50000),
+            "headers": [],
+        }
+    )
+
+    # Act
+    with pytest.raises(RuntimeError) as error_information:
+        get_client_identifier(request)
+
+    # Assert
+    assert "no client identification settings" in str(error_information.value)

@@ -54,9 +54,9 @@ ARCHITECTURE §12.4.
      TestDB is gone too.
    - After either of these two commands, run the command above again.
 
-5. Add a local encryption key and a local identity hash key to
-   `server_side/.env`. The app does not start without them (MEMORY D-121,
-   D-124). In `server_side/`, make a new random key:
+5. Add a local encryption key, a local identity hash key and a local rate
+   limit IP hash key to `server_side/.env`. The app does not start without
+   them (MEMORY D-121, D-124, D-181). In `server_side/`, make a new random key:
 
    ```powershell
    uv run python -c "import base64, secrets; print(base64.b64encode(secrets.token_bytes(32)).decode())"
@@ -64,7 +64,8 @@ ARCHITECTURE §12.4.
 
    Then set `ENCRYPTION_KEYS=1:<the printed key>` and
    `ENCRYPTION_KEY_CURRENT_VERSION=1`. Run the command a second time and set
-   `IDENTITY_HASH_KEY=<the second printed key>`. The two keys must be
+   `IDENTITY_HASH_KEY=<the second printed key>`. Run it a third time and set
+   `RATE_LIMIT_IP_HASH_KEY=<the third printed key>`. The three keys must be
    different, or the app does not start. These keys are only for your
    computer; production gets its own new keys (T-375).
 

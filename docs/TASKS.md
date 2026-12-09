@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.61
+**Document Version:** 0.62
 **Status:** Draft
 **Last updated:** 2026-12-09
 
@@ -626,11 +626,12 @@ Total: 395 tasks.
   - Learn: Rate limiting with Redis counters
   - Note: Done on 2026-12-09. `core/rate_limit.py` has `RateLimit` (name, limit, window in seconds and the required switch `allow_requests_when_store_unavailable`) and `RateLimiter.check_rate_limit(rate_limit, identifier)`. It counts in fixed windows: the window number comes from the injected clock, and one Redis transaction (`INCR` and `EXPIRE … NX`) changes the counter with the key `rate_limit:<name>:<window>:<identifier>`. Over the limit → `429 rate_limited` with `Retry-After` (seconds until the window ends, rounded up); for this, `AppException` got `get_response_headers()`. If Redis cannot be reached or does not answer within 1 second, the switch of the limit decides: the request passes, or the answer is `503 service_unavailable`; one WARNING line without the identifier. `create_app` stores the limiter in `app.state` (`get_rate_limiter` in `core/dependencies.py`) and closes the Redis client when the app stops. New settings `REDIS_URL` (required) and `TEST_REDIS_URL` (database 1 to 15, never the same as `REDIS_URL`). Only the Redis tests use a real Redis (`docker compose up -d redis` locally, a service container in CI); all other tests use an in-memory counter store. 788 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 26 failure variants failed its target tests, each with at least one failure on its own assertion or `pytest.raises`. New dependency `redis` 8.2.0 (uploaded 2026-11-23). No route uses the limiter yet; T-080 adds the groups. Decisions in MEMORY D-180.
 
-- [ ] **T-080** · Rate limit groups
+- [x] **T-080** · Rate limit groups
   - Done when: The groups general, authentication, upload, chat and export with the values of SECURITY §11 can be attached to routes; tests
   - Depends on: T-079, T-076
   - Read: SECURITY §11
   - Learn: Limits per user and per IP address
+  - Note: Done on 2026-12-09. `core/rate_limit_groups.py` has the six groups (`general_ip`, `general_user`, `authentication`, `upload`, `chat`, `export`). Each has its SECURITY §11 value from an optional setting, a fixed window (export: one day from 00:00 UTC) and a Redis-down rule (the two general groups fail open, the others fail closed). `core/client_ip_address.py` finds the client IP address with the new setting `TRUSTED_PROXY_COUNT` (default 0: the direct connection) and builds an HMAC-SHA256 identifier with the new required secret `RATE_LIMIT_IP_HASH_KEY` (IPv6 per /64). Without an address, the identifier is `unknown`, with one WARNING line. `GeneralRateLimitMiddleware` counts every request except `/health` per IP address; it runs inside CORS, so preflights are not counted. `get_current_user` counts per user after the token check. `core/dependencies.py` has `check_authentication_rate_limit`, `check_upload_rate_limit`, `check_chat_rate_limit` and `check_export_rate_limit` for the routes; no route uses them yet. Uvicorn starts with `--no-proxy-headers` in the Dockerfile and in `docker-compose.yml`. Every test uses an in-memory counter store unless it is marked `real_rate_limit_store`. 893 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 28 failure variants failed its target tests, each with at least one failure on its own assertion or `pytest.raises`. No new dependency. The production value of `TRUSTED_PROXY_COUNT` is checked in MEMORY K-54. Decisions in MEMORY D-181.
 
 - [ ] **T-081** · Auth adapter interface and fake
   - Done when: An interface for creating unconfirmed users, checking codes, sending reset emails, setting a user's password, enabling and disabling users and revoking sessions; a fake for tests
@@ -2607,3 +2608,4 @@ Total: 395 tasks.
 | 2026-12-06 | 0.59 | T-077 done (`get_active_user` / `ActiveUser` and `get_plan_user` / `PlanUser` in `core/dependencies.py`: `403 profile_incomplete`, Plan user placeholder until T-206; API tests); ARCHITECTURE 0.70, MEMORY 0.76 D-178 |
 | 2026-12-06 | 0.60 | T-078 done (last activity: `get_current_user` writes `last_login_at` at most once a day with the injected clock, one conditional `UPDATE` in the users repository, inside the request's transaction; API tests and repository integration tests); API_DESIGN 0.18, MEMORY 0.77 D-179 |
 | 2026-12-09 | 0.61 | T-079 done (rate limiter: `core/rate_limit.py` with fixed windows in Redis, `429 rate_limited` with `Retry-After`, a switch per limit for Redis down, new settings `REDIS_URL` and `TEST_REDIS_URL`, Redis tests on a real Redis and a Redis service in CI; new dependency `redis` 8.2.0); ARCHITECTURE 0.71, SECURITY 0.28, MEMORY 0.78 D-180, README step 7 |
+| 2026-12-09 | 0.62 | T-080 done (rate limit groups: six groups with the SECURITY §11 values, windows and Redis-down rules; client IP address from the new setting `TRUSTED_PROXY_COUNT`; HMAC identifier with the new secret `RATE_LIMIT_IP_HASH_KEY`; general per-IP limit as middleware, general per-user limit in `get_current_user`; route checks for authentication, upload, chat and export; `--no-proxy-headers` in the Dockerfile and `docker-compose.yml`); SECURITY 0.29, ARCHITECTURE 0.72, API_DESIGN 0.19, MEMORY 0.79 D-181 and K-54, README step 5 |

@@ -5,8 +5,8 @@ key server and a test signing key, so no network is used. Its sessions use
 the TestDB, so the real query and the real `users` columns are checked
 (API_DESIGN §2.2, §3.3).
 
-The fixture `access_level_client` adds routes under `/test-only` to its own
-app. Two tests in `test_current_user.py` prove that `create_app` never adds
+The fixture `access_level_application` adds routes under `/test-only` to its
+own app. Two tests in `test_current_user.py` prove that `create_app` never adds
 them.
 """
 
@@ -15,6 +15,7 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import FastAPI
 from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -25,6 +26,7 @@ from app.core.dependencies import (
     CurrentUser,
     PlanUser,
 )
+from app.core.rate_limit import RateLimiter
 from app.core.security import (
     AccountReadOnlyError,
     SupabaseAccessTokenVerifier,
@@ -48,6 +50,9 @@ from tests.support.authenticated_requests import (
     TEST_JSON_WEB_KEY_SET_URL,
 )
 from tests.support.database_cleanup import empty_application_tables
+from tests.support.in_memory_rate_limit_counter_store import (
+    InMemoryRateLimitCounterStore,
+)
 from tests.support.manual_clock import ManualClock
 
 
@@ -109,22 +114,37 @@ async def test_database_engine(
 
 
 @pytest.fixture
-async def access_level_client(
-    test_database_engine: AsyncEngine, key_server: FakeJsonWebKeySetServer
-) -> AsyncIterator[httpx.AsyncClient]:
-    """Give an HTTP client for the real app with the test-only routes.
+def rate_limit_counter_store() -> InMemoryRateLimitCounterStore:
+    """Give an empty counter store in memory for the rate limiter of the app.
+
+    Returns:
+        The store. A test can read its counters and set `is_unavailable`.
+    """
+    return InMemoryRateLimitCounterStore()
+
+
+@pytest.fixture
+def access_level_application(
+    test_database_engine: AsyncEngine,
+    key_server: FakeJsonWebKeySetServer,
+    rate_limit_counter_store: InMemoryRateLimitCounterStore,
+) -> FastAPI:
+    """Give the real app with the test-only routes.
 
     Args:
         test_database_engine: The engine for the TestDB.
         key_server: The fake key server.
+        rate_limit_counter_store: The counter store of the rate limiter.
 
-    Yields:
-        A client that talks to the app in memory.
+    Returns:
+        The app. A test can change its state, for example the rate limit groups.
     """
     # The real app, with a test clock, the TestDB and the fake key server.
+    # The rate limiter uses the same clock, so a window never ends in a test.
     application = create_app()
     clock = ManualClock(NOW)
     application.state.clock = clock
+    application.state.rate_limiter = RateLimiter(rate_limit_counter_store, clock)
     application.state.database_session_factory = create_session_factory(
         test_database_engine
     )
@@ -156,8 +176,23 @@ async def access_level_client(
     async def raise_account_read_only_error_for_test() -> None:
         raise AccountReadOnlyError()
 
+    return application
+
+
+@pytest.fixture
+async def access_level_client(
+    access_level_application: FastAPI,
+) -> AsyncIterator[httpx.AsyncClient]:
+    """Give an HTTP client for the real app with the test-only routes.
+
+    Args:
+        access_level_application: The app of the test.
+
+    Yields:
+        A client that talks to the app in memory.
+    """
     async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=application),
+        transport=httpx.ASGITransport(app=access_level_application),
         base_url="http://test",
     ) as client:
         yield client

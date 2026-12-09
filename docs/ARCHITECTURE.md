@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.71
+**Document Version:** 0.72
 **Status:** Draft
 **Last updated:** 2026-12-09
 
@@ -172,9 +172,12 @@ server_side/
 │   │   ├── security.py               # Supabase JWT verification, MFA level check, admin session age
 │   │   ├── encryption.py             # AES-256-GCM with key versions; identity HMAC (SECURITY §5)
 │   │   ├── download_tokens.py        # One-time 15-minute download tokens in Redis (SECURITY §7)
-│   │   ├── dependencies.py           # get_database_session, get_current_user, get_active_user, get_plan_user, require_admin_role
+│   │   ├── dependencies.py           # get_database_session, get_current_user (with the general rate limit per user), get_active_user, get_plan_user, the route rate limits (authentication, upload, chat, export), require_admin_role
 │   │   ├── exceptions.py             # AppException base + global handlers (RFC 9457 Problem Details, API_DESIGN §3)
 │   │   ├── rate_limit.py             # Redis-backed limiter
+│   │   ├── rate_limit_groups.py      # The rate limit groups (SECURITY §11): name, value from the settings, window, rule for a Redis outage
+│   │   ├── client_ip_address.py      # Finds the client IP address (TRUSTED_PROXY_COUNT) and turns it into a hashed counter identifier
+│   │   ├── general_rate_limit_middleware.py  # The general limit per IP address for every request except /health and CORS preflights
 │   │   ├── logging.py                # Structured logging, no personal data
 │   │   ├── security_headers.py       # Cache-Control no-store and security headers on every response (SECURITY §12)
 │   │   ├── request_size_limit.py     # Stops request bodies larger than MAX_UPLOAD_REQUEST_MB with 413 (API_DESIGN §1.8)
@@ -740,7 +743,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 - `/health` returns 200.
 - Authority change endpoint: active authorities only, refused after a lock, not counted again.
 - MCP access-token admin endpoints: create (token shown once), list, revoke.
-- The rules of the rate limiter and its `429` answer are tested with an in-memory counter store and a fixed clock; only the Redis store itself is tested against a real Redis (MEMORY D-180).
+- The rules of the rate limiter and its `429` answer are tested with an in-memory counter store and a fixed clock; only the Redis store itself is tested against a real Redis (MEMORY D-180). For all other tests, `tests/conftest.py` gives the app an in-memory counter store (the fixture `use_in_memory_rate_limit_counter_store`); a test that needs the real store has the marker `real_rate_limit_store` (MEMORY D-181).
 
 **Celery task tests** (`tests/tasks/`)
 
@@ -869,6 +872,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `ENCRYPTION_KEYS` | Application-level encryption keys by version (letter content, chat, personal profile data); old versions stay for reading. Format `1:<base64 key>,2:<base64 key>`: version 1–255, each key 32 random bytes in standard base64. Required (MEMORY D-121) |
 | `ENCRYPTION_KEY_CURRENT_VERSION` | Key version used for new encryption; must be one of the versions in `ENCRYPTION_KEYS`. Required. After a change, `reencrypt_with_current_key` converts older values |
 | `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md). One key of 32 random bytes in standard base64, no versions; must not be equal to any key in `ENCRYPTION_KEYS`. Required. Permanent: replaced only if it leaked (SECURITY §5.4, MEMORY D-124) |
+| `RATE_LIMIT_IP_HASH_KEY` | Secret key for the HMAC of client IP addresses in the rate limit counters, so Redis never holds an address. One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY` or to any key in `ENCRYPTION_KEYS`. Required (SECURITY §11, MEMORY D-181) |
 | `MAX_UPLOAD_MB` | Upload size limit (10) |
 | `MAX_PAGES_PER_LETTER` | Page limit per letter (10) |
 | `MAX_UPLOAD_REQUEST_MB` | Size limit of a whole upload request (30, API_DESIGN §1.8) |
@@ -877,12 +881,13 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `DATA_EXPORT_RETENTION_DAYS` | Days a data export stays available (7) |
 | `INACTIVITY_DELETION_DAYS` | Days without login before deletion (1095) |
 | `CLAMAV_DATABASE_DIRECTORY` | Location of ClamAV signatures in the worker |
-| `RATE_LIMIT_PER_MINUTE_USER` | Requests per user per minute |
-| `RATE_LIMIT_PER_MINUTE_IP` | Requests per IP per minute |
-| `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP` | Registration, code, reset, reactivation attempts per IP |
-| `RATE_LIMIT_UPLOADS_PER_HOUR_USER` | Letter uploads per user per hour |
-| `RATE_LIMIT_CHAT_PER_MINUTE_USER` | Chat messages per user per minute |
-| `RATE_LIMIT_EXPORTS_PER_DAY_USER` | Data export requests per user per day |
+| `RATE_LIMIT_PER_MINUTE_USER` | Requests per user per minute (60; optional, above 0; SECURITY §11) |
+| `RATE_LIMIT_PER_MINUTE_IP` | Requests per IP per minute (120; optional, above 0) |
+| `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP` | Registration, code, reset, reactivation attempts per IP (10; optional, above 0) |
+| `RATE_LIMIT_UPLOADS_PER_HOUR_USER` | Letter uploads per user per hour (20; optional, above 0) |
+| `RATE_LIMIT_CHAT_PER_MINUTE_USER` | Chat messages per user per minute (10; optional, above 0) |
+| `RATE_LIMIT_EXPORTS_PER_DAY_USER` | Data export requests per user per day (3; optional, above 0) |
+| `TRUSTED_PROXY_COUNT` | How many proxies in front of the API add an entry to `X-Forwarded-For`. Optional, 0 or more, default 0: the address of the direct connection is used and the header is ignored. With N above 0, the client IP address is the N-th entry from the right (SECURITY §11, MEMORY D-181; the production value is checked in K-54) |
 | `RATE_LIMIT_MCP_PER_MINUTE_TOKEN`, `RATE_LIMIT_MCP_PER_DAY_TOKEN` | MCP requests per access token (30 per minute, 1,000 per day), SECURITY §10a.2; failed token checks use `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP` |
 | `CRAWLER_USER_AGENT` | User agent sent when crawling |
 | `CRAWLER_TIMEOUT_SECONDS` | Timeout per crawled page |
@@ -946,7 +951,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 
 | Role | Command |
 |---|---|
-| API | `uvicorn app.main:app --host 0.0.0.0 --port 8000` (with `--reload` only in local development) |
+| API | `uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers` (with `--reload` only in local development). The flag stops Uvicorn from reading `X-Forwarded-For` itself; the API reads it with `TRUSTED_PROXY_COUNT` (SECURITY §11, MEMORY D-181). `docker-compose.yml` starts the API with the same flag. |
 | Worker + Beat | `celery -A app.worker.celery_app worker -B --loglevel=info` |
 | Migrations | `alembic upgrade head` |
 | Seed data | `python -m app.command_line seed_initial_data` (DATA_MODEL §12) |
@@ -1187,3 +1192,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-05 | 0.69 | §3.1: PyJWT row with ES256 only and exact `iss`; httpx also fetches the JWKS keys and is a main dependency; §11.1: `SUPABASE_URL` without a path, required, with a reference to README "Local development"; new required setting `SUPABASE_JWT_ISSUER` (T-075, MEMORY D-176) |
 | 2026-12-06 | 0.70 | §4.1: `core/dependencies.py` also has `get_active_user` and `get_plan_user` (T-077, MEMORY D-178) |
 | 2026-12-09 | 0.71 | §9.2: Redis tests on a real Redis (database 1 to 15 from `TEST_REDIS_URL`, two guards against emptying database 0), rate limiter rules tested with an in-memory store; §11.1: `REDIS_URL` required with its form, new `TEST_REDIS_URL`; §13.3: Redis service container in the backend job and the rule that the Redis version is equal in compose and CI (T-079, MEMORY D-180) |
+| 2026-12-09 | 0.72 | Module tree: `rate_limit_groups.py`, `client_ip_address.py`, `general_rate_limit_middleware.py` and the rate limit checks in `dependencies.py`; §9.2: an in-memory counter store for every test; §11.1: defaults of the six `RATE_LIMIT_*` settings, new `TRUSTED_PROXY_COUNT` and `RATE_LIMIT_IP_HASH_KEY`; §12.2: `--no-proxy-headers` for the API (T-080, MEMORY D-181) |

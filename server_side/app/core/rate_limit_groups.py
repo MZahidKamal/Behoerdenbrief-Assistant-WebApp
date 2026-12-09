@@ -1,0 +1,102 @@
+"""The rate limit groups of the API (SECURITY §11, API_DESIGN §1.9).
+
+A group is one `RateLimit` with a name, a value from the settings, a window
+and a rule for a Redis outage. The values come from the settings, so they can
+be tuned without a code change. The windows and the rules are fixed here,
+because they belong to what each group protects (SECURITY §11: "set in code
+when the limit is defined").
+
+The MCP group is not here. It is added with the MCP server (TASKS T-292).
+"""
+
+from dataclasses import dataclass
+
+from app.core.config import Settings
+from app.core.rate_limit import RateLimit
+
+SECONDS_PER_MINUTE = 60
+SECONDS_PER_15_MINUTES = 15 * SECONDS_PER_MINUTE
+SECONDS_PER_HOUR = 60 * SECONDS_PER_MINUTE
+SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR
+
+
+@dataclass(frozen=True)
+class RateLimitGroups:
+    """All rate limit groups of the app, built from the settings.
+
+    Attributes:
+        general_ip: Every request except `/health` and CORS preflights, per
+            IP address. Fail open: an outage of Redis must not stop the whole
+            API.
+        general_user: Every request of a logged-in user, per user id. Fail
+            open, for the same reason.
+        authentication: Registration, verification code, password reset and
+            reactivation, per IP address. Fail closed: this limit stops people
+            who guess codes (MEMORY K-48).
+        upload: Letter uploads, per user. Fail closed: Redis is also the
+            broker of the background tasks (ARCHITECTURE §8), and a letter
+            is read in a background task (ARCHITECTURE §1), so an upload
+            could not be processed during an outage anyway. A clear `503`
+            comes before any row or file is written.
+        chat: Chat messages, per user. Fail closed, for the same reason as
+            upload: every answer is a background task (ARCHITECTURE §1).
+        export: Data export requests, per user. Fail closed, for the same
+            reason as upload: an export is a background task (ARCHITECTURE
+            §7.10).
+    """
+
+    general_ip: RateLimit
+    general_user: RateLimit
+    authentication: RateLimit
+    upload: RateLimit
+    chat: RateLimit
+    export: RateLimit
+
+
+def build_rate_limit_groups(settings: Settings) -> RateLimitGroups:
+    """Build the rate limit groups with the values from the settings.
+
+    Args:
+        settings: The checked app settings.
+
+    Returns:
+        The groups. Each name is unique, because it is part of the Redis key.
+    """
+    return RateLimitGroups(
+        general_ip=RateLimit(
+            name="general_ip",
+            limit=settings.rate_limit_per_minute_ip,
+            window_seconds=SECONDS_PER_MINUTE,
+            allow_requests_when_store_unavailable=True,
+        ),
+        general_user=RateLimit(
+            name="general_user",
+            limit=settings.rate_limit_per_minute_user,
+            window_seconds=SECONDS_PER_MINUTE,
+            allow_requests_when_store_unavailable=True,
+        ),
+        authentication=RateLimit(
+            name="authentication",
+            limit=settings.rate_limit_authentication_per_15_minutes_ip,
+            window_seconds=SECONDS_PER_15_MINUTES,
+            allow_requests_when_store_unavailable=False,
+        ),
+        upload=RateLimit(
+            name="upload",
+            limit=settings.rate_limit_uploads_per_hour_user,
+            window_seconds=SECONDS_PER_HOUR,
+            allow_requests_when_store_unavailable=False,
+        ),
+        chat=RateLimit(
+            name="chat",
+            limit=settings.rate_limit_chat_per_minute_user,
+            window_seconds=SECONDS_PER_MINUTE,
+            allow_requests_when_store_unavailable=False,
+        ),
+        export=RateLimit(
+            name="export",
+            limit=settings.rate_limit_exports_per_day_user,
+            window_seconds=SECONDS_PER_DAY,
+            allow_requests_when_store_unavailable=False,
+        ),
+    )

@@ -50,6 +50,12 @@ os.environ["ENCRYPTION_KEY_CURRENT_VERSION"] = "1"
 TEST_IDENTITY_HASH_KEY = "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8="
 os.environ["IDENTITY_HASH_KEY"] = TEST_IDENTITY_HASH_KEY
 
+# RATE_LIMIT_IP_HASH_KEY is required (MEMORY D-181). This key is invented and
+# public: it is the bytes 64, 65, 66, … 95 in base64, so it is never equal to
+# the other test keys. It is only for tests.
+TEST_RATE_LIMIT_IP_HASH_KEY = "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8="
+os.environ["RATE_LIMIT_IP_HASH_KEY"] = TEST_RATE_LIMIT_IP_HASH_KEY
+
 # SUPABASE_URL and SUPABASE_JWT_ISSUER are required (SECURITY §4.3). These
 # addresses are invented; nothing connects to them. The token tests use their
 # own fake key server instead of the network.
@@ -67,6 +73,9 @@ from app.core.database import (  # noqa: E402
 from app.core.rate_limit import create_redis_client  # noqa: E402
 from app.main import create_app  # noqa: E402
 from tests.support.database_cleanup import empty_application_tables  # noqa: E402
+from tests.support.in_memory_rate_limit_counter_store import (  # noqa: E402
+    InMemoryRateLimitCounterStoreForApp,
+)
 from tests.support.migrations import (  # noqa: E402
     build_alembic_configuration_for_test_database,
 )
@@ -85,6 +94,34 @@ async def _read_current_database_name(database_url: SecretStr) -> str | None:
             return await connection.scalar(select(func.current_database()))
     finally:
         await engine.dispose()
+
+
+@pytest.fixture(autouse=True)
+def use_in_memory_rate_limit_counter_store(
+    request: pytest.FixtureRequest, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Make every app of a test count its requests in memory, not in Redis.
+
+    `create_app` builds a Redis store, and `REDIS_URL` in this file points to
+    a port where nothing listens. With the general limits, every request
+    would try to reach Redis and write a warning. So each `create_app` gets a
+    new store in memory, and no test needs Redis, unless it asks for it.
+
+    A test that checks the real store (the marker `real_rate_limit_store`)
+    keeps it. The Redis tests are not affected: they import the store from
+    `app.core.rate_limit`, and this fixture changes only the name in
+    `app.main`.
+
+    Args:
+        request: The running test, to find its markers.
+        monkeypatch: Replaces the store class for this test only.
+    """
+    if request.node.get_closest_marker("real_rate_limit_store") is not None:
+        return
+
+    monkeypatch.setattr(
+        "app.main.RedisRateLimitCounterStore", InMemoryRateLimitCounterStoreForApp
+    )
 
 
 @pytest.fixture

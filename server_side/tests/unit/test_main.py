@@ -5,12 +5,16 @@ from collections.abc import Iterator
 import allure
 import pytest
 from fastapi import FastAPI
+from starlette.middleware.cors import CORSMiddleware
 
 import app.core.config as config_module
 import app.main as main_module
 from app.core.config import InvalidSettingsError, get_settings
 from app.core.date_and_time import SystemClock
+from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
+from app.core.logging import RequestIdMiddleware
 from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
+from app.core.rate_limit_groups import build_rate_limit_groups
 from app.core.security import SupabaseAccessTokenVerifier
 from app.main import create_app
 
@@ -156,6 +160,7 @@ async def test_create_app_closes_database_engine_when_app_stops(
     assert fake_engine.dispose_count == 1
 
 
+@pytest.mark.real_rate_limit_store
 def test_create_app_stores_rate_limiter_when_app_is_built() -> None:
     allure.dynamic.story("SECURITY §11")
 
@@ -168,6 +173,46 @@ def test_create_app_stores_rate_limiter_when_app_is_built() -> None:
     assert isinstance(rate_limiter, RateLimiter)
     assert isinstance(rate_limiter._counter_store, RedisRateLimitCounterStore)
     assert rate_limiter._clock is application.state.clock
+
+
+def test_create_app_stores_groups_and_client_settings_when_app_is_built() -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange: tests/conftest.py has set the environment.
+    settings = get_settings()
+
+    # Act
+    application = create_app()
+
+    # Assert: the groups come from the settings, and the client identification
+    # gets the proxy count and the secret key as plain values. `getattr` makes
+    # a missing value fail on the assert, not with an `AttributeError`.
+    state = application.state
+    assert getattr(state, "rate_limit_groups", None) == build_rate_limit_groups(
+        settings
+    )
+    assert getattr(state, "trusted_proxy_count", None) == settings.trusted_proxy_count
+    assert getattr(state, "rate_limit_ip_hash_key", None) == (
+        settings.rate_limit_ip_hash_key.get_secret_value()
+    )
+
+
+def test_create_app_puts_rate_limit_middleware_inside_cors_and_request_id() -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange and act: `user_middleware` lists the outermost one first
+    # (`add_middleware` inserts at index 0, Starlette builds the stack from
+    # the end of the list).
+    application = create_app()
+    middleware_classes: list[object] = [
+        entry.cls for entry in application.user_middleware
+    ]
+
+    # Assert: a preflight must not be counted (CORS is outside), and the log
+    # lines of the middleware need the request id (RequestId is outside).
+    rate_limit_position = middleware_classes.index(GeneralRateLimitMiddleware)
+    assert middleware_classes.index(CORSMiddleware) < rate_limit_position
+    assert middleware_classes.index(RequestIdMiddleware) < rate_limit_position
 
 
 async def test_create_app_closes_redis_client_when_app_stops(
