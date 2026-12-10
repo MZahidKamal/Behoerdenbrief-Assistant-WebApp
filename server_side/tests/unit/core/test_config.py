@@ -72,6 +72,15 @@ EXAMPLE_IDENTITY_HASH_KEY_TEXT = base64.b64encode(EXAMPLE_IDENTITY_HASH_KEY).dec
 # The rule the Supabase setting tests check (token verification).
 SUPABASE_SETTINGS_STORY = "SECURITY §4.3"
 
+# The rule the Supabase API key tests check (secrets, MEMORY D-052).
+SUPABASE_API_KEY_STORY = "SECURITY §13"
+
+# Invented keys with the right prefix, and an invented key in the form of a
+# legacy key (a JWT). Each test puts one of them in the wrong variable.
+EXAMPLE_SUPABASE_SECRET_KEY = "sb_secret_invented_example_key"  # noqa: S105  (invented)
+EXAMPLE_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_invented_example_key"
+EXAMPLE_LEGACY_SUPABASE_KEY = "eyJhbGciOiJIUzI1NiJ9.invented.legacy"
+
 # The rule the Redis setting tests check (the settings table).
 REDIS_SETTINGS_STORY = "ARCHITECTURE §11"
 
@@ -1033,6 +1042,81 @@ def test_load_settings_raises_invalid_settings_error_when_supabase_issuer_is_wro
     assert "SUPABASE_JWT_ISSUER" in message
     assert "SUPABASE_URL" not in message
     assert wrong_issuer.strip() not in message
+
+
+@pytest.mark.parametrize(
+    "wrong_secret_key",
+    [EXAMPLE_SUPABASE_PUBLISHABLE_KEY, EXAMPLE_LEGACY_SUPABASE_KEY],
+    ids=["publishable_key", "legacy_key"],
+)
+def test_supabase_secret_key_needs_sb_secret_prefix(
+    monkeypatch: pytest.MonkeyPatch, wrong_secret_key: str
+) -> None:
+    allure.dynamic.story(SUPABASE_API_KEY_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("SUPABASE_SECRET_KEY", wrong_secret_key)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: only this setting is named, and the key is never shown.
+    message = str(error_information.value)
+    assert "SUPABASE_SECRET_KEY (Value error, must start with sb_secret_)" in message
+    assert "SUPABASE_PUBLISHABLE_KEY" not in message
+    assert wrong_secret_key not in message
+
+
+@pytest.mark.parametrize(
+    "wrong_publishable_key",
+    [EXAMPLE_SUPABASE_SECRET_KEY, EXAMPLE_LEGACY_SUPABASE_KEY],
+    ids=["secret_key", "legacy_key"],
+)
+def test_supabase_publishable_key_needs_sb_publishable_prefix(
+    monkeypatch: pytest.MonkeyPatch, wrong_publishable_key: str
+) -> None:
+    allure.dynamic.story(SUPABASE_API_KEY_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("SUPABASE_PUBLISHABLE_KEY", wrong_publishable_key)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: only this setting is named, and the key is never shown.
+    message = str(error_information.value)
+    assert (
+        "SUPABASE_PUBLISHABLE_KEY (Value error, must start with sb_publishable_)"
+        in message
+    )
+    assert "SUPABASE_SECRET_KEY" not in message
+    assert wrong_publishable_key not in message
+
+
+@pytest.mark.parametrize(
+    "setting_name", ["SUPABASE_SECRET_KEY", "SUPABASE_PUBLISHABLE_KEY"]
+)
+def test_supabase_keys_are_required(
+    monkeypatch: pytest.MonkeyPatch, setting_name: str
+) -> None:
+    allure.dynamic.story(SUPABASE_API_KEY_STORY)
+
+    # Arrange: `tests/conftest.py` set both keys; this test removes one.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.delenv(setting_name)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: only this setting is named.
+    message = str(error_information.value)
+    assert f"{setting_name} (Field required)" in message
+    assert message.count("(") == 2
 
 
 def test_load_settings_raises_error_when_redis_url_is_missing(

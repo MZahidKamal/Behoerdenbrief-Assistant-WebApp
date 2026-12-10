@@ -239,6 +239,8 @@ jobs:
           RATE_LIMIT_IP_HASH_KEY: "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8="
           SUPABASE_URL: https://supabase.example.test
           SUPABASE_JWT_ISSUER: https://supabase.example.test/auth/v1
+          SUPABASE_SECRET_KEY: sb_secret_invented_test_key
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_invented_test_key
         run: npm run generate:api-types
 
       # Fails if a generated file differs from the committed one. Only these
@@ -281,6 +283,8 @@ jobs:
           RATE_LIMIT_IP_HASH_KEY: "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8="
           SUPABASE_URL: https://supabase.example.test
           SUPABASE_JWT_ISSUER: https://supabase.example.test/auth/v1
+          SUPABASE_SECRET_KEY: sb_secret_invented_test_key
+          SUPABASE_PUBLISHABLE_KEY: sb_publishable_invented_test_key
         run: |
           docker run --detach --name server-smoke-test \
             --publish 127.0.0.1:8000:8000 \
@@ -289,6 +293,7 @@ jobs:
             --env ENCRYPTION_KEY_CURRENT_VERSION --env IDENTITY_HASH_KEY \
             --env RATE_LIMIT_IP_HASH_KEY \
             --env SUPABASE_URL --env SUPABASE_JWT_ISSUER \
+            --env SUPABASE_SECRET_KEY --env SUPABASE_PUBLISHABLE_KEY \
             behoerdenbrief-server:ci
           for attempt in $(seq 1 30); do
             if curl --fail --silent http://127.0.0.1:8000/health; then exit 0; fi

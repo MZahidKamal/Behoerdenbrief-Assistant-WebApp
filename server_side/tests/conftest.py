@@ -64,6 +64,14 @@ TEST_SUPABASE_JWT_ISSUER = f"{TEST_SUPABASE_URL}/auth/v1"
 os.environ["SUPABASE_URL"] = TEST_SUPABASE_URL
 os.environ["SUPABASE_JWT_ISSUER"] = TEST_SUPABASE_JWT_ISSUER
 
+# SUPABASE_SECRET_KEY and SUPABASE_PUBLISHABLE_KEY are required (MEMORY
+# D-052). These keys are invented and public: they have only the right prefix.
+# Nothing connects with them. The adapter tests use a fake transport.
+TEST_SUPABASE_SECRET_KEY = "sb_secret_invented_test_key"  # noqa: S105  (invented)
+TEST_SUPABASE_PUBLISHABLE_KEY = "sb_publishable_invented_test_key"
+os.environ["SUPABASE_SECRET_KEY"] = TEST_SUPABASE_SECRET_KEY
+os.environ["SUPABASE_PUBLISHABLE_KEY"] = TEST_SUPABASE_PUBLISHABLE_KEY
+
 # These imports come after the settings above (APP_ENV must be set first).
 from app.core.config import load_settings  # noqa: E402
 from app.core.database import (  # noqa: E402
