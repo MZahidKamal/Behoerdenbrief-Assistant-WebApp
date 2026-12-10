@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.29
+**Document Version:** 0.30
 **Status:** Draft
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -88,6 +88,7 @@ Rules for the code:
 - Required claims: `exp`, `sub`, `aud` and `iss`. `aud` must be `authenticated`, and `iss` must be exactly `SUPABASE_JWT_ISSUER` (ARCHITECTURE §11.1). `exp` is checked with the injected clock, without leeway. `role` must be `authenticated`, `is_anonymous` must be `false`, `aal` must be `aal1` or `aal2`, `sub` and `session_id` must be UUIDs, and `amr` must be a non-empty list with at most one `password` entry.
 - Key fetch: timeout 3 seconds, no retry. An unknown `kid` starts a new fetch at most once every 30 seconds; if that fetch fails, the keys that are still fresh stay in use. After a failed fetch, the next fetch waits 30 seconds. Keys older than 10 minutes are never used. If no usable keys are available: `503 service_unavailable`.
 - Errors: an invalid token gets `401 invalid_token`. The client gets only the general title as `detail` ("Invalid or expired token", "Service unavailable"), never which check failed. The reason goes only into the log: one INFO line for each refused token, without the token or a claim value (RULES §8); a failed fetch writes one WARNING line with the error type.
+- Session check: after the token check and the general limit per user (§11), and before the account is read, `get_current_user` compares the session start (the smallest `amr` time, MEMORY D-172) with the injected clock. A session of 30 days or more (`USER_SESSION_LIFETIME` in `core/security.py`) gets `401 session_expired` with `WWW-Authenticate: Bearer`, also for a deleted account, and the Supabase session of this token is ended (`current_session`). One INFO line with a fixed reason, without user id, session id or token; if ending the session fails, the answer stays the same and one WARNING line has only the error type (MEMORY D-184).
 - Account check: after the token check, `get_current_user` loads the `users` row with the token's user id (`sub`). No row, or status `registered` → `401 invalid_token`; `deleted` or `purged` → `403 account_deleted`; only `verified` and `active` pass, and a new status is refused until a task allows it. Both `401` answers send `WWW-Authenticate: Bearer`. Each refused account writes one INFO line with a fixed reason, without user id, session id, email or token (RULES §8) (MEMORY D-177).
 - The role is taken from the backend's `users.role`, not from client-provided data.
 
@@ -461,3 +462,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-05 | 0.27 | §4.3: account check after the token check (no row or `registered` → `401 invalid_token`, `deleted` or `purged` → `403 account_deleted`, INFO log without ids); the log rule reference is RULES §8 (Logging), not §7 (Error Handling) (T-076, MEMORY D-177) |
 | 2026-12-09 | 0.28 | §11: how requests are counted (fixed window, `Retry-After`) and what happens when Redis is down (a fail-open or fail-closed rule per limit, one WARNING line without the identifier) (T-079, MEMORY D-180) |
 | 2026-12-09 | 0.29 | §11: who is counted (HMAC identifier of the client IP address, IPv6 per /64, the user id), the client IP rule with `TRUSTED_PROXY_COUNT`, every request except `/health` and CORS preflights, the fail rule per group, the one-day window from 00:00 UTC; §13: `RATE_LIMIT_IP_HASH_KEY` (T-080, MEMORY D-181) |
+| 2026-12-10 | 0.30 | §4.3: session check after the token check and the general limit per user, before the account is read; 30 days or more → `401 session_expired` and the current Supabase session is ended; a failed end keeps the answer, with one WARNING line (T-393, MEMORY D-184) |

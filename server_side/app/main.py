@@ -30,6 +30,7 @@ from app.core.security import (
     build_json_web_key_set_url,
 )
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
 
 # CORS rules (SECURITY §12, MEMORY D-112). Only the methods of API_DESIGN.
 # Only the headers the frontend sends: the login token and the body type.
@@ -154,6 +155,15 @@ def create_app() -> FastAPI:
         ),
         settings.supabase_jwt_issuer,
         clock,
+    )
+
+    # One authentication adapter for the whole app. `get_current_user` uses it
+    # to end the Supabase session of an expired login (SECURITY §4.2, MEMORY
+    # D-184). Creating it makes no call; every call makes its own HTTP client.
+    application.state.authentication_adapter = SupabaseAuthenticationAdapter(
+        str(settings.supabase_url),
+        settings.supabase_publishable_key,
+        settings.supabase_secret_key,
     )
 
     # Count every request per IP address (SECURITY §11). The first middleware

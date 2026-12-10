@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.19
+**Document Version:** 0.20
 **Status:** Draft
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -193,7 +193,7 @@ Token verification: SECURITY §4.3.
 | **Download token** | Holder of a valid one-time token (§1.8) | `404 download_token_invalid` |
 | **Stripe signature** | Stripe, verified by `Stripe-Signature` (SECURITY §14) | `400 invalid_stripe_signature` |
 | **MCP token** | External AI client with a valid MCP access token (§6, SECURITY §10a.2) | `401 invalid_mcp_access_token` |
-| **User** | Valid token; `account_status` `verified` or `active` | `401 authentication_required` / `401 invalid_token` (also when no account has the token's user id, or the account is still `registered`); deleted or purged account → `403 account_deleted` |
+| **User** | Valid token; `account_status` `verified` or `active` | `401 authentication_required` / `401 invalid_token` (also when no account has the token's user id, or the account is still `registered`) / `401 session_expired` (the session started 30 days ago or earlier, SECURITY §4.2); deleted or purged account → `403 account_deleted` |
 | **Active user** | User whose profile is complete (`account_status = active`) | `403 profile_incomplete` |
 | **Plan user** | Active user with a `trialing` or `active` subscription (not read-only, PRD B-09) | `403 account_read_only` |
 | **Admin** | User with `role = admin`, MFA level `aal2`, and login not older than 8 hours (SECURITY §4.2) | Not admin → `403 forbidden`; no 2FA → `403 mfa_required`; too old → `403 admin_session_expired` |
@@ -285,6 +285,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 400 | `malformed_request` | Body is not valid JSON or multipart |
 | 401 | `authentication_required` | No Bearer token |
 | 401 | `invalid_token` | Token invalid or expired |
+| 401 | `session_expired` | Session started 30 days ago or earlier (SECURITY §4.2) |
 | 403 | `account_deleted` | Account is deleted or purged |
 | 403 | `profile_incomplete` | Endpoint needs an active user (§2.2) |
 | 403 | `account_read_only` | Endpoint needs a plan user (§2.2) |
@@ -299,7 +300,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 500 | `internal_error` | Unexpected error |
 | 503 | `service_unavailable` | A required external service (database, storage, Stripe) is unreachable; also Redis, for a limit that fails closed (§1.9) |
 
-Both `401` answers (`authentication_required`, `invalid_token`) send the header `WWW-Authenticate: Bearer` (RFC 6750), without extra parameters (MEMORY D-177).
+All `401` answers (`authentication_required`, `invalid_token`, `session_expired`) send the header `WWW-Authenticate: Bearer` (RFC 6750), without extra parameters (MEMORY D-177, D-184).
 
 Field error codes inside `errors` include `required`, `too_long`, `too_short`, `invalid_format`, `out_of_range`, `password_too_short`, `consent_required`, `minimum_age_not_met`.
 
@@ -1352,3 +1353,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-05 | 0.17 | §2.2: no account for the token, or status `registered` → `401 invalid_token`; §3.3: both `401` answers send `WWW-Authenticate: Bearer` (T-076, MEMORY D-177) |
 | 2026-12-06 | 0.18 | §2.5: "older than one day" means more than 24 hours; only accounts that pass the User level are written; the write is part of the request's transaction; no query for a fresh value, one conditional `UPDATE` for an outdated one (T-078, MEMORY D-179) |
 | 2026-12-09 | 0.19 | §1.9: the general group covers every request except `/health` and CORS preflights (per IP address, and also per user on every endpoint that needs a login), `Retry-After` is the seconds until the window ends, rounded up, and the Redis-down answer per group; §3: `503 service_unavailable` also for Redis when a limit fails closed (T-080, MEMORY D-181) |
+| 2026-12-10 | 0.20 | §2.2: `401 session_expired` for a session that started 30 days ago or earlier; §3.3: new row `401 session_expired`, all three `401` answers send `WWW-Authenticate: Bearer` (T-393, MEMORY D-184) |

@@ -1,7 +1,8 @@
 """Shared fixtures for API tests with a logged-in user (T-076, T-077).
 
 The real app runs with all its error handlers. Its token verifier uses a fake
-key server and a test signing key, so no network is used. Its sessions use
+key server and a test signing key, so no network is used. Its authentication
+adapter is the fake. Its sessions use
 the TestDB, so the real query and the real `users` columns are checked
 (API_DESIGN §2.2, §3.3).
 
@@ -32,6 +33,7 @@ from app.core.security import (
     SupabaseAccessTokenVerifier,
     SupabaseJsonWebKeySetCache,
 )
+from app.integrations.authentication.fake import FakeAuthenticationAdapter
 from app.main import create_app
 from tests.support.access_tokens import (
     TEST_KEY_ID,
@@ -124,10 +126,21 @@ def rate_limit_counter_store() -> InMemoryRateLimitCounterStore:
 
 
 @pytest.fixture
+def fake_authentication_adapter() -> FakeAuthenticationAdapter:
+    """Give an empty fake authentication adapter for the app.
+
+    Returns:
+        The fake. A test can read `revoked_sessions` and set `is_unavailable`.
+    """
+    return FakeAuthenticationAdapter()
+
+
+@pytest.fixture
 def access_level_application(
     test_database_engine: AsyncEngine,
     key_server: FakeJsonWebKeySetServer,
     rate_limit_counter_store: InMemoryRateLimitCounterStore,
+    fake_authentication_adapter: FakeAuthenticationAdapter,
 ) -> FastAPI:
     """Give the real app with the test-only routes.
 
@@ -135,6 +148,7 @@ def access_level_application(
         test_database_engine: The engine for the TestDB.
         key_server: The fake key server.
         rate_limit_counter_store: The counter store of the rate limiter.
+        fake_authentication_adapter: The fake that replaces the Supabase adapter.
 
     Returns:
         The app. A test can change its state, for example the rate limit groups.
@@ -155,6 +169,10 @@ def access_level_application(
         TEST_ISSUER,
         clock,
     )
+
+    # The fake adapter ends no real session, so no test calls Supabase. A test
+    # reads `revoked_sessions` to see which sessions would end.
+    application.state.authentication_adapter = fake_authentication_adapter
 
     # One route per access level. Each one shows what its dependency gave
     # it (API_DESIGN §2.2).

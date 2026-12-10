@@ -40,6 +40,7 @@ class CommonErrorCode(StrEnum):
     MALFORMED_REQUEST = "malformed_request"
     AUTHENTICATION_REQUIRED = "authentication_required"
     INVALID_TOKEN = "invalid_token"  # noqa: S105  (an error code)
+    SESSION_EXPIRED = "session_expired"
     ACCOUNT_DELETED = "account_deleted"
     PROFILE_INCOMPLETE = "profile_incomplete"
     ACCOUNT_READ_ONLY = "account_read_only"

@@ -12,6 +12,7 @@ from typing import Annotated, Final
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.client_ip_address import identify_client
@@ -23,16 +24,23 @@ from app.core.date_and_time import Clock
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
 from app.core.security import (
+    USER_SESSION_LIFETIME,
     AccountDeletedError,
     AuthenticationRequiredError,
     InvalidTokenError,
     ProfileIncompleteError,
+    SessionExpiredError,
     SupabaseAccessTokenVerifier,
     VerifiedAccessToken,
 )
 from app.features.users.constants import LAST_ACTIVITY_UPDATE_INTERVAL, AccountStatus
 from app.features.users.models import User
 from app.features.users.repository import get_user_by_id, update_last_login_at
+from app.integrations.authentication.base import (
+    AuthenticationAdapter,
+    AuthenticationAdapterError,
+    SessionRevocationScope,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -150,6 +158,27 @@ def get_access_token_verifier(request: Request) -> SupabaseAccessTokenVerifier:
     return access_token_verifier
 
 
+def get_authentication_adapter(request: Request) -> AuthenticationAdapter:
+    """Return the authentication adapter that `create_app` stored in the app state.
+
+    There is one adapter per app. A test can put the fake adapter there
+    (ARCHITECTURE §8).
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The authentication adapter.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    authentication_adapter = getattr(request.app.state, "authentication_adapter", None)
+    if not isinstance(authentication_adapter, AuthenticationAdapter):
+        raise RuntimeError("the app has no authentication adapter")
+    return authentication_adapter
+
+
 def get_rate_limiter(request: Request) -> RateLimiter:
     """Return the rate limiter that `create_app` stored in the app state.
 
@@ -239,11 +268,31 @@ def _last_activity_is_outdated(
     return last_login_at is None or last_login_at < outdated_before
 
 
+async def _revoke_expired_session(
+    authentication_adapter: AuthenticationAdapter, access_token: str
+) -> None:
+    # Ask Supabase to end this one session. If it fails, the request is still
+    # refused, and every later token of this session is refused too, because a
+    # refresh keeps the `amr` time (MEMORY D-172, D-184). The log has only the
+    # error type, never the token (RULES §8).
+    try:
+        await authentication_adapter.revoke_sessions(
+            SecretStr(access_token), SessionRevocationScope.CURRENT_SESSION
+        )
+    except AuthenticationAdapterError as error:
+        logger.warning(
+            "The expired session could not be revoked (%s)", type(error).__name__
+        )
+
+
 async def get_current_user(
     database_session: DatabaseSession,
     clock: Annotated[Clock, Depends(get_clock)],
     access_token_verifier: Annotated[
         SupabaseAccessTokenVerifier, Depends(get_access_token_verifier)
+    ],
+    authentication_adapter: Annotated[
+        AuthenticationAdapter, Depends(get_authentication_adapter)
     ],
     rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
     rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
@@ -259,8 +308,9 @@ async def get_current_user(
 
     Args:
         database_session: The session of the current request.
-        clock: Tells "now" for the last activity.
+        clock: Tells "now" for the session limit and the last activity.
         access_token_verifier: Checks the Supabase access token.
+        authentication_adapter: Ends the Supabase session of an expired login.
         rate_limiter: Counts the requests of the user.
         rate_limit_groups: The general limit per user is in it.
         authorization_credentials: The Bearer token, or `None` when the
@@ -277,6 +327,8 @@ async def get_current_user(
             fetched.
         RateLimitExceededError: The user sent too many requests in one
             minute (`429 rate_limited`).
+        SessionExpiredError: The session started 30 days ago or earlier
+            (`401 session_expired`).
         AccountDeletedError: The account is deleted or purged.
     """
     if authorization_credentials is None:
@@ -292,6 +344,17 @@ async def get_current_user(
     await rate_limiter.check_rate_limit(
         rate_limit_groups.general_user, str(verified_access_token.user_id)
     )
+
+    # A session of 30 days or more is over. This runs before the database
+    # read, so an expired session costs no query. The token is checked, so the
+    # revoke call has a valid token (SECURITY §4.2, MEMORY D-170, D-184).
+    now = clock.now()
+    if verified_access_token.session_started_at <= now - USER_SESSION_LIFETIME:
+        _log_refused_request("The session is older than 30 days.")
+        await _revoke_expired_session(
+            authentication_adapter, authorization_credentials.credentials
+        )
+        raise SessionExpiredError()
 
     user = await get_user_by_id(database_session, verified_access_token.user_id)
     if user is None:
@@ -315,7 +378,6 @@ async def get_current_user(
     # part of the request's transaction, so it is undone if the request
     # fails later. A fresh value costs no query (API_DESIGN §2.5,
     # MEMORY D-179).
-    now = clock.now()
     outdated_before = now - LAST_ACTIVITY_UPDATE_INTERVAL
     if _last_activity_is_outdated(user.last_login_at, outdated_before):
         await update_last_login_at(

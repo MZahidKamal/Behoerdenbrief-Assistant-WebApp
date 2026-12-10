@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.64
+**Document Version:** 0.65
 **Status:** Draft
 **Last updated:** 2026-12-10
 
@@ -613,11 +613,12 @@ Total: 395 tasks.
   - Learn: Cheap writes on frequently used code paths
   - Note: Done on 2026-12-06. `get_current_user` in `core/dependencies.py` takes the clock from `get_clock` and, after all status checks, writes `last_login_at` when it is empty or older than 24 hours (`LAST_ACTIVITY_UPDATE_INTERVAL` in `features/users/constants.py`); a value exactly 24 hours old is kept. A fresh value sends no query; an outdated one is written with one conditional `UPDATE` by `update_last_login_at` in `features/users/repository.py`. The write is part of the request's transaction, so a request that fails later (for example `403 profile_incomplete`) keeps the old value. `save_user` got `last_login_at`, and the new `read_last_activity` in `tests/support/authenticated_requests.py` reads the row with a new session. 14 API test cases in `tests/api/test_last_activity.py`, including a check that a fresh value sends no `UPDATE`, and 4 repository integration tests; all 713 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 7 failure variants failed its target tests on their own assertions. No new dependency. Decisions in MEMORY D-179.
 
-- [ ] **T-393** · 30-day user session limit
+- [x] **T-393** · 30-day user session limit
   - Done when: `get_current_user` rejects a token whose session started 30 days or more ago with `401 session_expired` and revokes that Supabase session; the session start comes from the claim confirmed in T-071; tests with the injected clock one second before, at and after 30 days, with mutation checks
   - Depends on: T-076, T-071, T-046, T-082
   - Read: SECURITY §4.2; API_DESIGN §2.2, §3.3; MEMORY D-170
   - Learn: Enforcing session lifetime on the server
+  - Note: Done on 2026-12-10. `get_current_user` in `core/dependencies.py` checks the session start (`session_started_at`, the smallest `amr` time) after the token check and the general limit per user, before the account is read. 30 days or more (`USER_SESSION_LIFETIME` in `core/security.py`) → `401 session_expired` (`SessionExpiredError`, with `WWW-Authenticate: Bearer`), one INFO line without ids, and the current Supabase session is ended with `revoke_sessions`; a failed end keeps the answer, with one WARNING line with only the error type. `create_app` stores one `SupabaseAuthenticationAdapter` in `app.state`; `get_authentication_adapter` reads it, and the API tests use the fake. 9 API test cases in `tests/api/test_session_limit.py` and new tests in `test_dependencies.py`, `test_main.py` and `test_exceptions.py`; all 1022 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 17 failure variants failed its target tests. No new dependency. K-56 done. Decisions in MEMORY D-184.
 
 - [x] **T-079** · Rate limiter
   - Done when: `core/rate_limit.py` counts requests in Redis per key and window; exceeded → `429 rate_limited` with `Retry-After`; tests
@@ -2613,3 +2614,4 @@ Total: 395 tasks.
 | 2026-12-09 | 0.62 | T-080 done (rate limit groups: six groups with the SECURITY §11 values, windows and Redis-down rules; client IP address from the new setting `TRUSTED_PROXY_COUNT`; HMAC identifier with the new secret `RATE_LIMIT_IP_HASH_KEY`; general per-IP limit as middleware, general per-user limit in `get_current_user`; route checks for authentication, upload, chat and export; `--no-proxy-headers` in the Dockerfile and `docker-compose.yml`); SECURITY 0.29, ARCHITECTURE 0.72, API_DESIGN 0.19, MEMORY 0.79 D-181 and K-54, README step 5 |
 | 2026-12-10 | 0.63 | T-081 done (auth adapter: `AuthenticationAdapter` protocol with eight methods, `SessionRevocationScope` and six errors in `integrations/authentication/base.py`; in-memory `FakeAuthenticationAdapter` in `fake.py`; no new dependency); ARCHITECTURE 0.73, MEMORY 0.80 D-182 |
 | 2026-12-10 | 0.64 | T-082 done (Supabase auth adapter in `integrations/authentication/supabase.py`: publishable key for the public Auth calls, secret key only in `apikey` for the admin calls; new required settings `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` with prefix checks; manual check against the local Supabase; no new dependency); ARCHITECTURE 0.74, MEMORY 0.81 D-183, K-55, K-56 |
+| 2026-12-10 | 0.65 | T-393 done (30-day user session limit in `get_current_user`: `401 session_expired` and the current Supabase session is ended; the auth adapter in `app.state`; no new dependency); API_DESIGN 0.20, SECURITY 0.30, MEMORY 0.82 D-184, K-56 |

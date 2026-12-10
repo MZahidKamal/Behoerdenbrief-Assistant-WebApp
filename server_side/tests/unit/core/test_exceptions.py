@@ -59,6 +59,7 @@ def test_common_error_code_has_all_documented_codes_when_enum_is_read() -> None:
         "malformed_request",
         "authentication_required",
         "invalid_token",
+        "session_expired",
         "account_deleted",
         "profile_incomplete",
         "account_read_only",

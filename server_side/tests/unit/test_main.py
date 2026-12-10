@@ -16,6 +16,7 @@ from app.core.logging import RequestIdMiddleware
 from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
 from app.core.rate_limit_groups import build_rate_limit_groups
 from app.core.security import SupabaseAccessTokenVerifier
+from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
 from app.main import create_app
 
 # Allure groups the results by feature. The app factory belongs to no feature.
@@ -142,6 +143,25 @@ def test_create_app_stores_one_clock_and_token_verifier_when_app_is_built() -> N
         "https://supabase.example.test/auth/v1/.well-known/jwks.json"
     )
     assert json_web_key_set_cache._clock is clock
+
+
+def test_create_app_stores_supabase_authentication_adapter_when_app_is_built() -> None:
+    allure.dynamic.story("SECURITY §4.2")
+
+    # Arrange: tests/conftest.py has set SUPABASE_URL and the two Supabase keys.
+    settings = get_settings()
+
+    # Act
+    application = create_app()
+
+    # Assert: the adapter uses the settings and the real network (MEMORY
+    # D-184). The private values are read only in this test.
+    authentication_adapter = application.state.authentication_adapter
+    assert isinstance(authentication_adapter, SupabaseAuthenticationAdapter)
+    assert authentication_adapter._supabase_url == "https://supabase.example.test"
+    assert authentication_adapter._publishable_key == settings.supabase_publishable_key
+    assert authentication_adapter._secret_key == settings.supabase_secret_key
+    assert authentication_adapter._http_transport is None
 
 
 async def test_create_app_closes_database_engine_when_app_stops(
