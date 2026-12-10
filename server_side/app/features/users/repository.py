@@ -2,15 +2,122 @@
 
 A repository only reads and writes rows. It never commits: the request's
 `DatabaseSession` commits once at the end (RULES §4.2).
+
+Names, the date of birth and the address are encrypted here on write and
+decrypted here on read, with `core/encryption.py` (RULES §4.1). Services see
+only plain values. Each value is bound to its table, column and row id
+(MEMORY D-122).
 """
 
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.encryption import (
+    EncryptionKeys,
+    decrypt_text_column_value,
+    encrypt_text_column_value,
+)
+from app.features.users.constants import AccountStatus
 from app.features.users.models import User
+
+
+@dataclass(frozen=True, kw_only=True)
+class UserIdentity:
+    """The plain identity data of an account.
+
+    Attributes:
+        first_name: The first name as the user typed it.
+        last_name: The last name as the user typed it.
+        date_of_birth: The date of birth, without a time.
+    """
+
+    first_name: str
+    last_name: str
+    date_of_birth: date
+
+
+@dataclass(frozen=True, kw_only=True)
+class UserAddress:
+    """The plain postal address of an account.
+
+    Attributes:
+        address_line: Street and house number.
+        postal_code: The postal code.
+        city: The city.
+    """
+
+    address_line: str
+    postal_code: str
+    city: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class NewUser:
+    """The plain values of a new account (ARCHITECTURE §7.8).
+
+    Attributes:
+        id: The Supabase Auth user id that the authentication adapter
+            returned. It becomes `users.id` and is the row id in the
+            associated data (DATA_MODEL §1, MEMORY D-174, D-182).
+        email: The login email, already in lowercase.
+        identity: First name, last name and date of birth.
+        identity_hash: The result of `build_identity_hash` (SECURITY §5.4).
+        previous_user_id: The purged account of the same person, or `None`.
+        account_status: The first status of the account.
+        disclaimer_accepted_at: When the disclaimer was accepted.
+        privacy_terms_accepted_at: When the privacy terms were accepted.
+    """
+
+    id: UUID
+    email: str
+    identity: UserIdentity
+    identity_hash: str
+    previous_user_id: UUID | None
+    account_status: AccountStatus
+    disclaimer_accepted_at: datetime
+    privacy_terms_accepted_at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class DecryptedUser:
+    """One account with plain values; services never see encrypted bytes.
+
+    Each attribute is the column of the same name (DATA_MODEL §3.1). The
+    identity fields are `None` on a purged account; the address fields are
+    `None` before profile completion and after deletion.
+    """
+
+    id: UUID
+    customer_number: str
+    email: str | None
+    first_name: str | None
+    last_name: str | None
+    date_of_birth: date | None
+    identity_hash: str | None
+    previous_user_id: UUID | None
+    address_line: str | None
+    postal_code: str | None
+    city: str | None
+    account_status: str
+    role: str
+    stripe_customer_id: str | None
+    reminder_email_enabled: bool
+    reminder_push_enabled: bool
+    reminder_days_before_deadline: tuple[int, ...]
+    disclaimer_accepted_at: datetime
+    privacy_terms_accepted_at: datetime
+    profile_completed_at: datetime | None
+    last_login_at: datetime | None
+    inactivity_warning_sent_at: datetime | None
+    inactivity_final_warning_sent_at: datetime | None
+    deleted_at: datetime | None
+    identity_data_retained_until: date | None
+    created_at: datetime
+    updated_at: datetime
 
 
 async def get_user_by_id(database_session: AsyncSession, user_id: UUID) -> User | None:
@@ -53,4 +160,296 @@ async def update_last_login_at(
             or_(User.last_login_at.is_(None), User.last_login_at < outdated_before),
         )
         .values(last_login_at=last_login_at)
+    )
+
+
+async def create_user(
+    database_session: AsyncSession,
+    new_user: NewUser,
+    encryption_keys: EncryptionKeys,
+) -> DecryptedUser:
+    """Insert a new account and encrypt its identity data.
+
+    Args:
+        database_session: The session of the current request.
+        new_user: The plain values of the account.
+        encryption_keys: The keys; the current version is used.
+
+    Returns:
+        The new account with plain values and the database defaults.
+    """
+    # The associated data needs the row id before the INSERT. `users.id`
+    # has no default: it is the Supabase Auth user id that the caller got
+    # from the adapter (DATA_MODEL §1, MEMORY D-174). One variable for the
+    # row and the encryption keeps the two the same.
+    user_id = new_user.id
+    identity = new_user.identity
+    user = User(
+        id=user_id,
+        email=new_user.email,
+        first_name_encrypted=_encrypt_user_text(
+            identity.first_name, User.first_name_encrypted.key, user_id, encryption_keys
+        ),
+        last_name_encrypted=_encrypt_user_text(
+            identity.last_name, User.last_name_encrypted.key, user_id, encryption_keys
+        ),
+        # A date is stored as ISO text, like "1990-05-17" (MEMORY D-122).
+        date_of_birth_encrypted=_encrypt_user_text(
+            identity.date_of_birth.isoformat(),
+            User.date_of_birth_encrypted.key,
+            user_id,
+            encryption_keys,
+        ),
+        identity_hash=new_user.identity_hash,
+        previous_user_id=new_user.previous_user_id,
+        account_status=new_user.account_status,
+        disclaimer_accepted_at=new_user.disclaimer_accepted_at,
+        privacy_terms_accepted_at=new_user.privacy_terms_accepted_at,
+    )
+
+    # The flush sends the INSERT; `eager_defaults` reads back the customer
+    # number and the other defaults. A repository never commits (RULES §4.2).
+    database_session.add(user)
+    await database_session.flush()
+
+    # The plain values come from the caller, so nothing is decrypted again.
+    # A new account has no address yet.
+    return _build_decrypted_user(user, identity, None)
+
+
+async def get_decrypted_user_by_id(
+    database_session: AsyncSession,
+    user_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> DecryptedUser | None:
+    """Load one account and decrypt its identity data and address.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account id.
+        encryption_keys: The keys; the version in each value picks the key.
+
+    Returns:
+        The account with plain values, or `None` when no row has this id.
+
+    Raises:
+        DecryptionFailedError: A stored value was changed or moved to
+            another table, column or row.
+    """
+    user = await get_user_by_id(database_session, user_id)
+    if user is None:
+        return None
+
+    return _build_decrypted_user(
+        user,
+        _decrypt_identity(user, encryption_keys),
+        _decrypt_address(user, encryption_keys),
+    )
+
+
+async def update_user_identity(
+    database_session: AsyncSession,
+    user_id: UUID,
+    identity: UserIdentity,
+    identity_hash: str,
+    encryption_keys: EncryptionKeys,
+) -> DecryptedUser | None:
+    """Replace the names, the date of birth and the identity hash.
+
+    The caller computes the new hash and runs the duplicate check first
+    (DATA_MODEL §5).
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account id.
+        identity: The new first name, last name and date of birth.
+        identity_hash: The hash of the new identity.
+        encryption_keys: The keys; the current version is used.
+
+    Returns:
+        The changed account, or `None` when no row has this id.
+    """
+    user = await get_user_by_id(database_session, user_id)
+    if user is None:
+        return None
+
+    # Encrypt the new values with the id of the stored row (MEMORY D-122).
+    user.first_name_encrypted = _encrypt_user_text(
+        identity.first_name, User.first_name_encrypted.key, user.id, encryption_keys
+    )
+    user.last_name_encrypted = _encrypt_user_text(
+        identity.last_name, User.last_name_encrypted.key, user.id, encryption_keys
+    )
+    user.date_of_birth_encrypted = _encrypt_user_text(
+        identity.date_of_birth.isoformat(),
+        User.date_of_birth_encrypted.key,
+        user.id,
+        encryption_keys,
+    )
+    user.identity_hash = identity_hash
+    await database_session.flush()
+
+    # The new identity comes from the arguments; only the address, which
+    # did not change, is decrypted from the row.
+    return _build_decrypted_user(
+        user, identity, _decrypt_address(user, encryption_keys)
+    )
+
+
+async def update_user_address(
+    database_session: AsyncSession,
+    user_id: UUID,
+    address: UserAddress,
+    encryption_keys: EncryptionKeys,
+) -> DecryptedUser | None:
+    """Replace the postal address.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account id.
+        address: The new address.
+        encryption_keys: The keys; the current version is used.
+
+    Returns:
+        The changed account, or `None` when no row has this id.
+    """
+    user = await get_user_by_id(database_session, user_id)
+    if user is None:
+        return None
+
+    # Encrypt the new values with the id of the stored row (MEMORY D-122).
+    user.address_line_encrypted = _encrypt_user_text(
+        address.address_line, User.address_line_encrypted.key, user.id, encryption_keys
+    )
+    user.postal_code_encrypted = _encrypt_user_text(
+        address.postal_code, User.postal_code_encrypted.key, user.id, encryption_keys
+    )
+    user.city_encrypted = _encrypt_user_text(
+        address.city, User.city_encrypted.key, user.id, encryption_keys
+    )
+    await database_session.flush()
+
+    # The new address comes from the arguments; only the identity, which
+    # did not change, is decrypted from the row.
+    return _build_decrypted_user(
+        user, _decrypt_identity(user, encryption_keys), address
+    )
+
+
+def _build_decrypted_user(
+    user: User, identity: UserIdentity | None, address: UserAddress | None
+) -> DecryptedUser:
+    # Copy the plain columns and add the plain identity and address.
+    return DecryptedUser(
+        id=user.id,
+        customer_number=user.customer_number,
+        email=user.email,
+        first_name=None if identity is None else identity.first_name,
+        last_name=None if identity is None else identity.last_name,
+        date_of_birth=None if identity is None else identity.date_of_birth,
+        identity_hash=user.identity_hash,
+        previous_user_id=user.previous_user_id,
+        address_line=None if address is None else address.address_line,
+        postal_code=None if address is None else address.postal_code,
+        city=None if address is None else address.city,
+        account_status=user.account_status,
+        role=user.role,
+        stripe_customer_id=user.stripe_customer_id,
+        reminder_email_enabled=user.reminder_email_enabled,
+        reminder_push_enabled=user.reminder_push_enabled,
+        reminder_days_before_deadline=tuple(user.reminder_days_before_deadline),
+        disclaimer_accepted_at=user.disclaimer_accepted_at,
+        privacy_terms_accepted_at=user.privacy_terms_accepted_at,
+        profile_completed_at=user.profile_completed_at,
+        last_login_at=user.last_login_at,
+        inactivity_warning_sent_at=user.inactivity_warning_sent_at,
+        inactivity_final_warning_sent_at=user.inactivity_final_warning_sent_at,
+        deleted_at=user.deleted_at,
+        identity_data_retained_until=user.identity_data_retained_until,
+        created_at=user.created_at,
+        updated_at=user.updated_at,
+    )
+
+
+def _decrypt_identity(
+    user: User, encryption_keys: EncryptionKeys
+) -> UserIdentity | None:
+    # A purged account has no identity data left (DATA_MODEL §5).
+    if (
+        user.first_name_encrypted is None
+        or user.last_name_encrypted is None
+        or user.date_of_birth_encrypted is None
+    ):
+        return None
+
+    # The date was stored as ISO text (MEMORY D-122).
+    date_of_birth_text = _decrypt_user_text(
+        user.date_of_birth_encrypted,
+        User.date_of_birth_encrypted.key,
+        user.id,
+        encryption_keys,
+    )
+    return UserIdentity(
+        first_name=_decrypt_user_text(
+            user.first_name_encrypted,
+            User.first_name_encrypted.key,
+            user.id,
+            encryption_keys,
+        ),
+        last_name=_decrypt_user_text(
+            user.last_name_encrypted,
+            User.last_name_encrypted.key,
+            user.id,
+            encryption_keys,
+        ),
+        date_of_birth=date.fromisoformat(date_of_birth_text),
+    )
+
+
+def _decrypt_address(user: User, encryption_keys: EncryptionKeys) -> UserAddress | None:
+    # The address is empty before profile completion and after deletion.
+    if (
+        user.address_line_encrypted is None
+        or user.postal_code_encrypted is None
+        or user.city_encrypted is None
+    ):
+        return None
+
+    return UserAddress(
+        address_line=_decrypt_user_text(
+            user.address_line_encrypted,
+            User.address_line_encrypted.key,
+            user.id,
+            encryption_keys,
+        ),
+        postal_code=_decrypt_user_text(
+            user.postal_code_encrypted,
+            User.postal_code_encrypted.key,
+            user.id,
+            encryption_keys,
+        ),
+        city=_decrypt_user_text(
+            user.city_encrypted, User.city_encrypted.key, user.id, encryption_keys
+        ),
+    )
+
+
+def _encrypt_user_text(
+    plaintext: str, column_name: str, user_id: UUID, encryption_keys: EncryptionKeys
+) -> bytes:
+    # The value is bound to the table, the column and the row (MEMORY D-122).
+    return encrypt_text_column_value(
+        plaintext, User.__tablename__, column_name, user_id, encryption_keys
+    )
+
+
+def _decrypt_user_text(
+    encrypted_value: bytes,
+    column_name: str,
+    user_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> str:
+    # The same table, column and row as on write, or decryption fails.
+    return decrypt_text_column_value(
+        encrypted_value, User.__tablename__, column_name, user_id, encryption_keys
     )
