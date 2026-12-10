@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.66
+**Document Version:** 0.67
 **Status:** Draft
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -34,7 +34,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
 | M03 Frontend Foundation | T-047 – T-060, T-395 (15) | Layout, translations, API client, generated types, auth client, PWA shell |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
-| M05 Users and Authentication | T-070 – T-108, T-390 – T-393 (43) | Register, verify, log in, profile, reference numbers |
+| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396 (44) | Register, verify, log in, profile, reference numbers |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
 | M07 Background Worker | T-120 – T-127, T-389 (9) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 395 tasks.
+Total: 396 tasks.
 
 ## 3. Tasks
 
@@ -655,11 +655,18 @@ Total: 395 tasks.
   - Learn: The repository pattern with encryption
   - Note: Done on 2026-12-10. `features/users/repository.py` has `create_user`, `get_decrypted_user_by_id`, `update_user_identity` and `update_user_address`, with the frozen data classes `NewUser`, `UserIdentity`, `UserAddress` and `DecryptedUser`. First name, last name, date of birth (as ISO text) and the three address columns are encrypted with `core/encryption.py` and bound to the table `users`, the column and the row id; the row id is `NewUser.id`, the Supabase Auth user id that the caller gets from the adapter. The keys are passed in as `EncryptionKeys`; no app wiring yet. A write builds its result from the plain values it was given and decrypts only the columns it did not change; a purged account or a missing address gives `None`. The caller computes the identity hash, and database errors are not caught. `get_user_by_id` and `update_last_login_at` are unchanged. 11 integration tests in `tests/integration/features/users/test_users_repository.py` check the stored values with the expected table, column and row id; all 1033 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 30 failure variants failed its target tests on their own assertion. No new dependency. Decisions in MEMORY D-185.
 
-- [ ] **T-084** · Registration rules
+- [x] **T-084** · Registration rules
   - Done when: `users.service` decides for a registration: new account, `possible_existing_account`, `reactivation_available`, or new account without trial after purge; unit tests for every case with fake repositories
   - Depends on: T-083, T-081
   - Read: ARCHITECTURE §7.8; DATA_MODEL §5; PRD A-07, A-10
   - Learn: Business rules in a service
+  - Note: Done on 2026-12-11. `decide_registration` in `features/users/service.py` normalises the names and the date of birth, builds the identity hash and looks it up with the new `get_user_by_identity_hash` in `features/users/repository.py`. A match with a `deleted` account → `409 reactivation_available` (`ReactivationAvailableError`); a match with any other status except `purged` → `409 possible_existing_account` (`PossibleExistingAccountError`); a `purged` match gives its id as `previous_user_id`. Then the lowercase email is checked with the new `get_user_by_email`; a used email → `409 possible_existing_account`. An allowed registration returns `RegistrationDecision` (lowercase email, identity hash, `previous_user_id`); nothing is written and Supabase is not called (T-396 creates the account). Each refusal writes one INFO line with only `refusal_reason`. The service gets the repository as the protocol `UsersRepository`: the real caller passes the module, and the tests pass `FakeUsersRepository` from `tests/support/`. 19 unit tests in `tests/unit/features/users/test_registration_service.py` and 4 repository integration tests; all 1056 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 21 failure variants failed its target tests on their own assertion or with "DID NOT RAISE". No new dependency. Decisions in MEMORY D-186.
+
+- [ ] **T-396** · Create the account at registration
+  - Done when: `users.service` creates the account after the decision of T-084: first the unconfirmed Supabase Auth user through the auth adapter, then the `users` row with status `registered`; after a purge, the purged row's `identity_hash` is cleared and the new row gets the hash and `previous_user_id`, in one database transaction; the adapter errors become `409 possible_existing_account`, `422 password_rejected` and `503 service_unavailable`; unit tests with the fake repository and the fake adapter, repository integration tests, with mutation checks
+  - Depends on: T-084, T-081
+  - Read: ARCHITECTURE §7.8; DATA_MODEL §5; API_DESIGN §4.2; MEMORY D-183, D-185, K-55
+  - Learn: Keeping two systems in step (Supabase Auth and our database)
 
 - [ ] **T-390** · Leaked-password check
   - Done when: `integrations/leaked_passwords/` has an interface, an adapter for the Have I Been Pwned range API and a fake; only the first 5 characters of the SHA-1 hash leave the server (k-anonymity), with the header `Add-Padding: true`; a password counts as leaked when its hash suffix appears with a count of at least 1; timeout and outage behaviour as in MEMORY D-170; unit tests with `httpx.MockTransport` for found, not found, padding lines, timeout and error status, with mutation checks
@@ -669,7 +676,7 @@ Total: 395 tasks.
 
 - [ ] **T-085** · `POST /registrations`
   - Done when: Validation (field limits, age ≥ 18, consents), leaked-password check with T-390 (`422 password_rejected`), authentication rate limit, responses and error codes of API_DESIGN §4.2; API tests
-  - Depends on: T-084, T-080, T-390
+  - Depends on: T-084, T-396, T-080, T-390
   - Read: API_DESIGN §1.12, §4.2
   - Learn: Request schemas and validation
   - Note: First name and last name must be in Latin letters, as on German letters. The name normalisation removes some Bengali signs (virama, nukta), so names in Bengali script could give a wrong identity hash (MEMORY D-123). This task decides the exact allowed characters, and the same check applies to the name change in T-092 and to the frontend Zod schema.
@@ -2617,3 +2624,4 @@ Total: 395 tasks.
 | 2026-12-10 | 0.64 | T-082 done (Supabase auth adapter in `integrations/authentication/supabase.py`: publishable key for the public Auth calls, secret key only in `apikey` for the admin calls; new required settings `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` with prefix checks; manual check against the local Supabase; no new dependency); ARCHITECTURE 0.74, MEMORY 0.81 D-183, K-55, K-56 |
 | 2026-12-10 | 0.65 | T-393 done (30-day user session limit in `get_current_user`: `401 session_expired` and the current Supabase session is ended; the auth adapter in `app.state`; no new dependency); API_DESIGN 0.20, SECURITY 0.30, MEMORY 0.82 D-184, K-56 |
 | 2026-12-10 | 0.66 | T-083 done (users repository with encryption: create, read, and update of identity and address; values bound to table, column and row id; keys passed in; no new dependency); MEMORY 0.83 D-185 |
+| 2026-12-11 | 0.67 | T-084 done (registration decision in `users.service`: identity first, then email; `409 possible_existing_account` and `409 reactivation_available`; a purged match gives `previous_user_id`; nothing written; no new dependency); new task T-396 (create the account at registration, split from T-084, before T-085); T-085 also depends on T-396; M05 44 tasks, total 396; ARCHITECTURE 0.75 §7.8, MEMORY 0.84 D-186, K-55 moved to T-396 |
