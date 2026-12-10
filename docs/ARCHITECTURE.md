@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.74
+**Document Version:** 0.75
 **Status:** Draft
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -595,7 +595,8 @@ Admin role:
       ß→ss, other accents removed, hyphen → space, apostrophes removed, single
       spaces, trimmed; MEMORY D-123) + date of birth → HMAC → compare with
       stored identity_hash values
-   b. Match with active account  → 409 with a general message
+   b. Match with an account that is not deleted or purged (registered, verified
+      or active), or email used by another account → 409 with a general message
                                    ("you may already have an account; log in or reset password");
                                    no email address is ever returned
       Match with deleted account → reactivation flow (step 5)
@@ -1200,3 +1201,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-09 | 0.72 | Module tree: `rate_limit_groups.py`, `client_ip_address.py`, `general_rate_limit_middleware.py` and the rate limit checks in `dependencies.py`; §9.2: an in-memory counter store for every test; §11.1: defaults of the six `RATE_LIMIT_*` settings, new `TRUSTED_PROXY_COUNT` and `RATE_LIMIT_IP_HASH_KEY`; §12.2: `--no-proxy-headers` for the API (T-080, MEMORY D-181) |
 | 2026-12-10 | 0.73 | Module tree: `integrations/authentication/` with `base.py`, `fake.py` and `supabase.py` (T-082) (T-081, MEMORY D-182) |
 | 2026-12-10 | 0.74 | §11.1: `SUPABASE_SECRET_KEY` required with the prefix `sb_secret_`; new required setting `SUPABASE_PUBLISHABLE_KEY` with the prefix `sb_publishable_` (T-082, MEMORY D-183) |
+| 2026-12-11 | 0.75 | §7.8: the 409 match covers an account that is not deleted or purged (registered, verified or active) and an email used by another account, as API_DESIGN §4.2 (T-084, MEMORY D-186) |
