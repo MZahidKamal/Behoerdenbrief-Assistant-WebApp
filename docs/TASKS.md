@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.65
+**Document Version:** 0.66
 **Status:** Draft
 **Last updated:** 2026-12-10
 
@@ -648,11 +648,12 @@ Total: 395 tasks.
   - Learn: Calling an admin API safely
   - Note: Done on 2026-12-10. `app/integrations/authentication/supabase.py` has `SupabaseAuthenticationAdapter`, which implements the eight methods of T-081 with a new `httpx.AsyncClient` per call (10 seconds, no retry). The public Auth calls (sign-up, code check, new code, reset email, logout) use the new required setting `SUPABASE_PUBLISHABLE_KEY`; the admin calls send `SUPABASE_SECRET_KEY` only in the `apikey` header. Both keys must start with `sb_publishable_` or `sb_secret_`. The answers of Supabase Auth become the T-081 errors; a `429` on resend or reset email and an already ended session count as done, with one INFO line. A manual check against the local Supabase ran in two phases: 28 raw requests first, then 15 steps with the real adapter; every step matched. 67 test cases in `tests/unit/integrations/authentication/test_supabase_authentication_adapter.py` and 6 in `tests/unit/core/test_config.py`; all 1009 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 33 failure variants failed its target tests on their own assertion or `pytest.raises`. No app wiring and no new dependency. Open checks for T-084 (MEMORY K-55) and T-393 (MEMORY K-56). Decisions in MEMORY D-183.
 
-- [ ] **T-083** · Users repository
+- [x] **T-083** · Users repository
   - Done when: Create, read and update users; names, date of birth and address are encrypted on write and decrypted on read; integration tests
   - Depends on: T-073, T-043, T-045
   - Read: RULES §4.1; DATA_MODEL `users`
   - Learn: The repository pattern with encryption
+  - Note: Done on 2026-12-10. `features/users/repository.py` has `create_user`, `get_decrypted_user_by_id`, `update_user_identity` and `update_user_address`, with the frozen data classes `NewUser`, `UserIdentity`, `UserAddress` and `DecryptedUser`. First name, last name, date of birth (as ISO text) and the three address columns are encrypted with `core/encryption.py` and bound to the table `users`, the column and the row id; the row id is `NewUser.id`, the Supabase Auth user id that the caller gets from the adapter. The keys are passed in as `EncryptionKeys`; no app wiring yet. A write builds its result from the plain values it was given and decrypts only the columns it did not change; a purged account or a missing address gives `None`. The caller computes the identity hash, and database errors are not caught. `get_user_by_id` and `update_last_login_at` are unchanged. 11 integration tests in `tests/integration/features/users/test_users_repository.py` check the stored values with the expected table, column and row id; all 1033 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 30 failure variants failed its target tests on their own assertion. No new dependency. Decisions in MEMORY D-185.
 
 - [ ] **T-084** · Registration rules
   - Done when: `users.service` decides for a registration: new account, `possible_existing_account`, `reactivation_available`, or new account without trial after purge; unit tests for every case with fake repositories
@@ -2615,3 +2616,4 @@ Total: 395 tasks.
 | 2026-12-10 | 0.63 | T-081 done (auth adapter: `AuthenticationAdapter` protocol with eight methods, `SessionRevocationScope` and six errors in `integrations/authentication/base.py`; in-memory `FakeAuthenticationAdapter` in `fake.py`; no new dependency); ARCHITECTURE 0.73, MEMORY 0.80 D-182 |
 | 2026-12-10 | 0.64 | T-082 done (Supabase auth adapter in `integrations/authentication/supabase.py`: publishable key for the public Auth calls, secret key only in `apikey` for the admin calls; new required settings `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` with prefix checks; manual check against the local Supabase; no new dependency); ARCHITECTURE 0.74, MEMORY 0.81 D-183, K-55, K-56 |
 | 2026-12-10 | 0.65 | T-393 done (30-day user session limit in `get_current_user`: `401 session_expired` and the current Supabase session is ended; the auth adapter in `app.state`; no new dependency); API_DESIGN 0.20, SECURITY 0.30, MEMORY 0.82 D-184, K-56 |
+| 2026-12-10 | 0.66 | T-083 done (users repository with encryption: create, read, and update of identity and address; values bound to table, column and row id; keys passed in; no new dependency); MEMORY 0.83 D-185 |
