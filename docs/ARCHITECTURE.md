@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.73
+**Document Version:** 0.74
 **Status:** Draft
 **Last updated:** 2026-12-10
 
@@ -844,7 +844,8 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `TEST_DATABASE_URL` | Postgres connection string of `behoerdenbrief_assistant_webapp_testdb` in the local Supabase (tests only) |
 | `SUPABASE_URL` | Supabase project URL with only scheme, host and port (no path); also gives the JWKS address for token verification (MEMORY D-053, D-176). Required. Local values on Windows and in Docker: README "Local development" |
 | `SUPABASE_JWT_ISSUER` | The exact `iss` value of Supabase access tokens, `<project address>/auth/v1`, for example `http://127.0.0.1:54321/auth/v1` locally. Required. Its own setting, not built from `SUPABASE_URL` (SECURITY §4.3, MEMORY D-176) |
-| `SUPABASE_SECRET_KEY` | Secret API key (`sb_secret_…`) for server-side Storage and Auth admin access; sent only in the `apikey` header; never exposed to the frontend (MEMORY D-052) |
+| `SUPABASE_SECRET_KEY` | Secret API key (`sb_secret_…`) for server-side Storage and Auth admin access; sent only in the `apikey` header; never exposed to the frontend. Required; must start with `sb_secret_` (MEMORY D-052, D-183) |
+| `SUPABASE_PUBLISHABLE_KEY` | Publishable API key (`sb_publishable_…`) for the public Auth calls of the backend: sign-up, code check, new code, reset email and logout. Required; must start with `sb_publishable_` (MEMORY D-173, D-183) |
 | `STORAGE_BUCKET_LETTERS` | Letter pages bucket |
 | `STORAGE_BUCKET_REPLIES` | Reply drafts and versions bucket |
 | `STORAGE_BUCKET_SOURCES` | Knowledge source PDFs bucket |
@@ -1198,3 +1199,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-09 | 0.71 | §9.2: Redis tests on a real Redis (database 1 to 15 from `TEST_REDIS_URL`, two guards against emptying database 0), rate limiter rules tested with an in-memory store; §11.1: `REDIS_URL` required with its form, new `TEST_REDIS_URL`; §13.3: Redis service container in the backend job and the rule that the Redis version is equal in compose and CI (T-079, MEMORY D-180) |
 | 2026-12-09 | 0.72 | Module tree: `rate_limit_groups.py`, `client_ip_address.py`, `general_rate_limit_middleware.py` and the rate limit checks in `dependencies.py`; §9.2: an in-memory counter store for every test; §11.1: defaults of the six `RATE_LIMIT_*` settings, new `TRUSTED_PROXY_COUNT` and `RATE_LIMIT_IP_HASH_KEY`; §12.2: `--no-proxy-headers` for the API (T-080, MEMORY D-181) |
 | 2026-12-10 | 0.73 | Module tree: `integrations/authentication/` with `base.py`, `fake.py` and `supabase.py` (T-082) (T-081, MEMORY D-182) |
+| 2026-12-10 | 0.74 | §11.1: `SUPABASE_SECRET_KEY` required with the prefix `sb_secret_`; new required setting `SUPABASE_PUBLISHABLE_KEY` with the prefix `sb_publishable_` (T-082, MEMORY D-183) |

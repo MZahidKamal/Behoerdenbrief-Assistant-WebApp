@@ -176,8 +176,8 @@ class AuthenticationAdapter(Protocol):
             access_token: A valid access token of the user.
             scope: Which sessions end.
 
-        The answer for an invalid or expired access token is decided in T-082,
-        when the real Supabase answer is known.
+        The Supabase adapter counts the answer `403` with `session_not_found`
+        or `bad_jwt` as done and returns normally (MEMORY D-183).
 
         Raises:
             AuthenticationServiceUnavailableError: The service cannot be reached.

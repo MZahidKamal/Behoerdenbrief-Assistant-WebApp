@@ -44,6 +44,11 @@ ALLOWED_TEST_REDIS_DATABASE_NUMBERS = range(1, 16)
 # The port Redis uses when a URL names none.
 DEFAULT_REDIS_PORT = 6379
 
+# Supabase API keys start with a prefix that tells their kind (MEMORY D-052).
+# A legacy `service_role` or `anon` key is a JWT and has no such prefix.
+SUPABASE_SECRET_KEY_PREFIX = "sb_secret_"  # noqa: S105  (a key prefix, not a key)
+SUPABASE_PUBLISHABLE_KEY_PREFIX = "sb_publishable_"
+
 
 class InvalidSettingsError(Exception):
     """A setting is missing or has a wrong value.
@@ -155,6 +160,15 @@ class Settings(BaseSettings):
             tokens, for example `http://127.0.0.1:54321/auth/v1` locally.
             Required. It is its own setting, because inside Docker the API
             reaches Supabase at another address than the one in the tokens.
+        supabase_secret_key: The secret API key of Supabase (`sb_secret_…`)
+            for the Auth admin calls (MEMORY D-052). Required. Only the
+            backend has it, and it sends it only in the `apikey` header. It
+            must start with `sb_secret_`. Kept as a secret.
+        supabase_publishable_key: The publishable API key of Supabase
+            (`sb_publishable_…`) for the public Auth calls: sign-up, code
+            check, new code, reset email and logout (MEMORY D-173). Required.
+            It must start with `sb_publishable_`. It is not a secret, but it
+            is kept like one, so no log line shows any API key.
         redis_url: The connection string of Redis, for example
             `redis://127.0.0.1:6379/0` locally. Required. It counts the
             requests for the rate limits (SECURITY §11). Only `redis://` or
@@ -235,6 +249,9 @@ class Settings(BaseSettings):
     supabase_url: HttpUrl
     # Compared exactly with the `iss` claim of a token, so it stays a text.
     supabase_jwt_issuer: str
+    # `SecretStr` shows `**********` when printed (SECURITY §13).
+    supabase_secret_key: SecretStr
+    supabase_publishable_key: SecretStr
     # `SecretStr`: the production address can hold the Redis password, so a
     # log line or an error must never show it (SECURITY §13).
     redis_url: SecretStr
@@ -730,6 +747,53 @@ class Settings(BaseSettings):
                 "must look like https://host/auth/v1 or http://host:port/auth/v1"
             )
         return issuer
+
+    @field_validator("supabase_secret_key")
+    @classmethod
+    def check_supabase_secret_key(cls, secret_key: SecretStr) -> SecretStr:
+        """Check that the secret key is a new Supabase secret key.
+
+        The prefix finds the publishable key in the wrong variable, and a
+        legacy `service_role` key, which Supabase is ending (MEMORY D-052).
+
+        Args:
+            secret_key: The key.
+
+        Returns:
+            The same key.
+
+        Raises:
+            ValueError: The key does not start with `sb_secret_`. The message
+                never shows the key.
+        """
+        if not secret_key.get_secret_value().startswith(SUPABASE_SECRET_KEY_PREFIX):
+            raise ValueError(f"must start with {SUPABASE_SECRET_KEY_PREFIX}")
+        return secret_key
+
+    @field_validator("supabase_publishable_key")
+    @classmethod
+    def check_supabase_publishable_key(cls, publishable_key: SecretStr) -> SecretStr:
+        """Check that the publishable key is a new Supabase publishable key.
+
+        The prefix finds the secret key in the wrong variable, so the secret
+        key is never sent where the publishable key belongs, and a legacy
+        `anon` key (MEMORY D-052).
+
+        Args:
+            publishable_key: The key.
+
+        Returns:
+            The same key.
+
+        Raises:
+            ValueError: The key does not start with `sb_publishable_`. The
+                message never shows the key.
+        """
+        if not publishable_key.get_secret_value().startswith(
+            SUPABASE_PUBLISHABLE_KEY_PREFIX
+        ):
+            raise ValueError(f"must start with {SUPABASE_PUBLISHABLE_KEY_PREFIX}")
+        return publishable_key
 
 
 def load_settings(environment_file: Path | None = DEFAULT_ENVIRONMENT_FILE) -> Settings:

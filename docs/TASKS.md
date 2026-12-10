@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.63
+**Document Version:** 0.64
 **Status:** Draft
 **Last updated:** 2026-12-10
 
@@ -640,11 +640,12 @@ Total: 395 tasks.
   - Learn: Adapters and fakes
   - Note: Done on 2026-12-10. `app/integrations/authentication/base.py` has `AuthenticationAdapter`, a `@runtime_checkable` protocol with eight async methods: create an unconfirmed user, check and resend the signup code, send the reset email, set a password, disable and enable a user, and revoke sessions with `SessionRevocationScope`. It also has six errors with the base `AuthenticationAdapterError`. `fake.py` has `FakeAuthenticationAdapter`, which keeps everything in memory. Passwords and access tokens are `SecretStr`; the code check ends its session inside the adapter (MEMORY D-173). No app wiring and no new setting. 43 tests in `tests/unit/integrations/authentication/test_fake_authentication_adapter.py`; all 936 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 23 failure variants failed its target tests on their own assertion or `pytest.raises`; for two of them (the returned user id and the first code), other tests also failed, which counts as extra only. No new dependency. Decisions in MEMORY D-182.
 
-- [ ] **T-082** · Supabase auth adapter
+- [x] **T-082** · Supabase auth adapter
   - Done when: The real adapter with httpx and the secret API key (`SUPABASE_SECRET_KEY`, `apikey` header); a manual check against the local Supabase works
   - Depends on: T-081
   - Read: ARCHITECTURE §8; SECURITY §13
   - Learn: Calling an admin API safely
+  - Note: Done on 2026-12-10. `app/integrations/authentication/supabase.py` has `SupabaseAuthenticationAdapter`, which implements the eight methods of T-081 with a new `httpx.AsyncClient` per call (10 seconds, no retry). The public Auth calls (sign-up, code check, new code, reset email, logout) use the new required setting `SUPABASE_PUBLISHABLE_KEY`; the admin calls send `SUPABASE_SECRET_KEY` only in the `apikey` header. Both keys must start with `sb_publishable_` or `sb_secret_`. The answers of Supabase Auth become the T-081 errors; a `429` on resend or reset email and an already ended session count as done, with one INFO line. A manual check against the local Supabase ran in two phases: 28 raw requests first, then 15 steps with the real adapter; every step matched. 67 test cases in `tests/unit/integrations/authentication/test_supabase_authentication_adapter.py` and 6 in `tests/unit/core/test_config.py`; all 1009 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 33 failure variants failed its target tests on their own assertion or `pytest.raises`. No app wiring and no new dependency. Open checks for T-084 (MEMORY K-55) and T-393 (MEMORY K-56). Decisions in MEMORY D-183.
 
 - [ ] **T-083** · Users repository
   - Done when: Create, read and update users; names, date of birth and address are encrypted on write and decrypted on read; integration tests
@@ -2611,3 +2612,4 @@ Total: 395 tasks.
 | 2026-12-09 | 0.61 | T-079 done (rate limiter: `core/rate_limit.py` with fixed windows in Redis, `429 rate_limited` with `Retry-After`, a switch per limit for Redis down, new settings `REDIS_URL` and `TEST_REDIS_URL`, Redis tests on a real Redis and a Redis service in CI; new dependency `redis` 8.2.0); ARCHITECTURE 0.71, SECURITY 0.28, MEMORY 0.78 D-180, README step 7 |
 | 2026-12-09 | 0.62 | T-080 done (rate limit groups: six groups with the SECURITY §11 values, windows and Redis-down rules; client IP address from the new setting `TRUSTED_PROXY_COUNT`; HMAC identifier with the new secret `RATE_LIMIT_IP_HASH_KEY`; general per-IP limit as middleware, general per-user limit in `get_current_user`; route checks for authentication, upload, chat and export; `--no-proxy-headers` in the Dockerfile and `docker-compose.yml`); SECURITY 0.29, ARCHITECTURE 0.72, API_DESIGN 0.19, MEMORY 0.79 D-181 and K-54, README step 5 |
 | 2026-12-10 | 0.63 | T-081 done (auth adapter: `AuthenticationAdapter` protocol with eight methods, `SessionRevocationScope` and six errors in `integrations/authentication/base.py`; in-memory `FakeAuthenticationAdapter` in `fake.py`; no new dependency); ARCHITECTURE 0.73, MEMORY 0.80 D-182 |
+| 2026-12-10 | 0.64 | T-082 done (Supabase auth adapter in `integrations/authentication/supabase.py`: publishable key for the public Auth calls, secret key only in `apikey` for the admin calls; new required settings `SUPABASE_PUBLISHABLE_KEY` and `SUPABASE_SECRET_KEY` with prefix checks; manual check against the local Supabase; no new dependency); ARCHITECTURE 0.74, MEMORY 0.81 D-183, K-55, K-56 |
