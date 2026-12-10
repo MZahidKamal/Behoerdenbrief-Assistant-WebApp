@@ -4,7 +4,9 @@ The values match the CHECK constraints of the table `users`. A test compares
 them with the database (`tests/integration/features/users/test_users_table.py`).
 
 `LAST_ACTIVITY_UPDATE_INTERVAL` is a rule of the API, not a database value
-(API_DESIGN §2.5).
+(API_DESIGN §2.5). `UsersErrorCode` holds the error codes of this feature
+(API_DESIGN §3.5), and `RegistrationRefusalReason` the reasons in the log
+line of a refused registration (RULES §8).
 """
 
 from datetime import timedelta
@@ -36,3 +38,29 @@ class UserRole(StrEnum):
 # this. So there is at most one write per user per day (API_DESIGN §2.5,
 # MEMORY D-179). The inactivity deletion uses this column (PRD H-07).
 LAST_ACTIVITY_UPDATE_INTERVAL: Final = timedelta(days=1)
+
+
+class UsersErrorCode(StrEnum):
+    """The error codes of the `users` feature (API_DESIGN §3.5, §4.2).
+
+    The frontend shows a translated text for each code.
+    """
+
+    # The identity matches an account that is not deleted or purged, or the
+    # email is used by another account. The answer never says which one, and
+    # never shows an email (PRD A-07).
+    POSSIBLE_EXISTING_ACCOUNT = "possible_existing_account"
+    # The identity matches a deleted account; the frontend offers
+    # reactivation (PRD A-10).
+    REACTIVATION_AVAILABLE = "reactivation_available"
+
+
+class RegistrationRefusalReason(StrEnum):
+    """Why a registration was refused. Only for the log line (RULES §8).
+
+    The answer to the user never shows this reason (PRD A-07).
+    """
+
+    IDENTITY_MATCHES_ACCOUNT = "identity_matches_account"
+    IDENTITY_MATCHES_DELETED_ACCOUNT = "identity_matches_deleted_account"
+    EMAIL_IS_USED = "email_is_used"

@@ -1,0 +1,35 @@
+"""Errors of the `users` feature (ARCHITECTURE §4.2, RULES §7).
+
+The service raises them, and the global handler turns them into Problem
+Details (API_DESIGN §3.2). No message holds an email, a name, a date of
+birth or an identity hash (RULES §7, SECURITY §15).
+"""
+
+from app.core.exceptions import AppException
+from app.features.users.constants import UsersErrorCode
+
+
+class PossibleExistingAccountError(AppException):
+    """The registration matches an account that may belong to this person.
+
+    The identity matches an account that is not deleted or purged, or the
+    email is used by another account (API_DESIGN §4.2). The answer is the
+    same in every case and never shows an email, so nobody can learn which
+    accounts exist (PRD A-07).
+    """
+
+    code = UsersErrorCode.POSSIBLE_EXISTING_ACCOUNT
+    status = 409
+    title = "Possible existing account"
+
+
+class ReactivationAvailableError(AppException):
+    """The identity matches a deleted account, which can be reactivated.
+
+    The frontend offers reactivation (`POST /api/v1/reactivations`,
+    API_DESIGN §4.2). A reactivated account gets no new trial (PRD A-10).
+    """
+
+    code = UsersErrorCode.REACTIVATION_AVAILABLE
+    status = 409
+    title = "Reactivation available"

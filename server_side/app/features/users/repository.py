@@ -133,6 +133,43 @@ async def get_user_by_id(database_session: AsyncSession, user_id: UUID) -> User 
     return await database_session.scalar(select(User).where(User.id == user_id))
 
 
+async def get_user_by_identity_hash(
+    database_session: AsyncSession, identity_hash: str
+) -> User | None:
+    """Load the account that holds an identity hash (DATA_MODEL §5).
+
+    The registration uses it for the duplicate check (PRD A-07). The
+    column is unique, so at most one row matches. A purged account keeps
+    its hash until a new account of the same person takes it over.
+
+    Args:
+        database_session: The session of the current request.
+        identity_hash: The result of `build_identity_hash` (SECURITY §5.4).
+
+    Returns:
+        The account, or `None` when no row has this hash.
+    """
+    return await database_session.scalar(
+        select(User).where(User.identity_hash == identity_hash)
+    )
+
+
+async def get_user_by_email(database_session: AsyncSession, email: str) -> User | None:
+    """Load the account that uses an email.
+
+    The column is unique and always lowercase (MEMORY D-174), so at most one
+    row matches. A deleted account keeps its email (DATA_MODEL §5).
+
+    Args:
+        database_session: The session of the current request.
+        email: The email, already in lowercase.
+
+    Returns:
+        The account, or `None` when no row has this email.
+    """
+    return await database_session.scalar(select(User).where(User.email == email))
+
+
 async def update_last_login_at(
     database_session: AsyncSession,
     user_id: UUID,

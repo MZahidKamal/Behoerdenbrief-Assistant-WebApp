@@ -21,7 +21,9 @@ from app.features.users.repository import (
     UserIdentity,
     create_user,
     get_decrypted_user_by_id,
+    get_user_by_email,
     get_user_by_id,
+    get_user_by_identity_hash,
     update_last_login_at,
     update_user_address,
     update_user_identity,
@@ -35,6 +37,12 @@ REPOSITORY_STORY = "RULES §4.1"
 LAST_ACTIVITY_STORY = "API_DESIGN §2.5"
 ENCRYPTION_STORY = "SECURITY §5.2"
 KEY_CHANGE_STORY = "SECURITY §5.3"
+DUPLICATE_CHECK_STORY = "PRD A-07"
+
+# Invented values of the account that a lookup must find. The factory gives
+# every other account its own email and hash.
+WANTED_IDENTITY_HASH = "a" * 64
+WANTED_EMAIL = "wanted-user@example.test"
 
 # An invented "now" and the limit one day before it. A stored value older
 # than the limit is replaced; a value equal to it or newer is kept.
@@ -219,6 +227,84 @@ async def test_get_user_by_id_returns_none_when_row_does_not_exist(
 
     # Act
     loaded_user = await get_user_by_id(test_database_session, uuid4())
+
+    # Assert
+    assert loaded_user is None
+
+
+async def test_get_user_by_identity_hash_returns_user_when_hash_is_stored(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(DUPLICATE_CHECK_STORY)
+
+    # Arrange: two accounts, so the query must pick the right one.
+    wanted_user = build_user(identity_hash=WANTED_IDENTITY_HASH)
+    wanted_user_id = wanted_user.id
+    test_database_session.add_all([wanted_user, build_user()])
+    await test_database_session.commit()
+    # Forget the saved objects, so the query really reads the row.
+    test_database_session.expunge_all()
+
+    # Act
+    loaded_user = await get_user_by_identity_hash(
+        test_database_session, WANTED_IDENTITY_HASH
+    )
+
+    # Assert
+    assert loaded_user is not None
+    assert loaded_user.id == wanted_user_id
+
+
+async def test_get_user_by_identity_hash_returns_none_when_hash_is_unknown(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(DUPLICATE_CHECK_STORY)
+
+    # Arrange: one account with another hash.
+    test_database_session.add(build_user())
+    await test_database_session.commit()
+
+    # Act
+    loaded_user = await get_user_by_identity_hash(
+        test_database_session, WANTED_IDENTITY_HASH
+    )
+
+    # Assert
+    assert loaded_user is None
+
+
+async def test_get_user_by_email_returns_user_when_email_is_stored(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(DUPLICATE_CHECK_STORY)
+
+    # Arrange: two accounts, so the query must pick the right one.
+    wanted_user = build_user(email=WANTED_EMAIL)
+    wanted_user_id = wanted_user.id
+    test_database_session.add_all([wanted_user, build_user()])
+    await test_database_session.commit()
+    # Forget the saved objects, so the query really reads the row.
+    test_database_session.expunge_all()
+
+    # Act
+    loaded_user = await get_user_by_email(test_database_session, WANTED_EMAIL)
+
+    # Assert
+    assert loaded_user is not None
+    assert loaded_user.id == wanted_user_id
+
+
+async def test_get_user_by_email_returns_none_when_email_is_unknown(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(DUPLICATE_CHECK_STORY)
+
+    # Arrange: one account with another email.
+    test_database_session.add(build_user())
+    await test_database_session.commit()
+
+    # Act
+    loaded_user = await get_user_by_email(test_database_session, WANTED_EMAIL)
 
     # Assert
     assert loaded_user is None
