@@ -50,6 +50,11 @@ JSON_WEB_KEY_SET_FETCH_TIMEOUT_SECONDS: Final = 3.0
 # The `amr` method of a password login (MEMORY D-172).
 PASSWORD_AUTHENTICATION_METHOD: Final = "password"  # noqa: S105  (a method name)
 
+# A user session ends 30 days after its start. The start is the smallest `amr`
+# time (SECURITY §4.2, MEMORY D-170, D-172). There is no setting for it: the
+# value is fixed in the documents (MEMORY D-184).
+USER_SESSION_LIFETIME: Final = timedelta(days=30)
+
 # The start of Unix time. Timestamps in tokens count seconds from here.
 _UNIX_TIME_START: Final = datetime(1970, 1, 1, tzinfo=UTC)
 
@@ -92,6 +97,21 @@ class InvalidTokenError(AppException):
     def __init__(self, reason: str) -> None:
         super().__init__()
         self.reason = reason
+
+
+class SessionExpiredError(AppException):
+    """The login session of a user is 30 days old or older (SECURITY §4.2).
+
+    The token itself is valid, but Supabase Free has no session time limit, so
+    our backend ends the session (MEMORY D-170). The frontend logs the user out
+    and leads to the login page (TASKS T-101). Like the other `401` answers,
+    it sends the login challenge (MEMORY D-177).
+    """
+
+    code = CommonErrorCode.SESSION_EXPIRED
+    status = 401
+    title = "Session expired"
+    headers = BEARER_CHALLENGE_HEADERS
 
 
 class TokenVerificationUnavailableError(AppException):

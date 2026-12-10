@@ -11,6 +11,7 @@ from app.core.client_ip_address import build_client_ip_identifier
 from app.core.config import load_settings
 from app.core.dependencies import (
     get_access_token_verifier,
+    get_authentication_adapter,
     get_client_identifier,
     get_clock,
     get_database_session_factory,
@@ -19,6 +20,7 @@ from app.core.dependencies import (
 )
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import build_rate_limit_groups
+from app.integrations.authentication.fake import FakeAuthenticationAdapter
 from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
 )
@@ -94,6 +96,47 @@ def test_get_access_token_verifier_raises_runtime_error_when_app_has_none() -> N
 
     # Assert
     assert "no access token verifier" in str(error_information.value)
+
+
+def test_get_authentication_adapter_returns_app_adapter_when_app_has_one() -> None:
+    allure.dynamic.story("ARCHITECTURE §8")
+
+    # Arrange
+    application = FastAPI()
+    authentication_adapter = FakeAuthenticationAdapter()
+    application.state.authentication_adapter = authentication_adapter
+    request = Request({"type": "http", "app": application})
+
+    # Act
+    returned_adapter = get_authentication_adapter(request)
+
+    # Assert
+    assert returned_adapter is authentication_adapter
+
+
+@pytest.mark.parametrize(
+    "stored_value",
+    [None, object()],
+    ids=["missing", "object"],
+)
+def test_get_authentication_adapter_raises_runtime_error_when_app_has_none(
+    stored_value: object,
+) -> None:
+    allure.dynamic.story("ARCHITECTURE §8")
+
+    # Arrange: an app that was not built with `create_app`. A plain object
+    # has none of the adapter methods, so it is not an `AuthenticationAdapter`.
+    application = FastAPI()
+    if stored_value is not None:
+        application.state.authentication_adapter = stored_value
+    request = Request({"type": "http", "app": application})
+
+    # Act
+    with pytest.raises(RuntimeError) as error_information:
+        get_authentication_adapter(request)
+
+    # Assert
+    assert "no authentication adapter" in str(error_information.value)
 
 
 def test_get_rate_limiter_returns_app_rate_limiter_when_called() -> None:

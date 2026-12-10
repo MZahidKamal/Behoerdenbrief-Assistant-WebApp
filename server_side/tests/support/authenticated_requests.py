@@ -1,8 +1,8 @@
 """Shared values and helpers for API tests with a logged-in user.
 
 `tests/api/conftest.py`, `tests/api/test_current_user.py`,
-`tests/api/test_access_levels.py` and `tests/api/test_last_activity.py` use
-them. All values are invented.
+`tests/api/test_access_levels.py`, `tests/api/test_last_activity.py` and
+`tests/api/test_session_limit.py` use them. All values are invented.
 """
 
 from datetime import UTC, datetime
