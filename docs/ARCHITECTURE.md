@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.72
+**Document Version:** 0.73
 **Status:** Draft
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -185,6 +185,10 @@ server_side/
 │   │   ├── date_and_time.py          # Injectable clock ("now" in UTC), Europe/Berlin calendar day and month, UTC range of a Berlin month (RULES §4.5)
 │   │   └── sentry.py                 # Sentry init with data scrubbing
 │   ├── integrations/                 # Adapters to external systems (each with a fake)
+│   │   ├── authentication/
+│   │   │   ├── base.py               # AuthenticationAdapter protocol (create unconfirmed user, signup code check and resend, reset email, set password, disable and enable user, revoke sessions), session scopes, errors
+│   │   │   ├── fake.py               # In-memory fake for tests
+│   │   │   └── supabase.py           # Supabase Auth adapter (T-082)
 │   │   ├── llm/
 │   │   │   ├── base.py               # Provider-independent interface
 │   │   │   ├── providers/            # One file per provider + fake.py for tests
@@ -1193,3 +1197,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-06 | 0.70 | §4.1: `core/dependencies.py` also has `get_active_user` and `get_plan_user` (T-077, MEMORY D-178) |
 | 2026-12-09 | 0.71 | §9.2: Redis tests on a real Redis (database 1 to 15 from `TEST_REDIS_URL`, two guards against emptying database 0), rate limiter rules tested with an in-memory store; §11.1: `REDIS_URL` required with its form, new `TEST_REDIS_URL`; §13.3: Redis service container in the backend job and the rule that the Redis version is equal in compose and CI (T-079, MEMORY D-180) |
 | 2026-12-09 | 0.72 | Module tree: `rate_limit_groups.py`, `client_ip_address.py`, `general_rate_limit_middleware.py` and the rate limit checks in `dependencies.py`; §9.2: an in-memory counter store for every test; §11.1: defaults of the six `RATE_LIMIT_*` settings, new `TRUSTED_PROXY_COUNT` and `RATE_LIMIT_IP_HASH_KEY`; §12.2: `--no-proxy-headers` for the API (T-080, MEMORY D-181) |
+| 2026-12-10 | 0.73 | Module tree: `integrations/authentication/` with `base.py`, `fake.py` and `supabase.py` (T-082) (T-081, MEMORY D-182) |

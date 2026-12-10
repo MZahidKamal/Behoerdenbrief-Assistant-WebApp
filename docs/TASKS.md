@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.62
+**Document Version:** 0.63
 **Status:** Draft
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -633,11 +633,12 @@ Total: 395 tasks.
   - Learn: Limits per user and per IP address
   - Note: Done on 2026-12-09. `core/rate_limit_groups.py` has the six groups (`general_ip`, `general_user`, `authentication`, `upload`, `chat`, `export`). Each has its SECURITY §11 value from an optional setting, a fixed window (export: one day from 00:00 UTC) and a Redis-down rule (the two general groups fail open, the others fail closed). `core/client_ip_address.py` finds the client IP address with the new setting `TRUSTED_PROXY_COUNT` (default 0: the direct connection) and builds an HMAC-SHA256 identifier with the new required secret `RATE_LIMIT_IP_HASH_KEY` (IPv6 per /64). Without an address, the identifier is `unknown`, with one WARNING line. `GeneralRateLimitMiddleware` counts every request except `/health` per IP address; it runs inside CORS, so preflights are not counted. `get_current_user` counts per user after the token check. `core/dependencies.py` has `check_authentication_rate_limit`, `check_upload_rate_limit`, `check_chat_rate_limit` and `check_export_rate_limit` for the routes; no route uses them yet. Uvicorn starts with `--no-proxy-headers` in the Dockerfile and in `docker-compose.yml`. Every test uses an in-memory counter store unless it is marked `real_rate_limit_store`. 893 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 28 failure variants failed its target tests, each with at least one failure on its own assertion or `pytest.raises`. No new dependency. The production value of `TRUSTED_PROXY_COUNT` is checked in MEMORY K-54. Decisions in MEMORY D-181.
 
-- [ ] **T-081** · Auth adapter interface and fake
+- [x] **T-081** · Auth adapter interface and fake
   - Done when: An interface for creating unconfirmed users, checking codes, sending reset emails, setting a user's password, enabling and disabling users and revoking sessions; a fake for tests
   - Depends on: T-072
   - Read: ARCHITECTURE §8; API_DESIGN §2.1
   - Learn: Adapters and fakes
+  - Note: Done on 2026-12-10. `app/integrations/authentication/base.py` has `AuthenticationAdapter`, a `@runtime_checkable` protocol with eight async methods: create an unconfirmed user, check and resend the signup code, send the reset email, set a password, disable and enable a user, and revoke sessions with `SessionRevocationScope`. It also has six errors with the base `AuthenticationAdapterError`. `fake.py` has `FakeAuthenticationAdapter`, which keeps everything in memory. Passwords and access tokens are `SecretStr`; the code check ends its session inside the adapter (MEMORY D-173). No app wiring and no new setting. 43 tests in `tests/unit/integrations/authentication/test_fake_authentication_adapter.py`; all 936 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 23 failure variants failed its target tests on their own assertion or `pytest.raises`; for two of them (the returned user id and the first code), other tests also failed, which counts as extra only. No new dependency. Decisions in MEMORY D-182.
 
 - [ ] **T-082** · Supabase auth adapter
   - Done when: The real adapter with httpx and the secret API key (`SUPABASE_SECRET_KEY`, `apikey` header); a manual check against the local Supabase works
@@ -2609,3 +2610,4 @@ Total: 395 tasks.
 | 2026-12-06 | 0.60 | T-078 done (last activity: `get_current_user` writes `last_login_at` at most once a day with the injected clock, one conditional `UPDATE` in the users repository, inside the request's transaction; API tests and repository integration tests); API_DESIGN 0.18, MEMORY 0.77 D-179 |
 | 2026-12-09 | 0.61 | T-079 done (rate limiter: `core/rate_limit.py` with fixed windows in Redis, `429 rate_limited` with `Retry-After`, a switch per limit for Redis down, new settings `REDIS_URL` and `TEST_REDIS_URL`, Redis tests on a real Redis and a Redis service in CI; new dependency `redis` 8.2.0); ARCHITECTURE 0.71, SECURITY 0.28, MEMORY 0.78 D-180, README step 7 |
 | 2026-12-09 | 0.62 | T-080 done (rate limit groups: six groups with the SECURITY §11 values, windows and Redis-down rules; client IP address from the new setting `TRUSTED_PROXY_COUNT`; HMAC identifier with the new secret `RATE_LIMIT_IP_HASH_KEY`; general per-IP limit as middleware, general per-user limit in `get_current_user`; route checks for authentication, upload, chat and export; `--no-proxy-headers` in the Dockerfile and `docker-compose.yml`); SECURITY 0.29, ARCHITECTURE 0.72, API_DESIGN 0.19, MEMORY 0.79 D-181 and K-54, README step 5 |
+| 2026-12-10 | 0.63 | T-081 done (auth adapter: `AuthenticationAdapter` protocol with eight methods, `SessionRevocationScope` and six errors in `integrations/authentication/base.py`; in-memory `FakeAuthenticationAdapter` in `fake.py`; no new dependency); ARCHITECTURE 0.73, MEMORY 0.80 D-182 |
