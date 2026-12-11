@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.20
+**Document Version:** 0.21
 **Status:** Draft
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -298,7 +298,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 422 | `validation_failed` | Field validation failed (`errors` lists the fields) |
 | 429 | `rate_limited` | Rate limit exceeded (§1.9) |
 | 500 | `internal_error` | Unexpected error |
-| 503 | `service_unavailable` | A required external service (database, storage, Stripe) is unreachable; also Redis, for a limit that fails closed (§1.9) |
+| 503 | `service_unavailable` | A required external service (database, storage, Stripe, Supabase Auth) is unreachable; also Redis, for a limit that fails closed (§1.9) |
 
 All `401` answers (`authentication_required`, `invalid_token`, `session_expired`) send the header `WWW-Authenticate: Bearer` (RFC 6750), without extra parameters (MEMORY D-177, D-184).
 
@@ -423,6 +423,7 @@ Errors:
 | 409 | `reactivation_available` | Match with a **deleted** account; the frontend offers reactivation (`POST /api/v1/reactivations`) |
 | 422 | `validation_failed` | Field errors, including `password_too_short`, `consent_required`, `minimum_age_not_met` |
 | 422 | `password_rejected` | Password found in leaked-password lists or rejected by Supabase Auth |
+| 503 | `service_unavailable` | Supabase Auth cannot be reached, is too slow or fails; nothing is stored, and the user can try again later (MEMORY D-187) |
 
 #### `POST /api/v1/registrations/verify` — Enter verification code
 
@@ -1354,3 +1355,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-06 | 0.18 | §2.5: "older than one day" means more than 24 hours; only accounts that pass the User level are written; the write is part of the request's transaction; no query for a fresh value, one conditional `UPDATE` for an outdated one (T-078, MEMORY D-179) |
 | 2026-12-09 | 0.19 | §1.9: the general group covers every request except `/health` and CORS preflights (per IP address, and also per user on every endpoint that needs a login), `Retry-After` is the seconds until the window ends, rounded up, and the Redis-down answer per group; §3: `503 service_unavailable` also for Redis when a limit fails closed (T-080, MEMORY D-181) |
 | 2026-12-10 | 0.20 | §2.2: `401 session_expired` for a session that started 30 days ago or earlier; §3.3: new row `401 session_expired`, all three `401` answers send `WWW-Authenticate: Bearer` (T-393, MEMORY D-184) |
+| 2026-12-11 | 0.21 | §3.3: Supabase Auth named among the services of `503 service_unavailable`; §4.2: new row `503 service_unavailable` for `POST /registrations` (T-396, MEMORY D-187) |
