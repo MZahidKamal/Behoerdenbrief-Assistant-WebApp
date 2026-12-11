@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.22
+**Document Version:** 0.23
 **Status:** Draft
 **Last updated:** 2026-12-11
 
@@ -436,6 +436,8 @@ Response `200`: `{ "account_status": "verified" }`
 | Status | `code` | When |
 |---|---|---|
 | 400 | `invalid_verification_code` | Code wrong, expired or already used (one message for all cases) |
+| 422 | `validation_failed` | Field errors, including a `code` that is not exactly 6 ASCII digits (`invalid_format`); nothing is sent to Supabase Auth |
+| 503 | `service_unavailable` | Supabase Auth cannot be reached, is too slow or fails; the status stays `registered`, and the user can try again later (MEMORY D-190) |
 
 #### `POST /api/v1/registrations/verification-code` — Send the code again
 
@@ -1357,3 +1359,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-10 | 0.20 | §2.2: `401 session_expired` for a session that started 30 days ago or earlier; §3.3: new row `401 session_expired`, all three `401` answers send `WWW-Authenticate: Bearer` (T-393, MEMORY D-184) |
 | 2026-12-11 | 0.21 | §3.3: Supabase Auth named among the services of `503 service_unavailable`; §4.2: new row `503 service_unavailable` for `POST /registrations` (T-396, MEMORY D-187) |
 | 2026-12-11 | 0.22 | §1.12: allowed name characters with the period; `date_of_birth` as ISO text, at least 18 on today's date in Berlin; the email check with `email-validator`; password at most 72 bytes (T-085, MEMORY D-189) |
+| 2026-12-11 | 0.23 | §4.2: new rows `422 validation_failed` (a code that is not exactly 6 ASCII digits) and `503 service_unavailable` for `POST /registrations/verify` (T-086, MEMORY D-190) |

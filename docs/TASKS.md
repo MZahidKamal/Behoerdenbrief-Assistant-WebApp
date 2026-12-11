@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.70
+**Document Version:** 0.71
 **Status:** Draft
 **Last updated:** 2026-12-11
 
@@ -34,7 +34,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
 | M03 Frontend Foundation | T-047 – T-060, T-395 (15) | Layout, translations, API client, generated types, auth client, PWA shell |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
-| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396 (44) | Register, verify, log in, profile, reference numbers |
+| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 (45) | Register, verify, log in, profile, reference numbers |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
 | M07 Background Worker | T-120 – T-127, T-389 (9) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 397 tasks.
+Total: 398 tasks.
 
 ## 3. Tasks
 
@@ -683,11 +683,19 @@ Total: 397 tasks.
   - Learn: Request schemas and validation
   - Note: Done on 2026-12-11. `POST /api/v1/registrations` in `features/users/router.py` with `RegistrationRequest` in `features/users/schemas.py` (`extra="forbid"`). Names allow only Latin letters, the space, the hyphens and apostrophes of D-123 and the period, with at least one Latin letter; the period now becomes a space in `normalise_name` (D-123 step 5). Email is checked with `email-validator` (no DNS, no SMTPUTF8), the password has 12 characters to 72 bytes, and the age check uses today's date in Berlin in the router. The leaked-password check runs after the decision and before Supabase Auth. `create_app` stores the checker and the keys in `app.state`, and new getters in `core/dependencies.py` read them. The same name check applies to the name change in T-092 and to the frontend Zod schema. All 1241 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 40 failure variants (M1 to M38, M39a, M39b) failed its target tests on its own assertion or with "DID NOT RAISE", with only the extras recorded before the run. The M38 API run crashed on the database check `ck_users_email_lowercase`, so M38 was proved with a unit test. New dependency `email-validator` 2.4.0 (with `dnspython` 2.9.2). The open question about a help path moved to T-397. Decisions in MEMORY D-189.
 
-- [ ] **T-086** · `POST /registrations/verify`
+- [x] **T-086** · `POST /registrations/verify`
   - Done when: A correct code sets `account_status = verified`; wrong, expired or used → `invalid_verification_code`; API tests
   - Depends on: T-085
   - Read: API_DESIGN §4.2
   - Learn: Status changes through an endpoint
+  - Note: Done on 2026-12-11. `POST /api/v1/registrations/verify` in `features/users/router.py` (authentication rate limit) calls `verify_registration` in `features/users/service.py`: the lowercase email is read with `get_user_by_email`; the new `update_account_status` in `features/users/repository.py` changes `registered` to `verified` in the request's transaction; then the code is checked with Supabase Auth. No row, another status, or a wrong, expired or used code → `400 invalid_verification_code`, and a refused code rolls the change back; a code that is not exactly 6 ASCII digits → `422 validation_failed`; Supabase Auth down → `503 service_unavailable`. Each refusal writes one INFO line with only `refusal_reason`. The shared API fixtures moved to `tests/api/conftest.py`, and the Problem Details helpers to `tests/support/problem_details.py`. 3 repository integration tests, 11 unit test cases and 21 API test cases; all 1276 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 19 failure variants failed its target test on its own assertion or with "DID NOT RAISE", with only the planned extras. The generated client API types were updated. No new dependency. Open check K-57; protection per email in T-398. Decisions in MEMORY D-190.
+
+- [ ] **T-398** · Per-email protection against guessing the signup code
+  - Done when: Code checks for one email are limited across all IP addresses (for example a counter per email hash in Redis that fails closed); the answer at the limit is decided and documented; API tests, with mutation checks
+  - Depends on: T-086
+  - Read: API_DESIGN §4.2; SECURITY §11; MEMORY D-173, D-181, D-190, K-48
+  - Learn: Rate limits per account, not only per IP address
+  - Note: K-48 stays open until this task is done. Supabase Auth has its own limit `token_verifications = 30` in `supabase/config.toml` (line 218); its time window, and whether it counts per IP address (verify): all backend calls come from one server IP address.
 
 - [ ] **T-087** · `POST /registrations/verification-code`
   - Done when: Always 202; a code is sent only for an unverified account; API tests
@@ -2636,3 +2644,4 @@ Total: 397 tasks.
 | 2026-12-11 | 0.68 | T-396 done (account creation at registration: Supabase Auth user first, then the `users` row with status `registered`; after a purge the old hash is cleared first, in the same transaction; adapter errors to `409`, `422` and `503`; no new dependency); API_DESIGN 0.21 §3.3, §4.2, MEMORY 0.85 D-187, K-55 done |
 | 2026-12-11 | 0.69 | T-390 done (leaked-password check: Have I Been Pwned range adapter with k-anonymity and `Add-Padding`, 3-second whole-call timeout, fails open; fake with leaked set and counter; no wiring, no new setting, no new dependency); ARCHITECTURE 0.76 module tree and §8, MEMORY 0.86 D-188 |
 | 2026-12-11 | 0.70 | T-085 done (`POST /api/v1/registrations`: name rules with the period, email check with `email-validator`, password 12 characters to 72 bytes, age check with today's date in Berlin, leaked-password check after the decision and before Supabase Auth, wiring in `app.state` and `core/dependencies.py`; new dependency `email-validator` 2.4.0); new task T-397 in M17 (help path for a person blocked by a false identity match; the open question moved from T-085); M17 13 tasks, total 397; ARCHITECTURE 0.77 §7.8, API_DESIGN 0.22 §1.12, RULES 0.19 §4.1, MEMORY 0.87 D-189, D-123 updated |
+| 2026-12-11 | 0.71 | T-086 done (`POST /api/v1/registrations/verify`: the status change first in the request's transaction, then the code check with Supabase Auth; `400 invalid_verification_code`, `422` for a code that is not exactly 6 ASCII digits, `503` when Supabase Auth is down; no new dependency); new task T-398 in M05 after T-086 (protection per email against guessing the signup code; K-48 stays open); M05 45 tasks, total 398; API_DESIGN 0.23 §4.2, SCREENS 0.6 S-05, MEMORY 0.88 D-190, K-57 |
