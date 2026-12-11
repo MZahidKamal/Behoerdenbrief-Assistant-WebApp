@@ -53,6 +53,9 @@ class UsersErrorCode(StrEnum):
     # The identity matches a deleted account; the frontend offers
     # reactivation (PRD A-10).
     REACTIVATION_AVAILABLE = "reactivation_available"
+    # The authentication service refuses the password, or the password is in a
+    # leaked-password list (API_DESIGN §4.2, SECURITY §4.1).
+    PASSWORD_REJECTED = "password_rejected"  # noqa: S105  (an error code)
 
 
 class RegistrationRefusalReason(StrEnum):
@@ -64,3 +67,6 @@ class RegistrationRefusalReason(StrEnum):
     IDENTITY_MATCHES_ACCOUNT = "identity_matches_account"
     IDENTITY_MATCHES_DELETED_ACCOUNT = "identity_matches_deleted_account"
     EMAIL_IS_USED = "email_is_used"
+    # Supabase Auth refuses the sign-up because it already has a user with
+    # this email (EmailAlreadyRegisteredError, MEMORY D-183).
+    EMAIL_IS_REGISTERED_IN_AUTHENTICATION = "email_is_registered_in_authentication"
