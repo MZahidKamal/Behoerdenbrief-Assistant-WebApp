@@ -5,7 +5,7 @@ Details (API_DESIGN §3.2). No message holds an email, a name, a date of
 birth or an identity hash (RULES §7, SECURITY §15).
 """
 
-from app.core.exceptions import AppException
+from app.core.exceptions import AppException, CommonErrorCode
 from app.features.users.constants import UsersErrorCode
 
 
@@ -33,3 +33,28 @@ class ReactivationAvailableError(AppException):
     code = UsersErrorCode.REACTIVATION_AVAILABLE
     status = 409
     title = "Reactivation available"
+
+
+class PasswordRejectedError(AppException):
+    """The password is not accepted (API_DESIGN §4.2).
+
+    Supabase Auth refuses it, or it is in a leaked-password list (T-085,
+    SECURITY §4.1). The answer never repeats the password.
+    """
+
+    code = UsersErrorCode.PASSWORD_REJECTED
+    status = 422
+    title = "Password rejected"
+
+
+class RegistrationServiceUnavailableError(AppException):
+    """Supabase Auth cannot be reached, is too slow or fails.
+
+    The registration cannot create the login, so nothing is stored, and the
+    user can try again later (API_DESIGN §3.3). The adapter has already
+    written one WARNING line with the reason (MEMORY D-183).
+    """
+
+    code = CommonErrorCode.SERVICE_UNAVAILABLE
+    status = 503
+    title = "Service unavailable"

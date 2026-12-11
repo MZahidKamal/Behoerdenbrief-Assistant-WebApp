@@ -200,6 +200,29 @@ async def update_last_login_at(
     )
 
 
+async def clear_identity_hash_of_purged_user(
+    database_session: AsyncSession, user_id: UUID
+) -> None:
+    """Remove the identity hash from a purged account (DATA_MODEL §5).
+
+    A new account of the same person takes over the hash, and the column is
+    unique. So the hash is removed first, in the same transaction, before
+    `create_user` inserts the new row.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The id of the purged account.
+    """
+    # The UPDATE is sent at once, so the old row no longer holds the hash
+    # when the INSERT runs. Only a purged row may lose its hash: the CHECK
+    # `identity_hash_present_when_not_purged` needs it on every other row.
+    await database_session.execute(
+        update(User)
+        .where(User.id == user_id, User.account_status == AccountStatus.PURGED)
+        .values(identity_hash=None)
+    )
+
+
 async def create_user(
     database_session: AsyncSession,
     new_user: NewUser,

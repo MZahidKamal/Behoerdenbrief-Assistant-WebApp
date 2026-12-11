@@ -1,8 +1,19 @@
 """A fake users repository for unit tests: the accounts live in a list."""
 
+from datetime import UTC, datetime
+from uuid import UUID
+
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.encryption import EncryptionKeys
+from app.features.users.constants import AccountStatus
 from app.features.users.models import User
+from app.features.users.repository import DecryptedUser, NewUser
+
+# The fake has no database defaults, so `create_user` returns these invented
+# values. Tests check `created_users`, not these values.
+FAKE_CREATED_AT = datetime(2026, 1, 1, tzinfo=UTC)
+FAKE_CUSTOMER_NUMBER = "fake-customer-number"
 
 
 class FakeUsersRepository:
@@ -15,11 +26,18 @@ class FakeUsersRepository:
     Args:
         stored_users: The accounts that exist before the test acts. They are
             transient `User` objects, never added to a database session.
+
+    Attributes:
+        created_users: Every `NewUser` given to `create_user`, in order.
+        recorded_operations: The name of every write, in order, so a test
+            can check that the old hash is cleared before the insert.
     """
 
     def __init__(self, stored_users: list[User]) -> None:
         # A copy, so a test cannot change the list behind the fake's back.
         self._stored_users = list(stored_users)
+        self.created_users: list[NewUser] = []
+        self.recorded_operations: list[str] = []
 
     async def get_user_by_identity_hash(
         self, database_session: AsyncSession, identity_hash: str
@@ -57,3 +75,71 @@ class FakeUsersRepository:
             if stored_user.email == email:
                 return stored_user
         return None
+
+    async def clear_identity_hash_of_purged_user(
+        self, database_session: AsyncSession, user_id: UUID
+    ) -> None:
+        """Remove the hash of the stored purged account with this id.
+
+        Like the real query, it changes only a purged account.
+
+        Args:
+            database_session: Not used; the protocol needs it.
+            user_id: The id of the purged account.
+        """
+        self.recorded_operations.append("clear_identity_hash_of_purged_user")
+        for stored_user in self._stored_users:
+            if (
+                stored_user.id == user_id
+                and stored_user.account_status == AccountStatus.PURGED
+            ):
+                stored_user.identity_hash = None
+
+    async def create_user(
+        self,
+        database_session: AsyncSession,
+        new_user: NewUser,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser:
+        """Record the new account and return it with plain values.
+
+        Args:
+            database_session: Not used; the protocol needs it.
+            new_user: The plain values of the account.
+            encryption_keys: Not used; the fake stores no encrypted bytes.
+
+        Returns:
+            The account built from `new_user` and invented defaults.
+        """
+        self.recorded_operations.append("create_user")
+        self.created_users.append(new_user)
+        identity = new_user.identity
+        return DecryptedUser(
+            id=new_user.id,
+            customer_number=FAKE_CUSTOMER_NUMBER,
+            email=new_user.email,
+            first_name=identity.first_name,
+            last_name=identity.last_name,
+            date_of_birth=identity.date_of_birth,
+            identity_hash=new_user.identity_hash,
+            previous_user_id=new_user.previous_user_id,
+            address_line=None,
+            postal_code=None,
+            city=None,
+            account_status=new_user.account_status,
+            role="user",
+            stripe_customer_id=None,
+            reminder_email_enabled=True,
+            reminder_push_enabled=False,
+            reminder_days_before_deadline=(),
+            disclaimer_accepted_at=new_user.disclaimer_accepted_at,
+            privacy_terms_accepted_at=new_user.privacy_terms_accepted_at,
+            profile_completed_at=None,
+            last_login_at=None,
+            inactivity_warning_sent_at=None,
+            inactivity_final_warning_sent_at=None,
+            deleted_at=None,
+            identity_data_retained_until=None,
+            created_at=FAKE_CREATED_AT,
+            updated_at=FAKE_CREATED_AT,
+        )

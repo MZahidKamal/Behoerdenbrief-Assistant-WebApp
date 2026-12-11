@@ -1,6 +1,7 @@
 """Integration tests: the queries of the users repository on the TestDB."""
 
 import re
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
@@ -19,6 +20,7 @@ from app.features.users.repository import (
     NewUser,
     UserAddress,
     UserIdentity,
+    clear_identity_hash_of_purged_user,
     create_user,
     get_decrypted_user_by_id,
     get_user_by_email,
@@ -38,6 +40,7 @@ LAST_ACTIVITY_STORY = "API_DESIGN §2.5"
 ENCRYPTION_STORY = "SECURITY §5.2"
 KEY_CHANGE_STORY = "SECURITY §5.3"
 DUPLICATE_CHECK_STORY = "PRD A-07"
+PURGE_STORY = "DATA_MODEL §5"
 
 # Invented values of the account that a lookup must find. The factory gives
 # every other account its own email and hash.
@@ -192,6 +195,19 @@ async def _read_stored_last_login_at(
     user = await get_user_by_id(database_session, user_id)
     assert user is not None
     return user.last_login_at
+
+
+def _build_purged_user_with_hash() -> User:
+    # A purged account keeps its hash until a new account of the same person
+    # takes it over (DATA_MODEL §5).
+    return build_user(
+        account_status=AccountStatus.PURGED.value,
+        email=None,
+        first_name_encrypted=None,
+        last_name_encrypted=None,
+        date_of_birth_encrypted=None,
+        identity_hash=WANTED_IDENTITY_HASH,
+    )
 
 
 async def test_get_user_by_id_returns_user_when_row_exists(
@@ -392,6 +408,79 @@ async def test_update_last_login_at_changes_only_given_user(
     )
     assert wanted_last_login_at == NOW
     assert other_last_login_at is None
+
+
+async def test_clear_identity_hash_sets_null_when_account_is_purged(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(PURGE_STORY)
+
+    # Arrange
+    purged_user = _build_purged_user_with_hash()
+    purged_user_id = purged_user.id
+    test_database_session.add(purged_user)
+    await test_database_session.commit()
+
+    # Act
+    await clear_identity_hash_of_purged_user(test_database_session, purged_user_id)
+    await test_database_session.commit()
+
+    # Assert
+    stored_user = await _read_stored_user(test_database_session, purged_user_id)
+    assert stored_user is not None
+    assert stored_user.identity_hash is None
+
+
+async def test_clear_identity_hash_keeps_hash_when_account_is_not_purged(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(PURGE_STORY)
+
+    # Arrange: an account that is not purged must keep its hash; the CHECK
+    # `identity_hash_present_when_not_purged` would refuse a NULL anyway.
+    user = build_user(identity_hash=WANTED_IDENTITY_HASH)
+    user_id = user.id
+    test_database_session.add(user)
+    await test_database_session.commit()
+
+    # Act
+    await clear_identity_hash_of_purged_user(test_database_session, user_id)
+    await test_database_session.commit()
+
+    # Assert
+    stored_user = await _read_stored_user(test_database_session, user_id)
+    assert stored_user is not None
+    assert stored_user.identity_hash == WANTED_IDENTITY_HASH
+
+
+async def test_create_user_takes_over_hash_when_purged_hash_was_cleared_first(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(PURGE_STORY)
+
+    # Arrange: the purged account of the same person still holds the hash.
+    purged_user = _build_purged_user_with_hash()
+    purged_user_id = purged_user.id
+    test_database_session.add(purged_user)
+    await test_database_session.commit()
+    new_user = replace(
+        _build_new_user(previous_user_id=purged_user_id),
+        identity_hash=WANTED_IDENTITY_HASH,
+    )
+
+    # Act: both writes in one transaction, then one commit (RULES §4.2).
+    await clear_identity_hash_of_purged_user(test_database_session, purged_user_id)
+    await create_user(test_database_session, new_user, TEST_ENCRYPTION_KEYS)
+    await test_database_session.commit()
+
+    # Assert: the hash moved from the purged row to the new row.
+    stored_new_user = await _read_stored_user(test_database_session, new_user.id)
+    stored_purged_user = await _read_stored_user(test_database_session, purged_user_id)
+    assert stored_new_user is not None
+    assert stored_purged_user is not None
+    assert stored_new_user.identity_hash == WANTED_IDENTITY_HASH
+    assert stored_new_user.previous_user_id == purged_user_id
+    assert stored_purged_user.identity_hash is None
 
 
 async def test_create_user_stores_encrypted_identity_when_user_is_new(

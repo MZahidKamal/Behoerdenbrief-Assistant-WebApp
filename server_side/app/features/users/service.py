@@ -1,8 +1,8 @@
 """Business rules of the `users` feature (ARCHITECTURE §4.2, §5).
 
-The registration decision: before an account is created, the service checks
-if the person already has one (PRD A-07, A-10; ARCHITECTURE §7.8). It only
-reads and decides; T-396 creates the account.
+The registration: first the service checks if the person already has an
+account (PRD A-07, A-10; ARCHITECTURE §7.8). If not, it creates the login in
+Supabase Auth and then the `users` row with the same id.
 
 The service gets its repository as a parameter (RULES §4.1). The real caller
 passes the module `app.features.users.repository`, which matches the
@@ -14,27 +14,31 @@ from dataclasses import dataclass
 from typing import Protocol
 from uuid import UUID
 
-from pydantic import SecretBytes
+from pydantic import SecretBytes, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.encryption import build_identity_hash
+from app.core.date_and_time import Clock
+from app.core.encryption import EncryptionKeys, build_identity_hash
 from app.features.users.constants import AccountStatus, RegistrationRefusalReason
 from app.features.users.exceptions import (
+    PasswordRejectedError,
     PossibleExistingAccountError,
     ReactivationAvailableError,
+    RegistrationServiceUnavailableError,
 )
 from app.features.users.identity_normalisation import (
     normalise_date_of_birth,
     normalise_name,
 )
 from app.features.users.models import User
-from app.features.users.repository import UserIdentity
+from app.features.users.repository import DecryptedUser, NewUser, UserIdentity
+from app.integrations.authentication import base as authentication_base
 
 logger = logging.getLogger(__name__)
 
 
 class UsersRepository(Protocol):
-    """The queries that the registration decision needs (RULES §4.1).
+    """The queries and writes that the registration needs (RULES §4.1).
 
     The module `app.features.users.repository` matches this protocol, so the
     real caller passes the module itself (PEP 544: a module can implement a
@@ -51,6 +55,21 @@ class UsersRepository(Protocol):
         self, database_session: AsyncSession, email: str
     ) -> User | None:
         """Load the account that uses a lowercase email, or `None`."""
+        ...
+
+    async def clear_identity_hash_of_purged_user(
+        self, database_session: AsyncSession, user_id: UUID
+    ) -> None:
+        """Remove the identity hash from a purged account."""
+        ...
+
+    async def create_user(
+        self,
+        database_session: AsyncSession,
+        new_user: NewUser,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser:
+        """Insert a new account and encrypt its identity data."""
         ...
 
 
@@ -149,6 +168,96 @@ async def decide_registration(
         email=lowercase_email,
         identity_hash=identity_hash,
         previous_user_id=previous_user_id,
+    )
+
+
+async def register_user(
+    database_session: AsyncSession,
+    email: str,
+    password: SecretStr,
+    identity: UserIdentity,
+    *,
+    users_repository: UsersRepository,
+    authentication_adapter: authentication_base.AuthenticationAdapter,
+    identity_hash_key: SecretBytes,
+    encryption_keys: EncryptionKeys,
+    clock: Clock,
+) -> DecryptedUser:
+    """Register a person: decide, create the login, then store the account.
+
+    The login in Supabase Auth comes first, because its id becomes `users.id`
+    (ARCHITECTURE §7.8). If the insert fails later, the request rolls back and
+    the unconfirmed login stays; a new sign-up with the same email gets the
+    same id back from Supabase Auth (MEMORY K-55).
+
+    Args:
+        database_session: The session of the current request; it commits
+            once at the end (RULES §4.2).
+        email: The email as the user typed it.
+        password: The password; it goes only to Supabase Auth.
+        identity: First name, last name and date of birth as typed.
+        users_repository: The queries and writes: the module `repository` or
+            a fake.
+        authentication_adapter: The authentication service or a fake.
+        identity_hash_key: The key from the settings (`IDENTITY_HASH_KEY`).
+        encryption_keys: The keys for the identity columns.
+        clock: Gives the time of both consents.
+
+    Returns:
+        The new account with plain values and the status `registered`.
+
+    Raises:
+        ReactivationAvailableError: The identity matches a deleted account.
+        PossibleExistingAccountError: The identity or the email is already
+            used, or Supabase Auth already has a user with this email.
+        PasswordRejectedError: Supabase Auth refuses the password.
+        RegistrationServiceUnavailableError: Supabase Auth cannot be reached.
+        ValueError: A name is empty after normalisation (MEMORY D-123).
+    """
+    registration_decision = await decide_registration(
+        database_session,
+        email,
+        identity,
+        users_repository=users_repository,
+        identity_hash_key=identity_hash_key,
+    )
+
+    # The adapter errors become the answers of API_DESIGN §4.2.
+    try:
+        user_id = await authentication_adapter.create_unconfirmed_user(
+            registration_decision.email, password
+        )
+    except authentication_base.EmailAlreadyRegisteredError as error:
+        _log_refused_registration(
+            RegistrationRefusalReason.EMAIL_IS_REGISTERED_IN_AUTHENTICATION
+        )
+        raise PossibleExistingAccountError from error
+    except authentication_base.PasswordRejectedError as error:
+        raise PasswordRejectedError from error
+    except authentication_base.AuthenticationServiceUnavailableError as error:
+        raise RegistrationServiceUnavailableError from error
+
+    # After a purge, the old row gives up the hash first, in the same
+    # transaction, so the unique column never holds it twice (DATA_MODEL §5).
+    if registration_decision.previous_user_id is not None:
+        await users_repository.clear_identity_hash_of_purged_user(
+            database_session, registration_decision.previous_user_id
+        )
+
+    # Both consents come from the same form, so they share one time.
+    consent_time = clock.now()
+    new_user = NewUser(
+        id=user_id,
+        email=registration_decision.email,
+        identity=identity,
+        identity_hash=registration_decision.identity_hash,
+        previous_user_id=registration_decision.previous_user_id,
+        account_status=AccountStatus.REGISTERED,
+        disclaimer_accepted_at=consent_time,
+        privacy_terms_accepted_at=consent_time,
+    )
+    return await users_repository.create_user(
+        database_session, new_user, encryption_keys
     )
 
 
