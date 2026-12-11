@@ -6,7 +6,6 @@ Every name, date, email and password is invented.
 """
 
 import logging
-from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
 from uuid import uuid4
 
@@ -19,7 +18,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
 from app.core.encryption import EncryptionKeys, build_identity_hash
-from app.core.rate_limit import RateLimiter
 from app.features.users import repository
 from app.features.users.constants import AccountStatus
 from app.features.users.identity_normalisation import (
@@ -30,12 +28,12 @@ from app.features.users.models import User
 from app.features.users.repository import NewUser, UserIdentity
 from app.integrations.authentication.fake import FakeAuthenticationAdapter
 from app.integrations.leaked_passwords.fake import FakeLeakedPasswordChecker
-from app.main import create_app
 from tests.support.authenticated_requests import NOW
 from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
 )
 from tests.support.manual_clock import ManualClock
+from tests.support.problem_details import read_field_errors, read_problem_code
 
 pytestmark = [allure.feature("users")]
 
@@ -64,69 +62,17 @@ VALID_REGISTRATION_BODY: dict[str, object] = {
 def fake_leaked_password_checker() -> FakeLeakedPasswordChecker:
     """Give a fake checker that knows one leaked password.
 
+    It overrides the shared fixture of the same name in `conftest.py`, so the
+    shared `registration_application` gets this checker in this file only.
+
     Returns:
         The fake. A test can read `checked_password_count`.
     """
     return FakeLeakedPasswordChecker({LEAKED_PASSWORD.get_secret_value()})
 
 
-@pytest.fixture
-def registration_application(
-    test_database_engine: AsyncEngine,
-    rate_limit_counter_store: InMemoryRateLimitCounterStore,
-    fake_authentication_adapter: FakeAuthenticationAdapter,
-    fake_leaked_password_checker: FakeLeakedPasswordChecker,
-) -> FastAPI:
-    """Give the real app with the TestDB, a test clock and the fakes.
-
-    Args:
-        test_database_engine: The engine for the TestDB, with empty tables.
-        rate_limit_counter_store: The counter store of the rate limiter.
-        fake_authentication_adapter: Replaces Supabase Auth.
-        fake_leaked_password_checker: Replaces Have I Been Pwned.
-
-    Returns:
-        The app. The keys stay the test keys from `tests/conftest.py`.
-    """
-    application = create_app()
-    clock = ManualClock(NOW)
-    application.state.clock = clock
-    application.state.rate_limiter = RateLimiter(rate_limit_counter_store, clock)
-    application.state.database_session_factory = create_session_factory(
-        test_database_engine
-    )
-    application.state.authentication_adapter = fake_authentication_adapter
-    application.state.leaked_password_checker = fake_leaked_password_checker
-    return application
-
-
-@pytest.fixture
-async def registration_client(
-    registration_application: FastAPI,
-) -> AsyncIterator[httpx.AsyncClient]:
-    """Give an HTTP client for the registration app.
-
-    Args:
-        registration_application: The app of the test.
-
-    Yields:
-        A client that talks to the app in memory.
-    """
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=registration_application),
-        base_url="http://test",
-    ) as client:
-        yield client
-
-
 def _build_body(changes: dict[str, object] | None = None) -> dict[str, object]:
     return {**VALID_REGISTRATION_BODY, **(changes or {})}
-
-
-def _read_problem(response: httpx.Response) -> tuple[object, object]:
-    # `.get(...)`, so a missing key fails on the test's own assert.
-    problem = response.json()
-    return (problem.get("code"), problem.get("errors"))
 
 
 async def _read_user_by_email(
@@ -175,13 +121,6 @@ def _build_body_without(field_name: str) -> dict[str, object]:
     body = dict(VALID_REGISTRATION_BODY)
     del body[field_name]
     return body
-
-
-def _read_field_errors(response: httpx.Response) -> list[tuple[object, object]]:
-    # Each field error as (pointer, code); `.get(...)` as in `_read_problem`.
-    errors = response.json().get("errors")
-    assert isinstance(errors, list)
-    return [(error.get("pointer"), error.get("code")) for error in errors]
 
 
 async def test_post_registrations_returns_201_when_body_is_valid(
@@ -266,8 +205,8 @@ async def test_post_registrations_returns_422_with_field_error_when_body_is_inva
 
     # Assert
     assert response.status_code == 422
-    assert _read_problem(response)[0] == "validation_failed"
-    assert _read_field_errors(response) == expected_field_errors
+    assert read_problem_code(response) == "validation_failed"
+    assert read_field_errors(response) == expected_field_errors
 
 
 async def test_post_registrations_returns_201_when_person_turns_18_today(
@@ -298,7 +237,7 @@ async def test_post_registrations_returns_422_when_person_turns_18_tomorrow(
 
     # Assert: refused before any outside call (API_DESIGN §1.12).
     assert response.status_code == 422
-    assert _read_field_errors(response) == [("/date_of_birth", "minimum_age_not_met")]
+    assert read_field_errors(response) == [("/date_of_birth", "minimum_age_not_met")]
     assert fake_leaked_password_checker.checked_password_count == 0
     assert fake_authentication_adapter.users == {}
 
@@ -338,7 +277,7 @@ async def test_post_registrations_returns_422_when_password_is_leaked(
 
     # Assert: no login and no row (SECURITY §4.1).
     assert response.status_code == 422
-    assert _read_problem(response)[0] == "password_rejected"
+    assert read_problem_code(response) == "password_rejected"
     assert fake_authentication_adapter.users == {}
     assert await _read_user_by_email(test_database_engine, "rahim@example.com") is None
 
@@ -398,7 +337,7 @@ async def test_post_registrations_returns_409_when_account_may_exist(
 
     # Assert: a general answer that shows no email (PRD A-07).
     assert response.status_code == 409
-    assert _read_problem(response)[0] == expected_code
+    assert read_problem_code(response) == expected_code
     assert "example.com" not in response.text
 
 
@@ -419,7 +358,7 @@ async def test_post_registrations_returns_409_when_name_differs_only_by_period(
     # Assert: one identity hash for both forms (MEMORY D-189).
     assert first_response.status_code == 201
     assert second_response.status_code == 409
-    assert _read_problem(second_response)[0] == "possible_existing_account"
+    assert read_problem_code(second_response) == "possible_existing_account"
 
 
 async def test_post_registrations_returns_503_when_authentication_is_down(
@@ -437,7 +376,7 @@ async def test_post_registrations_returns_503_when_authentication_is_down(
 
     # Assert: nothing is stored; the user can try again later (MEMORY D-187).
     assert response.status_code == 503
-    assert _read_problem(response)[0] == "service_unavailable"
+    assert read_problem_code(response) == "service_unavailable"
     assert await _read_user_by_email(test_database_engine, "rahim@example.com") is None
 
 
@@ -460,7 +399,7 @@ async def test_post_registrations_returns_429_when_limit_is_exceeded(
 
     # Assert
     assert response.status_code == 429
-    assert _read_problem(response)[0] == "rate_limited"
+    assert read_problem_code(response) == "rate_limited"
     assert response.headers.get("Retry-After") is not None
 
 
@@ -496,7 +435,7 @@ async def test_post_registrations_returns_503_when_rate_limit_store_is_down(
 
     # Assert: the authentication group fails closed (MEMORY D-181).
     assert response.status_code == 503
-    assert _read_problem(response)[0] == "service_unavailable"
+    assert read_problem_code(response) == "service_unavailable"
     assert await _read_user_by_email(test_database_engine, "rahim@example.com") is None
 
 
@@ -537,4 +476,4 @@ async def test_post_registrations_returns_422_when_date_of_birth_is_in_future(
 
     # Assert: a 422 field error, never a 500 (API_DESIGN §1.12).
     assert response.status_code == 422
-    assert _read_field_errors(response) == [("/date_of_birth", "minimum_age_not_met")]
+    assert read_field_errors(response) == [("/date_of_birth", "minimum_age_not_met")]

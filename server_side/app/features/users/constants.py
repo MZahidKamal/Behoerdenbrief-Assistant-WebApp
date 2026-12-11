@@ -5,8 +5,9 @@ them with the database (`tests/integration/features/users/test_users_table.py`).
 
 `LAST_ACTIVITY_UPDATE_INTERVAL` is a rule of the API, not a database value
 (API_DESIGN §2.5). `UsersErrorCode` holds the error codes of this feature
-(API_DESIGN §3.5), and `RegistrationRefusalReason` the reasons in the log
-line of a refused registration (RULES §8).
+(API_DESIGN §3.5), `RegistrationRefusalReason` the reasons in the log line
+of a refused registration, and `RegistrationVerificationRefusalReason` the
+reasons in the log line of a refused code check (RULES §8).
 """
 
 from datetime import timedelta
@@ -59,6 +60,9 @@ class UsersErrorCode(StrEnum):
     # The authentication service refuses the password, or the password is in a
     # leaked-password list (API_DESIGN §4.2, SECURITY §4.1).
     PASSWORD_REJECTED = "password_rejected"  # noqa: S105  (an error code)
+    # The signup code is wrong, expired or already used, or no account waits
+    # for a code with this email. One code for every case (API_DESIGN §4.2).
+    INVALID_VERIFICATION_CODE = "invalid_verification_code"
 
 
 class RegistrationRefusalReason(StrEnum):
@@ -75,3 +79,18 @@ class RegistrationRefusalReason(StrEnum):
     EMAIL_IS_REGISTERED_IN_AUTHENTICATION = "email_is_registered_in_authentication"
     # The password is in a leaked-password list (MEMORY D-170, D-188).
     PASSWORD_IS_LEAKED = "password_is_leaked"  # noqa: S105  (a log reason)
+
+
+class RegistrationVerificationRefusalReason(StrEnum):
+    """Why a code check was refused. Only for the log line (RULES §8).
+
+    The answer to the user is the same for every reason (API_DESIGN §4.2).
+    """
+
+    # No account has this email.
+    NO_ACCOUNT = "no_account"
+    # The account exists, but its status is not `registered`, so the status
+    # update changed no row.
+    ACCOUNT_NOT_AWAITING_VERIFICATION = "account_not_awaiting_verification"
+    # Supabase Auth refused the code: wrong, expired or used (MEMORY D-183).
+    VERIFICATION_CODE_INVALID = "verification_code_invalid"

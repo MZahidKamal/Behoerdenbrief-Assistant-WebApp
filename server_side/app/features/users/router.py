@@ -26,6 +26,8 @@ from app.features.users.repository import UserIdentity
 from app.features.users.schemas import (
     RegistrationRequest,
     RegistrationResponse,
+    RegistrationVerificationRequest,
+    RegistrationVerificationResponse,
     get_latest_allowed_date_of_birth,
 )
 from app.integrations.authentication.base import AuthenticationAdapter
@@ -108,3 +110,40 @@ async def create_registration(
         clock=clock,
     )
     return RegistrationResponse(next_step="enter_verification_code")
+
+
+@router.post(
+    "/registrations/verify",
+    status_code=status.HTTP_200_OK,
+    operation_id="verify_registration",
+    # Runs before the body errors are raised, so every attempt counts, also
+    # an invalid one. This limit slows down guessing of codes (SECURITY §11).
+    dependencies=[AuthenticationRateLimit],
+)
+async def verify_registration_code(
+    registration_verification_request: RegistrationVerificationRequest,
+    database_session: DatabaseSession,
+    authentication_adapter: Annotated[
+        AuthenticationAdapter, Depends(get_authentication_adapter)
+    ],
+) -> RegistrationVerificationResponse:
+    """Confirm the email of a new account with the signup code (API_DESIGN §4.2).
+
+    Args:
+        registration_verification_request: The checked body.
+        database_session: The session of this request; it commits at the end,
+            or rolls back on any error.
+        authentication_adapter: Checks the code with Supabase Auth.
+
+    Returns:
+        Always `{"account_status": "verified"}`.
+    """
+    # The real caller passes the repository module (MEMORY D-186).
+    await service.verify_registration(
+        database_session,
+        registration_verification_request.email,
+        registration_verification_request.code,
+        users_repository=repository,
+        authentication_adapter=authentication_adapter,
+    )
+    return RegistrationVerificationResponse(account_status="verified")

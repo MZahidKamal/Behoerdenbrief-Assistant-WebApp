@@ -45,6 +45,10 @@ NAME_PUNCTUATION_CHARACTERS = frozenset(
 # Only the ISO form `YYYY-MM-DD` (API_DESIGN §4.2).
 ISO_DATE_PATTERN = re.compile(r"\d{4}-\d{2}-\d{2}")
 
+# Exactly 6 ASCII digits (API_DESIGN §4.2). `[0-9]`, not `\d`: in Python,
+# `\d` also matches other digits, for example Bengali digits.
+VERIFICATION_CODE_PATTERN = re.compile(r"[0-9]{6}")
+
 
 def _is_latin_letter(character: str) -> bool:
     # Unicode names Latin letters "LATIN ...", for example "é" is
@@ -181,6 +185,26 @@ def require_iso_date_text(value: object) -> str:
     return value
 
 
+def check_verification_code_format(code: str) -> str:
+    """Allow only exactly 6 ASCII digits, so a wrong form needs no outside call.
+
+    Args:
+        code: The code from the request.
+
+    Returns:
+        The same code.
+
+    Raises:
+        PydanticCustomError: `invalid_format`: not exactly 6 ASCII digits.
+    """
+    if not VERIFICATION_CODE_PATTERN.fullmatch(code):
+        # The message never repeats the code (RULES §7).
+        raise PydanticCustomError(
+            FieldErrorCode.INVALID_FORMAT, "The code must have exactly 6 digits."
+        )
+    return code
+
+
 def get_latest_allowed_date_of_birth(today: date) -> date:
     """Return the latest date of birth of a person who is 18 today.
 
@@ -214,6 +238,7 @@ EmailAddress = Annotated[
 Password = Annotated[SecretStr, AfterValidator(check_password_length)]
 Consent = Annotated[StrictBool, AfterValidator(require_consent)]
 DateOfBirth = Annotated[date, BeforeValidator(require_iso_date_text)]
+VerificationCode = Annotated[str, AfterValidator(check_verification_code_format)]
 
 
 class RegistrationRequest(BaseModel):
@@ -253,3 +278,29 @@ class RegistrationResponse(BaseModel):
     """
 
     next_step: Literal["enter_verification_code"]
+
+
+class RegistrationVerificationRequest(BaseModel):
+    """The body of `POST /api/v1/registrations/verify` (API_DESIGN §4.2).
+
+    An unknown field is refused.
+
+    Attributes:
+        email: The email address of the registration; at most 254 characters.
+        code: The 6-digit code from the email.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailAddress
+    code: VerificationCode
+
+
+class RegistrationVerificationResponse(BaseModel):
+    """The answer of a successful code check (API_DESIGN §4.2).
+
+    Attributes:
+        account_status: Always `verified`.
+    """
+
+    account_status: Literal["verified"]

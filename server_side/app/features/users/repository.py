@@ -223,6 +223,38 @@ async def clear_identity_hash_of_purged_user(
     )
 
 
+async def update_account_status(
+    database_session: AsyncSession,
+    user_id: UUID,
+    current_status: AccountStatus,
+    new_status: AccountStatus,
+) -> bool:
+    """Change the status of one account, but only from the expected status.
+
+    The code check of the registration uses it for `registered` to
+    `verified` (API_DESIGN §4.2).
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account id.
+        current_status: The status that the row must have now.
+        new_status: The status that the row gets.
+
+    Returns:
+        `True` when the row changed; `False` when no row has this id and
+        this status.
+    """
+    # The database checks the status in the same statement. So when two
+    # requests come at the same moment, only the first one changes the row.
+    changed_user_id = await database_session.scalar(
+        update(User)
+        .where(User.id == user_id, User.account_status == current_status)
+        .values(account_status=new_status)
+        .returning(User.id)
+    )
+    return changed_user_id is not None
+
+
 async def create_user(
     database_session: AsyncSession,
     new_user: NewUser,

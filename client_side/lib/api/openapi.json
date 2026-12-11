@@ -69,6 +69,48 @@
           }
         }
       }
+    },
+    "/api/v1/registrations/verify": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Verify Registration Code",
+        "description": "Confirm the email of a new account with the signup code (API_DESIGN §4.2).\n\nArgs:\n    registration_verification_request: The checked body.\n    database_session: The session of this request; it commits at the end,\n        or rolls back on any error.\n    authentication_adapter: Checks the code with Supabase Auth.\n\nReturns:\n    Always `{\"account_status\": \"verified\"}`.",
+        "operationId": "verify_registration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationVerificationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationVerificationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -168,6 +210,42 @@
         ],
         "title": "RegistrationResponse",
         "description": "The answer of a successful registration (API_DESIGN §4.2).\n\nAttributes:\n    next_step: Always `enter_verification_code`."
+      },
+      "RegistrationVerificationRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "code": {
+            "type": "string",
+            "title": "Code"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "code"
+        ],
+        "title": "RegistrationVerificationRequest",
+        "description": "The body of `POST /api/v1/registrations/verify` (API_DESIGN §4.2).\n\nAn unknown field is refused.\n\nAttributes:\n    email: The email address of the registration; at most 254 characters.\n    code: The 6-digit code from the email."
+      },
+      "RegistrationVerificationResponse": {
+        "properties": {
+          "account_status": {
+            "type": "string",
+            "const": "verified",
+            "title": "Account Status"
+          }
+        },
+        "type": "object",
+        "required": [
+          "account_status"
+        ],
+        "title": "RegistrationVerificationResponse",
+        "description": "The answer of a successful code check (API_DESIGN §4.2).\n\nAttributes:\n    account_status: Always `verified`."
       },
       "ValidationError": {
         "properties": {

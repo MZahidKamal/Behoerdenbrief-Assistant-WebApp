@@ -30,7 +30,8 @@ class FakeUsersRepository:
     Attributes:
         created_users: Every `NewUser` given to `create_user`, in order.
         recorded_operations: The name of every write, in order, so a test
-            can check that the old hash is cleared before the insert.
+            can check the order of the writes, for example that the old hash
+            is cleared before the insert.
     """
 
     def __init__(self, stored_users: list[User]) -> None:
@@ -94,6 +95,37 @@ class FakeUsersRepository:
                 and stored_user.account_status == AccountStatus.PURGED
             ):
                 stored_user.identity_hash = None
+
+    async def update_account_status(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        current_status: AccountStatus,
+        new_status: AccountStatus,
+    ) -> bool:
+        """Change the status of the stored account, only from the expected one.
+
+        Like the real query, it changes only the account with this id and
+        this status. The fake has no transaction, so nothing is rolled back.
+
+        Args:
+            database_session: Not used; the protocol needs it.
+            user_id: The id of the account.
+            current_status: The status that the account must have now.
+            new_status: The status that the account gets.
+
+        Returns:
+            `True` when an account changed; `False` otherwise.
+        """
+        self.recorded_operations.append("update_account_status")
+        for stored_user in self._stored_users:
+            if (
+                stored_user.id == user_id
+                and stored_user.account_status == current_status
+            ):
+                stored_user.account_status = new_status
+                return True
+        return False
 
     async def create_user(
         self,
