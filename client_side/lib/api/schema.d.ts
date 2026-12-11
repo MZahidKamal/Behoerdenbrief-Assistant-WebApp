@@ -27,10 +27,52 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/registrations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Registration
+         * @description Register a new person (API_DESIGN §4.2, ARCHITECTURE §7.8).
+         *
+         *     Args:
+         *         registration_request: The checked body.
+         *         database_session: The session of this request; it commits at the end.
+         *         clock: Gives "today" for the age check and the consent time.
+         *         authentication_adapter: Creates the login in Supabase Auth.
+         *         leaked_password_checker: Checks the password against leaked lists.
+         *         identity_hash_key: The key for the identity hash.
+         *         encryption_keys: The keys for the encrypted columns.
+         *
+         *     Returns:
+         *         Always `{"next_step": "enter_verification_code"}`.
+         *
+         *     Raises:
+         *         RequestValidationError: The person is not 18 yet, or the date of
+         *             birth is not in the past (`422`, field error
+         *             `minimum_age_not_met`).
+         */
+        post: operations["create_registration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
+        };
         /**
          * HealthResponse
          * @description The answer of the health check.
@@ -45,6 +87,73 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /**
+         * RegistrationRequest
+         * @description The body of `POST /api/v1/registrations` (API_DESIGN §4.2).
+         *
+         *     The age check needs "today" from the app clock, so the router does it
+         *     (MEMORY D-189). An unknown field is refused.
+         *
+         *     Attributes:
+         *         email: The email address; at most 254 characters.
+         *         password: The password; 12 characters to 72 bytes. Never shown in a
+         *             log or an error.
+         *         first_name: The first name in Latin letters; 1 to 50 characters.
+         *         last_name: The last name in Latin letters; 1 to 50 characters.
+         *         date_of_birth: The date of birth as `YYYY-MM-DD`.
+         *         disclaimer_accepted: Must be `true`.
+         *         privacy_terms_accepted: Must be `true`; includes the consent for
+         *             health and social data (SECURITY §16.2).
+         */
+        RegistrationRequest: {
+            /** Email */
+            email: string;
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string;
+            /**
+             * Date Of Birth
+             * Format: date
+             */
+            date_of_birth: string;
+            /** Disclaimer Accepted */
+            disclaimer_accepted: boolean;
+            /** Privacy Terms Accepted */
+            privacy_terms_accepted: boolean;
+        };
+        /**
+         * RegistrationResponse
+         * @description The answer of a successful registration (API_DESIGN §4.2).
+         *
+         *     Attributes:
+         *         next_step: Always `enter_verification_code`.
+         */
+        RegistrationResponse: {
+            /**
+             * Next Step
+             * @constant
+             */
+            next_step: "enter_verification_code";
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
     };
     responses: never;
@@ -71,6 +180,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HealthResponse"];
+                };
+            };
+        };
+    };
+    create_registration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

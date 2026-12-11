@@ -39,6 +39,9 @@ class UserRole(StrEnum):
 # MEMORY D-179). The inactivity deletion uses this column (PRD H-07).
 LAST_ACTIVITY_UPDATE_INTERVAL: Final = timedelta(days=1)
 
+# A person must be at least this old to register (PRD A-01, API_DESIGN §1.12).
+MINIMUM_AGE_IN_YEARS: Final = 18
+
 
 class UsersErrorCode(StrEnum):
     """The error codes of the `users` feature (API_DESIGN §3.5, §4.2).
@@ -70,3 +73,5 @@ class RegistrationRefusalReason(StrEnum):
     # Supabase Auth refuses the sign-up because it already has a user with
     # this email (EmailAlreadyRegisteredError, MEMORY D-183).
     EMAIL_IS_REGISTERED_IN_AUTHENTICATION = "email_is_registered_in_authentication"
+    # The password is in a leaked-password list (MEMORY D-170, D-188).
+    PASSWORD_IS_LEAKED = "password_is_leaked"  # noqa: S105  (a log reason)

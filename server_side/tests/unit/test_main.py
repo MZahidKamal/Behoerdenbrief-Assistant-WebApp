@@ -11,12 +11,16 @@ import app.core.config as config_module
 import app.main as main_module
 from app.core.config import InvalidSettingsError, get_settings
 from app.core.date_and_time import SystemClock
+from app.core.encryption import EncryptionKeys
 from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
 from app.core.logging import RequestIdMiddleware
 from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
 from app.core.rate_limit_groups import build_rate_limit_groups
 from app.core.security import SupabaseAccessTokenVerifier
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
+from app.integrations.leaked_passwords.have_i_been_pwned import (
+    HaveIBeenPwnedLeakedPasswordChecker,
+)
 from app.main import create_app
 
 # Allure groups the results by feature. The app factory belongs to no feature.
@@ -162,6 +166,37 @@ def test_create_app_stores_supabase_authentication_adapter_when_app_is_built() -
     assert authentication_adapter._publishable_key == settings.supabase_publishable_key
     assert authentication_adapter._secret_key == settings.supabase_secret_key
     assert authentication_adapter._http_transport is None
+
+
+def test_create_app_stores_have_i_been_pwned_checker_in_state() -> None:
+    allure.dynamic.story("SECURITY §4.1")
+
+    # Act
+    application = create_app()
+
+    # Assert: the real checker; tests replace it with the fake (MEMORY
+    # D-188). `getattr` makes a missing value fail on the assert.
+    leaked_password_checker = getattr(
+        application.state, "leaked_password_checker", None
+    )
+    assert isinstance(leaked_password_checker, HaveIBeenPwnedLeakedPasswordChecker)
+
+
+def test_create_app_stores_identity_hash_key_and_encryption_keys() -> None:
+    allure.dynamic.story("SECURITY §13")
+
+    # Arrange: tests/conftest.py has set the keys.
+    settings = get_settings()
+
+    # Act
+    application = create_app()
+
+    # Assert: the keys come from the settings (MEMORY D-121).
+    state = application.state
+    assert getattr(state, "identity_hash_key", None) == settings.identity_hash_key
+    assert getattr(state, "encryption_keys", None) == EncryptionKeys.from_settings(
+        settings
+    )
 
 
 async def test_create_app_closes_database_engine_when_app_stops(

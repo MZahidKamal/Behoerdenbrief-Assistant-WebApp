@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.18
+**Document Version:** 0.19
 **Status:** Draft
 **Last updated:** 2026-12-03
 
@@ -210,7 +210,7 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
 | Rule | Detail |
 |---|---|
 | Thin routers | A route function: dependencies → one service call → response schema. No `if` about business rules |
-| Dependency injection | Service functions receive their repositories and integrations as parameters; FastAPI dependencies in the feature's `dependencies.py` provide the real ones, tests pass fakes |
+| Dependency injection | Service functions receive their repositories and integrations as parameters; FastAPI dependencies in the feature's `dependencies.py` provide the real ones, tests pass fakes; app-wide dependencies come from `core/dependencies.py` (MEMORY D-189); a repository module is passed directly (MEMORY D-186) |
 | Schemas | Pydantic schemas only in `schemas.py`; routers never return ORM models |
 | Repositories | Only SQLAlchemy 2 style (`select()`, `insert()`); raw SQL only inside a repository and only with bound parameters |
 | Encryption | Repositories encrypt on write and decrypt on read with `core/encryption.py`; services work with plain values; admin queries never select encrypted columns (DATA_MODEL §5) |
@@ -407,3 +407,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-03 | 0.16 | §1.5: local pip-audit command with the same flags as CI (T-064, MEMORY D-129) |
 | 2026-12-03 | 0.17 | §11.1: Dependabot branches and pull requests are the only exception to the branch name rule; a Docker update also changes the version in `ci.yml` (T-068, MEMORY D-153) |
 | 2026-12-03 | 0.18 | §11.1: the ruleset `main` enforces green CI (`backend`, `frontend`, `docker`), squash only and no bypass; renaming a CI job needs a ruleset change (T-069, MEMORY D-154) |
+| 2026-12-11 | 0.19 | §4.1: the "Dependency injection" row names `core/dependencies.py` for app-wide dependencies and passing a repository module directly (T-085, MEMORY D-186, D-189) |

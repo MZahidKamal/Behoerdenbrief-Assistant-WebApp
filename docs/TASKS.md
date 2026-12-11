@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.69
+**Document Version:** 0.70
 **Status:** Draft
 **Last updated:** 2026-12-11
 
@@ -46,14 +46,14 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M14 MCP Server | T-284 – T-300 (17) | MCP server at `/mcp` and as a local command, access tokens, protection, MCP tests |
 | M15 Payments | T-301 – T-313 (13) | Stripe Checkout, Portal, webhooks, invoices |
 | M16 Notifications | T-314 – T-324 (11) | Account emails, email and push reminders |
-| M17 Admin Overviews | T-325 – T-336 (12) | Transactions, statistics (including recognition, tools and MCP), users, invoices, audit log, plans |
+| M17 Admin Overviews | T-325 – T-336, T-397 (13) | Transactions, statistics (including recognition, tools and MCP), users, invoices, audit log, plans, help path for a blocked registration |
 | M18 Data Rights and Retention | T-337 – T-351 (15) | Account deletion, data export, inactivity, purge, key rotation, retention jobs |
 | M19 RAG Evaluation | T-352 – T-356 (5) | Evaluation dataset for all launch authorities and chat questions, metrics, calibration |
 | M20 End-to-End and Hardening | T-357 – T-371 (15) | Playwright scenarios, Sentry, security headers, security tests |
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 396 tasks.
+Total: 397 tasks.
 
 ## 3. Tasks
 
@@ -676,13 +676,12 @@ Total: 396 tasks.
   - Learn: k-anonymity and calling a public API safely
   - Note: Done on 2026-12-11. `integrations/leaked_passwords/` has `base.py` (`LeakedPasswordChecker` with `is_password_leaked`), `have_i_been_pwned.py` (`HaveIBeenPwnedLeakedPasswordChecker`: only the 5-character SHA-1 prefix is sent, with `Add-Padding: true`; leaked at a count of 1 or more; 3-second whole-call timeout, no retry; fails open with one WARNING without password data) and `fake.py` (`FakeLeakedPasswordChecker` with a leaked set and a check counter). No app wiring and no new setting; T-085 adds them. 38 unit test cases with `httpx.MockTransport`; all 1116 tests passed with 100% coverage. Each of the 28 failure variants failed its target tests on its own assertion, and pip-audit found no known vulnerabilities. No new dependency. Decisions in MEMORY D-188.
 
-- [ ] **T-085** · `POST /registrations`
-  - Done when: Validation (field limits, age ≥ 18, consents), leaked-password check with T-390 (`422 password_rejected`), authentication rate limit, responses and error codes of API_DESIGN §4.2; API tests
+- [x] **T-085** · `POST /registrations`
+  - Done when: Validation (field limits, allowed name characters, age ≥ 18, consents), leaked-password check with T-390 (`422 password_rejected`), authentication rate limit, responses and error codes of API_DESIGN §4.2; API tests
   - Depends on: T-084, T-396, T-080, T-390
   - Read: API_DESIGN §1.12, §4.2
   - Learn: Request schemas and validation
-  - Note: First name and last name must be in Latin letters, as on German letters. The name normalisation removes some Bengali signs (virama, nukta), so names in Bengali script could give a wrong identity hash (MEMORY D-123). This task decides the exact allowed characters, and the same check applies to the name change in T-092 and to the frontend Zod schema.
-  - Open question: A real new person whose name and date of birth match another account (for example a common name with a 01.01 birth date) stays blocked, and the docs give no help path. Decide a help path (for example a contact address in the 409 message and a manual check) before T-085 is done.
+  - Note: Done on 2026-12-11. `POST /api/v1/registrations` in `features/users/router.py` with `RegistrationRequest` in `features/users/schemas.py` (`extra="forbid"`). Names allow only Latin letters, the space, the hyphens and apostrophes of D-123 and the period, with at least one Latin letter; the period now becomes a space in `normalise_name` (D-123 step 5). Email is checked with `email-validator` (no DNS, no SMTPUTF8), the password has 12 characters to 72 bytes, and the age check uses today's date in Berlin in the router. The leaked-password check runs after the decision and before Supabase Auth. `create_app` stores the checker and the keys in `app.state`, and new getters in `core/dependencies.py` read them. The same name check applies to the name change in T-092 and to the frontend Zod schema. All 1241 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 40 failure variants (M1 to M38, M39a, M39b) failed its target tests on its own assertion or with "DID NOT RAISE", with only the extras recorded before the run. The M38 API run crashed on the database check `ck_users_email_lowercase`, so M38 was proved with a unit test. New dependency `email-validator` 2.4.0 (with `dnspython` 2.9.2). The open question about a help path moved to T-397. Decisions in MEMORY D-189.
 
 - [ ] **T-086** · `POST /registrations/verify`
   - Done when: A correct code sets `account_status = verified`; wrong, expired or used → `invalid_verification_code`; API tests
@@ -2199,6 +2198,13 @@ Total: 396 tasks.
   - Read: API_DESIGN §5.7; PRD AD-08
   - Learn: Privacy-aware admin queries
 
+- [ ] **T-397** · Help path for a person blocked by a false identity match
+  - Done when: A real new person whose name and date of birth match another account has a help path, decided and built (for example a contact address in the `409` message and a manual check by an admin); the docs and tests are updated
+  - Depends on: T-085, T-110, T-327
+  - Read: API_DESIGN §4.2; PRD A-07; MEMORY D-123, D-189
+  - Learn: Manual review path for a blocked registration
+  - Open question: A real new person whose name and date of birth match another account (for example a common name with a 01.01 birth date) stays blocked, and the docs give no help path. Decide a help path (for example a contact address in the 409 message and a manual check) in this task.
+
 - [ ] **T-328** · `GET /admin/invoices`
   - Done when: Filters, pagination, payment method type only; audit entry per view; API tests
   - Depends on: T-112, T-203
@@ -2629,3 +2635,4 @@ Total: 396 tasks.
 | 2026-12-11 | 0.67 | T-084 done (registration decision in `users.service`: identity first, then email; `409 possible_existing_account` and `409 reactivation_available`; a purged match gives `previous_user_id`; nothing written; no new dependency); new task T-396 (create the account at registration, split from T-084, before T-085); T-085 also depends on T-396; M05 44 tasks, total 396; ARCHITECTURE 0.75 §7.8, MEMORY 0.84 D-186, K-55 moved to T-396 |
 | 2026-12-11 | 0.68 | T-396 done (account creation at registration: Supabase Auth user first, then the `users` row with status `registered`; after a purge the old hash is cleared first, in the same transaction; adapter errors to `409`, `422` and `503`; no new dependency); API_DESIGN 0.21 §3.3, §4.2, MEMORY 0.85 D-187, K-55 done |
 | 2026-12-11 | 0.69 | T-390 done (leaked-password check: Have I Been Pwned range adapter with k-anonymity and `Add-Padding`, 3-second whole-call timeout, fails open; fake with leaked set and counter; no wiring, no new setting, no new dependency); ARCHITECTURE 0.76 module tree and §8, MEMORY 0.86 D-188 |
+| 2026-12-11 | 0.70 | T-085 done (`POST /api/v1/registrations`: name rules with the period, email check with `email-validator`, password 12 characters to 72 bytes, age check with today's date in Berlin, leaked-password check after the decision and before Supabase Auth, wiring in `app.state` and `core/dependencies.py`; new dependency `email-validator` 2.4.0); new task T-397 in M17 (help path for a person blocked by a false identity match; the open question moved from T-085); M17 13 tasks, total 397; ARCHITECTURE 0.77 §7.8, API_DESIGN 0.22 §1.12, RULES 0.19 §4.1, MEMORY 0.87 D-189, D-123 updated |

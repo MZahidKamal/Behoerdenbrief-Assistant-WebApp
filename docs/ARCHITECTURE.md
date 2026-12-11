@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.76
+**Document Version:** 0.77
 **Status:** Draft
 **Last updated:** 2026-12-11
 
@@ -596,9 +596,9 @@ Admin role:
 1. User enters email, first name, last name, date of birth, password
 2. POST to backend (users.service), not directly to Supabase:
    a. Normalise first name, last name (Unicode NFC, casefold, ü→ue, ö→oe, ä→ae,
-      ß→ss, other accents removed, hyphen → space, apostrophes removed, single
-      spaces, trimmed; MEMORY D-123) + date of birth → HMAC → compare with
-      stored identity_hash values
+      ß→ss, other accents removed, hyphen and period → space, apostrophes
+      removed, single spaces, trimmed; MEMORY D-123, D-189) + date of birth →
+      HMAC → compare with stored identity_hash values
    b. Match with an account that is not deleted or purged (registered, verified
       or active), or email used by another account → 409 with a general message
                                    ("you may already have an account; log in or reset password");
@@ -1208,3 +1208,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-10 | 0.74 | §11.1: `SUPABASE_SECRET_KEY` required with the prefix `sb_secret_`; new required setting `SUPABASE_PUBLISHABLE_KEY` with the prefix `sb_publishable_` (T-082, MEMORY D-183) |
 | 2026-12-11 | 0.75 | §7.8: the 409 match covers an account that is not deleted or purged (registered, verified or active) and an email used by another account, as API_DESIGN §4.2 (T-084, MEMORY D-186) |
 | 2026-12-11 | 0.76 | Module tree: `integrations/leaked_passwords/` with `base.py`, `fake.py` and `have_i_been_pwned.py`; §8: row for Have I Been Pwned (T-390, MEMORY D-188) |
+| 2026-12-11 | 0.77 | §7.8: a hyphen and a period become a space in the name normalisation (T-085, MEMORY D-189) |

@@ -27,10 +27,65 @@
           }
         }
       }
+    },
+    "/api/v1/registrations": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Create Registration",
+        "description": "Register a new person (API_DESIGN §4.2, ARCHITECTURE §7.8).\n\nArgs:\n    registration_request: The checked body.\n    database_session: The session of this request; it commits at the end.\n    clock: Gives \"today\" for the age check and the consent time.\n    authentication_adapter: Creates the login in Supabase Auth.\n    leaked_password_checker: Checks the password against leaked lists.\n    identity_hash_key: The key for the identity hash.\n    encryption_keys: The keys for the encrypted columns.\n\nReturns:\n    Always `{\"next_step\": \"enter_verification_code\"}`.\n\nRaises:\n    RequestValidationError: The person is not 18 yet, or the date of\n        birth is not in the past (`422`, field error\n        `minimum_age_not_met`).",
+        "operationId": "create_registration",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegistrationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RegistrationResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
       "HealthResponse": {
         "properties": {
           "status": {
@@ -45,6 +100,114 @@
         ],
         "title": "HealthResponse",
         "description": "The answer of the health check.\n\nAttributes:\n    status: Always `ok`. The endpoint is public, so it returns no other\n        data (API_DESIGN §1.1)."
+      },
+      "RegistrationRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          },
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          },
+          "first_name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "First Name"
+          },
+          "last_name": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Last Name"
+          },
+          "date_of_birth": {
+            "type": "string",
+            "format": "date",
+            "title": "Date Of Birth"
+          },
+          "disclaimer_accepted": {
+            "type": "boolean",
+            "title": "Disclaimer Accepted"
+          },
+          "privacy_terms_accepted": {
+            "type": "boolean",
+            "title": "Privacy Terms Accepted"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email",
+          "password",
+          "first_name",
+          "last_name",
+          "date_of_birth",
+          "disclaimer_accepted",
+          "privacy_terms_accepted"
+        ],
+        "title": "RegistrationRequest",
+        "description": "The body of `POST /api/v1/registrations` (API_DESIGN §4.2).\n\nThe age check needs \"today\" from the app clock, so the router does it\n(MEMORY D-189). An unknown field is refused.\n\nAttributes:\n    email: The email address; at most 254 characters.\n    password: The password; 12 characters to 72 bytes. Never shown in a\n        log or an error.\n    first_name: The first name in Latin letters; 1 to 50 characters.\n    last_name: The last name in Latin letters; 1 to 50 characters.\n    date_of_birth: The date of birth as `YYYY-MM-DD`.\n    disclaimer_accepted: Must be `true`.\n    privacy_terms_accepted: Must be `true`; includes the consent for\n        health and social data (SECURITY §16.2)."
+      },
+      "RegistrationResponse": {
+        "properties": {
+          "next_step": {
+            "type": "string",
+            "const": "enter_verification_code",
+            "title": "Next Step"
+          }
+        },
+        "type": "object",
+        "required": [
+          "next_step"
+        ],
+        "title": "RegistrationResponse",
+        "description": "The answer of a successful registration (API_DESIGN §4.2).\n\nAttributes:\n    next_step: Always `enter_verification_code`."
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
       }
     }
   }

@@ -1,11 +1,13 @@
 """Unit tests for the shared dependencies in `app/core/dependencies.py`."""
 
 import ipaddress
+from collections.abc import Callable
 from datetime import UTC, datetime
 
 import allure
 import pytest
 from fastapi import FastAPI, Request
+from pydantic import SecretBytes
 
 from app.core.client_ip_address import build_client_ip_identifier
 from app.core.config import load_settings
@@ -15,12 +17,17 @@ from app.core.dependencies import (
     get_client_identifier,
     get_clock,
     get_database_session_factory,
+    get_encryption_keys,
+    get_identity_hash_key,
+    get_leaked_password_checker,
     get_rate_limit_groups,
     get_rate_limiter,
 )
+from app.core.encryption import EncryptionKeys
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import build_rate_limit_groups
 from app.integrations.authentication.fake import FakeAuthenticationAdapter
+from app.integrations.leaked_passwords.fake import FakeLeakedPasswordChecker
 from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
 )
@@ -137,6 +144,123 @@ def test_get_authentication_adapter_raises_runtime_error_when_app_has_none(
 
     # Assert
     assert "no authentication adapter" in str(error_information.value)
+
+
+# Invented keys, only for these tests; 32 bytes like the real ones.
+TEST_IDENTITY_HASH_KEY = SecretBytes(bytes([9]) * 32)
+TEST_ENCRYPTION_KEYS = EncryptionKeys(
+    keys_by_version={1: bytes(range(32))}, current_version=1
+)
+
+
+@pytest.mark.parametrize(
+    ("getter", "state_name", "stored_value"),
+    [
+        pytest.param(
+            get_leaked_password_checker,
+            "leaked_password_checker",
+            FakeLeakedPasswordChecker(),
+            id="leaked_password_checker",
+        ),
+        pytest.param(
+            get_identity_hash_key,
+            "identity_hash_key",
+            TEST_IDENTITY_HASH_KEY,
+            id="identity_hash_key",
+        ),
+        pytest.param(
+            get_encryption_keys,
+            "encryption_keys",
+            TEST_ENCRYPTION_KEYS,
+            id="encryption_keys",
+        ),
+    ],
+)
+def test_app_state_getter_returns_value_when_app_state_has_it(
+    getter: Callable[[Request], object], state_name: str, stored_value: object
+) -> None:
+    allure.dynamic.story("ARCHITECTURE §8")
+
+    # Arrange
+    application = FastAPI()
+    setattr(application.state, state_name, stored_value)
+    request = Request({"type": "http", "app": application})
+
+    # Act
+    returned_value = getter(request)
+
+    # Assert
+    assert returned_value is stored_value
+
+
+@pytest.mark.parametrize(
+    ("getter", "state_name", "stored_value", "expected_message"),
+    [
+        pytest.param(
+            get_leaked_password_checker,
+            "leaked_password_checker",
+            None,
+            "no leaked-password checker",
+            id="checker_missing",
+        ),
+        pytest.param(
+            get_leaked_password_checker,
+            "leaked_password_checker",
+            object(),
+            "no leaked-password checker",
+            id="checker_object",
+        ),
+        pytest.param(
+            get_identity_hash_key,
+            "identity_hash_key",
+            None,
+            "no identity hash key",
+            id="key_missing",
+        ),
+        pytest.param(
+            get_identity_hash_key,
+            "identity_hash_key",
+            bytes([9]) * 32,
+            "no identity hash key",
+            id="key_plain_bytes",
+        ),
+        pytest.param(
+            get_encryption_keys,
+            "encryption_keys",
+            None,
+            "no encryption keys",
+            id="keys_missing",
+        ),
+        pytest.param(
+            get_encryption_keys,
+            "encryption_keys",
+            {1: bytes(range(32))},
+            "no encryption keys",
+            id="keys_plain_dictionary",
+        ),
+    ],
+)
+def test_app_state_getter_raises_runtime_error_when_value_is_wrong(
+    getter: Callable[[Request], object],
+    state_name: str,
+    stored_value: object,
+    expected_message: str,
+) -> None:
+    allure.dynamic.story("ARCHITECTURE §8")
+
+    # Arrange: an app that was not built with `create_app`, or one with a
+    # value of the wrong type. A plain object has no `is_password_leaked`.
+    application = FastAPI()
+    if stored_value is not None:
+        setattr(application.state, state_name, stored_value)
+    request = Request({"type": "http", "app": application})
+
+    # Act
+    with pytest.raises(RuntimeError) as error_information:
+        getter(request)
+
+    # Assert
+    assert expected_message in str(error_information.value)
 
 
 def test_get_rate_limiter_returns_app_rate_limiter_when_called() -> None:
