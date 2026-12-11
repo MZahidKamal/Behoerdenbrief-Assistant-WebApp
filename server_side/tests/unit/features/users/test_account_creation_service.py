@@ -33,6 +33,7 @@ from app.integrations.authentication.fake import (
     FakeAuthenticationAdapter,
     FakeAuthenticationUser,
 )
+from app.integrations.leaked_passwords.fake import FakeLeakedPasswordChecker
 from tests.support.fake_users_repository import FakeUsersRepository
 from tests.support.fixed_clock import FixedClock
 
@@ -98,12 +99,21 @@ def _make_unavailable(authentication_adapter: FakeAuthenticationAdapter) -> None
     authentication_adapter.is_unavailable = True
 
 
+def _build_leaking_checker() -> FakeLeakedPasswordChecker:
+    # The password of every test is on the leaked list.
+    return FakeLeakedPasswordChecker({REGISTRATION_PASSWORD.get_secret_value()})
+
+
 async def _register(
     users_repository: FakeUsersRepository,
     authentication_adapter: FakeAuthenticationAdapter,
     email: str = REGISTRATION_EMAIL,
+    leaked_password_checker: FakeLeakedPasswordChecker | None = None,
 ) -> None:
-    # The session is never used: the fakes need no database.
+    # The session is never used: the fakes need no database. Without a
+    # checker, a new empty fake allows every password.
+    if leaked_password_checker is None:
+        leaked_password_checker = FakeLeakedPasswordChecker()
     await register_user(
         AsyncSession(),
         email,
@@ -111,6 +121,7 @@ async def _register(
         REGISTRATION_IDENTITY,
         users_repository=users_repository,
         authentication_adapter=authentication_adapter,
+        leaked_password_checker=leaked_password_checker,
         identity_hash_key=IDENTITY_HASH_KEY,
         encryption_keys=ENCRYPTION_KEYS,
         clock=FixedClock(NOW),
@@ -381,6 +392,99 @@ async def test_register_user_sends_the_password_when_account_is_new() -> None:
         for user in authentication_adapter.users.values()
     ]
     assert login_passwords == [REGISTRATION_PASSWORD.get_secret_value()]
+
+
+async def test_register_user_raises_password_rejected_when_password_is_leaked() -> None:
+    allure.dynamic.story(ERROR_CODES_STORY)
+
+    # Arrange
+    users_repository = FakeUsersRepository([])
+    authentication_adapter = FakeAuthenticationAdapter()
+
+    # Act
+    with pytest.raises(AppException) as error_information:
+        await _register(
+            users_repository,
+            authentication_adapter,
+            leaked_password_checker=_build_leaking_checker(),
+        )
+
+    # Assert: 422 before any login exists, so nothing is left in Supabase
+    # Auth or in our table (SECURITY §4.1, MEMORY D-189).
+    assert (error_information.value.status, error_information.value.code) == (
+        422,
+        "password_rejected",
+    )
+    assert authentication_adapter.users == {}
+    assert users_repository.recorded_operations == []
+
+
+async def test_register_user_skips_leak_check_when_registration_is_refused() -> None:
+    allure.dynamic.story(ACCOUNT_CREATION_STORY)
+
+    # Arrange: an active account of the same person.
+    active_user = User(
+        id=uuid4(),
+        email="other@example.com",
+        identity_hash=REGISTRATION_IDENTITY_HASH,
+        account_status=AccountStatus.ACTIVE,
+    )
+    leaked_password_checker = FakeLeakedPasswordChecker()
+
+    # Act
+    with pytest.raises(AppException):
+        await _register(
+            FakeUsersRepository([active_user]),
+            FakeAuthenticationAdapter(),
+            leaked_password_checker=leaked_password_checker,
+        )
+
+    # Assert: a refused registration costs no outside call (MEMORY D-189).
+    assert leaked_password_checker.checked_password_count == 0
+
+
+async def test_register_user_checks_password_once_when_decision_allows_it() -> None:
+    allure.dynamic.story(ACCOUNT_CREATION_STORY)
+
+    # Arrange
+    users_repository = FakeUsersRepository([])
+    leaked_password_checker = FakeLeakedPasswordChecker()
+
+    # Act
+    await _register(
+        users_repository,
+        FakeAuthenticationAdapter(),
+        leaked_password_checker=leaked_password_checker,
+    )
+
+    # Assert: one check, and the account is created.
+    assert leaked_password_checker.checked_password_count == 1
+    assert users_repository.recorded_operations == ["create_user"]
+
+
+async def test_register_user_logs_leak_refusal_without_password_when_leaked(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(LOGGING_STORY)
+
+    # Act
+    with caplog.at_level(logging.INFO), pytest.raises(AppException):
+        await _register(
+            FakeUsersRepository([]),
+            FakeAuthenticationAdapter(),
+            leaked_password_checker=_build_leaking_checker(),
+        )
+
+    # Assert: one INFO line with the reason only (RULES §8, SECURITY §15).
+    service_records = [
+        record for record in caplog.records if record.name == SERVICE_LOGGER_NAME
+    ]
+    assert len(service_records) == 1
+    assert service_records[0].levelno == logging.INFO
+    assert vars(service_records[0]).get("refusal_reason") == "password_is_leaked"
+    password_text = REGISTRATION_PASSWORD.get_secret_value()
+    record_texts = [str(value) for value in vars(service_records[0]).values()]
+    assert not any(password_text in record_text for record_text in record_texts)
 
 
 def test_password_rejected_error_has_422_and_code_when_raised() -> None:

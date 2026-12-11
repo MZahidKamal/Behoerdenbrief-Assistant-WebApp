@@ -1,0 +1,110 @@
+"""Routes of the `users` feature (API_DESIGN §4.2).
+
+Each route calls one service function (RULES §4.1).
+"""
+
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, status
+from fastapi.exceptions import RequestValidationError
+from pydantic import SecretBytes
+
+from app.core.date_and_time import Clock, get_berlin_calendar_day
+from app.core.dependencies import (
+    AuthenticationRateLimit,
+    DatabaseSession,
+    get_authentication_adapter,
+    get_clock,
+    get_encryption_keys,
+    get_identity_hash_key,
+    get_leaked_password_checker,
+)
+from app.core.encryption import EncryptionKeys
+from app.core.exceptions import FieldErrorCode
+from app.features.users import repository, service
+from app.features.users.repository import UserIdentity
+from app.features.users.schemas import (
+    RegistrationRequest,
+    RegistrationResponse,
+    get_latest_allowed_date_of_birth,
+)
+from app.integrations.authentication.base import AuthenticationAdapter
+from app.integrations.leaked_passwords.base import LeakedPasswordChecker
+
+router = APIRouter(tags=["users"])
+
+
+@router.post(
+    "/registrations",
+    status_code=status.HTTP_201_CREATED,
+    operation_id="create_registration",
+    # Runs before the body errors are raised, so every attempt counts, also
+    # an invalid one (SECURITY §11).
+    dependencies=[AuthenticationRateLimit],
+)
+async def create_registration(
+    registration_request: RegistrationRequest,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    authentication_adapter: Annotated[
+        AuthenticationAdapter, Depends(get_authentication_adapter)
+    ],
+    leaked_password_checker: Annotated[
+        LeakedPasswordChecker, Depends(get_leaked_password_checker)
+    ],
+    identity_hash_key: Annotated[SecretBytes, Depends(get_identity_hash_key)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+) -> RegistrationResponse:
+    """Register a new person (API_DESIGN §4.2, ARCHITECTURE §7.8).
+
+    Args:
+        registration_request: The checked body.
+        database_session: The session of this request; it commits at the end.
+        clock: Gives "today" for the age check and the consent time.
+        authentication_adapter: Creates the login in Supabase Auth.
+        leaked_password_checker: Checks the password against leaked lists.
+        identity_hash_key: The key for the identity hash.
+        encryption_keys: The keys for the encrypted columns.
+
+    Returns:
+        Always `{"next_step": "enter_verification_code"}`.
+
+    Raises:
+        RequestValidationError: The person is not 18 yet, or the date of
+            birth is not in the past (`422`, field error
+            `minimum_age_not_met`).
+    """
+    # Field validation, not a business rule (RULES §4.1): the age limit of
+    # API_DESIGN §1.12 needs "today" in Berlin from the app clock, which a
+    # schema cannot get (MEMORY D-189). A date in the future is also after
+    # the limit, so it gets the same field error.
+    today = get_berlin_calendar_day(clock.now())
+    if registration_request.date_of_birth > get_latest_allowed_date_of_birth(today):
+        raise RequestValidationError(
+            [
+                {
+                    "type": FieldErrorCode.MINIMUM_AGE_NOT_MET,
+                    "loc": ("body", "date_of_birth"),
+                    "msg": "The person must be at least 18 years old.",
+                }
+            ]
+        )
+
+    # The real caller passes the repository module (MEMORY D-186).
+    await service.register_user(
+        database_session,
+        registration_request.email,
+        registration_request.password,
+        UserIdentity(
+            first_name=registration_request.first_name,
+            last_name=registration_request.last_name,
+            date_of_birth=registration_request.date_of_birth,
+        ),
+        users_repository=repository,
+        authentication_adapter=authentication_adapter,
+        leaked_password_checker=leaked_password_checker,
+        identity_hash_key=identity_hash_key,
+        encryption_keys=encryption_keys,
+        clock=clock,
+    )
+    return RegistrationResponse(next_step="enter_verification_code")

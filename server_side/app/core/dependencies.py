@@ -12,7 +12,7 @@ from typing import Annotated, Final
 
 from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import SecretStr
+from pydantic import SecretBytes, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.client_ip_address import identify_client
@@ -21,6 +21,7 @@ from app.core.database import (
     discard_after_commit_callbacks,
 )
 from app.core.date_and_time import Clock
+from app.core.encryption import EncryptionKeys
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
 from app.core.security import (
@@ -41,6 +42,7 @@ from app.integrations.authentication.base import (
     AuthenticationAdapterError,
     SessionRevocationScope,
 )
+from app.integrations.leaked_passwords.base import LeakedPasswordChecker
 
 logger = logging.getLogger(__name__)
 
@@ -177,6 +179,66 @@ def get_authentication_adapter(request: Request) -> AuthenticationAdapter:
     if not isinstance(authentication_adapter, AuthenticationAdapter):
         raise RuntimeError("the app has no authentication adapter")
     return authentication_adapter
+
+
+def get_leaked_password_checker(request: Request) -> LeakedPasswordChecker:
+    """Return the leaked-password checker that `create_app` stored in the app state.
+
+    There is one checker per app. A test can put the fake checker there
+    (ARCHITECTURE §8).
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The leaked-password checker.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    leaked_password_checker = getattr(
+        request.app.state, "leaked_password_checker", None
+    )
+    if not isinstance(leaked_password_checker, LeakedPasswordChecker):
+        raise RuntimeError("the app has no leaked-password checker")
+    return leaked_password_checker
+
+
+def get_identity_hash_key(request: Request) -> SecretBytes:
+    """Return the identity hash key that `create_app` stored in the app state.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The key for the identity hash (SECURITY §5.4). Never shown when
+        printed.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    identity_hash_key = getattr(request.app.state, "identity_hash_key", None)
+    if not isinstance(identity_hash_key, SecretBytes):
+        raise RuntimeError("the app has no identity hash key")
+    return identity_hash_key
+
+
+def get_encryption_keys(request: Request) -> EncryptionKeys:
+    """Return the encryption keys that `create_app` stored in the app state.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The keys for the encrypted columns (MEMORY D-121).
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    encryption_keys = getattr(request.app.state, "encryption_keys", None)
+    if not isinstance(encryption_keys, EncryptionKeys):
+        raise RuntimeError("the app has no encryption keys")
+    return encryption_keys
 
 
 def get_rate_limiter(request: Request) -> RateLimiter:

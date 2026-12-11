@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from app.core.config import get_settings
 from app.core.database import create_database_engine, create_session_factory
 from app.core.date_and_time import SystemClock
+from app.core.encryption import EncryptionKeys
 from app.core.exceptions import register_exception_handlers
 from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
 from app.core.logging import RequestIdMiddleware, configure_logging
@@ -30,7 +31,11 @@ from app.core.security import (
     build_json_web_key_set_url,
 )
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.features.users.router import router as users_router
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
+from app.integrations.leaked_passwords.have_i_been_pwned import (
+    HaveIBeenPwnedLeakedPasswordChecker,
+)
 
 # CORS rules (SECURITY §12, MEMORY D-112). Only the methods of API_DESIGN.
 # Only the headers the frontend sends: the login token and the body type.
@@ -166,6 +171,17 @@ def create_app() -> FastAPI:
         settings.supabase_secret_key,
     )
 
+    # One leaked-password checker for the whole app. The registration uses it
+    # before it creates a login (SECURITY §4.1, MEMORY D-188). Creating it
+    # makes no call; every check opens its own HTTP client.
+    application.state.leaked_password_checker = HaveIBeenPwnedLeakedPasswordChecker()
+
+    # The keys for the identity hash and the encrypted columns (MEMORY D-121).
+    # The hash key stays a `SecretBytes`, and `EncryptionKeys` never shows its
+    # keys when printed, so no log or error shows a key (SECURITY §13).
+    application.state.identity_hash_key = settings.identity_hash_key
+    application.state.encryption_keys = EncryptionKeys.from_settings(settings)
+
     # Count every request per IP address (SECURITY §11). The first middleware
     # added is the innermost one. So CORS answers a preflight before it and
     # a preflight is not counted; its `429` answer gets the CORS headers; and
@@ -210,6 +226,9 @@ def create_app() -> FastAPI:
 
     # Connect the routes. `/health` has no `/api/v1` prefix (API_DESIGN §1.1).
     application.include_router(health_router)
+
+    # The feature routes live under `/api/v1` (API_DESIGN §1.1).
+    application.include_router(users_router, prefix="/api/v1")
 
     return application
 

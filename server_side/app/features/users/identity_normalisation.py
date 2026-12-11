@@ -25,9 +25,17 @@ HYPHEN_CHARACTERS = "-‐‑–"
 # apostrophe (U+02BC).
 APOSTROPHE_CHARACTERS = "'’ʼ"
 
-# Every hyphen becomes a space, and every apostrophe is removed.
-HYPHEN_AND_APOSTROPHE_REPLACEMENTS = str.maketrans(
-    HYPHEN_CHARACTERS, " " * len(HYPHEN_CHARACTERS), APOSTROPHE_CHARACTERS
+# The ASCII full stop. "Md. Rahim", "Md.Rahim" and "Md Rahim" are the same
+# name, so a period becomes a space, like a hyphen (MEMORY D-189).
+PERIOD_CHARACTER = "."
+
+# Every hyphen and every period becomes a space, and every apostrophe is
+# removed.
+CHARACTERS_REPLACED_BY_SPACE = HYPHEN_CHARACTERS + PERIOD_CHARACTER
+NAME_PUNCTUATION_REPLACEMENTS = str.maketrans(
+    CHARACTERS_REPLACED_BY_SPACE,
+    " " * len(CHARACTERS_REPLACED_BY_SPACE),
+    APOSTROPHE_CHARACTERS,
 )
 
 
@@ -45,7 +53,7 @@ def normalise_name(name: str) -> str:
 
     Raises:
         ValueError: Nothing is left after normalisation, for example for
-            "", "   ", "-" or "'".
+            "", "   ", "-", "." or "'".
     """
     # Step 1: NFC joins a "u" + combining "¨" (two characters) into one
     # "ü", so the German rule below can find it (MEMORY D-123).
@@ -69,9 +77,9 @@ def normalise_name(name: str) -> str:
         if not unicodedata.combining(character)
     )
 
-    # Step 5: "Meyer-Schmidt" matches "Meyer Schmidt", and "D'Souza"
-    # matches "DSouza".
-    normalised_name = normalised_name.translate(HYPHEN_AND_APOSTROPHE_REPLACEMENTS)
+    # Step 5: "Meyer-Schmidt" matches "Meyer Schmidt", "Md.Rahim" matches
+    # "Md Rahim", and "D'Souza" matches "DSouza".
+    normalised_name = normalised_name.translate(NAME_PUNCTUATION_REPLACEMENTS)
 
     # Steps 6 and 7: `split()` without an argument splits at every kind of
     # whitespace (spaces, tabs, line breaks) and drops it at both ends. So

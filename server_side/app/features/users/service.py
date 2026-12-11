@@ -33,6 +33,7 @@ from app.features.users.identity_normalisation import (
 from app.features.users.models import User
 from app.features.users.repository import DecryptedUser, NewUser, UserIdentity
 from app.integrations.authentication import base as authentication_base
+from app.integrations.leaked_passwords.base import LeakedPasswordChecker
 
 logger = logging.getLogger(__name__)
 
@@ -179,11 +180,12 @@ async def register_user(
     *,
     users_repository: UsersRepository,
     authentication_adapter: authentication_base.AuthenticationAdapter,
+    leaked_password_checker: LeakedPasswordChecker,
     identity_hash_key: SecretBytes,
     encryption_keys: EncryptionKeys,
     clock: Clock,
 ) -> DecryptedUser:
-    """Register a person: decide, create the login, then store the account.
+    """Register a person: decide, check the password, create the login, store.
 
     The login in Supabase Auth comes first, because its id becomes `users.id`
     (ARCHITECTURE §7.8). If the insert fails later, the request rolls back and
@@ -199,6 +201,7 @@ async def register_user(
         users_repository: The queries and writes: the module `repository` or
             a fake.
         authentication_adapter: The authentication service or a fake.
+        leaked_password_checker: The leaked-password service or a fake.
         identity_hash_key: The key from the settings (`IDENTITY_HASH_KEY`).
         encryption_keys: The keys for the identity columns.
         clock: Gives the time of both consents.
@@ -210,7 +213,8 @@ async def register_user(
         ReactivationAvailableError: The identity matches a deleted account.
         PossibleExistingAccountError: The identity or the email is already
             used, or Supabase Auth already has a user with this email.
-        PasswordRejectedError: Supabase Auth refuses the password.
+        PasswordRejectedError: The password is in a leaked-password list, or
+            Supabase Auth refuses it.
         RegistrationServiceUnavailableError: Supabase Auth cannot be reached.
         ValueError: A name is empty after normalisation (MEMORY D-123).
     """
@@ -221,6 +225,14 @@ async def register_user(
         users_repository=users_repository,
         identity_hash_key=identity_hash_key,
     )
+
+    # After the decision, so a refused registration costs no outside call;
+    # before Supabase Auth, so a leaked password never creates a login
+    # (MEMORY D-189). When the service is down, the checker allows the
+    # password itself (MEMORY D-188).
+    if await leaked_password_checker.is_password_leaked(password):
+        _log_refused_registration(RegistrationRefusalReason.PASSWORD_IS_LEAKED)
+        raise PasswordRejectedError
 
     # The adapter errors become the answers of API_DESIGN §4.2.
     try:

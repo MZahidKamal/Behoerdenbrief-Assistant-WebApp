@@ -156,6 +156,23 @@ def test_normalise_name_removes_apostrophe_when_name_has_apostrophe(
 
 @pytest.mark.parametrize(
     "name",
+    ["Md. Rahim", "Md.Rahim", "MD.  Rahim", "Md Rahim"],
+    ids=["period_and_space", "period_only", "upper_period_spaces", "no_period"],
+)
+def test_normalise_name_turns_period_into_space_when_name_has_period(
+    name: str,
+) -> None:
+    allure.dynamic.story(DUPLICATE_CHECK_STORY)
+
+    # Act
+    normalised_name = normalise_name(name)
+
+    # Assert: a period becomes a space, like a hyphen (MEMORY D-189).
+    assert normalised_name == "md rahim"
+
+
+@pytest.mark.parametrize(
+    "name",
     ["  Anna   Maria  ", "Anna\tMaria", "Anna\nMaria", "Anna Maria"],
     ids=["many_spaces", "tab", "line_break", "non_breaking_space"],
 )
@@ -171,7 +188,7 @@ def test_normalise_name_uses_one_space_when_whitespace_differs(name: str) -> Non
 
 @pytest.mark.parametrize(
     "name",
-    ["", "   ", "\t\n", "-", "'", "  -  ", "’‑ʼ", "́"],
+    ["", "   ", "\t\n", "-", "'", "  -  ", ".", " . ", "’‑ʼ", "́"],
     ids=[
         "empty",
         "only_spaces",
@@ -179,6 +196,8 @@ def test_normalise_name_uses_one_space_when_whitespace_differs(name: str) -> Non
         "only_hyphen",
         "only_apostrophe",
         "hyphen_between_spaces",
+        "only_period",
+        "period_between_spaces",
         "only_typographic_marks",
         "only_combining_accent",
     ],
@@ -193,8 +212,8 @@ def test_normalise_name_raises_value_error_when_result_is_empty(name: str) -> No
 
 @pytest.mark.parametrize(
     "name",
-    ["  MÜLLER-Lüdenscheidt ", "D’Souza", "José", "Søren"],
-    ids=["german", "apostrophe", "accent", "no_decomposition"],
+    ["  MÜLLER-Lüdenscheidt ", "D’Souza", "José", "Søren", "Md. Rahim"],
+    ids=["german", "apostrophe", "accent", "no_decomposition", "period"],
 )
 def test_normalise_name_returns_same_value_when_result_is_normalised_again(
     name: str,
