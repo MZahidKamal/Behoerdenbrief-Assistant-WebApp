@@ -6,7 +6,12 @@ a refused code leaves the stored status `registered`. Every name, email,
 password and code is invented.
 """
 
+import hashlib
+import hmac
 import logging
+import math
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import date
 from uuid import UUID
 
@@ -89,6 +94,34 @@ def _read_valid_code(fake_authentication_adapter: FakeAuthenticationAdapter) -> 
 
 def _build_body(code: object) -> dict[str, object]:
     return {"email": REGISTRATION_EMAIL, "code": code}
+
+
+# The per-email group: 5 checks in 15 minutes (SECURITY §11, MEMORY D-191).
+EMAIL_LIMIT = 5
+EMAIL_WINDOW_SECONDS = 900
+EMAIL_COUNTER_KEY_START = "rate_limit:verification_code_email:"
+# Invented, never an account in these tests.
+OTHER_EMAIL = "karim@example.com"
+
+
+@asynccontextmanager
+async def _open_client_from_address(
+    application: FastAPI, client_address: str
+) -> AsyncIterator[httpx.AsyncClient]:
+    # The test app counts the direct connection (TRUSTED_PROXY_COUNT 0), so
+    # each client here is one IP address (SECURITY §11).
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=application, client=(client_address, 50000)),
+        base_url="http://test",
+    ) as client:
+        yield client
+
+
+def _build_expected_retry_after() -> str:
+    # The seconds until the 15-minute window of NOW ends, rounded up.
+    timestamp = NOW.timestamp()
+    window_end = (int(timestamp // EMAIL_WINDOW_SECONDS) + 1) * EMAIL_WINDOW_SECONDS
+    return str(math.ceil(window_end - timestamp))
 
 
 async def test_post_registrations_verify_returns_200_when_code_is_right(
@@ -422,3 +455,112 @@ async def test_post_registrations_verify_logs_no_code_or_email_when_code_is_wron
     ]
     assert not any(WRONG_CODE in record_text for record_text in record_texts)
     assert not any("rahim" in record_text.lower() for record_text in record_texts)
+
+
+async def test_post_registrations_verify_returns_429_when_many_addresses_use_one_email(
+    registration_application: FastAPI,
+    test_database_engine: AsyncEngine,
+    fake_authentication_adapter: FakeAuthenticationAdapter,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_STORY)
+
+    # Arrange: 5 wrong codes, each from another IP address (RFC 5737), so
+    # no per-IP counter comes near its limit.
+    user_id = await _create_account(
+        registration_application, test_database_engine, fake_authentication_adapter
+    )
+    for address_number in range(1, EMAIL_LIMIT + 1):
+        async with _open_client_from_address(
+            registration_application, f"203.0.113.{address_number}"
+        ) as client:
+            refused_response = await client.post(
+                VERIFY_PATH, json=_build_body(WRONG_CODE)
+            )
+        assert refused_response.status_code == 400
+    valid_code = _read_valid_code(fake_authentication_adapter)
+
+    # Act: the right code, from a sixth address.
+    async with _open_client_from_address(
+        registration_application, "203.0.113.100"
+    ) as client:
+        response = await client.post(VERIFY_PATH, json=_build_body(valid_code))
+
+    # Assert: refused before Supabase Auth; the row is unchanged.
+    assert response.status_code == 429
+    assert read_problem_code(response) == "rate_limited"
+    assert response.headers.get("Retry-After") == _build_expected_retry_after()
+    assert await _read_account_status(test_database_engine, user_id) == "registered"
+    assert fake_authentication_adapter.users[user_id].is_email_confirmed is False
+
+
+async def test_post_registrations_verify_returns_429_when_email_has_no_account(
+    registration_client: httpx.AsyncClient,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_STORY)
+
+    # Arrange
+    other_body = {"email": OTHER_EMAIL, "code": WRONG_CODE}
+    for _ in range(EMAIL_LIMIT):
+        refused_response = await registration_client.post(VERIFY_PATH, json=other_body)
+        assert refused_response.status_code == 400
+
+    # Act
+    response = await registration_client.post(VERIFY_PATH, json=other_body)
+
+    # Assert: the same answer as for an email with an account (MEMORY D-191).
+    assert response.status_code == 429
+    assert read_problem_code(response) == "rate_limited"
+
+
+async def test_post_registrations_verify_returns_400_when_other_email_reached_limit(
+    registration_application: FastAPI,
+    registration_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    fake_authentication_adapter: FakeAuthenticationAdapter,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_STORY)
+
+    # Arrange: the other email uses up its limit.
+    await _create_account(
+        registration_application, test_database_engine, fake_authentication_adapter
+    )
+    other_body = {"email": OTHER_EMAIL, "code": WRONG_CODE}
+    for _ in range(EMAIL_LIMIT):
+        refused_response = await registration_client.post(VERIFY_PATH, json=other_body)
+        assert refused_response.status_code == 400
+
+    # Act
+    response = await registration_client.post(VERIFY_PATH, json=_build_body(WRONG_CODE))
+
+    # Assert: this email has its own counter.
+    assert response.status_code == 400
+    assert read_problem_code(response) == "invalid_verification_code"
+
+
+async def test_post_registrations_verify_stores_hashed_email_key_when_code_is_checked(
+    registration_application: FastAPI,
+    registration_client: httpx.AsyncClient,
+    rate_limit_counter_store: InMemoryRateLimitCounterStore,
+) -> None:
+    allure.dynamic.story(RATE_LIMIT_STORY)
+
+    # Arrange: the app's own key, built the same way as in the app.
+    rate_limit_hash_key: bytes = registration_application.state.rate_limit_ip_hash_key
+    identifier = hmac.new(
+        rate_limit_hash_key, f"email:{REGISTRATION_EMAIL}".encode(), hashlib.sha256
+    ).hexdigest()
+    window_number = int(NOW.timestamp() // EMAIL_WINDOW_SECONDS)
+
+    # Act
+    await registration_client.post(VERIFY_PATH, json=_build_body(WRONG_CODE))
+
+    # Assert: one email counter with the exact key; no key holds the email.
+    email_counter_keys = [
+        key
+        for key, _ in rate_limit_counter_store.calls
+        if key.startswith(EMAIL_COUNTER_KEY_START)
+    ]
+    assert email_counter_keys == [
+        f"{EMAIL_COUNTER_KEY_START}{window_number}:{identifier}"
+    ]
+    assert all("rahim" not in key for key, _ in rate_limit_counter_store.calls)

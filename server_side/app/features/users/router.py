@@ -18,9 +18,14 @@ from app.core.dependencies import (
     get_encryption_keys,
     get_identity_hash_key,
     get_leaked_password_checker,
+    get_rate_limit_groups,
+    get_rate_limit_hash_key,
+    get_rate_limiter,
 )
 from app.core.encryption import EncryptionKeys
 from app.core.exceptions import FieldErrorCode
+from app.core.rate_limit import RateLimiter
+from app.core.rate_limit_groups import RateLimitGroups
 from app.features.users import repository, service
 from app.features.users.repository import UserIdentity
 from app.features.users.schemas import (
@@ -126,6 +131,9 @@ async def verify_registration_code(
     authentication_adapter: Annotated[
         AuthenticationAdapter, Depends(get_authentication_adapter)
     ],
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
+    rate_limit_hash_key: Annotated[bytes, Depends(get_rate_limit_hash_key)],
 ) -> RegistrationVerificationResponse:
     """Confirm the email of a new account with the signup code (API_DESIGN §4.2).
 
@@ -134,6 +142,9 @@ async def verify_registration_code(
         database_session: The session of this request; it commits at the end,
             or rolls back on any error.
         authentication_adapter: Checks the code with Supabase Auth.
+        rate_limiter: Counts the code checks per email.
+        rate_limit_groups: The group `verification_code_email` is in it.
+        rate_limit_hash_key: Turns the email into the counter identifier.
 
     Returns:
         Always `{"account_status": "verified"}`.
@@ -145,5 +156,8 @@ async def verify_registration_code(
         registration_verification_request.code,
         users_repository=repository,
         authentication_adapter=authentication_adapter,
+        rate_limiter=rate_limiter,
+        verification_code_rate_limit=rate_limit_groups.verification_code_email,
+        rate_limit_hash_key=rate_limit_hash_key,
     )
     return RegistrationVerificationResponse(account_status="verified")

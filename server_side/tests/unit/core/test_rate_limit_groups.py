@@ -19,6 +19,7 @@ def _build_settings() -> Settings:
             "rate_limit_per_minute_ip": 11,
             "rate_limit_per_minute_user": 12,
             "rate_limit_authentication_per_15_minutes_ip": 13,
+            "rate_limit_verification_code_per_15_minutes_email": 17,
             "rate_limit_uploads_per_hour_user": 14,
             "rate_limit_chat_per_minute_user": 15,
             "rate_limit_exports_per_day_user": 16,
@@ -40,6 +41,7 @@ def test_build_rate_limit_groups_uses_setting_values_when_groups_are_built() -> 
     assert groups.general_ip.limit == 11
     assert groups.general_user.limit == 12
     assert groups.authentication.limit == 13
+    assert groups.verification_code_email.limit == 17
     assert groups.upload.limit == 14
     assert groups.chat.limit == 15
     assert groups.export.limit == 16
@@ -57,6 +59,7 @@ def test_build_rate_limit_groups_uses_windows_of_security_when_groups_are_built(
     assert groups.general_ip.window_seconds == 60
     assert groups.general_user.window_seconds == 60
     assert groups.authentication.window_seconds == 900
+    assert groups.verification_code_email.window_seconds == 900
     assert groups.upload.window_seconds == 3600
     assert groups.chat.window_seconds == 60
     assert groups.export.window_seconds == 86400
@@ -73,6 +76,7 @@ def test_build_rate_limit_groups_sets_fail_rules_when_groups_are_built() -> None
     assert groups.general_ip.allow_requests_when_store_unavailable is True
     assert groups.general_user.allow_requests_when_store_unavailable is True
     assert groups.authentication.allow_requests_when_store_unavailable is False
+    assert groups.verification_code_email.allow_requests_when_store_unavailable is False
     assert groups.upload.allow_requests_when_store_unavailable is False
     assert groups.chat.allow_requests_when_store_unavailable is False
     assert groups.export.allow_requests_when_store_unavailable is False
@@ -90,8 +94,10 @@ def test_build_rate_limit_groups_gives_each_group_its_own_name_when_built() -> N
         groups.general_ip.name,
         groups.general_user.name,
         groups.authentication.name,
+        groups.verification_code_email.name,
         groups.upload.name,
         groups.chat.name,
         groups.export.name,
     ]
-    assert len(set(names)) == 6
+    assert len(set(names)) == 7
+    assert groups.verification_code_email.name == "verification_code_email"

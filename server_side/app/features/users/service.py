@@ -21,7 +21,9 @@ from pydantic import SecretBytes, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.date_and_time import Clock
+from app.core.email_rate_limit_identifier import build_email_identifier
 from app.core.encryption import EncryptionKeys, build_identity_hash
+from app.core.rate_limit import RateLimit, RateLimiter
 from app.features.users.constants import (
     AccountStatus,
     RegistrationRefusalReason,
@@ -298,6 +300,9 @@ async def verify_registration(
     *,
     users_repository: UsersRepository,
     authentication_adapter: authentication_base.AuthenticationAdapter,
+    rate_limiter: RateLimiter,
+    verification_code_rate_limit: RateLimit,
+    rate_limit_hash_key: bytes,
 ) -> None:
     """Confirm the email of a new account with the signup code.
 
@@ -313,14 +318,30 @@ async def verify_registration(
         users_repository: The queries and writes: the module `repository` or
             a fake.
         authentication_adapter: The authentication service or a fake.
+        rate_limiter: Counts the code checks per email (SECURITY §11).
+        verification_code_rate_limit: The group `verification_code_email`.
+        rate_limit_hash_key: The key that turns the email into the counter
+            identifier, so Redis never holds the email (MEMORY D-191).
 
     Raises:
+        RateLimitExceededError: This email had too many code checks in the
+            current window (`429 rate_limited`, MEMORY D-191).
+        RateLimitServiceUnavailableError: The counter store is down; this
+            limit fails closed (`503 service_unavailable`).
         InvalidVerificationCodeError: No account has this email, the account
             is not `registered`, or the code is wrong, expired or used.
         RegistrationServiceUnavailableError: Supabase Auth cannot be reached.
     """
     # The stored email is always lowercase (MEMORY D-174).
     lowercase_email = email.lower()
+
+    # Count every check of this email before any lookup, also for an email
+    # without an account, so a `429` never tells whether an account exists.
+    # All IP addresses share this counter (MEMORY D-191, K-48).
+    await rate_limiter.check_rate_limit(
+        verification_code_rate_limit,
+        build_email_identifier(lowercase_email, rate_limit_hash_key),
+    )
 
     user = await users_repository.get_user_by_email(database_session, lowercase_email)
     if user is None:

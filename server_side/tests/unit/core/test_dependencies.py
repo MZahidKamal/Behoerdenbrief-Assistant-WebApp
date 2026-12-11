@@ -21,6 +21,7 @@ from app.core.dependencies import (
     get_identity_hash_key,
     get_leaked_password_checker,
     get_rate_limit_groups,
+    get_rate_limit_hash_key,
     get_rate_limiter,
 )
 from app.core.encryption import EncryptionKeys
@@ -342,6 +343,46 @@ def test_get_rate_limit_groups_raises_runtime_error_when_app_has_none(
 
     # Assert
     assert "no rate limit groups" in str(error_information.value)
+
+
+def test_get_rate_limit_hash_key_returns_app_key_when_app_has_it() -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange: an invented key.
+    application = FastAPI()
+    rate_limit_hash_key = bytes(range(32))
+    application.state.rate_limit_ip_hash_key = rate_limit_hash_key
+    request = Request({"type": "http", "app": application})
+
+    # Act
+    returned_key = get_rate_limit_hash_key(request)
+
+    # Assert
+    assert returned_key is rate_limit_hash_key
+
+
+@pytest.mark.parametrize(
+    "stored_value",
+    [None, "not bytes"],
+    ids=["missing", "wrong_type"],
+)
+def test_get_rate_limit_hash_key_raises_runtime_error_when_app_has_none(
+    stored_value: object,
+) -> None:
+    allure.dynamic.story("SECURITY §11")
+
+    # Arrange: an app that was not built with `create_app`.
+    application = FastAPI()
+    if stored_value is not None:
+        application.state.rate_limit_ip_hash_key = stored_value
+    request = Request({"type": "http", "app": application})
+
+    # Act
+    with pytest.raises(RuntimeError) as error_information:
+        get_rate_limit_hash_key(request)
+
+    # Assert
+    assert "no rate limit hash key" in str(error_information.value)
 
 
 def test_get_client_identifier_returns_hashed_address_when_app_has_settings() -> None:
