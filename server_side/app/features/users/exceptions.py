@@ -47,12 +47,26 @@ class PasswordRejectedError(AppException):
     title = "Password rejected"
 
 
+class InvalidVerificationCodeError(AppException):
+    """The signup code is not accepted (API_DESIGN §4.2).
+
+    The code is wrong, expired or already used, or no account with this
+    email waits for a code. The answer is the same in every case, so nobody
+    can learn which case it was or which accounts exist.
+    """
+
+    code = UsersErrorCode.INVALID_VERIFICATION_CODE
+    status = 400
+    title = "Invalid verification code"
+
+
 class RegistrationServiceUnavailableError(AppException):
     """Supabase Auth cannot be reached, is too slow or fails.
 
-    The registration cannot create the login, so nothing is stored, and the
-    user can try again later (API_DESIGN §3.3). The adapter has already
-    written one WARNING line with the reason (MEMORY D-183).
+    The registration cannot create the login, or the code check cannot run.
+    Nothing is stored, and the user can try again later (API_DESIGN §3.3).
+    The adapter has already written one WARNING line with the reason
+    (MEMORY D-183).
     """
 
     code = CommonErrorCode.SERVICE_UNAVAILABLE

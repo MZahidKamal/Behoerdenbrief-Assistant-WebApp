@@ -1,4 +1,4 @@
-"""Shared fixtures for API tests with a logged-in user (T-076, T-077).
+"""Shared fixtures for API tests (T-076, T-077, T-085, T-086).
 
 The real app runs with all its error handlers. Its token verifier uses a fake
 key server and a test signing key, so no network is used. Its authentication
@@ -9,6 +9,10 @@ the TestDB, so the real query and the real `users` columns are checked
 The fixture `access_level_application` adds routes under `/test-only` to its
 own app. Two tests in `test_current_user.py` prove that `create_app` never adds
 them.
+
+The fixtures `registration_application` and `registration_client` give the
+real app for the public registration routes, with fakes for Supabase Auth,
+the leaked-password check and Redis.
 """
 
 from collections.abc import AsyncIterator
@@ -34,6 +38,7 @@ from app.core.security import (
     SupabaseJsonWebKeySetCache,
 )
 from app.integrations.authentication.fake import FakeAuthenticationAdapter
+from app.integrations.leaked_passwords.fake import FakeLeakedPasswordChecker
 from app.main import create_app
 from tests.support.access_tokens import (
     TEST_KEY_ID,
@@ -133,6 +138,67 @@ def fake_authentication_adapter() -> FakeAuthenticationAdapter:
         The fake. A test can read `revoked_sessions` and set `is_unavailable`.
     """
     return FakeAuthenticationAdapter()
+
+
+@pytest.fixture
+def fake_leaked_password_checker() -> FakeLeakedPasswordChecker:
+    """Give a fake leaked-password checker that knows no leaked password.
+
+    A test file can define its own fixture with this name to add some.
+
+    Returns:
+        The fake. A test can read `checked_password_count`.
+    """
+    return FakeLeakedPasswordChecker()
+
+
+@pytest.fixture
+def registration_application(
+    test_database_engine: AsyncEngine,
+    rate_limit_counter_store: InMemoryRateLimitCounterStore,
+    fake_authentication_adapter: FakeAuthenticationAdapter,
+    fake_leaked_password_checker: FakeLeakedPasswordChecker,
+) -> FastAPI:
+    """Give the real app with the TestDB, a test clock and the fakes.
+
+    Args:
+        test_database_engine: The engine for the TestDB, with empty tables.
+        rate_limit_counter_store: The counter store of the rate limiter.
+        fake_authentication_adapter: Replaces Supabase Auth.
+        fake_leaked_password_checker: Replaces Have I Been Pwned.
+
+    Returns:
+        The app. The keys stay the test keys from `tests/conftest.py`.
+    """
+    application = create_app()
+    clock = ManualClock(NOW)
+    application.state.clock = clock
+    application.state.rate_limiter = RateLimiter(rate_limit_counter_store, clock)
+    application.state.database_session_factory = create_session_factory(
+        test_database_engine
+    )
+    application.state.authentication_adapter = fake_authentication_adapter
+    application.state.leaked_password_checker = fake_leaked_password_checker
+    return application
+
+
+@pytest.fixture
+async def registration_client(
+    registration_application: FastAPI,
+) -> AsyncIterator[httpx.AsyncClient]:
+    """Give an HTTP client for the registration app.
+
+    Args:
+        registration_application: The app of the test.
+
+    Yields:
+        A client that talks to the app in memory.
+    """
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(app=registration_application),
+        base_url="http://test",
+    ) as client:
+        yield client
 
 
 @pytest.fixture

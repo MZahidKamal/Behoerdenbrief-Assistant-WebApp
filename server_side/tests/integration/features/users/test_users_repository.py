@@ -26,6 +26,7 @@ from app.features.users.repository import (
     get_user_by_email,
     get_user_by_id,
     get_user_by_identity_hash,
+    update_account_status,
     update_last_login_at,
     update_user_address,
     update_user_identity,
@@ -41,6 +42,7 @@ ENCRYPTION_STORY = "SECURITY §5.2"
 KEY_CHANGE_STORY = "SECURITY §5.3"
 DUPLICATE_CHECK_STORY = "PRD A-07"
 PURGE_STORY = "DATA_MODEL §5"
+VERIFICATION_STORY = "API_DESIGN §4.2"
 
 # Invented values of the account that a lookup must find. The factory gives
 # every other account its own email and hash.
@@ -481,6 +483,85 @@ async def test_create_user_takes_over_hash_when_purged_hash_was_cleared_first(
     assert stored_new_user.identity_hash == WANTED_IDENTITY_HASH
     assert stored_new_user.previous_user_id == purged_user_id
     assert stored_purged_user.identity_hash is None
+
+
+async def test_update_account_status_changes_row_when_current_status_matches(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(VERIFICATION_STORY)
+
+    # Arrange: a new account that waits for its code.
+    user = build_user(account_status=AccountStatus.REGISTERED.value)
+    user_id = user.id
+    test_database_session.add(user)
+    await test_database_session.commit()
+
+    # Act
+    was_changed = await update_account_status(
+        test_database_session, user_id, AccountStatus.REGISTERED, AccountStatus.VERIFIED
+    )
+    await test_database_session.commit()
+
+    # Assert: the result comes from RETURNING, the status from the row.
+    stored_user = await _read_stored_user(test_database_session, user_id)
+    assert was_changed is True
+    assert stored_user is not None
+    assert stored_user.account_status == "verified"
+
+
+async def test_update_account_status_keeps_row_when_current_status_differs(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(VERIFICATION_STORY)
+
+    # Arrange: an active account, so a change to `verified` would be seen.
+    user = build_user(account_status=AccountStatus.ACTIVE.value)
+    user_id = user.id
+    test_database_session.add(user)
+    await test_database_session.commit()
+
+    # Act
+    was_changed = await update_account_status(
+        test_database_session, user_id, AccountStatus.REGISTERED, AccountStatus.VERIFIED
+    )
+    await test_database_session.commit()
+
+    # Assert
+    stored_user = await _read_stored_user(test_database_session, user_id)
+    assert was_changed is False
+    assert stored_user is not None
+    assert stored_user.account_status == "active"
+
+
+async def test_update_account_status_keeps_other_rows_when_one_row_changes(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(VERIFICATION_STORY)
+
+    # Arrange: two accounts that both wait for their code.
+    wanted_user = build_user(account_status=AccountStatus.REGISTERED.value)
+    wanted_user_id = wanted_user.id
+    other_user = build_user(account_status=AccountStatus.REGISTERED.value)
+    other_user_id = other_user.id
+    test_database_session.add_all([wanted_user, other_user])
+    await test_database_session.commit()
+
+    # Act
+    await update_account_status(
+        test_database_session,
+        wanted_user_id,
+        AccountStatus.REGISTERED,
+        AccountStatus.VERIFIED,
+    )
+    await test_database_session.commit()
+
+    # Assert
+    stored_wanted_user = await _read_stored_user(test_database_session, wanted_user_id)
+    stored_other_user = await _read_stored_user(test_database_session, other_user_id)
+    assert stored_wanted_user is not None
+    assert stored_other_user is not None
+    assert stored_wanted_user.account_status == "verified"
+    assert stored_other_user.account_status == "registered"
 
 
 async def test_create_user_stores_encrypted_identity_when_user_is_new(

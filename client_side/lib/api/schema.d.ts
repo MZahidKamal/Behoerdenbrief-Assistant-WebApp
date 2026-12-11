@@ -64,6 +64,35 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/registrations/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Registration Code
+         * @description Confirm the email of a new account with the signup code (API_DESIGN §4.2).
+         *
+         *     Args:
+         *         registration_verification_request: The checked body.
+         *         database_session: The session of this request; it commits at the end,
+         *             or rolls back on any error.
+         *         authentication_adapter: Checks the code with Supabase Auth.
+         *
+         *     Returns:
+         *         Always `{"account_status": "verified"}`.
+         */
+        post: operations["verify_registration"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -142,6 +171,36 @@ export interface components {
              */
             next_step: "enter_verification_code";
         };
+        /**
+         * RegistrationVerificationRequest
+         * @description The body of `POST /api/v1/registrations/verify` (API_DESIGN §4.2).
+         *
+         *     An unknown field is refused.
+         *
+         *     Attributes:
+         *         email: The email address of the registration; at most 254 characters.
+         *         code: The 6-digit code from the email.
+         */
+        RegistrationVerificationRequest: {
+            /** Email */
+            email: string;
+            /** Code */
+            code: string;
+        };
+        /**
+         * RegistrationVerificationResponse
+         * @description The answer of a successful code check (API_DESIGN §4.2).
+         *
+         *     Attributes:
+         *         account_status: Always `verified`.
+         */
+        RegistrationVerificationResponse: {
+            /**
+             * Account Status
+             * @constant
+             */
+            account_status: "verified";
+        };
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -204,6 +263,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["RegistrationResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    verify_registration: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegistrationVerificationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RegistrationVerificationResponse"];
                 };
             };
             /** @description Validation Error */

@@ -7,6 +7,9 @@ Supabase Auth and then the `users` row with the same id.
 The service gets its repository as a parameter (RULES §4.1). The real caller
 passes the module `app.features.users.repository`, which matches the
 `UsersRepository` protocol; tests pass a fake.
+
+The code check of the registration changes the status first and then asks
+Supabase Auth, in the request's one transaction (API_DESIGN §4.2).
 """
 
 import logging
@@ -19,8 +22,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.date_and_time import Clock
 from app.core.encryption import EncryptionKeys, build_identity_hash
-from app.features.users.constants import AccountStatus, RegistrationRefusalReason
+from app.features.users.constants import (
+    AccountStatus,
+    RegistrationRefusalReason,
+    RegistrationVerificationRefusalReason,
+)
 from app.features.users.exceptions import (
+    InvalidVerificationCodeError,
     PasswordRejectedError,
     PossibleExistingAccountError,
     ReactivationAvailableError,
@@ -71,6 +79,16 @@ class UsersRepository(Protocol):
         encryption_keys: EncryptionKeys,
     ) -> DecryptedUser:
         """Insert a new account and encrypt its identity data."""
+        ...
+
+    async def update_account_status(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        current_status: AccountStatus,
+        new_status: AccountStatus,
+    ) -> bool:
+        """Change the status of one account, only from the expected status."""
         ...
 
 
@@ -273,7 +291,76 @@ async def register_user(
     )
 
 
+async def verify_registration(
+    database_session: AsyncSession,
+    email: str,
+    code: str,
+    *,
+    users_repository: UsersRepository,
+    authentication_adapter: authentication_base.AuthenticationAdapter,
+) -> None:
+    """Confirm the email of a new account with the signup code.
+
+    The status changes first, in the request's transaction, and then
+    Supabase Auth checks the code. Any error after the change rolls it back,
+    so a refused code leaves the account `registered` (API_DESIGN §4.2).
+
+    Args:
+        database_session: The session of the current request; it commits
+            once at the end, or rolls back on any error (RULES §4.2).
+        email: The email as the user typed it.
+        code: The 6-digit code from the email.
+        users_repository: The queries and writes: the module `repository` or
+            a fake.
+        authentication_adapter: The authentication service or a fake.
+
+    Raises:
+        InvalidVerificationCodeError: No account has this email, the account
+            is not `registered`, or the code is wrong, expired or used.
+        RegistrationServiceUnavailableError: Supabase Auth cannot be reached.
+    """
+    # The stored email is always lowercase (MEMORY D-174).
+    lowercase_email = email.lower()
+
+    user = await users_repository.get_user_by_email(database_session, lowercase_email)
+    if user is None:
+        _log_refused_verification(RegistrationVerificationRefusalReason.NO_ACCOUNT)
+        raise InvalidVerificationCodeError
+
+    # Before the code check, so Supabase Auth never confirms an email whose
+    # row cannot change. A refused code rolls this change back.
+    status_was_changed = await users_repository.update_account_status(
+        database_session, user.id, AccountStatus.REGISTERED, AccountStatus.VERIFIED
+    )
+    if not status_was_changed:
+        _log_refused_verification(
+            RegistrationVerificationRefusalReason.ACCOUNT_NOT_AWAITING_VERIFICATION
+        )
+        raise InvalidVerificationCodeError
+
+    # The adapter errors become the answers of API_DESIGN §4.2.
+    try:
+        await authentication_adapter.verify_signup_code(lowercase_email, code)
+    except authentication_base.VerificationCodeInvalidError as error:
+        _log_refused_verification(
+            RegistrationVerificationRefusalReason.VERIFICATION_CODE_INVALID
+        )
+        raise InvalidVerificationCodeError from error
+    except authentication_base.AuthenticationServiceUnavailableError as error:
+        raise RegistrationServiceUnavailableError from error
+
+
 def _log_refused_registration(refusal_reason: RegistrationRefusalReason) -> None:
     # Only the reason: never an email, a name, a hash or an id (RULES §8,
     # SECURITY §15).
     logger.info("A registration was refused.", extra={"refusal_reason": refusal_reason})
+
+
+def _log_refused_verification(
+    refusal_reason: RegistrationVerificationRefusalReason,
+) -> None:
+    # Only the reason: never an email, a code or an id (RULES §8).
+    logger.info(
+        "A registration verification was refused.",
+        extra={"refusal_reason": refusal_reason},
+    )

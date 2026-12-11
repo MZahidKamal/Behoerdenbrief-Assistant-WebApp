@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.5
+**Document Version:** 0.6
 **Status:** Draft
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-11
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later
@@ -225,7 +225,7 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 **Purpose:** confirm the email (PRD A-08). Also used after a reactivation request (S-07), then with the reactivation endpoint.
 **Content:** "We sent a code to <email>", Input OTP (6 digits), "Send code again" (disabled with a countdown after use).
 **API:** `POST /registrations/verify` (or `POST /reactivations/verify`); resend: `POST /registrations/verification-code` (always `202`).
-**Success:** "Email confirmed" → S-03. **Error:** `400 invalid_verification_code` → one message for wrong, expired or used.
+**Success:** "Email confirmed" → S-03. **Error:** `400 invalid_verification_code` → one message for wrong, expired or used; `422 validation_failed` with `invalid_format` on the field `code` → field message "Enter the 6 digits".
 **Edge case:** page opened without an email in memory → an email field above the code.
 
 ### S-06 Reset password — `/reset-password`
@@ -736,3 +736,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-01 | 0.3 | §9 SC-O4 partly solved: the routes are named in ARCHITECTURE §6 (0.48); the 2FA set-up place is still open; §1 note on routes updated; §9 SC-O1: route part removed (routes are in ARCHITECTURE §6), only the PRD feature question stays open |
 | 2026-12-01 | 0.4 | S-01 top bar: the language switch is `LanguageSwitch` (Dropdown Menu), not a Toggle Group (T-050, MEMORY D-140) |
 | 2026-12-03 | 0.5 | S-06: the new password is sent to `POST /me/password`; S-13: "Change password" goes through the backend (T-070, MEMORY D-170) |
+| 2026-12-11 | 0.6 | S-05: `422 validation_failed` for a code that is not exactly 6 digits, with a field message (T-086, MEMORY D-190) |
