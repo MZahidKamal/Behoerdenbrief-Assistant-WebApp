@@ -280,6 +280,29 @@ def get_rate_limit_groups(request: Request) -> RateLimitGroups:
     return rate_limit_groups
 
 
+def get_rate_limit_hash_key(request: Request) -> bytes:
+    """Return the secret key for the identifiers of the rate limit counters.
+
+    It is the key that `create_app` stored in the app state. The limits per
+    IP address use it, and the limit per email of the signup code check uses
+    it too, with the prefix `email:`. So Redis never holds an address or an
+    email (SECURITY §11, MEMORY D-181, D-191).
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The key as raw bytes. It is never logged.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    rate_limit_ip_hash_key = getattr(request.app.state, "rate_limit_ip_hash_key", None)
+    if not isinstance(rate_limit_ip_hash_key, bytes):
+        raise RuntimeError("the app has no rate limit hash key")
+    return rate_limit_ip_hash_key
+
+
 def get_client_identifier(request: Request) -> str:
     """Return the counter identifier of the IP address of this request.
 

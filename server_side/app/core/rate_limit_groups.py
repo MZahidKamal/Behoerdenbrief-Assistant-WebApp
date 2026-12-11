@@ -33,6 +33,10 @@ class RateLimitGroups:
         authentication: Registration, verification code, password reset and
             reactivation, per IP address. Fail closed: this limit stops people
             who guess codes (MEMORY K-48).
+        verification_code_email: Signup code checks, per email, over all IP
+            addresses. Fail closed, for the same reason as authentication:
+            it stops guessing the code of one email from many IP addresses
+            (MEMORY D-191, K-48).
         upload: Letter uploads, per user. Fail closed: Redis is also the
             broker of the background tasks (ARCHITECTURE §8), and a letter
             is read in a background task (ARCHITECTURE §1), so an upload
@@ -48,6 +52,7 @@ class RateLimitGroups:
     general_ip: RateLimit
     general_user: RateLimit
     authentication: RateLimit
+    verification_code_email: RateLimit
     upload: RateLimit
     chat: RateLimit
     export: RateLimit
@@ -78,6 +83,12 @@ def build_rate_limit_groups(settings: Settings) -> RateLimitGroups:
         authentication=RateLimit(
             name="authentication",
             limit=settings.rate_limit_authentication_per_15_minutes_ip,
+            window_seconds=SECONDS_PER_15_MINUTES,
+            allow_requests_when_store_unavailable=False,
+        ),
+        verification_code_email=RateLimit(
+            name="verification_code_email",
+            limit=settings.rate_limit_verification_code_per_15_minutes_email,
             window_seconds=SECONDS_PER_15_MINUTES,
             allow_requests_when_store_unavailable=False,
         ),

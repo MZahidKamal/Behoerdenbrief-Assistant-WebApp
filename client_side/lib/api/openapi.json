@@ -76,7 +76,7 @@
           "users"
         ],
         "summary": "Verify Registration Code",
-        "description": "Confirm the email of a new account with the signup code (API_DESIGN §4.2).\n\nArgs:\n    registration_verification_request: The checked body.\n    database_session: The session of this request; it commits at the end,\n        or rolls back on any error.\n    authentication_adapter: Checks the code with Supabase Auth.\n\nReturns:\n    Always `{\"account_status\": \"verified\"}`.",
+        "description": "Confirm the email of a new account with the signup code (API_DESIGN §4.2).\n\nArgs:\n    registration_verification_request: The checked body.\n    database_session: The session of this request; it commits at the end,\n        or rolls back on any error.\n    authentication_adapter: Checks the code with Supabase Auth.\n    rate_limiter: Counts the code checks per email.\n    rate_limit_groups: The group `verification_code_email` is in it.\n    rate_limit_hash_key: Turns the email into the counter identifier.\n\nReturns:\n    Always `{\"account_status\": \"verified\"}`.",
         "operationId": "verify_registration",
         "requestBody": {
           "content": {

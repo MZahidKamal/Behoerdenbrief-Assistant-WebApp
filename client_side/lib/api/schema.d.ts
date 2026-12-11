@@ -82,6 +82,9 @@ export interface paths {
          *         database_session: The session of this request; it commits at the end,
          *             or rolls back on any error.
          *         authentication_adapter: Checks the code with Supabase Auth.
+         *         rate_limiter: Counts the code checks per email.
+         *         rate_limit_groups: The group `verification_code_email` is in it.
+         *         rate_limit_hash_key: Turns the email into the counter identifier.
          *
          *     Returns:
          *         Always `{"account_status": "verified"}`.
