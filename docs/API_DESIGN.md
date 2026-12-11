@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.23
+**Document Version:** 0.24
 **Status:** Draft
 **Last updated:** 2026-12-11
 
@@ -437,7 +437,8 @@ Response `200`: `{ "account_status": "verified" }`
 |---|---|---|
 | 400 | `invalid_verification_code` | Code wrong, expired or already used (one message for all cases) |
 | 422 | `validation_failed` | Field errors, including a `code` that is not exactly 6 ASCII digits (`invalid_format`); nothing is sent to Supabase Auth |
-| 503 | `service_unavailable` | Supabase Auth cannot be reached, is too slow or fails; the status stays `registered`, and the user can try again later (MEMORY D-190) |
+| 429 | `rate_limited` | More than 5 code checks for this email in 15 minutes, from any IP address, or the limit per IP address of the authentication endpoints; with `Retry-After`. Every email is counted, also one without an account, before anything is read or sent to Supabase Auth (SECURITY §11, MEMORY D-191) |
+| 503 | `service_unavailable` | Supabase Auth cannot be reached, is too slow or fails, or Redis is down (the limit per email fails closed); the status stays `registered`, and the user can try again later (MEMORY D-190, D-191) |
 
 #### `POST /api/v1/registrations/verification-code` — Send the code again
 
@@ -1360,3 +1361,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-11 | 0.21 | §3.3: Supabase Auth named among the services of `503 service_unavailable`; §4.2: new row `503 service_unavailable` for `POST /registrations` (T-396, MEMORY D-187) |
 | 2026-12-11 | 0.22 | §1.12: allowed name characters with the period; `date_of_birth` as ISO text, at least 18 on today's date in Berlin; the email check with `email-validator`; password at most 72 bytes (T-085, MEMORY D-189) |
 | 2026-12-11 | 0.23 | §4.2: new rows `422 validation_failed` (a code that is not exactly 6 ASCII digits) and `503 service_unavailable` for `POST /registrations/verify` (T-086, MEMORY D-190) |
+| 2026-12-11 | 0.24 | §4.2: new row `429 rate_limited` for `POST /registrations/verify` (at most 5 code checks per email in 15 minutes, over all IP addresses, with `Retry-After`); `503 service_unavailable` also when Redis is down (T-398, MEMORY D-191) |

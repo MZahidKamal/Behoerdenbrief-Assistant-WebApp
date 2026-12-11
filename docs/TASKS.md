@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.71
+**Document Version:** 0.72
 **Status:** Draft
 **Last updated:** 2026-12-11
 
@@ -690,12 +690,12 @@ Total: 398 tasks.
   - Learn: Status changes through an endpoint
   - Note: Done on 2026-12-11. `POST /api/v1/registrations/verify` in `features/users/router.py` (authentication rate limit) calls `verify_registration` in `features/users/service.py`: the lowercase email is read with `get_user_by_email`; the new `update_account_status` in `features/users/repository.py` changes `registered` to `verified` in the request's transaction; then the code is checked with Supabase Auth. No row, another status, or a wrong, expired or used code → `400 invalid_verification_code`, and a refused code rolls the change back; a code that is not exactly 6 ASCII digits → `422 validation_failed`; Supabase Auth down → `503 service_unavailable`. Each refusal writes one INFO line with only `refusal_reason`. The shared API fixtures moved to `tests/api/conftest.py`, and the Problem Details helpers to `tests/support/problem_details.py`. 3 repository integration tests, 11 unit test cases and 21 API test cases; all 1276 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 19 failure variants failed its target test on its own assertion or with "DID NOT RAISE", with only the planned extras. The generated client API types were updated. No new dependency. Open check K-57; protection per email in T-398. Decisions in MEMORY D-190.
 
-- [ ] **T-398** · Per-email protection against guessing the signup code
+- [x] **T-398** · Per-email protection against guessing the signup code
   - Done when: Code checks for one email are limited across all IP addresses (for example a counter per email hash in Redis that fails closed); the answer at the limit is decided and documented; API tests, with mutation checks
   - Depends on: T-086
   - Read: API_DESIGN §4.2; SECURITY §11; MEMORY D-173, D-181, D-190, K-48
   - Learn: Rate limits per account, not only per IP address
-  - Note: K-48 stays open until this task is done. Supabase Auth has its own limit `token_verifications = 30` in `supabase/config.toml` (line 218); its time window, and whether it counts per IP address (verify): all backend calls come from one server IP address.
+  - Note: Done on 2026-12-11. `verify_registration` in `features/users/service.py` checks a limit per email right after the email is lowercased and before `get_user_by_email`: the new group `verification_code_email` (5 per 15 minutes, setting `RATE_LIMIT_VERIFICATION_CODE_PER_15_MINUTES_EMAIL`, fails closed) counts the HMAC-SHA256 of `email:` and the lowercase email with `RATE_LIMIT_IP_HASH_KEY` (new `core/email_rate_limit_identifier.py` and the getter `get_rate_limit_hash_key`). Every request for every email is counted, so `429 rate_limited` with `Retry-After` shows nothing about an account; Redis down → `503 service_unavailable`. The limit per IP address stays. 19 new test cases; all 1295 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 15 failure variants failed its target test on its own assertion or with "DID NOT RAISE"; M1 had one extra that the first trace missed, accepted with the corrected list. The generated client API types were updated (description only). No new dependency. K-48 done; the Supabase Auth limit `token_verifications` per server IP address is the open check K-58. Decisions in MEMORY D-191.
 
 - [ ] **T-087** · `POST /registrations/verification-code`
   - Done when: Always 202; a code is sent only for an unverified account; API tests
@@ -2645,3 +2645,4 @@ Total: 398 tasks.
 | 2026-12-11 | 0.69 | T-390 done (leaked-password check: Have I Been Pwned range adapter with k-anonymity and `Add-Padding`, 3-second whole-call timeout, fails open; fake with leaked set and counter; no wiring, no new setting, no new dependency); ARCHITECTURE 0.76 module tree and §8, MEMORY 0.86 D-188 |
 | 2026-12-11 | 0.70 | T-085 done (`POST /api/v1/registrations`: name rules with the period, email check with `email-validator`, password 12 characters to 72 bytes, age check with today's date in Berlin, leaked-password check after the decision and before Supabase Auth, wiring in `app.state` and `core/dependencies.py`; new dependency `email-validator` 2.4.0); new task T-397 in M17 (help path for a person blocked by a false identity match; the open question moved from T-085); M17 13 tasks, total 397; ARCHITECTURE 0.77 §7.8, API_DESIGN 0.22 §1.12, RULES 0.19 §4.1, MEMORY 0.87 D-189, D-123 updated |
 | 2026-12-11 | 0.71 | T-086 done (`POST /api/v1/registrations/verify`: the status change first in the request's transaction, then the code check with Supabase Auth; `400 invalid_verification_code`, `422` for a code that is not exactly 6 ASCII digits, `503` when Supabase Auth is down; no new dependency); new task T-398 in M05 after T-086 (protection per email against guessing the signup code; K-48 stays open); M05 45 tasks, total 398; API_DESIGN 0.23 §4.2, SCREENS 0.6 S-05, MEMORY 0.88 D-190, K-57 |
+| 2026-12-11 | 0.72 | T-398 done (limit per email for the signup code check: 5 per 15 minutes over all IP addresses, HMAC of `email:` and the lowercase email with `RATE_LIMIT_IP_HASH_KEY`, `429 rate_limited` with `Retry-After`, fails closed; new setting `RATE_LIMIT_VERIFICATION_CODE_PER_15_MINUTES_EMAIL`; no new dependency); SECURITY 0.31 §11, API_DESIGN 0.24 §4.2, ARCHITECTURE 0.78 module tree and §11.1, MEMORY 0.89 D-191, K-48 done, K-58 |
