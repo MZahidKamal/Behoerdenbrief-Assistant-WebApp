@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.75
+**Document Version:** 0.76
 **Status:** Draft
 **Last updated:** 2026-12-11
 
@@ -189,6 +189,10 @@ server_side/
 │   │   │   ├── base.py               # AuthenticationAdapter protocol (create unconfirmed user, signup code check and resend, reset email, set password, disable and enable user, revoke sessions), session scopes, errors
 │   │   │   ├── fake.py               # In-memory fake for tests
 │   │   │   └── supabase.py           # Supabase Auth adapter (T-082)
+│   │   ├── leaked_passwords/
+│   │   │   ├── base.py               # LeakedPasswordChecker protocol (is_password_leaked)
+│   │   │   ├── fake.py               # In-memory fake for tests
+│   │   │   └── have_i_been_pwned.py  # Have I Been Pwned range API adapter (T-390)
 │   │   ├── llm/
 │   │   │   ├── base.py               # Provider-independent interface
 │   │   │   ├── providers/            # One file per provider + fake.py for tests
@@ -684,6 +688,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 | Embedding model | Vectors for chunks and queries |
 | Supabase Postgres + pgvector | Business data and vectors (built-in backups) |
 | Supabase Auth | Users, sessions, verification codes, password reset, 2FA |
+| Have I Been Pwned (Pwned Passwords range API) | Leaked-password check at registration and password change; only the first 5 characters of the SHA-1 hash are sent (SECURITY §4.1, MEMORY D-170) |
 | Supabase Storage | Letter pages, reply PDFs, source PDFs |
 | Redis (Render Key Value) | Celery broker, results, rate limiting |
 | Stripe | Checkout, Customer Portal, prices, subscriptions, invoices, webhooks |
@@ -1202,3 +1207,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-10 | 0.73 | Module tree: `integrations/authentication/` with `base.py`, `fake.py` and `supabase.py` (T-082) (T-081, MEMORY D-182) |
 | 2026-12-10 | 0.74 | §11.1: `SUPABASE_SECRET_KEY` required with the prefix `sb_secret_`; new required setting `SUPABASE_PUBLISHABLE_KEY` with the prefix `sb_publishable_` (T-082, MEMORY D-183) |
 | 2026-12-11 | 0.75 | §7.8: the 409 match covers an account that is not deleted or purged (registered, verified or active) and an email used by another account, as API_DESIGN §4.2 (T-084, MEMORY D-186) |
+| 2026-12-11 | 0.76 | Module tree: `integrations/leaked_passwords/` with `base.py`, `fake.py` and `have_i_been_pwned.py`; §8: row for Have I Been Pwned (T-390, MEMORY D-188) |

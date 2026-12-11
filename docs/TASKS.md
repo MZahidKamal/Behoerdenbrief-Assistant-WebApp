@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.68
+**Document Version:** 0.69
 **Status:** Draft
 **Last updated:** 2026-12-11
 
@@ -669,11 +669,12 @@ Total: 396 tasks.
   - Learn: Keeping two systems in step (Supabase Auth and our database)
   - Note: Done on 2026-12-11. `register_user` in `features/users/service.py` runs `decide_registration`, then `create_unconfirmed_user` with the lowercase email, then (after a purge) the new `clear_identity_hash_of_purged_user` in `features/users/repository.py`, then `create_user` with status `registered`, the Supabase user id as row id and one clock time for both consents. The adapter errors become `409 possible_existing_account` (one INFO line with `email_is_registered_in_authentication`), `422 password_rejected` (`PasswordRejectedError`) and `503 service_unavailable` (`RegistrationServiceUnavailableError`). If the insert fails, the request rolls back and the unconfirmed Supabase user stays; the K-55 probe showed that a second sign-up of the same unconfirmed email after 65 seconds returns `200` with the same user id, so a new try heals it. `UsersRepository` and `FakeUsersRepository` have the two new write methods. 19 unit test cases in `tests/unit/features/users/test_account_creation_service.py` and 3 repository integration tests; all 1078 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 21 failure variants failed its target test on its own assertion, with only the planned extras (M14's extras corrected during the run). No new dependency. Decisions in MEMORY D-187.
 
-- [ ] **T-390** · Leaked-password check
+- [x] **T-390** · Leaked-password check
   - Done when: `integrations/leaked_passwords/` has an interface, an adapter for the Have I Been Pwned range API and a fake; only the first 5 characters of the SHA-1 hash leave the server (k-anonymity), with the header `Add-Padding: true`; a password counts as leaked when its hash suffix appears with a count of at least 1; timeout and outage behaviour as in MEMORY D-170; unit tests with `httpx.MockTransport` for found, not found, padding lines, timeout and error status, with mutation checks
   - Depends on: T-014
   - Read: SECURITY §4.1; ARCHITECTURE §8; MEMORY D-170
   - Learn: k-anonymity and calling a public API safely
+  - Note: Done on 2026-12-11. `integrations/leaked_passwords/` has `base.py` (`LeakedPasswordChecker` with `is_password_leaked`), `have_i_been_pwned.py` (`HaveIBeenPwnedLeakedPasswordChecker`: only the 5-character SHA-1 prefix is sent, with `Add-Padding: true`; leaked at a count of 1 or more; 3-second whole-call timeout, no retry; fails open with one WARNING without password data) and `fake.py` (`FakeLeakedPasswordChecker` with a leaked set and a check counter). No app wiring and no new setting; T-085 adds them. 38 unit test cases with `httpx.MockTransport`; all 1116 tests passed with 100% coverage. Each of the 28 failure variants failed its target tests on its own assertion, and pip-audit found no known vulnerabilities. No new dependency. Decisions in MEMORY D-188.
 
 - [ ] **T-085** · `POST /registrations`
   - Done when: Validation (field limits, age ≥ 18, consents), leaked-password check with T-390 (`422 password_rejected`), authentication rate limit, responses and error codes of API_DESIGN §4.2; API tests
@@ -2627,3 +2628,4 @@ Total: 396 tasks.
 | 2026-12-10 | 0.66 | T-083 done (users repository with encryption: create, read, and update of identity and address; values bound to table, column and row id; keys passed in; no new dependency); MEMORY 0.83 D-185 |
 | 2026-12-11 | 0.67 | T-084 done (registration decision in `users.service`: identity first, then email; `409 possible_existing_account` and `409 reactivation_available`; a purged match gives `previous_user_id`; nothing written; no new dependency); new task T-396 (create the account at registration, split from T-084, before T-085); T-085 also depends on T-396; M05 44 tasks, total 396; ARCHITECTURE 0.75 §7.8, MEMORY 0.84 D-186, K-55 moved to T-396 |
 | 2026-12-11 | 0.68 | T-396 done (account creation at registration: Supabase Auth user first, then the `users` row with status `registered`; after a purge the old hash is cleared first, in the same transaction; adapter errors to `409`, `422` and `503`; no new dependency); API_DESIGN 0.21 §3.3, §4.2, MEMORY 0.85 D-187, K-55 done |
+| 2026-12-11 | 0.69 | T-390 done (leaked-password check: Have I Been Pwned range adapter with k-anonymity and `Add-Padding`, 3-second whole-call timeout, fails open; fake with leaked set and counter; no wiring, no new setting, no new dependency); ARCHITECTURE 0.76 module tree and §8, MEMORY 0.86 D-188 |
