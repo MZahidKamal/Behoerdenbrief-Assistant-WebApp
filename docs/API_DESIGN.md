@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.21
+**Document Version:** 0.22
 **Status:** Draft
 **Last updated:** 2026-12-11
 
@@ -150,8 +150,8 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 
 | Field | Limit |
 |---|---|
-| `first_name`, `last_name` | 1–50 characters |
-| `date_of_birth` | In the past; the person is at least **18 years** old (field error `minimum_age_not_met`) |
+| `first_name`, `last_name` | 1–50 characters; only Latin letters, the space, the hyphens `-` `‐` `‑` `–`, the apostrophes `'` `’` `ʼ` and the period `.`, with at least one Latin letter (`invalid_format`; MEMORY D-189) |
+| `date_of_birth` | ISO text `YYYY-MM-DD` only (`invalid_format`); in the past; the person is at least **18 years** old on today's date in Berlin (field error `minimum_age_not_met`; MEMORY D-189) |
 | `address_line` | 1–100 characters |
 | `postal_code` | Exactly 5 digits (German postal code) |
 | `city` | 1–50 characters |
@@ -161,8 +161,8 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | `authority_file_reference` | 1–100 characters |
 | `message_text` (chat) | 1–1,000 characters (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`) |
 | `device_description` | 0–200 characters |
-| `email` | Valid email address, at most 254 characters, stored in lowercase |
-| `password` | At least 12 characters (SECURITY §4.1) |
+| `email` | Checked with `email-validator` (`validate_email`, `check_deliverability=False`, `allow_smtputf8=False`), at most 254 characters, stored in lowercase by the service (MEMORY D-189) |
+| `password` | At least 12 characters (field error `password_too_short`; SECURITY §4.1); at most 72 bytes in UTF-8 (`too_long`; MEMORY D-189) |
 | Authority `display_name` (admin) | 1–100 characters; saved trimmed (MEMORY D-175) |
 | Authority `description` (admin) | 0–1,000 characters; saved trimmed; an empty text is saved as `null` (MEMORY D-175) |
 | Authority `alternative_names` (admin) | At most 20 names, each 1–100 characters, no duplicates (case ignored); each name saved trimmed (MEMORY D-175) |
@@ -1356,3 +1356,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-09 | 0.19 | §1.9: the general group covers every request except `/health` and CORS preflights (per IP address, and also per user on every endpoint that needs a login), `Retry-After` is the seconds until the window ends, rounded up, and the Redis-down answer per group; §3: `503 service_unavailable` also for Redis when a limit fails closed (T-080, MEMORY D-181) |
 | 2026-12-10 | 0.20 | §2.2: `401 session_expired` for a session that started 30 days ago or earlier; §3.3: new row `401 session_expired`, all three `401` answers send `WWW-Authenticate: Bearer` (T-393, MEMORY D-184) |
 | 2026-12-11 | 0.21 | §3.3: Supabase Auth named among the services of `503 service_unavailable`; §4.2: new row `503 service_unavailable` for `POST /registrations` (T-396, MEMORY D-187) |
+| 2026-12-11 | 0.22 | §1.12: allowed name characters with the period; `date_of_birth` as ISO text, at least 18 on today's date in Berlin; the email check with `email-validator`; password at most 72 bytes (T-085, MEMORY D-189) |
