@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.75
+**Document Version:** 0.76
 **Status:** Draft
 **Last updated:** 2026-12-12
 
@@ -34,7 +34,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
 | M03 Frontend Foundation | T-047 – T-060, T-395 (15) | Layout, translations, API client, generated types, auth client, PWA shell |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
-| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 (45) | Register, verify, log in, profile, reference numbers |
+| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398, T-399 (46) | Register, verify, log in, profile, reference numbers |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
 | M07 Background Worker | T-120 – T-127, T-389 (9) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 398 tasks.
+Total: 399 tasks.
 
 ## 3. Tasks
 
@@ -718,16 +718,22 @@ Total: 398 tasks.
   - Learn: Moving a security check from the browser to the server
   - Note: Done on 2026-12-12. `POST /api/v1/me/password` in `features/users/router.py` (authentication rate limit, access User) calls `change_password` in `features/users/service.py` and answers an empty `204`. It needs a `password` or `otp` entry in `amr` under 5 minutes old, else `403 recent_login_required` (new common code); the password reset link gives an `otp` entry, not `recovery` (hand test). Then the leaked-password check (`422 password_rejected`), `set_user_password` and `revoke_sessions` for the other sessions; the current session stays (SECURITY §4.2 fixed). A missing Supabase user → `401 invalid_token`; Supabase Auth down → `503 service_unavailable`, after a set password with one WARNING line with only the error type. Each refusal writes one INFO line with only `refusal_reason`. `AuthenticatedUser` got `raw_access_token`. The test helper `sign_token_with_authentications` moved to `tests/support/authenticated_requests.py`. 31 new test cases (17 unit, 14 API); all 1396 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 18 failure variants failed its target test on its own assertion or with "DID NOT RAISE", with only the planned extras. The generated client API types were updated. No new dependency. Decisions in MEMORY D-194; open check K-59.
 
+- [ ] **T-399** · Reactivation code storage
+  - Done when: Table `reactivation_codes` (one row per user: `user_id` unique → `users.id`, `code_hash`, `expires_at`, `used_at`, `failed_attempt_count`, `created_at`) with model, migration (working downgrade, RLS on) and repository; the code hash is an HMAC-SHA-256 with the new secret `REACTIVATION_CODE_HASH_KEY` (32 bytes, not equal to any other key); integration and unit tests
+  - Depends on: T-073
+  - Read: DATA_MODEL §3.1, §9; MEMORY D-195
+  - Learn: Storing one-time codes as keyed hashes
+
 - [ ] **T-089** · `POST /reactivations`
   - Done when: Always 202; a code is sent only for a deleted account; API tests
-  - Depends on: T-086
-  - Read: API_DESIGN §4.2
+  - Depends on: T-086, T-399, T-270
+  - Read: API_DESIGN §4.2; MEMORY D-195
   - Learn: Recovering deleted accounts
 
 - [ ] **T-090** · `POST /reactivations/verify`
   - Done when: A correct code enables the Auth user and sets `verified`; no trial; API tests
   - Depends on: T-089
-  - Read: API_DESIGN §4.2; DATA_MODEL §11
+  - Read: API_DESIGN §4.2; DATA_MODEL §11; MEMORY D-195
   - Learn: Status transitions as rules
 
 - [ ] **T-091** · `GET /me`
@@ -2652,3 +2658,4 @@ Total: 398 tasks.
 | 2026-12-12 | 0.73 | T-087 done (`POST /api/v1/registrations/verification-code`: always an empty `202`, a code only for a `registered` account; limit per email 3 per 15 minutes over all IP addresses with the same HMAC identifier as T-398 and its own counter, `429 rate_limited` with `Retry-After`, fails closed; Supabase Auth down → `202` with one WARNING line; new setting `RATE_LIMIT_VERIFICATION_CODE_RESEND_PER_15_MINUTES_EMAIL`; no new dependency); SECURITY 0.32 §11, API_DESIGN 0.25 §4.2, ARCHITECTURE 0.79 §11.1, MEMORY 0.90 D-192 |
 | 2026-12-12 | 0.74 | T-088 done (`POST /api/v1/password-resets`: an empty `202` for every email that passes the checks, a reset email only for a `verified` or `active` account; limit per email 3 per 15 minutes over all IP addresses with the same HMAC identifier as T-398 and its own counter, `429 rate_limited` with `Retry-After`, fails closed; Supabase Auth down → `202` with one WARNING line; new setting `RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL`; no new dependency); SECURITY 0.33 §4.1 §11, API_DESIGN 0.26 §4.2, ARCHITECTURE 0.80 §11.1, MEMORY 0.91 D-193 |
 | 2026-12-12 | 0.75 | T-391 done (new password through the backend: `POST /me/password`, `204`, recent login with a `password` or `otp` entry under 5 minutes old, leaked check, other sessions ended and the current one kept, `503` on a failed revoke; no new dependency); API_DESIGN 0.27 §2.1, §2.4, §3.3, §4.1, §4.3, SECURITY 0.34 §4.2, §11, MEMORY 0.92 D-194, K-59 |
+| 2026-12-12 | 0.76 | New task T-399 (reactivation code storage: table `reactivation_codes`, HMAC hash with the new secret `REACTIVATION_CODE_HASH_KEY`; split from T-089, before T-089); T-089 also depends on T-399 and T-270 (email adapter), so it waits for T-269; T-089 and T-090 read MEMORY D-195; M05 46 tasks, total 399; MEMORY 0.93 D-195 |
