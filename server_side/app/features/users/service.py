@@ -10,6 +10,10 @@ passes the module `app.features.users.repository`, which matches the
 
 The code check of the registration changes the status first and then asks
 Supabase Auth, in the request's one transaction (API_DESIGN §4.2).
+
+A new signup code is sent only for a `registered` account. The answer is the
+same for every email, so it never shows whether an account exists
+(API_DESIGN §4.2, MEMORY D-192).
 """
 
 import logging
@@ -28,6 +32,7 @@ from app.features.users.constants import (
     AccountStatus,
     RegistrationRefusalReason,
     RegistrationVerificationRefusalReason,
+    VerificationCodeResendSkipReason,
 )
 from app.features.users.exceptions import (
     InvalidVerificationCodeError,
@@ -371,6 +376,74 @@ async def verify_registration(
         raise RegistrationServiceUnavailableError from error
 
 
+async def resend_registration_verification_code(
+    database_session: AsyncSession,
+    email: str,
+    *,
+    users_repository: UsersRepository,
+    authentication_adapter: authentication_base.AuthenticationAdapter,
+    rate_limiter: RateLimiter,
+    verification_code_resend_rate_limit: RateLimit,
+    rate_limit_hash_key: bytes,
+) -> None:
+    """Send a new signup code, but only for a `registered` account.
+
+    The caller answers `202` whenever this returns, so the answer never shows
+    whether an account exists (API_DESIGN §4.2, MEMORY D-192).
+
+    Args:
+        database_session: The session of the current request; nothing is
+            written.
+        email: The email as the user typed it.
+        users_repository: The queries: the module `repository` or a fake.
+        authentication_adapter: The authentication service or a fake.
+        rate_limiter: Counts the resend requests per email (SECURITY §11).
+        verification_code_resend_rate_limit: The group
+            `verification_code_resend_email`.
+        rate_limit_hash_key: The key that turns the email into the counter
+            identifier, so Redis never holds the email (MEMORY D-191).
+
+    Raises:
+        RateLimitExceededError: This email had too many resend requests in
+            the current window (`429 rate_limited`, MEMORY D-192).
+        RateLimitServiceUnavailableError: The counter store is down; this
+            limit fails closed (`503 service_unavailable`).
+    """
+    # The stored email is always lowercase (MEMORY D-174).
+    lowercase_email = email.lower()
+
+    # Count every request for this email before any lookup, also for an
+    # email without an account, so a `429` never tells whether an account
+    # exists. All IP addresses share this counter (MEMORY D-192).
+    await rate_limiter.check_rate_limit(
+        verification_code_resend_rate_limit,
+        build_email_identifier(lowercase_email, rate_limit_hash_key),
+    )
+
+    user = await users_repository.get_user_by_email(database_session, lowercase_email)
+    if user is None:
+        _log_skipped_verification_code_resend(
+            VerificationCodeResendSkipReason.NO_ACCOUNT
+        )
+        return
+
+    # Only an account that waits for its code gets a new one. Every other
+    # status, also one added later, sends nothing (fails closed).
+    if user.account_status != AccountStatus.REGISTERED:
+        _log_skipped_verification_code_resend(
+            VerificationCodeResendSkipReason.ACCOUNT_NOT_AWAITING_VERIFICATION
+        )
+        return
+
+    # Supabase Auth down: the answer stays `202`, so it shows nothing about
+    # the account; the user can ask again later (MEMORY D-192).
+    try:
+        await authentication_adapter.resend_signup_code(lowercase_email)
+    except authentication_base.AuthenticationServiceUnavailableError as error:
+        # Only the error type: never the email (RULES §8).
+        logger.warning("A new signup code could not be sent (%s)", type(error).__name__)
+
+
 def _log_refused_registration(refusal_reason: RegistrationRefusalReason) -> None:
     # Only the reason: never an email, a name, a hash or an id (RULES §8,
     # SECURITY §15).
@@ -385,3 +458,10 @@ def _log_refused_verification(
         "A registration verification was refused.",
         extra={"refusal_reason": refusal_reason},
     )
+
+
+def _log_skipped_verification_code_resend(
+    skip_reason: VerificationCodeResendSkipReason,
+) -> None:
+    # Only the reason: never an email or an id (RULES §8).
+    logger.info("A new signup code was not sent.", extra={"skip_reason": skip_reason})

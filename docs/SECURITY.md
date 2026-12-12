@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.31
+**Document Version:** 0.32
 **Status:** Draft
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -258,6 +258,7 @@ Redis-backed, applied in `core/rate_limit.py`; the groups and their windows are 
 | All requests except `/health` and CORS preflights | 120 per minute per IP address |
 | Registration, verification code, login support endpoints, password reset, reactivation | 10 per 15 minutes per IP address |
 | Signup code checks (`POST /registrations/verify`) | 5 per 15 minutes per email, counted over all IP addresses, in addition to the limit per IP address (MEMORY D-191) |
+| Signup code resends (`POST /registrations/verification-code`) | 3 per 15 minutes per email, counted over all IP addresses, in addition to the limit per IP address (MEMORY D-192) |
 | Letter upload | 20 per hour per user |
 | Chat messages | 10 per minute per user (in addition to the per-letter plan limit) |
 | Data export requests | 3 per day per user |
@@ -268,7 +269,7 @@ Values come from configuration (ARCHITECTURE §11) so they can be tuned without 
 
 **Counting.** A request is counted in a fixed window (for example one minute). The counter lives in Redis under a key with the name of the limit, the number of the window and who is counted, and it is deleted at most one window length after its first request. A request over the limit gets `429 rate_limited` with `Retry-After`: the seconds until the window ends, rounded up. The identifier is never written to a log. The windows start at fixed times (UTC); the one-day window of the data export limit starts at 00:00 UTC.
 
-**Who is counted.** The per-IP limits (general and authentication) count the client IP address. Redis never holds an address: the identifier is the HMAC-SHA256 of the address with the secret `RATE_LIMIT_IP_HASH_KEY`, written as 64 hexadecimal characters. An IPv6 address counts as its /64 network (all addresses with the same first 64 bits are one client). An IPv4 address inside an IPv6 address (IPv4-mapped) counts as the plain IPv4 address. The per-user limits (general per user, upload, chat, export) count the user id. The per-email limit of the signup code check counts the email: the identifier is the HMAC-SHA256 of `email:` and the lowercase email with the same secret `RATE_LIMIT_IP_HASH_KEY`, so Redis never holds an email. It counts every request that passes the body check, for every email, also an email without an account, so a `429` never shows whether an account exists (MEMORY D-191). The general per-user limit runs in the login check, after the token check and before the database read, so a request with an invalid token is counted only by the per-IP limit. The upload and chat limits run after the login and plan check, and the export limit after the login check, so a request that is refused with 401 or 403 is not counted by them.
+**Who is counted.** The per-IP limits (general and authentication) count the client IP address. Redis never holds an address: the identifier is the HMAC-SHA256 of the address with the secret `RATE_LIMIT_IP_HASH_KEY`, written as 64 hexadecimal characters. An IPv6 address counts as its /64 network (all addresses with the same first 64 bits are one client). An IPv4 address inside an IPv6 address (IPv4-mapped) counts as the plain IPv4 address. The per-user limits (general per user, upload, chat, export) count the user id. The per-email limit of the signup code check counts the email: the identifier is the HMAC-SHA256 of `email:` and the lowercase email with the same secret `RATE_LIMIT_IP_HASH_KEY`, so Redis never holds an email. It counts every request that passes the body check, for every email, also an email without an account, so a `429` never shows whether an account exists (MEMORY D-191). The per-email limit of the signup code resend counts in the same way, with the same identifier but its own counter: every request that passes the body check, for every email, before the account is looked up (MEMORY D-192). The general per-user limit runs in the login check, after the token check and before the database read, so a request with an invalid token is counted only by the per-IP limit. The upload and chat limits run after the login and plan check, and the export limit after the login check, so a request that is refused with 401 or 403 is not counted by them.
 
 **Client IP address.** The setting `TRUSTED_PROXY_COUNT` says how many proxies in front of the API add an entry to `X-Forwarded-For`. With 0 (the default), the address of the direct connection is used and `X-Forwarded-For` is ignored, because anyone can send that header. With N above 0, the API takes the N-th entry from the right of all `X-Forwarded-For` headers, joined in the order they were sent; the entries on the left were written by the client and are never used. If the header is missing, has fewer than N entries, or the entry is not an IP address (an entry with a port is not one), the identifier is `unknown`: all such requests share one counter, which is safer than no limit, and one WARNING line without the address is written. Uvicorn runs with `--no-proxy-headers`, so it does not use the header by itself. The right value for production is checked in MEMORY K-54 before the first production deploy.
 
@@ -282,6 +283,7 @@ Values come from configuration (ARCHITECTURE §11) so they can be tuned without 
 | General, per user | user id | 1 minute | fail open |
 | Authentication endpoints | client IP address | 15 minutes | fail closed (it stops people who guess codes, MEMORY K-48) |
 | Signup code checks, per email | HMAC of the lowercase email | 15 minutes | fail closed (it stops people who guess the code of one email from many IP addresses, MEMORY K-48, D-191) |
+| Signup code resends, per email | HMAC of the lowercase email | 15 minutes | fail closed (it stops many code emails to one person from many IP addresses, MEMORY D-192) |
 | Letter upload | user id | 1 hour | fail closed |
 | Chat messages | user id | 1 minute | fail closed |
 | Data export | user id | 1 day (from 00:00 UTC) | fail closed |
@@ -466,3 +468,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-09 | 0.29 | §11: who is counted (HMAC identifier of the client IP address, IPv6 per /64, the user id), the client IP rule with `TRUSTED_PROXY_COUNT`, every request except `/health` and CORS preflights, the fail rule per group, the one-day window from 00:00 UTC; §13: `RATE_LIMIT_IP_HASH_KEY` (T-080, MEMORY D-181) |
 | 2026-12-10 | 0.30 | §4.3: session check after the token check and the general limit per user, before the account is read; 30 days or more → `401 session_expired` and the current Supabase session is ended; a failed end keeps the answer, with one WARNING line (T-393, MEMORY D-184) |
 | 2026-12-11 | 0.31 | §11: a limit per email for the signup code check (5 in 15 minutes, counted over all IP addresses, in addition to the limit per IP address); the identifier is the HMAC-SHA256 of `email:` and the lowercase email with `RATE_LIMIT_IP_HASH_KEY`; every request for every email is counted; fail closed when Redis is down (T-398, MEMORY D-191) |
+| 2026-12-12 | 0.32 | §11: a limit per email for the signup code resend (3 in 15 minutes, counted over all IP addresses, in addition to the limit per IP address); the same HMAC identifier as the code check, with its own counter; every request for every email is counted before the account lookup; fail closed when Redis is down (T-087, MEMORY D-192) |

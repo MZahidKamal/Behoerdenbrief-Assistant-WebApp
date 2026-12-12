@@ -304,3 +304,17 @@ class RegistrationVerificationResponse(BaseModel):
     """
 
     account_status: Literal["verified"]
+
+
+class VerificationCodeResendRequest(BaseModel):
+    """The body of `POST /api/v1/registrations/verification-code` (API_DESIGN §4.2).
+
+    An unknown field is refused.
+
+    Attributes:
+        email: The email address of the registration; at most 254 characters.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailAddress

@@ -6,8 +6,10 @@ them with the database (`tests/integration/features/users/test_users_table.py`).
 `LAST_ACTIVITY_UPDATE_INTERVAL` is a rule of the API, not a database value
 (API_DESIGN §2.5). `UsersErrorCode` holds the error codes of this feature
 (API_DESIGN §3.5), `RegistrationRefusalReason` the reasons in the log line
-of a refused registration, and `RegistrationVerificationRefusalReason` the
-reasons in the log line of a refused code check (RULES §8).
+of a refused registration, `RegistrationVerificationRefusalReason` the
+reasons in the log line of a refused code check, and
+`VerificationCodeResendSkipReason` the reasons in the log line of a resend
+that sent no code (RULES §8).
 """
 
 from datetime import timedelta
@@ -94,3 +96,17 @@ class RegistrationVerificationRefusalReason(StrEnum):
     ACCOUNT_NOT_AWAITING_VERIFICATION = "account_not_awaiting_verification"
     # Supabase Auth refused the code: wrong, expired or used (MEMORY D-183).
     VERIFICATION_CODE_INVALID = "verification_code_invalid"
+
+
+class VerificationCodeResendSkipReason(StrEnum):
+    """Why no new signup code was sent. Only for the log line (RULES §8).
+
+    The answer to the user is the same `202` for every reason (API_DESIGN
+    §4.2, MEMORY D-192).
+    """
+
+    # No account has this email.
+    NO_ACCOUNT = "no_account"
+    # The account exists, but its status is not `registered`, so it waits for
+    # no code.
+    ACCOUNT_NOT_AWAITING_VERIFICATION = "account_not_awaiting_verification"
