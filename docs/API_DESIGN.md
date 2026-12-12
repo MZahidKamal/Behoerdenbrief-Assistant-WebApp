@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.24
+**Document Version:** 0.25
 **Status:** Draft
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-12
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -442,7 +442,13 @@ Response `200`: `{ "account_status": "verified" }`
 
 #### `POST /api/v1/registrations/verification-code` — Send the code again
 
-Request: `{ "email": "rahim@example.com" }` · Response `202` always (no body). A code is sent only if an unverified account with this email exists. The backend asks Supabase Auth for a new code (`POST /auth/v1/resend`, type `signup`); after that only the new code works (MEMORY D-173).
+Request: `{ "email": "rahim@example.com" }` · Response `202` always (no body), also when no code was sent. A code is sent only if the account with this email waits for its code (`account_status = registered`). The backend asks Supabase Auth for a new code (`POST /auth/v1/resend`, type `signup`); after that only the new code works (MEMORY D-173). When Supabase Auth cannot be reached, is too slow or fails, the answer is still `202`: nothing is sent, one WARNING line without the email is written, and the user can ask again later (MEMORY D-192).
+
+| Status | `code` | When |
+|---|---|---|
+| 422 | `validation_failed` | Field errors: `required` for a missing email, `invalid_format` for an invalid email or an unknown field; nothing is sent to Supabase Auth |
+| 429 | `rate_limited` | More than 3 requests for this email in 15 minutes, from any IP address, or the limit per IP address of the authentication endpoints; with `Retry-After`. Every email is counted, also one without an account, before anything is read or sent to Supabase Auth (SECURITY §11, MEMORY D-192) |
+| 503 | `service_unavailable` | Redis is down (the limits per IP address and per email fail closed); nothing is sent (MEMORY D-192) |
 
 #### `POST /api/v1/password-resets` — Request a password reset email
 
@@ -1362,3 +1368,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-11 | 0.22 | §1.12: allowed name characters with the period; `date_of_birth` as ISO text, at least 18 on today's date in Berlin; the email check with `email-validator`; password at most 72 bytes (T-085, MEMORY D-189) |
 | 2026-12-11 | 0.23 | §4.2: new rows `422 validation_failed` (a code that is not exactly 6 ASCII digits) and `503 service_unavailable` for `POST /registrations/verify` (T-086, MEMORY D-190) |
 | 2026-12-11 | 0.24 | §4.2: new row `429 rate_limited` for `POST /registrations/verify` (at most 5 code checks per email in 15 minutes, over all IP addresses, with `Retry-After`); `503 service_unavailable` also when Redis is down (T-398, MEMORY D-191) |
+| 2026-12-12 | 0.25 | §4.2: `POST /registrations/verification-code`: a code is sent only for a `registered` account; `202` also when Supabase Auth is down (one WARNING line, nothing sent); errors `422`, `429` (3 per 15 minutes per email over all IP addresses, or the limit per IP address, with `Retry-After`) and `503` when Redis is down (T-087, MEMORY D-192) |
