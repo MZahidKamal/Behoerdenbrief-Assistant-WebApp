@@ -207,6 +207,7 @@ def access_level_application(
     key_server: FakeJsonWebKeySetServer,
     rate_limit_counter_store: InMemoryRateLimitCounterStore,
     fake_authentication_adapter: FakeAuthenticationAdapter,
+    fake_leaked_password_checker: FakeLeakedPasswordChecker,
 ) -> FastAPI:
     """Give the real app with the test-only routes.
 
@@ -215,6 +216,7 @@ def access_level_application(
         key_server: The fake key server.
         rate_limit_counter_store: The counter store of the rate limiter.
         fake_authentication_adapter: The fake that replaces the Supabase adapter.
+        fake_leaked_password_checker: Replaces Have I Been Pwned.
 
     Returns:
         The app. A test can change its state, for example the rate limit groups.
@@ -239,6 +241,9 @@ def access_level_application(
     # The fake adapter ends no real session, so no test calls Supabase. A test
     # reads `revoked_sessions` to see which sessions would end.
     application.state.authentication_adapter = fake_authentication_adapter
+
+    # The route `POST /api/v1/me/password` checks every new password (T-391).
+    application.state.leaked_password_checker = fake_leaked_password_checker
 
     # One route per access level. Each one shows what its dependency gave
     # it (API_DESIGN §2.2).

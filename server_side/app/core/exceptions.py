@@ -47,6 +47,7 @@ class CommonErrorCode(StrEnum):
     FORBIDDEN = "forbidden"
     MFA_REQUIRED = "mfa_required"
     ADMIN_SESSION_EXPIRED = "admin_session_expired"
+    RECENT_LOGIN_REQUIRED = "recent_login_required"
     NOT_FOUND = "not_found"
     INVALID_STATE = "invalid_state"
     REQUEST_TOO_LARGE = "request_too_large"

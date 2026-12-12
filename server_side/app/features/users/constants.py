@@ -126,3 +126,15 @@ class PasswordResetSkipReason(StrEnum):
     # cannot log in with a password; every other status, also one added
     # later, gets no email (MEMORY D-193).
     ACCOUNT_CANNOT_LOG_IN = "account_cannot_log_in"
+
+
+class PasswordChangeRefusalReason(StrEnum):
+    """Why a new password was refused. Only for the log line (RULES §8)."""
+
+    # No `password` or recovery entry of the token is under 5 minutes old
+    # (API_DESIGN §2.4).
+    RECENT_LOGIN_MISSING = "recent_login_missing"
+    # The password is in a leaked-password list (MEMORY D-170).
+    PASSWORD_IS_LEAKED = "password_is_leaked"  # noqa: S105  (a log reason)
+    # Supabase Auth has no user with the token's user id.
+    AUTHENTICATION_USER_NOT_FOUND = "authentication_user_not_found"

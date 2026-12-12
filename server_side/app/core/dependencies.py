@@ -333,10 +333,14 @@ class AuthenticatedUser:
         user: The `users` row. Its status is `verified` or `active`.
         access_token: The checked token content, for example the session
             start and the MFA level for later checks (MEMORY D-172).
+        raw_access_token: The token as the client sent it, for a call that
+            acts on this session, for example ending the other sessions
+            after a new password (SECURITY §4.2).
     """
 
     user: User
     access_token: VerifiedAccessToken
+    raw_access_token: SecretStr
 
 
 def _log_refused_request(reason: str) -> None:
@@ -472,7 +476,11 @@ async def get_current_user(
             outdated_before=outdated_before,
         )
 
-    return AuthenticatedUser(user=user, access_token=verified_access_token)
+    return AuthenticatedUser(
+        user=user,
+        access_token=verified_access_token,
+        raw_access_token=SecretStr(authorization_credentials.credentials),
+    )
 
 
 # Routes that need a logged-in user use only this type (API_DESIGN §2.2).

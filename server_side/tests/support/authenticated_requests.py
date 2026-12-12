@@ -10,6 +10,7 @@ from typing import Any
 from uuid import UUID
 
 import httpx
+from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -17,6 +18,7 @@ from app.core.database import create_session_factory
 from app.features.users.constants import AccountStatus
 from app.features.users.models import User
 from tests.factories.users import build_user
+from tests.support.access_tokens import sign_access_token
 
 # Invented addresses; the fake key server answers every key request.
 TEST_ISSUER = "https://supabase.example.test/auth/v1"
@@ -107,6 +109,30 @@ def build_claims(user_id: UUID) -> dict[str, Any]:
         "session_id": TEST_SESSION_ID,
         "sub": str(user_id),
     }
+
+
+def sign_token_with_authentications(
+    user_id: UUID,
+    signing_key: ec.EllipticCurvePrivateKey,
+    authentications: list[tuple[str, datetime]],
+) -> str:
+    """Sign a valid access token with exactly these `amr` entries.
+
+    Args:
+        user_id: The user id for the `sub` claim.
+        signing_key: The test signing key.
+        authentications: The `(method, time)` pairs of the `amr` claim.
+
+    Returns:
+        The signed token.
+    """
+    # A valid token whose `amr` entries are exactly these (method, time) pairs.
+    claims = build_claims(user_id)
+    claims["amr"] = [
+        {"method": method, "timestamp": int(authenticated_at.timestamp())}
+        for method, authenticated_at in authentications
+    ]
+    return sign_access_token(claims, signing_key)
 
 
 def build_bearer_header(access_token: str) -> dict[str, str]:

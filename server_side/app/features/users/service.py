@@ -22,6 +22,7 @@ password is set later through `POST /api/v1/me/password` (MEMORY D-170).
 
 import logging
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Final, Protocol
 from uuid import UUID
 
@@ -32,8 +33,16 @@ from app.core.date_and_time import Clock
 from app.core.email_rate_limit_identifier import build_email_identifier
 from app.core.encryption import EncryptionKeys, build_identity_hash
 from app.core.rate_limit import RateLimit, RateLimiter
+from app.core.security import (
+    EMAIL_OTP_AUTHENTICATION_METHOD,
+    RECENT_LOGIN_LIFETIME,
+    InvalidTokenError,
+    RecentLoginRequiredError,
+    VerifiedAccessToken,
+)
 from app.features.users.constants import (
     AccountStatus,
+    PasswordChangeRefusalReason,
     PasswordResetSkipReason,
     RegistrationRefusalReason,
     RegistrationVerificationRefusalReason,
@@ -41,6 +50,7 @@ from app.features.users.constants import (
 )
 from app.features.users.exceptions import (
     InvalidVerificationCodeError,
+    PasswordChangeServiceUnavailableError,
     PasswordRejectedError,
     PossibleExistingAccountError,
     ReactivationAvailableError,
@@ -522,6 +532,87 @@ async def request_password_reset(
         )
 
 
+async def change_password(
+    access_token: VerifiedAccessToken,
+    raw_access_token: SecretStr,
+    password: SecretStr,
+    *,
+    authentication_adapter: authentication_base.AuthenticationAdapter,
+    leaked_password_checker: LeakedPasswordChecker,
+    clock: Clock,
+) -> None:
+    """Set a new password for the token user and end the other sessions.
+
+    The token must show a login under 5 minutes old: a `password` entry, or an
+    `otp` entry from the reset link (API_DESIGN §2.4). The current session
+    stays; every other session ends (SECURITY §4.2).
+
+    Args:
+        access_token: The checked token of the request.
+        raw_access_token: The same token as the client sent it.
+        password: The new password; it goes only to Supabase Auth.
+        authentication_adapter: The authentication service or a fake.
+        leaked_password_checker: The leaked-password service or a fake.
+        clock: Tells "now" for the recent login.
+
+    Raises:
+        RecentLoginRequiredError: No `password` or `otp` entry is under 5
+            minutes old.
+        PasswordRejectedError: The password is leaked, or Supabase Auth
+            refuses it.
+        InvalidTokenError: Supabase Auth has no user with the token's user id.
+        PasswordChangeServiceUnavailableError: Supabase Auth cannot be reached.
+    """
+    if not _has_recent_login(access_token, clock.now()):
+        _log_refused_password_change(PasswordChangeRefusalReason.RECENT_LOGIN_MISSING)
+        raise RecentLoginRequiredError
+
+    # Before Supabase Auth, so a leaked password is never set.
+    if await leaked_password_checker.is_password_leaked(password):
+        _log_refused_password_change(PasswordChangeRefusalReason.PASSWORD_IS_LEAKED)
+        raise PasswordRejectedError
+
+    try:
+        await authentication_adapter.set_user_password(access_token.user_id, password)
+    except authentication_base.PasswordRejectedError as error:
+        raise PasswordRejectedError from error
+    except authentication_base.AuthenticationUserNotFoundError as error:
+        reason = "No Supabase Auth user has the token user id."
+        _log_refused_password_change(
+            PasswordChangeRefusalReason.AUTHENTICATION_USER_NOT_FOUND
+        )
+        raise InvalidTokenError(reason) from error
+    except authentication_base.AuthenticationServiceUnavailableError as error:
+        raise PasswordChangeServiceUnavailableError from error
+
+    # After the new password, so a failed change ends no session. A retry is
+    # safe: it sets the same password and ends the sessions again.
+    try:
+        await authentication_adapter.revoke_sessions(
+            raw_access_token,
+            authentication_base.SessionRevocationScope.OTHER_SESSIONS,
+        )
+    except authentication_base.AuthenticationServiceUnavailableError as error:
+        # Only the error type: never the token or an id (RULES §8).
+        logger.warning(
+            "The other sessions could not be ended (%s)", type(error).__name__
+        )
+        raise PasswordChangeServiceUnavailableError from error
+
+
+def _has_recent_login(access_token: VerifiedAccessToken, now: datetime) -> bool:
+    # A `password` login, or an `otp` login from the reset link (T-391 hand
+    # test), under 5 minutes old (API_DESIGN §2.4).
+    login_times = [
+        authentication_method.authenticated_at
+        for authentication_method in access_token.authentication_methods
+        if authentication_method.method == EMAIL_OTP_AUTHENTICATION_METHOD
+    ]
+    if access_token.password_authenticated_at is not None:
+        login_times.append(access_token.password_authenticated_at)
+    return any(now - login_time < RECENT_LOGIN_LIFETIME for login_time in login_times)
+
+
 def _log_refused_registration(refusal_reason: RegistrationRefusalReason) -> None:
     # Only the reason: never an email, a name, a hash or an id (RULES §8,
     # SECURITY §15).
@@ -550,3 +641,8 @@ def _log_skipped_password_reset(skip_reason: PasswordResetSkipReason) -> None:
     logger.info(
         "A password reset email was not sent.", extra={"skip_reason": skip_reason}
     )
+
+
+def _log_refused_password_change(refusal_reason: PasswordChangeRefusalReason) -> None:
+    # Only the reason: never a password, a token or an id (RULES §8).
+    logger.info("A new password was refused.", extra={"refusal_reason": refusal_reason})

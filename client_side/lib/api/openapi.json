@@ -181,6 +181,46 @@
           }
         }
       }
+    },
+    "/api/v1/me/password": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Change Own Password",
+        "description": "Set a new password and end the other sessions (API_DESIGN §4.3).\n\nIt needs a login under 5 minutes old: the password typed again, or the\nreset link. Every new password goes through the backend, so the\nleaked-password check always runs (SECURITY §4.1, MEMORY D-170).\n\nArgs:\n    password_change_request: The checked body.\n    current_user: The account and its checked token.\n    authentication_adapter: Sets the password and ends the sessions.\n    leaked_password_checker: Checks the password against leaked lists.\n    clock: Tells \"now\" for the recent login.\n\nReturns:\n    An empty `204` answer.",
+        "operationId": "change_password",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -212,6 +252,23 @@
         ],
         "title": "HealthResponse",
         "description": "The answer of the health check.\n\nAttributes:\n    status: Always `ok`. The endpoint is public, so it returns no other\n        data (API_DESIGN §1.1)."
+      },
+      "PasswordChangeRequest": {
+        "properties": {
+          "password": {
+            "type": "string",
+            "format": "password",
+            "title": "Password",
+            "writeOnly": true
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "password"
+        ],
+        "title": "PasswordChangeRequest",
+        "description": "The body of `POST /api/v1/me/password` (API_DESIGN §4.3).\n\nThe new password has the same length rules as at registration. An unknown\nfield is refused.\n\nAttributes:\n    password: The new password; 12 characters to 72 bytes. Never shown in\n        a log or an error."
       },
       "PasswordResetRequest": {
         "properties": {
@@ -388,6 +445,13 @@
         ],
         "title": "VerificationCodeResendRequest",
         "description": "The body of `POST /api/v1/registrations/verification-code` (API_DESIGN §4.2).\n\nAn unknown field is refused.\n\nAttributes:\n    email: The email address of the registration; at most 254 characters."
+      }
+    },
+    "securitySchemes": {
+      "HTTPBearer": {
+        "type": "http",
+        "description": "The Supabase access token of the logged-in user.",
+        "scheme": "bearer"
       }
     }
   }
