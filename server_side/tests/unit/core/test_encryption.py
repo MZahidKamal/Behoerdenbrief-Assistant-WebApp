@@ -21,12 +21,14 @@ from app.core.encryption import (
     IDENTITY_HASH_KEY_LENGTH_IN_BYTES,
     KEY_LENGTH_IN_BYTES,
     NONCE_LENGTH_IN_BYTES,
+    REACTIVATION_CODE_HASH_KEY_LENGTH_IN_BYTES,
     DecryptionFailedError,
     EncryptionKeys,
     JsonValue,
     _compute_hmac_sha256_hex,
     _encrypt_bytes_with_nonce,
     build_identity_hash,
+    build_reactivation_code_hash,
     decrypt_bytes,
     decrypt_file_content,
     decrypt_json_column_value,
@@ -97,6 +99,13 @@ TEST_BENGALI_TEXT = "ফর্মটি পূরণ করুন"
 
 # The rule the identity hash tests check (SECURITY §5.4, MEMORY D-124).
 IDENTITY_HASH_STORY = "SECURITY §5.4"
+
+# The rule the reactivation code hash tests check, and an invented key for them
+# (SECURITY §5.5, MEMORY D-196).
+REACTIVATION_CODE_HASH_STORY = "SECURITY §5.5"
+TEST_REACTIVATION_CODE_HASH_KEY = (
+    bytes([5]) * REACTIVATION_CODE_HASH_KEY_LENGTH_IN_BYTES
+)
 
 # Invented identity hash keys. Not real keys.
 TEST_IDENTITY_HASH_KEY = bytes([7]) * IDENTITY_HASH_KEY_LENGTH_IN_BYTES
@@ -1059,3 +1068,40 @@ def test_build_identity_hash_raises_value_error_when_date_form_is_wrong(
             date_of_birth,
             TEST_IDENTITY_HASH_KEY,
         )
+
+
+def test_build_reactivation_code_hash_returns_expected_hmac_when_inputs_are_known() -> (
+    None
+):
+    allure.dynamic.story(REACTIVATION_CODE_HASH_STORY)
+
+    # Arrange: the exact text from SECURITY §5.5: prefix, user id, code.
+    expected_hash = _compute_hmac_sha256_hex(
+        TEST_REACTIVATION_CODE_HASH_KEY,
+        b"reactivation:12345678-1234-5678-1234-567812345678:123456",
+    )
+
+    # Act
+    code_hash = build_reactivation_code_hash(
+        UUID("12345678-1234-5678-1234-567812345678"),
+        "123456",
+        TEST_REACTIVATION_CODE_HASH_KEY,
+    )
+
+    # Assert
+    assert code_hash == expected_hash
+
+
+def test_build_reactivation_code_hash_differs_when_user_id_differs() -> None:
+    allure.dynamic.story(REACTIVATION_CODE_HASH_STORY)
+
+    # Act
+    first_hash = build_reactivation_code_hash(
+        UUID(int=1), "123456", TEST_REACTIVATION_CODE_HASH_KEY
+    )
+    second_hash = build_reactivation_code_hash(
+        UUID(int=2), "123456", TEST_REACTIVATION_CODE_HASH_KEY
+    )
+
+    # Assert
+    assert first_hash != second_hash

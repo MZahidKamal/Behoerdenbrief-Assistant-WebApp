@@ -29,13 +29,8 @@ from tests.factories.authorities import (
     build_authority,
     build_authority_column_values,
 )
-from tests.support.default_rights import (
-    CLOSED_DEFAULT_RIGHTS_STATEMENTS,
-    DATA_API_ROLE_NAMES,
-    OPEN_DEFAULT_RIGHTS_STATEMENTS,
-    execute_statements,
-)
-from tests.support.migrations import build_alembic_configuration_for_test_database
+from tests.support.default_rights import DATA_API_ROLE_NAMES
+from tests.support.migrations import open_default_rights_at_revision
 
 pytestmark = [allure.feature("authorities")]
 
@@ -111,30 +106,6 @@ async def _read_authorities_objects_exist(database_url: SecretStr) -> dict[str, 
 
 
 @pytest.fixture
-def alembic_configuration_at_head(
-    migrated_test_database_url: SecretStr,
-) -> Iterator[Config]:
-    """Give an Alembic configuration for the TestDB, which is at `head`.
-
-    After the test the TestDB goes back to `head`, the state between two
-    tests (ARCHITECTURE §9.2).
-
-    Args:
-        migrated_test_database_url: The TestDB URL after the migrations.
-
-    Yields:
-        The configuration. Pass it to `alembic.command` functions.
-    """
-    alembic_configuration = build_alembic_configuration_for_test_database(
-        migrated_test_database_url
-    )
-    try:
-        yield alembic_configuration
-    finally:
-        command.upgrade(alembic_configuration, "head")
-
-
-@pytest.fixture
 def alembic_configuration_before_authorities_with_open_default_rights(
     migrated_test_database_url: SecretStr,
 ) -> Iterator[Config]:
@@ -150,24 +121,10 @@ def alembic_configuration_before_authorities_with_open_default_rights(
     Yields:
         The configuration. Pass it to `alembic.command` functions.
     """
-    alembic_configuration = build_alembic_configuration_for_test_database(
-        migrated_test_database_url
-    )
-    command.downgrade(alembic_configuration, USERS_MIGRATION_REVISION_ID)
-    asyncio.run(
-        execute_statements(migrated_test_database_url, OPEN_DEFAULT_RIGHTS_STATEMENTS)
-    )
-
-    # Always close the rights again and go back to `head`.
-    try:
+    with open_default_rights_at_revision(
+        migrated_test_database_url, USERS_MIGRATION_REVISION_ID
+    ) as alembic_configuration:
         yield alembic_configuration
-    finally:
-        asyncio.run(
-            execute_statements(
-                migrated_test_database_url, CLOSED_DEFAULT_RIGHTS_STATEMENTS
-            )
-        )
-        command.upgrade(alembic_configuration, "head")
 
 
 async def test_insert_authority_fills_defaults_when_optional_columns_are_missing(

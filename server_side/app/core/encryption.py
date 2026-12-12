@@ -64,8 +64,16 @@ ASSOCIATED_DATA_SEPARATOR = "|"
 # (MEMORY D-124). The settings check it; this module only defines it.
 IDENTITY_HASH_KEY_LENGTH_IN_BYTES = 32
 
+# The reactivation code hash key is 32 bytes, the output length of SHA-256
+# (MEMORY D-196). The settings check it; this module only defines it.
+REACTIVATION_CODE_HASH_KEY_LENGTH_IN_BYTES = 32
+
 # Joins first name, last name and date of birth (SECURITY §5.4).
 IDENTITY_PART_SEPARATOR = "|"
+
+# Starts the hashed text of a reactivation code, so it can never give the same
+# text as another HMAC use (SECURITY §5.5, MEMORY D-196).
+REACTIVATION_CODE_HASH_PREFIX = "reactivation:"
 
 # The form of `normalise_date_of_birth`: YYYY-MM-DD. `[0-9]`, not `\d`,
 # because `\d` also matches digits of other scripts (MEMORY D-124).
@@ -493,6 +501,31 @@ def build_identity_hash(
         (normalised_first_name, normalised_last_name, normalised_date_of_birth)
     )
     return _compute_hmac_sha256_hex(identity_hash_key, identity_text.encode("utf-8"))
+
+
+def build_reactivation_code_hash(
+    user_id: UUID, reactivation_code: str, reactivation_code_hash_key: bytes
+) -> str:
+    """Build the stored hash of a reactivation code (SECURITY §5.5).
+
+    The text `reactivation:<user_id>:<code>` binds the code to its account
+    (MEMORY D-196). The user id is a UUID in its fixed text form and the code
+    comes last, so two different pairs never give the same text.
+
+    Args:
+        user_id: The id of the deleted account that asked for the code.
+        reactivation_code: The code that the email sends.
+        reactivation_code_hash_key: The key from the settings
+            (`reactivation_code_hash_key.get_secret_value()`). The settings
+            already checked its length.
+
+    Returns:
+        HMAC-SHA256 as lowercase hex, always 64 characters.
+    """
+    hashed_text = f"{REACTIVATION_CODE_HASH_PREFIX}{user_id}:{reactivation_code}"
+    return _compute_hmac_sha256_hex(
+        reactivation_code_hash_key, hashed_text.encode("utf-8")
+    )
 
 
 def _decrypt_column_bytes(

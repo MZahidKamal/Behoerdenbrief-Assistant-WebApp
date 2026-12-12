@@ -14,6 +14,7 @@ from datetime import date, datetime
 from uuid import UUID
 
 from sqlalchemy import or_, select, update
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.encryption import (
@@ -22,7 +23,7 @@ from app.core.encryption import (
     encrypt_text_column_value,
 )
 from app.features.users.constants import AccountStatus
-from app.features.users.models import User
+from app.features.users.models import ReactivationCode, User
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -544,4 +545,63 @@ def _decrypt_user_text(
     # The same table, column and row as on write, or decryption fails.
     return decrypt_text_column_value(
         encrypted_value, User.__tablename__, column_name, user_id, encryption_keys
+    )
+
+
+async def replace_reactivation_code(
+    database_session: AsyncSession,
+    user_id: UUID,
+    code_hash: str,
+    expires_at: datetime,
+) -> ReactivationCode:
+    """Store a new reactivation code for a user (DATA_MODEL §3.1).
+
+    One row per user (MEMORY D-196). When the user already has a row, the
+    new hash and expiry time overwrite it, and `used_at` and
+    `failed_attempt_count` start again, so the old code's state never
+    carries over. The caller commits.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account that gets the code.
+        code_hash: The HMAC of the code from `build_reactivation_code_hash`.
+        expires_at: When the code stops working.
+
+    Returns:
+        The stored row, as the database holds it after the write.
+    """
+    statement = (
+        postgresql_insert(ReactivationCode)
+        .values(user_id=user_id, code_hash=code_hash, expires_at=expires_at)
+        .on_conflict_do_update(
+            index_elements=[ReactivationCode.user_id],
+            set_={
+                "code_hash": code_hash,
+                "expires_at": expires_at,
+                "used_at": None,
+                "failed_attempt_count": 0,
+            },
+        )
+        .returning(ReactivationCode)
+    )
+    result = await database_session.scalars(
+        statement, execution_options={"populate_existing": True}
+    )
+    return result.one()
+
+
+async def get_reactivation_code_by_user_id(
+    database_session: AsyncSession, user_id: UUID
+) -> ReactivationCode | None:
+    """Read the reactivation code of one user (DATA_MODEL §3.1).
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account whose code is read.
+
+    Returns:
+        The row, or `None` when the user has no code.
+    """
+    return await database_session.scalar(
+        select(ReactivationCode).where(ReactivationCode.user_id == user_id)
     )

@@ -36,3 +36,27 @@ def alembic_configuration_at_base(
         yield alembic_configuration
     finally:
         command.upgrade(alembic_configuration, "head")
+
+
+@pytest.fixture
+def alembic_configuration_at_head(
+    migrated_test_database_url: SecretStr,
+) -> Iterator[Config]:
+    """Give an Alembic configuration for the TestDB, which is at `head`.
+
+    After the test the TestDB goes back to `head`, the state between two
+    tests (ARCHITECTURE §9.2).
+
+    Args:
+        migrated_test_database_url: The TestDB URL after the migrations.
+
+    Yields:
+        The configuration. Pass it to `alembic.command` functions.
+    """
+    alembic_configuration = build_alembic_configuration_for_test_database(
+        migrated_test_database_url
+    )
+    try:
+        yield alembic_configuration
+    finally:
+        command.upgrade(alembic_configuration, "head")

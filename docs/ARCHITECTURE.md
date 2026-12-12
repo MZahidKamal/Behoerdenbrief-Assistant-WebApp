@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.80
+**Document Version:** 0.81
 **Status:** Draft
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -885,6 +885,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `ENCRYPTION_KEY_CURRENT_VERSION` | Key version used for new encryption; must be one of the versions in `ENCRYPTION_KEYS`. Required. After a change, `reencrypt_with_current_key` converts older values |
 | `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md). One key of 32 random bytes in standard base64, no versions; must not be equal to any key in `ENCRYPTION_KEYS`. Required. Permanent: replaced only if it leaked (SECURITY §5.4, MEMORY D-124) |
 | `RATE_LIMIT_IP_HASH_KEY` | Secret key for the HMAC of client IP addresses in the rate limit counters, so Redis never holds an address. Also used for the HMAC of `email:` and the lowercase email in the limits per email of the signup code check, of the signup code resend and of the password reset request, so Redis never holds an email (MEMORY D-191, D-192, D-193). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY` or to any key in `ENCRYPTION_KEYS`. Required (SECURITY §11, MEMORY D-181) |
+| `REACTIVATION_CODE_HASH_KEY` | Secret key for the HMAC of reactivation codes, so the database never holds a code (SECURITY §5.5, MEMORY D-195). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY` or any key in `ENCRYPTION_KEYS`. Required (MEMORY D-196) |
 | `MAX_UPLOAD_MB` | Upload size limit (10) |
 | `MAX_PAGES_PER_LETTER` | Page limit per letter (10) |
 | `MAX_UPLOAD_REQUEST_MB` | Size limit of a whole upload request (30, API_DESIGN §1.8) |
@@ -1216,3 +1217,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-11 | 0.78 | Module tree: `email_rate_limit_identifier.py`; §11.1: new setting `RATE_LIMIT_VERIFICATION_CODE_PER_15_MINUTES_EMAIL` (5), `RATE_LIMIT_IP_HASH_KEY` also for the email identifier (T-398, MEMORY D-191) |
 | 2026-12-12 | 0.79 | §11.1: new setting `RATE_LIMIT_VERIFICATION_CODE_RESEND_PER_15_MINUTES_EMAIL` (3), `RATE_LIMIT_IP_HASH_KEY` also for the email identifier of the signup code resend (T-087, MEMORY D-192) |
 | 2026-12-12 | 0.80 | §11.1: new setting `RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL` (3), `RATE_LIMIT_IP_HASH_KEY` also for the email identifier of the password reset request (T-088, MEMORY D-193) |
+| 2026-12-13 | 0.81 | §11.1: new required setting `REACTIVATION_CODE_HASH_KEY` (T-399, MEMORY D-196) |

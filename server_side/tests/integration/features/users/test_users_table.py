@@ -30,13 +30,11 @@ from app.features.users.constants import AccountStatus, UserRole
 from app.features.users.models import User
 from tests.factories.users import build_user, build_user_column_values
 from tests.support.database_cleanup import empty_application_tables
-from tests.support.default_rights import (
-    CLOSED_DEFAULT_RIGHTS_STATEMENTS,
-    DATA_API_ROLE_NAMES,
-    OPEN_DEFAULT_RIGHTS_STATEMENTS,
-    execute_statements,
+from tests.support.default_rights import DATA_API_ROLE_NAMES
+from tests.support.migrations import (
+    open_default_rights_at_revision,
+    read_relation_exists,
 )
-from tests.support.migrations import build_alembic_configuration_for_test_database
 
 pytestmark = [allure.feature("users")]
 
@@ -106,44 +104,6 @@ async def _read_users_rights(database_url: SecretStr) -> dict[str, bool]:
         await engine.dispose()
 
 
-async def _read_relation_exists(database_url: SecretStr, relation_name: str) -> bool:
-    engine = create_database_engine(database_url)
-    try:
-        async with engine.connect() as connection:
-            return bool(
-                await connection.scalar(
-                    text("SELECT to_regclass(:relation_name) IS NOT NULL"),
-                    {"relation_name": relation_name},
-                )
-            )
-    finally:
-        await engine.dispose()
-
-
-@pytest.fixture
-def alembic_configuration_at_head(
-    migrated_test_database_url: SecretStr,
-) -> Iterator[Config]:
-    """Give an Alembic configuration for the TestDB, which is at `head`.
-
-    After the test the TestDB goes back to `head`, the state between two
-    tests (ARCHITECTURE §9.2).
-
-    Args:
-        migrated_test_database_url: The TestDB URL after the migrations.
-
-    Yields:
-        The configuration. Pass it to `alembic.command` functions.
-    """
-    alembic_configuration = build_alembic_configuration_for_test_database(
-        migrated_test_database_url
-    )
-    try:
-        yield alembic_configuration
-    finally:
-        command.upgrade(alembic_configuration, "head")
-
-
 @pytest.fixture
 def alembic_configuration_before_users_with_open_default_rights(
     migrated_test_database_url: SecretStr,
@@ -160,24 +120,10 @@ def alembic_configuration_before_users_with_open_default_rights(
     Yields:
         The configuration. Pass it to `alembic.command` functions.
     """
-    alembic_configuration = build_alembic_configuration_for_test_database(
-        migrated_test_database_url
-    )
-    command.downgrade(alembic_configuration, BASE_MIGRATION_REVISION_ID)
-    asyncio.run(
-        execute_statements(migrated_test_database_url, OPEN_DEFAULT_RIGHTS_STATEMENTS)
-    )
-
-    # Always close the rights again and go back to `head`.
-    try:
+    with open_default_rights_at_revision(
+        migrated_test_database_url, BASE_MIGRATION_REVISION_ID
+    ) as alembic_configuration:
         yield alembic_configuration
-    finally:
-        asyncio.run(
-            execute_statements(
-                migrated_test_database_url, CLOSED_DEFAULT_RIGHTS_STATEMENTS
-            )
-        )
-        command.upgrade(alembic_configuration, "head")
 
 
 async def test_insert_user_fills_defaults_when_optional_columns_are_missing(
@@ -763,12 +709,12 @@ def test_downgrade_removes_users_table_and_sequence_when_users_migration_ran(
 
     # Assert
     assert (
-        asyncio.run(_read_relation_exists(migrated_test_database_url, "public.users"))
+        asyncio.run(read_relation_exists(migrated_test_database_url, "public.users"))
         is False
     )
     assert (
         asyncio.run(
-            _read_relation_exists(
+            read_relation_exists(
                 migrated_test_database_url, CUSTOMER_NUMBER_SEQUENCE_NAME
             )
         )
