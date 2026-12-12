@@ -6,8 +6,6 @@ transaction: the API tests prove the rollback after a refused code. Every
 email, password and code is invented.
 """
 
-import hashlib
-import hmac
 import logging
 from uuid import UUID
 
@@ -28,6 +26,7 @@ from app.features.users.models import User
 from app.features.users.service import verify_registration
 from app.integrations.authentication.fake import FakeAuthenticationAdapter
 from tests.support.authenticated_requests import NOW
+from tests.support.email_rate_limit_counter_keys import build_expected_email_counter_key
 from tests.support.fake_users_repository import FakeUsersRepository
 from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
@@ -70,16 +69,6 @@ def _build_account(user_id: UUID, account_status: AccountStatus) -> User:
 
 def _read_valid_code(authentication_adapter: FakeAuthenticationAdapter) -> str:
     return authentication_adapter.sent_signup_codes[VERIFICATION_EMAIL]
-
-
-def _build_expected_counter_key(lowercase_email: str) -> str:
-    # Built here without the app helper, so a wrong prefix, key or hash in
-    # the app fails on this test's own assertion (MEMORY D-180, D-191).
-    identifier = hmac.new(
-        RATE_LIMIT_HASH_KEY, f"email:{lowercase_email}".encode(), hashlib.sha256
-    ).hexdigest()
-    window_number = int(NOW.timestamp() // VERIFICATION_CODE_RATE_LIMIT.window_seconds)
-    return f"rate_limit:verification_code_email:{window_number}:{identifier}"
 
 
 async def _verify(
@@ -297,7 +286,9 @@ async def test_verify_registration_counts_email_counter_key_when_code_is_checked
 
     # Assert: one count with the exact key, and the window as expiry. The key
     # never holds the email (MEMORY D-191).
-    expected_key = _build_expected_counter_key(VERIFICATION_EMAIL)
+    expected_key = build_expected_email_counter_key(
+        VERIFICATION_CODE_RATE_LIMIT, VERIFICATION_EMAIL, RATE_LIMIT_HASH_KEY, NOW
+    )
     assert counter_store.calls == [(expected_key, 900)]
     assert VERIFICATION_EMAIL not in counter_store.calls[0][0]
 
@@ -325,7 +316,9 @@ async def test_verify_registration_counts_lowercase_email_when_email_has_capital
     )
 
     # Assert: the same counter as the lowercase email (MEMORY D-174).
-    expected_key = _build_expected_counter_key(VERIFICATION_EMAIL)
+    expected_key = build_expected_email_counter_key(
+        VERIFICATION_CODE_RATE_LIMIT, VERIFICATION_EMAIL, RATE_LIMIT_HASH_KEY, NOW
+    )
     assert counter_store.calls == [(expected_key, 900)]
 
 
@@ -346,7 +339,9 @@ async def test_verify_registration_counts_request_when_no_account_exists() -> No
     # Assert: counted like an email with an account, so a later `429` tells
     # nothing about the account (MEMORY D-191).
     assert raised_error.value.code == "invalid_verification_code"
-    expected_key = _build_expected_counter_key(VERIFICATION_EMAIL)
+    expected_key = build_expected_email_counter_key(
+        VERIFICATION_CODE_RATE_LIMIT, VERIFICATION_EMAIL, RATE_LIMIT_HASH_KEY, NOW
+    )
     assert counter_store.calls == [(expected_key, 900)]
 
 
@@ -361,7 +356,10 @@ async def test_verify_registration_raises_rate_limited_when_email_limit_reached(
     account = _build_account(user_id, AccountStatus.REGISTERED)
     users_repository = FakeUsersRepository([account])
     counter_store = InMemoryRateLimitCounterStore()
-    counter_store.counters[_build_expected_counter_key(VERIFICATION_EMAIL)] = 5
+    counter_key = build_expected_email_counter_key(
+        VERIFICATION_CODE_RATE_LIMIT, VERIFICATION_EMAIL, RATE_LIMIT_HASH_KEY, NOW
+    )
+    counter_store.counters[counter_key] = 5
     valid_code = _read_valid_code(authentication_adapter)
 
     # Act

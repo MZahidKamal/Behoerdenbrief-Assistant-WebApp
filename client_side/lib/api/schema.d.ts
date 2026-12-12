@@ -96,6 +96,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/registrations/verification-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Resend Registration Code
+         * @description Send a new signup code to an account that waits for it (API_DESIGN §4.2).
+         *
+         *     The answer is the same `202` whether or not a code was sent, so it never
+         *     shows whether an account exists (MEMORY D-192).
+         *
+         *     Args:
+         *         verification_code_resend_request: The checked body.
+         *         database_session: The session of this request; nothing is written.
+         *         authentication_adapter: Asks Supabase Auth for a new code.
+         *         rate_limiter: Counts the resend requests per email.
+         *         rate_limit_groups: The group `verification_code_resend_email` is in it.
+         *         rate_limit_hash_key: Turns the email into the counter identifier.
+         *
+         *     Returns:
+         *         Always an empty `202` answer.
+         */
+        post: operations["resend_registration_verification_code"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -217,6 +251,19 @@ export interface components {
             /** Context */
             ctx?: Record<string, never>;
         };
+        /**
+         * VerificationCodeResendRequest
+         * @description The body of `POST /api/v1/registrations/verification-code` (API_DESIGN §4.2).
+         *
+         *     An unknown field is refused.
+         *
+         *     Attributes:
+         *         email: The email address of the registration; at most 254 characters.
+         */
+        VerificationCodeResendRequest: {
+            /** Email */
+            email: string;
+        };
     };
     responses: never;
     parameters: never;
@@ -300,6 +347,37 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["RegistrationVerificationResponse"];
                 };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    resend_registration_verification_code: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VerificationCodeResendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

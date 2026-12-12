@@ -111,6 +111,41 @@
           }
         }
       }
+    },
+    "/api/v1/registrations/verification-code": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Resend Registration Code",
+        "description": "Send a new signup code to an account that waits for it (API_DESIGN §4.2).\n\nThe answer is the same `202` whether or not a code was sent, so it never\nshows whether an account exists (MEMORY D-192).\n\nArgs:\n    verification_code_resend_request: The checked body.\n    database_session: The session of this request; nothing is written.\n    authentication_adapter: Asks Supabase Auth for a new code.\n    rate_limiter: Counts the resend requests per email.\n    rate_limit_groups: The group `verification_code_resend_email` is in it.\n    rate_limit_hash_key: Turns the email into the counter identifier.\n\nReturns:\n    Always an empty `202` answer.",
+        "operationId": "resend_registration_verification_code",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VerificationCodeResendRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -286,6 +321,22 @@
           "type"
         ],
         "title": "ValidationError"
+      },
+      "VerificationCodeResendRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "VerificationCodeResendRequest",
+        "description": "The body of `POST /api/v1/registrations/verification-code` (API_DESIGN §4.2).\n\nAn unknown field is refused.\n\nAttributes:\n    email: The email address of the registration; at most 254 characters."
       }
     }
   }

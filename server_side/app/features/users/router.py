@@ -5,7 +5,7 @@ Each route calls one service function (RULES §4.1).
 
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Response, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import SecretBytes
 
@@ -33,6 +33,7 @@ from app.features.users.schemas import (
     RegistrationResponse,
     RegistrationVerificationRequest,
     RegistrationVerificationResponse,
+    VerificationCodeResendRequest,
     get_latest_allowed_date_of_birth,
 )
 from app.integrations.authentication.base import AuthenticationAdapter
@@ -161,3 +162,54 @@ async def verify_registration_code(
         rate_limit_hash_key=rate_limit_hash_key,
     )
     return RegistrationVerificationResponse(account_status="verified")
+
+
+@router.post(
+    "/registrations/verification-code",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="resend_registration_verification_code",
+    # Runs before the body errors are raised, so every attempt counts, also
+    # an invalid one (SECURITY §11).
+    dependencies=[AuthenticationRateLimit],
+    # The answer has no body (API_DESIGN §4.2).
+    response_class=Response,
+)
+async def resend_registration_code(
+    verification_code_resend_request: VerificationCodeResendRequest,
+    database_session: DatabaseSession,
+    authentication_adapter: Annotated[
+        AuthenticationAdapter, Depends(get_authentication_adapter)
+    ],
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
+    rate_limit_hash_key: Annotated[bytes, Depends(get_rate_limit_hash_key)],
+) -> Response:
+    """Send a new signup code to an account that waits for it (API_DESIGN §4.2).
+
+    The answer is the same `202` whether or not a code was sent, so it never
+    shows whether an account exists (MEMORY D-192).
+
+    Args:
+        verification_code_resend_request: The checked body.
+        database_session: The session of this request; nothing is written.
+        authentication_adapter: Asks Supabase Auth for a new code.
+        rate_limiter: Counts the resend requests per email.
+        rate_limit_groups: The group `verification_code_resend_email` is in it.
+        rate_limit_hash_key: Turns the email into the counter identifier.
+
+    Returns:
+        Always an empty `202` answer.
+    """
+    # The real caller passes the repository module (MEMORY D-186).
+    await service.resend_registration_verification_code(
+        database_session,
+        verification_code_resend_request.email,
+        users_repository=repository,
+        authentication_adapter=authentication_adapter,
+        rate_limiter=rate_limiter,
+        verification_code_resend_rate_limit=(
+            rate_limit_groups.verification_code_resend_email
+        ),
+        rate_limit_hash_key=rate_limit_hash_key,
+    )
+    return Response(status_code=status.HTTP_202_ACCEPTED)
