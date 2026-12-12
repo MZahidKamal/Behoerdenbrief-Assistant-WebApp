@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.26
+**Document Version:** 0.27
 **Status:** Draft
 **Last updated:** 2026-12-12
 
@@ -180,7 +180,7 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | Concern | Handled by |
 |---|---|
 | Login, logout, token refresh, TOTP enrolment and challenge | **Browser with Supabase Auth** (`lib/supabase.ts`); no backend endpoint |
-| Registration, verification code, resend code, password reset request, setting a new password (from the reset link or the settings page; `POST /me/password` is added to §4.3 in T-391), reactivation | **Backend** (§4.2), because duplicate check, leaked-password check, status changes and rate limits live there (ARCHITECTURE §7.8, MEMORY D-170) |
+| Registration, verification code, resend code, password reset request, setting a new password (from the reset link or the settings page; `POST /me/password`, §4.3), reactivation | **Backend** (§4.2, §4.3), because duplicate check, leaked-password check, status changes and rate limits live there (ARCHITECTURE §7.8, MEMORY D-170) |
 | Everything else | Backend, with `Authorization: Bearer <Supabase access token>` |
 
 Token verification: SECURITY §4.3.
@@ -206,7 +206,7 @@ A user can only reach their own resources. A resource of another user, or one th
 
 ### 2.4 Recent login
 
-Account deletion requires a login within the last **5 minutes**. The frontend asks for the password again, logs in with Supabase Auth, and sends the new access token. The backend reads the `timestamp` of the `password` entry in the token's `amr` claim (MEMORY D-172); the 8-hour admin limit uses the session start instead (SECURITY §4.2). Too old, or no `password` entry → `403 recent_login_required`.
+Account deletion and a new password (`POST /me/password`) require a login within the last **5 minutes**. The frontend asks for the password again, logs in with Supabase Auth, and sends the new access token. The backend reads the `timestamp` of the `password` entry in the token's `amr` claim (MEMORY D-172); the 8-hour admin limit uses the session start instead (SECURITY §4.2). For a new password, an `otp` entry also counts: the password reset link gives a session with only an `otp` entry (T-391 hand test, MEMORY D-194). The entry must be under 5 minutes old; exactly 5 minutes is too old. Too old, or no accepted entry → `403 recent_login_required`.
 
 ### 2.5 Last activity
 
@@ -292,6 +292,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 403 | `forbidden` | Endpoint needs admin |
 | 403 | `mfa_required` | Admin without completed 2FA |
 | 403 | `admin_session_expired` | Admin login older than 8 hours |
+| 403 | `recent_login_required` | Endpoint needs a login within the last 5 minutes (§2.4) |
 | 404 | `not_found` | Resource missing or owned by another user |
 | 409 | `invalid_state` | Action not allowed in the resource's current status (the `detail` names the status) |
 | 413 | `request_too_large` | Body larger than the server limit |
@@ -344,6 +345,7 @@ Background work does not return an HTTP error; the resource gets `failed` and an
 | `GET /api/v1/me` | Own account and profile | User | A-04 |
 | `PATCH /api/v1/me` | Change profile (completing the address starts the trial) | User | A-04, A-09 |
 | `DELETE /api/v1/me` | Delete account | User + recent login | H-05 |
+| `POST /api/v1/me/password` | Set a new password (settings page or reset link) | User + recent login | A-02 |
 | `GET /api/v1/me/reference-numbers` | List reference numbers | User | A-04 |
 | `POST /api/v1/me/reference-numbers` | Add a reference number | User | A-04 |
 | `PATCH /api/v1/me/reference-numbers/{reference_number_id}` | Change a reference number | User | A-04 |
@@ -542,6 +544,21 @@ Deletes all letters and files, cancels the Stripe subscription, sets the account
 |---|---|---|
 | 403 | `recent_login_required` | Last login older than 5 minutes |
 | 422 | `validation_failed` | Missing or wrong `confirmation` |
+
+#### `POST /api/v1/me/password` — Set a new password
+
+Access: User, **recent login** (§2.4): a `password` or `otp` entry under 5 minutes old. Rate limit **authentication** (SECURITY §11), counted before the body is checked. Request: `{ "password": "…" }` (12 characters to 72 bytes, §1.12; an unknown field is refused). Response `204` (no body).
+
+The backend checks the password against leaked passwords (SECURITY §4.1), sets it with Supabase Auth, then ends all other sessions of the user; the current session stays (SECURITY §4.2, MEMORY D-194). The password is never logged.
+
+| Status | `code` | When |
+|---|---|---|
+| 401 | `invalid_token` | Also when Supabase Auth has no user with the token's user id (one INFO line) |
+| 403 | `recent_login_required` | No `password` or `otp` entry under 5 minutes old; nothing is set |
+| 422 | `password_rejected` | The password is leaked, or Supabase Auth refuses it; nothing is set |
+| 422 | `validation_failed` | Field errors: `required`, `password_too_short`, `too_long`, `invalid_format` (an unknown field) |
+| 429 | `rate_limited` | The limit per IP address of the authentication endpoints; with `Retry-After` |
+| 503 | `service_unavailable` | Redis is down (the limit fails closed); Supabase Auth cannot be reached when the password is set (nothing set); or the other sessions could not be ended (the password is already set; one WARNING line with only the error type; a retry is safe) |
 
 #### Reference numbers — `/api/v1/me/reference-numbers`
 
@@ -1376,3 +1393,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-11 | 0.24 | §4.2: new row `429 rate_limited` for `POST /registrations/verify` (at most 5 code checks per email in 15 minutes, over all IP addresses, with `Retry-After`); `503 service_unavailable` also when Redis is down (T-398, MEMORY D-191) |
 | 2026-12-12 | 0.25 | §4.2: `POST /registrations/verification-code`: a code is sent only for a `registered` account; `202` also when Supabase Auth is down (one WARNING line, nothing sent); errors `422`, `429` (3 per 15 minutes per email over all IP addresses, or the limit per IP address, with `Retry-After`) and `503` when Redis is down (T-087, MEMORY D-192) |
 | 2026-12-12 | 0.26 | §4.2: `POST /password-resets`: a reset email is sent only for a `verified` or `active` account; `202` also when Supabase Auth is down (one WARNING line, nothing sent); errors `422` (also for a new password in the body), `429` (3 per 15 minutes per email over all IP addresses, or the limit per IP address, with `Retry-After`) and `503` when Redis is down (T-088, MEMORY D-193) |
+| 2026-12-12 | 0.27 | §2.1: `POST /me/password` is in §4.3; §2.4: the 5-minute rule also for a new password, where an `otp` entry also counts; §3.3: new row `403 recent_login_required`; §4.1, §4.3: new endpoint `POST /me/password` (`204`, authentication rate limit, other sessions ended, the current one kept) (T-391, MEMORY D-194) |

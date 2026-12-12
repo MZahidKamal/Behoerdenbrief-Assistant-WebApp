@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.33
+**Document Version:** 0.34
 **Status:** Draft
 **Last updated:** 2026-12-12
 
@@ -76,8 +76,8 @@ Rules for the code:
 | Admin | **8 hours** | After 8 hours the admin must log in again with 2FA |
 
 - Logout revokes the refresh token.
-- Account deletion and password change revoke all sessions.
-- Account deletion requires a login within the last 5 minutes (password entered again, API_DESIGN §2.4); the time is the `timestamp` of the `password` entry in the token's `amr` claim (MEMORY D-172).
+- Account deletion revokes all sessions. A new password (`POST /me/password`) revokes all other sessions; the current one stays (MEMORY D-194).
+- Account deletion and a new password require a login within the last 5 minutes (password entered again, API_DESIGN §2.4); the time is the `timestamp` of the `password` entry in the token's `amr` claim (MEMORY D-172). For a new password, an `otp` entry under 5 minutes old also counts, because the password reset link gives only an `otp` entry (MEMORY D-194).
 - Supabase Auth on the Free plan has no session time-box, so refresh tokens do not expire on their own (MEMORY D-170). The backend enforces both limits from the token's authentication time: 30 days for users, 8 hours for admins. The authentication time is the smallest timestamp in the `amr` claim (the session start); a token refresh and the TOTP step do not change it (T-071, MEMORY D-172, K-04).
 - The browser keeps the Supabase session (access and refresh token) in `localStorage`, the supabase-js default (`lib/supabase.ts`). A script that runs through an XSS bug could read it; protection: React escaping and no `dangerouslySetInnerHTML` (§12), and the frontend CSP (T-370). Logout removes the session from the browser (MEMORY D-145).
 
@@ -256,7 +256,7 @@ Redis-backed, applied in `core/rate_limit.py`; the groups and their windows are 
 |---|---|
 | All authenticated requests | 60 per minute per user |
 | All requests except `/health` and CORS preflights | 120 per minute per IP address |
-| Registration, verification code, login support endpoints, password reset, reactivation | 10 per 15 minutes per IP address |
+| Registration, verification code, login support endpoints, password reset, new password (`POST /me/password`), reactivation | 10 per 15 minutes per IP address |
 | Signup code checks (`POST /registrations/verify`) | 5 per 15 minutes per email, counted over all IP addresses, in addition to the limit per IP address (MEMORY D-191) |
 | Signup code resends (`POST /registrations/verification-code`) | 3 per 15 minutes per email, counted over all IP addresses, in addition to the limit per IP address (MEMORY D-192) |
 | Password reset requests (`POST /password-resets`) | 3 per 15 minutes per email, counted over all IP addresses, in addition to the limit per IP address (MEMORY D-193) |
@@ -472,3 +472,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-11 | 0.31 | §11: a limit per email for the signup code check (5 in 15 minutes, counted over all IP addresses, in addition to the limit per IP address); the identifier is the HMAC-SHA256 of `email:` and the lowercase email with `RATE_LIMIT_IP_HASH_KEY`; every request for every email is counted; fail closed when Redis is down (T-398, MEMORY D-191) |
 | 2026-12-12 | 0.32 | §11: a limit per email for the signup code resend (3 in 15 minutes, counted over all IP addresses, in addition to the limit per IP address); the same HMAC identifier as the code check, with its own counter; every request for every email is counted before the account lookup; fail closed when Redis is down (T-087, MEMORY D-192) |
 | 2026-12-12 | 0.33 | §4.1: a reset email only for a `verified` or `active` account; §11: a limit per email for the password reset request (3 in 15 minutes, counted over all IP addresses, in addition to the limit per IP address); the same HMAC identifier as the code check, with its own counter; every request for every email is counted before the account lookup; fail closed when Redis is down (T-088, MEMORY D-193) |
+| 2026-12-12 | 0.34 | §4.2: a new password ends all other sessions and keeps the current one; the 5-minute rule also for a new password, where an `otp` entry also counts; §11: the new password endpoint is in the authentication limit (T-391, MEMORY D-194) |
