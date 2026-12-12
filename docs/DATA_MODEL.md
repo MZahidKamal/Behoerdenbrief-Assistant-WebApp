@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.19
+**Document Version:** 0.20
 **Status:** Draft
-**Last updated:** 2026-12-05
+**Last updated:** 2026-12-13
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -269,6 +269,28 @@ One row per device that allowed push notifications (owned by feature `notificati
 | `device_description` | text | yes | Browser and device, for the user's own overview |
 | `last_successful_push_at` | timestamptz | yes | |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+#### `reactivation_codes`
+
+The code of the last reactivation request of a deleted account (MEMORY D-195). One row per user; a new request replaces the old code.
+
+| Column | Type | Null | Description |
+|---|---|---|---|
+| `id` | uuid | no | Primary key |
+| `user_id` | uuid | no | → `users.id`; unique (one code per user) |
+| `code_hash` | text | no | HMAC-SHA256 of `reactivation:<user_id>:<code>` with `REACTIVATION_CODE_HASH_KEY`, 64 lowercase hexadecimal characters; the code itself is never stored (SECURITY §5.5) |
+| `expires_at` | timestamptz | no | 15 minutes after the request |
+| `used_at` | timestamptz | yes | Set when the code is accepted (T-090) |
+| `failed_attempt_count` | integer | no | Default `0`; wrong codes for this row (T-090) |
+| `created_at`, `updated_at` | timestamptz | no | |
+
+CHECK constraints of `reactivation_codes` (T-399, MEMORY D-196):
+
+| Name | Rule |
+|---|---|
+| `ck_reactivation_codes_code_hash_format` | `code_hash ~ '^[0-9a-f]{64}$'` |
+| `ck_reactivation_codes_failed_attempt_count_not_negative` | `failed_attempt_count >= 0` |
+| `ck_reactivation_codes_expires_after_created` | `expires_at > created_at` |
 
 ### 3.2 Feature `authorities`
 
@@ -659,6 +681,7 @@ A token is valid when `revoked_at IS NULL` and (`expires_at IS NULL` or `expires
 | `user_authority_reference_numbers.user_id` | `users.id` | n : 1 | `CASCADE` |
 | `user_authority_reference_numbers.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
 | `push_subscriptions.user_id` | `users.id` | n : 1 | `CASCADE` |
+| `reactivation_codes.user_id` | `users.id` | 1 : 0..1 | `CASCADE` |
 | `knowledge_sources.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
 | `knowledge_chunks.knowledge_source_id` | `knowledge_sources.id` | n : 1 | `CASCADE` |
 | `knowledge_chunks.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
@@ -797,6 +820,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | Table privileges for `anon` and `authenticated` revoked | Additional protection against the Supabase Data API |
 | `users` (T-073) | Rights on the table and on `users_customer_number_sequence` are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-174) |
 | `authorities` (T-074) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `text_array_values_are_trimmed_with_length_between` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-175) |
+| `reactivation_codes` (T-399) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-196) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
 
@@ -818,7 +842,7 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for append-only tables); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities` |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for append-only tables); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes` |
 | Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175) |
 
 ## 10. ORM Models
@@ -924,3 +948,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-11-28 | 0.17 | §9: the first migration enables `pgvector` in the schema `extensions`, creates only `set_updated_at()` and removes the default Data API rights in `public`; no `pgcrypto`; other sequences and trigger functions come with the first table task that needs them; the downgrade keeps the schema `extensions` and does not give the rights back (T-038, MEMORY D-058) |
 | 2026-12-05 | 0.18 | T-073 `users`: `id` without default; `customer_number` default from `users_customer_number_sequence` (`MAXVALUE 999999`, `NO CYCLE`, owned by the column) with a format CHECK; `account_status` without default; extra CHECKs (email lowercase and at most 254 characters, identity data and `identity_hash` present when not purged, `previous_user_id <> id`, reminder days not empty and without `NULL`); no CHECK on `deleted_at`; partial index `WHERE account_status = 'deleted'`; revoke also from `service_role` and on the sequence, RLS not forced; trigger `set_updated_at_on_users`; migration made with `alembic revision -m` (MEMORY D-174, K-49) |
 | 2026-12-05 | 0.19 | T-074 `authorities`: `display_name` unique without case (unique index on `lower(display_name)`); `is_active` without default; CHECKs for the API limits (lengths, at most 20 alternative names, no `NULL` value, no space at the start or end); empty `description` stored as `NULL`; helper function `text_array_values_are_trimmed_with_length_between`; revoke also from `service_role`, `EXECUTE` on the function also from `PUBLIC`, RLS not forced; trigger `set_updated_at_on_authorities`; `app/database_models.py`; `alembic check` test instead of `compare_metadata` (MEMORY D-175) |
+| 2026-12-13 | 0.20 | T-399 `reactivation_codes`: one row per user (unique `user_id`, `CASCADE`); `code_hash` as HMAC-SHA256 with `REACTIVATION_CODE_HASH_KEY`; `expires_at`, `used_at`, `failed_attempt_count` (default 0), `created_at` and `updated_at`; CHECKs for the hash format, a count not below 0 and `expires_at > created_at`; revoke also from `service_role`, RLS not forced; trigger `set_updated_at_on_reactivation_codes` (MEMORY D-196) |

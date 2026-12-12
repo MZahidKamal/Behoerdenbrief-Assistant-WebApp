@@ -65,8 +65,9 @@ ARCHITECTURE §12.4.
    Then set `ENCRYPTION_KEYS=1:<the printed key>` and
    `ENCRYPTION_KEY_CURRENT_VERSION=1`. Run the command a second time and set
    `IDENTITY_HASH_KEY=<the second printed key>`. Run it a third time and set
-   `RATE_LIMIT_IP_HASH_KEY=<the third printed key>`. The three keys must be
-   different, or the app does not start. These keys are only for your
+   `RATE_LIMIT_IP_HASH_KEY=<the third printed key>`. Run it a fourth time and
+   set `REACTIVATION_CODE_HASH_KEY=<the fourth printed key>`. The four keys
+   must be different, or the app does not start. These keys are only for your
    computer; production gets its own new keys (T-375).
 
 6. Add the four Supabase settings to `server_side/.env`. The app does not

@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.34
+**Document Version:** 0.35
 **Status:** Draft
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -133,6 +133,11 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 
 - `HMAC-SHA256(IDENTITY_HASH_KEY, normalised first name | last name | date of birth)`.
 - Separate key from the encryption keys, and never equal to one of them. The key is permanent and never rotated: after a purge only the hash is left, so it cannot be computed again with a new key (MEMORY D-124). The only exception is a leaked key: then a new key is set at once, the hashes of all accounts that still have identity data are computed again from the encrypted values (planned command, never automatic), and purged people could get a second trial. Each environment has its own key; the production key is backed up in a password manager.
+
+### 5.5 Reactivation code hash
+
+- `HMAC-SHA256(REACTIVATION_CODE_HASH_KEY, reactivation:<user_id>:<code>)`, stored in `reactivation_codes.code_hash`; the code itself is never stored (MEMORY D-195, D-196).
+- The user id binds a code to its account, and the prefix keeps the text apart from other HMAC uses. Separate key, never equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY` or an encryption key. A code lives only 15 minutes, so the key can be replaced at any time; codes still open then stop working, and the user asks for a new one.
 
 ## 6. Database
 
@@ -319,7 +324,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Storage | Local: `.env` files (in `.gitignore`); production: Render and Netlify secret settings; CI: GitHub Actions secrets (ARCHITECTURE §11.3) |
 | Frontend | Only public values (`NEXT_PUBLIC_*`); never a secret |
 | Logs and errors | Secrets and MCP access tokens are never logged; Sentry scrubbing removes headers such as `Authorization` |
-| Most sensitive | `ENCRYPTION_KEYS`, `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `VAPID_PRIVATE_KEY`, `GOOGLE_CLOUD_CREDENTIALS_JSON` (Vertex AI) and Mailjet keys |
+| Most sensitive | `ENCRYPTION_KEYS`, `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `REACTIVATION_CODE_HASH_KEY`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `VAPID_PRIVATE_KEY`, `GOOGLE_CLOUD_CREDENTIALS_JSON` (Vertex AI) and Mailjet keys |
 | Rotation | Immediately on suspected leak; encryption keys as in §5.3 |
 | Backup of encryption keys | Stored securely outside the hosting provider (e.g., a password manager); losing all key versions makes all encrypted data unreadable |
 
@@ -473,3 +478,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-12 | 0.32 | §11: a limit per email for the signup code resend (3 in 15 minutes, counted over all IP addresses, in addition to the limit per IP address); the same HMAC identifier as the code check, with its own counter; every request for every email is counted before the account lookup; fail closed when Redis is down (T-087, MEMORY D-192) |
 | 2026-12-12 | 0.33 | §4.1: a reset email only for a `verified` or `active` account; §11: a limit per email for the password reset request (3 in 15 minutes, counted over all IP addresses, in addition to the limit per IP address); the same HMAC identifier as the code check, with its own counter; every request for every email is counted before the account lookup; fail closed when Redis is down (T-088, MEMORY D-193) |
 | 2026-12-12 | 0.34 | §4.2: a new password ends all other sessions and keeps the current one; the 5-minute rule also for a new password, where an `otp` entry also counts; §11: the new password endpoint is in the authentication limit (T-391, MEMORY D-194) |
+| 2026-12-13 | 0.35 | §5.5 (new): reactivation code hash with `REACTIVATION_CODE_HASH_KEY`, bound to the user id; the key can be replaced at any time; §13: the key is among the most sensitive secrets (T-399, MEMORY D-196) |
