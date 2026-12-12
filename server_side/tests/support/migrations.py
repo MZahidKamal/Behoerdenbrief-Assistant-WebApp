@@ -1,12 +1,21 @@
-"""Helpers for migration tests: Alembic configuration and schema snapshots."""
+"""Helpers for migration tests: Alembic configuration, rights and snapshots."""
 
+import asyncio
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
+from alembic import command
 from alembic.config import Config
 from pydantic import SecretStr
 from sqlalchemy import text
 
 from app.core.database import create_database_engine
+from tests.support.default_rights import (
+    CLOSED_DEFAULT_RIGHTS_STATEMENTS,
+    OPEN_DEFAULT_RIGHTS_STATEMENTS,
+    execute_statements,
+)
 
 # `server_side/alembic.ini`: two folders up from `tests/support/`.
 ALEMBIC_CONFIGURATION_FILE = Path(__file__).resolve().parents[2] / "alembic.ini"
@@ -166,5 +175,67 @@ async def read_schema_snapshot(database_url: SecretStr) -> dict[str, list[str]]:
                 result = await connection.scalars(text(query))
                 schema_snapshot[object_kind] = [str(line) for line in result]
             return schema_snapshot
+    finally:
+        await engine.dispose()
+
+
+@contextmanager
+def open_default_rights_at_revision(
+    migrated_test_database_url: SecretStr, revision: str
+) -> Iterator[Config]:
+    """Bring the TestDB to a revision and open the default rights there.
+
+    The base migration has closed the default rights. Without opening them
+    again, a test of the revoke in the next migration would pass even if that
+    revoke did nothing. Afterwards the rights are closed again and the TestDB
+    goes back to `head`, the state between two tests (ARCHITECTURE §9.2).
+
+    Args:
+        migrated_test_database_url: The TestDB URL after the migrations.
+        revision: The revision just before the migration under test.
+
+    Yields:
+        The configuration. Pass it to `alembic.command` functions.
+    """
+    alembic_configuration = build_alembic_configuration_for_test_database(
+        migrated_test_database_url
+    )
+    command.downgrade(alembic_configuration, revision)
+    asyncio.run(
+        execute_statements(migrated_test_database_url, OPEN_DEFAULT_RIGHTS_STATEMENTS)
+    )
+
+    # Always close the rights again and go back to `head`.
+    try:
+        yield alembic_configuration
+    finally:
+        asyncio.run(
+            execute_statements(
+                migrated_test_database_url, CLOSED_DEFAULT_RIGHTS_STATEMENTS
+            )
+        )
+        command.upgrade(alembic_configuration, "head")
+
+
+async def read_relation_exists(database_url: SecretStr, relation_name: str) -> bool:
+    """Read whether a table, view or sequence exists in the TestDB.
+
+    Args:
+        database_url: The checked TestDB URL.
+        relation_name: The name with its schema, e.g. `public.users`. Fixed
+            text from the tests, never user input.
+
+    Returns:
+        `True` when the relation exists.
+    """
+    engine = create_database_engine(database_url)
+    try:
+        async with engine.connect() as connection:
+            return bool(
+                await connection.scalar(
+                    text("SELECT to_regclass(:relation_name) IS NOT NULL"),
+                    {"relation_name": relation_name},
+                )
+            )
     finally:
         await engine.dispose()

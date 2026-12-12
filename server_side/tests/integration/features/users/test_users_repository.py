@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import allure
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.encryption import (
@@ -15,7 +16,7 @@ from app.core.encryption import (
     encrypt_text_column_value,
 )
 from app.features.users.constants import AccountStatus, UserRole
-from app.features.users.models import User
+from app.features.users.models import ReactivationCode, User
 from app.features.users.repository import (
     NewUser,
     UserAddress,
@@ -23,14 +24,17 @@ from app.features.users.repository import (
     clear_identity_hash_of_purged_user,
     create_user,
     get_decrypted_user_by_id,
+    get_reactivation_code_by_user_id,
     get_user_by_email,
     get_user_by_id,
     get_user_by_identity_hash,
+    replace_reactivation_code,
     update_account_status,
     update_last_login_at,
     update_user_address,
     update_user_identity,
 )
+from tests.factories.reactivation_codes import build_reactivation_code
 from tests.factories.users import build_user
 
 pytestmark = [allure.feature("users")]
@@ -892,3 +896,110 @@ async def test_update_user_address_returns_none_when_row_does_not_exist(
 
     # Assert
     assert decrypted_user is None
+
+
+async def test_replace_reactivation_code_inserts_row_when_user_has_no_code(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(REPOSITORY_STORY)
+
+    # Arrange
+    user = build_user()
+    test_database_session.add(user)
+    await test_database_session.flush()
+    expires_at = datetime.now(UTC) + timedelta(minutes=15)
+
+    # Act
+    reactivation_code = await replace_reactivation_code(
+        test_database_session, user.id, "a" * 64, expires_at
+    )
+
+    # Assert
+    assert reactivation_code.user_id == user.id
+    assert reactivation_code.code_hash == "a" * 64
+    assert reactivation_code.expires_at == expires_at
+    assert reactivation_code.used_at is None
+    assert reactivation_code.failed_attempt_count == 0
+
+
+async def test_replace_reactivation_code_resets_used_at_and_count_of_old_code(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(REPOSITORY_STORY)
+
+    # Arrange: an old code that was used and has failed attempts.
+    user = build_user()
+    test_database_session.add(user)
+    await test_database_session.flush()
+    old_reactivation_code = build_reactivation_code(
+        user.id,
+        code_hash="b" * 64,
+        used_at=datetime.now(UTC),
+        failed_attempt_count=3,
+    )
+    test_database_session.add(old_reactivation_code)
+    await test_database_session.flush()
+    new_expires_at = datetime.now(UTC) + timedelta(minutes=30)
+
+    # Act
+    reactivation_code = await replace_reactivation_code(
+        test_database_session, user.id, "a" * 64, new_expires_at
+    )
+
+    # Assert: the same row, with every value of the new code.
+    row_count = await test_database_session.scalar(
+        select(func.count())
+        .select_from(ReactivationCode)
+        .where(ReactivationCode.user_id == user.id)
+    )
+    assert row_count == 1
+    assert reactivation_code.id == old_reactivation_code.id
+    assert reactivation_code.code_hash == "a" * 64
+    assert reactivation_code.expires_at == new_expires_at
+    assert reactivation_code.used_at is None
+    assert reactivation_code.failed_attempt_count == 0
+
+
+async def test_get_reactivation_code_by_user_id_returns_none_for_other_users_code(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(REPOSITORY_STORY)
+
+    # Arrange: only the owner has a code.
+    owner = build_user()
+    other_user = build_user()
+    test_database_session.add_all([owner, other_user])
+    await test_database_session.flush()
+    test_database_session.add(build_reactivation_code(owner.id))
+    await test_database_session.flush()
+
+    # Act
+    reactivation_code = await get_reactivation_code_by_user_id(
+        test_database_session, other_user.id
+    )
+
+    # Assert
+    assert reactivation_code is None
+
+
+async def test_get_reactivation_code_by_user_id_returns_code_when_user_has_one(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(REPOSITORY_STORY)
+
+    # Arrange
+    user = build_user()
+    test_database_session.add(user)
+    await test_database_session.flush()
+    stored_reactivation_code = build_reactivation_code(user.id)
+    test_database_session.add(stored_reactivation_code)
+    await test_database_session.flush()
+
+    # Act
+    reactivation_code = await get_reactivation_code_by_user_id(
+        test_database_session, user.id
+    )
+
+    # Assert
+    assert reactivation_code is not None
+    assert reactivation_code.id == stored_reactivation_code.id

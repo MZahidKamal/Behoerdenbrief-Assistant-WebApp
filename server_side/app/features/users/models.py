@@ -141,3 +141,44 @@ class User(Base):
         server_default=text("now()"),
         server_onupdate=FetchedValue(),
     )
+
+
+class ReactivationCode(Base):
+    """The code of the last reactivation request of a deleted account.
+
+    One row per user; a new request replaces the old code (DATA_MODEL §3.1,
+    MEMORY D-195, D-196). Only the HMAC of the code is stored.
+    """
+
+    __tablename__ = "reactivation_codes"
+    __table_args__ = (
+        CheckConstraint("code_hash ~ '^[0-9a-f]{64}$'", name="code_hash_format"),
+        CheckConstraint(
+            "failed_attempt_count >= 0", name="failed_attempt_count_not_negative"
+        ),
+        CheckConstraint("expires_at > created_at", name="expires_after_created"),
+    )
+
+    # `eager_defaults`: INSERT and UPDATE read the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), unique=True
+    )
+    code_hash: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    failed_attempt_count: Mapped[int] = mapped_column(server_default=text("0"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    # The trigger `set_updated_at_on_reactivation_codes` sets this value on
+    # every update.
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("now()"),
+        server_onupdate=FetchedValue(),
+    )

@@ -56,6 +56,12 @@ os.environ["IDENTITY_HASH_KEY"] = TEST_IDENTITY_HASH_KEY
 TEST_RATE_LIMIT_IP_HASH_KEY = "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8="
 os.environ["RATE_LIMIT_IP_HASH_KEY"] = TEST_RATE_LIMIT_IP_HASH_KEY
 
+# REACTIVATION_CODE_HASH_KEY is required (MEMORY D-196). This key is invented
+# and public: it is the bytes 96, 97, 98, … 127 in base64, so it is never equal
+# to the other test keys. It is only for tests.
+TEST_REACTIVATION_CODE_HASH_KEY = "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8="
+os.environ["REACTIVATION_CODE_HASH_KEY"] = TEST_REACTIVATION_CODE_HASH_KEY
+
 # SUPABASE_URL and SUPABASE_JWT_ISSUER are required (SECURITY §4.3). These
 # addresses are invented; nothing connects to them. The token tests use their
 # own fake key server instead of the network.
