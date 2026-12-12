@@ -40,6 +40,9 @@ class RateLimitGroups:
         verification_code_resend_email: Requests for a new signup code, per
             email, over all IP addresses. Fail closed: it stops sending many
             code emails to one person from many IP addresses (MEMORY D-192).
+        password_reset_email: Password reset requests, per email, over all
+            IP addresses. Fail closed: it stops sending many reset emails to
+            one person from many IP addresses (MEMORY D-193).
         upload: Letter uploads, per user. Fail closed: Redis is also the
             broker of the background tasks (ARCHITECTURE §8), and a letter
             is read in a background task (ARCHITECTURE §1), so an upload
@@ -57,6 +60,7 @@ class RateLimitGroups:
     authentication: RateLimit
     verification_code_email: RateLimit
     verification_code_resend_email: RateLimit
+    password_reset_email: RateLimit
     upload: RateLimit
     chat: RateLimit
     export: RateLimit
@@ -99,6 +103,12 @@ def build_rate_limit_groups(settings: Settings) -> RateLimitGroups:
         verification_code_resend_email=RateLimit(
             name="verification_code_resend_email",
             limit=settings.rate_limit_verification_code_resend_per_15_minutes_email,
+            window_seconds=SECONDS_PER_15_MINUTES,
+            allow_requests_when_store_unavailable=False,
+        ),
+        password_reset_email=RateLimit(
+            name="password_reset_email",
+            limit=settings.rate_limit_password_reset_per_15_minutes_email,
             window_seconds=SECONDS_PER_15_MINUTES,
             allow_requests_when_store_unavailable=False,
         ),

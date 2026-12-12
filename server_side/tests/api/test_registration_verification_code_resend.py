@@ -7,20 +7,17 @@ limits is the same empty `202`, so it never shows whether an account exists
 """
 
 import logging
-from uuid import UUID
 
 import allure
 import httpx
 import pytest
 from fastapi import FastAPI
-from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.core.database import create_session_factory
 from app.core.rate_limit import RateLimit
 from app.features.users.constants import AccountStatus
 from app.integrations.authentication.fake import FakeAuthenticationAdapter
-from tests.factories.users import build_user
+from tests.support.account_rows import LOGIN_PASSWORD, create_login_and_account_row
 from tests.support.authenticated_requests import NOW
 from tests.support.client_addresses import (
     build_expected_retry_after,
@@ -44,7 +41,6 @@ RESEND_EMAIL = "rahim@example.com"
 RESEND_BODY = {"email": RESEND_EMAIL}
 # Invented, never an account in these tests.
 OTHER_EMAIL = "karim@example.com"
-LOGIN_PASSWORD = SecretStr("an-invented-long-passphrase-2026")
 
 # The limit per IP address of the authentication endpoints (SECURITY §11).
 ADDRESS_LIMIT = 10
@@ -62,26 +58,6 @@ VERIFICATION_CODE_RESEND_EMAIL_RATE_LIMIT = RateLimit(
 )
 
 
-async def _create_login_and_row(
-    fake_authentication_adapter: FakeAuthenticationAdapter,
-    test_database_engine: AsyncEngine,
-    account_status: AccountStatus,
-) -> UUID:
-    # The login first, as at registration; its id becomes the row id, as in
-    # production (ARCHITECTURE §7.8). The encrypted columns hold invented
-    # bytes: the resend never decrypts them.
-    user_id = await fake_authentication_adapter.create_unconfirmed_user(
-        RESEND_EMAIL, LOGIN_PASSWORD
-    )
-    user = build_user(
-        id=user_id, email=RESEND_EMAIL, account_status=account_status.value
-    )
-    async with create_session_factory(test_database_engine)() as database_session:
-        database_session.add(user)
-        await database_session.commit()
-    return user_id
-
-
 async def test_post_verification_code_returns_202_and_sends_code_when_registered(
     registration_client: httpx.AsyncClient,
     test_database_engine: AsyncEngine,
@@ -90,8 +66,11 @@ async def test_post_verification_code_returns_202_and_sends_code_when_registered
     allure.dynamic.story(RESEND_STORY)
 
     # Arrange
-    await _create_login_and_row(
-        fake_authentication_adapter, test_database_engine, AccountStatus.REGISTERED
+    await create_login_and_account_row(
+        fake_authentication_adapter,
+        test_database_engine,
+        RESEND_EMAIL,
+        AccountStatus.REGISTERED,
     )
     first_code = fake_authentication_adapter.sent_signup_codes.get(RESEND_EMAIL)
 
@@ -140,8 +119,11 @@ async def test_post_verification_code_returns_202_and_sends_nothing_when_verifie
     allure.dynamic.story(RESEND_STORY)
 
     # Arrange: the login is unconfirmed, so only the status can stop it.
-    await _create_login_and_row(
-        fake_authentication_adapter, test_database_engine, AccountStatus.VERIFIED
+    await create_login_and_account_row(
+        fake_authentication_adapter,
+        test_database_engine,
+        RESEND_EMAIL,
+        AccountStatus.VERIFIED,
     )
     first_code = fake_authentication_adapter.sent_signup_codes.get(RESEND_EMAIL)
 
@@ -165,8 +147,11 @@ async def test_post_verification_code_returns_202_when_authentication_is_down(
     allure.dynamic.story(RESEND_STORY)
 
     # Arrange
-    await _create_login_and_row(
-        fake_authentication_adapter, test_database_engine, AccountStatus.REGISTERED
+    await create_login_and_account_row(
+        fake_authentication_adapter,
+        test_database_engine,
+        RESEND_EMAIL,
+        AccountStatus.REGISTERED,
     )
     fake_authentication_adapter.is_unavailable = True
 
@@ -241,8 +226,11 @@ async def test_post_verification_code_returns_429_when_many_addresses_use_one_em
 
     # Arrange: 3 resends, each from another IP address (RFC 5737), so no
     # per-IP counter comes near its limit.
-    await _create_login_and_row(
-        fake_authentication_adapter, test_database_engine, AccountStatus.REGISTERED
+    await create_login_and_account_row(
+        fake_authentication_adapter,
+        test_database_engine,
+        RESEND_EMAIL,
+        AccountStatus.REGISTERED,
     )
     for address_number in range(1, EMAIL_LIMIT + 1):
         async with open_client_from_address(
@@ -294,8 +282,11 @@ async def test_post_verification_code_returns_202_when_other_email_reached_limit
     allure.dynamic.story(RATE_LIMIT_STORY)
 
     # Arrange: another email uses up its own limit first.
-    await _create_login_and_row(
-        fake_authentication_adapter, test_database_engine, AccountStatus.REGISTERED
+    await create_login_and_account_row(
+        fake_authentication_adapter,
+        test_database_engine,
+        RESEND_EMAIL,
+        AccountStatus.REGISTERED,
     )
     for _ in range(EMAIL_LIMIT):
         other_response = await registration_client.post(
@@ -341,8 +332,11 @@ async def test_post_verification_code_logs_no_email_when_authentication_is_down(
     allure.dynamic.story(LOGGING_STORY)
 
     # Arrange
-    await _create_login_and_row(
-        fake_authentication_adapter, test_database_engine, AccountStatus.REGISTERED
+    await create_login_and_account_row(
+        fake_authentication_adapter,
+        test_database_engine,
+        RESEND_EMAIL,
+        AccountStatus.REGISTERED,
     )
     fake_authentication_adapter.is_unavailable = True
 
@@ -402,8 +396,11 @@ async def test_post_verification_code_makes_old_code_invalid_when_resent(
     allure.dynamic.story(RESEND_STORY)
 
     # Arrange
-    await _create_login_and_row(
-        fake_authentication_adapter, test_database_engine, AccountStatus.REGISTERED
+    await create_login_and_account_row(
+        fake_authentication_adapter,
+        test_database_engine,
+        RESEND_EMAIL,
+        AccountStatus.REGISTERED,
     )
     first_code = fake_authentication_adapter.sent_signup_codes.get(RESEND_EMAIL)
     resend_response = await registration_client.post(RESEND_PATH, json=RESEND_BODY)

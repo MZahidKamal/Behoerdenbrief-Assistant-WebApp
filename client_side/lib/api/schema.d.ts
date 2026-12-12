@@ -130,6 +130,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/password-resets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Request Password Reset Email
+         * @description Send a reset email to an account that can log in (API_DESIGN §4.2).
+         *
+         *     The answer is the same `202` whether or not an email was sent, so it never
+         *     shows whether an account exists (MEMORY D-193). This route sets no
+         *     password: the new password is sent later to `POST /api/v1/me/password`
+         *     (MEMORY D-170).
+         *
+         *     Args:
+         *         password_reset_request: The checked body.
+         *         database_session: The session of this request; nothing is written.
+         *         authentication_adapter: Asks Supabase Auth to send the reset email.
+         *         rate_limiter: Counts the reset requests per email.
+         *         rate_limit_groups: The group `password_reset_email` is in it.
+         *         rate_limit_hash_key: Turns the email into the counter identifier.
+         *
+         *     Returns:
+         *         Always an empty `202` answer.
+         */
+        post: operations["request_password_reset"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -153,6 +189,20 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /**
+         * PasswordResetRequest
+         * @description The body of `POST /api/v1/password-resets` (API_DESIGN §4.2).
+         *
+         *     An unknown field is refused, also a new password: the new password is
+         *     sent later to `POST /api/v1/me/password` (MEMORY D-170).
+         *
+         *     Attributes:
+         *         email: The login email of the account; at most 254 characters.
+         */
+        PasswordResetRequest: {
+            /** Email */
+            email: string;
         };
         /**
          * RegistrationRequest
@@ -369,6 +419,37 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["VerificationCodeResendRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_password_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
             };
         };
         responses: {

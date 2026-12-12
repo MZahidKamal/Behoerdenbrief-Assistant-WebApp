@@ -146,6 +146,41 @@
           }
         }
       }
+    },
+    "/api/v1/password-resets": {
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Request Password Reset Email",
+        "description": "Send a reset email to an account that can log in (API_DESIGN §4.2).\n\nThe answer is the same `202` whether or not an email was sent, so it never\nshows whether an account exists (MEMORY D-193). This route sets no\npassword: the new password is sent later to `POST /api/v1/me/password`\n(MEMORY D-170).\n\nArgs:\n    password_reset_request: The checked body.\n    database_session: The session of this request; nothing is written.\n    authentication_adapter: Asks Supabase Auth to send the reset email.\n    rate_limiter: Counts the reset requests per email.\n    rate_limit_groups: The group `password_reset_email` is in it.\n    rate_limit_hash_key: Turns the email into the counter identifier.\n\nReturns:\n    Always an empty `202` answer.",
+        "operationId": "request_password_reset",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -177,6 +212,22 @@
         ],
         "title": "HealthResponse",
         "description": "The answer of the health check.\n\nAttributes:\n    status: Always `ok`. The endpoint is public, so it returns no other\n        data (API_DESIGN §1.1)."
+      },
+      "PasswordResetRequest": {
+        "properties": {
+          "email": {
+            "type": "string",
+            "maxLength": 254,
+            "title": "Email"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "email"
+        ],
+        "title": "PasswordResetRequest",
+        "description": "The body of `POST /api/v1/password-resets` (API_DESIGN §4.2).\n\nAn unknown field is refused, also a new password: the new password is\nsent later to `POST /api/v1/me/password` (MEMORY D-170).\n\nAttributes:\n    email: The login email of the account; at most 254 characters."
       },
       "RegistrationRequest": {
         "properties": {

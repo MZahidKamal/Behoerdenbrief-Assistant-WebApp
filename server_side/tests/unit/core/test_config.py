@@ -34,6 +34,7 @@ SETTING_NAMES = [
     "RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP",
     "RATE_LIMIT_VERIFICATION_CODE_PER_15_MINUTES_EMAIL",
     "RATE_LIMIT_VERIFICATION_CODE_RESEND_PER_15_MINUTES_EMAIL",
+    "RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL",
     "RATE_LIMIT_UPLOADS_PER_HOUR_USER",
     "RATE_LIMIT_CHAT_PER_MINUTE_USER",
     "RATE_LIMIT_EXPORTS_PER_DAY_USER",
@@ -93,13 +94,14 @@ EXAMPLE_REDIS_PASSWORD = "example_redis_password"  # noqa: S105  (invented)
 # The rule the rate limit setting tests check (SECURITY §11, MEMORY D-181).
 RATE_LIMIT_SETTINGS_STORY = "SECURITY §11"
 
-# The eight settings with a number of requests. Each must be larger than 0.
+# The nine settings with a number of requests. Each must be larger than 0.
 RATE_LIMIT_COUNT_SETTING_NAMES = [
     "RATE_LIMIT_PER_MINUTE_IP",
     "RATE_LIMIT_PER_MINUTE_USER",
     "RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP",
     "RATE_LIMIT_VERIFICATION_CODE_PER_15_MINUTES_EMAIL",
     "RATE_LIMIT_VERIFICATION_CODE_RESEND_PER_15_MINUTES_EMAIL",
+    "RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL",
     "RATE_LIMIT_UPLOADS_PER_HOUR_USER",
     "RATE_LIMIT_CHAT_PER_MINUTE_USER",
     "RATE_LIMIT_EXPORTS_PER_DAY_USER",
@@ -1426,6 +1428,7 @@ def test_load_settings_uses_security_values_when_rate_limit_settings_are_not_set
     assert settings.rate_limit_authentication_per_15_minutes_ip == 10
     assert settings.rate_limit_verification_code_per_15_minutes_email == 5
     assert settings.rate_limit_verification_code_resend_per_15_minutes_email == 3
+    assert settings.rate_limit_password_reset_per_15_minutes_email == 3
     assert settings.rate_limit_uploads_per_hour_user == 20
     assert settings.rate_limit_chat_per_minute_user == 10
     assert settings.rate_limit_exports_per_day_user == 3
@@ -1444,6 +1447,7 @@ def test_load_settings_reads_rate_limit_settings_when_values_are_set(
     monkeypatch.setenv("RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP", "13")
     monkeypatch.setenv("RATE_LIMIT_VERIFICATION_CODE_PER_15_MINUTES_EMAIL", "17")
     monkeypatch.setenv("RATE_LIMIT_VERIFICATION_CODE_RESEND_PER_15_MINUTES_EMAIL", "19")
+    monkeypatch.setenv("RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL", "18")
     monkeypatch.setenv("RATE_LIMIT_UPLOADS_PER_HOUR_USER", "14")
     monkeypatch.setenv("RATE_LIMIT_CHAT_PER_MINUTE_USER", "15")
     monkeypatch.setenv("RATE_LIMIT_EXPORTS_PER_DAY_USER", "16")
@@ -1458,6 +1462,7 @@ def test_load_settings_reads_rate_limit_settings_when_values_are_set(
     assert settings.rate_limit_authentication_per_15_minutes_ip == 13
     assert settings.rate_limit_verification_code_per_15_minutes_email == 17
     assert settings.rate_limit_verification_code_resend_per_15_minutes_email == 19
+    assert settings.rate_limit_password_reset_per_15_minutes_email == 18
     assert settings.rate_limit_uploads_per_hour_user == 14
     assert settings.rate_limit_chat_per_minute_user == 15
     assert settings.rate_limit_exports_per_day_user == 16

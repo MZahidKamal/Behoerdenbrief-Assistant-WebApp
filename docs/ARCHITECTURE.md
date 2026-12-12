@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.79
+**Document Version:** 0.80
 **Status:** Draft
 **Last updated:** 2026-12-12
 
@@ -884,7 +884,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `ENCRYPTION_KEYS` | Application-level encryption keys by version (letter content, chat, personal profile data); old versions stay for reading. Format `1:<base64 key>,2:<base64 key>`: version 1–255, each key 32 random bytes in standard base64. Required (MEMORY D-121) |
 | `ENCRYPTION_KEY_CURRENT_VERSION` | Key version used for new encryption; must be one of the versions in `ENCRYPTION_KEYS`. Required. After a change, `reencrypt_with_current_key` converts older values |
 | `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md). One key of 32 random bytes in standard base64, no versions; must not be equal to any key in `ENCRYPTION_KEYS`. Required. Permanent: replaced only if it leaked (SECURITY §5.4, MEMORY D-124) |
-| `RATE_LIMIT_IP_HASH_KEY` | Secret key for the HMAC of client IP addresses in the rate limit counters, so Redis never holds an address. Also used for the HMAC of `email:` and the lowercase email in the limits per email of the signup code check and of the signup code resend, so Redis never holds an email (MEMORY D-191, D-192). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY` or to any key in `ENCRYPTION_KEYS`. Required (SECURITY §11, MEMORY D-181) |
+| `RATE_LIMIT_IP_HASH_KEY` | Secret key for the HMAC of client IP addresses in the rate limit counters, so Redis never holds an address. Also used for the HMAC of `email:` and the lowercase email in the limits per email of the signup code check, of the signup code resend and of the password reset request, so Redis never holds an email (MEMORY D-191, D-192, D-193). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY` or to any key in `ENCRYPTION_KEYS`. Required (SECURITY §11, MEMORY D-181) |
 | `MAX_UPLOAD_MB` | Upload size limit (10) |
 | `MAX_PAGES_PER_LETTER` | Page limit per letter (10) |
 | `MAX_UPLOAD_REQUEST_MB` | Size limit of a whole upload request (30, API_DESIGN §1.8) |
@@ -898,6 +898,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP` | Registration, code, reset, reactivation attempts per IP (10; optional, above 0) |
 | `RATE_LIMIT_VERIFICATION_CODE_PER_15_MINUTES_EMAIL` | Signup code checks per email, counted over all IP addresses (5; optional, above 0; SECURITY §11, MEMORY D-191) |
 | `RATE_LIMIT_VERIFICATION_CODE_RESEND_PER_15_MINUTES_EMAIL` | Requests for a new signup code per email, counted over all IP addresses (3; optional, above 0; SECURITY §11, MEMORY D-192) |
+| `RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL` | Password reset requests per email, counted over all IP addresses (3; optional, above 0; SECURITY §11, MEMORY D-193) |
 | `RATE_LIMIT_UPLOADS_PER_HOUR_USER` | Letter uploads per user per hour (20; optional, above 0) |
 | `RATE_LIMIT_CHAT_PER_MINUTE_USER` | Chat messages per user per minute (10; optional, above 0) |
 | `RATE_LIMIT_EXPORTS_PER_DAY_USER` | Data export requests per user per day (3; optional, above 0) |
@@ -1214,3 +1215,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-11 | 0.77 | §7.8: a hyphen and a period become a space in the name normalisation (T-085, MEMORY D-189) |
 | 2026-12-11 | 0.78 | Module tree: `email_rate_limit_identifier.py`; §11.1: new setting `RATE_LIMIT_VERIFICATION_CODE_PER_15_MINUTES_EMAIL` (5), `RATE_LIMIT_IP_HASH_KEY` also for the email identifier (T-398, MEMORY D-191) |
 | 2026-12-12 | 0.79 | §11.1: new setting `RATE_LIMIT_VERIFICATION_CODE_RESEND_PER_15_MINUTES_EMAIL` (3), `RATE_LIMIT_IP_HASH_KEY` also for the email identifier of the signup code resend (T-087, MEMORY D-192) |
+| 2026-12-12 | 0.80 | §11.1: new setting `RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL` (3), `RATE_LIMIT_IP_HASH_KEY` also for the email identifier of the password reset request (T-088, MEMORY D-193) |

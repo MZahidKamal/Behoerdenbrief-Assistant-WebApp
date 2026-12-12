@@ -7,9 +7,10 @@ them with the database (`tests/integration/features/users/test_users_table.py`).
 (API_DESIGN §2.5). `UsersErrorCode` holds the error codes of this feature
 (API_DESIGN §3.5), `RegistrationRefusalReason` the reasons in the log line
 of a refused registration, `RegistrationVerificationRefusalReason` the
-reasons in the log line of a refused code check, and
+reasons in the log line of a refused code check,
 `VerificationCodeResendSkipReason` the reasons in the log line of a resend
-that sent no code (RULES §8).
+that sent no code, and `PasswordResetSkipReason` the reasons in the log line
+of a password reset request that sent no email (RULES §8).
 """
 
 from datetime import timedelta
@@ -110,3 +111,18 @@ class VerificationCodeResendSkipReason(StrEnum):
     # The account exists, but its status is not `registered`, so it waits for
     # no code.
     ACCOUNT_NOT_AWAITING_VERIFICATION = "account_not_awaiting_verification"
+
+
+class PasswordResetSkipReason(StrEnum):
+    """Why no password reset email was sent. Only for the log line (RULES §8).
+
+    The answer to the user is the same `202` for every reason (API_DESIGN
+    §4.2, MEMORY D-193).
+    """
+
+    # No account has this email.
+    NO_ACCOUNT = "no_account"
+    # The account exists, but its status is not `verified` or `active`, so it
+    # cannot log in with a password; every other status, also one added
+    # later, gets no email (MEMORY D-193).
+    ACCOUNT_CANNOT_LOG_IN = "account_cannot_log_in"

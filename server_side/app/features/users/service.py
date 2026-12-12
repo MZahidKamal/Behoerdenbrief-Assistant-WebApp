@@ -14,11 +14,15 @@ Supabase Auth, in the request's one transaction (API_DESIGN §4.2).
 A new signup code is sent only for a `registered` account. The answer is the
 same for every email, so it never shows whether an account exists
 (API_DESIGN §4.2, MEMORY D-192).
+
+A password reset email is sent only for a `verified` or `active` account, with
+the same answer for every email (API_DESIGN §4.2, MEMORY D-193). The new
+password is set later through `POST /api/v1/me/password` (MEMORY D-170).
 """
 
 import logging
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Final, Protocol
 from uuid import UUID
 
 from pydantic import SecretBytes, SecretStr
@@ -30,6 +34,7 @@ from app.core.encryption import EncryptionKeys, build_identity_hash
 from app.core.rate_limit import RateLimit, RateLimiter
 from app.features.users.constants import (
     AccountStatus,
+    PasswordResetSkipReason,
     RegistrationRefusalReason,
     RegistrationVerificationRefusalReason,
     VerificationCodeResendSkipReason,
@@ -51,6 +56,13 @@ from app.integrations.authentication import base as authentication_base
 from app.integrations.leaked_passwords.base import LeakedPasswordChecker
 
 logger = logging.getLogger(__name__)
+
+# Only an account that can log in with a password gets a reset email; every
+# other status, also one added later, gets none (MEMORY D-193).
+PASSWORD_RESET_ALLOWED_ACCOUNT_STATUSES: Final = (
+    AccountStatus.VERIFIED,
+    AccountStatus.ACTIVE,
+)
 
 
 class UsersRepository(Protocol):
@@ -444,6 +456,72 @@ async def resend_registration_verification_code(
         logger.warning("A new signup code could not be sent (%s)", type(error).__name__)
 
 
+async def request_password_reset(
+    database_session: AsyncSession,
+    email: str,
+    *,
+    users_repository: UsersRepository,
+    authentication_adapter: authentication_base.AuthenticationAdapter,
+    rate_limiter: RateLimiter,
+    password_reset_rate_limit: RateLimit,
+    rate_limit_hash_key: bytes,
+) -> None:
+    """Send a password reset email, but only for an account that can log in.
+
+    The caller answers `202` whenever this returns, so the answer never shows
+    whether an account exists (API_DESIGN §4.2, MEMORY D-193). No password is
+    set here: the new password is sent later to `POST /api/v1/me/password`
+    (MEMORY D-170).
+
+    Args:
+        database_session: The session of the current request; nothing is
+            written.
+        email: The email as the user typed it.
+        users_repository: The queries: the module `repository` or a fake.
+        authentication_adapter: The authentication service or a fake.
+        rate_limiter: Counts the reset requests per email (SECURITY §11).
+        password_reset_rate_limit: The group `password_reset_email`.
+        rate_limit_hash_key: The key that turns the email into the counter
+            identifier, so Redis never holds the email (MEMORY D-191).
+
+    Raises:
+        RateLimitExceededError: This email had too many reset requests in the
+            current window (`429 rate_limited`, MEMORY D-193).
+        RateLimitServiceUnavailableError: The counter store is down; this
+            limit fails closed (`503 service_unavailable`).
+    """
+    # The stored email is always lowercase (MEMORY D-174).
+    lowercase_email = email.lower()
+
+    # Count every request for this email before any lookup, also for an
+    # email without an account, so a `429` never tells whether an account
+    # exists. All IP addresses share this counter (MEMORY D-193).
+    await rate_limiter.check_rate_limit(
+        password_reset_rate_limit,
+        build_email_identifier(lowercase_email, rate_limit_hash_key),
+    )
+
+    user = await users_repository.get_user_by_email(database_session, lowercase_email)
+    if user is None:
+        _log_skipped_password_reset(PasswordResetSkipReason.NO_ACCOUNT)
+        return
+
+    # An allow list: every other status, also one added later, gets no email.
+    if user.account_status not in PASSWORD_RESET_ALLOWED_ACCOUNT_STATUSES:
+        _log_skipped_password_reset(PasswordResetSkipReason.ACCOUNT_CANNOT_LOG_IN)
+        return
+
+    # Supabase Auth down: the answer stays `202`, so it shows nothing about
+    # the account; the user can ask again later (MEMORY D-193).
+    try:
+        await authentication_adapter.send_password_reset_email(lowercase_email)
+    except authentication_base.AuthenticationServiceUnavailableError as error:
+        # Only the error type: never the email (RULES §8).
+        logger.warning(
+            "A password reset email could not be sent (%s)", type(error).__name__
+        )
+
+
 def _log_refused_registration(refusal_reason: RegistrationRefusalReason) -> None:
     # Only the reason: never an email, a name, a hash or an id (RULES §8,
     # SECURITY §15).
@@ -465,3 +543,10 @@ def _log_skipped_verification_code_resend(
 ) -> None:
     # Only the reason: never an email or an id (RULES §8).
     logger.info("A new signup code was not sent.", extra={"skip_reason": skip_reason})
+
+
+def _log_skipped_password_reset(skip_reason: PasswordResetSkipReason) -> None:
+    # Only the reason: never an email or an id (RULES §8).
+    logger.info(
+        "A password reset email was not sent.", extra={"skip_reason": skip_reason}
+    )
