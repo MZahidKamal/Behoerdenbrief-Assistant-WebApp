@@ -318,3 +318,18 @@ class VerificationCodeResendRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: EmailAddress
+
+
+class PasswordResetRequest(BaseModel):
+    """The body of `POST /api/v1/password-resets` (API_DESIGN §4.2).
+
+    An unknown field is refused, also a new password: the new password is
+    sent later to `POST /api/v1/me/password` (MEMORY D-170).
+
+    Attributes:
+        email: The login email of the account; at most 254 characters.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    email: EmailAddress

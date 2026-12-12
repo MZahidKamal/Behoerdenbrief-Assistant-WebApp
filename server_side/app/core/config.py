@@ -198,6 +198,10 @@ class Settings(BaseSettings):
             for a new signup code per email in 15 minutes, counted over all
             IP addresses (SECURITY §11, MEMORY D-192). Optional, the default
             is 3. Must be larger than 0.
+        rate_limit_password_reset_per_15_minutes_email: Password reset
+            requests per email in 15 minutes, counted over all IP addresses
+            (SECURITY §11, MEMORY D-193). Optional, the default is 3. Must be
+            larger than 0.
         rate_limit_uploads_per_hour_user: Letter uploads per user per hour
             (SECURITY §11). Optional, the default is 20. Must be larger
             than 0.
@@ -274,6 +278,7 @@ class Settings(BaseSettings):
     rate_limit_verification_code_resend_per_15_minutes_email: int = Field(
         default=3, gt=0
     )
+    rate_limit_password_reset_per_15_minutes_email: int = Field(default=3, gt=0)
     rate_limit_uploads_per_hour_user: int = Field(default=20, gt=0)
     rate_limit_chat_per_minute_user: int = Field(default=10, gt=0)
     rate_limit_exports_per_day_user: int = Field(default=3, gt=0)

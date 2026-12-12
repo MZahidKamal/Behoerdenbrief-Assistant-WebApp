@@ -29,6 +29,7 @@ from app.core.rate_limit_groups import RateLimitGroups
 from app.features.users import repository, service
 from app.features.users.repository import UserIdentity
 from app.features.users.schemas import (
+    PasswordResetRequest,
     RegistrationRequest,
     RegistrationResponse,
     RegistrationVerificationRequest,
@@ -210,6 +211,57 @@ async def resend_registration_code(
         verification_code_resend_rate_limit=(
             rate_limit_groups.verification_code_resend_email
         ),
+        rate_limit_hash_key=rate_limit_hash_key,
+    )
+    return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post(
+    "/password-resets",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="request_password_reset",
+    # Runs before the body errors are raised, so every attempt counts, also
+    # an invalid one (SECURITY §11).
+    dependencies=[AuthenticationRateLimit],
+    # The answer has no body (API_DESIGN §4.2).
+    response_class=Response,
+)
+async def request_password_reset_email(
+    password_reset_request: PasswordResetRequest,
+    database_session: DatabaseSession,
+    authentication_adapter: Annotated[
+        AuthenticationAdapter, Depends(get_authentication_adapter)
+    ],
+    rate_limiter: Annotated[RateLimiter, Depends(get_rate_limiter)],
+    rate_limit_groups: Annotated[RateLimitGroups, Depends(get_rate_limit_groups)],
+    rate_limit_hash_key: Annotated[bytes, Depends(get_rate_limit_hash_key)],
+) -> Response:
+    """Send a reset email to an account that can log in (API_DESIGN §4.2).
+
+    The answer is the same `202` whether or not an email was sent, so it never
+    shows whether an account exists (MEMORY D-193). This route sets no
+    password: the new password is sent later to `POST /api/v1/me/password`
+    (MEMORY D-170).
+
+    Args:
+        password_reset_request: The checked body.
+        database_session: The session of this request; nothing is written.
+        authentication_adapter: Asks Supabase Auth to send the reset email.
+        rate_limiter: Counts the reset requests per email.
+        rate_limit_groups: The group `password_reset_email` is in it.
+        rate_limit_hash_key: Turns the email into the counter identifier.
+
+    Returns:
+        Always an empty `202` answer.
+    """
+    # The real caller passes the repository module (MEMORY D-186).
+    await service.request_password_reset(
+        database_session,
+        password_reset_request.email,
+        users_repository=repository,
+        authentication_adapter=authentication_adapter,
+        rate_limiter=rate_limiter,
+        password_reset_rate_limit=rate_limit_groups.password_reset_email,
         rate_limit_hash_key=rate_limit_hash_key,
     )
     return Response(status_code=status.HTTP_202_ACCEPTED)
