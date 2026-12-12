@@ -12,6 +12,7 @@ from pydantic import SecretBytes
 from app.core.date_and_time import Clock, get_berlin_calendar_day
 from app.core.dependencies import (
     AuthenticationRateLimit,
+    CurrentUser,
     DatabaseSession,
     get_authentication_adapter,
     get_clock,
@@ -29,6 +30,7 @@ from app.core.rate_limit_groups import RateLimitGroups
 from app.features.users import repository, service
 from app.features.users.repository import UserIdentity
 from app.features.users.schemas import (
+    PasswordChangeRequest,
     PasswordResetRequest,
     RegistrationRequest,
     RegistrationResponse,
@@ -265,3 +267,51 @@ async def request_password_reset_email(
         rate_limit_hash_key=rate_limit_hash_key,
     )
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.post(
+    "/me/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="change_password",
+    # Runs before the body errors are raised, so every attempt counts, also
+    # an invalid one (SECURITY §11).
+    dependencies=[AuthenticationRateLimit],
+    # The answer has no body (API_DESIGN §4.3).
+    response_class=Response,
+)
+async def change_own_password(
+    password_change_request: PasswordChangeRequest,
+    current_user: CurrentUser,
+    authentication_adapter: Annotated[
+        AuthenticationAdapter, Depends(get_authentication_adapter)
+    ],
+    leaked_password_checker: Annotated[
+        LeakedPasswordChecker, Depends(get_leaked_password_checker)
+    ],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> Response:
+    """Set a new password and end the other sessions (API_DESIGN §4.3).
+
+    It needs a login under 5 minutes old: the password typed again, or the
+    reset link. Every new password goes through the backend, so the
+    leaked-password check always runs (SECURITY §4.1, MEMORY D-170).
+
+    Args:
+        password_change_request: The checked body.
+        current_user: The account and its checked token.
+        authentication_adapter: Sets the password and ends the sessions.
+        leaked_password_checker: Checks the password against leaked lists.
+        clock: Tells "now" for the recent login.
+
+    Returns:
+        An empty `204` answer.
+    """
+    await service.change_password(
+        current_user.access_token,
+        current_user.raw_access_token,
+        password_change_request.password,
+        authentication_adapter=authentication_adapter,
+        leaked_password_checker=leaked_password_checker,
+        clock=clock,
+    )
+    return Response(status_code=status.HTTP_204_NO_CONTENT)

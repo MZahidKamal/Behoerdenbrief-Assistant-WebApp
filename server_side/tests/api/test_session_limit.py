@@ -11,7 +11,7 @@ value in the code cannot move the test values with it.
 """
 
 import logging
-from datetime import datetime, timedelta
+from datetime import timedelta
 from uuid import UUID
 
 import allure
@@ -23,15 +23,14 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.features.users.constants import AccountStatus
 from app.integrations.authentication.base import SessionRevocationScope
 from app.integrations.authentication.fake import FakeAuthenticationAdapter
-from tests.support.access_tokens import sign_access_token
 from tests.support.authenticated_requests import (
     CURRENT_USER_ROUTE_PATH,
     NOW,
     TEST_SESSION_ID,
     assert_problem,
     build_bearer_header,
-    build_claims,
     save_user,
+    sign_token_with_authentications,
 )
 from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
@@ -53,27 +52,15 @@ ONE_MINUTE = timedelta(minutes=1)
 ONE_SECOND = timedelta(seconds=1)
 
 
-def _sign_token(
-    user_id: UUID,
-    signing_key: ec.EllipticCurvePrivateKey,
-    authentications: list[tuple[str, datetime]],
-) -> str:
-    # A valid token whose `amr` entries are exactly these (method, time) pairs.
-    claims = build_claims(user_id)
-    claims["amr"] = [
-        {"method": method, "timestamp": int(authenticated_at.timestamp())}
-        for method, authenticated_at in authentications
-    ]
-    return sign_access_token(claims, signing_key)
-
-
 def _sign_token_for_session_age(
     user_id: UUID,
     signing_key: ec.EllipticCurvePrivateKey,
     session_age: timedelta,
 ) -> str:
     # A valid token of a session that started `session_age` before `NOW`.
-    return _sign_token(user_id, signing_key, [("password", NOW - session_age)])
+    return sign_token_with_authentications(
+        user_id, signing_key, [("password", NOW - session_age)]
+    )
 
 
 # --- The limit: one second before, at and after 30 days ----------------------
@@ -140,7 +127,7 @@ async def test_request_gets_session_expired_when_oldest_amr_entry_is_thirty_days
     # Arrange: the password login is older than 30 days, and a newer TOTP step
     # came a minute ago. The smallest time is the session start (MEMORY D-172).
     user_id = await save_user(test_database_engine, AccountStatus.ACTIVE)
-    access_token = _sign_token(
+    access_token = sign_token_with_authentications(
         user_id,
         signing_key,
         [

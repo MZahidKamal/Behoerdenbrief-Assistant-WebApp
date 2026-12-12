@@ -21,6 +21,7 @@ import allure
 import httpx
 import pytest
 from fastapi import FastAPI, Request
+from pydantic import SecretStr
 
 from app.core.client_ip_address import build_client_ip_identifier
 from app.core.config import load_settings
@@ -122,7 +123,11 @@ async def _get_fake_user(request: Request) -> AuthenticatedUser:
         expires_at=START + timedelta(hours=1),
     )
     user = build_user(id=user_id, account_status=AccountStatus.ACTIVE.value)
-    return AuthenticatedUser(user=user, access_token=access_token)
+    return AuthenticatedUser(
+        user=user,
+        access_token=access_token,
+        raw_access_token=SecretStr("test-access-token"),
+    )
 
 
 @pytest.fixture

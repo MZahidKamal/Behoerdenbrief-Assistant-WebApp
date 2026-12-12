@@ -72,3 +72,15 @@ class RegistrationServiceUnavailableError(AppException):
     code = CommonErrorCode.SERVICE_UNAVAILABLE
     status = 503
     title = "Service unavailable"
+
+
+class PasswordChangeServiceUnavailableError(AppException):
+    """Supabase Auth cannot be reached, is too slow or fails.
+
+    The new password cannot be set, or the other sessions cannot be ended. The
+    user can send the new password again later (API_DESIGN §3.3).
+    """
+
+    code = CommonErrorCode.SERVICE_UNAVAILABLE
+    status = 503
+    title = "Service unavailable"

@@ -50,10 +50,17 @@ JSON_WEB_KEY_SET_FETCH_TIMEOUT_SECONDS: Final = 3.0
 # The `amr` method of a password login (MEMORY D-172).
 PASSWORD_AUTHENTICATION_METHOD: Final = "password"  # noqa: S105  (a method name)
 
+# The `amr` method of an email code login. The password reset link gives an
+# `otp` entry, not a `recovery` entry (T-391 hand test, MEMORY D-172).
+EMAIL_OTP_AUTHENTICATION_METHOD: Final = "otp"
+
 # A user session ends 30 days after its start. The start is the smallest `amr`
 # time (SECURITY §4.2, MEMORY D-170, D-172). There is no setting for it: the
 # value is fixed in the documents (MEMORY D-184).
 USER_SESSION_LIFETIME: Final = timedelta(days=30)
+
+# A new password needs a login under 5 minutes old (API_DESIGN §2.4).
+RECENT_LOGIN_LIFETIME: Final = timedelta(minutes=5)
 
 # The start of Unix time. Timestamps in tokens count seconds from here.
 _UNIX_TIME_START: Final = datetime(1970, 1, 1, tzinfo=UTC)
@@ -112,6 +119,18 @@ class SessionExpiredError(AppException):
     status = 401
     title = "Session expired"
     headers = BEARER_CHALLENGE_HEADERS
+
+
+class RecentLoginRequiredError(AppException):
+    """The last login is 5 minutes old or older (API_DESIGN §2.4).
+
+    The token is valid, but the action needs a fresh login: the password typed
+    again, or the email code of the reset link. The frontend asks for it.
+    """
+
+    code = CommonErrorCode.RECENT_LOGIN_REQUIRED
+    status = 403
+    title = "Recent login required"
 
 
 class TokenVerificationUnavailableError(AppException):

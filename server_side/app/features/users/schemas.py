@@ -333,3 +333,19 @@ class PasswordResetRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     email: EmailAddress
+
+
+class PasswordChangeRequest(BaseModel):
+    """The body of `POST /api/v1/me/password` (API_DESIGN §4.3).
+
+    The new password has the same length rules as at registration. An unknown
+    field is refused.
+
+    Attributes:
+        password: The new password; 12 characters to 72 bytes. Never shown in
+            a log or an error.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    password: Password

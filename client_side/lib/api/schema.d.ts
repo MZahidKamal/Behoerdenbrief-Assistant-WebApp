@@ -166,6 +166,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/password": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Change Own Password
+         * @description Set a new password and end the other sessions (API_DESIGN §4.3).
+         *
+         *     It needs a login under 5 minutes old: the password typed again, or the
+         *     reset link. Every new password goes through the backend, so the
+         *     leaked-password check always runs (SECURITY §4.1, MEMORY D-170).
+         *
+         *     Args:
+         *         password_change_request: The checked body.
+         *         current_user: The account and its checked token.
+         *         authentication_adapter: Sets the password and ends the sessions.
+         *         leaked_password_checker: Checks the password against leaked lists.
+         *         clock: Tells "now" for the recent login.
+         *
+         *     Returns:
+         *         An empty `204` answer.
+         */
+        post: operations["change_password"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -189,6 +223,24 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /**
+         * PasswordChangeRequest
+         * @description The body of `POST /api/v1/me/password` (API_DESIGN §4.3).
+         *
+         *     The new password has the same length rules as at registration. An unknown
+         *     field is refused.
+         *
+         *     Attributes:
+         *         password: The new password; 12 characters to 72 bytes. Never shown in
+         *             a log or an error.
+         */
+        PasswordChangeRequest: {
+            /**
+             * Password
+             * Format: password
+             */
+            password: string;
         };
         /**
          * PasswordResetRequest
@@ -455,6 +507,37 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    change_password: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
