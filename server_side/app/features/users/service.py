@@ -44,6 +44,7 @@ from app.features.users.constants import (
     AccountStatus,
     PasswordChangeRefusalReason,
     PasswordResetSkipReason,
+    ProfileChangeRefusalReason,
     RegistrationRefusalReason,
     RegistrationVerificationRefusalReason,
     UserRole,
@@ -180,12 +181,7 @@ async def decide_registration(
 
     # The same person, typed in different ways, gives the same hash
     # (MEMORY D-123, D-124).
-    identity_hash = build_identity_hash(
-        normalise_name(identity.first_name),
-        normalise_name(identity.last_name),
-        normalise_date_of_birth(identity.date_of_birth),
-        identity_hash_key.get_secret_value(),
-    )
+    identity_hash = _build_identity_hash_of_identity(identity, identity_hash_key)
 
     previous_user_id: UUID | None = None
     matching_user = await users_repository.get_user_by_identity_hash(
@@ -711,40 +707,135 @@ async def get_own_account(
         "database row",
     )
 
-    # The address is empty until the profile is complete (API_DESIGN §4.3).
-    address: UserAddress | None = None
-    if (
-        decrypted_user.address_line is not None
-        and decrypted_user.postal_code is not None
-        and decrypted_user.city is not None
-    ):
-        address = UserAddress(
-            address_line=decrypted_user.address_line,
-            postal_code=decrypted_user.postal_code,
-            city=decrypted_user.city,
-        )
+    return _build_own_account(decrypted_user)
 
-    return OwnAccount(
-        id=decrypted_user.id,
-        customer_number=decrypted_user.customer_number,
-        email=require_account_value(decrypted_user.email, "email"),
-        first_name=require_account_value(decrypted_user.first_name, "first_name"),
-        last_name=require_account_value(decrypted_user.last_name, "last_name"),
-        date_of_birth=require_account_value(
-            decrypted_user.date_of_birth, "date_of_birth"
+
+class OwnIdentityChangeRepository(Protocol):
+    """The reads and the write that `PATCH /me` needs (RULES §4.1).
+
+    The module `app.features.users.repository` matches this protocol, so the
+    real caller passes the module itself (MEMORY D-186).
+    """
+
+    async def get_decrypted_user_by_id(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser | None:
+        """Load one account and decrypt its identity data and address."""
+        ...
+
+    async def get_user_by_identity_hash(
+        self, database_session: AsyncSession, identity_hash: str
+    ) -> User | None:
+        """Load the account that holds an identity hash, or `None`."""
+        ...
+
+    async def update_user_identity(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        identity: UserIdentity,
+        identity_hash: str,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser | None:
+        """Replace the names, the date of birth and the identity hash."""
+        ...
+
+
+@dataclass(frozen=True, kw_only=True)
+class OwnIdentityChange:
+    """The identity fields that `PATCH /me` sent; `None` means "not sent"."""
+
+    first_name: str | None
+    last_name: str | None
+    date_of_birth: date | None
+
+
+async def change_own_identity(
+    database_session: AsyncSession,
+    user_id: UUID,
+    identity_change: OwnIdentityChange,
+    encryption_keys: EncryptionKeys,
+    *,
+    users_repository: OwnIdentityChangeRepository,
+    identity_hash_key: SecretBytes,
+) -> OwnAccount:
+    """Change the own name or date of birth (API_DESIGN §4.3, DATA_MODEL §5).
+
+    The new identity is the sent values plus the stored ones. Its hash runs
+    the duplicate check again: the own account may match, any other account
+    blocks, whatever its status. Two requests at once can end in an
+    `IntegrityError` on the unique hash; it is not caught (MEMORY D-187).
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The id of the account that `CurrentUser` checked.
+        identity_change: The sent fields.
+        encryption_keys: Decrypt the stored values and encrypt the new ones.
+        users_repository: The reads and the write: the module `repository`.
+        identity_hash_key: The key from the settings (`IDENTITY_HASH_KEY`).
+
+    Returns:
+        The account after the change; the router builds the answer.
+
+    Raises:
+        PossibleExistingAccountError: The new identity matches another account.
+        RuntimeError: The row or an identity value of the account is missing.
+        DecryptionFailedError: A stored value was changed or moved.
+    """
+    current_user = require_account_value(
+        await users_repository.get_decrypted_user_by_id(
+            database_session, user_id, encryption_keys
         ),
-        address=address,
-        account_status=AccountStatus(decrypted_user.account_status),
-        role=UserRole(decrypted_user.role),
-        # A complete profile is the status `active` (API_DESIGN §2.2).
-        is_profile_complete=decrypted_user.account_status == AccountStatus.ACTIVE,
-        notification_settings=NotificationSettings(
-            reminder_email_enabled=decrypted_user.reminder_email_enabled,
-            reminder_push_enabled=decrypted_user.reminder_push_enabled,
-            reminder_days_before_deadline=decrypted_user.reminder_days_before_deadline,
-        ),
-        created_at=decrypted_user.created_at,
+        "database row",
     )
+
+    # An empty body changes nothing and needs no duplicate check.
+    if (
+        identity_change.first_name is None
+        and identity_change.last_name is None
+        and identity_change.date_of_birth is None
+    ):
+        return _build_own_account(current_user)
+
+    # A field that was not sent keeps its stored value.
+    new_identity = UserIdentity(
+        first_name=(
+            identity_change.first_name
+            if identity_change.first_name is not None
+            else require_account_value(current_user.first_name, "first_name")
+        ),
+        last_name=(
+            identity_change.last_name
+            if identity_change.last_name is not None
+            else require_account_value(current_user.last_name, "last_name")
+        ),
+        date_of_birth=(
+            identity_change.date_of_birth
+            if identity_change.date_of_birth is not None
+            else require_account_value(current_user.date_of_birth, "date_of_birth")
+        ),
+    )
+    identity_hash = _build_identity_hash_of_identity(new_identity, identity_hash_key)
+
+    # The own row matches when only the spelling changes; the new spelling is
+    # still written. Any other account blocks (DATA_MODEL §5).
+    matching_user = await users_repository.get_user_by_identity_hash(
+        database_session, identity_hash
+    )
+    if matching_user is not None and matching_user.id != user_id:
+        _log_refused_profile_change(ProfileChangeRefusalReason.IDENTITY_MATCHES_ACCOUNT)
+        raise PossibleExistingAccountError
+
+    changed_user = require_account_value(
+        await users_repository.update_user_identity(
+            database_session, user_id, new_identity, identity_hash, encryption_keys
+        ),
+        "database row",
+    )
+    return _build_own_account(changed_user)
 
 
 def _has_recent_login(access_token: VerifiedAccessToken, now: datetime) -> bool:
@@ -793,3 +884,63 @@ def _log_skipped_password_reset(skip_reason: PasswordResetSkipReason) -> None:
 def _log_refused_password_change(refusal_reason: PasswordChangeRefusalReason) -> None:
     # Only the reason: never a password, a token or an id (RULES §8).
     logger.info("A new password was refused.", extra={"refusal_reason": refusal_reason})
+
+
+def _log_refused_profile_change(refusal_reason: ProfileChangeRefusalReason) -> None:
+    # Only the reason: never a name, a date of birth, a hash or an id
+    # (RULES §8, SECURITY §15).
+    logger.info(
+        "A profile change was refused.", extra={"refusal_reason": refusal_reason}
+    )
+
+
+def _build_identity_hash_of_identity(
+    identity: UserIdentity, identity_hash_key: SecretBytes
+) -> str:
+    # One formula for the registration and the identity change: the same
+    # person, typed in different ways, gives the same hash (MEMORY D-123,
+    # D-124).
+    return build_identity_hash(
+        normalise_name(identity.first_name),
+        normalise_name(identity.last_name),
+        normalise_date_of_birth(identity.date_of_birth),
+        identity_hash_key.get_secret_value(),
+    )
+
+
+def _build_own_account(decrypted_user: DecryptedUser) -> OwnAccount:
+    # One answer for `GET /me` and `PATCH /me` (API_DESIGN §4.3).
+    # The address is empty until the profile is complete (API_DESIGN §4.3).
+    address: UserAddress | None = None
+    if (
+        decrypted_user.address_line is not None
+        and decrypted_user.postal_code is not None
+        and decrypted_user.city is not None
+    ):
+        address = UserAddress(
+            address_line=decrypted_user.address_line,
+            postal_code=decrypted_user.postal_code,
+            city=decrypted_user.city,
+        )
+
+    return OwnAccount(
+        id=decrypted_user.id,
+        customer_number=decrypted_user.customer_number,
+        email=require_account_value(decrypted_user.email, "email"),
+        first_name=require_account_value(decrypted_user.first_name, "first_name"),
+        last_name=require_account_value(decrypted_user.last_name, "last_name"),
+        date_of_birth=require_account_value(
+            decrypted_user.date_of_birth, "date_of_birth"
+        ),
+        address=address,
+        account_status=AccountStatus(decrypted_user.account_status),
+        role=UserRole(decrypted_user.role),
+        # A complete profile is the status `active` (API_DESIGN §2.2).
+        is_profile_complete=decrypted_user.account_status == AccountStatus.ACTIVE,
+        notification_settings=NotificationSettings(
+            reminder_email_enabled=decrypted_user.reminder_email_enabled,
+            reminder_push_enabled=decrypted_user.reminder_push_enabled,
+            reminder_days_before_deadline=decrypted_user.reminder_days_before_deadline,
+        ),
+        created_at=decrypted_user.created_at,
+    )

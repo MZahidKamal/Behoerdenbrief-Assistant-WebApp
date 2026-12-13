@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.28
+**Document Version:** 0.29
 **Status:** Draft
 **Last updated:** 2026-12-13
 
@@ -527,7 +527,10 @@ Access: User. Request (any subset):
 
 - `address_line`, `postal_code` and `city` are sent **together** (all three or none; otherwise field error `required`).
 - When the address is saved for the first time: `profile_completed_at` is set, `account_status` becomes `active`, and the trial starts if the account is eligible (PRD A-09, DATA_MODEL §5).
-- Changing name or date of birth repeats the duplicate check (DATA_MODEL §5).
+- Changing name or date of birth repeats the duplicate check (DATA_MODEL §5). The new identity is the sent values plus the stored ones. A match with the own account is allowed, so a new spelling of the same name is still saved; a match with any other account, whatever its status, gives `409 possible_existing_account` (MEMORY D-198).
+- A field that is not sent keeps its value; a sent `null` gives field error `invalid_format`. An empty body `{}` changes nothing and returns `200`.
+- A new `date_of_birth` must be at least 18 years ago on today's date in Berlin (§1.12; field error `minimum_age_not_met`).
+- Until T-093, an address field is refused (field error `invalid_format`).
 - The email address cannot be changed (not in PRD).
 
 Response `200`: same body as `GET /me`.
@@ -535,6 +538,7 @@ Response `200`: same body as `GET /me`.
 | Status | `code` | When |
 |---|---|---|
 | 409 | `possible_existing_account` | Changed identity matches another account |
+| 422 | `validation_failed` | Field errors: `invalid_format` for a sent `null`, a name that breaks §1.12 or an address field (before T-093), `minimum_age_not_met` for a date of birth less than 18 years ago |
 
 #### `DELETE /api/v1/me` — Delete account
 
@@ -1397,3 +1401,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-12 | 0.26 | §4.2: `POST /password-resets`: a reset email is sent only for a `verified` or `active` account; `202` also when Supabase Auth is down (one WARNING line, nothing sent); errors `422` (also for a new password in the body), `429` (3 per 15 minutes per email over all IP addresses, or the limit per IP address, with `Retry-After`) and `503` when Redis is down (T-088, MEMORY D-193) |
 | 2026-12-12 | 0.27 | §2.1: `POST /me/password` is in §4.3; §2.4: the 5-minute rule also for a new password, where an `otp` entry also counts; §3.3: new row `403 recent_login_required`; §4.1, §4.3: new endpoint `POST /me/password` (`204`, authentication rate limit, other sessions ended, the current one kept) (T-391, MEMORY D-194) |
 | 2026-12-13 | 0.28 | §4.3: `GET /me` does not return `is_read_only` before T-206 (T-091, MEMORY D-197) |
+| 2026-12-13 | 0.29 | §4.3: `PATCH /me` for name and date of birth: the own account may match, any other account gives `409`; a sent `null`, an address field before T-093 and a date of birth under 18 give `422`; an empty body changes nothing (T-092, MEMORY D-198) |

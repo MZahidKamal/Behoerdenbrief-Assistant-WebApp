@@ -195,7 +195,29 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change Own Account
+         * @description Change the own name or date of birth (API_DESIGN §4.3).
+         *
+         *     Access: User. The address comes with T-093. A changed identity runs the
+         *     duplicate check again (DATA_MODEL §5).
+         *
+         *     Args:
+         *         own_identity_change_request: The checked body.
+         *         current_user: The account and its checked token.
+         *         database_session: The session of this request; it commits at the end.
+         *         clock: Gives "today" for the age check.
+         *         identity_hash_key: The key for the identity hash.
+         *         encryption_keys: Decrypt the stored values and encrypt the new ones.
+         *
+         *     Returns:
+         *         The account after the change, like `GET /me`.
+         *
+         *     Raises:
+         *         RequestValidationError: The new date of birth is less than 18 years
+         *             ago (`422`, field error `minimum_age_not_met`).
+         */
+        patch: operations["update_own_account"];
         trace?: never;
     };
     "/api/v1/me/password": {
@@ -330,6 +352,27 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * OwnIdentityChangeRequest
+         * @description The body of `PATCH /api/v1/me` for the identity fields (API_DESIGN §4.3).
+         *
+         *     A missing field keeps its stored value; a sent `null` is refused. The
+         *     address comes with T-093, so it is refused for now. The age check needs
+         *     the app clock, so the router does it (MEMORY D-189).
+         *
+         *     Attributes:
+         *         first_name: The new first name, with the rules of the registration.
+         *         last_name: The new last name, with the rules of the registration.
+         *         date_of_birth: The new date of birth as `YYYY-MM-DD`.
+         */
+        OwnIdentityChangeRequest: {
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Date Of Birth */
+            date_of_birth?: string | null;
         };
         /**
          * PasswordChangeRequest
@@ -671,6 +714,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnAccountResponse"];
+                };
+            };
+        };
+    };
+    update_own_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OwnIdentityChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAccountResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -1,5 +1,6 @@
 """A fake users repository for unit tests: the accounts live in a list."""
 
+from dataclasses import replace
 from datetime import UTC, datetime
 from uuid import UUID
 
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.encryption import EncryptionKeys
 from app.features.users.constants import AccountStatus
 from app.features.users.models import User
-from app.features.users.repository import DecryptedUser, NewUser
+from app.features.users.repository import DecryptedUser, NewUser, UserIdentity
 
 # The fake has no database defaults, so `create_user` returns these invented
 # values. Tests check `created_users`, not these values.
@@ -26,6 +27,8 @@ class FakeUsersRepository:
     Args:
         stored_users: The accounts that exist before the test acts. They are
             transient `User` objects, never added to a database session.
+        stored_decrypted_users: The plain accounts that the reads and the
+            identity change of `PATCH /me` use; empty when not given.
 
     Attributes:
         created_users: Every `NewUser` given to `create_user`, in order.
@@ -34,9 +37,15 @@ class FakeUsersRepository:
             is cleared before the insert.
     """
 
-    def __init__(self, stored_users: list[User]) -> None:
-        # A copy, so a test cannot change the list behind the fake's back.
+    def __init__(
+        self,
+        stored_users: list[User],
+        *,
+        stored_decrypted_users: list[DecryptedUser] | None = None,
+    ) -> None:
+        # Copies, so a test cannot change the lists behind the fake's back.
         self._stored_users = list(stored_users)
+        self._stored_decrypted_users = list(stored_decrypted_users or [])
         self.created_users: list[NewUser] = []
         self.recorded_operations: list[str] = []
 
@@ -175,3 +184,61 @@ class FakeUsersRepository:
             created_at=FAKE_CREATED_AT,
             updated_at=FAKE_CREATED_AT,
         )
+
+    async def get_decrypted_user_by_id(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser | None:
+        """Return the stored plain account with this id.
+
+        Args:
+            database_session: Not used; the protocol needs it.
+            user_id: The id to look for.
+            encryption_keys: Not used; the fake stores no encrypted bytes.
+
+        Returns:
+            The account with this id, or `None`.
+        """
+        for stored_decrypted_user in self._stored_decrypted_users:
+            if stored_decrypted_user.id == user_id:
+                return stored_decrypted_user
+        return None
+
+    async def update_user_identity(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        identity: UserIdentity,
+        identity_hash: str,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser | None:
+        """Replace the identity and the hash of the stored plain account.
+
+        Like the real function, the result is built from the given values. It
+        does not check the unique hash; the integration tests do that.
+
+        Args:
+            database_session: Not used; the protocol needs it.
+            user_id: The id of the account.
+            identity: The new first name, last name and date of birth.
+            identity_hash: The hash of the new identity.
+            encryption_keys: Not used; the fake stores no encrypted bytes.
+
+        Returns:
+            The changed account, or `None` when no stored account has this id.
+        """
+        self.recorded_operations.append("update_user_identity")
+        for position, stored_decrypted_user in enumerate(self._stored_decrypted_users):
+            if stored_decrypted_user.id == user_id:
+                changed_user = replace(
+                    stored_decrypted_user,
+                    first_name=identity.first_name,
+                    last_name=identity.last_name,
+                    date_of_birth=identity.date_of_birth,
+                    identity_hash=identity_hash,
+                )
+                self._stored_decrypted_users[position] = changed_user
+                return changed_user
+        return None
