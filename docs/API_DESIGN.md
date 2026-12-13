@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.29
+**Document Version:** 0.30
 **Status:** Draft
 **Last updated:** 2026-12-13
 
@@ -153,7 +153,7 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | `first_name`, `last_name` | 1–50 characters; only Latin letters, the space, the hyphens `-` `‐` `‑` `–`, the apostrophes `'` `’` `ʼ` and the period `.`, with at least one Latin letter (`invalid_format`; MEMORY D-189) |
 | `date_of_birth` | ISO text `YYYY-MM-DD` only (`invalid_format`); in the past; the person is at least **18 years** old on today's date in Berlin (field error `minimum_age_not_met`; MEMORY D-189) |
 | `address_line` | 1–100 characters |
-| `postal_code` | Exactly 5 digits (German postal code) |
+| `postal_code` | Exactly 5 digits `0`–`9` (German postal code) |
 | `city` | 1–50 characters |
 | `reference_label` | 1–50 characters |
 | `reference_number` | 1–50 characters |
@@ -525,12 +525,11 @@ Access: User. Request (any subset):
 }
 ```
 
-- `address_line`, `postal_code` and `city` are sent **together** (all three or none; otherwise field error `required`).
-- When the address is saved for the first time: `profile_completed_at` is set, `account_status` becomes `active`, and the trial starts if the account is eligible (PRD A-09, DATA_MODEL §5).
+- `address_line`, `postal_code` and `city` are sent **together** (all three or none); when only part is sent, each missing one gets the field error `required`. The age check runs first (MEMORY D-199).
+- When a `verified` account saves the address: `account_status` becomes `active`, `profile_completed_at` is set (an existing value is kept), and only when `profile_completed_at` was empty the trial hook is called (the trial itself starts with T-205; PRD A-09, DATA_MODEL §5). An `active` account only gets the new address. A changed identity is checked and written before the address, so a `409` writes no address (MEMORY D-199).
 - Changing name or date of birth repeats the duplicate check (DATA_MODEL §5). The new identity is the sent values plus the stored ones. A match with the own account is allowed, so a new spelling of the same name is still saved; a match with any other account, whatever its status, gives `409 possible_existing_account` (MEMORY D-198).
 - A field that is not sent keeps its value; a sent `null` gives field error `invalid_format`. An empty body `{}` changes nothing and returns `200`.
 - A new `date_of_birth` must be at least 18 years ago on today's date in Berlin (§1.12; field error `minimum_age_not_met`).
-- Until T-093, an address field is refused (field error `invalid_format`).
 - The email address cannot be changed (not in PRD).
 
 Response `200`: same body as `GET /me`.
@@ -538,7 +537,7 @@ Response `200`: same body as `GET /me`.
 | Status | `code` | When |
 |---|---|---|
 | 409 | `possible_existing_account` | Changed identity matches another account |
-| 422 | `validation_failed` | Field errors: `invalid_format` for a sent `null`, a name that breaks §1.12 or an address field (before T-093), `minimum_age_not_met` for a date of birth less than 18 years ago |
+| 422 | `validation_failed` | Field errors: `invalid_format` for a sent `null`, a name that breaks §1.12 or a postal code that is not 5 digits; `too_long` or `too_short` for an address field outside §1.12; `required` for each missing address field when only part of the address is sent; `minimum_age_not_met` for a date of birth less than 18 years ago |
 
 #### `DELETE /api/v1/me` — Delete account
 
@@ -1402,3 +1401,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-12 | 0.27 | §2.1: `POST /me/password` is in §4.3; §2.4: the 5-minute rule also for a new password, where an `otp` entry also counts; §3.3: new row `403 recent_login_required`; §4.1, §4.3: new endpoint `POST /me/password` (`204`, authentication rate limit, other sessions ended, the current one kept) (T-391, MEMORY D-194) |
 | 2026-12-13 | 0.28 | §4.3: `GET /me` does not return `is_read_only` before T-206 (T-091, MEMORY D-197) |
 | 2026-12-13 | 0.29 | §4.3: `PATCH /me` for name and date of birth: the own account may match, any other account gives `409`; a sent `null`, an address field before T-093 and a date of birth under 18 give `422`; an empty body changes nothing (T-092, MEMORY D-198) |
+| 2026-12-13 | 0.30 | §1.12: the postal code has only the digits `0`–`9`; §4.3: `PATCH /me` takes the address (all three fields or none, `required` per missing field, after the age check); the first address of a `verified` account makes it `active`, sets `profile_completed_at` and calls the trial hook; the identity is written first (T-093, MEMORY D-199) |
