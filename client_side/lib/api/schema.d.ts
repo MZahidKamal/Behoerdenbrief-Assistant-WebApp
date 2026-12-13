@@ -166,6 +166,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Own Account
+         * @description Return the own account with plain values (API_DESIGN §4.3).
+         *
+         *     Access: User, so a `verified` account without a complete profile also
+         *     gets its data. `is_read_only` comes with T-206 (MEMORY D-197).
+         *
+         *     Args:
+         *         current_user: The account and its checked token.
+         *         database_session: The session of the request; the service reads the
+         *             row again with it.
+         *         encryption_keys: Decrypt the identity data and the address.
+         *
+         *     Returns:
+         *         The account with plain values.
+         */
+        get: operations["get_own_account"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/password": {
         parameters: {
             query?: never;
@@ -204,6 +236,12 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AccountStatus
+         * @description The stage of an account (DATA_MODEL §3.1, §11).
+         * @enum {string}
+         */
+        AccountStatus: "registered" | "verified" | "active" | "deleted" | "purged";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -223,6 +261,75 @@ export interface components {
              * @constant
              */
             status: "ok";
+        };
+        /**
+         * NotificationSettingsResponse
+         * @description The reminder settings in `GET /api/v1/me` (API_DESIGN §4.3).
+         *
+         *     Attributes:
+         *         reminder_email_enabled: Reminders by email are on.
+         *         reminder_push_enabled: Reminders by push message are on.
+         *         reminder_days_before_deadline: The days before a deadline that get a
+         *             reminder.
+         */
+        NotificationSettingsResponse: {
+            /** Reminder Email Enabled */
+            reminder_email_enabled: boolean;
+            /** Reminder Push Enabled */
+            reminder_push_enabled: boolean;
+            /** Reminder Days Before Deadline */
+            reminder_days_before_deadline: number[];
+        };
+        /**
+         * OwnAccountResponse
+         * @description The answer of `GET /api/v1/me` (API_DESIGN §4.3).
+         *
+         *     `is_read_only` comes with T-206 (MEMORY D-197).
+         *
+         *     Attributes:
+         *         id: The account id.
+         *         customer_number: Shown in the app only, never on a letter (PRD A-05).
+         *         email: The login email.
+         *         first_name: The decrypted first name.
+         *         last_name: The decrypted last name.
+         *         date_of_birth: The decrypted date of birth.
+         *         address: The decrypted address; `None` until the profile is complete.
+         *         account_status: `verified` or `active`.
+         *         role: `user` or `admin`.
+         *         is_profile_complete: `True` when the status is `active`.
+         *         notification_settings: The reminder settings.
+         *         created_at: When the account was created.
+         */
+        OwnAccountResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Customer Number */
+            customer_number: string;
+            /** Email */
+            email: string;
+            /** First Name */
+            first_name: string;
+            /** Last Name */
+            last_name: string;
+            /**
+             * Date Of Birth
+             * Format: date
+             */
+            date_of_birth: string;
+            address: components["schemas"]["UserAddressResponse"] | null;
+            account_status: components["schemas"]["AccountStatus"];
+            role: components["schemas"]["UserRole"];
+            /** Is Profile Complete */
+            is_profile_complete: boolean;
+            notification_settings: components["schemas"]["NotificationSettingsResponse"];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /**
          * PasswordChangeRequest
@@ -340,6 +447,31 @@ export interface components {
              */
             account_status: "verified";
         };
+        /**
+         * UserAddressResponse
+         * @description The postal address in `GET /api/v1/me` (API_DESIGN §4.3).
+         *
+         *     Attributes:
+         *         address_line: Street and house number.
+         *         postal_code: The postal code.
+         *         city: The city.
+         */
+        UserAddressResponse: {
+            /** Address Line */
+            address_line: string;
+            /** Postal Code */
+            postal_code: string;
+            /** City */
+            city: string;
+        };
+        /**
+         * UserRole
+         * @description What an account may do.
+         *
+         *     Only the developer command gives the role `admin` (PRD AD-12).
+         * @enum {string}
+         */
+        UserRole: "user" | "admin";
         /** ValidationError */
         ValidationError: {
             /** Location */
@@ -519,6 +651,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_own_account: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OwnAccountResponse"];
                 };
             };
         };

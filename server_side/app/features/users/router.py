@@ -1,4 +1,4 @@
-"""Routes of the `users` feature (API_DESIGN §4.2).
+"""Routes of the `users` feature (API_DESIGN §4.2, §4.3).
 
 Each route calls one service function (RULES §4.1).
 """
@@ -30,6 +30,7 @@ from app.core.rate_limit_groups import RateLimitGroups
 from app.features.users import repository, service
 from app.features.users.repository import UserIdentity
 from app.features.users.schemas import (
+    OwnAccountResponse,
     PasswordChangeRequest,
     PasswordResetRequest,
     RegistrationRequest,
@@ -267,6 +268,36 @@ async def request_password_reset_email(
         rate_limit_hash_key=rate_limit_hash_key,
     )
     return Response(status_code=status.HTTP_202_ACCEPTED)
+
+
+@router.get("/me", operation_id="get_own_account")
+async def read_own_account(
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+) -> OwnAccountResponse:
+    """Return the own account with plain values (API_DESIGN §4.3).
+
+    Access: User, so a `verified` account without a complete profile also
+    gets its data. `is_read_only` comes with T-206 (MEMORY D-197).
+
+    Args:
+        current_user: The account and its checked token.
+        database_session: The session of the request; the service reads the
+            row again with it.
+        encryption_keys: Decrypt the identity data and the address.
+
+    Returns:
+        The account with plain values.
+    """
+    # The real caller passes the repository module (MEMORY D-186).
+    own_account = await service.get_own_account(
+        database_session,
+        current_user.user.id,
+        encryption_keys,
+        users_repository=repository,
+    )
+    return OwnAccountResponse.model_validate(own_account, from_attributes=True)
 
 
 @router.post(

@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.27
+**Document Version:** 0.28
 **Status:** Draft
-**Last updated:** 2026-12-12
+**Last updated:** 2026-12-13
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -507,6 +507,8 @@ Access: User. Response `200`:
 ```
 
 `address` is `null` until the profile is complete. `is_read_only` is `true` whenever there is no `trialing` or `active` subscription (also before the profile is complete). The customer number is shown in the app only (PRD A-05).
+
+`is_read_only` comes with T-206; until then `GET /me` does not return it (MEMORY D-197).
 
 #### `PATCH /api/v1/me` — Change profile
 
@@ -1394,3 +1396,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-12 | 0.25 | §4.2: `POST /registrations/verification-code`: a code is sent only for a `registered` account; `202` also when Supabase Auth is down (one WARNING line, nothing sent); errors `422`, `429` (3 per 15 minutes per email over all IP addresses, or the limit per IP address, with `Retry-After`) and `503` when Redis is down (T-087, MEMORY D-192) |
 | 2026-12-12 | 0.26 | §4.2: `POST /password-resets`: a reset email is sent only for a `verified` or `active` account; `202` also when Supabase Auth is down (one WARNING line, nothing sent); errors `422` (also for a new password in the body), `429` (3 per 15 minutes per email over all IP addresses, or the limit per IP address, with `Retry-After`) and `503` when Redis is down (T-088, MEMORY D-193) |
 | 2026-12-12 | 0.27 | §2.1: `POST /me/password` is in §4.3; §2.4: the 5-minute rule also for a new password, where an `otp` entry also counts; §3.3: new row `403 recent_login_required`; §4.1, §4.3: new endpoint `POST /me/password` (`204`, authentication rate limit, other sessions ended, the current one kept) (T-391, MEMORY D-194) |
+| 2026-12-13 | 0.28 | §4.3: `GET /me` does not return `is_read_only` before T-206 (T-091, MEMORY D-197) |

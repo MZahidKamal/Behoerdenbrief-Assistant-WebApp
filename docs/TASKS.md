@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.77
+**Document Version:** 0.78
 **Status:** Draft
 **Last updated:** 2026-12-13
 
@@ -737,11 +737,12 @@ Total: 399 tasks.
   - Read: API_DESIGN §4.2; DATA_MODEL §11; MEMORY D-195
   - Learn: Status transitions as rules
 
-- [ ] **T-091** · `GET /me`
+- [x] **T-091** · `GET /me`
   - Done when: Returns the account with decrypted values as in API_DESIGN §4.3; API test
   - Depends on: T-076, T-083
   - Read: API_DESIGN §4.3
   - Learn: Response schemas
+  - Note: Done on 2026-12-13. `features/users/schemas.py`: `OwnAccountResponse` with `UserAddressResponse` and `NotificationSettingsResponse` (no `is_read_only` before T-206). `features/users/service.py`: `get_own_account` reads the row again with `get_decrypted_user_by_id` (the last-activity UPDATE of `CurrentUser` expires the `updated_at` of the loaded row), returns the dataclass `OwnAccount` (`is_profile_complete` from `account_status = active`, `address` only when all three parts are set) and guards the identity values with `require_account_value`; protocol `OwnAccountRepository`. `features/users/router.py`: `GET /api/v1/me` (operation `get_own_account`, access level User) builds the response with `model_validate(…, from_attributes=True)`. Shared test helper: `build_user_with_encrypted_values`, the test key and the first invented person and address moved to `tests/support/encrypted_account_rows.py`; the repository tests use it, with no copies left. Client API types regenerated. 6 new test cases (1 unit, 5 API); all 1433 tests passed with 100% coverage, pip-audit found no known vulnerabilities, and client lint, test, tsc and build passed. Each of the 6 failure variants (the `is_profile_complete` rule, the address, the name order, the missing-value guard, the access level and an extra `is_read_only` field) failed its target test on its own assertion or with "DID NOT RAISE", with no extras. No new dependency. Decisions in MEMORY D-197.
 
 - [ ] **T-092** · `PATCH /me`: name and date of birth
   - Done when: Changing name or date of birth repeats the duplicate check (`possible_existing_account`); API tests
@@ -2661,3 +2662,4 @@ Total: 399 tasks.
 | 2026-12-12 | 0.75 | T-391 done (new password through the backend: `POST /me/password`, `204`, recent login with a `password` or `otp` entry under 5 minutes old, leaked check, other sessions ended and the current one kept, `503` on a failed revoke; no new dependency); API_DESIGN 0.27 §2.1, §2.4, §3.3, §4.1, §4.3, SECURITY 0.34 §4.2, §11, MEMORY 0.92 D-194, K-59 |
 | 2026-12-12 | 0.76 | New task T-399 (reactivation code storage: table `reactivation_codes`, HMAC hash with the new secret `REACTIVATION_CODE_HASH_KEY`; split from T-089, before T-089); T-089 also depends on T-399 and T-270 (email adapter), so it waits for T-269; T-089 and T-090 read MEMORY D-195; M05 46 tasks, total 399; MEMORY 0.93 D-195 |
 | 2026-12-13 | 0.77 | T-399 done (reactivation code storage: table `reactivation_codes` with model, migration and repository; HMAC with the new required setting `REACTIVATION_CODE_HASH_KEY`; no new dependency); DATA_MODEL 0.20 §3.1, §4, §8, §9, ARCHITECTURE 0.81 §11.1, SECURITY 0.35 §5.5, §13, MEMORY 0.94 D-196 |
+| 2026-12-13 | 0.78 | T-091 done (own account: `GET /me` with decrypted values and access level User; no `is_read_only` before T-206; no new dependency); API_DESIGN 0.28 §4.3, MEMORY 0.95 D-197 |

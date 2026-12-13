@@ -22,7 +22,7 @@ password is set later through `POST /api/v1/me/password` (MEMORY D-170).
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import date, datetime
 from typing import Final, Protocol
 from uuid import UUID
 
@@ -46,6 +46,7 @@ from app.features.users.constants import (
     PasswordResetSkipReason,
     RegistrationRefusalReason,
     RegistrationVerificationRefusalReason,
+    UserRole,
     VerificationCodeResendSkipReason,
 )
 from app.features.users.exceptions import (
@@ -61,7 +62,12 @@ from app.features.users.identity_normalisation import (
     normalise_name,
 )
 from app.features.users.models import User
-from app.features.users.repository import DecryptedUser, NewUser, UserIdentity
+from app.features.users.repository import (
+    DecryptedUser,
+    NewUser,
+    UserAddress,
+    UserIdentity,
+)
 from app.integrations.authentication import base as authentication_base
 from app.integrations.leaked_passwords.base import LeakedPasswordChecker
 
@@ -598,6 +604,147 @@ async def change_password(
             "The other sessions could not be ended (%s)", type(error).__name__
         )
         raise PasswordChangeServiceUnavailableError from error
+
+
+class OwnAccountRepository(Protocol):
+    """The read that `GET /me` needs (RULES §4.1).
+
+    The module `app.features.users.repository` matches this protocol, so the
+    real caller passes the module itself (MEMORY D-186).
+    """
+
+    async def get_decrypted_user_by_id(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser | None:
+        """Load one account and decrypt its identity data and address."""
+        ...
+
+
+@dataclass(frozen=True, kw_only=True)
+class NotificationSettings:
+    """The reminder settings of an account (API_DESIGN §4.3)."""
+
+    reminder_email_enabled: bool
+    reminder_push_enabled: bool
+    reminder_days_before_deadline: tuple[int, ...]
+
+
+@dataclass(frozen=True, kw_only=True)
+class OwnAccount:
+    """The own account with plain values (API_DESIGN §4.3).
+
+    The router builds `OwnAccountResponse` from it. `is_read_only` comes with
+    T-206 (MEMORY D-197). Each attribute is the response field of the same
+    name.
+    """
+
+    id: UUID
+    customer_number: str
+    email: str
+    first_name: str
+    last_name: str
+    date_of_birth: date
+    address: UserAddress | None
+    account_status: AccountStatus
+    role: UserRole
+    is_profile_complete: bool
+    notification_settings: NotificationSettings
+    created_at: datetime
+
+
+def require_account_value[ValueType](
+    value: ValueType | None, field_name: str
+) -> ValueType:
+    """Return a value that every usable account has.
+
+    Args:
+        value: The value from the decrypted account.
+        field_name: The name of the field, for the error text only.
+
+    Returns:
+        The same value.
+
+    Raises:
+        RuntimeError: The value is `None`, so the stored account is broken.
+            The text names only the field, never a value (MEMORY D-197).
+    """
+    if value is None:
+        message = f"The account has no {field_name}."
+        raise RuntimeError(message)
+    return value
+
+
+async def get_own_account(
+    database_session: AsyncSession,
+    user_id: UUID,
+    encryption_keys: EncryptionKeys,
+    *,
+    users_repository: OwnAccountRepository,
+) -> OwnAccount:
+    """Build the own account with plain values (API_DESIGN §4.3).
+
+    It reads the row again: the last-activity UPDATE of `CurrentUser` expires
+    the `updated_at` of the loaded row, and a lazy load fails in async code.
+    `CurrentUser` refuses deleted and purged accounts, so the identity values
+    are set (MEMORY D-197).
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The id of the account that `CurrentUser` checked.
+        encryption_keys: The keys; the version in each value picks the key.
+        users_repository: The read: the module `repository`.
+
+    Returns:
+        The plain account; the router builds the answer.
+
+    Raises:
+        RuntimeError: The row or an identity value of the account is missing.
+        DecryptionFailedError: A stored value was changed or moved.
+    """
+    decrypted_user = require_account_value(
+        await users_repository.get_decrypted_user_by_id(
+            database_session, user_id, encryption_keys
+        ),
+        "database row",
+    )
+
+    # The address is empty until the profile is complete (API_DESIGN §4.3).
+    address: UserAddress | None = None
+    if (
+        decrypted_user.address_line is not None
+        and decrypted_user.postal_code is not None
+        and decrypted_user.city is not None
+    ):
+        address = UserAddress(
+            address_line=decrypted_user.address_line,
+            postal_code=decrypted_user.postal_code,
+            city=decrypted_user.city,
+        )
+
+    return OwnAccount(
+        id=decrypted_user.id,
+        customer_number=decrypted_user.customer_number,
+        email=require_account_value(decrypted_user.email, "email"),
+        first_name=require_account_value(decrypted_user.first_name, "first_name"),
+        last_name=require_account_value(decrypted_user.last_name, "last_name"),
+        date_of_birth=require_account_value(
+            decrypted_user.date_of_birth, "date_of_birth"
+        ),
+        address=address,
+        account_status=AccountStatus(decrypted_user.account_status),
+        role=UserRole(decrypted_user.role),
+        # A complete profile is the status `active` (API_DESIGN §2.2).
+        is_profile_complete=decrypted_user.account_status == AccountStatus.ACTIVE,
+        notification_settings=NotificationSettings(
+            reminder_email_enabled=decrypted_user.reminder_email_enabled,
+            reminder_push_enabled=decrypted_user.reminder_push_enabled,
+            reminder_days_before_deadline=decrypted_user.reminder_days_before_deadline,
+        ),
+        created_at=decrypted_user.created_at,
+    )
 
 
 def _has_recent_login(access_token: VerifiedAccessToken, now: datetime) -> bool:
