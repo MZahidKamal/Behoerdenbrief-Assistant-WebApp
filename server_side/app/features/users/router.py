@@ -28,6 +28,7 @@ from app.core.encryption import EncryptionKeys
 from app.core.exceptions import FieldErrorCode
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
+from app.features.authorities import service as authorities_service
 from app.features.billing import service as billing_service
 from app.features.users import repository, service
 from app.features.users.repository import UserAddress, UserIdentity
@@ -36,6 +37,9 @@ from app.features.users.schemas import (
     OwnAccountResponse,
     PasswordChangeRequest,
     PasswordResetRequest,
+    ReferenceNumberCreationRequest,
+    ReferenceNumberListResponse,
+    ReferenceNumberResponse,
     RegistrationRequest,
     RegistrationResponse,
     RegistrationVerificationRequest,
@@ -402,6 +406,85 @@ async def change_own_password(
         clock=clock,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/me/reference-numbers", operation_id="list_own_reference_numbers")
+async def read_own_reference_numbers(
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+) -> ReferenceNumberListResponse:
+    """List the own reference numbers (API_DESIGN §4.3).
+
+    Access: User. Numbers of inactive authorities are listed too. The order is
+    the authority name without case, then the authority id (MEMORY D-201).
+
+    Args:
+        current_user: The account and its checked token.
+        database_session: The session of the request.
+        encryption_keys: Decrypt the numbers.
+
+    Returns:
+        The numbers with plain values.
+    """
+    # The real caller passes the modules (MEMORY D-186).
+    own_reference_numbers = await service.list_own_reference_numbers(
+        database_session,
+        current_user.user.id,
+        encryption_keys,
+        reference_number_repository=repository,
+        authority_directory=authorities_service,
+    )
+    return ReferenceNumberListResponse(
+        items=[
+            ReferenceNumberResponse.model_validate(
+                own_reference_number, from_attributes=True
+            )
+            for own_reference_number in own_reference_numbers
+        ]
+    )
+
+
+@router.post(
+    "/me/reference-numbers",
+    status_code=status.HTTP_201_CREATED,
+    operation_id="create_own_reference_number",
+)
+async def add_own_reference_number(
+    reference_number_creation_request: ReferenceNumberCreationRequest,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+) -> ReferenceNumberResponse:
+    """Add a reference number for one authority (API_DESIGN §4.3).
+
+    Access: User. A user has at most one number per authority; a second one
+    gets `409 reference_number_exists`. An unknown or inactive authority gets
+    `422 authority_not_found`.
+
+    Args:
+        reference_number_creation_request: The checked and trimmed body.
+        current_user: The account and its checked token.
+        database_session: The session of the request.
+        encryption_keys: Encrypt the number.
+
+    Returns:
+        The new number with plain values.
+    """
+    # The real caller passes the modules (MEMORY D-186).
+    own_reference_number = await service.create_own_reference_number(
+        database_session,
+        current_user.user.id,
+        encryption_keys,
+        authority_id=reference_number_creation_request.authority_id,
+        reference_label=reference_number_creation_request.reference_label,
+        reference_number=reference_number_creation_request.reference_number,
+        reference_number_repository=repository,
+        authority_directory=authorities_service,
+    )
+    return ReferenceNumberResponse.model_validate(
+        own_reference_number, from_attributes=True
+    )
 
 
 def _require_minimum_age(date_of_birth: date, clock: Clock) -> None:

@@ -90,10 +90,20 @@ async def save_encrypted_user(
     return user_id
 
 
-def _build_fresh_login_header(
+def build_fresh_login_header(
     signing_key: ec.EllipticCurvePrivateKey, user_id: UUID
 ) -> dict[str, str]:
-    # A password login one minute before `NOW`, as in the T-091 tests.
+    """Build the `Authorization` header of a password login before `NOW`.
+
+    The login is one minute before `NOW`, as in the T-091 tests.
+
+    Args:
+        signing_key: Signs the access token.
+        user_id: The account of the token.
+
+    Returns:
+        The header, ready for an HTTP request.
+    """
     access_token = sign_token_with_authentications(
         user_id, signing_key, [("password", NOW - ONE_MINUTE)]
     )
@@ -116,7 +126,7 @@ async def request_own_account(
         The response.
     """
     return await client.get(
-        OWN_ACCOUNT_ROUTE_PATH, headers=_build_fresh_login_header(signing_key, user_id)
+        OWN_ACCOUNT_ROUTE_PATH, headers=build_fresh_login_header(signing_key, user_id)
     )
 
 
@@ -140,5 +150,5 @@ async def request_own_account_change(
     return await client.patch(
         OWN_ACCOUNT_ROUTE_PATH,
         json=body,
-        headers=_build_fresh_login_header(signing_key, user_id),
+        headers=build_fresh_login_header(signing_key, user_id),
     )

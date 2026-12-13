@@ -21,6 +21,7 @@ password is set later through `POST /api/v1/me/password` (MEMORY D-170).
 """
 
 import logging
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final, Protocol
@@ -40,6 +41,7 @@ from app.core.security import (
     RecentLoginRequiredError,
     VerifiedAccessToken,
 )
+from app.features.authorities.service import AuthoritySummary
 from app.features.users.constants import (
     AccountStatus,
     PasswordChangeRefusalReason,
@@ -56,6 +58,7 @@ from app.features.users.exceptions import (
     PasswordRejectedError,
     PossibleExistingAccountError,
     ReactivationAvailableError,
+    ReferenceNumberExistsError,
     RegistrationServiceUnavailableError,
 )
 from app.features.users.identity_normalisation import (
@@ -64,6 +67,7 @@ from app.features.users.identity_normalisation import (
 )
 from app.features.users.models import User
 from app.features.users.repository import (
+    DecryptedReferenceNumber,
     DecryptedUser,
     NewUser,
     UserAddress,
@@ -955,6 +959,162 @@ async def change_own_account(
     return _build_own_account(changed_user)
 
 
+class ReferenceNumberRepository(Protocol):
+    """The reads and writes of the reference numbers (RULES §4.1).
+
+    The module `app.features.users.repository` matches this protocol, so the
+    real caller passes the module itself (MEMORY D-186).
+    """
+
+    async def list_decrypted_reference_numbers_by_user_id(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        encryption_keys: EncryptionKeys,
+    ) -> list[DecryptedReferenceNumber]:
+        """Load all numbers of one user and decrypt them."""
+        ...
+
+    async def create_reference_number(
+        self,
+        database_session: AsyncSession,
+        *,
+        user_id: UUID,
+        authority_id: UUID,
+        reference_label: str,
+        reference_number: str,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedReferenceNumber | None:
+        """Save a new number, or `None` when this authority has one already."""
+        ...
+
+
+class AuthorityDirectory(Protocol):
+    """The authority reads that the reference numbers need (RULES §4.1).
+
+    The module `app.features.authorities.service` matches this protocol, so
+    the real caller passes the module itself (MEMORY D-186).
+    """
+
+    async def require_active_authority_by_id(
+        self, database_session: AsyncSession, authority_id: UUID
+    ) -> AuthoritySummary:
+        """Return the summary of one active authority, or raise the 422."""
+        ...
+
+    async def get_authority_summaries_by_ids(
+        self, database_session: AsyncSession, authority_ids: Collection[UUID]
+    ) -> dict[UUID, AuthoritySummary]:
+        """Return the summaries of these authorities, active or not."""
+        ...
+
+
+@dataclass(frozen=True, kw_only=True)
+class OwnReferenceNumber:
+    """One reference number of the user, with its authority (API_DESIGN §4.3)."""
+
+    id: UUID
+    authority: AuthoritySummary
+    reference_label: str
+    reference_number: str
+    updated_at: datetime
+
+
+async def list_own_reference_numbers(
+    database_session: AsyncSession,
+    user_id: UUID,
+    encryption_keys: EncryptionKeys,
+    *,
+    reference_number_repository: ReferenceNumberRepository,
+    authority_directory: AuthorityDirectory,
+) -> list[OwnReferenceNumber]:
+    """List the numbers of the user, sorted by authority name (MEMORY D-201).
+
+    Numbers of inactive authorities are listed too. Equal names are sorted by
+    the authority id, so the order is always the same.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The id of the account that `CurrentUser` checked.
+        encryption_keys: The keys; the version in each value picks the key.
+        reference_number_repository: The read: the module `repository`.
+        authority_directory: The names: the module `authorities.service`.
+
+    Returns:
+        The plain numbers; the router builds the answer.
+    """
+    decrypted_reference_numbers = (
+        await reference_number_repository.list_decrypted_reference_numbers_by_user_id(
+            database_session, user_id, encryption_keys
+        )
+    )
+    authority_summaries = await authority_directory.get_authority_summaries_by_ids(
+        database_session,
+        {
+            decrypted_reference_number.authority_id
+            for decrypted_reference_number in decrypted_reference_numbers
+        },
+    )
+    # The foreign key (ON DELETE RESTRICT) keeps each authority row.
+    own_reference_numbers = [
+        _build_own_reference_number(
+            decrypted_reference_number,
+            authority_summaries[decrypted_reference_number.authority_id],
+        )
+        for decrypted_reference_number in decrypted_reference_numbers
+    ]
+    return sorted(own_reference_numbers, key=_get_reference_number_sort_key)
+
+
+async def create_own_reference_number(
+    database_session: AsyncSession,
+    user_id: UUID,
+    encryption_keys: EncryptionKeys,
+    *,
+    authority_id: UUID,
+    reference_label: str,
+    reference_number: str,
+    reference_number_repository: ReferenceNumberRepository,
+    authority_directory: AuthorityDirectory,
+) -> OwnReferenceNumber:
+    """Save a new number of the user (API_DESIGN §4.3).
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The id of the account that `CurrentUser` checked.
+        encryption_keys: The keys; the current version encrypts.
+        authority_id: The authority of the number.
+        reference_label: The name of the number, already trimmed.
+        reference_number: The plain number, already trimmed.
+        reference_number_repository: The write: the module `repository`.
+        authority_directory: The check: the module `authorities.service`.
+
+    Returns:
+        The new number with its authority.
+
+    Raises:
+        AuthorityNotFoundError: The authority is unknown or not active (raised by
+            `authority_directory`).
+        ReferenceNumberExistsError: The user has a number for this authority.
+    """
+    authority_summary = await authority_directory.require_active_authority_by_id(
+        database_session, authority_id
+    )
+    created_reference_number = (
+        await reference_number_repository.create_reference_number(
+            database_session,
+            user_id=user_id,
+            authority_id=authority_id,
+            reference_label=reference_label,
+            reference_number=reference_number,
+            encryption_keys=encryption_keys,
+        )
+    )
+    if created_reference_number is None:
+        raise ReferenceNumberExistsError
+    return _build_own_reference_number(created_reference_number, authority_summary)
+
+
 def _has_recent_login(access_token: VerifiedAccessToken, now: datetime) -> bool:
     # A `password` login, or an `otp` login from the reset link (T-391 hand
     # test), under 5 minutes old (API_DESIGN §2.4).
@@ -1060,4 +1220,27 @@ def _build_own_account(decrypted_user: DecryptedUser) -> OwnAccount:
             reminder_days_before_deadline=decrypted_user.reminder_days_before_deadline,
         ),
         created_at=decrypted_user.created_at,
+    )
+
+
+def _build_own_reference_number(
+    decrypted_reference_number: DecryptedReferenceNumber,
+    authority_summary: AuthoritySummary,
+) -> OwnReferenceNumber:
+    return OwnReferenceNumber(
+        id=decrypted_reference_number.id,
+        authority=authority_summary,
+        reference_label=decrypted_reference_number.reference_label,
+        reference_number=decrypted_reference_number.reference_number,
+        updated_at=decrypted_reference_number.updated_at,
+    )
+
+
+def _get_reference_number_sort_key(
+    own_reference_number: OwnReferenceNumber,
+) -> tuple[str, UUID]:
+    # The name without case first, then the id (MEMORY D-201).
+    return (
+        own_reference_number.authority.display_name.casefold(),
+        own_reference_number.authority.id,
     )

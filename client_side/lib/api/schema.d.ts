@@ -255,6 +255,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/reference-numbers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Own Reference Numbers
+         * @description List the own reference numbers (API_DESIGN §4.3).
+         *
+         *     Access: User. Numbers of inactive authorities are listed too. The order is
+         *     the authority name without case, then the authority id (MEMORY D-201).
+         *
+         *     Args:
+         *         current_user: The account and its checked token.
+         *         database_session: The session of the request.
+         *         encryption_keys: Decrypt the numbers.
+         *
+         *     Returns:
+         *         The numbers with plain values.
+         */
+        get: operations["list_own_reference_numbers"];
+        put?: never;
+        /**
+         * Add Own Reference Number
+         * @description Add a reference number for one authority (API_DESIGN §4.3).
+         *
+         *     Access: User. A user has at most one number per authority; a second one
+         *     gets `409 reference_number_exists`. An unknown or inactive authority gets
+         *     `422 authority_not_found`.
+         *
+         *     Args:
+         *         reference_number_creation_request: The checked and trimmed body.
+         *         current_user: The account and its checked token.
+         *         database_session: The session of the request.
+         *         encryption_keys: Encrypt the number.
+         *
+         *     Returns:
+         *         The new number with plain values.
+         */
+        post: operations["create_own_reference_number"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -416,6 +464,83 @@ export interface components {
         PasswordResetRequest: {
             /** Email */
             email: string;
+        };
+        /**
+         * ReferenceNumberAuthorityResponse
+         * @description The authority of one reference number (API_DESIGN §4.3).
+         *
+         *     Attributes:
+         *         id: The authority id.
+         *         display_name: The name of the authority.
+         */
+        ReferenceNumberAuthorityResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /**
+         * ReferenceNumberCreationRequest
+         * @description The body of `POST /api/v1/me/reference-numbers` (API_DESIGN §4.3).
+         *
+         *     Attributes:
+         *         authority_id: The authority of the number; it must be active.
+         *         reference_label: The name of the number, like "Versichertennummer".
+         *         reference_number: The number itself.
+         */
+        ReferenceNumberCreationRequest: {
+            /**
+             * Authority Id
+             * Format: uuid
+             */
+            authority_id: string;
+            /** Reference Label */
+            reference_label: string;
+            /** Reference Number */
+            reference_number: string;
+        };
+        /**
+         * ReferenceNumberListResponse
+         * @description The body of `GET /api/v1/me/reference-numbers` (API_DESIGN §4.3).
+         *
+         *     Attributes:
+         *         items: The numbers, sorted by authority name, case ignored, then by
+         *             authority id (MEMORY D-201).
+         */
+        ReferenceNumberListResponse: {
+            /** Items */
+            items: components["schemas"]["ReferenceNumberResponse"][];
+        };
+        /**
+         * ReferenceNumberResponse
+         * @description One reference number (API_DESIGN §4.3).
+         *
+         *     Attributes:
+         *         id: The id of the reference number.
+         *         authority: The authority of the number.
+         *         reference_label: The name of the number.
+         *         reference_number: The number, decrypted.
+         *         updated_at: When the number was last changed.
+         */
+        ReferenceNumberResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            authority: components["schemas"]["ReferenceNumberAuthorityResponse"];
+            /** Reference Label */
+            reference_label: string;
+            /** Reference Number */
+            reference_number: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * RegistrationRequest
@@ -781,6 +906,59 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_own_reference_numbers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceNumberListResponse"];
+                };
+            };
+        };
+    };
+    create_own_reference_number: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferenceNumberCreationRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceNumberResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

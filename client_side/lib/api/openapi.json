@@ -293,6 +293,78 @@
           }
         ]
       }
+    },
+    "/api/v1/me/reference-numbers": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Read Own Reference Numbers",
+        "description": "List the own reference numbers (API_DESIGN §4.3).\n\nAccess: User. Numbers of inactive authorities are listed too. The order is\nthe authority name without case, then the authority id (MEMORY D-201).\n\nArgs:\n    current_user: The account and its checked token.\n    database_session: The session of the request.\n    encryption_keys: Decrypt the numbers.\n\nReturns:\n    The numbers with plain values.",
+        "operationId": "list_own_reference_numbers",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceNumberListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Add Own Reference Number",
+        "description": "Add a reference number for one authority (API_DESIGN §4.3).\n\nAccess: User. A user has at most one number per authority; a second one\ngets `409 reference_number_exists`. An unknown or inactive authority gets\n`422 authority_not_found`.\n\nArgs:\n    reference_number_creation_request: The checked and trimmed body.\n    current_user: The account and its checked token.\n    database_session: The session of the request.\n    encryption_keys: Encrypt the number.\n\nReturns:\n    The new number with plain values.",
+        "operationId": "create_own_reference_number",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferenceNumberCreationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceNumberResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -555,6 +627,108 @@
         ],
         "title": "PasswordResetRequest",
         "description": "The body of `POST /api/v1/password-resets` (API_DESIGN §4.2).\n\nAn unknown field is refused, also a new password: the new password is\nsent later to `POST /api/v1/me/password` (MEMORY D-170).\n\nAttributes:\n    email: The login email of the account; at most 254 characters."
+      },
+      "ReferenceNumberAuthorityResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name"
+        ],
+        "title": "ReferenceNumberAuthorityResponse",
+        "description": "The authority of one reference number (API_DESIGN §4.3).\n\nAttributes:\n    id: The authority id.\n    display_name: The name of the authority."
+      },
+      "ReferenceNumberCreationRequest": {
+        "properties": {
+          "authority_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Authority Id"
+          },
+          "reference_label": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Reference Label"
+          },
+          "reference_number": {
+            "type": "string",
+            "maxLength": 50,
+            "minLength": 1,
+            "title": "Reference Number"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "authority_id",
+          "reference_label",
+          "reference_number"
+        ],
+        "title": "ReferenceNumberCreationRequest",
+        "description": "The body of `POST /api/v1/me/reference-numbers` (API_DESIGN §4.3).\n\nAttributes:\n    authority_id: The authority of the number; it must be active.\n    reference_label: The name of the number, like \"Versichertennummer\".\n    reference_number: The number itself."
+      },
+      "ReferenceNumberListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReferenceNumberResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "ReferenceNumberListResponse",
+        "description": "The body of `GET /api/v1/me/reference-numbers` (API_DESIGN §4.3).\n\nAttributes:\n    items: The numbers, sorted by authority name, case ignored, then by\n        authority id (MEMORY D-201)."
+      },
+      "ReferenceNumberResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "authority": {
+            "$ref": "#/components/schemas/ReferenceNumberAuthorityResponse"
+          },
+          "reference_label": {
+            "type": "string",
+            "title": "Reference Label"
+          },
+          "reference_number": {
+            "type": "string",
+            "title": "Reference Number"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "authority",
+          "reference_label",
+          "reference_number",
+          "updated_at"
+        ],
+        "title": "ReferenceNumberResponse",
+        "description": "One reference number (API_DESIGN §4.3).\n\nAttributes:\n    id: The id of the reference number.\n    authority: The authority of the number.\n    reference_label: The name of the number.\n    reference_number: The number, decrypted.\n    updated_at: When the number was last changed."
       },
       "RegistrationRequest": {
         "properties": {
