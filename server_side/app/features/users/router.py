@@ -28,11 +28,12 @@ from app.core.encryption import EncryptionKeys
 from app.core.exceptions import FieldErrorCode
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
+from app.features.billing import service as billing_service
 from app.features.users import repository, service
-from app.features.users.repository import UserIdentity
+from app.features.users.repository import UserAddress, UserIdentity
 from app.features.users.schemas import (
+    OwnAccountChangeRequest,
     OwnAccountResponse,
-    OwnIdentityChangeRequest,
     PasswordChangeRequest,
     PasswordResetRequest,
     RegistrationRequest,
@@ -290,23 +291,23 @@ async def read_own_account(
 
 @router.patch("/me", operation_id="update_own_account")
 async def change_own_account(
-    own_identity_change_request: OwnIdentityChangeRequest,
+    own_account_change_request: OwnAccountChangeRequest,
     current_user: CurrentUser,
     database_session: DatabaseSession,
     clock: Annotated[Clock, Depends(get_clock)],
     identity_hash_key: Annotated[SecretBytes, Depends(get_identity_hash_key)],
     encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
 ) -> OwnAccountResponse:
-    """Change the own name or date of birth (API_DESIGN §4.3).
+    """Change the own identity and address (API_DESIGN §4.3).
 
-    Access: User. The address comes with T-093. A changed identity runs the
-    duplicate check again (DATA_MODEL §5).
+    Access: User. A changed identity runs the duplicate check again; the first
+    address of a `verified` account completes the profile (DATA_MODEL §5).
 
     Args:
-        own_identity_change_request: The checked body.
+        own_account_change_request: The checked body.
         current_user: The account and its checked token.
         database_session: The session of this request; it commits at the end.
-        clock: Gives "today" for the age check.
+        clock: Gives "today" for the age check and the time of a completion.
         identity_hash_key: The key for the identity hash.
         encryption_keys: Decrypt the stored values and encrypt the new ones.
 
@@ -315,23 +316,42 @@ async def change_own_account(
 
     Raises:
         RequestValidationError: The new date of birth is less than 18 years
-            ago (`422`, field error `minimum_age_not_met`).
+            ago (`422`, field error `minimum_age_not_met`), or only part of
+            the address was sent (`422`, field error `required`).
     """
-    if own_identity_change_request.date_of_birth is not None:
-        _require_minimum_age(own_identity_change_request.date_of_birth, clock)
+    if own_account_change_request.date_of_birth is not None:
+        _require_minimum_age(own_account_change_request.date_of_birth, clock)
+    _require_complete_address(own_account_change_request)
+
+    address: UserAddress | None = None
+    if (
+        own_account_change_request.address_line is not None
+        and own_account_change_request.postal_code is not None
+        and own_account_change_request.city is not None
+    ):
+        address = UserAddress(
+            address_line=own_account_change_request.address_line,
+            postal_code=own_account_change_request.postal_code,
+            city=own_account_change_request.city,
+        )
 
     # The real caller passes the repository module (MEMORY D-186).
-    own_account = await service.change_own_identity(
+    own_account = await service.change_own_account(
         database_session,
         current_user.user.id,
-        service.OwnIdentityChange(
-            first_name=own_identity_change_request.first_name,
-            last_name=own_identity_change_request.last_name,
-            date_of_birth=own_identity_change_request.date_of_birth,
+        service.OwnAccountChange(
+            identity_change=service.OwnIdentityChange(
+                first_name=own_account_change_request.first_name,
+                last_name=own_account_change_request.last_name,
+                date_of_birth=own_account_change_request.date_of_birth,
+            ),
+            address=address,
         ),
         encryption_keys,
+        clock.now(),
         users_repository=repository,
         identity_hash_key=identity_hash_key,
+        start_trial_if_eligible=billing_service.start_trial_if_eligible,
     )
     return OwnAccountResponse.model_validate(own_account, from_attributes=True)
 
@@ -398,5 +418,32 @@ def _require_minimum_age(date_of_birth: date, clock: Clock) -> None:
                     "loc": ("body", "date_of_birth"),
                     "msg": "The person must be at least 18 years old.",
                 }
+            ]
+        )
+
+
+def _require_complete_address(
+    own_account_change_request: OwnAccountChangeRequest,
+) -> None:
+    # Field validation, not a business rule (RULES §4.1): the three address
+    # fields come together, and each missing one needs its own `loc`, which
+    # a model validator cannot give (API_DESIGN §4.3, MEMORY D-189).
+    sent_address_values = {
+        "address_line": own_account_change_request.address_line,
+        "postal_code": own_account_change_request.postal_code,
+        "city": own_account_change_request.city,
+    }
+    missing_field_names = [
+        field_name for field_name, value in sent_address_values.items() if value is None
+    ]
+    if 0 < len(missing_field_names) < len(sent_address_values):
+        raise RequestValidationError(
+            [
+                {
+                    "type": FieldErrorCode.REQUIRED,
+                    "loc": ("body", field_name),
+                    "msg": "The address needs all three fields.",
+                }
+                for field_name in missing_field_names
             ]
         )

@@ -33,6 +33,8 @@ from app.features.users.identity_normalisation import (
 
 # Field limits (API_DESIGN §1.12).
 NAME_MAX_CHARACTERS = 50
+ADDRESS_LINE_MAX_CHARACTERS = 100
+CITY_MAX_CHARACTERS = 50
 EMAIL_MAX_CHARACTERS = 254
 PASSWORD_MIN_CHARACTERS = 12
 # bcrypt in Supabase Auth uses only the first 72 bytes (MEMORY D-189).
@@ -241,6 +243,22 @@ Password = Annotated[SecretStr, AfterValidator(check_password_length)]
 Consent = Annotated[StrictBool, AfterValidator(require_consent)]
 DateOfBirth = Annotated[date, BeforeValidator(require_iso_date_text)]
 VerificationCode = Annotated[str, AfterValidator(check_verification_code_format)]
+AddressLine = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=ADDRESS_LINE_MAX_CHARACTERS
+    ),
+]
+# `[0-9]`, not `\d`: `\d` also matches digits of other scripts.
+PostalCode = Annotated[
+    str, StringConstraints(strip_whitespace=True, pattern=r"^[0-9]{5}$")
+]
+City = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=CITY_MAX_CHARACTERS
+    ),
+]
 
 
 class RegistrationRequest(BaseModel):
@@ -416,17 +434,21 @@ class OwnAccountResponse(BaseModel):
     created_at: datetime
 
 
-class OwnIdentityChangeRequest(BaseModel):
-    """The body of `PATCH /api/v1/me` for the identity fields (API_DESIGN §4.3).
+class OwnAccountChangeRequest(BaseModel):
+    """The body of `PATCH /api/v1/me` (API_DESIGN §4.3).
 
     A missing field keeps its stored value; a sent `null` is refused. The
-    address comes with T-093, so it is refused for now. The age check needs
-    the app clock, so the router does it (MEMORY D-189).
+    router checks that the three address fields come together, so each
+    missing one gets its own error, and it does the age check, which needs
+    the app clock (MEMORY D-189).
 
     Attributes:
         first_name: The new first name, with the rules of the registration.
         last_name: The new last name, with the rules of the registration.
         date_of_birth: The new date of birth as `YYYY-MM-DD`.
+        address_line: Street and house number.
+        postal_code: The German postal code: exactly 5 digits.
+        city: The city.
     """
 
     model_config = ConfigDict(extra="forbid")
@@ -434,8 +456,19 @@ class OwnIdentityChangeRequest(BaseModel):
     first_name: PersonName | None = None
     last_name: PersonName | None = None
     date_of_birth: DateOfBirth | None = None
+    address_line: AddressLine | None = None
+    postal_code: PostalCode | None = None
+    city: City | None = None
 
-    @field_validator("first_name", "last_name", "date_of_birth", mode="before")
+    @field_validator(
+        "first_name",
+        "last_name",
+        "date_of_birth",
+        "address_line",
+        "postal_code",
+        "city",
+        mode="before",
+    )
     @classmethod
     def refuse_null(cls, value: object) -> object:
         """Refuse a sent `null`; Pydantic never checks a missing field's default.

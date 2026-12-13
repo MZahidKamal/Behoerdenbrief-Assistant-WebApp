@@ -9,7 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.encryption import EncryptionKeys
 from app.features.users.constants import AccountStatus
 from app.features.users.models import User
-from app.features.users.repository import DecryptedUser, NewUser, UserIdentity
+from app.features.users.repository import (
+    DecryptedUser,
+    NewUser,
+    UserAddress,
+    UserIdentity,
+)
 
 # The fake has no database defaults, so `create_user` returns these invented
 # values. Tests check `created_users`, not these values.
@@ -29,6 +34,8 @@ class FakeUsersRepository:
             transient `User` objects, never added to a database session.
         stored_decrypted_users: The plain accounts that the reads and the
             identity change of `PATCH /me` use; empty when not given.
+        lose_profile_completion_race: `True` makes `complete_user_profile` return
+            `None`, as when another request completed the profile first.
 
     Attributes:
         created_users: Every `NewUser` given to `create_user`, in order.
@@ -42,12 +49,14 @@ class FakeUsersRepository:
         stored_users: list[User],
         *,
         stored_decrypted_users: list[DecryptedUser] | None = None,
+        lose_profile_completion_race: bool = False,
     ) -> None:
         # Copies, so a test cannot change the lists behind the fake's back.
         self._stored_users = list(stored_users)
         self._stored_decrypted_users = list(stored_decrypted_users or [])
         self.created_users: list[NewUser] = []
         self.recorded_operations: list[str] = []
+        self._lose_profile_completion_race = lose_profile_completion_race
 
     async def get_user_by_identity_hash(
         self, database_session: AsyncSession, identity_hash: str
@@ -238,6 +247,83 @@ class FakeUsersRepository:
                     last_name=identity.last_name,
                     date_of_birth=identity.date_of_birth,
                     identity_hash=identity_hash,
+                )
+                self._stored_decrypted_users[position] = changed_user
+                return changed_user
+        return None
+
+    async def update_user_address(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        address: UserAddress,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser | None:
+        """Replace the address of the stored plain account.
+
+        Args:
+            database_session: Not used; the protocol needs it.
+            user_id: The id of the account.
+            address: The new address.
+            encryption_keys: Not used; the fake stores no encrypted bytes.
+
+        Returns:
+            The changed account, or `None` when no stored account has this id.
+        """
+        self.recorded_operations.append("update_user_address")
+        for position, stored_decrypted_user in enumerate(self._stored_decrypted_users):
+            if stored_decrypted_user.id == user_id:
+                changed_user = replace(
+                    stored_decrypted_user,
+                    address_line=address.address_line,
+                    postal_code=address.postal_code,
+                    city=address.city,
+                )
+                self._stored_decrypted_users[position] = changed_user
+                return changed_user
+        return None
+
+    async def complete_user_profile(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        address: UserAddress,
+        completed_at: datetime,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser | None:
+        """Save the address of the stored plain account and make it `active`.
+
+        Like the real function, an older `profile_completed_at` is kept. The
+        status check is the real function's job; its integration tests
+        prove it.
+
+        Args:
+            database_session: Not used; the protocol needs it.
+            user_id: The id of the account.
+            address: The new address.
+            completed_at: The time of the completion.
+            encryption_keys: Not used; the fake stores no encrypted bytes.
+
+        Returns:
+            The changed account, or `None` when no stored account has this id
+            or the fake is set to lose the race.
+        """
+        self.recorded_operations.append("complete_user_profile")
+        if self._lose_profile_completion_race:
+            return None
+        for position, stored_decrypted_user in enumerate(self._stored_decrypted_users):
+            if stored_decrypted_user.id == user_id:
+                changed_user = replace(
+                    stored_decrypted_user,
+                    address_line=address.address_line,
+                    postal_code=address.postal_code,
+                    city=address.city,
+                    account_status=AccountStatus.ACTIVE.value,
+                    profile_completed_at=(
+                        stored_decrypted_user.profile_completed_at
+                        if stored_decrypted_user.profile_completed_at is not None
+                        else completed_at
+                    ),
                 )
                 self._stored_decrypted_users[position] = changed_user
                 return changed_user

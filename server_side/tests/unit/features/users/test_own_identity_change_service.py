@@ -1,27 +1,33 @@
-"""Unit tests: the own identity change of `PATCH /me` (T-092).
+"""Unit tests: the own identity and address change of `PATCH /me` (T-092, T-093).
 
 The service runs with `FakeUsersRepository`, without a database. Every name
 is invented.
 """
 
 import logging
+from dataclasses import replace
 from datetime import UTC, date, datetime
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import allure
 import pytest
 from pydantic import SecretBytes
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.billing import service as billing_service
 from app.features.users import repository
 from app.features.users.constants import AccountStatus, ProfileChangeRefusalReason
 from app.features.users.exceptions import PossibleExistingAccountError
 from app.features.users.models import User
-from app.features.users.repository import DecryptedUser
+from app.features.users.repository import DecryptedUser, UserAddress
 from app.features.users.service import (
     OwnAccount,
+    OwnAccountChange,
+    OwnAccountChangeRepository,
     OwnIdentityChange,
     OwnIdentityChangeRepository,
+    TrialStarter,
+    change_own_account,
     change_own_identity,
 )
 from tests.factories.users import build_user
@@ -43,6 +49,20 @@ OTHER_PARTS = ("karim", "uddin", "1990-05-14")
 
 # mypy checks that the real module matches the protocol (MEMORY D-186).
 REAL_USERS_REPOSITORY: OwnIdentityChangeRepository = repository
+
+PROFILE_COMPLETION_STORY = "PRD A-09"
+NEW_ADDRESS = UserAddress(
+    address_line="Musterstraße 1", postal_code="60311", city="Frankfurt am Main"
+)
+COMPLETED_AT = datetime(2026, 12, 13, 10, 0, tzinfo=UTC)
+OLDER_COMPLETED_AT = datetime(2026, 2, 1, tzinfo=UTC)
+NO_IDENTITY_CHANGE = OwnIdentityChange(
+    first_name=None, last_name=None, date_of_birth=None
+)
+
+# mypy checks that the real module and hook match the protocols (MEMORY D-186).
+REAL_OWN_ACCOUNT_REPOSITORY: OwnAccountChangeRepository = repository
+REAL_TRIAL_STARTER: TrialStarter = billing_service.start_trial_if_eligible
 
 
 def _expected_hash(first_name: str, last_name: str, date_of_birth: str) -> str:
@@ -120,6 +140,59 @@ async def _read_written_hash(fake: FakeUsersRepository) -> str | None:
         AsyncSession(), OWN_USER_ID, TEST_ENCRYPTION_KEYS
     )
     return None if written_account is None else written_account.identity_hash
+
+
+class _RecordingTrialStarter:
+    # Records each call instead of starting a trial.
+    def __init__(self) -> None:
+        self.started_user_ids: list[UUID] = []
+
+    async def __call__(self, database_session: AsyncSession, user_id: UUID) -> None:
+        self.started_user_ids.append(user_id)
+
+
+def _build_account_fake(
+    account_status: AccountStatus,
+    profile_completed_at: datetime | None = None,
+    *,
+    lose_profile_completion_race: bool = False,
+) -> FakeUsersRepository:
+    stored_account = replace(
+        _build_stored_account(),
+        account_status=account_status.value,
+        profile_completed_at=profile_completed_at,
+    )
+    return FakeUsersRepository(
+        [],
+        stored_decrypted_users=[stored_account],
+        lose_profile_completion_race=lose_profile_completion_race,
+    )
+
+
+async def _change_account(
+    fake: FakeUsersRepository,
+    trial_starter: _RecordingTrialStarter,
+    identity_change: OwnIdentityChange,
+    address: UserAddress | None,
+) -> OwnAccount:
+    # The session is never used: the fake repository needs no database.
+    return await change_own_account(
+        AsyncSession(),
+        OWN_USER_ID,
+        OwnAccountChange(identity_change=identity_change, address=address),
+        TEST_ENCRYPTION_KEYS,
+        COMPLETED_AT,
+        users_repository=fake,
+        identity_hash_key=IDENTITY_HASH_KEY,
+        start_trial_if_eligible=trial_starter,
+    )
+
+
+async def _read_completed_at(fake: FakeUsersRepository) -> datetime | None:
+    stored_account = await fake.get_decrypted_user_by_id(
+        AsyncSession(), OWN_USER_ID, TEST_ENCRYPTION_KEYS
+    )
+    return None if stored_account is None else stored_account.profile_completed_at
 
 
 async def test_change_own_identity_writes_hash_of_new_first_name() -> None:
@@ -261,3 +334,142 @@ async def test_change_own_identity_raises_runtime_error_when_row_is_missing() ->
 
     with pytest.raises(RuntimeError, match="database row"):
         await _change(FakeUsersRepository([]), _first_name_change("Karim"))
+
+
+async def test_change_own_account_completes_profile_of_verified_account() -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange
+    fake = _build_account_fake(AccountStatus.VERIFIED)
+    trial_starter = _RecordingTrialStarter()
+
+    # Act
+    own_account = await _change_account(
+        fake, trial_starter, NO_IDENTITY_CHANGE, NEW_ADDRESS
+    )
+
+    # Assert
+    assert own_account.account_status == AccountStatus.ACTIVE
+    assert own_account.address == NEW_ADDRESS
+    assert await _read_completed_at(fake) == COMPLETED_AT
+    assert trial_starter.started_user_ids == [OWN_USER_ID]
+
+
+async def test_change_own_account_keeps_first_completion_of_reactivated_account() -> (
+    None
+):
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange
+    fake = _build_account_fake(AccountStatus.VERIFIED, OLDER_COMPLETED_AT)
+    trial_starter = _RecordingTrialStarter()
+
+    # Act
+    own_account = await _change_account(
+        fake, trial_starter, NO_IDENTITY_CHANGE, NEW_ADDRESS
+    )
+
+    # Assert
+    assert own_account.account_status == AccountStatus.ACTIVE
+    assert await _read_completed_at(fake) == OLDER_COMPLETED_AT
+    assert trial_starter.started_user_ids == []
+
+
+async def test_change_own_account_only_replaces_address_of_active_account() -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange
+    fake = _build_account_fake(AccountStatus.ACTIVE, OLDER_COMPLETED_AT)
+    trial_starter = _RecordingTrialStarter()
+
+    # Act
+    own_account = await _change_account(
+        fake, trial_starter, NO_IDENTITY_CHANGE, NEW_ADDRESS
+    )
+
+    # Assert
+    assert own_account.address == NEW_ADDRESS
+    assert fake.recorded_operations == ["update_user_address"]
+    assert trial_starter.started_user_ids == []
+
+
+async def test_change_own_account_replaces_address_when_race_is_lost() -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange
+    fake = _build_account_fake(
+        AccountStatus.VERIFIED, lose_profile_completion_race=True
+    )
+    trial_starter = _RecordingTrialStarter()
+
+    # Act
+    own_account = await _change_account(
+        fake, trial_starter, NO_IDENTITY_CHANGE, NEW_ADDRESS
+    )
+
+    # Assert
+    assert own_account.address == NEW_ADDRESS
+    assert fake.recorded_operations == [
+        "complete_user_profile",
+        "update_user_address",
+    ]
+    assert trial_starter.started_user_ids == []
+
+
+async def test_change_own_account_writes_no_address_when_identity_matches() -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange
+    fake = FakeUsersRepository(
+        [_build_matching_user(AccountStatus.ACTIVE)],
+        stored_decrypted_users=[_build_stored_account()],
+    )
+    trial_starter = _RecordingTrialStarter()
+
+    # Act and Assert
+    with pytest.raises(PossibleExistingAccountError):
+        await _change_account(
+            fake, trial_starter, _first_name_change("Karim"), NEW_ADDRESS
+        )
+    assert fake.recorded_operations == []
+    assert trial_starter.started_user_ids == []
+
+
+async def test_change_own_account_writes_identity_before_address() -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange
+    fake = _build_account_fake(AccountStatus.ACTIVE)
+    trial_starter = _RecordingTrialStarter()
+
+    # Act
+    own_account = await _change_account(
+        fake, trial_starter, _first_name_change("Rahima"), NEW_ADDRESS
+    )
+
+    # Assert
+    assert own_account.first_name == "Rahima"
+    assert own_account.address == NEW_ADDRESS
+    assert fake.recorded_operations == [
+        "update_user_identity",
+        "update_user_address",
+    ]
+
+
+async def test_change_own_account_writes_no_address_when_address_is_missing() -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange
+    fake = _build_account_fake(AccountStatus.VERIFIED)
+    trial_starter = _RecordingTrialStarter()
+
+    # Act
+    own_account = await _change_account(
+        fake, trial_starter, _first_name_change("Rahima"), None
+    )
+
+    # Assert
+    assert own_account.account_status == AccountStatus.VERIFIED
+    assert own_account.address is None
+    assert fake.recorded_operations == ["update_user_identity"]
+    assert trial_starter.started_user_ids == []

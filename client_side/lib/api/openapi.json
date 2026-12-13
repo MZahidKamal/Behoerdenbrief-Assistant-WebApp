@@ -213,13 +213,13 @@
           "users"
         ],
         "summary": "Change Own Account",
-        "description": "Change the own name or date of birth (API_DESIGN §4.3).\n\nAccess: User. The address comes with T-093. A changed identity runs the\nduplicate check again (DATA_MODEL §5).\n\nArgs:\n    own_identity_change_request: The checked body.\n    current_user: The account and its checked token.\n    database_session: The session of this request; it commits at the end.\n    clock: Gives \"today\" for the age check.\n    identity_hash_key: The key for the identity hash.\n    encryption_keys: Decrypt the stored values and encrypt the new ones.\n\nReturns:\n    The account after the change, like `GET /me`.\n\nRaises:\n    RequestValidationError: The new date of birth is less than 18 years\n        ago (`422`, field error `minimum_age_not_met`).",
+        "description": "Change the own identity and address (API_DESIGN §4.3).\n\nAccess: User. A changed identity runs the duplicate check again; the first\naddress of a `verified` account completes the profile (DATA_MODEL §5).\n\nArgs:\n    own_account_change_request: The checked body.\n    current_user: The account and its checked token.\n    database_session: The session of this request; it commits at the end.\n    clock: Gives \"today\" for the age check and the time of a completion.\n    identity_hash_key: The key for the identity hash.\n    encryption_keys: Decrypt the stored values and encrypt the new ones.\n\nReturns:\n    The account after the change, like `GET /me`.\n\nRaises:\n    RequestValidationError: The new date of birth is less than 18 years\n        ago (`422`, field error `minimum_age_not_met`), or only part of\n        the address was sent (`422`, field error `required`).",
         "operationId": "update_own_account",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/OwnIdentityChangeRequest"
+                "$ref": "#/components/schemas/OwnAccountChangeRequest"
               }
             }
           },
@@ -364,6 +364,90 @@
         "title": "NotificationSettingsResponse",
         "description": "The reminder settings in `GET /api/v1/me` (API_DESIGN §4.3).\n\nAttributes:\n    reminder_email_enabled: Reminders by email are on.\n    reminder_push_enabled: Reminders by push message are on.\n    reminder_days_before_deadline: The days before a deadline that get a\n        reminder."
       },
+      "OwnAccountChangeRequest": {
+        "properties": {
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "date_of_birth": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Of Birth"
+          },
+          "address_line": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Address Line"
+          },
+          "postal_code": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{5}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Postal Code"
+          },
+          "city": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "City"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OwnAccountChangeRequest",
+        "description": "The body of `PATCH /api/v1/me` (API_DESIGN §4.3).\n\nA missing field keeps its stored value; a sent `null` is refused. The\nrouter checks that the three address fields come together, so each\nmissing one gets its own error, and it does the age check, which needs\nthe app clock (MEMORY D-189).\n\nAttributes:\n    first_name: The new first name, with the rules of the registration.\n    last_name: The new last name, with the rules of the registration.\n    date_of_birth: The new date of birth as `YYYY-MM-DD`.\n    address_line: Street and house number.\n    postal_code: The German postal code: exactly 5 digits.\n    city: The city."
+      },
       "OwnAccountResponse": {
         "properties": {
           "id": {
@@ -438,52 +522,6 @@
         ],
         "title": "OwnAccountResponse",
         "description": "The answer of `GET /api/v1/me` (API_DESIGN §4.3).\n\n`is_read_only` comes with T-206 (MEMORY D-197).\n\nAttributes:\n    id: The account id.\n    customer_number: Shown in the app only, never on a letter (PRD A-05).\n    email: The login email.\n    first_name: The decrypted first name.\n    last_name: The decrypted last name.\n    date_of_birth: The decrypted date of birth.\n    address: The decrypted address; `None` until the profile is complete.\n    account_status: `verified` or `active`.\n    role: `user` or `admin`.\n    is_profile_complete: `True` when the status is `active`.\n    notification_settings: The reminder settings.\n    created_at: When the account was created."
-      },
-      "OwnIdentityChangeRequest": {
-        "properties": {
-          "first_name": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 50,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "First Name"
-          },
-          "last_name": {
-            "anyOf": [
-              {
-                "type": "string",
-                "maxLength": 50,
-                "minLength": 1
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Last Name"
-          },
-          "date_of_birth": {
-            "anyOf": [
-              {
-                "type": "string",
-                "format": "date"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Date Of Birth"
-          }
-        },
-        "additionalProperties": false,
-        "type": "object",
-        "title": "OwnIdentityChangeRequest",
-        "description": "The body of `PATCH /api/v1/me` for the identity fields (API_DESIGN §4.3).\n\nA missing field keeps its stored value; a sent `null` is refused. The\naddress comes with T-093, so it is refused for now. The age check needs\nthe app clock, so the router does it (MEMORY D-189).\n\nAttributes:\n    first_name: The new first name, with the rules of the registration.\n    last_name: The new last name, with the rules of the registration.\n    date_of_birth: The new date of birth as `YYYY-MM-DD`."
       },
       "PasswordChangeRequest": {
         "properties": {

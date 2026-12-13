@@ -221,7 +221,7 @@ async def test_patch_own_account_returns_422_when_field_is_null(
     assert read_field_errors(response) == [("/first_name", "invalid_format")]
 
 
-async def test_patch_own_account_returns_422_when_address_is_sent(
+async def test_patch_own_account_returns_409_before_address_is_written(
     access_level_application: FastAPI,
     access_level_client: httpx.AsyncClient,
     test_database_engine: AsyncEngine,
@@ -232,18 +232,45 @@ async def test_patch_own_account_returns_422_when_address_is_sent(
     # Arrange
     access_level_application.state.encryption_keys = TEST_ENCRYPTION_KEYS
     last_name = _build_unique_last_name()
-    user_id = await _save_account(
-        access_level_application, test_database_engine, "Rahim", last_name
+    await _save_account(
+        access_level_application, test_database_engine, "Karim", last_name
+    )
+    user_id = await save_encrypted_user(
+        test_database_engine,
+        AccountStatus.VERIFIED,
+        f"identity-change-{uuid4().hex}@example.test",
+        with_address=False,
+        identity=UserIdentity(
+            first_name="Rahim",
+            last_name=last_name,
+            date_of_birth=STORED_DATE_OF_BIRTH,
+        ),
+        identity_hash=_expected_hash(access_level_application, "rahim", last_name),
     )
 
-    # Act: the address comes with T-093.
+    # Act
     response = await request_own_account_change(
-        access_level_client, signing_key, user_id, {"address_line": "Musterstraße 1"}
+        access_level_client,
+        signing_key,
+        user_id,
+        {
+            "first_name": "Karim",
+            "address_line": "Musterstraße 1",
+            "postal_code": "60311",
+            "city": "Frankfurt am Main",
+        },
     )
 
     # Assert
-    assert response.status_code == 422
-    assert read_field_errors(response) == [("/address_line", "invalid_format")]
+    assert response.status_code == 409
+    assert read_problem_code(response) == "possible_existing_account"
+    async with create_session_factory(test_database_engine)() as database_session:
+        stored_user = await database_session.scalar(
+            select(User).where(User.id == user_id)
+        )
+    assert stored_user is not None
+    assert stored_user.account_status == AccountStatus.VERIFIED
+    assert stored_user.address_line_encrypted is None
 
 
 async def test_patch_own_account_returns_200_when_person_turns_18_today(

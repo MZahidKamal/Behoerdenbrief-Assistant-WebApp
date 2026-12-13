@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID
 
-from sqlalchemy import or_, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -424,6 +424,68 @@ async def update_user_address(
 
     # The new address comes from the arguments; only the identity, which
     # did not change, is decrypted from the row.
+    return _build_decrypted_user(
+        user, _decrypt_identity(user, encryption_keys), address
+    )
+
+
+async def complete_user_profile(
+    database_session: AsyncSession,
+    user_id: UUID,
+    address: UserAddress,
+    completed_at: datetime,
+    encryption_keys: EncryptionKeys,
+) -> DecryptedUser | None:
+    """Save the address of a `verified` account and make it `active`.
+
+    The database checks the status in the same statement. So when two
+    requests come at the same moment, only the first one changes the row
+    (DATA_MODEL §11). An older `profile_completed_at` is kept: a reactivated
+    account enters its address again, but its first completion stays.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account id.
+        address: The new address.
+        completed_at: The time of the completion, from the app clock.
+        encryption_keys: The keys; the current version is used.
+
+    Returns:
+        The changed account, or `None` when no row has this id and the
+        status `verified`.
+    """
+    # Encrypt the new values with the id of the row (MEMORY D-122).
+    changed_user_id = await database_session.scalar(
+        update(User)
+        .where(User.id == user_id, User.account_status == AccountStatus.VERIFIED)
+        .values(
+            address_line_encrypted=_encrypt_user_text(
+                address.address_line,
+                User.address_line_encrypted.key,
+                user_id,
+                encryption_keys,
+            ),
+            postal_code_encrypted=_encrypt_user_text(
+                address.postal_code,
+                User.postal_code_encrypted.key,
+                user_id,
+                encryption_keys,
+            ),
+            city_encrypted=_encrypt_user_text(
+                address.city, User.city_encrypted.key, user_id, encryption_keys
+            ),
+            account_status=AccountStatus.ACTIVE,
+            profile_completed_at=func.coalesce(User.profile_completed_at, completed_at),
+        )
+        .returning(User.id)
+    )
+    if changed_user_id is None:
+        return None
+
+    # The UPDATE runs through the session, which by default refreshes a row it
+    # already holds (synchronize_session); load the row to build the answer.
+    users = await database_session.scalars(select(User).where(User.id == user_id))
+    user = users.one()
     return _build_decrypted_user(
         user, _decrypt_identity(user, encryption_keys), address
     )

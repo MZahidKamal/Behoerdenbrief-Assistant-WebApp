@@ -838,6 +838,123 @@ async def change_own_identity(
     return _build_own_account(changed_user)
 
 
+class OwnAccountChangeRepository(OwnIdentityChangeRepository, Protocol):
+    """The reads and writes that `PATCH /me` needs (RULES §4.1, MEMORY D-186)."""
+
+    async def update_user_address(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        address: UserAddress,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser | None:
+        """Replace the postal address."""
+        ...
+
+    async def complete_user_profile(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        address: UserAddress,
+        completed_at: datetime,
+        encryption_keys: EncryptionKeys,
+    ) -> DecryptedUser | None:
+        """Save the address of a `verified` account and make it `active`."""
+        ...
+
+
+class TrialStarter(Protocol):
+    """The trial hook of `billing.service` (ARCHITECTURE §7.8)."""
+
+    async def __call__(self, database_session: AsyncSession, user_id: UUID) -> None:
+        """Start the trial when the account is eligible."""
+        ...
+
+
+@dataclass(frozen=True, kw_only=True)
+class OwnAccountChange:
+    """All fields that `PATCH /me` sent; `address` is `None` when not sent."""
+
+    identity_change: OwnIdentityChange
+    address: UserAddress | None
+
+
+async def change_own_account(
+    database_session: AsyncSession,
+    user_id: UUID,
+    account_change: OwnAccountChange,
+    encryption_keys: EncryptionKeys,
+    completed_at: datetime,
+    *,
+    users_repository: OwnAccountChangeRepository,
+    identity_hash_key: SecretBytes,
+    start_trial_if_eligible: TrialStarter,
+) -> OwnAccount:
+    """Change the own identity and address (API_DESIGN §4.3, DATA_MODEL §5).
+
+    The identity goes first, so a refused duplicate check stops the request
+    before the address is written. The first address of a `verified` account
+    makes it `active`; the trial hook runs only on the first completion ever,
+    so a reactivated account gets no new trial (DATA_MODEL §5, §11).
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The id of the account that `CurrentUser` checked.
+        account_change: The sent fields.
+        encryption_keys: Decrypt the stored values and encrypt the new ones.
+        completed_at: The time of a profile completion, from the app clock.
+        users_repository: The reads and writes: the module `repository`.
+        identity_hash_key: The key from the settings (`IDENTITY_HASH_KEY`).
+        start_trial_if_eligible: The trial hook of `billing.service`.
+
+    Returns:
+        The account after the change; the router builds the answer.
+
+    Raises:
+        PossibleExistingAccountError: The new identity matches another account.
+        RuntimeError: The row or an identity value of the account is missing.
+        DecryptionFailedError: A stored value was changed or moved.
+    """
+    own_account = await change_own_identity(
+        database_session,
+        user_id,
+        account_change.identity_change,
+        encryption_keys,
+        users_repository=users_repository,
+        identity_hash_key=identity_hash_key,
+    )
+    if account_change.address is None:
+        return own_account
+
+    current_user = require_account_value(
+        await users_repository.get_decrypted_user_by_id(
+            database_session, user_id, encryption_keys
+        ),
+        "database row",
+    )
+    changed_user: DecryptedUser | None = None
+    if current_user.account_status == AccountStatus.VERIFIED:
+        changed_user = await users_repository.complete_user_profile(
+            database_session,
+            user_id,
+            account_change.address,
+            completed_at,
+            encryption_keys,
+        )
+        if changed_user is not None and current_user.profile_completed_at is None:
+            await start_trial_if_eligible(database_session, user_id)
+    # An `active` account, or a request that lost the race, only replaces
+    # the address.
+    if changed_user is None:
+        changed_user = require_account_value(
+            await users_repository.update_user_address(
+                database_session, user_id, account_change.address, encryption_keys
+            ),
+            "database row",
+        )
+    return _build_own_account(changed_user)
+
+
 def _has_recent_login(access_token: VerifiedAccessToken, now: datetime) -> bool:
     # A `password` login, or an `otp` login from the reset link (T-391 hand
     # test), under 5 minutes old (API_DESIGN §2.4).

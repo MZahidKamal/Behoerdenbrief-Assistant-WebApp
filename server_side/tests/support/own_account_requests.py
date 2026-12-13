@@ -4,7 +4,7 @@ Moved from `tests/api/test_me_own_account.py`, so there is one copy
 (MEMORY D-178). Every name, email and address is invented.
 """
 
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 import httpx
@@ -54,6 +54,7 @@ async def save_encrypted_user(
     with_address: bool,
     identity: UserIdentity = FIRST_IDENTITY,
     identity_hash: str | None = None,
+    profile_completed_at: datetime | None = None,
 ) -> UUID:
     """Save an account whose identity and address are really encrypted.
 
@@ -64,6 +65,7 @@ async def save_encrypted_user(
         with_address: `True` saves `FIRST_ADDRESS`; `False` saves none.
         identity: The plain identity to encrypt.
         identity_hash: The hash to store; `None` leaves the row's value unchanged.
+        profile_completed_at: The completion time to store; `None` stores none.
 
     Returns:
         The id of the saved account.
@@ -76,6 +78,7 @@ async def save_encrypted_user(
         user.identity_hash = identity_hash
     user.account_status = account_status.value
     user.email = email
+    user.profile_completed_at = profile_completed_at
     user.role = UserRole.USER.value
     user.reminder_email_enabled = True
     user.reminder_push_enabled = False

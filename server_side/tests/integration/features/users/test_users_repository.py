@@ -21,6 +21,7 @@ from app.features.users.repository import (
     UserAddress,
     UserIdentity,
     clear_identity_hash_of_purged_user,
+    complete_user_profile,
     create_user,
     get_decrypted_user_by_id,
     get_reactivation_code_by_user_id,
@@ -54,6 +55,7 @@ KEY_CHANGE_STORY = "SECURITY §5.3"
 DUPLICATE_CHECK_STORY = "PRD A-07"
 PURGE_STORY = "DATA_MODEL §5"
 VERIFICATION_STORY = "API_DESIGN §4.2"
+PROFILE_COMPLETION_STORY = "DATA_MODEL §11"
 
 # Invented values of the account that a lookup must find. The factory gives
 # every other account its own email and hash.
@@ -842,6 +844,135 @@ async def test_update_user_address_returns_none_when_row_does_not_exist(
 
     # Assert
     assert decrypted_user is None
+
+
+async def _save_account_for_completion(
+    test_database_session: AsyncSession,
+    account_status: AccountStatus,
+    address: UserAddress | None,
+    profile_completed_at: datetime | None,
+) -> UUID:
+    user = build_user_with_encrypted_values(FIRST_IDENTITY, address)
+    user.account_status = account_status.value
+    user.profile_completed_at = profile_completed_at
+    user_id = user.id
+    test_database_session.add(user)
+    await test_database_session.commit()
+    return user_id
+
+
+async def test_complete_user_profile_activates_verified_account(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange
+    user_id = await _save_account_for_completion(
+        test_database_session, AccountStatus.VERIFIED, None, None
+    )
+    test_database_session.expunge_all()
+
+    # Act
+    decrypted_user = await complete_user_profile(
+        test_database_session, user_id, SECOND_ADDRESS, NOW, TEST_ENCRYPTION_KEYS
+    )
+    await test_database_session.commit()
+
+    # Assert
+    assert decrypted_user is not None
+    assert decrypted_user.account_status == AccountStatus.ACTIVE
+    assert decrypted_user.profile_completed_at == NOW
+    stored_user = await _read_stored_user(test_database_session, user_id)
+    assert stored_user is not None
+    unlocked_address_line = _unlock_stored_value(
+        stored_user.address_line_encrypted, "address_line_encrypted", stored_user.id
+    )
+    unlocked_postal_code = _unlock_stored_value(
+        stored_user.postal_code_encrypted, "postal_code_encrypted", stored_user.id
+    )
+    unlocked_city = _unlock_stored_value(
+        stored_user.city_encrypted, "city_encrypted", stored_user.id
+    )
+    assert unlocked_address_line == "Beispielweg 7"
+    assert unlocked_postal_code == "20095"
+    assert unlocked_city == "Hamburg"
+
+
+async def test_complete_user_profile_returns_none_when_account_is_active(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange
+    user_id = await _save_account_for_completion(
+        test_database_session, AccountStatus.ACTIVE, FIRST_ADDRESS, OUTDATED_BEFORE
+    )
+    test_database_session.expunge_all()
+
+    # Act
+    decrypted_user = await complete_user_profile(
+        test_database_session, user_id, SECOND_ADDRESS, NOW, TEST_ENCRYPTION_KEYS
+    )
+    await test_database_session.commit()
+
+    # Assert
+    assert decrypted_user is None
+    stored_user = await _read_stored_user(test_database_session, user_id)
+    assert stored_user is not None
+    assert stored_user.account_status == AccountStatus.ACTIVE
+    assert stored_user.profile_completed_at == OUTDATED_BEFORE
+    unlocked_city = _unlock_stored_value(
+        stored_user.city_encrypted, "city_encrypted", stored_user.id
+    )
+    assert unlocked_city == FIRST_ADDRESS.city
+
+
+async def test_complete_user_profile_keeps_older_completion_time(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange
+    user_id = await _save_account_for_completion(
+        test_database_session, AccountStatus.VERIFIED, None, OUTDATED_BEFORE
+    )
+    test_database_session.expunge_all()
+
+    # Act
+    decrypted_user = await complete_user_profile(
+        test_database_session, user_id, SECOND_ADDRESS, NOW, TEST_ENCRYPTION_KEYS
+    )
+
+    # Assert
+    assert decrypted_user is not None
+    assert decrypted_user.account_status == AccountStatus.ACTIVE
+    assert decrypted_user.profile_completed_at == OUTDATED_BEFORE
+
+
+async def test_complete_user_profile_returns_new_values_of_loaded_row(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange: the session already holds the row, as in `PATCH /me`.
+    user_id = await _save_account_for_completion(
+        test_database_session, AccountStatus.VERIFIED, None, None
+    )
+    loaded_user = await get_user_by_id(test_database_session, user_id)
+    assert loaded_user is not None
+    updated_at_before_call = loaded_user.updated_at
+
+    # Act
+    decrypted_user = await complete_user_profile(
+        test_database_session, user_id, SECOND_ADDRESS, NOW, TEST_ENCRYPTION_KEYS
+    )
+
+    # Assert
+    assert decrypted_user is not None
+    assert decrypted_user.account_status == AccountStatus.ACTIVE
+    assert decrypted_user.profile_completed_at == NOW
+    assert decrypted_user.updated_at > updated_at_before_call
+    assert loaded_user.account_status == AccountStatus.ACTIVE
 
 
 async def test_replace_reactivation_code_inserts_row_when_user_has_no_code(
