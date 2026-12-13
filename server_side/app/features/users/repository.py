@@ -11,10 +11,11 @@ only plain values. Each value is bound to its table, column and row id
 
 from dataclasses import dataclass
 from datetime import date, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.encryption import (
@@ -23,7 +24,11 @@ from app.core.encryption import (
     encrypt_text_column_value,
 )
 from app.features.users.constants import AccountStatus
-from app.features.users.models import ReactivationCode, User
+from app.features.users.models import (
+    ReactivationCode,
+    User,
+    UserAuthorityReferenceNumber,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -666,4 +671,152 @@ async def get_reactivation_code_by_user_id(
     """
     return await database_session.scalar(
         select(ReactivationCode).where(ReactivationCode.user_id == user_id)
+    )
+
+
+# The unique pair of `UserAuthorityReferenceNumber`. Only this error means that
+# the number exists already (MEMORY D-201).
+_REFERENCE_NUMBER_UNIQUE_PAIR_NAME = (
+    "uq_user_authority_reference_numbers_user_id_authority_id"
+)
+
+
+@dataclass(frozen=True, kw_only=True)
+class DecryptedReferenceNumber:
+    """One reference number with its plain value.
+
+    Each attribute is the column of the same name; `reference_number` is the
+    plain text of `reference_number_encrypted`.
+    """
+
+    id: UUID
+    authority_id: UUID
+    reference_label: str
+    reference_number: str
+    updated_at: datetime
+
+
+async def list_decrypted_reference_numbers_by_user_id(
+    database_session: AsyncSession, user_id: UUID, encryption_keys: EncryptionKeys
+) -> list[DecryptedReferenceNumber]:
+    """Read all reference numbers of one user, with plain values.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account whose numbers are read.
+        encryption_keys: Decrypt the numbers.
+
+    Returns:
+        The numbers, in no fixed order; the service sorts them (MEMORY D-201).
+    """
+    reference_number_rows = await database_session.scalars(
+        select(UserAuthorityReferenceNumber).where(
+            UserAuthorityReferenceNumber.user_id == user_id
+        )
+    )
+    return [
+        _build_decrypted_reference_number(reference_number_row, encryption_keys)
+        for reference_number_row in reference_number_rows
+    ]
+
+
+async def create_reference_number(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    authority_id: UUID,
+    reference_label: str,
+    reference_number: str,
+    encryption_keys: EncryptionKeys,
+) -> DecryptedReferenceNumber | None:
+    """Save a new reference number, encrypted with its own row id.
+
+    The id is made here, because the encryption binds the value to the row
+    (MEMORY D-201). A savepoint holds the INSERT, so a duplicate undoes only
+    the INSERT, and the session stays usable.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account that owns the number.
+        authority_id: The authority of the number.
+        reference_label: The name of the number, already trimmed.
+        reference_number: The plain number, already trimmed.
+        encryption_keys: Encrypt the number.
+
+    Returns:
+        The new number with plain values, or `None` when the user has a
+        number for this authority already.
+
+    Raises:
+        IntegrityError: Another constraint fails, for example an unknown
+            authority.
+    """
+    reference_number_id = uuid4()
+    reference_number_row = UserAuthorityReferenceNumber(
+        id=reference_number_id,
+        user_id=user_id,
+        authority_id=authority_id,
+        reference_label=reference_label,
+        reference_number_encrypted=_encrypt_reference_number(
+            reference_number, reference_number_id, encryption_keys
+        ),
+    )
+    try:
+        async with database_session.begin_nested():
+            database_session.add(reference_number_row)
+            await database_session.flush()
+    except IntegrityError as error:
+        # `error.orig` holds only the database message; `str(error)` would
+        # also hold the SQL parameters. Neither text is logged.
+        if _REFERENCE_NUMBER_UNIQUE_PAIR_NAME not in str(error.orig):
+            raise
+        return None
+    return DecryptedReferenceNumber(
+        id=reference_number_id,
+        authority_id=authority_id,
+        reference_label=reference_label,
+        reference_number=reference_number,
+        updated_at=reference_number_row.updated_at,
+    )
+
+
+def _build_decrypted_reference_number(
+    reference_number_row: UserAuthorityReferenceNumber, encryption_keys: EncryptionKeys
+) -> DecryptedReferenceNumber:
+    return DecryptedReferenceNumber(
+        id=reference_number_row.id,
+        authority_id=reference_number_row.authority_id,
+        reference_label=reference_number_row.reference_label,
+        reference_number=_decrypt_reference_number(
+            reference_number_row.reference_number_encrypted,
+            reference_number_row.id,
+            encryption_keys,
+        ),
+        updated_at=reference_number_row.updated_at,
+    )
+
+
+def _encrypt_reference_number(
+    plaintext: str, reference_number_id: UUID, encryption_keys: EncryptionKeys
+) -> bytes:
+    # The value is bound to the table, the column and the row (MEMORY D-122).
+    return encrypt_text_column_value(
+        plaintext,
+        UserAuthorityReferenceNumber.__tablename__,
+        UserAuthorityReferenceNumber.reference_number_encrypted.key,
+        reference_number_id,
+        encryption_keys,
+    )
+
+
+def _decrypt_reference_number(
+    encrypted_value: bytes, reference_number_id: UUID, encryption_keys: EncryptionKeys
+) -> str:
+    # The same table, column and row as on write, or decryption fails.
+    return decrypt_text_column_value(
+        encrypted_value,
+        UserAuthorityReferenceNumber.__tablename__,
+        UserAuthorityReferenceNumber.reference_number_encrypted.key,
+        reference_number_id,
+        encryption_keys,
     )
