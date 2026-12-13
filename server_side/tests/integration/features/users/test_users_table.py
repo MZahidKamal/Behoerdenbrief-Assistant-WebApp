@@ -30,6 +30,7 @@ from app.features.users.constants import AccountStatus, UserRole
 from app.features.users.models import User
 from tests.factories.users import build_user, build_user_column_values
 from tests.support.database_cleanup import empty_application_tables
+from tests.support.database_rows import add_and_flush
 from tests.support.default_rights import DATA_API_ROLE_NAMES
 from tests.support.migrations import (
     open_default_rights_at_revision,
@@ -65,11 +66,6 @@ EXPECTED_USERS_INDEX_DEFINITIONS = [
     "CREATE UNIQUE INDEX uq_users_stripe_customer_id ON public.users "
     "USING btree (stripe_customer_id)",
 ]
-
-
-async def _add_and_flush(session: AsyncSession, user: User) -> None:
-    session.add(user)
-    await session.flush()
 
 
 async def _read_users_rights(database_url: SecretStr) -> dict[str, bool]:
@@ -135,7 +131,7 @@ async def test_insert_user_fills_defaults_when_optional_columns_are_missing(
     user = build_user()
 
     # Act
-    await _add_and_flush(test_database_session, user)
+    await add_and_flush(test_database_session, user)
 
     # Assert: the INSERT gave the database defaults back to the model.
     assert user.role == UserRole.USER
@@ -152,7 +148,7 @@ async def test_insert_user_sets_reminder_days_7_3_1_when_none_are_given(
     user = build_user()
 
     # Act
-    await _add_and_flush(test_database_session, user)
+    await add_and_flush(test_database_session, user)
 
     # Assert
     assert user.reminder_days_before_deadline == [7, 3, 1]
@@ -195,8 +191,8 @@ async def test_insert_user_gives_next_customer_number_when_users_are_added(
     second_user = build_user()
 
     # Act
-    await _add_and_flush(test_database_session, first_user)
-    await _add_and_flush(test_database_session, second_user)
+    await add_and_flush(test_database_session, first_user)
+    await add_and_flush(test_database_session, second_user)
 
     # Assert
     assert first_user.customer_number == "C-000001"
@@ -209,13 +205,13 @@ async def test_empty_application_tables_restarts_customer_numbers_when_users_exi
     allure.dynamic.story("DATA_MODEL §1")
 
     # Arrange: one user takes C-000001.
-    await _add_and_flush(test_database_session, build_user())
+    await add_and_flush(test_database_session, build_user())
     connection = await test_database_session.connection()
 
     # Act: the same cleanup that runs before every test.
     await empty_application_tables(connection)
     user = build_user()
-    await _add_and_flush(test_database_session, user)
+    await add_and_flush(test_database_session, user)
 
     # Assert: only a sequence owned by the column starts again.
     assert user.customer_number == "C-000001"
@@ -233,7 +229,7 @@ async def test_insert_user_gives_c_999999_when_sequence_is_one_below_maximum(
     user = build_user()
 
     # Act
-    await _add_and_flush(test_database_session, user)
+    await add_and_flush(test_database_session, user)
 
     # Assert
     assert user.customer_number == "C-999999"
@@ -269,7 +265,7 @@ async def test_insert_user_fails_when_customer_number_has_wrong_format(
 
     # Act and assert
     with pytest.raises(IntegrityError, match="ck_users_customer_number_format"):
-        await _add_and_flush(test_database_session, user)
+        await add_and_flush(test_database_session, user)
 
 
 @pytest.mark.parametrize("account_status", ["unknown", "Active", ""])
@@ -284,7 +280,7 @@ async def test_insert_user_fails_when_account_status_is_not_allowed(
 
     # Act and assert
     with pytest.raises(IntegrityError, match="ck_users_account_status_allowed_values"):
-        await _add_and_flush(test_database_session, user)
+        await add_and_flush(test_database_session, user)
 
 
 @pytest.mark.parametrize("role", ["Admin", "superuser", ""])
@@ -299,7 +295,7 @@ async def test_insert_user_fails_when_role_is_not_allowed(
 
     # Act and assert
     with pytest.raises(IntegrityError, match="ck_users_role_allowed_values"):
-        await _add_and_flush(test_database_session, user)
+        await add_and_flush(test_database_session, user)
 
 
 @pytest.mark.parametrize(
@@ -350,7 +346,7 @@ async def test_insert_user_fails_when_reminder_days_are_invalid(
     with pytest.raises(
         IntegrityError, match="ck_users_reminder_days_before_deadline_valid"
     ):
-        await _add_and_flush(test_database_session, user)
+        await add_and_flush(test_database_session, user)
 
 
 async def test_insert_user_works_when_reminder_days_are_at_the_limits(
@@ -362,7 +358,7 @@ async def test_insert_user_works_when_reminder_days_are_at_the_limits(
     user = build_user(reminder_days_before_deadline=[1, 60])
 
     # Act
-    await _add_and_flush(test_database_session, user)
+    await add_and_flush(test_database_session, user)
 
     # Assert
     assert user.reminder_days_before_deadline == [1, 60]
@@ -390,7 +386,7 @@ async def test_insert_user_fails_when_identity_data_is_missing_and_not_purged(
     with pytest.raises(
         IntegrityError, match="ck_users_identity_data_present_when_not_purged"
     ):
-        await _add_and_flush(test_database_session, user)
+        await add_and_flush(test_database_session, user)
 
 
 async def test_insert_user_works_when_purged_user_has_no_identity_data(
@@ -409,7 +405,7 @@ async def test_insert_user_works_when_purged_user_has_no_identity_data(
     )
 
     # Act
-    await _add_and_flush(test_database_session, user)
+    await add_and_flush(test_database_session, user)
 
     # Assert
     user_count = await test_database_session.scalar(
@@ -430,7 +426,7 @@ async def test_insert_user_fails_when_identity_hash_is_missing_and_not_purged(
     with pytest.raises(
         IntegrityError, match="ck_users_identity_hash_present_when_not_purged"
     ):
-        await _add_and_flush(test_database_session, user)
+        await add_and_flush(test_database_session, user)
 
 
 async def test_insert_user_fails_when_email_has_capital_letters(
@@ -443,7 +439,7 @@ async def test_insert_user_fails_when_email_has_capital_letters(
 
     # Act and assert
     with pytest.raises(IntegrityError, match="ck_users_email_lowercase"):
-        await _add_and_flush(test_database_session, user)
+        await add_and_flush(test_database_session, user)
 
 
 async def test_insert_user_fails_when_email_is_longer_than_254_characters(
@@ -457,7 +453,7 @@ async def test_insert_user_fails_when_email_is_longer_than_254_characters(
 
     # Act and assert
     with pytest.raises(IntegrityError, match="ck_users_email_length"):
-        await _add_and_flush(test_database_session, user)
+        await add_and_flush(test_database_session, user)
 
 
 async def test_insert_user_works_when_email_has_254_characters(
@@ -470,7 +466,7 @@ async def test_insert_user_works_when_email_has_254_characters(
     user = build_user(email=f"{local_part}{INVENTED_EMAIL_DOMAIN}")
 
     # Act
-    await _add_and_flush(test_database_session, user)
+    await add_and_flush(test_database_session, user)
 
     # Assert
     assert user.email is not None
@@ -488,7 +484,7 @@ async def test_insert_user_fails_when_previous_user_is_the_user_itself(
 
     # Act and assert
     with pytest.raises(IntegrityError, match="ck_users_previous_user_not_self"):
-        await _add_and_flush(test_database_session, user)
+        await add_and_flush(test_database_session, user)
 
 
 @pytest.mark.parametrize(
@@ -511,12 +507,12 @@ async def test_insert_user_fails_when_unique_value_is_already_used(
 
     # Arrange
     first_user = build_user(**{column_name: shared_value})
-    await _add_and_flush(test_database_session, first_user)
+    await add_and_flush(test_database_session, first_user)
     second_user = build_user(**{column_name: shared_value})
 
     # Act and assert
     with pytest.raises(IntegrityError, match=f"uq_users_{column_name}"):
-        await _add_and_flush(test_database_session, second_user)
+        await add_and_flush(test_database_session, second_user)
 
 
 async def test_insert_user_fails_when_previous_user_does_not_exist(
@@ -529,7 +525,7 @@ async def test_insert_user_fails_when_previous_user_does_not_exist(
 
     # Act and assert
     with pytest.raises(IntegrityError, match="fk_users_previous_user_id_users"):
-        await _add_and_flush(test_database_session, user)
+        await add_and_flush(test_database_session, user)
 
 
 async def test_delete_user_fails_when_newer_account_points_to_it(
@@ -539,8 +535,8 @@ async def test_delete_user_fails_when_newer_account_points_to_it(
 
     # Arrange: a purged account and the new account of the same person.
     purged_user = build_user()
-    await _add_and_flush(test_database_session, purged_user)
-    await _add_and_flush(
+    await add_and_flush(test_database_session, purged_user)
+    await add_and_flush(
         test_database_session, build_user(previous_user_id=purged_user.id)
     )
 
@@ -622,7 +618,7 @@ async def test_select_users_returns_no_rows_when_authenticated_role_has_select_r
     # Arrange: one row, and a SELECT right that the migration never gives.
     # Now only row level security can hide the row. The session is closed
     # without a commit, so the row, the right and the role are rolled back.
-    await _add_and_flush(test_database_session, build_user())
+    await add_and_flush(test_database_session, build_user())
     await test_database_session.execute(
         text("GRANT SELECT ON public.users TO authenticated")
     )
@@ -661,7 +657,7 @@ async def test_update_user_sets_updated_at_to_transaction_time_when_row_changes(
     # Arrange: a row with an old time in both columns.
     old_time = datetime(2000, 1, 1, tzinfo=UTC)
     user = build_user(created_at=old_time, updated_at=old_time)
-    await _add_and_flush(test_database_session, user)
+    await add_and_flush(test_database_session, user)
 
     # Act: the UPDATE does not set `updated_at`; the trigger must do it.
     user.reminder_push_enabled = True
