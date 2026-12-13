@@ -1,4 +1,4 @@
-"""Request and response models of the `users` feature (API_DESIGN §1.12, §4.2).
+"""Request and response models of the `users` feature (API_DESIGN §1.12, §4.2, §4.3).
 
 The models check the form of each field. Rules that need the clock, the
 database or an outside service run in the router and in the service.
@@ -6,8 +6,9 @@ database or an outside service run in the router and in the service.
 
 import re
 import unicodedata
-from datetime import date
+from datetime import date, datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from email_validator import EmailNotValidError, validate_email
 from pydantic import (
@@ -22,7 +23,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from app.core.exceptions import FieldErrorCode
-from app.features.users.constants import MINIMUM_AGE_IN_YEARS
+from app.features.users.constants import MINIMUM_AGE_IN_YEARS, AccountStatus, UserRole
 from app.features.users.identity_normalisation import (
     APOSTROPHE_CHARACTERS,
     HYPHEN_CHARACTERS,
@@ -349,3 +350,66 @@ class PasswordChangeRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     password: Password
+
+
+class UserAddressResponse(BaseModel):
+    """The postal address in `GET /api/v1/me` (API_DESIGN §4.3).
+
+    Attributes:
+        address_line: Street and house number.
+        postal_code: The postal code.
+        city: The city.
+    """
+
+    address_line: str
+    postal_code: str
+    city: str
+
+
+class NotificationSettingsResponse(BaseModel):
+    """The reminder settings in `GET /api/v1/me` (API_DESIGN §4.3).
+
+    Attributes:
+        reminder_email_enabled: Reminders by email are on.
+        reminder_push_enabled: Reminders by push message are on.
+        reminder_days_before_deadline: The days before a deadline that get a
+            reminder.
+    """
+
+    reminder_email_enabled: bool
+    reminder_push_enabled: bool
+    reminder_days_before_deadline: list[int]
+
+
+class OwnAccountResponse(BaseModel):
+    """The answer of `GET /api/v1/me` (API_DESIGN §4.3).
+
+    `is_read_only` comes with T-206 (MEMORY D-197).
+
+    Attributes:
+        id: The account id.
+        customer_number: Shown in the app only, never on a letter (PRD A-05).
+        email: The login email.
+        first_name: The decrypted first name.
+        last_name: The decrypted last name.
+        date_of_birth: The decrypted date of birth.
+        address: The decrypted address; `None` until the profile is complete.
+        account_status: `verified` or `active`.
+        role: `user` or `admin`.
+        is_profile_complete: `True` when the status is `active`.
+        notification_settings: The reminder settings.
+        created_at: When the account was created.
+    """
+
+    id: UUID
+    customer_number: str
+    email: str
+    first_name: str
+    last_name: str
+    date_of_birth: date
+    address: UserAddressResponse | None
+    account_status: AccountStatus
+    role: UserRole
+    is_profile_complete: bool
+    notification_settings: NotificationSettingsResponse
+    created_at: datetime

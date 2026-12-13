@@ -182,6 +182,33 @@
         }
       }
     },
+    "/api/v1/me": {
+      "get": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Read Own Account",
+        "description": "Return the own account with plain values (API_DESIGN §4.3).\n\nAccess: User, so a `verified` account without a complete profile also\ngets its data. `is_read_only` comes with T-206 (MEMORY D-197).\n\nArgs:\n    current_user: The account and its checked token.\n    database_session: The session of the request; the service reads the\n        row again with it.\n    encryption_keys: Decrypt the identity data and the address.\n\nReturns:\n    The account with plain values.",
+        "operationId": "get_own_account",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAccountResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/me/password": {
       "post": {
         "tags": [
@@ -225,6 +252,18 @@
   },
   "components": {
     "schemas": {
+      "AccountStatus": {
+        "type": "string",
+        "enum": [
+          "registered",
+          "verified",
+          "active",
+          "deleted",
+          "purged"
+        ],
+        "title": "AccountStatus",
+        "description": "The stage of an account (DATA_MODEL §3.1, §11)."
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -252,6 +291,108 @@
         ],
         "title": "HealthResponse",
         "description": "The answer of the health check.\n\nAttributes:\n    status: Always `ok`. The endpoint is public, so it returns no other\n        data (API_DESIGN §1.1)."
+      },
+      "NotificationSettingsResponse": {
+        "properties": {
+          "reminder_email_enabled": {
+            "type": "boolean",
+            "title": "Reminder Email Enabled"
+          },
+          "reminder_push_enabled": {
+            "type": "boolean",
+            "title": "Reminder Push Enabled"
+          },
+          "reminder_days_before_deadline": {
+            "items": {
+              "type": "integer"
+            },
+            "type": "array",
+            "title": "Reminder Days Before Deadline"
+          }
+        },
+        "type": "object",
+        "required": [
+          "reminder_email_enabled",
+          "reminder_push_enabled",
+          "reminder_days_before_deadline"
+        ],
+        "title": "NotificationSettingsResponse",
+        "description": "The reminder settings in `GET /api/v1/me` (API_DESIGN §4.3).\n\nAttributes:\n    reminder_email_enabled: Reminders by email are on.\n    reminder_push_enabled: Reminders by push message are on.\n    reminder_days_before_deadline: The days before a deadline that get a\n        reminder."
+      },
+      "OwnAccountResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "customer_number": {
+            "type": "string",
+            "title": "Customer Number"
+          },
+          "email": {
+            "type": "string",
+            "title": "Email"
+          },
+          "first_name": {
+            "type": "string",
+            "title": "First Name"
+          },
+          "last_name": {
+            "type": "string",
+            "title": "Last Name"
+          },
+          "date_of_birth": {
+            "type": "string",
+            "format": "date",
+            "title": "Date Of Birth"
+          },
+          "address": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UserAddressResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "account_status": {
+            "$ref": "#/components/schemas/AccountStatus"
+          },
+          "role": {
+            "$ref": "#/components/schemas/UserRole"
+          },
+          "is_profile_complete": {
+            "type": "boolean",
+            "title": "Is Profile Complete"
+          },
+          "notification_settings": {
+            "$ref": "#/components/schemas/NotificationSettingsResponse"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "customer_number",
+          "email",
+          "first_name",
+          "last_name",
+          "date_of_birth",
+          "address",
+          "account_status",
+          "role",
+          "is_profile_complete",
+          "notification_settings",
+          "created_at"
+        ],
+        "title": "OwnAccountResponse",
+        "description": "The answer of `GET /api/v1/me` (API_DESIGN §4.3).\n\n`is_read_only` comes with T-206 (MEMORY D-197).\n\nAttributes:\n    id: The account id.\n    customer_number: Shown in the app only, never on a letter (PRD A-05).\n    email: The login email.\n    first_name: The decrypted first name.\n    last_name: The decrypted last name.\n    date_of_birth: The decrypted date of birth.\n    address: The decrypted address; `None` until the profile is complete.\n    account_status: `verified` or `active`.\n    role: `user` or `admin`.\n    is_profile_complete: `True` when the status is `active`.\n    notification_settings: The reminder settings.\n    created_at: When the account was created."
       },
       "PasswordChangeRequest": {
         "properties": {
@@ -389,6 +530,39 @@
         ],
         "title": "RegistrationVerificationResponse",
         "description": "The answer of a successful code check (API_DESIGN §4.2).\n\nAttributes:\n    account_status: Always `verified`."
+      },
+      "UserAddressResponse": {
+        "properties": {
+          "address_line": {
+            "type": "string",
+            "title": "Address Line"
+          },
+          "postal_code": {
+            "type": "string",
+            "title": "Postal Code"
+          },
+          "city": {
+            "type": "string",
+            "title": "City"
+          }
+        },
+        "type": "object",
+        "required": [
+          "address_line",
+          "postal_code",
+          "city"
+        ],
+        "title": "UserAddressResponse",
+        "description": "The postal address in `GET /api/v1/me` (API_DESIGN §4.3).\n\nAttributes:\n    address_line: Street and house number.\n    postal_code: The postal code.\n    city: The city."
+      },
+      "UserRole": {
+        "type": "string",
+        "enum": [
+          "user",
+          "admin"
+        ],
+        "title": "UserRole",
+        "description": "What an account may do.\n\nOnly the developer command gives the role `admin` (PRD AD-12)."
       },
       "ValidationError": {
         "properties": {

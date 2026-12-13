@@ -13,7 +13,6 @@ from app.core.encryption import (
     DecryptionFailedError,
     EncryptionKeys,
     decrypt_text_column_value,
-    encrypt_text_column_value,
 )
 from app.features.users.constants import AccountStatus, UserRole
 from app.features.users.models import ReactivationCode, User
@@ -36,6 +35,14 @@ from app.features.users.repository import (
 )
 from tests.factories.reactivation_codes import build_reactivation_code
 from tests.factories.users import build_user
+from tests.support.encrypted_account_rows import (
+    FIRST_ADDRESS,
+    FIRST_IDENTITY,
+    FIRST_TEST_KEY,
+    TEST_ENCRYPTION_KEYS,
+    USERS_TABLE_NAME,
+    build_user_with_encrypted_values,
+)
 
 pytestmark = [allure.feature("users")]
 
@@ -58,30 +65,16 @@ WANTED_EMAIL = "wanted-user@example.test"
 NOW = datetime(2026, 12, 5, 12, 0, tzinfo=UTC)
 OUTDATED_BEFORE = NOW - timedelta(days=1)
 
-# Written out on purpose: the tests check the exact table and column names
-# that the repository puts into the associated data (MEMORY D-122).
-USERS_TABLE_NAME = "users"
-
 # Invented keys (RULES §10.2). Version 2 is only for the key change test.
-FIRST_TEST_KEY = bytes(range(32))
 SECOND_TEST_KEY = bytes(reversed(range(32)))
-TEST_ENCRYPTION_KEYS = EncryptionKeys(
-    keys_by_version={1: FIRST_TEST_KEY}, current_version=1
-)
 ENCRYPTION_KEYS_AFTER_KEY_CHANGE = EncryptionKeys(
     keys_by_version={1: FIRST_TEST_KEY, 2: SECOND_TEST_KEY}, current_version=2
 )
 
 # Invented people and addresses (RULES §10.2, SECURITY §16a). The second
 # values differ in every part, so an update that keeps an old value is seen.
-FIRST_IDENTITY = UserIdentity(
-    first_name="Rahim", last_name="Uddin", date_of_birth=date(1990, 5, 17)
-)
 SECOND_IDENTITY = UserIdentity(
     first_name="Karim", last_name="Hossain", date_of_birth=date(1985, 8, 23)
-)
-FIRST_ADDRESS = UserAddress(
-    address_line="Musterstraße 1", postal_code="10115", city="Berlin"
 )
 SECOND_ADDRESS = UserAddress(
     address_line="Beispielweg 7", postal_code="20095", city="Hamburg"
@@ -109,53 +102,6 @@ def _build_new_user(previous_user_id: UUID | None = None) -> NewUser:
         disclaimer_accepted_at=DISCLAIMER_ACCEPTED_AT,
         privacy_terms_accepted_at=PRIVACY_TERMS_ACCEPTED_AT,
     )
-
-
-def _encrypt_for_column(
-    plaintext: str, column_name: str, user_id: UUID, encryption_keys: EncryptionKeys
-) -> bytes:
-    # Encrypt as the repository must, with the names written out here.
-    return encrypt_text_column_value(
-        plaintext, USERS_TABLE_NAME, column_name, user_id, encryption_keys
-    )
-
-
-def _build_user_with_encrypted_values(
-    identity: UserIdentity,
-    address: UserAddress | None,
-    encryption_keys: EncryptionKeys = TEST_ENCRYPTION_KEYS,
-) -> User:
-    # A start row that does not use `create_user`, so a mutation in
-    # `create_user` cannot break the read and update tests.
-    user_id = uuid4()
-    column_values: dict[str, object] = {
-        "id": user_id,
-        "first_name_encrypted": _encrypt_for_column(
-            identity.first_name, "first_name_encrypted", user_id, encryption_keys
-        ),
-        "last_name_encrypted": _encrypt_for_column(
-            identity.last_name, "last_name_encrypted", user_id, encryption_keys
-        ),
-        "date_of_birth_encrypted": _encrypt_for_column(
-            identity.date_of_birth.isoformat(),
-            "date_of_birth_encrypted",
-            user_id,
-            encryption_keys,
-        ),
-    }
-    if address is not None:
-        column_values |= {
-            "address_line_encrypted": _encrypt_for_column(
-                address.address_line, "address_line_encrypted", user_id, encryption_keys
-            ),
-            "postal_code_encrypted": _encrypt_for_column(
-                address.postal_code, "postal_code_encrypted", user_id, encryption_keys
-            ),
-            "city_encrypted": _encrypt_for_column(
-                address.city, "city_encrypted", user_id, encryption_keys
-            ),
-        }
-    return build_user(**column_values)
 
 
 def _unlock_stored_value(
@@ -678,7 +624,7 @@ async def test_get_decrypted_user_by_id_returns_plain_values_when_row_exists(
     allure.dynamic.story(ENCRYPTION_STORY)
 
     # Arrange: a row with identity and address, encrypted by the test.
-    user = _build_user_with_encrypted_values(FIRST_IDENTITY, FIRST_ADDRESS)
+    user = build_user_with_encrypted_values(FIRST_IDENTITY, FIRST_ADDRESS)
     user_id = user.id
     test_database_session.add(user)
     await test_database_session.commit()
@@ -705,7 +651,7 @@ async def test_get_decrypted_user_by_id_returns_none_when_row_does_not_exist(
     allure.dynamic.story(REPOSITORY_STORY)
 
     # Arrange: one account with another id.
-    test_database_session.add(_build_user_with_encrypted_values(FIRST_IDENTITY, None))
+    test_database_session.add(build_user_with_encrypted_values(FIRST_IDENTITY, None))
     await test_database_session.commit()
 
     # Act
@@ -757,7 +703,7 @@ async def test_get_decrypted_user_by_id_reads_old_key_version_when_current_key_c
     allure.dynamic.story(KEY_CHANGE_STORY)
 
     # Arrange: the row was written with key version 1.
-    user = _build_user_with_encrypted_values(
+    user = build_user_with_encrypted_values(
         FIRST_IDENTITY, FIRST_ADDRESS, TEST_ENCRYPTION_KEYS
     )
     user_id = user.id
@@ -782,7 +728,7 @@ async def test_update_user_identity_stores_new_encrypted_values_when_row_exists(
     allure.dynamic.story(ENCRYPTION_STORY)
 
     # Arrange
-    user = _build_user_with_encrypted_values(FIRST_IDENTITY, FIRST_ADDRESS)
+    user = build_user_with_encrypted_values(FIRST_IDENTITY, FIRST_ADDRESS)
     user_id = user.id
     test_database_session.add(user)
     await test_database_session.commit()
@@ -848,7 +794,7 @@ async def test_update_user_address_stores_encrypted_values_when_row_exists(
     allure.dynamic.story(ENCRYPTION_STORY)
 
     # Arrange
-    user = _build_user_with_encrypted_values(FIRST_IDENTITY, FIRST_ADDRESS)
+    user = build_user_with_encrypted_values(FIRST_IDENTITY, FIRST_ADDRESS)
     user_id = user.id
     test_database_session.add(user)
     await test_database_session.commit()
