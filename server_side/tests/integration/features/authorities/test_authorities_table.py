@@ -24,11 +24,11 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import Base, create_database_engine
-from app.features.authorities.models import Authority
 from tests.factories.authorities import (
     build_authority,
     build_authority_column_values,
 )
+from tests.support.database_rows import add_and_flush
 from tests.support.default_rights import DATA_API_ROLE_NAMES
 from tests.support.migrations import open_default_rights_at_revision
 
@@ -43,11 +43,6 @@ EXPECTED_AUTHORITIES_INDEX_DEFINITIONS = [
     "CREATE UNIQUE INDEX uq_authorities_display_name_case_insensitive "
     "ON public.authorities USING btree (lower(display_name))",
 ]
-
-
-async def _add_and_flush(session: AsyncSession, authority: Authority) -> None:
-    session.add(authority)
-    await session.flush()
 
 
 async def _read_authorities_rights(database_url: SecretStr) -> dict[str, bool]:
@@ -136,7 +131,7 @@ async def test_insert_authority_fills_defaults_when_optional_columns_are_missing
     authority = build_authority()
 
     # Act
-    await _add_and_flush(test_database_session, authority)
+    await add_and_flush(test_database_session, authority)
 
     # Assert: the INSERT gave the database defaults back to the model.
     assert isinstance(authority.id, UUID)
@@ -196,14 +191,14 @@ async def test_insert_authority_fails_when_display_name_is_used_in_any_case(
 
     # Arrange
     first_authority = build_authority(display_name="Jobcenter")
-    await _add_and_flush(test_database_session, first_authority)
+    await add_and_flush(test_database_session, first_authority)
     second_authority = build_authority(display_name=second_display_name)
 
     # Act and assert
     with pytest.raises(
         IntegrityError, match="uq_authorities_display_name_case_insensitive"
     ):
-        await _add_and_flush(test_database_session, second_authority)
+        await add_and_flush(test_database_session, second_authority)
 
 
 @pytest.mark.parametrize(
@@ -244,7 +239,7 @@ async def test_insert_authority_fails_when_text_breaks_its_check(
 
     # Act and assert
     with pytest.raises(IntegrityError, match=constraint_name):
-        await _add_and_flush(test_database_session, authority)
+        await add_and_flush(test_database_session, authority)
 
 
 @pytest.mark.parametrize(
@@ -273,7 +268,7 @@ async def test_insert_authority_works_when_text_is_at_its_limit(
     authority = build_authority(**{column_name: valid_value})
 
     # Act
-    await _add_and_flush(test_database_session, authority)
+    await add_and_flush(test_database_session, authority)
 
     # Assert
     assert getattr(authority, column_name) == valid_value
@@ -291,7 +286,7 @@ async def test_insert_authority_fails_when_there_are_21_alternative_names(
 
     # Act and assert
     with pytest.raises(IntegrityError, match="ck_authorities_alternative_names_count"):
-        await _add_and_flush(test_database_session, authority)
+        await add_and_flush(test_database_session, authority)
 
 
 async def test_insert_authority_works_when_there_are_20_alternative_names(
@@ -304,7 +299,7 @@ async def test_insert_authority_works_when_there_are_20_alternative_names(
     authority = build_authority(alternative_names=alternative_names)
 
     # Act
-    await _add_and_flush(test_database_session, authority)
+    await add_and_flush(test_database_session, authority)
 
     # Assert
     assert authority.alternative_names == alternative_names
@@ -328,7 +323,7 @@ async def test_insert_authority_fails_when_an_alternative_name_is_invalid(
     with pytest.raises(
         IntegrityError, match="ck_authorities_alternative_names_values_valid"
     ):
-        await _add_and_flush(test_database_session, authority)
+        await add_and_flush(test_database_session, authority)
 
 
 async def test_insert_authority_works_when_alternative_names_are_at_the_limits(
@@ -340,7 +335,7 @@ async def test_insert_authority_works_when_alternative_names_are_at_the_limits(
     authority = build_authority(alternative_names=["a", "a" * 100])
 
     # Act
-    await _add_and_flush(test_database_session, authority)
+    await add_and_flush(test_database_session, authority)
 
     # Assert
     assert authority.alternative_names == ["a", "a" * 100]
@@ -461,7 +456,7 @@ async def test_select_authorities_returns_no_rows_when_authenticated_has_select_
     # Arrange: one row, and a SELECT right that the migration never gives.
     # Now only row level security can hide the row. The session is closed
     # without a commit, so the row, the right and the role are rolled back.
-    await _add_and_flush(test_database_session, build_authority())
+    await add_and_flush(test_database_session, build_authority())
     await test_database_session.execute(
         text("GRANT SELECT ON public.authorities TO authenticated")
     )
@@ -501,7 +496,7 @@ async def test_update_authority_sets_updated_at_to_transaction_time_when_row_cha
     # Arrange: a row with an old time in both columns.
     old_time = datetime(2000, 1, 1, tzinfo=UTC)
     authority = build_authority(created_at=old_time, updated_at=old_time)
-    await _add_and_flush(test_database_session, authority)
+    await add_and_flush(test_database_session, authority)
 
     # Act: the UPDATE does not set `updated_at`; the trigger must do it.
     authority.is_active = False

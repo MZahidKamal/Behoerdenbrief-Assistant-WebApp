@@ -25,9 +25,8 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import Base
-from app.features.users.models import ReactivationCode, User
 from tests.factories.reactivation_codes import build_reactivation_code
-from tests.factories.users import build_user
+from tests.support.database_rows import add_and_flush, add_new_user
 from tests.support.default_rights import DATA_API_ROLE_NAMES, read_table_rights
 from tests.support.migrations import (
     open_default_rights_at_revision,
@@ -73,28 +72,17 @@ def alembic_configuration_before_reactivation_codes_with_open_default_rights(
         yield alembic_configuration
 
 
-async def _add_and_flush(session: AsyncSession, row: User | ReactivationCode) -> None:
-    session.add(row)
-    await session.flush()
-
-
-async def _add_user(session: AsyncSession) -> User:
-    user = build_user()
-    await _add_and_flush(session, user)
-    return user
-
-
 async def test_insert_reactivation_code_fills_defaults_when_columns_are_missing(
     test_database_session: AsyncSession,
 ) -> None:
     allure.dynamic.story("DATA_MODEL §3.1")
 
     # Arrange
-    user = await _add_user(test_database_session)
+    user = await add_new_user(test_database_session)
     reactivation_code = build_reactivation_code(user.id)
 
     # Act
-    await _add_and_flush(test_database_session, reactivation_code)
+    await add_and_flush(test_database_session, reactivation_code)
 
     # Assert: `now()` is the start time of the transaction.
     transaction_time = await test_database_session.scalar(select(func.now()))
@@ -111,12 +99,12 @@ async def test_insert_reactivation_code_fails_when_user_already_has_a_code(
     allure.dynamic.story("DATA_MODEL §3.1")
 
     # Arrange
-    user = await _add_user(test_database_session)
-    await _add_and_flush(test_database_session, build_reactivation_code(user.id))
+    user = await add_new_user(test_database_session)
+    await add_and_flush(test_database_session, build_reactivation_code(user.id))
 
     # Act and assert: one code per user; a new request replaces the row.
     with pytest.raises(IntegrityError, match="uq_reactivation_codes_user_id"):
-        await _add_and_flush(test_database_session, build_reactivation_code(user.id))
+        await add_and_flush(test_database_session, build_reactivation_code(user.id))
 
 
 @pytest.mark.parametrize(
@@ -143,12 +131,12 @@ async def test_insert_reactivation_code_fails_when_check_is_broken(
     allure.dynamic.story("DATA_MODEL §3.1")
 
     # Arrange
-    user = await _add_user(test_database_session)
+    user = await add_new_user(test_database_session)
     reactivation_code = build_reactivation_code(user.id, **column_values)
 
     # Act and assert
     with pytest.raises(IntegrityError, match=constraint_name):
-        await _add_and_flush(test_database_session, reactivation_code)
+        await add_and_flush(test_database_session, reactivation_code)
 
 
 async def test_insert_reactivation_code_fails_when_user_does_not_exist(
@@ -161,7 +149,7 @@ async def test_insert_reactivation_code_fails_when_user_does_not_exist(
 
     # Act and assert
     with pytest.raises(IntegrityError, match="fk_reactivation_codes_user_id_users"):
-        await _add_and_flush(test_database_session, reactivation_code)
+        await add_and_flush(test_database_session, reactivation_code)
 
 
 async def test_delete_user_removes_reactivation_code_when_user_row_is_deleted(
@@ -170,8 +158,8 @@ async def test_delete_user_removes_reactivation_code_when_user_row_is_deleted(
     allure.dynamic.story("DATA_MODEL §4")
 
     # Arrange
-    user = await _add_user(test_database_session)
-    await _add_and_flush(test_database_session, build_reactivation_code(user.id))
+    user = await add_new_user(test_database_session)
+    await add_and_flush(test_database_session, build_reactivation_code(user.id))
 
     # Act: plain SQL, so no loaded object of the session is involved.
     await test_database_session.execute(
@@ -255,8 +243,8 @@ async def test_select_reactivation_codes_returns_no_rows_for_authenticated_role(
     # Arrange: one row, and a SELECT right that the migration never gives.
     # Now only row level security can hide the row. The session is closed
     # without a commit, so the rows, the right and the role are rolled back.
-    user = await _add_user(test_database_session)
-    await _add_and_flush(test_database_session, build_reactivation_code(user.id))
+    user = await add_new_user(test_database_session)
+    await add_and_flush(test_database_session, build_reactivation_code(user.id))
     await test_database_session.execute(
         text("GRANT SELECT ON public.reactivation_codes TO authenticated")
     )
@@ -296,11 +284,11 @@ async def test_update_reactivation_code_sets_updated_at_to_transaction_time(
     allure.dynamic.story("DATA_MODEL §1")
 
     # Arrange: a row with an old time in both columns.
-    user = await _add_user(test_database_session)
+    user = await add_new_user(test_database_session)
     reactivation_code = build_reactivation_code(
         user.id, created_at=OLD_TIME, updated_at=OLD_TIME
     )
-    await _add_and_flush(test_database_session, reactivation_code)
+    await add_and_flush(test_database_session, reactivation_code)
 
     # Act: the UPDATE does not set `updated_at`; the trigger must do it.
     reactivation_code.failed_attempt_count = 1

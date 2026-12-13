@@ -19,6 +19,7 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
@@ -177,6 +178,57 @@ class ReactivationCode(Base):
     )
     # The trigger `set_updated_at_on_reactivation_codes` sets this value on
     # every update.
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("now()"),
+        server_onupdate=FetchedValue(),
+    )
+
+
+class UserAuthorityReferenceNumber(Base):
+    """The user's reference number at one authority, used in replies.
+
+    One number per user and authority (DATA_MODEL §3.1, §7, MEMORY D-200).
+    `reference_number_encrypted` holds a value from `core/encryption.py`,
+    never plain text.
+    """
+
+    __tablename__ = "user_authority_reference_numbers"
+    __table_args__ = (
+        # An explicit name: the naming convention would name only `user_id`.
+        UniqueConstraint(
+            "user_id",
+            "authority_id",
+            name="uq_user_authority_reference_numbers_user_id_authority_id",
+        ),
+        CheckConstraint(
+            "char_length(reference_label) BETWEEN 1 AND 50",
+            name="reference_label_length",
+        ),
+        CheckConstraint(
+            "reference_label = btrim(reference_label)",
+            name="reference_label_trimmed",
+        ),
+    )
+
+    # `eager_defaults`: INSERT and UPDATE read the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    # Own index: deleting an authority checks this table by `authority_id`.
+    authority_id: Mapped[UUID] = mapped_column(
+        ForeignKey("authorities.id", ondelete="RESTRICT"), index=True
+    )
+    reference_label: Mapped[str] = mapped_column(Text)
+    reference_number_encrypted: Mapped[bytes] = mapped_column(LargeBinary)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    # The trigger `set_updated_at_on_user_authority_reference_numbers` sets
+    # this value on every update.
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
         server_default=text("now()"),
