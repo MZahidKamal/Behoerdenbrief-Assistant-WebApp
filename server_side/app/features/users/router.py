@@ -3,6 +3,7 @@
 Each route calls one service function (RULES §4.1).
 """
 
+from datetime import date
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response, status
@@ -31,6 +32,7 @@ from app.features.users import repository, service
 from app.features.users.repository import UserIdentity
 from app.features.users.schemas import (
     OwnAccountResponse,
+    OwnIdentityChangeRequest,
     PasswordChangeRequest,
     PasswordResetRequest,
     RegistrationRequest,
@@ -86,21 +88,7 @@ async def create_registration(
             birth is not in the past (`422`, field error
             `minimum_age_not_met`).
     """
-    # Field validation, not a business rule (RULES §4.1): the age limit of
-    # API_DESIGN §1.12 needs "today" in Berlin from the app clock, which a
-    # schema cannot get (MEMORY D-189). A date in the future is also after
-    # the limit, so it gets the same field error.
-    today = get_berlin_calendar_day(clock.now())
-    if registration_request.date_of_birth > get_latest_allowed_date_of_birth(today):
-        raise RequestValidationError(
-            [
-                {
-                    "type": FieldErrorCode.MINIMUM_AGE_NOT_MET,
-                    "loc": ("body", "date_of_birth"),
-                    "msg": "The person must be at least 18 years old.",
-                }
-            ]
-        )
+    _require_minimum_age(registration_request.date_of_birth, clock)
 
     # The real caller passes the repository module (MEMORY D-186).
     await service.register_user(
@@ -300,6 +288,54 @@ async def read_own_account(
     return OwnAccountResponse.model_validate(own_account, from_attributes=True)
 
 
+@router.patch("/me", operation_id="update_own_account")
+async def change_own_account(
+    own_identity_change_request: OwnIdentityChangeRequest,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    identity_hash_key: Annotated[SecretBytes, Depends(get_identity_hash_key)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+) -> OwnAccountResponse:
+    """Change the own name or date of birth (API_DESIGN §4.3).
+
+    Access: User. The address comes with T-093. A changed identity runs the
+    duplicate check again (DATA_MODEL §5).
+
+    Args:
+        own_identity_change_request: The checked body.
+        current_user: The account and its checked token.
+        database_session: The session of this request; it commits at the end.
+        clock: Gives "today" for the age check.
+        identity_hash_key: The key for the identity hash.
+        encryption_keys: Decrypt the stored values and encrypt the new ones.
+
+    Returns:
+        The account after the change, like `GET /me`.
+
+    Raises:
+        RequestValidationError: The new date of birth is less than 18 years
+            ago (`422`, field error `minimum_age_not_met`).
+    """
+    if own_identity_change_request.date_of_birth is not None:
+        _require_minimum_age(own_identity_change_request.date_of_birth, clock)
+
+    # The real caller passes the repository module (MEMORY D-186).
+    own_account = await service.change_own_identity(
+        database_session,
+        current_user.user.id,
+        service.OwnIdentityChange(
+            first_name=own_identity_change_request.first_name,
+            last_name=own_identity_change_request.last_name,
+            date_of_birth=own_identity_change_request.date_of_birth,
+        ),
+        encryption_keys,
+        users_repository=repository,
+        identity_hash_key=identity_hash_key,
+    )
+    return OwnAccountResponse.model_validate(own_account, from_attributes=True)
+
+
 @router.post(
     "/me/password",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -346,3 +382,21 @@ async def change_own_password(
         clock=clock,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+def _require_minimum_age(date_of_birth: date, clock: Clock) -> None:
+    # Field validation, not a business rule (RULES §4.1): the age limit of
+    # API_DESIGN §1.12 needs "today" in Berlin from the app clock, which a
+    # schema cannot get (MEMORY D-189). A date in the future is also after
+    # the limit, so it gets the same field error.
+    today = get_berlin_calendar_day(clock.now())
+    if date_of_birth > get_latest_allowed_date_of_birth(today):
+        raise RequestValidationError(
+            [
+                {
+                    "type": FieldErrorCode.MINIMUM_AGE_NOT_MET,
+                    "loc": ("body", "date_of_birth"),
+                    "msg": "The person must be at least 18 years old.",
+                }
+            ]
+        )

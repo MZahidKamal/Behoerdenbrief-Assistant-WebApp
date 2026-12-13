@@ -207,6 +207,51 @@
             "HTTPBearer": []
           }
         ]
+      },
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Change Own Account",
+        "description": "Change the own name or date of birth (API_DESIGN §4.3).\n\nAccess: User. The address comes with T-093. A changed identity runs the\nduplicate check again (DATA_MODEL §5).\n\nArgs:\n    own_identity_change_request: The checked body.\n    current_user: The account and its checked token.\n    database_session: The session of this request; it commits at the end.\n    clock: Gives \"today\" for the age check.\n    identity_hash_key: The key for the identity hash.\n    encryption_keys: Decrypt the stored values and encrypt the new ones.\n\nReturns:\n    The account after the change, like `GET /me`.\n\nRaises:\n    RequestValidationError: The new date of birth is less than 18 years\n        ago (`422`, field error `minimum_age_not_met`).",
+        "operationId": "update_own_account",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/OwnIdentityChangeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OwnAccountResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
       }
     },
     "/api/v1/me/password": {
@@ -393,6 +438,52 @@
         ],
         "title": "OwnAccountResponse",
         "description": "The answer of `GET /api/v1/me` (API_DESIGN §4.3).\n\n`is_read_only` comes with T-206 (MEMORY D-197).\n\nAttributes:\n    id: The account id.\n    customer_number: Shown in the app only, never on a letter (PRD A-05).\n    email: The login email.\n    first_name: The decrypted first name.\n    last_name: The decrypted last name.\n    date_of_birth: The decrypted date of birth.\n    address: The decrypted address; `None` until the profile is complete.\n    account_status: `verified` or `active`.\n    role: `user` or `admin`.\n    is_profile_complete: `True` when the status is `active`.\n    notification_settings: The reminder settings.\n    created_at: When the account was created."
+      },
+      "OwnIdentityChangeRequest": {
+        "properties": {
+          "first_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "First Name"
+          },
+          "last_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Name"
+          },
+          "date_of_birth": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Date Of Birth"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "OwnIdentityChangeRequest",
+        "description": "The body of `PATCH /api/v1/me` for the identity fields (API_DESIGN §4.3).\n\nA missing field keeps its stored value; a sent `null` is refused. The\naddress comes with T-093, so it is refused for now. The age check needs\nthe app clock, so the router does it (MEMORY D-189).\n\nAttributes:\n    first_name: The new first name, with the rules of the registration.\n    last_name: The new last name, with the rules of the registration.\n    date_of_birth: The new date of birth as `YYYY-MM-DD`."
       },
       "PasswordChangeRequest": {
         "properties": {

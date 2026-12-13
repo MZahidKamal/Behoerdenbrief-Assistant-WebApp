@@ -19,6 +19,7 @@ from pydantic import (
     SecretStr,
     StrictBool,
     StringConstraints,
+    field_validator,
 )
 from pydantic_core import PydanticCustomError
 
@@ -413,3 +414,43 @@ class OwnAccountResponse(BaseModel):
     is_profile_complete: bool
     notification_settings: NotificationSettingsResponse
     created_at: datetime
+
+
+class OwnIdentityChangeRequest(BaseModel):
+    """The body of `PATCH /api/v1/me` for the identity fields (API_DESIGN §4.3).
+
+    A missing field keeps its stored value; a sent `null` is refused. The
+    address comes with T-093, so it is refused for now. The age check needs
+    the app clock, so the router does it (MEMORY D-189).
+
+    Attributes:
+        first_name: The new first name, with the rules of the registration.
+        last_name: The new last name, with the rules of the registration.
+        date_of_birth: The new date of birth as `YYYY-MM-DD`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    first_name: PersonName | None = None
+    last_name: PersonName | None = None
+    date_of_birth: DateOfBirth | None = None
+
+    @field_validator("first_name", "last_name", "date_of_birth", mode="before")
+    @classmethod
+    def refuse_null(cls, value: object) -> object:
+        """Refuse a sent `null`; Pydantic never checks a missing field's default.
+
+        Args:
+            value: The raw value from the request.
+
+        Returns:
+            The same value, for the field's own checks.
+
+        Raises:
+            PydanticCustomError: `invalid_format`: the value is `null`.
+        """
+        if value is None:
+            raise PydanticCustomError(
+                FieldErrorCode.INVALID_FORMAT, "The value must not be null."
+            )
+        return value

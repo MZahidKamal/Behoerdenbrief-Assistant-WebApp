@@ -138,3 +138,10 @@ class PasswordChangeRefusalReason(StrEnum):
     PASSWORD_IS_LEAKED = "password_is_leaked"  # noqa: S105  (a log reason)
     # Supabase Auth has no user with the token's user id.
     AUTHENTICATION_USER_NOT_FOUND = "authentication_user_not_found"
+
+
+class ProfileChangeRefusalReason(StrEnum):
+    """Why a change of the own identity was refused. Only for the log line."""
+
+    # The new identity hash belongs to another account (DATA_MODEL §5).
+    IDENTITY_MATCHES_ACCOUNT = "identity_matches_account"

@@ -33,6 +33,7 @@ from app.features.users.service import (
     decide_registration,
 )
 from tests.support.fake_users_repository import FakeUsersRepository
+from tests.support.service_log_records import get_service_log_records
 
 pytestmark = [allure.feature("users")]
 
@@ -149,14 +150,6 @@ async def test_decide_registration_refuses_used_email_when_case_differs() -> Non
 
 # The hash of the person who registers, as the service must build it.
 REGISTRATION_IDENTITY_HASH = _build_expected_identity_hash(REGISTRATION_IDENTITY)
-SERVICE_LOGGER_NAME = "app.features.users.service"
-
-
-def _get_service_log_records(
-    caplog: pytest.LogCaptureFixture,
-) -> list[logging.LogRecord]:
-    # Only the lines of the service, so other loggers cannot disturb a test.
-    return [record for record in caplog.records if record.name == SERVICE_LOGGER_NAME]
 
 
 @pytest.mark.parametrize(
@@ -326,7 +319,7 @@ async def test_decide_registration_logs_reason_only_when_registration_is_refused
         await _decide([stored_user])
 
     # Assert: one INFO line with the reason only (RULES §8, SECURITY §15).
-    service_records = _get_service_log_records(caplog)
+    service_records = get_service_log_records(caplog)
     assert len(service_records) == 1
     assert service_records[0].levelno == logging.INFO
     assert service_records[0].getMessage() == "A registration was refused."
@@ -347,7 +340,7 @@ async def test_decide_registration_writes_no_log_when_registration_is_allowed(
         await _decide([])
 
     # Assert
-    assert _get_service_log_records(caplog) == []
+    assert get_service_log_records(caplog) == []
 
 
 @pytest.mark.parametrize(
