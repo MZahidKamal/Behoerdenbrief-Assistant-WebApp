@@ -197,16 +197,16 @@ export interface paths {
         head?: never;
         /**
          * Change Own Account
-         * @description Change the own name or date of birth (API_DESIGN §4.3).
+         * @description Change the own identity and address (API_DESIGN §4.3).
          *
-         *     Access: User. The address comes with T-093. A changed identity runs the
-         *     duplicate check again (DATA_MODEL §5).
+         *     Access: User. A changed identity runs the duplicate check again; the first
+         *     address of a `verified` account completes the profile (DATA_MODEL §5).
          *
          *     Args:
-         *         own_identity_change_request: The checked body.
+         *         own_account_change_request: The checked body.
          *         current_user: The account and its checked token.
          *         database_session: The session of this request; it commits at the end.
-         *         clock: Gives "today" for the age check.
+         *         clock: Gives "today" for the age check and the time of a completion.
          *         identity_hash_key: The key for the identity hash.
          *         encryption_keys: Decrypt the stored values and encrypt the new ones.
          *
@@ -215,7 +215,8 @@ export interface paths {
          *
          *     Raises:
          *         RequestValidationError: The new date of birth is less than 18 years
-         *             ago (`422`, field error `minimum_age_not_met`).
+         *             ago (`422`, field error `minimum_age_not_met`), or only part of
+         *             the address was sent (`422`, field error `required`).
          */
         patch: operations["update_own_account"];
         trace?: never;
@@ -303,6 +304,37 @@ export interface components {
             reminder_days_before_deadline: number[];
         };
         /**
+         * OwnAccountChangeRequest
+         * @description The body of `PATCH /api/v1/me` (API_DESIGN §4.3).
+         *
+         *     A missing field keeps its stored value; a sent `null` is refused. The
+         *     router checks that the three address fields come together, so each
+         *     missing one gets its own error, and it does the age check, which needs
+         *     the app clock (MEMORY D-189).
+         *
+         *     Attributes:
+         *         first_name: The new first name, with the rules of the registration.
+         *         last_name: The new last name, with the rules of the registration.
+         *         date_of_birth: The new date of birth as `YYYY-MM-DD`.
+         *         address_line: Street and house number.
+         *         postal_code: The German postal code: exactly 5 digits.
+         *         city: The city.
+         */
+        OwnAccountChangeRequest: {
+            /** First Name */
+            first_name?: string | null;
+            /** Last Name */
+            last_name?: string | null;
+            /** Date Of Birth */
+            date_of_birth?: string | null;
+            /** Address Line */
+            address_line?: string | null;
+            /** Postal Code */
+            postal_code?: string | null;
+            /** City */
+            city?: string | null;
+        };
+        /**
          * OwnAccountResponse
          * @description The answer of `GET /api/v1/me` (API_DESIGN §4.3).
          *
@@ -352,27 +384,6 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
-        };
-        /**
-         * OwnIdentityChangeRequest
-         * @description The body of `PATCH /api/v1/me` for the identity fields (API_DESIGN §4.3).
-         *
-         *     A missing field keeps its stored value; a sent `null` is refused. The
-         *     address comes with T-093, so it is refused for now. The age check needs
-         *     the app clock, so the router does it (MEMORY D-189).
-         *
-         *     Attributes:
-         *         first_name: The new first name, with the rules of the registration.
-         *         last_name: The new last name, with the rules of the registration.
-         *         date_of_birth: The new date of birth as `YYYY-MM-DD`.
-         */
-        OwnIdentityChangeRequest: {
-            /** First Name */
-            first_name?: string | null;
-            /** Last Name */
-            last_name?: string | null;
-            /** Date Of Birth */
-            date_of_birth?: string | null;
         };
         /**
          * PasswordChangeRequest
@@ -727,7 +738,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["OwnIdentityChangeRequest"];
+                "application/json": components["schemas"]["OwnAccountChangeRequest"];
             };
         };
         responses: {
