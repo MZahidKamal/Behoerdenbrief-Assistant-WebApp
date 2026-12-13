@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.20
+**Document Version:** 0.21
 **Status:** Draft
 **Last updated:** 2026-12-13
 
@@ -254,6 +254,13 @@ The user's reference numbers at each authority (e.g., TK insurance number), inse
 | `reference_label` | text | no | Name of the number, e.g. "Versichertennummer" |
 | `reference_number_encrypted` | bytea | no | The number itself |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+CHECK constraints of `user_authority_reference_numbers` (T-094, MEMORY D-200):
+
+| Name | Rule |
+|---|---|
+| `ck_user_authority_reference_numbers_reference_label_length` | `char_length(reference_label) BETWEEN 1 AND 50` |
+| `ck_user_authority_reference_numbers_reference_label_trimmed` | `reference_label = btrim(reference_label)` |
 
 #### `push_subscriptions`
 
@@ -789,7 +796,8 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `users` | `email` (unique); `last_login_at`; `identity_data_retained_until` (partial, `WHERE account_status = 'deleted'`) | Admin search and sync; inactivity job; purge job |
 | `authorities` | `lower(display_name)` (unique) | One name per authority, case ignored (`409 authority_name_exists`) |
 | `data_exports` | `(user_id, created_at)`; `expires_at` | Export list; expiry job |
-| `user_authority_reference_numbers` | `(user_id, authority_id)` (unique: one number per authority) | Reply generation; fills `{{REFERENCE_NUMBER}}` (RAG §7.6) |
+| `user_authority_reference_numbers` | `(user_id, authority_id)` (unique: one number per authority; name `uq_user_authority_reference_numbers_user_id_authority_id`) | Reply generation; fills `{{REFERENCE_NUMBER}}` (RAG §7.6) |
+| `user_authority_reference_numbers` | `authority_id` | Foreign key index; the `RESTRICT` check when an authority is deleted (§1, MEMORY D-200) |
 | `push_subscriptions` | `user_id` | Sending reminders |
 | `knowledge_sources` | `authority_id`; `next_crawl_at` (partial, URL sources) | Admin list; due re-crawls |
 | `knowledge_chunks` | `knowledge_source_id`; `authority_id`; HNSW on `embedding`; GIN on `content_search_vector` | Re-index; vector and full-text retrieval |
@@ -821,6 +829,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `users` (T-073) | Rights on the table and on `users_customer_number_sequence` are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-174) |
 | `authorities` (T-074) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `text_array_values_are_trimmed_with_length_between` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-175) |
 | `reactivation_codes` (T-399) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-196) |
+| `user_authority_reference_numbers` (T-094) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-200) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
 
@@ -842,7 +851,7 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for append-only tables); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes` |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for append-only tables); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_reference_numbers` it is `set_updated_at_on_user_authority_reference_numbers` |
 | Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175) |
 
 ## 10. ORM Models
@@ -949,3 +958,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-05 | 0.18 | T-073 `users`: `id` without default; `customer_number` default from `users_customer_number_sequence` (`MAXVALUE 999999`, `NO CYCLE`, owned by the column) with a format CHECK; `account_status` without default; extra CHECKs (email lowercase and at most 254 characters, identity data and `identity_hash` present when not purged, `previous_user_id <> id`, reminder days not empty and without `NULL`); no CHECK on `deleted_at`; partial index `WHERE account_status = 'deleted'`; revoke also from `service_role` and on the sequence, RLS not forced; trigger `set_updated_at_on_users`; migration made with `alembic revision -m` (MEMORY D-174, K-49) |
 | 2026-12-05 | 0.19 | T-074 `authorities`: `display_name` unique without case (unique index on `lower(display_name)`); `is_active` without default; CHECKs for the API limits (lengths, at most 20 alternative names, no `NULL` value, no space at the start or end); empty `description` stored as `NULL`; helper function `text_array_values_are_trimmed_with_length_between`; revoke also from `service_role`, `EXECUTE` on the function also from `PUBLIC`, RLS not forced; trigger `set_updated_at_on_authorities`; `app/database_models.py`; `alembic check` test instead of `compare_metadata` (MEMORY D-175) |
 | 2026-12-13 | 0.20 | T-399 `reactivation_codes`: one row per user (unique `user_id`, `CASCADE`); `code_hash` as HMAC-SHA256 with `REACTIVATION_CODE_HASH_KEY`; `expires_at`, `used_at`, `failed_attempt_count` (default 0), `created_at` and `updated_at`; CHECKs for the hash format, a count not below 0 and `expires_at > created_at`; revoke also from `service_role`, RLS not forced; trigger `set_updated_at_on_reactivation_codes` (MEMORY D-196) |
+| 2026-12-13 | 0.21 | T-094 `user_authority_reference_numbers`: one number per user and authority (unique `(user_id, authority_id)` with the explicit name `uq_user_authority_reference_numbers_user_id_authority_id`); own index on `authority_id`; `user_id` with `CASCADE`, `authority_id` with `RESTRICT`; CHECKs for `reference_label` (1–50 characters, trimmed); no CHECK on `reference_number_encrypted`; revoke also from `service_role`, RLS not forced; trigger `set_updated_at_on_user_authority_reference_numbers` (MEMORY D-200) |
