@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.01
+**Document Version:** 1.02
 **Status:** Draft
 **Last updated:** 2026-12-14
 
@@ -605,6 +605,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decisions in the T-109 planning: Q1 A, Q2 A, Q3 A, Q4 A, Q5a A, Q5b A, Q5c A, Q6 A, Q7 A, Q8 A, Q9 A, status guard yes, lazy imports. ARCHITECTURE §7.7 and §12.2 name the command. In the tests, `DATABASE_URL` points to an address that can never connect, so the logic takes a session and the integration tests pass `test_database_session`. A purged account has no email, so the command cannot find it and answers like an unknown email (exit 1, "No account with this email."); so the command tests check `purged` only in the repository test (C4 covers registered, verified and deleted).
 - Alternatives (all not chosen): Q1: one shared lowercase helper, or no lowercasing; Q2: load the `User`, set `role` and commit, or an update with no check of the current role; Q3: an async `run` in `DeveloperCommand`, or a separate sync engine; Q4: the command builds its own engine from the settings; Q5a: exit 0 with a warning; Q5b: exit 1; Q5c: promote any status, or refuse only deleted accounts; Q6: load the encryption keys; Q7: unit tests only with a fake repository, or integration tests only; Q8: the tests patch `get_settings` or set `DATABASE_URL` and run `main([...])`, or a `--database-url` option; Q9: a session factory parameter with a cast of `bind`, or a new fixture `test_database_session_factory`; status guard: the check outside the update only; imports: prove first that importing the users code needs no settings.
 - Details: ARCHITECTURE §7.7, §12.2; TASKS T-109; MEMORY D-174, D-178
+
+#### D-204 · 2026-12-14 · Access level Admin: `require_admin_role`, errors and tests
+- Decision: `require_admin_role` in `core/dependencies.py` takes `CurrentUser` and the injected clock; routes use the type `AdminUser`. In the order of API_DESIGN §2.2: `users.role` must be `admin` (`403 forbidden`), the MFA level must be `aal2` (`403 mfa_required`), and the session start (the smallest `amr` time) must be less than 8 hours ago; 8 hours or more → `403 admin_session_expired` (`ADMIN_SESSION_LIFETIME` in `core/security.py`). The session is not revoked. Each refusal writes one INFO line with a fixed reason, without user id, session id, email or token. `ForbiddenError`, `MfaRequiredError` and `AdminSessionExpiredError` (all `403`, no `WWW-Authenticate`; titles "Forbidden", "Two-factor authentication required" and "Admin session expired") are in `core/security.py`. `save_user` in `tests/support/authenticated_requests.py` takes a `role` (default `user`); `access_level_client` has the route `/test-only/admin-user`; the tests are in `tests/api/test_admin_access.py`.
+- Reason: Developer decisions in the T-110 planning: Q1 A, Q2 A, Q3 A, Q4 A, Q5 A, Q6 A, Q7 A, Q8 A, Q9 A, Q10 A. API_DESIGN §2.2 gives the order and the three codes; SECURITY §4.2 gives the 8 hours and the session start as the smallest `amr` time; SECURITY §4.3 takes the role from `users.role`.
+- Alternatives (all not chosen): Q1: a new `features/admin/` module; Q2: `get_admin_user`; Q3: build on `ActiveUser`; Q4: the 8 hours first, then role, then `aal2`; Q5: only `<` counts as expired; Q6: no log line; Q7: revoke the session with `_revoke_expired_session`; Q8: `AdminRoleRequiredError` instead of `ForbiddenError`; Q9: extend `tests/api/test_access_levels.py`; Q10: the API_DESIGN §3.3 meaning texts as titles.
+- Details: API_DESIGN §2.2, §3.3; SECURITY §4.2, §4.3; RULES §8; TASKS T-110; MEMORY D-172, D-177, D-178
 
 ### 2.4 AI and RAG (D-060 – D-079)
 
@@ -1373,3 +1379,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-13 | 0.99 | D-201 (reference numbers list and create: row id from `uuid4()`, savepoint and the named unique pair for `409`, `authorities/service.py` with `require_active_authority_by_id` for `422`, inactive authorities listed, sort by `casefold()` then id, public `build_fresh_login_header`, API test client with `raise_app_exceptions=False`; no new package) |
 | 2026-12-14 | 1.00 | D-202 (reference numbers update and delete: one WHERE on `id` and `user_id`, so another user's number gets `404 not_found`; `update(...).returning()` with `populate_existing`, kept with a code comment (mutation M10 equivalent); a number encrypted again only when it is sent; an empty body only reads; shared `refuse_null_value`; numbers of inactive authorities allowed; no new package) |
 | 2026-12-14 | 1.01 | D-203 (developer command `promote_user_to_admin`: only an `active` account, checked in the same WHERE; exit 1 for an unknown email, another status or a changed row; exit 0 without a write when already admin; no personal data in messages; lazy imports; no new package) |
+| 2026-12-14 | 1.02 | D-204 (access level Admin: `require_admin_role` on `CurrentUser`; the role from `users.role`, then `aal2`, then the 8-hour limit from the smallest `amr` time; three `403` errors in `core/security.py`; no revoke; one INFO line per refusal; no new package) |
