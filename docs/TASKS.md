@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.83
+**Document Version:** 0.84
 **Status:** Draft
 **Last updated:** 2026-12-14
 
@@ -860,11 +860,12 @@ Total: 399 tasks.
 
 ### M06 Admin Basics and Authorities
 
-- [ ] **T-109** · Command `promote_user_to_admin`
+- [x] **T-109** · Command `promote_user_to_admin`
   - Done when: The command sets `role = admin` for an email; test
   - Depends on: T-027, T-083
   - Read: ARCHITECTURE §7.7, §12.2
   - Learn: Privileged actions outside the web interface
+  - Note: Done on 2026-12-14. Developer command `promote_user_to_admin --email <email>` in `app/command_line.py`: the sync `promote_user_to_admin` reads the settings and runs `_promote_user_to_admin_with_new_engine` with `asyncio.run`; the async `promote_user_to_admin_by_email` finds the account by the lowercased email and calls the new repository function `update_role_of_active_user` (one guarded UPDATE with `id`, the current role and the status `active` in the same WHERE). An unknown email, a status other than `active` and a row changed in between give exit 1; an account that is already an admin gives exit 0 without a write. No message prints the email. New tests: 5 repository, 7 command integration and 4 unit test functions (21 test runs); all 1589 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Of the 19 failure variants, 18 failed their target test on their own assertion and 1 with "DID NOT RAISE", with only the traced extras. No new dependency. Decisions in MEMORY D-203.
 
 - [ ] **T-110** · Admin access dependency
   - Done when: `require_admin_role` checks role, `aal2` and the 8-hour limit (`forbidden`, `mfa_required`, `admin_session_expired`); API tests
@@ -2673,3 +2674,4 @@ Total: 399 tasks.
 | 2026-12-13 | 0.81 | T-094 done (table `user_authority_reference_numbers` with model and migration: one number per user and authority, own index on `authority_id`, two CHECKs on `reference_label`, `CASCADE` for the user, `RESTRICT` for the authority; the shared test helpers `add_and_flush` and `add_new_user` in `tests/support/database_rows.py`, now used by the users, authorities and reactivation codes table tests; no new dependency); DATA_MODEL 0.21 §3.1, §7, §8, §9, MEMORY 0.98 D-200 |
 | 2026-12-13 | 0.82 | T-095 done (`GET` and `POST /me/reference-numbers` with `409 reference_number_exists` and `422 authority_not_found`; new `features/authorities/service.py`; numbers of inactive authorities listed, sorted by name with `casefold()`, then id; no new dependency); API_DESIGN 0.31 §4.3, MEMORY 0.99 D-201 |
 | 2026-12-14 | 0.83 | T-096 done (`PATCH` and `DELETE /me/reference-numbers/{reference_number_id}`; another user's number or an unknown id gets `404 not_found`; numbers of inactive authorities can be changed and deleted; an empty `PATCH` body changes nothing; no new dependency); API_DESIGN 0.32 §4.3, MEMORY 1.00 D-202 |
+| 2026-12-14 | 0.84 | T-109 done (`promote_user_to_admin --email`; only an `active` account becomes an admin, checked in the same WHERE; an unknown email, another status or a changed row → exit 1; already admin → exit 0 without a write; no message prints the email; no new dependency); MEMORY 1.01 D-203 |
