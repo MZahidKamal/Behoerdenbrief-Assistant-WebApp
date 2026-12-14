@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.82
+**Document Version:** 0.83
 **Status:** Draft
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-14
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -772,11 +772,12 @@ Total: 399 tasks.
   - Learn: Nested resources
   - Note: Done on 2026-12-13. `GET` and `POST /api/v1/me/reference-numbers` in `features/users/router.py`, with the service functions `list_own_reference_numbers` and `create_own_reference_number` and the repository functions `list_decrypted_reference_numbers_by_user_id` and `create_reference_number` (row id from `uuid4()`; a savepoint, and the named unique pair gives `409 reference_number_exists`). New `features/authorities/service.py` with `require_active_authority_by_id` (`422 authority_not_found`) and `get_authority_summaries_by_ids`, plus its repository, constants and exceptions. Numbers of inactive authorities are listed; the order is the authority name with `casefold()`, then the authority id. New test helpers `tests/support/fake_reference_number_repository.py`, `fake_authority_directory.py` and `reference_number_rows.py`; `build_fresh_login_header` in `tests/support/own_account_requests.py` is now public. New tests: 6 repository, 5 authorities service and 5 users service tests, and 13 API test functions (15 test runs); all 1537 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. The API types were regenerated; client lint, tests, tsc and build passed. Each of the 13 failure variants failed its target test, 3 with "DID NOT RAISE" and 10 on their own assertion, with only the traced extras; M2 first crashed, so the 201 and 409 API tests now use a client that returns the 500 response. The en and bn texts of the two new codes are left to a frontend task. No new dependency. Decisions in MEMORY D-201.
 
-- [ ] **T-096** · Reference numbers: update and delete
+- [x] **T-096** · Reference numbers: update and delete
   - Done when: `PATCH` and `DELETE /me/reference-numbers/{id}`; another user's id → 404; API tests
   - Depends on: T-095
   - Read: API_DESIGN §2.3, §4.3
   - Learn: Ownership checks
+  - Note: Done on 2026-12-14. `PATCH` and `DELETE /api/v1/me/reference-numbers/{reference_number_id}` in `features/users/router.py`, with the service functions `change_own_reference_number` and `delete_own_reference_number` and the repository functions `get_decrypted_reference_number_by_id`, `update_reference_number` and `delete_reference_number` (one WHERE on `id` and `user_id`, so another user's number or an unknown id gets `404 not_found`). New `ReferenceNumberNotFoundError`, `ReferenceNumberChangeRequest` and the shared `refuse_null_value`. An empty body only reads the number; a sent number is encrypted again with the row id. Numbers of inactive authorities can be changed and deleted. `FakeReferenceNumberRepository` got the three new methods. New tests: 7 repository, 4 users service tests, and 17 API test functions (20 test runs); all 1568 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. The API types were regenerated; client lint, tests, tsc and build passed. Of the 16 failure variants, 14 failed their target test on their own assertion and 1 with "DID NOT RAISE", with only the traced extras; M10 (without `populate_existing`) is equivalent, shown by a probe. No new dependency. Decisions in MEMORY D-202.
 
 - [ ] **T-097** · Frontend: registration form
   - Done when: Registration page with React Hook Form and Zod using the field limits; consents and disclaimer text; component tests
@@ -2671,3 +2672,4 @@ Total: 399 tasks.
 | 2026-12-13 | 0.80 | T-093 done (address and profile completion: `PATCH /me` with the address, all three fields together; the first address of a `verified` account sets `active` and `profile_completed_at` and calls the empty trial hook in `billing.service`; no new dependency); API_DESIGN 0.30 §1.12, §4.3, MEMORY 0.97 D-199 |
 | 2026-12-13 | 0.81 | T-094 done (table `user_authority_reference_numbers` with model and migration: one number per user and authority, own index on `authority_id`, two CHECKs on `reference_label`, `CASCADE` for the user, `RESTRICT` for the authority; the shared test helpers `add_and_flush` and `add_new_user` in `tests/support/database_rows.py`, now used by the users, authorities and reactivation codes table tests; no new dependency); DATA_MODEL 0.21 §3.1, §7, §8, §9, MEMORY 0.98 D-200 |
 | 2026-12-13 | 0.82 | T-095 done (`GET` and `POST /me/reference-numbers` with `409 reference_number_exists` and `422 authority_not_found`; new `features/authorities/service.py`; numbers of inactive authorities listed, sorted by name with `casefold()`, then id; no new dependency); API_DESIGN 0.31 §4.3, MEMORY 0.99 D-201 |
+| 2026-12-14 | 0.83 | T-096 done (`PATCH` and `DELETE /me/reference-numbers/{reference_number_id}`; another user's number or an unknown id gets `404 not_found`; numbers of inactive authorities can be changed and deleted; an empty `PATCH` body changes nothing; no new dependency); API_DESIGN 0.32 §4.3, MEMORY 1.00 D-202 |
