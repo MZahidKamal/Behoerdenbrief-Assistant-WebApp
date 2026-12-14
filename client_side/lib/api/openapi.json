@@ -365,6 +365,105 @@
           }
         ]
       }
+    },
+    "/api/v1/me/reference-numbers/{reference_number_id}": {
+      "patch": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Change Own Reference Number",
+        "description": "Change one own reference number (API_DESIGN §4.3).\n\nAccess: User. A missing field keeps its value; an empty body changes\nnothing. Numbers of inactive authorities can be changed too. Another\nuser's number, or an unknown id, gets `404 not_found` (API_DESIGN §2.3).\n\nArgs:\n    reference_number_id: The id of the number, from the path.\n    reference_number_change_request: The checked and trimmed body.\n    current_user: The account and its checked token.\n    database_session: The session of the request.\n    encryption_keys: Encrypt the new number and decrypt the stored one.\n\nReturns:\n    The number after the change, with plain values.",
+        "operationId": "update_own_reference_number",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reference_number_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Reference Number Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReferenceNumberChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReferenceNumberResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "users"
+        ],
+        "summary": "Remove Own Reference Number",
+        "description": "Delete one own reference number (API_DESIGN §4.3).\n\nAccess: User. Numbers of inactive authorities can be deleted too. Another\nuser's number, or an unknown id, gets `404 not_found` (API_DESIGN §2.3).\n\nArgs:\n    reference_number_id: The id of the number, from the path.\n    current_user: The account and its checked token.\n    database_session: The session of the request.\n\nReturns:\n    An empty `204` answer.",
+        "operationId": "delete_own_reference_number",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "reference_number_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Reference Number Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -647,6 +746,40 @@
         ],
         "title": "ReferenceNumberAuthorityResponse",
         "description": "The authority of one reference number (API_DESIGN §4.3).\n\nAttributes:\n    id: The authority id.\n    display_name: The name of the authority."
+      },
+      "ReferenceNumberChangeRequest": {
+        "properties": {
+          "reference_label": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Label"
+          },
+          "reference_number": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 50,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference Number"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ReferenceNumberChangeRequest",
+        "description": "The body of `PATCH /api/v1/me/reference-numbers/{reference_number_id}`.\n\nA missing field keeps its stored value; a sent `null` is refused; an empty\nbody changes nothing (API_DESIGN §4.3).\n\nAttributes:\n    reference_label: The new name of the number.\n    reference_number: The new number itself."
       },
       "ReferenceNumberCreationRequest": {
         "properties": {

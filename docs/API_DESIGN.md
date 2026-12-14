@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.31
+**Document Version:** 0.32
 **Status:** Draft
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-14
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -567,7 +567,7 @@ The backend checks the password against leaked passwords (SECURITY §4.1), sets 
 
 #### Reference numbers — `/api/v1/me/reference-numbers`
 
-Access: User. One reference number per authority (it fills `{{REFERENCE_NUMBER}}` and the reference block, RAG §7.6). `GET` also lists the numbers of inactive authorities; the order is the authority `display_name` without case (`casefold()`), then the authority id (MEMORY D-201).
+Access: User. One reference number per authority (it fills `{{REFERENCE_NUMBER}}` and the reference block, RAG §7.6). `GET` also lists the numbers of inactive authorities; the order is the authority `display_name` without case (`casefold()`), then the authority id (MEMORY D-201). `PATCH` and `DELETE` also work on numbers of inactive authorities; an empty `PATCH` body changes nothing and returns the stored number (MEMORY D-202).
 
 | Endpoint | Request | Response |
 |---|---|---|
@@ -1403,3 +1403,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-13 | 0.29 | §4.3: `PATCH /me` for name and date of birth: the own account may match, any other account gives `409`; a sent `null`, an address field before T-093 and a date of birth under 18 give `422`; an empty body changes nothing (T-092, MEMORY D-198) |
 | 2026-12-13 | 0.30 | §1.12: the postal code has only the digits `0`–`9`; §4.3: `PATCH /me` takes the address (all three fields or none, `required` per missing field, after the age check); the first address of a `verified` account makes it `active`, sets `profile_completed_at` and calls the trial hook; the identity is written first (T-093, MEMORY D-199) |
 | 2026-12-13 | 0.31 | §4.3: `GET /me/reference-numbers` also lists the numbers of inactive authorities, ordered by the authority name without case, then by the authority id (T-095, MEMORY D-201) |
+| 2026-12-14 | 0.32 | §4.3: `PATCH` and `DELETE /me/reference-numbers/{reference_number_id}` also work on numbers of inactive authorities; an empty `PATCH` body changes nothing and returns the stored number (T-096, MEMORY D-202) |

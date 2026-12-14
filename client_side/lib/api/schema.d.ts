@@ -303,6 +303,55 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/reference-numbers/{reference_number_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove Own Reference Number
+         * @description Delete one own reference number (API_DESIGN §4.3).
+         *
+         *     Access: User. Numbers of inactive authorities can be deleted too. Another
+         *     user's number, or an unknown id, gets `404 not_found` (API_DESIGN §2.3).
+         *
+         *     Args:
+         *         reference_number_id: The id of the number, from the path.
+         *         current_user: The account and its checked token.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         An empty `204` answer.
+         */
+        delete: operations["delete_own_reference_number"];
+        options?: never;
+        head?: never;
+        /**
+         * Change Own Reference Number
+         * @description Change one own reference number (API_DESIGN §4.3).
+         *
+         *     Access: User. A missing field keeps its value; an empty body changes
+         *     nothing. Numbers of inactive authorities can be changed too. Another
+         *     user's number, or an unknown id, gets `404 not_found` (API_DESIGN §2.3).
+         *
+         *     Args:
+         *         reference_number_id: The id of the number, from the path.
+         *         reference_number_change_request: The checked and trimmed body.
+         *         current_user: The account and its checked token.
+         *         database_session: The session of the request.
+         *         encryption_keys: Encrypt the new number and decrypt the stored one.
+         *
+         *     Returns:
+         *         The number after the change, with plain values.
+         */
+        patch: operations["update_own_reference_number"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -481,6 +530,23 @@ export interface components {
             id: string;
             /** Display Name */
             display_name: string;
+        };
+        /**
+         * ReferenceNumberChangeRequest
+         * @description The body of `PATCH /api/v1/me/reference-numbers/{reference_number_id}`.
+         *
+         *     A missing field keeps its stored value; a sent `null` is refused; an empty
+         *     body changes nothing (API_DESIGN §4.3).
+         *
+         *     Attributes:
+         *         reference_label: The new name of the number.
+         *         reference_number: The new number itself.
+         */
+        ReferenceNumberChangeRequest: {
+            /** Reference Label */
+            reference_label?: string | null;
+            /** Reference Number */
+            reference_number?: string | null;
         };
         /**
          * ReferenceNumberCreationRequest
@@ -953,6 +1019,70 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReferenceNumberResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_own_reference_number: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference_number_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_own_reference_number: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                reference_number_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReferenceNumberChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
