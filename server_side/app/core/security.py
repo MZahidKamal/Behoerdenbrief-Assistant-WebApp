@@ -59,6 +59,12 @@ EMAIL_OTP_AUTHENTICATION_METHOD: Final = "otp"
 # value is fixed in the documents (MEMORY D-184).
 USER_SESSION_LIFETIME: Final = timedelta(days=30)
 
+# An admin session ends 8 hours after its start. The start is the smallest
+# `amr` time, so a token refresh and the TOTP step do not extend it (SECURITY
+# §4.2, MEMORY D-172). There is no setting for it: the value is fixed in the
+# documents.
+ADMIN_SESSION_LIFETIME: Final = timedelta(hours=8)
+
 # A new password needs a login under 5 minutes old (API_DESIGN §2.4).
 RECENT_LOGIN_LIFETIME: Final = timedelta(minutes=5)
 
@@ -191,6 +197,43 @@ class AccountReadOnlyError(AppException):
     code = CommonErrorCode.ACCOUNT_READ_ONLY
     status = 403
     title = "Account is read-only"
+
+
+class ForbiddenError(AppException):
+    """The endpoint is only for admins, and the account is not an admin.
+
+    The role comes from `users.role`, never from the token (SECURITY §4.3).
+    A `403` has no login challenge, so there is no `WWW-Authenticate` header.
+    """
+
+    code = CommonErrorCode.FORBIDDEN
+    status = 403
+    title = "Forbidden"
+
+
+class MfaRequiredError(AppException):
+    """The endpoint is only for admins, and the session is not `aal2`.
+
+    The admin has not finished the 2FA step (API_DESIGN §2.2). A `403` has
+    no login challenge, so there is no `WWW-Authenticate` header.
+    """
+
+    code = CommonErrorCode.MFA_REQUIRED
+    status = 403
+    title = "Two-factor authentication required"
+
+
+class AdminSessionExpiredError(AppException):
+    """The admin session started 8 hours ago or earlier (SECURITY §4.2).
+
+    The admin must log in again with 2FA. The session is not ended, because
+    it is still a valid user session. A `403` has no login challenge, so
+    there is no `WWW-Authenticate` header.
+    """
+
+    code = CommonErrorCode.ADMIN_SESSION_EXPIRED
+    status = 403
+    title = "Admin session expired"
 
 
 class MfaLevel(StrEnum):

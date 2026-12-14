@@ -1,8 +1,9 @@
 """Shared values and helpers for API tests with a logged-in user.
 
 `tests/api/conftest.py`, `tests/api/test_current_user.py`,
-`tests/api/test_access_levels.py`, `tests/api/test_last_activity.py` and
-`tests/api/test_session_limit.py` use them. All values are invented.
+`tests/api/test_access_levels.py`, `tests/api/test_last_activity.py`,
+`tests/api/test_session_limit.py` and `tests/api/test_admin_access.py` use
+them. All values are invented.
 """
 
 from datetime import UTC, datetime
@@ -15,7 +16,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
-from app.features.users.constants import AccountStatus
+from app.features.users.constants import AccountStatus, UserRole
 from app.features.users.models import User
 from tests.factories.users import build_user
 from tests.support.access_tokens import sign_access_token
@@ -38,12 +39,14 @@ CURRENT_USER_ROUTE_PATH = "/test-only/current-user"
 ACTIVE_USER_ROUTE_PATH = "/test-only/active-user"
 PLAN_USER_ROUTE_PATH = "/test-only/plan-user"
 ACCOUNT_READ_ONLY_ROUTE_PATH = "/test-only/account-read-only"
+ADMIN_USER_ROUTE_PATH = "/test-only/admin-user"
 
 
 async def save_user(
     engine: AsyncEngine,
     account_status: AccountStatus,
     last_login_at: datetime | None = None,
+    role: UserRole = UserRole.USER,
 ) -> UUID:
     """Save one invented user with this status in the TestDB.
 
@@ -51,11 +54,16 @@ async def save_user(
         engine: The engine for the TestDB.
         account_status: The status of the new account.
         last_login_at: The stored last activity; `None` means none yet.
+        role: The role of the new account.
 
     Returns:
         The id of the new user.
     """
-    user = build_user(account_status=account_status.value, last_login_at=last_login_at)
+    user = build_user(
+        account_status=account_status.value,
+        last_login_at=last_login_at,
+        role=role.value,
+    )
     user_id = user.id
     async with create_session_factory(engine)() as session:
         session.add(user)

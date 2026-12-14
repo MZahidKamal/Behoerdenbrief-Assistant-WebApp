@@ -25,16 +25,25 @@ from app.core.encryption import EncryptionKeys
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
 from app.core.security import (
+    ADMIN_SESSION_LIFETIME,
     USER_SESSION_LIFETIME,
     AccountDeletedError,
+    AdminSessionExpiredError,
     AuthenticationRequiredError,
+    ForbiddenError,
     InvalidTokenError,
+    MfaLevel,
+    MfaRequiredError,
     ProfileIncompleteError,
     SessionExpiredError,
     SupabaseAccessTokenVerifier,
     VerifiedAccessToken,
 )
-from app.features.users.constants import LAST_ACTIVITY_UPDATE_INTERVAL, AccountStatus
+from app.features.users.constants import (
+    LAST_ACTIVITY_UPDATE_INTERVAL,
+    AccountStatus,
+    UserRole,
+)
 from app.features.users.models import User
 from app.features.users.repository import get_user_by_id, update_last_login_at
 from app.integrations.authentication.base import (
@@ -541,6 +550,57 @@ async def get_plan_user(active_user: ActiveUser) -> AuthenticatedUser:
 
 # Routes that use the AI use only this type (API_DESIGN §2.2).
 PlanUser = Annotated[AuthenticatedUser, Depends(get_plan_user)]
+
+
+async def require_admin_role(
+    current_user: CurrentUser, clock: Annotated[Clock, Depends(get_clock)]
+) -> AuthenticatedUser:
+    """Allow only an admin with 2FA and a fresh login (API_DESIGN §2.2).
+
+    `CurrentUser` runs first, so a missing token, a session of 30 days or
+    more and a deleted account still get their own errors. The checks run in
+    the order of API_DESIGN §2.2: role, then MFA level, then session age.
+
+    Args:
+        current_user: The account and its checked token.
+        clock: Tells "now" for the 8-hour admin limit.
+
+    Returns:
+        The same account and token: role `admin`, MFA level `aal2`, and a
+        session that started less than 8 hours ago.
+
+    Raises:
+        ForbiddenError: The account is not an admin.
+        MfaRequiredError: The session has no 2FA step (`aal1`).
+        AdminSessionExpiredError: The session started 8 hours ago or
+            earlier (SECURITY §4.2).
+    """
+    # The role comes from `users.role`, never from the token (SECURITY §4.3).
+    # Each log line has only the fixed reason, never an id (RULES §8,
+    # MEMORY D-177).
+    if current_user.user.role != UserRole.ADMIN:
+        _log_refused_request("The account is not an admin.")
+        raise ForbiddenError()
+
+    if current_user.access_token.mfa_level != MfaLevel.TWO_FACTOR:
+        _log_refused_request("The session has no 2FA step.")
+        raise MfaRequiredError()
+
+    # The same form as the 30-day check in `get_current_user`: a session of
+    # exactly 8 hours is over. It is not ended, because it is still a valid
+    # user session (SECURITY §4.2).
+    if (
+        current_user.access_token.session_started_at
+        <= clock.now() - ADMIN_SESSION_LIFETIME
+    ):
+        _log_refused_request("The admin session is 8 hours old or older.")
+        raise AdminSessionExpiredError()
+
+    return current_user
+
+
+# Routes for admins use only this type (API_DESIGN §2.2).
+AdminUser = Annotated[AuthenticatedUser, Depends(require_admin_role)]
 
 
 async def check_authentication_rate_limit(
