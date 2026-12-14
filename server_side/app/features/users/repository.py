@@ -13,7 +13,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -778,6 +778,113 @@ async def create_reference_number(
         reference_number=reference_number,
         updated_at=reference_number_row.updated_at,
     )
+
+
+async def get_decrypted_reference_number_by_id(
+    database_session: AsyncSession,
+    *,
+    reference_number_id: UUID,
+    user_id: UUID,
+    encryption_keys: EncryptionKeys,
+) -> DecryptedReferenceNumber | None:
+    """Read one reference number of one user, with its plain value.
+
+    Args:
+        database_session: The session of the current request.
+        reference_number_id: The id of the number.
+        user_id: The account that must own the number.
+        encryption_keys: Decrypt the number.
+
+    Returns:
+        The number, or `None` when it does not exist or another user owns it.
+    """
+    reference_number_row = await database_session.scalar(
+        select(UserAuthorityReferenceNumber).where(
+            UserAuthorityReferenceNumber.id == reference_number_id,
+            UserAuthorityReferenceNumber.user_id == user_id,
+        )
+    )
+    if reference_number_row is None:
+        return None
+    return _build_decrypted_reference_number(reference_number_row, encryption_keys)
+
+
+async def update_reference_number(
+    database_session: AsyncSession,
+    *,
+    reference_number_id: UUID,
+    user_id: UUID,
+    reference_label: str | None,
+    reference_number: str | None,
+    encryption_keys: EncryptionKeys,
+) -> DecryptedReferenceNumber | None:
+    """Change the label or the number of one reference number of one user.
+
+    A sent number is encrypted again with the same row id (MEMORY D-122); a
+    missing one keeps the stored value. RETURNING gives the `updated_at` of the
+    trigger and also refreshes a row the session holds; `populate_existing`
+    stays to keep that explicit (MEMORY D-202).
+    The caller sends at least one value.
+
+    Args:
+        database_session: The session of the current request.
+        reference_number_id: The id of the number.
+        user_id: The account that must own the number.
+        reference_label: The new name, already trimmed, or `None` to keep it.
+        reference_number: The new plain number, already trimmed, or `None` to
+            keep it.
+        encryption_keys: Encrypt the new number and decrypt the stored one.
+
+    Returns:
+        The changed number with plain values, or `None` when it does not exist
+        or another user owns it.
+    """
+    changed_values: dict[str, object] = {}
+    if reference_label is not None:
+        changed_values["reference_label"] = reference_label
+    if reference_number is not None:
+        changed_values["reference_number_encrypted"] = _encrypt_reference_number(
+            reference_number, reference_number_id, encryption_keys
+        )
+    reference_number_row = await database_session.scalar(
+        update(UserAuthorityReferenceNumber)
+        .where(
+            UserAuthorityReferenceNumber.id == reference_number_id,
+            UserAuthorityReferenceNumber.user_id == user_id,
+        )
+        .values(changed_values)
+        .returning(UserAuthorityReferenceNumber),
+        # RETURNING already refreshes a held row; kept to state the intent.
+        execution_options={"populate_existing": True},
+    )
+    if reference_number_row is None:
+        return None
+    return _build_decrypted_reference_number(reference_number_row, encryption_keys)
+
+
+async def delete_reference_number(
+    database_session: AsyncSession, *, reference_number_id: UUID, user_id: UUID
+) -> bool:
+    """Delete one reference number of one user.
+
+    Args:
+        database_session: The session of the current request.
+        reference_number_id: The id of the number.
+        user_id: The account that must own the number.
+
+    Returns:
+        `True` when the number was deleted, `False` when it does not exist or
+        another user owns it.
+    """
+    deleted_reference_number_id = await database_session.scalar(
+        delete(UserAuthorityReferenceNumber)
+        .where(
+            UserAuthorityReferenceNumber.id == reference_number_id,
+            UserAuthorityReferenceNumber.user_id == user_id,
+        )
+        .returning(UserAuthorityReferenceNumber.id)
+    )
+    return deleted_reference_number_id is not None
 
 
 def _build_decrypted_reference_number(

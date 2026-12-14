@@ -229,6 +229,25 @@ def get_latest_allowed_date_of_birth(today: date) -> date:
     return today.replace(year=year_of_birth)
 
 
+def refuse_null_value(value: object) -> object:
+    """Refuse a sent `null`; Pydantic never checks a missing field's default.
+
+    Args:
+        value: The raw value from the request.
+
+    Returns:
+        The same value, for the field's own checks.
+
+    Raises:
+        PydanticCustomError: `invalid_format`: the value is `null`.
+    """
+    if value is None:
+        raise PydanticCustomError(
+            FieldErrorCode.INVALID_FORMAT, "The value must not be null."
+        )
+    return value
+
+
 PersonName = Annotated[
     str,
     StringConstraints(
@@ -485,22 +504,8 @@ class OwnAccountChangeRequest(BaseModel):
     )
     @classmethod
     def refuse_null(cls, value: object) -> object:
-        """Refuse a sent `null`; Pydantic never checks a missing field's default.
-
-        Args:
-            value: The raw value from the request.
-
-        Returns:
-            The same value, for the field's own checks.
-
-        Raises:
-            PydanticCustomError: `invalid_format`: the value is `null`.
-        """
-        if value is None:
-            raise PydanticCustomError(
-                FieldErrorCode.INVALID_FORMAT, "The value must not be null."
-            )
-        return value
+        """Refuse a sent `null` with `refuse_null_value`."""
+        return refuse_null_value(value)
 
 
 class ReferenceNumberCreationRequest(BaseModel):
@@ -517,6 +522,29 @@ class ReferenceNumberCreationRequest(BaseModel):
     authority_id: UUID
     reference_label: ReferenceLabel
     reference_number: ReferenceNumber
+
+
+class ReferenceNumberChangeRequest(BaseModel):
+    """The body of `PATCH /api/v1/me/reference-numbers/{reference_number_id}`.
+
+    A missing field keeps its stored value; a sent `null` is refused; an empty
+    body changes nothing (API_DESIGN §4.3).
+
+    Attributes:
+        reference_label: The new name of the number.
+        reference_number: The new number itself.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    reference_label: ReferenceLabel | None = None
+    reference_number: ReferenceNumber | None = None
+
+    @field_validator("reference_label", "reference_number", mode="before")
+    @classmethod
+    def refuse_null(cls, value: object) -> object:
+        """Refuse a sent `null` with `refuse_null_value`."""
+        return refuse_null_value(value)
 
 
 class ReferenceNumberAuthorityResponse(BaseModel):
