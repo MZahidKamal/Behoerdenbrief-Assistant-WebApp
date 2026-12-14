@@ -23,7 +23,7 @@ from app.core.encryption import (
     decrypt_text_column_value,
     encrypt_text_column_value,
 )
-from app.features.users.constants import AccountStatus
+from app.features.users.constants import AccountStatus, UserRole
 from app.features.users.models import (
     ReactivationCode,
     User,
@@ -256,6 +256,43 @@ async def update_account_status(
         update(User)
         .where(User.id == user_id, User.account_status == current_status)
         .values(account_status=new_status)
+        .returning(User.id)
+    )
+    return changed_user_id is not None
+
+
+async def update_role_of_active_user(
+    database_session: AsyncSession,
+    user_id: UUID,
+    current_role: UserRole,
+    new_role: UserRole,
+) -> bool:
+    """Change the role of one active account, but only from the expected role.
+
+    It only changes an account with the status `active`, so a deleted account
+    can never become an admin. The developer command `promote_user_to_admin`
+    uses it for `user` to `admin` (ARCHITECTURE §7.7).
+
+    Args:
+        database_session: The session of the caller.
+        user_id: The account id.
+        current_role: The role that the row must have now.
+        new_role: The role that the row gets.
+
+    Returns:
+        `True` when the row changed; `False` when no active row has this id
+        and this role.
+    """
+    # The database checks the role and the status in the same statement. So
+    # when the account changes at the same moment, the row stays as it is.
+    changed_user_id = await database_session.scalar(
+        update(User)
+        .where(
+            User.id == user_id,
+            User.role == current_role,
+            User.account_status == AccountStatus.ACTIVE,
+        )
+        .values(role=new_role)
         .returning(User.id)
     )
     return changed_user_id is not None

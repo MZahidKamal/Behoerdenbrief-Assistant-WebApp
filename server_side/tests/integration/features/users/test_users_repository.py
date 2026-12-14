@@ -6,6 +6,7 @@ from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import allure
+import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,6 +32,7 @@ from app.features.users.repository import (
     replace_reactivation_code,
     update_account_status,
     update_last_login_at,
+    update_role_of_active_user,
     update_user_address,
     update_user_identity,
 )
@@ -56,6 +58,7 @@ DUPLICATE_CHECK_STORY = "PRD A-07"
 PURGE_STORY = "DATA_MODEL §5"
 VERIFICATION_STORY = "API_DESIGN §4.2"
 PROFILE_COMPLETION_STORY = "DATA_MODEL §11"
+ADMIN_ROLE_STORY = "ARCHITECTURE §7.7"
 
 # Invented values of the account that a lookup must find. The factory gives
 # every other account its own email and hash.
@@ -514,6 +517,145 @@ async def test_update_account_status_keeps_other_rows_when_one_row_changes(
     assert stored_other_user is not None
     assert stored_wanted_user.account_status == "verified"
     assert stored_other_user.account_status == "registered"
+
+
+async def test_update_role_of_active_user_sets_admin_when_account_is_active(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(ADMIN_ROLE_STORY)
+
+    # Arrange: an active account with the default role `user`.
+    user = build_user(account_status=AccountStatus.ACTIVE.value)
+    user_id = user.id
+    test_database_session.add(user)
+    await test_database_session.commit()
+
+    # Act
+    was_changed = await update_role_of_active_user(
+        test_database_session, user_id, UserRole.USER, UserRole.ADMIN
+    )
+    await test_database_session.commit()
+
+    # Assert: the result comes from RETURNING, the role from the row.
+    stored_user = await _read_stored_user(test_database_session, user_id)
+    assert was_changed is True
+    assert stored_user is not None
+    assert stored_user.role == "admin"
+
+
+async def test_update_role_of_active_user_returns_false_when_role_is_not_current(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(ADMIN_ROLE_STORY)
+
+    # Arrange: an active account that is an admin already.
+    user = build_user(
+        account_status=AccountStatus.ACTIVE.value, role=UserRole.ADMIN.value
+    )
+    user_id = user.id
+    test_database_session.add(user)
+    await test_database_session.commit()
+
+    # Act: the row must have the role `user`, so nothing changes.
+    was_changed = await update_role_of_active_user(
+        test_database_session, user_id, UserRole.USER, UserRole.ADMIN
+    )
+    await test_database_session.commit()
+
+    # Assert
+    stored_user = await _read_stored_user(test_database_session, user_id)
+    assert was_changed is False
+    assert stored_user is not None
+    assert stored_user.role == "admin"
+
+
+@pytest.mark.parametrize(
+    "account_status",
+    [
+        AccountStatus.REGISTERED,
+        AccountStatus.VERIFIED,
+        AccountStatus.DELETED,
+        AccountStatus.PURGED,
+    ],
+)
+async def test_update_role_of_active_user_returns_false_when_status_is_not_active(
+    test_database_session: AsyncSession, account_status: AccountStatus
+) -> None:
+    allure.dynamic.story(ADMIN_ROLE_STORY)
+
+    # Arrange: an account that is not active. A purged account needs its own
+    # builder, because its email and name columns are empty.
+    if account_status == AccountStatus.PURGED:
+        user = _build_purged_user_with_hash()
+    else:
+        user = build_user(account_status=account_status.value)
+    user_id = user.id
+    test_database_session.add(user)
+    await test_database_session.commit()
+
+    # Act
+    was_changed = await update_role_of_active_user(
+        test_database_session, user_id, UserRole.USER, UserRole.ADMIN
+    )
+    await test_database_session.commit()
+
+    # Assert
+    stored_user = await _read_stored_user(test_database_session, user_id)
+    assert was_changed is False
+    assert stored_user is not None
+    assert stored_user.role == "user"
+
+
+async def test_update_role_of_active_user_returns_false_when_user_id_is_unknown(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(ADMIN_ROLE_STORY)
+
+    # Arrange: one active account, so a missing id check would change it.
+    user = build_user(account_status=AccountStatus.ACTIVE.value)
+    user_id = user.id
+    test_database_session.add(user)
+    await test_database_session.commit()
+
+    # Act
+    was_changed = await update_role_of_active_user(
+        test_database_session, uuid4(), UserRole.USER, UserRole.ADMIN
+    )
+    await test_database_session.commit()
+
+    # Assert
+    stored_user = await _read_stored_user(test_database_session, user_id)
+    assert was_changed is False
+    assert stored_user is not None
+    assert stored_user.role == "user"
+
+
+async def test_update_role_of_active_user_keeps_other_rows_when_one_row_changes(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(ADMIN_ROLE_STORY)
+
+    # Arrange: two active accounts with the role `user`.
+    wanted_user = build_user(account_status=AccountStatus.ACTIVE.value)
+    wanted_user_id = wanted_user.id
+    other_user = build_user(account_status=AccountStatus.ACTIVE.value)
+    other_user_id = other_user.id
+    test_database_session.add_all([wanted_user, other_user])
+    await test_database_session.commit()
+
+    # Act
+    await update_role_of_active_user(
+        test_database_session, wanted_user_id, UserRole.USER, UserRole.ADMIN
+    )
+    await test_database_session.commit()
+
+    # Assert
+    stored_wanted_user = await _read_stored_user(test_database_session, wanted_user_id)
+    stored_other_user = await _read_stored_user(test_database_session, other_user_id)
+    assert stored_wanted_user is not None
+    assert stored_other_user is not None
+    assert stored_wanted_user.role == "admin"
+    assert stored_other_user.role == "user"
 
 
 async def test_create_user_stores_encrypted_identity_when_user_is_new(

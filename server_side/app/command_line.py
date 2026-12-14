@@ -11,13 +11,19 @@ needs the settings loads them itself.
 """
 
 import argparse
+import asyncio
 import json
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from app.core.config import InvalidSettingsError
+
+if TYPE_CHECKING:
+    from pydantic import SecretStr
+    from sqlalchemy.ext.asyncio import AsyncSession
 
 # The program name in the help text, so it shows the real way to start it.
 PROGRAM_NAME = "python -m app.command_line"
@@ -95,6 +101,108 @@ def export_openapi_schema(parsed_arguments: argparse.Namespace) -> int:
     return 0
 
 
+def _add_promote_user_to_admin_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--email", required=True, help="The login email of the account."
+    )
+
+
+async def promote_user_to_admin_by_email(
+    database_session: AsyncSession, email: str
+) -> int:
+    """Give one active account the role `admin` (ARCHITECTURE §7.7).
+
+    No message shows the email or other personal data.
+
+    Args:
+        database_session: The session to read and change the account with.
+        email: The login email, as typed.
+
+    Returns:
+        0 when the account is an admin now or was one already; 1 when no
+        account has this email, it is not active, or it changed meanwhile.
+    """
+    # Import here, not at the top: listing the commands needs no settings.
+    from app.features.users.constants import AccountStatus, UserRole
+    from app.features.users.repository import (
+        get_user_by_email,
+        update_role_of_active_user,
+    )
+
+    # The email column is always lowercase, as in the users service.
+    user = await get_user_by_email(database_session, email.lower())
+    if user is None:
+        print("No account with this email.", file=sys.stderr)
+        return 1
+    if user.account_status != AccountStatus.ACTIVE:
+        print(
+            "Only an active account can become an admin. "
+            f"This account is {user.account_status}.",
+            file=sys.stderr,
+        )
+        return 1
+    if user.role == UserRole.ADMIN:
+        print("The account is already an admin.")
+        return 0
+
+    role_changed = await update_role_of_active_user(
+        database_session, user.id, UserRole.USER, UserRole.ADMIN
+    )
+    if not role_changed:
+        print(
+            "The account changed while the command ran. Run it again.",
+            file=sys.stderr,
+        )
+        return 1
+    await database_session.commit()
+    print(
+        "The account is now an admin. "
+        "It must set up 2FA before it can open the admin panel."
+    )
+    return 0
+
+
+async def _promote_user_to_admin_with_new_engine(
+    database_url: SecretStr, email: str
+) -> int:
+    from app.core.database import create_database_engine, create_session_factory
+
+    database_engine = create_database_engine(database_url)
+    try:
+        async with create_session_factory(database_engine)() as database_session:
+            return await promote_user_to_admin_by_email(database_session, email)
+    finally:
+        # Close the pooled connections before `asyncio.run` ends its loop.
+        await database_engine.dispose()
+
+
+def promote_user_to_admin(parsed_arguments: argparse.Namespace) -> int:
+    """Make the account with the given email an admin (ARCHITECTURE §7.7).
+
+    Args:
+        parsed_arguments: The read options; `email` is the login email.
+
+    Returns:
+        0 when the account is an admin now or was one already; 1 when a
+        setting is missing or wrong, or the account cannot become an admin.
+    """
+    from app.core.config import get_settings
+
+    # Without correct settings there is no database address. Show the short
+    # message (it never contains values), not a long traceback.
+    try:
+        settings = get_settings()
+    except InvalidSettingsError as error:
+        print(f"Cannot read the settings: {error}", file=sys.stderr)
+        return 1
+
+    return asyncio.run(
+        _promote_user_to_admin_with_new_engine(
+            settings.database_url, parsed_arguments.email
+        )
+    )
+
+
 # All real commands. Later tasks add one entry each.
 DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
     DeveloperCommand(
@@ -102,6 +210,12 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         description="Write the OpenAPI document to client_side/lib/api/openapi.json.",
         add_arguments=_add_export_openapi_schema_arguments,
         run=export_openapi_schema,
+    ),
+    DeveloperCommand(
+        name="promote_user_to_admin",
+        description="Give an active account the admin role (by its email).",
+        add_arguments=_add_promote_user_to_admin_arguments,
+        run=promote_user_to_admin,
     ),
 )
 

@@ -5,10 +5,14 @@ import json
 import runpy
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import allure
 import pytest
+from pydantic import SecretStr
 
+import app.command_line
+import app.core.config
 import app.main
 from app.command_line import (
     DEFAULT_OPENAPI_OUTPUT_PATH,
@@ -20,6 +24,14 @@ from app.core.config import InvalidSettingsError
 
 # Allure groups the results by feature. The commands belong to no feature.
 pytestmark = [allure.feature("server")]
+
+# The command never connects in these tests, so the address is never used.
+FAKE_DATABASE_URL = SecretStr("postgresql://localhost/never_used")
+TYPED_EMAIL = "someone@example.test"
+
+
+def _return_fake_settings() -> SimpleNamespace:
+    return SimpleNamespace(database_url=FAKE_DATABASE_URL)
 
 
 def _add_greeting_arguments(parser: argparse.ArgumentParser) -> None:
@@ -231,3 +243,85 @@ def test_export_openapi_schema_returns_1_with_message_when_settings_are_missing(
     assert exit_code == 1
     assert "APP_ENV" in capsys.readouterr().err
     assert not output_path.exists()
+
+
+def test_main_lists_promote_user_to_admin_when_no_command_is_given(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Arrange: the real list of commands.
+
+    # Act
+    exit_code = main([])
+
+    # Assert
+    assert exit_code == 0
+    assert "promote_user_to_admin" in capsys.readouterr().out
+
+
+def test_promote_user_to_admin_returns_1_with_message_when_settings_are_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Arrange: the command cannot read its settings.
+    def raise_invalid_settings_error() -> None:
+        raise InvalidSettingsError(
+            "Missing or invalid settings: DATABASE_URL (required)."
+        )
+
+    monkeypatch.setattr(app.core.config, "get_settings", raise_invalid_settings_error)
+
+    # Act
+    exit_code = main(["promote_user_to_admin", "--email", TYPED_EMAIL])
+
+    # Assert: a short message.
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "Cannot read the settings: "
+        "Missing or invalid settings: DATABASE_URL (required).\n"
+    )
+
+
+def test_promote_user_to_admin_passes_database_url_and_email_to_runner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange: fake settings and a runner that records what it gets.
+    received_arguments: list[object] = []
+
+    async def record_runner_arguments(database_url: SecretStr, email: str) -> int:
+        received_arguments.extend([database_url, email])
+        return 7
+
+    monkeypatch.setattr(app.core.config, "get_settings", _return_fake_settings)
+    monkeypatch.setattr(
+        app.command_line,
+        "_promote_user_to_admin_with_new_engine",
+        record_runner_arguments,
+    )
+
+    # Act
+    exit_code = main(["promote_user_to_admin", "--email", TYPED_EMAIL])
+
+    # Assert: the runner's exit code is passed through.
+    assert exit_code == 7
+    assert received_arguments == [FAKE_DATABASE_URL, TYPED_EMAIL]
+
+
+def test_promote_user_to_admin_stops_with_exit_code_2_when_email_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange: fake settings and a runner, so a missing check would return 0.
+    async def return_success_exit_code(database_url: SecretStr, email: str) -> int:
+        return 0
+
+    monkeypatch.setattr(app.core.config, "get_settings", _return_fake_settings)
+    monkeypatch.setattr(
+        app.command_line,
+        "_promote_user_to_admin_with_new_engine",
+        return_success_exit_code,
+    )
+
+    # Act and assert: argparse stops before the command runs.
+    with pytest.raises(SystemExit) as exit_information:
+        main(["promote_user_to_admin"])
+
+    assert exit_information.value.code == 2
