@@ -27,6 +27,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.core.database import create_database_engine, create_session_factory
 from app.core.dependencies import (
     ActiveUser,
+    AdminUser,
     AuthenticatedUser,
     CurrentUser,
     PlanUser,
@@ -50,6 +51,7 @@ from tests.support.access_tokens import (
 from tests.support.authenticated_requests import (
     ACCOUNT_READ_ONLY_ROUTE_PATH,
     ACTIVE_USER_ROUTE_PATH,
+    ADMIN_USER_ROUTE_PATH,
     CURRENT_USER_ROUTE_PATH,
     NOW,
     PLAN_USER_ROUTE_PATH,
@@ -258,6 +260,10 @@ def access_level_application(
     @application.get(PLAN_USER_ROUTE_PATH)
     async def get_plan_user_for_test(plan_user: PlanUser) -> dict[str, str]:
         return _describe_authenticated_user(plan_user)
+
+    @application.get(ADMIN_USER_ROUTE_PATH)
+    async def get_admin_user_for_test(admin_user: AdminUser) -> dict[str, str]:
+        return _describe_authenticated_user(admin_user)
 
     # Nothing raises `AccountReadOnlyError` yet (TASKS T-206). This route
     # raises it, so a test can check its Problem Details.

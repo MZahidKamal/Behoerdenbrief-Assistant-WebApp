@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.84
+**Document Version:** 0.85
 **Status:** Draft
 **Last updated:** 2026-12-14
 
@@ -867,11 +867,12 @@ Total: 399 tasks.
   - Learn: Privileged actions outside the web interface
   - Note: Done on 2026-12-14. Developer command `promote_user_to_admin --email <email>` in `app/command_line.py`: the sync `promote_user_to_admin` reads the settings and runs `_promote_user_to_admin_with_new_engine` with `asyncio.run`; the async `promote_user_to_admin_by_email` finds the account by the lowercased email and calls the new repository function `update_role_of_active_user` (one guarded UPDATE with `id`, the current role and the status `active` in the same WHERE). An unknown email, a status other than `active` and a row changed in between give exit 1; an account that is already an admin gives exit 0 without a write. No message prints the email. New tests: 5 repository, 7 command integration and 4 unit test functions (21 test runs); all 1589 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Of the 19 failure variants, 18 failed their target test on their own assertion and 1 with "DID NOT RAISE", with only the traced extras. No new dependency. Decisions in MEMORY D-203.
 
-- [ ] **T-110** · Admin access dependency
+- [x] **T-110** · Admin access dependency
   - Done when: `require_admin_role` checks role, `aal2` and the 8-hour limit (`forbidden`, `mfa_required`, `admin_session_expired`); API tests
   - Depends on: T-076
   - Read: API_DESIGN §2.2; SECURITY §4.2
   - Learn: Authorisation for privileged users
+  - Note: Done on 2026-12-14. FastAPI dependency `require_admin_role` in `app/core/dependencies.py` with the route type `AdminUser`: it builds on `CurrentUser` and checks, in this order, `users.role = admin` (`403 forbidden`), the MFA level `aal2` (`403 mfa_required`) and a session start (the smallest `amr` time) less than 8 hours ago (8 hours or more → `403 admin_session_expired`, and the session is not revoked); each refusal writes one INFO line without ids. New in `app/core/security.py`: `ADMIN_SESSION_LIFETIME` and the errors `ForbiddenError`, `MfaRequiredError` and `AdminSessionExpiredError`. `save_user` in `tests/support/authenticated_requests.py` takes a `role`; `access_level_client` has the route `/test-only/admin-user`. New tests: 12 API test functions in `tests/api/test_admin_access.py` (14 test runs); all 1603 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. All 18 failure variants failed their target test on their own assertion, with only the traced extras. No new dependency. Decisions in MEMORY D-204.
 
 - [ ] **T-111** · Table `admin_audit_logs`
   - Done when: Migration and model with the trigger that blocks deletion before two years; integration test
@@ -2675,3 +2676,4 @@ Total: 399 tasks.
 | 2026-12-13 | 0.82 | T-095 done (`GET` and `POST /me/reference-numbers` with `409 reference_number_exists` and `422 authority_not_found`; new `features/authorities/service.py`; numbers of inactive authorities listed, sorted by name with `casefold()`, then id; no new dependency); API_DESIGN 0.31 §4.3, MEMORY 0.99 D-201 |
 | 2026-12-14 | 0.83 | T-096 done (`PATCH` and `DELETE /me/reference-numbers/{reference_number_id}`; another user's number or an unknown id gets `404 not_found`; numbers of inactive authorities can be changed and deleted; an empty `PATCH` body changes nothing; no new dependency); API_DESIGN 0.32 §4.3, MEMORY 1.00 D-202 |
 | 2026-12-14 | 0.84 | T-109 done (`promote_user_to_admin --email`; only an `active` account becomes an admin, checked in the same WHERE; an unknown email, another status or a changed row → exit 1; already admin → exit 0 without a write; no message prints the email; no new dependency); MEMORY 1.01 D-203 |
+| 2026-12-14 | 0.85 | T-110 done (`require_admin_role` and `AdminUser`: the role from `users.role`, then `aal2`, then the 8-hour limit from the smallest `amr` time; `403 forbidden`, `mfa_required` and `admin_session_expired` without `WWW-Authenticate`; the session is not revoked; no new dependency); MEMORY 1.02 D-204 |
