@@ -11,7 +11,7 @@
 
 # A fixed project name, so containers, network and volume always get the
 # same names, from any folder.
-name: behoerdenbrief
+name: bbaw_redis_server_client_container
 
 services:
   # Redis: the queue for background tasks (Celery), task results, rate limits
