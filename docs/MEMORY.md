@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.04
+**Document Version:** 1.05
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -623,6 +623,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decisions in the T-112 planning: Q1 a, Q2 a, Q3 a, Q4 a, Q5 a, Q6 a, Q7 a, Q8 a, Q9 a. The helper cannot tell which field is personal, so the caller decides (Q5). Mutation M1 (flush removed) failed test 7 with "DID NOT RAISE", because the foreign key error then appears only at commit; tests 1 to 6 still passed through autoflush.
 - Alternatives (all not chosen): Q1: only one service function, or a shared module in `core/`; Q2: `add` without flush, or an own savepoint; Q3: a StrEnum `AdminAuditTargetTable`, or a free string; Q4: a free `dict[str, Any]`; Q5: refuse `change_details` for the `users` table; Q6: `UUID | None` only; Q7: also unit tests with a mocked session; Q8: move the constant to `tests/support` and edit the T-111 test file; Q9: drop the protocol.
 - Details: PRD AD-13; DATA_MODEL §3.10, §5; TASKS T-112; MEMORY D-205
+
+#### D-207 · 2026-12-15 · Active authorities for users: `GET /authorities`, sort, null description and moved test helpers
+- Decision: `GET /api/v1/authorities` (T-113) in the new `features/authorities/router.py`, with access level User (`CurrentUser`) and only the general rate limit. The repository function `list_active_authorities` loads the rows with `is_active` true; the service function `list_active_authorities` returns the frozen dataclass `ActiveAuthority` (`id`, `display_name`, `description`) and sorts in Python by `display_name.casefold()`, then by the id, like D-201; `AuthoritySummary` stays unchanged. The response is a plain `items` array (API_DESIGN §1.6) of `id`, `display_name` and `description`; an empty description is `null` (API_DESIGN §1.3); `alternative_names` is not sent. The test helpers `_save_rows` and `_save_user` moved to `tests/support` as `save_and_commit_rows` (`database_rows.py`) and `save_encrypted_user_for_application` (`own_account_requests.py`, with an `email_prefix` parameter); `_save_user` in `test_me_reference_numbers.py` stays as a one-call wrapper. The API tests check only their own rows, because other tests commit authorities to the same TestDB.
+- Reason: Developer decisions in the T-113 planning: Q1 a, Q2 a (changed by Q6), Q3 a, Q4 a, Q5 a, Q6 b, Q7 a, Q8 a, Q9 a. `get_current_user` refuses a `registered` account with `401 invalid_token`. The kill of mutation M3 (id tie-break removed) relies on the insertion order of the rows, which Postgres does not promise without `ORDER BY` (Q8).
+- Alternatives (all not chosen): Q1: SQL `ORDER BY lower(display_name), id`, or no fixed order; Q2: new private helpers in the new test file; Q3: leave the key out; Q4: add `description` to `AuthoritySummary`, or return the `Authority` table model to the router; Q5: a new rate limit group; Q6: use the existing `save_user` and move only `_save_rows`; Q7: a default `email_prefix` and every call changed, or 32 single Edits; Q8: rewrite test 1; Q9: ask before each of push, PR and merge.
+- Details: API_DESIGN §1.3, §1.6, §2.2, §4.4; PRD U-08, E-09; TASKS T-113; MEMORY D-178, D-201
 
 ### 2.4 AI and RAG (D-060 – D-079)
 
@@ -1394,3 +1400,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-14 | 1.02 | D-204 (access level Admin: `require_admin_role` on `CurrentUser`; the role from `users.role`, then `aal2`, then the 8-hour limit from the smallest `amr` time; three `403` errors in `core/security.py`; no revoke; one INFO line per refusal; no new package) |
 | 2026-12-15 | 1.03 | D-205 (table `admin_audit_logs`: shared trigger functions `reject_delete_before_retention_period()` with `'2 years'` and `reject_update()`, `search_path = ''`, `EXECUTE` revoked; CHECK through `build_allowed_values_check`; `RESTRICT`; revoke from three roles, RLS not forced; M16/M17 on test support code as a one-time exception; M11 equivalent; no new package) |
 | 2026-12-15 | 1.04 | D-206 (audit log helper `record_admin_action`: add and flush in the caller's session, never commit; protocol `AdminAuditRepository`; table name from the model's `__tablename__`; field changes as old and new; `target_id` as text; integration tests only; no new package) |
+| 2026-12-15 | 1.05 | D-207 (active authorities for users: `GET /authorities` with access level User; sort by `casefold()` then id; `description` null when empty; new `ActiveAuthority`; test helpers moved to `tests/support`; the M3 kill relies on insertion order; no new package) |
