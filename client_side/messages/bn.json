@@ -112,6 +112,24 @@
     "reactivationAvailableText": "আপনি এটি আবার চালু করতে পারেন। নতুন করে বিনামূল্যে ট্রায়াল পাওয়া যাবে না।",
     "reactivateAccountButton": "অ্যাকাউন্ট আবার চালু করুন"
   },
+  "verificationCode": {
+    "title": "আপনার ইমেইল নিশ্চিত করুন",
+    "sentToText": "আমরা {email} ঠিকানায় একটি কোড পাঠিয়েছি।",
+    "emailNeededText": "আপনার ইমেইল ঠিকানা আর ইমেইলে পাওয়া কোডটি লিখুন।",
+    "emailLabel": "ইমেইল",
+    "codeLabel": "কোড",
+    "codeHint": "ইমেইলে পাওয়া ৬টি সংখ্যা",
+    "submit": "ইমেইল নিশ্চিত করুন",
+    "resendButton": "আবার কোড পাঠান",
+    "resendCountdown": "আবার কোড পাঠান ({seconds} সেকেন্ড)",
+    "resendNoticeText": "এই ইমেইল ঠিকানায় যদি কোনো কোড পাঠানোর কথা থাকে, তাহলে আমরা একটি নতুন কোড পাঠিয়েছি।",
+    "successTitle": "ইমেইল নিশ্চিত হয়েছে",
+    "successText": "এখন আপনি লগইন করতে পারেন।",
+    "loginLink": "লগইন করুন",
+    "errorSummaryTitle": "অনুগ্রহ করে এগুলো ঠিক করুন:",
+    "errorSummaryItem": "{fieldLabel}: {errorText}",
+    "apiErrorTitle": "কাজটি হয়নি"
+  },
   "fieldErrors": {
     "required": "অনুগ্রহ করে এই ঘরটি পূরণ করুন।",
     "too_long": "লেখাটি খুব লম্বা।",
@@ -121,6 +139,7 @@
     "minimum_age_not_met": "আপনার বয়স কমপক্ষে ১৮ বছর হতে হবে।",
     "password_too_short": "পাসওয়ার্ডে কমপক্ষে ১২টি অক্ষর থাকতে হবে।",
     "password_rejected": "এই পাসওয়ার্ডটি নিরাপদ নয়। অনুগ্রহ করে অন্য একটি পাসওয়ার্ড বেছে নিন।",
-    "consent_required": "এগিয়ে যেতে অনুগ্রহ করে এটি মেনে নিন।"
+    "consent_required": "এগিয়ে যেতে অনুগ্রহ করে এটি মেনে নিন।",
+    "six_digits_required": "৬টি সংখ্যা লিখুন।"
   }
 }

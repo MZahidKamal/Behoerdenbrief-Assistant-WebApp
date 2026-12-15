@@ -163,6 +163,57 @@ describe("sendApiRequest: building the request", () => {
     // Assert
     expect(responseBody).toBeUndefined();
   });
+
+  it("test_send_api_request_returns_undefined_when_status_202_has_no_body", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(new Response(null, { status: 202 }));
+
+    // Act and Assert
+    await expect(
+      sendApiRequest("/api/v1/registrations/verification-code", {
+        method: "POST",
+        body: { email: "rahim@example.com" },
+      }),
+    ).resolves.toBeUndefined();
+  });
+
+  it("test_send_api_request_returns_json_when_status_202_has_body", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({ job_id: "job-1" }, 202));
+
+    // Act
+    const responseBody = await sendApiRequest("/api/v1/letters", {
+      method: "POST",
+    });
+
+    // Assert
+    expect(responseBody).toEqual({ job_id: "job-1" });
+  });
+
+  it("test_send_api_request_rethrows_other_error_when_body_read_fails", async () => {
+    // Arrange
+    const otherError = new DOMException("The body read was stopped.", "AbortError");
+    const response = new Response("{}", { status: 200 });
+    vi.spyOn(response, "json").mockRejectedValue(otherError);
+    fetchMock.mockResolvedValue(response);
+
+    // Act and Assert
+    await expect(sendApiRequest("/api/v1/me")).rejects.toBe(otherError);
+  });
+
+  it("test_send_api_request_throws_unexpected_response_when_202_body_not_json", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(new Response("not json", { status: 202 }));
+
+    // Act
+    const apiError = await catchApiError(
+      sendApiRequest("/api/v1/letters", { method: "POST" }),
+    );
+
+    // Assert
+    expect(apiError.code).toBe(unexpectedResponseErrorCode);
+    expect(apiError.status).toBe(202);
+  });
 });
 
 describe("sendApiRequest: base URL and path checks", () => {
