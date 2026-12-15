@@ -18,7 +18,7 @@ services:
   # and one-time download tokens (ARCHITECTURE §3).
   redis:
     # An exact version, never "latest", so every computer runs the same Redis.
-    image: redis:8.12.0-alpine
+    image: redis:8.12.1-alpine
     restart: unless-stopped
     ports:
       # Only this computer can reach the local Redis. It has no password, so
