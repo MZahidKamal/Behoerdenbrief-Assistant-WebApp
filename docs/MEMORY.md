@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.10
+**Document Version:** 1.11
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -1195,6 +1195,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q1: the form without an API call, only an `onValidSubmit` prop, or T-097 doing also the redirect, the 409 alerts and server field errors; Q2: `react-hook-form` and `zod` with an own resolver, or no new package with an own `useState` form; Q3: native `<label>` and `<input type="checkbox">` without shadcn, or shadcn plus `field` and `collapsible`; Q4: `features/registration/` or `features/auth/`; Q5: only the format and a real past date in the browser; Q6: only the length 1–50 in the browser; Q7: Zod `z.email()` plus at most 254 characters; Q8: only the register page now, the shared layout with T-100; Q9: branch `feat/T-097-register-page`.
 - Details: PRD A-01, A-06; API_DESIGN §1.12, §4.2; SCREENS S-03, S-04; UI_DESIGN §9; ARCHITECTURE §3.2, §6; TASKS T-097, T-098; MEMORY D-135, D-153, D-189
 
+#### D-231 · 2026-12-15 · Registration results
+- Decision: After `201` the registration form keeps the sent email in the module store `features/users/registration-email-store.ts` (`rememberRegistrationEmail`, `readRegistrationEmail`, `forgetRegistrationEmail`; JavaScript memory only, never in the URL or browser storage, lost on reload) and opens `/verify-code` with `router.push` (page in T-099). `409 possible_existing_account` shows an info alert with the links "Log in" → `/login` and "Reset password" → `/reset-password`, without any email. `409 reactivation_available` shows an info alert with "There is no new free trial" and a `Link` styled with `buttonVariants({ variant: "secondary" })` "Reactivate account" → `/reactivate`. Both alerts get `tabIndex={-1}` and take the focus after each answer. `422 validation_failed` field errors are mapped by JSON pointer in `getRegistrationFieldErrors` (`features/users/registration-api-errors.ts`; unknown pointers skipped) and set with `setError`; the error summary shows and takes the focus; a code without a `fieldErrors` text shows the `invalid_format` text; when no pointer matches, the general alert shows. `422 password_rejected` is a field error under the password (`fieldErrors.password_rejected`, the same wording as `errors.password_rejected`). New text `fieldErrors.too_short`. Every other error keeps the general alert. No new package.
+- Reason: The developer chose option A for Q-1 to Q-11 on 2026-12-15, plus the `too_short` text. SCREENS S-04 keeps the email in memory, not in the URL. The API also sends `password_rejected` when Supabase Auth rejects a password, so the text does not name the leaked-password list. Info alerts have no alert role, so the focus moves to them.
+- Alternatives (all not chosen): Q-1: a placeholder `/verify-code` page; Q-2: a React context in `app/(auth)/layout.tsx`, or `sessionStorage`; Q-3: `router.replace`; Q-4: text only, no links; Q-5: the Base UI `Button` with a `render` prop; Q-6: `role="status"` without moving the focus, or no extra handling; Q-7: only the general alert; Q-8: the SCREENS wording "this password is in a leaked-password list"; Q-9: a special text per status; Q-10: only TASKS and MEMORY; Q-11: branch `feat/T-098-register-results`.
+- Details: PRD A-07, A-10; API_DESIGN §3.1, §4.2; SCREENS S-04, S-05, S-07; UI_DESIGN §11, §12; TASKS T-098, T-099; MEMORY D-230
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1436,3 +1442,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-15 | 1.08 | D-210 (seed command `seed_initial_data`: `seed/initial_data.toml` read with `tomllib`; `InitialAuthority` with the admin API rules and `extra="forbid"`; file checked before settings; only missing authorities inserted through `create_authority`, case ignored, never changed; no audit entry; Dockerfile copies `seed/`; no new package) |
 | 2026-12-15 | 1.09 | D-157 (local Docker project names: Supabase `project_id` `bbaw_supabase_container` and Compose `name:` `bbaw_redis_server_client_container`; `ci.yml` and README use the new database container name; test database name and image tag unchanged; fresh start after a `pg_dumpall` backup, no volume copy; no new package) |
 | 2026-12-15 | 1.10 | D-230 (registration form: `features/users/` with Zod schema, hook and component; shared `app/(auth)/layout.tsx`; D-189 rules in the browser with age 18 on the Berlin date; error summary with focus; one general API error alert, T-098 adds the rest; shadcn `label` and `checkbox`; new packages `react-hook-form` 7.93.0, `zod` 4.6.7, `@hookform/resolvers` 7.0.12); §2.7 range widened to D-130 – D-149, D-230 – D-249 |
+| 2026-12-15 | 1.11 | D-231 (registration results: email in a memory-only module store, `router.push("/verify-code")`; 409 info alerts with focus, links to `/login`, `/reset-password` and `/reactivate`, no email; 422 field errors by JSON pointer with `setError` and the error summary, `invalid_format` text for codes without a text; `password_rejected` under the password; `fieldErrors.too_short`; no new package) |
