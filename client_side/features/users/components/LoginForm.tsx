@@ -1,0 +1,317 @@
+"use client";
+
+/**
+ * The login form (SCREENS S-03; PRD A-01): email and password, the login
+ * with Supabase Auth in the browser, one general message for a refused
+ * login (SECURITY §4.1), and the links to the other auth pages.
+ */
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useTranslations, type Messages } from "next-intl";
+import { useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useLogIn } from "@/features/users/hooks/useLogIn";
+import {
+  getLoginErrorKind,
+  LoginFailedError,
+} from "@/features/users/login-errors";
+import {
+  loginFormSchema,
+  type LoginFieldName,
+  type LoginFormInput,
+  type LoginFormValues,
+} from "@/features/users/login-form-schema";
+import {
+  getPathAfterLogin,
+  getSafeNextPath,
+} from "@/features/users/login-redirect";
+import { ApiError, useApiErrorText } from "@/lib/api";
+
+/** One key of the `fieldErrors` group in the message files. */
+type FieldErrorMessageKey = keyof Messages["fieldErrors"];
+
+// The API code of a deleted account (SCREENS §1.1).
+const accountDeletedErrorCode = "account_deleted";
+
+// Fields in the order of the form; the error summary keeps this order.
+const loginFieldNames: LoginFieldName[] = ["email", "password"];
+
+// The id of each field's input; labels and errors refer to it.
+const fieldIds: Record<LoginFieldName, string> = {
+  email: "login-email",
+  password: "login-password",
+};
+
+// The key of each field's label text in the `login` messages.
+const fieldLabelKeys = {
+  email: "emailLabel",
+  password: "passwordLabel",
+} as const satisfies Record<LoginFieldName, keyof Messages["login"]>;
+
+// An empty form.
+const emptyFormValues: LoginFormInput = { email: "", password: "" };
+
+/** Give the id of a field's error text. */
+function getErrorId(fieldName: LoginFieldName): string {
+  return `${fieldIds[fieldName]}-error`;
+}
+
+/**
+ * The login form. After the login it goes to the page that `GET /me`
+ * and the `next` query value pick (SCREENS §1.1).
+ *
+ * @returns The form with its messages and links.
+ */
+export function LoginForm() {
+  const translateLogin = useTranslations("login");
+  const translateFieldError = useTranslations("fieldErrors");
+  const translateError = useTranslations("errors");
+  const getApiErrorText = useApiErrorText();
+  const router = useRouter();
+  const logIn = useLogIn();
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
+  // The failed submit whose summary already took the focus.
+  const focusedFailedSubmitCountRef = useRef(0);
+  const accountDeletedAlertRef = useRef<HTMLDivElement>(null);
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+
+  // Fields are checked when they lose focus and on submit (UI_DESIGN §11).
+  const {
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<LoginFormInput, unknown, LoginFormValues>({
+    resolver: zodResolver(loginFormSchema),
+    defaultValues: emptyFormValues,
+    mode: "onBlur",
+    shouldFocusError: false,
+  });
+
+  const isAccountDeleted =
+    logIn.error instanceof ApiError &&
+    logIn.error.code === accountDeletedErrorCode;
+
+  // After each failed submit, the focus moves to the error summary once it
+  // is on the page. react-hook-form sends the errors to React after
+  // onInvalid, so the summary can appear one render later; the effect runs
+  // after every render, and moves the focus only once per failed submit.
+  useEffect(() => {
+    const errorSummaryElement = errorSummaryRef.current;
+    if (
+      failedSubmitCount === focusedFailedSubmitCountRef.current ||
+      errorSummaryElement === null
+    ) {
+      return;
+    }
+    focusedFailedSubmitCountRef.current = failedSubmitCount;
+    errorSummaryElement.focus();
+  });
+
+  // The account-deleted message takes the focus, so a screen reader
+  // reads it (an info alert has no alert role).
+  useEffect(() => {
+    if (isAccountDeleted) {
+      accountDeletedAlertRef.current?.focus();
+    }
+  }, [isAccountDeleted]);
+
+  /** Give the text of a field's error, or undefined when it has none. */
+  function getFieldErrorText(fieldName: LoginFieldName): string | undefined {
+    const fieldErrorCode = errors[fieldName]?.message;
+    if (fieldErrorCode === undefined) {
+      return undefined;
+    }
+    // The codes come only from loginFormSchema, and each one has a text.
+    return translateFieldError(fieldErrorCode as FieldErrorMessageKey);
+  }
+
+  /** Give the text of a failed login. */
+  function getLoginErrorText(error: Error): string {
+    if (error instanceof LoginFailedError) {
+      const loginErrorKind = getLoginErrorKind(error.status);
+      return loginErrorKind === "invalid_login"
+        ? translateLogin("invalidLoginText")
+        : translateError(loginErrorKind);
+    }
+    return getApiErrorText(error);
+  }
+
+  // Count failed submits, so the effect above moves the focus each time.
+  function showErrorSummary() {
+    setFailedSubmitCount((previousCount) => previousCount + 1);
+  }
+
+  // Log in. After the login, the next page replaces the login page in
+  // the history, so "Back" does not open the form again.
+  function sendLogin(formValues: LoginFormValues) {
+    logIn.mutate(formValues, {
+      onSuccess: (ownAccount) => {
+        const nextValue = new URLSearchParams(window.location.search).get(
+          "next",
+        );
+        router.replace(
+          getPathAfterLogin(
+            ownAccount,
+            getSafeNextPath(nextValue, window.location.origin),
+          ),
+        );
+      },
+    });
+  }
+
+  // The errors for the summary, in the order of the form.
+  const errorSummaryItems = loginFieldNames.flatMap((fieldName) => {
+    const errorText = getFieldErrorText(fieldName);
+    return errorText === undefined ? [] : [{ fieldName, errorText }];
+  });
+  const emailErrorText = getFieldErrorText("email");
+  const passwordErrorText = getFieldErrorText("password");
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="text-h1 text-foreground">{translateLogin("title")}</h1>
+
+      {/* Error summary after a failed submit, with a link to each field
+          (UI_DESIGN §11). It can take the focus, but not by Tab. */}
+      {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
+        <Alert variant="error" ref={errorSummaryRef} tabIndex={-1}>
+          <AlertTitle>{translateLogin("errorSummaryTitle")}</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc pl-5">
+              {errorSummaryItems.map(({ fieldName, errorText }) => (
+                <li key={fieldName}>
+                  <a href={`#${fieldIds[fieldName]}`}>
+                    {translateLogin("errorSummaryItem", {
+                      fieldLabel: translateLogin(fieldLabelKeys[fieldName]),
+                      errorText,
+                    })}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* A deleted account: the session is already ended; the message
+          leads to reactivation (SCREENS §1.1). */}
+      {isAccountDeleted && (
+        <Alert variant="info" ref={accountDeletedAlertRef} tabIndex={-1}>
+          <AlertTitle>{translateLogin("accountDeletedTitle")}</AlertTitle>
+          <AlertDescription>
+            <p>{translateLogin("accountDeletedText")}</p>
+            <Link href="/reactivate">
+              {translateLogin("reactivateAccountLink")}
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Every other failed login shows one text (SECURITY §4.1). */}
+      {logIn.isError && !isAccountDeleted && (
+        <Alert variant="error">
+          <AlertTitle>{translateLogin("apiErrorTitle")}</AlertTitle>
+          <AlertDescription>{getLoginErrorText(logIn.error)}</AlertDescription>
+        </Alert>
+      )}
+
+      <form
+        noValidate
+        onSubmit={handleSubmit(sendLogin, showErrorSummary)}
+        className="flex flex-col gap-5"
+      >
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={fieldIds.email}>{translateLogin("emailLabel")}</Label>
+          <Input
+            id={fieldIds.email}
+            type="email"
+            autoComplete="email"
+            aria-invalid={emailErrorText !== undefined ? true : undefined}
+            aria-describedby={
+              emailErrorText !== undefined ? getErrorId("email") : undefined
+            }
+            {...register("email")}
+          />
+          {emailErrorText !== undefined && (
+            <p id={getErrorId("email")} className="text-small text-destructive">
+              {emailErrorText}
+            </p>
+          )}
+        </div>
+
+        <div className="flex flex-col gap-2">
+          <Label htmlFor={fieldIds.password}>
+            {translateLogin("passwordLabel")}
+          </Label>
+          {/* The button shows or hides the password (UI_DESIGN §11). */}
+          <div className="relative">
+            <Input
+              id={fieldIds.password}
+              type={isPasswordVisible ? "text" : "password"}
+              autoComplete="current-password"
+              className="pr-12"
+              aria-invalid={passwordErrorText !== undefined ? true : undefined}
+              aria-describedby={
+                passwordErrorText !== undefined
+                  ? getErrorId("password")
+                  : undefined
+              }
+              {...register("password")}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute top-0 right-0"
+              aria-label={
+                isPasswordVisible
+                  ? translateLogin("hidePassword")
+                  : translateLogin("showPassword")
+              }
+              onClick={() => setIsPasswordVisible((wasVisible) => !wasVisible)}
+            >
+              {isPasswordVisible ? (
+                <EyeOff aria-hidden="true" />
+              ) : (
+                <Eye aria-hidden="true" />
+              )}
+            </Button>
+          </div>
+          {passwordErrorText !== undefined && (
+            <p
+              id={getErrorId("password")}
+              className="text-small text-destructive"
+            >
+              {passwordErrorText}
+            </p>
+          )}
+        </div>
+
+        {/* While the login runs, the button shows a spinner and blocks a
+            second submit (UI_DESIGN §11). */}
+        <Button type="submit" className="w-full" isLoading={logIn.isPending}>
+          {translateLogin("submit")}
+        </Button>
+      </form>
+
+      <div className="flex flex-col gap-2 text-small">
+        <Link href="/reset-password">{translateLogin("forgotPasswordLink")}</Link>
+        <p>
+          {translateLogin("registerPrompt")}{" "}
+          <Link href="/register">{translateLogin("registerLink")}</Link>
+        </p>
+        {/* Always shown, so an unconfirmed user finds the code page
+            without a special error (SCREENS S-03). */}
+        <Link href="/verify-code">{translateLogin("verifyEmailLink")}</Link>
+      </div>
+    </div>
+  );
+}

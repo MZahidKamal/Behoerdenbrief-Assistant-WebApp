@@ -1,0 +1,631 @@
+/**
+ * Component tests for the login form (SCREENS S-03, §1.1; SECURITY §4.1;
+ * UI_DESIGN §11). The form reads its texts with next-intl and logs in
+ * with TanStack Query, so each test renders it inside both providers with
+ * the real message files. The Supabase auth client, the API client and
+ * the App Router are fakes, so no network call is made.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { LoginForm } from "@/features/users/components/LoginForm";
+import type { OwnAccount } from "@/features/users/login-redirect";
+import type { SupportedLocale } from "@/i18n/locale-settings";
+import { ApiError } from "@/lib/api/client";
+import bengaliMessages from "@/messages/bn.json";
+import englishMessages from "@/messages/en.json";
+import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
+
+// The mocks are created before vi.mock runs, so the factories can use them.
+const {
+  fakeApiClient,
+  fakeRouter,
+  signInWithPasswordMock,
+  signOutMock,
+} = vi.hoisted(() => ({
+  fakeApiClient: { requestApi: vi.fn() },
+  fakeRouter: { replace: vi.fn(), push: vi.fn() },
+  signInWithPasswordMock: vi.fn(),
+  signOutMock: vi.fn(),
+}));
+
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  requestApi: fakeApiClient.requestApi,
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  getSupabaseAuthClient: () => ({
+    signInWithPassword: signInWithPasswordMock,
+    signOut: signOutMock,
+  }),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => fakeRouter,
+}));
+
+// The real message file for each UI language.
+const messagesByLocale = { en: englishMessages, bn: bengaliMessages };
+
+// Short names for the English texts the tests look for.
+const loginTexts = englishMessages.login;
+const fieldErrorTexts = englishMessages.fieldErrors;
+const errorTexts = englishMessages.errors;
+
+// Invented login data.
+const testEmail = "rahim@example.com";
+const testPassword = "a-long-passphrase-2026";
+const testAccessToken = "invented-access-token";
+
+/**
+ * Build an own account with invented data.
+ *
+ * @param accountStatus - The account status; `active` by default.
+ * @param isProfileComplete - Whether the profile is complete.
+ * @returns The account as `GET /api/v1/me` gives it.
+ */
+function buildOwnAccount(
+  accountStatus: OwnAccount["account_status"] = "active",
+  isProfileComplete = true,
+): OwnAccount {
+  return {
+    id: "6b0d2f9e-1c55-4a8e-9a43-0e2b7a1d5c10",
+    customer_number: "C-000123",
+    email: testEmail,
+    first_name: "Rahim",
+    last_name: "Uddin",
+    date_of_birth: "1990-05-14",
+    address: null,
+    account_status: accountStatus,
+    role: "user",
+    is_profile_complete: isProfileComplete,
+    notification_settings: {
+      reminder_email_enabled: true,
+      reminder_push_enabled: false,
+      reminder_days_before_deadline: [7, 3, 1],
+    },
+    created_at: "2026-11-19T21:43:00Z",
+  };
+}
+
+/**
+ * Let the fake Supabase refuse the login.
+ *
+ * @param status - The HTTP status of the Supabase answer.
+ * @param code - The Supabase error code.
+ */
+function refuseLogin(status: number | undefined, code: string) {
+  signInWithPasswordMock.mockResolvedValue({
+    data: { user: null, session: null },
+    error: { status, code, message: "Supabase message" },
+  });
+}
+
+/**
+ * Build an ApiError of `GET /api/v1/me`.
+ *
+ * @param status - The HTTP status.
+ * @param code - The error code.
+ * @returns The error.
+ */
+function buildOwnAccountError(status: number, code: string): ApiError {
+  return new ApiError({
+    status,
+    code,
+    title: "Request failed",
+    detail: null,
+    instance: "/api/v1/me",
+    fieldErrors: [],
+  });
+}
+
+/**
+ * Render the login form.
+ *
+ * @param locale - The UI language; English by default.
+ */
+function renderLoginForm(locale: SupportedLocale = "en") {
+  render(
+    <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]}>
+      <QueryClientProvider client={new QueryClient()}>
+        <LoginForm />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+}
+
+/**
+ * Give the field with the given label; a missing field fails the assert.
+ *
+ * @param labelText - The visible label of the field.
+ * @returns The input element.
+ */
+function getField(labelText: string): HTMLInputElement {
+  const field = screen.queryByLabelText(labelText);
+  expect(field).not.toBeNull();
+  return field as HTMLInputElement;
+}
+
+/**
+ * Give the link with the given name; a missing link fails the assert.
+ *
+ * @param linkName - The accessible name of the link.
+ * @returns The link element.
+ */
+function getLink(linkName: string): HTMLAnchorElement {
+  const link = screen.queryByRole("link", { name: linkName });
+  expect(link).not.toBeNull();
+  return link as HTMLAnchorElement;
+}
+
+/**
+ * Give the button with the given name; a missing button fails the assert.
+ *
+ * @param buttonName - The accessible name of the button.
+ * @returns The button element.
+ */
+function getButton(buttonName: string): HTMLButtonElement {
+  const button = screen.queryByRole("button", { name: buttonName });
+  expect(button).not.toBeNull();
+  return button as HTMLButtonElement;
+}
+
+/**
+ * Type the email and the password.
+ *
+ * @param email - The email to type.
+ * @param password - The password to type.
+ */
+function fillForm(email = testEmail, password = testPassword) {
+  fireEvent.change(getField(loginTexts.emailLabel), {
+    target: { value: email },
+  });
+  fireEvent.change(getField(loginTexts.passwordLabel), {
+    target: { value: password },
+  });
+}
+
+/** Press the submit button. */
+function submitForm() {
+  fireEvent.click(getButton(loginTexts.submit));
+}
+
+/**
+ * Wait until a text shows; it fails on its own assert.
+ *
+ * @param text - The visible text.
+ */
+async function waitForText(text: string): Promise<void> {
+  await waitFor(() => expect(screen.queryByText(text)).not.toBeNull());
+}
+
+/**
+ * Give the alert that holds the given title; it fails on its own assert.
+ *
+ * @param titleText - The visible title of the alert.
+ * @returns The alert element.
+ */
+function getAlert(titleText: string): HTMLElement {
+  const alertTitle = screen.queryByText(titleText);
+  expect(alertTitle).not.toBeNull();
+  const alertElement = (alertTitle as HTMLElement).closest<HTMLElement>(
+    '[data-slot="alert"]',
+  );
+  expect(alertElement).not.toBeNull();
+  return alertElement as HTMLElement;
+}
+
+beforeEach(() => {
+  fakeApiClient.requestApi.mockReset();
+  fakeRouter.replace.mockReset();
+  fakeRouter.push.mockReset();
+  signInWithPasswordMock.mockReset();
+  signOutMock.mockReset();
+  signOutMock.mockResolvedValue({ error: null });
+  signInWithPasswordMock.mockResolvedValue({
+    data: { user: { id: "user-id" }, session: { access_token: testAccessToken } },
+    error: null,
+  });
+  fakeApiClient.requestApi.mockResolvedValue(buildOwnAccount());
+  window.history.replaceState(null, "", "/login");
+});
+
+describe("LoginForm", () => {
+  it("test_render_login_form_shows_fields_and_help_links", () => {
+    // Act
+    renderLoginForm();
+
+    // Assert
+    expect(
+      screen.queryByRole("heading", { name: loginTexts.title }),
+    ).not.toBeNull();
+    const emailField = getField(loginTexts.emailLabel);
+    expect(emailField.getAttribute("type")).toBe("email");
+    expect(emailField.getAttribute("autocomplete")).toBe("email");
+    const passwordField = getField(loginTexts.passwordLabel);
+    expect(passwordField.getAttribute("type")).toBe("password");
+    expect(passwordField.getAttribute("autocomplete")).toBe("current-password");
+    expect(getLink(loginTexts.forgotPasswordLink).getAttribute("href")).toBe(
+      "/reset-password",
+    );
+    expect(getLink(loginTexts.registerLink).getAttribute("href")).toBe(
+      "/register",
+    );
+    expect(getLink(loginTexts.verifyEmailLink).getAttribute("href")).toBe(
+      "/verify-code",
+    );
+    expect(screen.queryByText(loginTexts.registerPrompt)).not.toBeNull();
+  });
+
+  it("test_render_login_form_in_bengali_shows_bengali_title", () => {
+    // Act
+    renderLoginForm("bn");
+
+    // Assert
+    expect(
+      screen.queryByRole("heading", { name: bengaliMessages.login.title }),
+    ).not.toBeNull();
+  });
+
+  it("test_submit_empty_form_shows_error_summary_with_focus", async () => {
+    // Arrange
+    renderLoginForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitForText(loginTexts.errorSummaryTitle);
+    const errorSummary = getAlert(loginTexts.errorSummaryTitle);
+    await waitFor(() => expect(document.activeElement).toBe(errorSummary));
+    expect(
+      screen.queryByText(
+        `${loginTexts.emailLabel}: ${fieldErrorTexts.required}`,
+      ),
+    ).not.toBeNull();
+    expect(
+      screen.queryByText(
+        `${loginTexts.passwordLabel}: ${fieldErrorTexts.required}`,
+      ),
+    ).not.toBeNull();
+    const emailField = getField(loginTexts.emailLabel);
+    expect(emailField.getAttribute("aria-invalid")).toBe("true");
+    expect(emailField.getAttribute("aria-describedby")).toBe(
+      "login-email-error",
+    );
+    const passwordField = getField(loginTexts.passwordLabel);
+    expect(passwordField.getAttribute("aria-invalid")).toBe("true");
+    expect(passwordField.getAttribute("aria-describedby")).toBe(
+      "login-password-error",
+    );
+    expect(signInWithPasswordMock).not.toHaveBeenCalled();
+  });
+
+  it("test_first_failed_submit_focuses_summary_in_browser_order", async () => {
+    // Arrange
+    renderLoginForm();
+
+    // Act: the browser order sends the errors one render after onInvalid.
+    await submitInBrowserOrder(getButton(loginTexts.submit));
+
+    // Assert: one check without retry, so the render order counts.
+    const errorSummary = getAlert(loginTexts.errorSummaryTitle);
+    expect(document.activeElement).toBe(errorSummary);
+  });
+
+  it("test_typing_after_failed_submit_keeps_focus_in_the_field", async () => {
+    // Arrange: a failed submit moved the focus to the summary.
+    renderLoginForm();
+    submitForm();
+    await waitForText(loginTexts.errorSummaryTitle);
+    const errorSummary = getAlert(loginTexts.errorSummaryTitle);
+    await waitFor(() => expect(document.activeElement).toBe(errorSummary));
+    const emailField = getField(loginTexts.emailLabel);
+    emailField.focus();
+
+    // Act: a valid email removes one error from the summary.
+    fireEvent.change(emailField, { target: { value: testEmail } });
+
+    // Assert: the focus stays in the field the user types in.
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          `${loginTexts.emailLabel}: ${fieldErrorTexts.required}`,
+        ),
+      ).toBeNull(),
+    );
+    expect(document.activeElement).toBe(emailField);
+  });
+
+  it("test_submit_invalid_email_shows_format_error_at_email_field", async () => {
+    // Arrange
+    renderLoginForm();
+    fillForm("rahim-at-example.com");
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitForText(
+      `${loginTexts.emailLabel}: ${fieldErrorTexts.invalid_format}`,
+    );
+    const passwordField = getField(loginTexts.passwordLabel);
+    expect(passwordField.getAttribute("aria-invalid")).toBeNull();
+    expect(passwordField.getAttribute("aria-describedby")).toBeNull();
+    expect(signInWithPasswordMock).not.toHaveBeenCalled();
+  });
+
+  it("test_submit_valid_form_sends_trimmed_email_and_password", async () => {
+    // Arrange
+    renderLoginForm();
+    fillForm(`  ${testEmail}  `, ` ${testPassword} `);
+
+    // Act
+    submitForm();
+
+    // Assert: the email is trimmed, the password is sent as typed.
+    await waitFor(() =>
+      expect(signInWithPasswordMock).toHaveBeenCalledWith({
+        email: testEmail,
+        password: ` ${testPassword} `,
+      }),
+    );
+  });
+
+  it("test_click_password_toggle_shows_and_hides_password", () => {
+    // Arrange
+    renderLoginForm();
+    const passwordField = getField(loginTexts.passwordLabel);
+
+    // Act and Assert
+    fireEvent.click(getButton(loginTexts.showPassword));
+    expect(passwordField.getAttribute("type")).toBe("text");
+    fireEvent.click(getButton(loginTexts.hidePassword));
+    expect(passwordField.getAttribute("type")).toBe("password");
+    expect(
+      screen.queryByRole("button", { name: loginTexts.showPassword }),
+    ).not.toBeNull();
+  });
+
+  it.each([
+    [400, "invalid_credentials"],
+    [400, "email_not_confirmed"],
+    [400, "user_banned"],
+    [422, "validation_failed"],
+  ])(
+    "test_login_refusal_shows_one_general_message %s %s",
+    async (status, code) => {
+      // Arrange
+      refuseLogin(status, code);
+      renderLoginForm();
+      fillForm();
+
+      // Act
+      submitForm();
+
+      // Assert
+      await waitForText(loginTexts.invalidLoginText);
+      expect(screen.queryByText(loginTexts.apiErrorTitle)).not.toBeNull();
+      expect(screen.queryByText(loginTexts.accountDeletedTitle)).toBeNull();
+      expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+      expect(fakeRouter.replace).not.toHaveBeenCalled();
+    },
+  );
+
+  it("test_rate_limited_login_shows_rate_limit_text", async () => {
+    // Arrange
+    refuseLogin(429, "over_request_rate_limit");
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitForText(errorTexts.rate_limited);
+    expect(screen.queryByText(loginTexts.invalidLoginText)).toBeNull();
+  });
+
+  it.each([
+    [0, errorTexts.network_error],
+    [500, errorTexts.service_unavailable],
+    [undefined, errorTexts.service_unavailable],
+  ])(
+    "test_unreachable_login_service_shows_error_text %s",
+    async (status, expectedText) => {
+      // Arrange
+      refuseLogin(status, "unexpected_failure");
+      renderLoginForm();
+      fillForm();
+
+      // Act
+      submitForm();
+
+      // Assert
+      await waitForText(expectedText);
+      expect(screen.queryByText(loginTexts.invalidLoginText)).toBeNull();
+    },
+  );
+
+  it("test_login_success_reads_own_account_with_access_token", async () => {
+    // Arrange
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() =>
+      expect(fakeApiClient.requestApi).toHaveBeenCalledWith("/api/v1/me", {
+        method: "GET",
+        accessToken: testAccessToken,
+      }),
+    );
+    expect(signOutMock).not.toHaveBeenCalled();
+  });
+
+  it("test_login_success_without_next_goes_to_dashboard", async () => {
+    // Arrange
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() =>
+      expect(fakeRouter.replace).toHaveBeenCalledWith("/dashboard"),
+    );
+    expect(fakeRouter.push).not.toHaveBeenCalled();
+  });
+
+  it("test_login_success_with_safe_next_goes_to_next_path", async () => {
+    // Arrange
+    window.history.replaceState(
+      null,
+      "",
+      `/login?next=${encodeURIComponent("/letters?page=2")}`,
+    );
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() =>
+      expect(fakeRouter.replace).toHaveBeenCalledWith("/letters?page=2"),
+    );
+  });
+
+  it.each([
+    "//evil.example",
+    "https://evil.example/x",
+    "/\\evil.example",
+    "javascript:alert(1)",
+  ])(
+    "test_login_success_with_unsafe_next_goes_to_dashboard %s",
+    async (nextValue) => {
+      // Arrange
+      window.history.replaceState(
+        null,
+        "",
+        `/login?next=${encodeURIComponent(nextValue)}`,
+      );
+      renderLoginForm();
+      fillForm();
+
+      // Act
+      submitForm();
+
+      // Assert
+      await waitFor(() =>
+        expect(fakeRouter.replace).toHaveBeenCalledWith("/dashboard"),
+      );
+    },
+  );
+
+  it("test_incomplete_profile_goes_to_complete_profile_before_next", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockResolvedValue(
+      buildOwnAccount("verified", false),
+    );
+    window.history.replaceState(null, "", "/login?next=%2Fletters");
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() =>
+      expect(fakeRouter.replace).toHaveBeenCalledWith("/complete-profile"),
+    );
+  });
+
+  it("test_account_deleted_signs_out_and_shows_reactivate_link", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildOwnAccountError(403, "account_deleted"),
+    );
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitForText(loginTexts.accountDeletedTitle);
+    const accountDeletedAlert = getAlert(loginTexts.accountDeletedTitle);
+    await waitFor(() =>
+      expect(document.activeElement).toBe(accountDeletedAlert),
+    );
+    expect(screen.queryByText(loginTexts.accountDeletedText)).not.toBeNull();
+    expect(getLink(loginTexts.reactivateAccountLink).getAttribute("href")).toBe(
+      "/reactivate",
+    );
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
+    expect(screen.queryByText(loginTexts.apiErrorTitle)).toBeNull();
+    expect(fakeRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("test_own_account_error_signs_out_and_shows_error_text", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildOwnAccountError(503, "service_unavailable"),
+    );
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitForText(errorTexts.service_unavailable);
+    expect(screen.queryByText(loginTexts.apiErrorTitle)).not.toBeNull();
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
+    expect(screen.queryByText(loginTexts.accountDeletedTitle)).toBeNull();
+    expect(fakeRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("test_submit_button_is_busy_while_login_runs", async () => {
+    // Arrange: the login never answers.
+    signInWithPasswordMock.mockReturnValue(new Promise(() => {}));
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() =>
+      expect(getButton(loginTexts.submit).getAttribute("aria-busy")).toBe(
+        "true",
+      ),
+    );
+  });
+
+  it("test_new_submit_hides_previous_login_error", async () => {
+    // Arrange: the first login is refused.
+    refuseLogin(400, "invalid_credentials");
+    renderLoginForm();
+    fillForm();
+    submitForm();
+    await waitForText(loginTexts.invalidLoginText);
+    // The second login never answers.
+    signInWithPasswordMock.mockReturnValue(new Promise(() => {}));
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() =>
+      expect(screen.queryByText(loginTexts.invalidLoginText)).toBeNull(),
+    );
+    expect(signInWithPasswordMock).toHaveBeenCalledTimes(2);
+  });
+});

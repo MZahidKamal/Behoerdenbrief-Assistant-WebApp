@@ -15,7 +15,9 @@ import {
 const alertVariants = cva(
   // Shared look: the icon sits in its own column on the left, the title
   // and the description on the right. Icon 20px, centred on the first line.
-  "group/alert relative grid w-full grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border px-4 py-3 text-left text-body has-data-[slot=alert-action]:pr-18 *:[svg]:row-span-2 *:[svg]:mt-0.75 *:[svg]:size-5 *:[svg]:text-current",
+  // An alert that takes the focus by script shows the ring also after a
+  // mouse click, where :focus-visible does not match (UI_DESIGN §12).
+  "group/alert relative grid w-full grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border px-4 py-3 text-left text-body has-data-[slot=alert-action]:pr-18 *:[svg]:row-span-2 *:[svg]:mt-0.75 *:[svg]:size-5 *:[svg]:text-current focus:outline-2 focus:outline-offset-2 focus:outline-ring",
   {
     variants: {
       // Status colours only for a real status (UI_DESIGN §3.1, §3.3).

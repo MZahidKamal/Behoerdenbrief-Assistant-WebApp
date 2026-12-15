@@ -26,6 +26,7 @@ import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError, type ApiFieldError } from "@/lib/api/client";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
 // The mocked typed request. vi.hoisted makes it exist before the
 // vi.mock factory runs.
@@ -244,6 +245,44 @@ describe("VerificationCodeForm", () => {
     // Assert
     const errorSummary = await findAlert(verificationTexts.errorSummaryTitle);
     await waitFor(() => expect(document.activeElement).toBe(errorSummary));
+  });
+
+  it("test_submit_verification_form_focuses_summary_on_first_failed_submit", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+
+    // Act: the browser order sends the errors one render after onInvalid.
+    await submitInBrowserOrder(getButton(verificationTexts.submit));
+
+    // Assert: one check without retry, so the render order counts.
+    const summaryTitle = screen.queryByText(verificationTexts.errorSummaryTitle);
+    expect(summaryTitle).not.toBeNull();
+    const errorSummary = (summaryTitle as HTMLElement).closest(
+      '[data-slot="alert"]',
+    );
+    expect(document.activeElement).toBe(errorSummary);
+  });
+
+  it("test_type_verification_code_keeps_focus_after_failed_submit", async () => {
+    // Arrange: no remembered email, so the summary keeps the email error
+    // after the code is fixed; a failed submit moved the focus to it.
+    renderVerificationForm();
+    submitForm();
+    const errorSummary = await findAlert(verificationTexts.errorSummaryTitle);
+    await waitFor(() => expect(document.activeElement).toBe(errorSummary));
+    expect(errorSummary.querySelectorAll("li")).toHaveLength(2);
+    const codeField = screen.getByLabelText(verificationTexts.codeLabel);
+    codeField.focus();
+
+    // Act: a valid code removes one error from the summary.
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Assert: the focus stays in the field the user types in.
+    await waitFor(() =>
+      expect(errorSummary.querySelectorAll("li")).toHaveLength(1),
+    );
+    expect(document.activeElement).toBe(codeField);
   });
 
   it("test_submit_verification_form_sends_email_and_code_when_values_valid", async () => {

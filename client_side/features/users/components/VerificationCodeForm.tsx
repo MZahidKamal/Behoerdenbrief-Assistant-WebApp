@@ -91,6 +91,8 @@ export function VerificationCodeForm({
   const verifyRegistration = useVerifyRegistration();
   const resendCode = useResendVerificationCode();
   const errorSummaryRef = useRef<HTMLDivElement>(null);
+  // The failed submit whose summary already took the focus.
+  const focusedFailedSubmitCountRef = useRef(0);
   const successAlertRef = useRef<HTMLDivElement>(null);
   // The email is read once: it lives only in memory (MEMORY D-231), so
   // after a reload or a direct visit it is null and the form asks for it.
@@ -115,12 +117,21 @@ export function VerificationCodeForm({
     shouldFocusError: false,
   });
 
-  // After each failed submit, the focus moves to the error summary.
+  // After each failed submit, the focus moves to the error summary once it
+  // is on the page. react-hook-form sends the errors to React after
+  // onInvalid, so the summary can appear one render later; the effect runs
+  // after every render, and moves the focus only once per failed submit.
   useEffect(() => {
-    if (failedSubmitCount > 0) {
-      errorSummaryRef.current?.focus();
+    const errorSummaryElement = errorSummaryRef.current;
+    if (
+      failedSubmitCount === focusedFailedSubmitCountRef.current ||
+      errorSummaryElement === null
+    ) {
+      return;
     }
-  }, [failedSubmitCount]);
+    focusedFailedSubmitCountRef.current = failedSubmitCount;
+    errorSummaryElement.focus();
+  });
 
   // After the code is confirmed, the focus moves to the success message,
   // so a screen reader reads it (a success alert has no alert role).

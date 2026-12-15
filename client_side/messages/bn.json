@@ -130,6 +130,25 @@
     "errorSummaryItem": "{fieldLabel}: {errorText}",
     "apiErrorTitle": "কাজটি হয়নি"
   },
+  "login": {
+    "title": "লগইন করুন",
+    "emailLabel": "ইমেইল",
+    "passwordLabel": "পাসওয়ার্ড",
+    "showPassword": "পাসওয়ার্ড দেখান",
+    "hidePassword": "পাসওয়ার্ড লুকান",
+    "submit": "লগইন করুন",
+    "errorSummaryTitle": "অনুগ্রহ করে এগুলো ঠিক করুন:",
+    "errorSummaryItem": "{fieldLabel}: {errorText}",
+    "apiErrorTitle": "লগইন হয়নি",
+    "invalidLoginText": "ইমেইল বা পাসওয়ার্ড ভুল।",
+    "accountDeletedTitle": "এই অ্যাকাউন্টটি মুছে ফেলা হয়েছে",
+    "accountDeletedText": "আপনি এটি আবার চালু করতে পারেন।",
+    "reactivateAccountLink": "অ্যাকাউন্ট আবার চালু করুন",
+    "forgotPasswordLink": "পাসওয়ার্ড ভুলে গেছেন?",
+    "registerPrompt": "এখনও অ্যাকাউন্ট নেই?",
+    "registerLink": "অ্যাকাউন্ট তৈরি করুন",
+    "verifyEmailLink": "কোড দিয়ে আপনার ইমেইল নিশ্চিত করুন"
+  },
   "fieldErrors": {
     "required": "অনুগ্রহ করে এই ঘরটি পূরণ করুন।",
     "too_long": "লেখাটি খুব লম্বা।",
