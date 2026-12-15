@@ -7,6 +7,7 @@ opens its first connection only when code uses it.
 
 import logging
 from collections.abc import Awaitable, Callable
+from enum import StrEnum
 
 from pydantic import SecretStr
 from sqlalchemy import URL, MetaData, make_url
@@ -50,6 +51,23 @@ class Base(DeclarativeBase):
     """
 
     metadata = MetaData(naming_convention=NAMING_CONVENTION)
+
+
+def build_allowed_values_check(column_name: str, allowed_values: type[StrEnum]) -> str:
+    """Build the CHECK text that allows only the values of a StrEnum.
+
+    The values come from code constants, never from a user, so they are
+    written into the text directly.
+
+    Args:
+        column_name: The name of the column to check.
+        allowed_values: The StrEnum that holds the allowed values.
+
+    Returns:
+        The CHECK text, for example `role IN ('user', 'admin')`.
+    """
+    quoted_values = ", ".join(f"'{allowed_value}'" for allowed_value in allowed_values)
+    return f"{column_name} IN ({quoted_values})"
 
 
 def build_async_database_url(database_url: SecretStr) -> URL:

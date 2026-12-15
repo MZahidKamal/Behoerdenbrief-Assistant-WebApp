@@ -6,7 +6,6 @@ revoke, the trigger and the customer number sequence exist only there.
 """
 
 from datetime import date, datetime
-from enum import StrEnum
 from uuid import UUID
 
 from sqlalchemy import (
@@ -24,19 +23,13 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.database import Base
+from app.core.database import Base, build_allowed_values_check
 from app.features.users.constants import AccountStatus, UserRole
 
 # The database makes the customer number from its own sequence (DATA_MODEL §1).
 CUSTOMER_NUMBER_DEFAULT = (
     "'C-' || lpad(nextval('public.users_customer_number_sequence')::text, 6, '0')"
 )
-
-
-def _build_allowed_values_check(column_name: str, allowed_values: type[StrEnum]) -> str:
-    # For example: role IN ('user', 'admin').
-    quoted_values = ", ".join(f"'{allowed_value}'" for allowed_value in allowed_values)
-    return f"{column_name} IN ({quoted_values})"
 
 
 class User(Base):
@@ -67,11 +60,11 @@ class User(Base):
         ),
         CheckConstraint("previous_user_id <> id", name="previous_user_not_self"),
         CheckConstraint(
-            _build_allowed_values_check("account_status", AccountStatus),
+            build_allowed_values_check("account_status", AccountStatus),
             name="account_status_allowed_values",
         ),
         CheckConstraint(
-            _build_allowed_values_check("role", UserRole),
+            build_allowed_values_check("role", UserRole),
             name="role_allowed_values",
         ),
         CheckConstraint(

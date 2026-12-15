@@ -1,6 +1,7 @@
 """Unit tests for the engine, sessions and table base in `app/core/database.py`."""
 
 import logging
+from enum import StrEnum
 from typing import ClassVar
 
 import allure
@@ -13,6 +14,7 @@ from sqlalchemy.schema import CreateTable
 from app.core.database import (
     NAMING_CONVENTION,
     Base,
+    build_allowed_values_check,
     build_async_database_url,
     commit_and_run_after_commit_callbacks,
     create_database_engine,
@@ -136,6 +138,19 @@ async def test_naming_convention_names_constraints_when_table_is_created() -> No
         "CONSTRAINT fk_example_items_owner_id_example_owners FOREIGN KEY"
         in create_table_sql
     )
+
+
+def test_build_allowed_values_check_quotes_each_value_in_order() -> None:
+    # Arrange: a small StrEnum, so the test does not depend on a real table.
+    class ExampleStatus(StrEnum):
+        ACTIVE = "active"
+        DELETED = "deleted"
+
+    # Act
+    check_text = build_allowed_values_check("status", ExampleStatus)
+
+    # Assert
+    assert check_text == "status IN ('active', 'deleted')"
 
 
 async def test_commit_runs_callbacks_in_order_when_commit_succeeds(

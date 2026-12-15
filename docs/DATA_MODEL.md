@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.21
+**Document Version:** 0.22
 **Status:** Draft
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-15
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -748,7 +748,8 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Tool calls are kept 1 year | Trigger rejects `DELETE` of rows younger than 1 year; retention job `purge_old_tool_calls` |
 | Chat limit: user messages per letter ≤ `plans.chat_message_limit_per_letter` (R-12) | `replies.service` |
 | Transactions, token usages and invoices are never deleted | Database trigger rejects `DELETE`; no delete method in repositories |
-| Admin audit logs (2 years) and Stripe events (1 year) are deleted only by retention jobs, never earlier | Trigger rejects `DELETE` of rows younger than the retention period; retention jobs (ARCHITECTURE §7.10) |
+| Admin audit logs (2 years) and Stripe events (1 year) are deleted only by retention jobs, never earlier | The shared trigger function `reject_delete_before_retention_period()` rejects `DELETE` of rows younger than the retention period given as the trigger argument (`'2 years'` on `admin_audit_logs`, T-111); retention jobs (ARCHITECTURE §7.10) |
+| Admin audit log rows are never changed, at any age (T-111) | The shared trigger function `reject_update()` rejects every `UPDATE` on `admin_audit_logs` |
 | Retention rules (SECURITY §16.4): inactivity deletion after 3 years without login with two warnings; identity data purged after `identity_data_retained_until`; data exports expire after 7 days | Scheduled jobs in `users` and maintenance tasks |
 | Purging identity data sets `account_status = purged`, clears email, name and date of birth, keeps `identity_hash`, deletes the Supabase Auth user | `users.service` |
 | Registration matching a **purged** account: a new account is created without trial; the `identity_hash` moves from the purged row to the new row (purged row: `NULL`), and the new row stores `previous_user_id` | `users.service` (one database transaction) |
@@ -830,6 +831,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `authorities` (T-074) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `text_array_values_are_trimmed_with_length_between` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-175) |
 | `reactivation_codes` (T-399) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-196) |
 | `user_authority_reference_numbers` (T-094) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-200) |
+| `admin_audit_logs` (T-111) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_delete_before_retention_period()` and `reject_update()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-205) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
 
@@ -851,8 +853,8 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for append-only tables); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_reference_numbers` it is `set_updated_at_on_user_authority_reference_numbers` |
-| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175) |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for append-only tables); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_reference_numbers` it is `set_updated_at_on_user_authority_reference_numbers`, on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`) |
+| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205) |
 
 ## 10. ORM Models
 
@@ -959,3 +961,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-05 | 0.19 | T-074 `authorities`: `display_name` unique without case (unique index on `lower(display_name)`); `is_active` without default; CHECKs for the API limits (lengths, at most 20 alternative names, no `NULL` value, no space at the start or end); empty `description` stored as `NULL`; helper function `text_array_values_are_trimmed_with_length_between`; revoke also from `service_role`, `EXECUTE` on the function also from `PUBLIC`, RLS not forced; trigger `set_updated_at_on_authorities`; `app/database_models.py`; `alembic check` test instead of `compare_metadata` (MEMORY D-175) |
 | 2026-12-13 | 0.20 | T-399 `reactivation_codes`: one row per user (unique `user_id`, `CASCADE`); `code_hash` as HMAC-SHA256 with `REACTIVATION_CODE_HASH_KEY`; `expires_at`, `used_at`, `failed_attempt_count` (default 0), `created_at` and `updated_at`; CHECKs for the hash format, a count not below 0 and `expires_at > created_at`; revoke also from `service_role`, RLS not forced; trigger `set_updated_at_on_reactivation_codes` (MEMORY D-196) |
 | 2026-12-13 | 0.21 | T-094 `user_authority_reference_numbers`: one number per user and authority (unique `(user_id, authority_id)` with the explicit name `uq_user_authority_reference_numbers_user_id_authority_id`); own index on `authority_id`; `user_id` with `CASCADE`, `authority_id` with `RESTRICT`; CHECKs for `reference_label` (1–50 characters, trimmed); no CHECK on `reference_number_encrypted`; revoke also from `service_role`, RLS not forced; trigger `set_updated_at_on_user_authority_reference_numbers` (MEMORY D-200) |
+| 2026-12-15 | 0.22 | T-111 `admin_audit_logs`: §5 retention rule names `reject_delete_before_retention_period()` with the argument `'2 years'`, and a new §5 row: `reject_update()` rejects every `UPDATE`; §8 row (revoke from the three roles, `EXECUTE` revoked on both trigger functions, RLS not forced); §9 trigger names `reject_delete_before_retention_period_on_admin_audit_logs` and `reject_update_on_admin_audit_logs`, and helper functions `reject_delete_before_retention_period()` and `reject_update()` (MEMORY D-205) |
