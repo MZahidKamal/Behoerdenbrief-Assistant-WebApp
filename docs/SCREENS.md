@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.8
+**Document Version:** 0.9
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -171,7 +171,7 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 **Purpose:** log in (PRD A-01, A-03, A-11).
 **Fields:** email, password (show and hide). Links: "Forgot password?" → S-06, "Create an account" → S-04.
 **Auth:** Supabase Auth in the browser (API_DESIGN §2.1). If the user has 2FA, a second step asks for the 6-digit code from the authenticator app **(verify the Supabase MFA challenge flow)**.
-**After login:** `GET /me` → redirect rules §1.1, or `next`.
+**After login:** `GET /me` → redirect rules §1.1, or `next`. `next` is used only when it starts with exactly one `/` (never `//` or `/\`), stays on the same origin and is not `/login`; every Supabase refusal, also `user_banned` for a deleted account, gets the general message, and when `GET /me` fails the session is ended (`403 account_deleted` → the info with a link to S-07) (T-100, MEMORY D-233).
 **Errors:** every failed login (wrong email or password, email not confirmed yet) → one general message, which never reveals whether an account exists (SECURITY §4.1); too many tries → rate-limit text. A link "Confirm your email with a code" → S-05 is always shown under the form, so unconfirmed users find the code page without a special error.
 
 ```
@@ -739,3 +739,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-11 | 0.6 | S-05: `422 validation_failed` for a code that is not exactly 6 digits, with a field message (T-086, MEMORY D-190) |
 | 2026-12-15 | 0.7 | S-04: 409 alerts with links and focus; `password_rejected` text without naming the leaked-password list; email kept in memory, not in browser storage (T-098, MEMORY D-231) |
 | 2026-12-15 | 0.8 | S-05: one numeric code field instead of Input OTP, 60 s resend wait, neutral resend notice, success alert with a link to S-03 (T-099, MEMORY D-232) |
+| 2026-12-15 | 0.9 | S-03: rule for the `next` path, every Supabase refusal gets the general message, a failed `GET /me` ends the session (T-100, MEMORY D-233) |

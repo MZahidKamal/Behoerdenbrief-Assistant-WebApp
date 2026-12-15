@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.94
+**Document Version:** 0.95
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -800,11 +800,12 @@ Total: 399 tasks.
   - Learn: Small focused pages
   - Note: Done on 2026-12-15. `/verify-code` (`VerificationCodeForm`, `features/users/`) shows "We sent a code to <email>" with the email from `registration-email-store.ts`, or an email field when none is in memory (reload, direct visit); the code is one numeric field (`inputMode="numeric"`, `autocomplete="one-time-code"`, 6 digits). `200` forgets the email and shows "Email confirmed" with the focus and a link to `/login`; `400 invalid_verification_code` and every other error show one alert; `422` field errors are mapped by JSON pointer in `getVerificationFieldErrors` (`invalid_format` at `/code` shows `fieldErrors.six_digits_required`) with the error summary and focus. "Send code again" shows a neutral notice in a `role="status"` area and waits 60 s; each action hides the answer of the other. `lib/api/client.ts` now gives `undefined` for a `202` without a body (type and run time); a `202` with a body is still read as JSON. The email rule is shared as `emailSchema`. All 375 tests passed, with 100% coverage on every new or changed file; 20/20 mutations killed. No new dependency. Decisions in MEMORY D-232; Retry-After is open check K-62.
 
-- [ ] **T-100** · Frontend: login
+- [x] **T-100** · Frontend: login
   - Done when: Login with Supabase Auth; one general error message; component tests
   - Depends on: T-056, T-099
   - Read: API_DESIGN §2.1; SECURITY §4.1; SCREENS S-03
   - Learn: Login flows in the browser
+  - Note: Done on 2026-12-15. `/login` (`LoginForm`, `features/users/`) logs in with `signInWithPassword` of Supabase Auth in the browser; the session stays in `localStorage` (SECURITY §4.2). Every refused login (4xx except 429, also `email_not_confirmed` and `user_banned`) shows one general message; `429` shows `errors.rate_limited`, status 0 `errors.network_error`, any other error `errors.service_unavailable`. After the login, `GET /me` picks the page: `/complete-profile` for a `verified` account without a complete profile, else the `next` path (`getSafeNextPath`: exactly one leading `/`, same origin after `new URL`, never `/login`) or `/dashboard`, with `router.replace`. A failed `GET /me` signs out with scope `local`; `403 account_deleted` shows an info alert with the focus and a link to `/reactivate`. Links to `/reset-password`, `/register` and `/verify-code`. All 423 tests passed, with 100% coverage on every new file; 28/28 mutations killed (M5 by the expected tsc error). No new dependency. Decisions in MEMORY D-233.
 
 - [ ] **T-101** · Frontend: logout and expired sessions
   - Done when: Logout button; an expired or revoked session, or `401 session_expired` from the API, signs the user out and leads to the login page; component tests
@@ -2696,3 +2697,4 @@ Total: 399 tasks.
 | 2026-12-15 | 0.92 | T-097 done (registration form S-04 at `/register` in the new auth layout: React Hook Form + Zod checks of D-189 in the browser, age 18 on today's Berlin date, error summary with focus, one general alert for API errors; `useCreateRegistration`; shadcn `label` and `checkbox`; new packages `react-hook-form` 7.93.0, `zod` 4.6.7, `@hookform/resolvers` 7.0.12; 23/23 mutations killed, M16 after one added test); ARCHITECTURE 0.83 §3.2 and §6, RULES 0.20 §10.2, MEMORY 1.10 D-230 |
 | 2026-12-15 | 0.93 | T-097 Note added (done 2026-12-15, PR #144, MEMORY D-230); T-098 done (registration results: `/verify-code` with the email in memory, 409 info alerts with focus and links, 422 field errors by JSON pointer with the error summary, `password_rejected` at the password, `fieldErrors.too_short`; 18/18 mutations killed; no new dependency); SCREENS 0.7 S-04, MEMORY 1.11 D-231 |
 | 2026-12-15 | 0.94 | T-099 done (verification code page: remembered email or an email field, one numeric code field, success alert with focus and a link to `/login`, 422 by JSON pointer with `six_digits_required`, neutral resend notice and 60 s wait; bodyless `202` gives `undefined` in the API client; 20/20 mutations killed; no new dependency); SCREENS 0.8 S-05, MEMORY 1.12 D-232, K-62 |
+| 2026-12-15 | 0.95 | T-100 done (login page: Supabase Auth in the browser, one general message for every refused login, `GET /me` picks the next page, `next` only as a same-origin path, sign-out when `GET /me` fails; 28/28 mutations killed; no new dependency); SCREENS 0.9 S-03, MEMORY 1.13 D-233 |
