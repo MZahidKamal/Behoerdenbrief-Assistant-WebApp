@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.89
+**Document Version:** 0.90
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -902,11 +902,12 @@ Total: 399 tasks.
   - Learn: Admin endpoints
   - Note: Done on 2026-12-15. Routes `GET` and `POST /api/v1/admin/authorities` in the new `app/features/authorities/admin_router.py` (access level Admin through `AdminUser`, general rate limit only), included with the prefix `/api/v1/admin`; schemas `AuthorityCreateRequest`, `AdminAuthorityResponse` and `AdminAuthorityListResponse`. Service function `list_all_authorities` sorts by `display_name.casefold()`, then by id; service function `create_authority` raises `AuthorityNameExistsError` (`409 authority_name_exists`) or writes a `create` audit entry with `record_admin_action` in the same transaction. Repository function `create_authority` inserts in a savepoint and returns `None` only when the error names `uq_authorities_display_name_case_insensitive`. Both knowledge source counts are `0` until T-167. Test helpers moved: `server_error_client` to `tests/api/conftest.py`; `sign_admin_token` and `save_user_and_sign_admin_token` to `tests/support/authenticated_requests.py`. New tests: 11 in `tests/api/test_admin_authorities.py` and 1 in `tests/integration/features/authorities/test_authorities_repository.py`; all 1658 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 10 of 10 failure variants failed their target test with no extras. The client API types were regenerated. No new dependency. Decisions in MEMORY D-208.
 
-- [ ] **T-115** · Admin: update authorities
+- [x] **T-115** · Admin: update authorities
   - Done when: `PATCH /admin/authorities/{id}` (edit, other names, activate, deactivate) with audit entry; API tests
   - Depends on: T-114
   - Read: API_DESIGN §5.2
   - Learn: Deactivating instead of deleting
+  - Note: Done on 2026-12-15. Route `PATCH /api/v1/admin/authorities/{authority_id}` in `app/features/authorities/admin_router.py` (access level Admin through `AdminUser`, general rate limit only); schema `AuthorityChangeRequest` (`extra="forbid"`; `null` refused for `display_name`, `alternative_names` and `is_active`; `description: null` removes the description) with the field types `OptionalDescription` and `AlternativeNameList`, which `AuthorityCreateRequest` now shares; `refuse_null_value` moved from `features/users/schemas.py` to the new `app/core/schema_validators.py`. Service function `update_authority` reads the row with `FOR UPDATE`, raises `AuthorityToChangeNotFoundError` (`404 not_found`), saves and logs only the changed fields, writes nothing when no value changes, and raises `AuthorityNameExistsError` (`409 authority_name_exists`) when the repository function `update_authority` returns `None` for the unique name index in a savepoint; the `update` audit entry is written with `record_admin_action` in the same transaction. New tests: 15 in `tests/api/test_admin_authorities.py` and 1 in `tests/integration/features/authorities/test_authorities_repository.py`; all 1682 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 16 of 16 failure variants failed their target test; their extras were recorded before the runs. The client API types were regenerated. No new dependency. Decisions in MEMORY D-209.
 
 - [ ] **T-116** · Seed command with the six launch authorities
   - Done when: `seed/initial_data.yaml` and `seed_initial_data` insert the six launch authorities with their `alternative_names` only if missing; running twice changes nothing; test
@@ -2686,3 +2687,4 @@ Total: 399 tasks.
 | 2026-12-15 | 0.87 | T-112 done (audit log helper `record_admin_action` in `admin/service.py` with `add_admin_audit_log` in `admin/repository.py`: add and flush in the caller's session, never commit; table name from the model; field changes as old and new; 7/7 mutations killed; no new dependency); DATA_MODEL 0.23 §5, MEMORY 1.04 D-206 |
 | 2026-12-15 | 0.88 | T-113 done (`GET /api/v1/authorities` for users: active authorities only, sorted by `casefold()` then id, `description` null when empty; router and schemas in `features/authorities`; test helpers `save_and_commit_rows` and `save_encrypted_user_for_application` moved to `tests/support`; 5/5 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.33 §4.4, MEMORY 1.05 D-207 |
 | 2026-12-15 | 0.89 | T-114 done (`GET` and `POST /api/v1/admin/authorities`: all authorities sorted by `casefold()` then id; create with trimmed values, `null` for an empty description, other names equal without case refused, `409 authority_name_exists` from the unique index in a savepoint, `create` audit entry in the same transaction; knowledge source counts `0` until T-167, note added there; helpers moved to `tests/api/conftest.py` and `tests/support`; 10/10 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.34 §5.2, MEMORY 1.06 D-208 |
+| 2026-12-15 | 0.90 | T-115 done (`PATCH /api/v1/admin/authorities/{authority_id}`: any subset of fields, `null` refused except for `description`, unknown fields refused, no write and no audit entry when nothing changes, `404 not_found` for an unknown id, `409 authority_name_exists` from the unique index in a savepoint, `update` audit entry with only the changed fields; row read with `FOR UPDATE`; `refuse_null_value` moved to `core/schema_validators.py`; 16/16 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.35 §5.2, MEMORY 1.07 D-209 |

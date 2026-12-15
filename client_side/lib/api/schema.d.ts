@@ -430,6 +430,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/authorities/{authority_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Authority
+         * @description Change, activate or deactivate an authority (API_DESIGN §5.2).
+         *
+         *     Access: Admin. Authorities are never deleted, only deactivated. A missing
+         *     field keeps its value; `description: null` removes the description. The
+         *     change and its audit entry are saved in the same database transaction
+         *     (PRD AD-13); a request that changes no value writes nothing. An unknown
+         *     id gives `404 not_found`; a name that another authority has already,
+         *     case ignored, gives `409 authority_name_exists`.
+         *
+         *     Args:
+         *         authority_id: The id of the authority to change.
+         *         authority_change_request: The checked and trimmed values.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The authority after the change.
+         */
+        patch: operations["update_authority"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -496,6 +532,33 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * AuthorityChangeRequest
+         * @description The body of `PATCH /api/v1/admin/authorities/{authority_id}`.
+         *
+         *     A missing field keeps its stored value; an empty body changes nothing
+         *     (API_DESIGN §5.2). A sent `null` is refused, except for `description`:
+         *     there it removes the description, like an empty text. An unknown field is
+         *     refused, so a typo does not pass as "change nothing".
+         *
+         *     Attributes:
+         *         display_name: The new name, 1-100 characters.
+         *         description: The new short text, 0-1,000 characters; an empty text or
+         *             `null` becomes `None`.
+         *         alternative_names: The new other names: at most 20, each 1-100
+         *             characters, no two equal when case is ignored.
+         *         is_active: Whether users and the AI see the authority.
+         */
+        AuthorityChangeRequest: {
+            /** Display Name */
+            display_name?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Alternative Names */
+            alternative_names?: string[] | null;
+            /** Is Active */
+            is_active?: boolean | null;
         };
         /**
          * AuthorityCreateRequest
@@ -1348,6 +1411,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAuthorityResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_authority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                authority_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorityChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

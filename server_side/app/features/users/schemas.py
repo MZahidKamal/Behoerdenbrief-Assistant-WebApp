@@ -24,6 +24,7 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from app.core.exceptions import FieldErrorCode
+from app.core.schema_validators import refuse_null_value
 from app.features.users.constants import MINIMUM_AGE_IN_YEARS, AccountStatus, UserRole
 from app.features.users.identity_normalisation import (
     APOSTROPHE_CHARACTERS,
@@ -227,25 +228,6 @@ def get_latest_allowed_date_of_birth(today: date) -> date:
         # 18 years before a leap year is never a leap year.
         return date(year_of_birth, 2, 28)
     return today.replace(year=year_of_birth)
-
-
-def refuse_null_value(value: object) -> object:
-    """Refuse a sent `null`; Pydantic never checks a missing field's default.
-
-    Args:
-        value: The raw value from the request.
-
-    Returns:
-        The same value, for the field's own checks.
-
-    Raises:
-        PydanticCustomError: `invalid_format`: the value is `null`.
-    """
-    if value is None:
-        raise PydanticCustomError(
-            FieldErrorCode.INVALID_FORMAT, "The value must not be null."
-        )
-    return value
 
 
 PersonName = Annotated[

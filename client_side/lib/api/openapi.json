@@ -563,6 +563,65 @@
           }
         ]
       }
+    },
+    "/api/v1/admin/authorities/{authority_id}": {
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Authority",
+        "description": "Change, activate or deactivate an authority (API_DESIGN §5.2).\n\nAccess: Admin. Authorities are never deleted, only deactivated. A missing\nfield keeps its value; `description: null` removes the description. The\nchange and its audit entry are saved in the same database transaction\n(PRD AD-13); a request that changes no value writes nothing. An unknown\nid gives `404 not_found`; a name that another authority has already,\ncase ignored, gives `409 authority_name_exists`.\n\nArgs:\n    authority_id: The id of the authority to change.\n    authority_change_request: The checked and trimmed values.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n\nReturns:\n    The authority after the change.",
+        "operationId": "update_authority",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "authority_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Authority Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorityChangeRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAuthorityResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -662,6 +721,67 @@
         ],
         "title": "AdminAuthorityResponse",
         "description": "One authority in the admin view (API_DESIGN §5.2).\n\nAttributes:\n    id: The authority id.\n    display_name: The name of the authority.\n    description: A short text, or `None` when it has none.\n    alternative_names: The other names for the recognition by the AI.\n    is_active: Whether users and the AI see the authority.\n    knowledge_source_count: The number of knowledge sources.\n    indexed_knowledge_source_count: The number of indexed knowledge\n        sources.\n    created_at: When the authority was created.\n    updated_at: When the authority was changed last."
+      },
+      "AuthorityChangeRequest": {
+        "properties": {
+          "display_name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 100,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Display Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "alternative_names": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string",
+                  "maxLength": 100,
+                  "minLength": 1
+                },
+                "type": "array",
+                "maxItems": 20
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Alternative Names"
+          },
+          "is_active": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Is Active"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "AuthorityChangeRequest",
+        "description": "The body of `PATCH /api/v1/admin/authorities/{authority_id}`.\n\nA missing field keeps its stored value; an empty body changes nothing\n(API_DESIGN §5.2). A sent `null` is refused, except for `description`:\nthere it removes the description, like an empty text. An unknown field is\nrefused, so a typo does not pass as \"change nothing\".\n\nAttributes:\n    display_name: The new name, 1-100 characters.\n    description: The new short text, 0-1,000 characters; an empty text or\n        `null` becomes `None`.\n    alternative_names: The new other names: at most 20, each 1-100\n        characters, no two equal when case is ignored.\n    is_active: Whether users and the AI see the authority."
       },
       "AuthorityCreateRequest": {
         "properties": {

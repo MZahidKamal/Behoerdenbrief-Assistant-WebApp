@@ -1,6 +1,6 @@
 """Database queries of the `authorities` feature (ARCHITECTURE §5)."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from uuid import UUID
 
 from sqlalchemy import select
@@ -114,6 +114,64 @@ async def create_authority(
     try:
         async with database_session.begin_nested():
             database_session.add(authority)
+            await database_session.flush()
+    except IntegrityError as error:
+        # `error.orig` holds only the database message; `str(error)` would
+        # also hold the SQL parameters. Neither text is logged.
+        if _DISPLAY_NAME_UNIQUE_INDEX_NAME not in str(error.orig):
+            raise
+        return None
+    return authority
+
+
+async def get_authority_by_id_for_update(
+    database_session: AsyncSession, authority_id: UUID
+) -> Authority | None:
+    """Load one authority, active or not, and lock its row (API_DESIGN §5.2).
+
+    `FOR UPDATE` holds the row until the transaction of the request ends, so a
+    parallel change cannot make the old values of the audit entry wrong.
+
+    Args:
+        database_session: The session of the current request.
+        authority_id: The authority id.
+
+    Returns:
+        The authority, or `None` when no row has this id.
+    """
+    return await database_session.scalar(
+        select(Authority).where(Authority.id == authority_id).with_for_update()
+    )
+
+
+async def update_authority(
+    database_session: AsyncSession,
+    *,
+    authority: Authority,
+    changed_values: Mapping[str, object],
+) -> Authority | None:
+    """Save new values of a loaded authority (API_DESIGN §5.2).
+
+    A savepoint holds the UPDATE, so a name that another authority has
+    already undoes only the UPDATE (MEMORY D-201). The model reads the new
+    `updated_at` of the trigger back at once (`eager_defaults`).
+
+    Args:
+        database_session: The session that loaded the authority.
+        authority: The loaded authority.
+        changed_values: The new values by column name, already checked.
+
+    Returns:
+        The changed authority, or `None` when another authority has the new
+        name, case ignored.
+
+    Raises:
+        IntegrityError: Another constraint fails.
+    """
+    try:
+        async with database_session.begin_nested():
+            for column_name, new_value in changed_values.items():
+                setattr(authority, column_name, new_value)
             await database_session.flush()
     except IntegrityError as error:
         # `error.orig` holds only the database message; `str(error)` would
