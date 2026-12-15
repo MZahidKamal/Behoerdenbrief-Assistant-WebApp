@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.34
+**Document Version:** 0.35
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -1131,7 +1131,8 @@ Authority (admin view):
 - Authorities are never deleted (letters and transactions refer to them); they are deactivated.
 - `GET /admin/authorities` sorts by `display_name` without case (`casefold()`), then by `id`. `knowledge_source_count` and `indexed_knowledge_source_count` are `0` until T-167 adds the `knowledge_sources` table.
 - `POST /admin/authorities`: `display_name` and `is_active` are required; `description` (default `null`) and `alternative_names` (default `[]`) are optional. A `description` that is empty after trimming is saved as `null`. Two `alternative_names` that are equal without case (`casefold()`) give the field error `invalid_format` on `alternative_names`.
-- Only `POST` writes an audit entry (`create`, with old `null` and the new value of each field); `GET` writes none (§5).
+- `PATCH /admin/authorities/{authority_id}`: any subset of `display_name`, `description`, `alternative_names` and `is_active`, with the limits of `POST`; a missing field keeps its value. A `description` that is `null` or empty after trimming removes the description (`null`). `null` for one of the other three fields gives the field error `invalid_format`; an unknown field gives `422 validation_failed` with `invalid_format` on that field. An empty body, or values that equal the stored values, return `200` with the stored authority and write nothing. An unknown `authority_id` gives `404 not_found`. A `display_name` that another authority has, case ignored, gives `409 authority_name_exists`; the own name in another case is allowed.
+- `POST` and `PATCH` write an audit entry; `PATCH` logs only the fields that changed (`update`, with the old and the new value of each); `POST` logs `create` with old `null` and the new value of each field; `GET` writes none (§5).
 
 | Status | `code` | When |
 |---|---|---|
@@ -1411,3 +1412,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-14 | 0.32 | §4.3: `PATCH` and `DELETE /me/reference-numbers/{reference_number_id}` also work on numbers of inactive authorities; an empty `PATCH` body changes nothing and returns the stored number (T-096, MEMORY D-202) |
 | 2026-12-15 | 0.33 | §4.4: `GET /authorities` lists only active authorities, ordered by `display_name` without case, then by `id`; `description` is `null` when empty (T-113, MEMORY D-207) |
 | 2026-12-15 | 0.34 | §5.2: `GET /admin/authorities` sorted by `display_name` without case, then `id`; both knowledge source counts `0` until T-167; `POST` requires `display_name` and `is_active`, saves an empty `description` as `null`, refuses `alternative_names` that are equal without case with `invalid_format`, and writes a `create` audit entry; `GET` writes none (T-114, MEMORY D-208) |
+| 2026-12-15 | 0.35 | §5.2: `PATCH /admin/authorities/{authority_id}` with any subset; `description` `null` or empty removes it; `null` for the other fields and unknown fields give `invalid_format`; an empty body or the same values write nothing; unknown id `404 not_found`; another authority's name `409 authority_name_exists`; audit entry with only the changed fields (T-115, MEMORY D-209) |
