@@ -8,10 +8,19 @@ from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import AfterValidator, BaseModel, Field, StrictBool, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StringConstraints,
+    field_validator,
+)
 from pydantic_core import PydanticCustomError
 
 from app.core.exceptions import FieldErrorCode
+from app.core.schema_validators import refuse_null_value
 
 # Field limits of API_DESIGN §1.12 (MEMORY D-175).
 DISPLAY_NAME_MAX_CHARACTERS = 100
@@ -73,6 +82,15 @@ AlternativeName = Annotated[
         strip_whitespace=True, min_length=1, max_length=ALTERNATIVE_NAME_MAX_CHARACTERS
     ),
 ]
+# The create and the change request share these two field types.
+OptionalDescription = Annotated[
+    DescriptionText | None, AfterValidator(convert_empty_description_to_none)
+]
+AlternativeNameList = Annotated[
+    list[AlternativeName],
+    Field(max_length=ALTERNATIVE_NAMES_MAX_COUNT),
+    AfterValidator(reject_duplicate_alternative_names),
+]
 
 
 class AuthorityResponse(BaseModel):
@@ -116,15 +134,40 @@ class AuthorityCreateRequest(BaseModel):
     """
 
     display_name: DisplayName
-    description: Annotated[
-        DescriptionText | None, AfterValidator(convert_empty_description_to_none)
-    ] = None
-    alternative_names: Annotated[
-        list[AlternativeName],
-        Field(default_factory=list, max_length=ALTERNATIVE_NAMES_MAX_COUNT),
-        AfterValidator(reject_duplicate_alternative_names),
-    ]
+    description: OptionalDescription = None
+    alternative_names: AlternativeNameList = Field(default_factory=list)
     is_active: StrictBool
+
+
+class AuthorityChangeRequest(BaseModel):
+    """The body of `PATCH /api/v1/admin/authorities/{authority_id}`.
+
+    A missing field keeps its stored value; an empty body changes nothing
+    (API_DESIGN §5.2). A sent `null` is refused, except for `description`:
+    there it removes the description, like an empty text. An unknown field is
+    refused, so a typo does not pass as "change nothing".
+
+    Attributes:
+        display_name: The new name, 1-100 characters.
+        description: The new short text, 0-1,000 characters; an empty text or
+            `null` becomes `None`.
+        alternative_names: The new other names: at most 20, each 1-100
+            characters, no two equal when case is ignored.
+        is_active: Whether users and the AI see the authority.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    display_name: DisplayName | None = None
+    description: OptionalDescription = None
+    alternative_names: AlternativeNameList | None = None
+    is_active: StrictBool | None = None
+
+    @field_validator("display_name", "alternative_names", "is_active", mode="before")
+    @classmethod
+    def refuse_null(cls, value: object) -> object:
+        """Refuse a sent `null` with `refuse_null_value`."""
+        return refuse_null_value(value)
 
 
 class AdminAuthorityResponse(BaseModel):

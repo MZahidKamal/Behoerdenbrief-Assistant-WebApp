@@ -4,7 +4,7 @@ A service raises them, and the global handler turns them into Problem
 Details (API_DESIGN §3.2).
 """
 
-from app.core.exceptions import AppException
+from app.core.exceptions import AppException, CommonErrorCode
 from app.features.authorities.constants import AuthoritiesErrorCode
 
 
@@ -29,3 +29,14 @@ class AuthorityNameExistsError(AppException):
     code = AuthoritiesErrorCode.AUTHORITY_NAME_EXISTS
     status = 409
     title = "Authority name exists"
+
+
+class AuthorityToChangeNotFoundError(AppException):
+    """No authority has the id that an admin wants to change (API_DESIGN §5.2).
+
+    A missing resource gives `404 not_found` (API_DESIGN §3.3).
+    """
+
+    code = CommonErrorCode.NOT_FOUND
+    status = 404
+    title = "Authority not found"

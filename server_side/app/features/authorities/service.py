@@ -20,6 +20,7 @@ from app.features.authorities import repository
 from app.features.authorities.exceptions import (
     AuthorityNameExistsError,
     AuthorityNotFoundError,
+    AuthorityToChangeNotFoundError,
 )
 from app.features.authorities.models import Authority
 
@@ -233,3 +234,107 @@ async def create_authority(
         },
     )
     return _build_admin_authority(authority)
+
+
+@dataclass(frozen=True, kw_only=True)
+class AuthorityChange:
+    """The checked values that an admin sent to change (API_DESIGN §5.2).
+
+    `None` means "not sent". A description can also be removed, so
+    `description_is_sent` tells a sent `None` from a missing one.
+    """
+
+    display_name: str | None = None
+    description: str | None = None
+    description_is_sent: bool = False
+    alternative_names: list[str] | None = None
+    is_active: bool | None = None
+
+
+def _collect_field_changes(
+    authority: Authority, authority_change: AuthorityChange
+) -> dict[str, FieldChange]:
+    # Keep only the sent values that differ from the stored values.
+    sent_values: dict[str, object] = {}
+    if authority_change.display_name is not None:
+        sent_values["display_name"] = authority_change.display_name
+    if authority_change.description_is_sent:
+        sent_values["description"] = authority_change.description
+    if authority_change.alternative_names is not None:
+        sent_values["alternative_names"] = authority_change.alternative_names
+    if authority_change.is_active is not None:
+        sent_values["is_active"] = authority_change.is_active
+    stored_values: dict[str, object] = {
+        "display_name": authority.display_name,
+        "description": authority.description,
+        "alternative_names": list(authority.alternative_names),
+        "is_active": authority.is_active,
+    }
+    return {
+        field_name: FieldChange(
+            old_value=stored_values[field_name], new_value=new_value
+        )
+        for field_name, new_value in sent_values.items()
+        if new_value != stored_values[field_name]
+    }
+
+
+async def update_authority(
+    database_session: AsyncSession,
+    *,
+    admin_audit_repository: AdminAuditRepository,
+    admin_user_id: UUID,
+    authority_id: UUID,
+    authority_change: AuthorityChange,
+) -> AdminAuthority:
+    """Change an authority and save its audit entry together (PRD AD-01, AD-13).
+
+    Only the fields whose value really changes are saved and logged. When no
+    value changes, nothing is written and the stored authority is returned.
+
+    Args:
+        database_session: The session of the current request.
+        admin_audit_repository: The audit write: the module
+            `app.features.admin.repository` or a fake.
+        admin_user_id: The id of the admin who acts.
+        authority_id: The id of the authority to change.
+        authority_change: The checked values that the admin sent.
+
+    Returns:
+        The authority in the admin view, after the change.
+
+    Raises:
+        AuthorityToChangeNotFoundError: No authority has this id.
+        AuthorityNameExistsError: Another authority has the new name, case
+            ignored.
+    """
+    authority = await repository.get_authority_by_id_for_update(
+        database_session, authority_id
+    )
+    if authority is None:
+        raise AuthorityToChangeNotFoundError
+    field_changes = _collect_field_changes(authority, authority_change)
+    if not field_changes:
+        return _build_admin_authority(authority)
+    updated_authority = await repository.update_authority(
+        database_session,
+        authority=authority,
+        changed_values={
+            field_name: field_change.new_value
+            for field_name, field_change in field_changes.items()
+        },
+    )
+    if updated_authority is None:
+        raise AuthorityNameExistsError
+    # `authorities` is a configuration table, so its values may be logged
+    # (DATA_MODEL §3.10).
+    await record_admin_action(
+        database_session,
+        admin_audit_repository=admin_audit_repository,
+        admin_user_id=admin_user_id,
+        action_type=AdminAuditActionType.UPDATE,
+        target_model=Authority,
+        target_id=authority_id,
+        field_changes=field_changes,
+    )
+    return _build_admin_authority(updated_authority)
