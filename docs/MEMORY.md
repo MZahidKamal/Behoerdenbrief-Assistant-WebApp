@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.15
+**Document Version:** 1.16
 **Status:** Draft
 **Last updated:** 2026-12-16
 
@@ -1287,6 +1287,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-61 | Five unit test files (the service tests of account creation, password change, password reset, registration verification and verification code resend) still filter the service log lines inline with their own `SERVICE_LOGGER_NAME`, instead of the shared `get_service_log_records` in `tests/support/service_log_records.py`. Switch them in a later task | MEMORY D-178, D-198; TASKS T-092 | open | |
 | K-62 | `ApiError` does not keep the `Retry-After` header, so pages show only `errors.rate_limited` without the wait time that SCREENS §2.3 asks for. Decide whether to add `retryAfterSeconds` to `ApiError` for all pages | SCREENS §2.3; API_DESIGN §1.9; MEMORY D-232; TASKS T-099 | open | |
 | K-63 | SCREENS §1.1 asks for logout and the info "account deleted; you can reactivate it" on `403 account_deleted` on every user page; T-101 handles only `401`, and only the login page handles `403 account_deleted` (D-233). Decide which task adds the global handling | SCREENS §1.1; MEMORY D-233, D-234; TASKS T-101 | open | |
+| K-64 | The built-in Next.js not-found fallback injects an unlayered dark-mode body style, and Cache Components keeps it mounted in a hidden `Activity`, so the next page can turn black. Fix with our own `app/not-found.tsx` per SCREENS S-25 in a new task. Open question: is "Home" `/` or `/dashboard` for a logged-in user | SCREENS S-25; MEMORY D-234 | open | |
 
 ### 3.2 Known issues
 
@@ -1468,3 +1469,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-15 | 1.13 | D-233 (login page: `signInWithPassword` in the browser, then `GET /me`; one general message for every Supabase 4xx except 429, also `user_banned`; `next` only with one leading `/`, same origin, not `/login`; `router.replace`; sign-out with scope `local` when `GET /me` fails, `account_deleted` info with a link to `/reactivate`; no new package) |
 | 2026-12-15 | 1.14 | D-233 update (hand test: focus ring on every `Alert` on `:focus`; Edge password reveal and clear hidden in `globals.css`; error summary takes the focus once per failed submit after it is on the page, also on the first submit) |
 | 2026-12-16 | 1.15 | D-234 (logout and ended sessions: `LogoutButton` in the site header with `signOut` scope `local`, a returned error not shown; `ExpiredSessionHandler` signs out on every API `401` except on `/login` and leads to `/login`, with `next` and `reason=session_ended` unless the user pressed Logout; login info alert with focus; no new package); K-63 (global `403 account_deleted`) |
+| 2026-12-16 | 1.16 | K-64 (built-in not-found page style turns the next page black in dark mode) |
