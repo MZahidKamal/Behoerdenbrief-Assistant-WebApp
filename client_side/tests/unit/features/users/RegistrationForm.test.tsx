@@ -17,8 +17,12 @@ import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { RegistrationForm } from "@/features/users/components/RegistrationForm";
+import {
+  forgetRegistrationEmail,
+  readRegistrationEmail,
+} from "@/features/users/registration-email-store";
 import type { SupportedLocale } from "@/i18n/locale-settings";
-import { ApiError } from "@/lib/api/client";
+import { ApiError, type ApiFieldError } from "@/lib/api/client";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
 
@@ -29,6 +33,13 @@ const fakeApiClient = vi.hoisted(() => ({ requestApi: vi.fn() }));
 vi.mock("@/lib/api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/api/client")>()),
   requestApi: fakeApiClient.requestApi,
+}));
+
+// The mocked App Router; the tests check where the form goes.
+const fakeRouter = vi.hoisted(() => ({ push: vi.fn() }));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => fakeRouter,
 }));
 
 // The real message file for each UI language.
@@ -111,12 +122,52 @@ async function findErrorSummary(): Promise<HTMLElement> {
   return summaryElement;
 }
 
+/**
+ * Build an ApiError of the registration endpoint.
+ *
+ * @param status - The HTTP status.
+ * @param code - The error code.
+ * @param fieldErrors - The `errors` list; empty by default.
+ * @returns The error.
+ */
+function buildRegistrationApiError(
+  status: number,
+  code: string,
+  fieldErrors: ApiFieldError[] = [],
+): ApiError {
+  return new ApiError({
+    status,
+    code,
+    title: "Registration failed",
+    detail: null,
+    instance: "/api/v1/registrations",
+    fieldErrors,
+  });
+}
+
+/**
+ * Find the info alert with the given title after a submit.
+ *
+ * @param titleText - The visible title of the alert.
+ * @returns The alert element.
+ */
+async function findInfoAlert(titleText: string): Promise<HTMLElement> {
+  const alertTitle = await screen.findByText(titleText);
+  const alertElement = alertTitle.closest<HTMLElement>('[data-slot="alert"]');
+  if (alertElement === null) {
+    throw new Error("The title is not inside an alert.");
+  }
+  return alertElement;
+}
+
 describe("RegistrationForm", () => {
   beforeEach(() => {
     fakeApiClient.requestApi.mockReset();
     fakeApiClient.requestApi.mockResolvedValue({
       next_step: "enter_verification_code",
     });
+    fakeRouter.push.mockReset();
+    forgetRegistrationEmail();
   });
 
   it("test_render_registration_form_shows_all_fields_when_locale_is_en", () => {
@@ -310,6 +361,319 @@ describe("RegistrationForm", () => {
       await screen.findByText(englishMessages.errors.service_unavailable),
     ).toBeDefined();
     expect(screen.getByText(registrationTexts.apiErrorTitle)).toBeDefined();
+  });
+
+  it("test_submit_registration_form_opens_code_page_when_api_returns_201", async () => {
+    // Arrange
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert: only the path, so the email is never in the URL.
+    await waitFor(() => {
+      expect(fakeRouter.push).toHaveBeenCalledWith("/verify-code");
+    });
+    expect(fakeRouter.push).toHaveBeenCalledTimes(1);
+  });
+
+  it("test_submit_registration_form_keeps_email_in_memory_when_api_returns_201", async () => {
+    // Arrange
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() => {
+      expect(fakeRouter.push).toHaveBeenCalledTimes(1);
+    });
+    expect(readRegistrationEmail()).toBe("rahim@example.com");
+  });
+
+  it("test_submit_registration_form_shows_login_hint_when_account_may_exist", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(409, "possible_existing_account"),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    const infoAlert = await findInfoAlert(
+      registrationTexts.possibleExistingAccountTitle,
+    );
+    expect(
+      within(infoAlert).queryByText(
+        registrationTexts.possibleExistingAccountText,
+      ),
+    ).not.toBeNull();
+    expect(
+      within(infoAlert)
+        .getByRole("link", { name: registrationTexts.loginLink })
+        .getAttribute("href"),
+    ).toBe("/login");
+    expect(
+      within(infoAlert)
+        .getByRole("link", { name: registrationTexts.resetPasswordLink })
+        .getAttribute("href"),
+    ).toBe("/reset-password");
+  });
+
+  it("test_submit_registration_form_hides_email_when_account_may_exist", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(409, "possible_existing_account"),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert: the hint never shows an email (PRD A-07).
+    const infoAlert = await findInfoAlert(
+      registrationTexts.possibleExistingAccountTitle,
+    );
+    expect(infoAlert.textContent).not.toContain("rahim@example.com");
+  });
+
+  it("test_submit_registration_form_hides_general_alert_when_account_may_exist", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(409, "possible_existing_account"),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await findInfoAlert(registrationTexts.possibleExistingAccountTitle);
+    expect(screen.queryByText(registrationTexts.apiErrorTitle)).toBeNull();
+  });
+
+  it("test_submit_registration_form_offers_reactivation_when_account_is_deleted", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(409, "reactivation_available"),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    const infoAlert = await findInfoAlert(
+      registrationTexts.reactivationAvailableTitle,
+    );
+    expect(
+      within(infoAlert).queryByText(registrationTexts.reactivationAvailableText),
+    ).not.toBeNull();
+    expect(
+      within(infoAlert)
+        .getByRole("link", { name: registrationTexts.reactivateAccountButton })
+        .getAttribute("href"),
+    ).toBe("/reactivate");
+  });
+
+  it.each([
+    ["possible_existing_account", registrationTexts.possibleExistingAccountTitle],
+    ["reactivation_available", registrationTexts.reactivationAvailableTitle],
+  ])(
+    "test_submit_registration_form_focuses_info_alert_when_api_returns_%s",
+    async (errorCode, alertTitleText) => {
+      // Arrange
+      fakeApiClient.requestApi.mockRejectedValue(
+        buildRegistrationApiError(409, errorCode),
+      );
+      renderRegistrationForm();
+      fillValidForm();
+
+      // Act
+      submitForm();
+
+      // Assert
+      const infoAlert = await findInfoAlert(alertTitleText);
+      await waitFor(() => {
+        expect(document.activeElement).toBe(infoAlert);
+      });
+    },
+  );
+
+  it("test_submit_registration_form_shows_field_error_when_server_returns_422", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(422, "validation_failed", [
+        {
+          pointer: "/date_of_birth",
+          code: "minimum_age_not_met",
+          detail: "Too young.",
+        },
+      ]),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert: the field is marked, its text is shown, and there is no
+    // general alert.
+    const dateField = screen.getByLabelText(registrationTexts.dateOfBirthLabel);
+    await waitFor(() => {
+      expect(dateField.getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(
+      screen.queryByText(fieldErrorTexts.minimum_age_not_met),
+    ).not.toBeNull();
+    expect(screen.queryByText(registrationTexts.apiErrorTitle)).toBeNull();
+  });
+
+  it("test_submit_registration_form_focuses_summary_when_server_rejects_field", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(422, "validation_failed", [
+        { pointer: "/email", code: "invalid_format", detail: "Invalid." },
+      ]),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() => {
+      expect(document.activeElement?.textContent).toContain(
+        registrationTexts.errorSummaryTitle,
+      );
+    });
+  });
+
+  it("test_submit_registration_form_uses_format_text_when_field_code_is_unknown", async () => {
+    // Arrange: a field code that has no text in the message files.
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(422, "validation_failed", [
+        { pointer: "/first_name", code: "new_server_code", detail: "New." },
+      ]),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.queryByText(fieldErrorTexts.invalid_format)).not.toBeNull();
+    });
+  });
+
+  it("test_submit_registration_form_shows_too_short_text_when_server_sends_it", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(422, "validation_failed", [
+        { pointer: "/last_name", code: "too_short", detail: "Too short." },
+      ]),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.queryByText(fieldErrorTexts.too_short)).not.toBeNull();
+    });
+  });
+
+  it("test_submit_registration_form_shows_general_alert_when_pointer_is_unknown", async () => {
+    // Arrange: a pointer that is not a field of the form.
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(422, "validation_failed", [
+        { pointer: "/nickname", code: "invalid_format", detail: "Unknown." },
+      ]),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() => {
+      expect(
+        screen.queryByText(englishMessages.errors.validation_failed),
+      ).not.toBeNull();
+    });
+    expect(screen.queryByText(registrationTexts.apiErrorTitle)).not.toBeNull();
+  });
+
+  it("test_submit_registration_form_marks_password_when_password_is_rejected", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(422, "password_rejected"),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    const passwordField = screen.getByLabelText(registrationTexts.passwordLabel);
+    await waitFor(() => {
+      expect(passwordField.getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(screen.queryByText(registrationTexts.apiErrorTitle)).toBeNull();
+    expect(
+      screen.queryByText(fieldErrorTexts.password_rejected),
+    ).not.toBeNull();
+  });
+
+  it("test_submit_registration_form_stays_on_page_when_api_request_fails", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(503, "service_unavailable"),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() => {
+      expect(
+        screen.queryByText(englishMessages.errors.service_unavailable),
+      ).not.toBeNull();
+    });
+    expect(fakeRouter.push).not.toHaveBeenCalled();
+    expect(readRegistrationEmail()).toBeNull();
+  });
+
+  it("test_submit_registration_form_shows_fallback_text_when_error_is_plain", async () => {
+    // Arrange: an error that is not an ApiError.
+    fakeApiClient.requestApi.mockRejectedValue(new Error("Not an API error."));
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.queryByText(englishMessages.errors.fallback)).not.toBeNull();
+    });
   });
 
   it("test_toggle_password_visibility_shows_password_when_toggle_is_pressed", () => {

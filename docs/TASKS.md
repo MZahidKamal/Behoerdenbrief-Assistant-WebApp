@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.92
+**Document Version:** 0.93
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -784,12 +784,14 @@ Total: 399 tasks.
   - Depends on: T-054, T-053, T-085
   - Read: PRD A-01, A-06, §10; API_DESIGN §1.12; SCREENS S-04
   - Learn: Forms with React Hook Form and Zod
+  - Note: Done on 2026-12-15. Register page `/register` inside the shared auth layout `app/(auth)/layout.tsx`. `features/users/` holds the Zod schema `registration-form-schema.ts`, the hook `useCreateRegistration` and the component `RegistrationForm`. New packages `react-hook-form` 7.93.0, `zod` 4.6.7 and `@hookform/resolvers` 7.0.12. All 305 tests passed, with 100% coverage on every new file; 23/23 mutations killed. Decisions in MEMORY D-230. PR #144.
 
-- [ ] **T-098** · Frontend: registration results
+- [x] **T-098** · Frontend: registration results
   - Done when: Success leads to the code page; `possible_existing_account` and `reactivation_available` show the right messages; component tests
   - Depends on: T-097
   - Read: PRD A-07, A-10; API_DESIGN §4.2; SCREENS S-04
   - Learn: Handling API errors in forms
+  - Note: Done on 2026-12-15. A `201` keeps the email in the module store `features/users/registration-email-store.ts` (memory only, never in the URL or browser storage) and opens `/verify-code` with `router.push` (page in T-099). `409 possible_existing_account` and `409 reactivation_available` show info alerts that take the focus, with links to `/login`, `/reset-password` and `/reactivate`; no email is shown. `422 validation_failed` field errors are mapped by JSON pointer in `getRegistrationFieldErrors` (`features/users/registration-api-errors.ts`) and shown at the fields and in the error summary, which takes the focus; a code without a text shows the `invalid_format` text, and an unknown pointer shows the general alert. `422 password_rejected` shows under the password. New texts `fieldErrors.too_short` and `fieldErrors.password_rejected`. `register-page.test.tsx` got a fake App Router. All 335 tests passed, with 100% coverage on every new or changed file; 18/18 mutations killed (M8 after one added assert). No new dependency. Decisions in MEMORY D-231.
 
 - [ ] **T-099** · Frontend: verification code page
   - Done when: Enter code, resend code; success leads to login; component tests
@@ -2691,3 +2693,4 @@ Total: 399 tasks.
 | 2026-12-15 | 0.90 | T-115 done (`PATCH /api/v1/admin/authorities/{authority_id}`: any subset of fields, `null` refused except for `description`, unknown fields refused, no write and no audit entry when nothing changes, `404 not_found` for an unknown id, `409 authority_name_exists` from the unique index in a savepoint, `update` audit entry with only the changed fields; row read with `FOR UPDATE`; `refuse_null_value` moved to `core/schema_validators.py`; 16/16 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.35 §5.2, MEMORY 1.07 D-209 |
 | 2026-12-15 | 0.91 | T-116 done (`seed_initial_data` with `seed/initial_data.toml`: the six launch authorities inserted only if missing, case ignored, never changed; file checked with the admin API rules and `extra="forbid"`; no audit entry; Dockerfile copies `seed/`; 12/12 mutations killed; no new dependency); DATA_MODEL 0.24 §12, ARCHITECTURE 0.82 §5 tree, MEMORY 1.08 D-210 |
 | 2026-12-15 | 0.92 | T-097 done (registration form S-04 at `/register` in the new auth layout: React Hook Form + Zod checks of D-189 in the browser, age 18 on today's Berlin date, error summary with focus, one general alert for API errors; `useCreateRegistration`; shadcn `label` and `checkbox`; new packages `react-hook-form` 7.93.0, `zod` 4.6.7, `@hookform/resolvers` 7.0.12; 23/23 mutations killed, M16 after one added test); ARCHITECTURE 0.83 §3.2 and §6, RULES 0.20 §10.2, MEMORY 1.10 D-230 |
+| 2026-12-15 | 0.93 | T-097 Note added (done 2026-12-15, PR #144, MEMORY D-230); T-098 done (registration results: `/verify-code` with the email in memory, 409 info alerts with focus and links, 422 field errors by JSON pointer with the error summary, `password_rejected` at the password, `fieldErrors.too_short`; 18/18 mutations killed; no new dependency); SCREENS 0.7 S-04, MEMORY 1.11 D-231 |

@@ -104,15 +104,23 @@
     "privacyTermsLink": "Read the privacy terms (opens in a new tab)",
     "submit": "Create account",
     "loginPrompt": "Already have an account?",
-    "loginLink": "Log in"
+    "loginLink": "Log in",
+    "possibleExistingAccountTitle": "You may already have an account",
+    "possibleExistingAccountText": "Log in or reset your password.",
+    "resetPasswordLink": "Reset password",
+    "reactivationAvailableTitle": "A deleted account exists",
+    "reactivationAvailableText": "You can reactivate it. There is no new free trial.",
+    "reactivateAccountButton": "Reactivate account"
   },
   "fieldErrors": {
     "required": "Please fill in this field.",
     "too_long": "This entry is too long.",
+    "too_short": "The text is too short.",
     "invalid_format": "This entry has a wrong format.",
     "invalid_date": "This date does not exist.",
     "minimum_age_not_met": "You must be at least 18 years old.",
     "password_too_short": "The password must have at least 12 characters.",
+    "password_rejected": "This password is not safe. Please choose another password.",
     "consent_required": "Please accept this to continue."
   }
 }

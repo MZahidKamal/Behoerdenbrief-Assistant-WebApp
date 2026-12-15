@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.6
+**Document Version:** 0.7
 **Status:** Draft
-**Last updated:** 2026-12-11
+**Last updated:** 2026-12-15
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later
@@ -195,14 +195,14 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 
 **Purpose:** create an account (PRD A-01, A-06, A-07, A-11).
 **Fields:** email, first name, last name, date of birth (`DD.MM.YYYY`), password (at least 12 characters, hint), checkbox "I accept the disclaimer" (full text in an expandable block, PRD §10), checkbox "privacy terms and consent to process health and social data" (link to S-02). Limits: API_DESIGN §1.12. On desktop first name and last name share one row.
-**API:** `POST /registrations` → `201 { "next_step": "enter_verification_code" }` → S-05 with the email kept in memory (not in the URL).
+**API:** `POST /registrations` → `201 { "next_step": "enter_verification_code" }` → S-05 with the email kept in memory (not in the URL, not in browser storage; MEMORY D-231).
 
 | Response | UI |
 |---|---|
-| `409 possible_existing_account` | Info alert: "You may already have an account. Log in or reset your password." No email shown (PRD A-07) |
-| `409 reactivation_available` | Info alert with button "Reactivate account" → S-07 |
+| `409 possible_existing_account` | Info alert: "You may already have an account. Log in or reset your password.", with links "Log in" → S-03 and "Reset password" → S-06; it takes the focus. No email shown (PRD A-07) |
+| `409 reactivation_available` | Info alert "You can reactivate it. There is no new free trial." with button "Reactivate account" → S-07; it takes the focus |
 | `422 validation_failed` | Error summary and field errors (`minimum_age_not_met`, `consent_required`, `password_too_short`) |
-| `422 password_rejected` | Field error under the password: this password is in a leaked-password list |
+| `422 password_rejected` | Field error under the password: "This password is not safe. Please choose another password." (the password is in a leaked-password list or was rejected by Supabase Auth) |
 
 ```
                                                ┌───────────────────────────────────────────────┐
@@ -737,3 +737,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-01 | 0.4 | S-01 top bar: the language switch is `LanguageSwitch` (Dropdown Menu), not a Toggle Group (T-050, MEMORY D-140) |
 | 2026-12-03 | 0.5 | S-06: the new password is sent to `POST /me/password`; S-13: "Change password" goes through the backend (T-070, MEMORY D-170) |
 | 2026-12-11 | 0.6 | S-05: `422 validation_failed` for a code that is not exactly 6 digits, with a field message (T-086, MEMORY D-190) |
+| 2026-12-15 | 0.7 | S-04: 409 alerts with links and focus; `password_rejected` text without naming the leaked-password list; email kept in memory, not in browser storage (T-098, MEMORY D-231) |
