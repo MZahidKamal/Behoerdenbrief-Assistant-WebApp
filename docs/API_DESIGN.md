@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.33
+**Document Version:** 0.34
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -1129,6 +1129,9 @@ Authority (admin view):
 - `POST /admin/authorities` with `{ "display_name": "…", "description": "…", "alternative_names": ["…"], "is_active": false }` → `201` Authority. `alternative_names` are given to the AI for recognition (RAG §3.1, §7.8); limits §1.12.
 - `PATCH /admin/authorities/{authority_id}` with any subset → `200` Authority.
 - Authorities are never deleted (letters and transactions refer to them); they are deactivated.
+- `GET /admin/authorities` sorts by `display_name` without case (`casefold()`), then by `id`. `knowledge_source_count` and `indexed_knowledge_source_count` are `0` until T-167 adds the `knowledge_sources` table.
+- `POST /admin/authorities`: `display_name` and `is_active` are required; `description` (default `null`) and `alternative_names` (default `[]`) are optional. A `description` that is empty after trimming is saved as `null`. Two `alternative_names` that are equal without case (`casefold()`) give the field error `invalid_format` on `alternative_names`.
+- Only `POST` writes an audit entry (`create`, with old `null` and the new value of each field); `GET` writes none (§5).
 
 | Status | `code` | When |
 |---|---|---|
@@ -1407,3 +1410,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-13 | 0.31 | §4.3: `GET /me/reference-numbers` also lists the numbers of inactive authorities, ordered by the authority name without case, then by the authority id (T-095, MEMORY D-201) |
 | 2026-12-14 | 0.32 | §4.3: `PATCH` and `DELETE /me/reference-numbers/{reference_number_id}` also work on numbers of inactive authorities; an empty `PATCH` body changes nothing and returns the stored number (T-096, MEMORY D-202) |
 | 2026-12-15 | 0.33 | §4.4: `GET /authorities` lists only active authorities, ordered by `display_name` without case, then by `id`; `description` is `null` when empty (T-113, MEMORY D-207) |
+| 2026-12-15 | 0.34 | §5.2: `GET /admin/authorities` sorted by `display_name` without case, then `id`; both knowledge source counts `0` until T-167; `POST` requires `display_name` and `is_active`, saves an empty `description` as `null`, refuses `alternative_names` that are equal without case with `invalid_format`, and writes a `create` audit entry; `GET` writes none (T-114, MEMORY D-208) |
