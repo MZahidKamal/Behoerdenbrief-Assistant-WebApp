@@ -85,7 +85,8 @@ export type ApiRequestBodyOption<Operation> =
 
 /**
  * The success answer of one generated operation: the JSON body of 200,
- * 201 or 202, and `undefined` for 204 No Content. Exported for the type
+ * 201 or 202, and `undefined` for 204 No Content and for a 202 without
+ * content (API_DESIGN §4.2). Exported for the type
  * tests only; not part of `lib/api/index.ts`.
  */
 export type ApiSuccessResponseBodyOf<Operation> = Operation extends {
@@ -101,6 +102,7 @@ export type ApiSuccessResponseBodyOf<Operation> = Operation extends {
       | (Responses extends { 202: JsonContent<infer ResponseBody> }
           ? ResponseBody
           : never)
+      | (Responses extends { 202: { content?: never } } ? undefined : never)
       | (Responses extends { 204: unknown } ? undefined : never)
   : never;
 
@@ -352,8 +354,13 @@ export async function sendApiRequest(
     throw await createApiErrorFromResponse(response);
   }
 
-  // Success: 204 has no body; every other answer must be valid JSON.
+  // Success: 204 has no body, and a 202 may have none (API_DESIGN §4.2);
+  // every other answer, also a 202 with a body, must be valid JSON. The
+  // copy is read, so the body itself can still be read as JSON.
   if (response.status === 204) {
+    return undefined;
+  }
+  if (response.status === 202 && (await response.clone().text()) === "") {
     return undefined;
   }
   const responseBody = await readJsonBody(response);

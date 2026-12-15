@@ -112,6 +112,24 @@
     "reactivationAvailableText": "You can reactivate it. There is no new free trial.",
     "reactivateAccountButton": "Reactivate account"
   },
+  "verificationCode": {
+    "title": "Confirm your email",
+    "sentToText": "We sent a code to {email}.",
+    "emailNeededText": "Enter your email and the code from our email.",
+    "emailLabel": "Email",
+    "codeLabel": "Code",
+    "codeHint": "The 6 digits from the email",
+    "submit": "Confirm email",
+    "resendButton": "Send code again",
+    "resendCountdown": "Send code again ({seconds} s)",
+    "resendNoticeText": "If this email is waiting for a code, we sent a new one.",
+    "successTitle": "Email confirmed",
+    "successText": "You can log in now.",
+    "loginLink": "Log in",
+    "errorSummaryTitle": "Please fix the following:",
+    "errorSummaryItem": "{fieldLabel}: {errorText}",
+    "apiErrorTitle": "That did not work"
+  },
   "fieldErrors": {
     "required": "Please fill in this field.",
     "too_long": "This entry is too long.",
@@ -121,6 +139,7 @@
     "minimum_age_not_met": "You must be at least 18 years old.",
     "password_too_short": "The password must have at least 12 characters.",
     "password_rejected": "This password is not safe. Please choose another password.",
-    "consent_required": "Please accept this to continue."
+    "consent_required": "Please accept this to continue.",
+    "six_digits_required": "Enter the 6 digits."
   }
 }

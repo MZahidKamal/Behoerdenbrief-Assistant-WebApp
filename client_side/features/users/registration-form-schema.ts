@@ -31,6 +31,17 @@ export const MINIMUM_AGE_IN_YEARS = 18;
 // blocked here by a stricter rule.
 const emailShapePattern = /^[^\s@]+@[^\s@]+$/;
 
+/**
+ * The email rule of every form that sends an email to the API: trimmed,
+ * at most 254 characters, the simple shape (API_DESIGN §1.12).
+ */
+export const emailSchema = z
+  .string()
+  .trim()
+  .min(1, "required")
+  .max(MAXIMUM_EMAIL_CHARACTERS, "too_long")
+  .regex(emailShapePattern, "invalid_format");
+
 // A date of birth as the user types it: DD.MM.YYYY with ASCII digits.
 const germanDatePattern = /^([0-9]{2})\.([0-9]{2})\.([0-9]{4})$/;
 
@@ -130,13 +141,8 @@ export function createRegistrationFormSchema(todayInBerlin: string) {
     .refine(isAllowedName, "invalid_format");
 
   return z.object({
-    // Email: trimmed, at most 254 characters, the simple shape.
-    email: z
-      .string()
-      .trim()
-      .min(1, "required")
-      .max(MAXIMUM_EMAIL_CHARACTERS, "too_long")
-      .regex(emailShapePattern, "invalid_format"),
+    // Email: the shared rule (emailSchema).
+    email: emailSchema,
     firstName: nameSchema,
     lastName: nameSchema,
     // Date of birth: DD.MM.YYYY, a real day, and 18 years or older; the

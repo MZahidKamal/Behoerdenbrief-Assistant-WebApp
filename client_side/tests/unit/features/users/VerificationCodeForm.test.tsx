@@ -1,0 +1,547 @@
+/**
+ * Component tests for the verification code form (SCREENS S-05,
+ * UI_DESIGN §11, §12). The form reads its texts with next-intl and sends
+ * with TanStack Query, so each test renders it inside both providers
+ * with the real message files. The API client is mocked at the
+ * `lib/api/client.ts` level (ARCHITECTURE §9.3).
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { VerificationCodeForm } from "@/features/users/components/VerificationCodeForm";
+import {
+  forgetRegistrationEmail,
+  readRegistrationEmail,
+  rememberRegistrationEmail,
+} from "@/features/users/registration-email-store";
+import type { SupportedLocale } from "@/i18n/locale-settings";
+import { ApiError, type ApiFieldError } from "@/lib/api/client";
+import bengaliMessages from "@/messages/bn.json";
+import englishMessages from "@/messages/en.json";
+
+// The mocked typed request. vi.hoisted makes it exist before the
+// vi.mock factory runs.
+const fakeApiClient = vi.hoisted(() => ({ requestApi: vi.fn() }));
+
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  requestApi: fakeApiClient.requestApi,
+}));
+
+// The real message file for each UI language.
+const messagesByLocale = { en: englishMessages, bn: bengaliMessages };
+
+// Short names for the English texts the tests look for.
+const verificationTexts = englishMessages.verificationCode;
+const fieldErrorTexts = englishMessages.fieldErrors;
+const errorTexts = englishMessages.errors;
+
+// The API paths of the two requests.
+const verifyPath = "/api/v1/registrations/verify";
+const resendPath = "/api/v1/registrations/verification-code";
+
+// An invented email.
+const testEmail = "rahim@example.com";
+
+/**
+ * Render the verification code form.
+ *
+ * @param locale - The UI language; English by default.
+ * @param resendWaitSeconds - The wait time after "Send code again".
+ */
+function renderVerificationForm(
+  locale: SupportedLocale = "en",
+  resendWaitSeconds?: number,
+) {
+  const queryClient = new QueryClient();
+  render(
+    <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]}>
+      <QueryClientProvider client={queryClient}>
+        <VerificationCodeForm resendWaitSeconds={resendWaitSeconds} />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+}
+
+/**
+ * Type a value into the text field with the given label.
+ *
+ * @param labelText - The visible label of the field.
+ * @param value - The text to type.
+ */
+function typeIntoField(labelText: string, value: string) {
+  fireEvent.change(screen.getByLabelText(labelText), {
+    target: { value },
+  });
+}
+
+/** Press the submit button. */
+function submitForm() {
+  fireEvent.click(
+    screen.getByRole("button", { name: verificationTexts.submit }),
+  );
+}
+
+/** Press "Send code again". */
+function pressResendButton() {
+  fireEvent.click(
+    screen.getByRole("button", { name: verificationTexts.resendButton }),
+  );
+}
+
+/**
+ * Build an ApiError of the code check or the resend endpoint.
+ *
+ * @param status - The HTTP status.
+ * @param code - The error code.
+ * @param fieldErrors - The `errors` list; empty by default.
+ * @returns The error.
+ */
+function buildApiError(
+  status: number,
+  code: string,
+  fieldErrors: ApiFieldError[] = [],
+): ApiError {
+  return new ApiError({
+    status,
+    code,
+    title: "Request failed",
+    detail: null,
+    instance: verifyPath,
+    fieldErrors,
+  });
+}
+
+/**
+ * Find the alert that holds the given title.
+ *
+ * @param titleText - The visible title of the alert.
+ * @returns The alert element.
+ */
+async function findAlert(titleText: string): Promise<HTMLElement> {
+  const alertTitle = await screen.findByText(titleText);
+  const alertElement = alertTitle.closest<HTMLElement>('[data-slot="alert"]');
+  if (alertElement === null) {
+    throw new Error("The title is not inside an alert.");
+  }
+  return alertElement;
+}
+
+/**
+ * Give the button with the given name as a button element.
+ *
+ * @param buttonName - The accessible name of the button.
+ * @returns The button element.
+ */
+function getButton(buttonName: string): HTMLButtonElement {
+  return screen.getByRole("button", { name: buttonName }) as HTMLButtonElement;
+}
+
+describe("VerificationCodeForm", () => {
+  beforeEach(() => {
+    fakeApiClient.requestApi.mockReset();
+    fakeApiClient.requestApi.mockImplementation((path: string) =>
+      Promise.resolve(
+        path === verifyPath ? { account_status: "verified" } : undefined,
+      ),
+    );
+    forgetRegistrationEmail();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("test_render_verification_form_shows_email_text_when_email_remembered", () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+
+    // Act
+    renderVerificationForm();
+
+    // Assert
+    expect(screen.getByText(`We sent a code to ${testEmail}.`)).toBeDefined();
+    expect(screen.queryByLabelText(verificationTexts.emailLabel)).toBeNull();
+  });
+
+  it("test_render_verification_form_shows_email_field_when_email_missing", () => {
+    // Act
+    renderVerificationForm();
+
+    // Assert
+    expect(screen.getByLabelText(verificationTexts.emailLabel)).toBeDefined();
+    expect(screen.getByText(verificationTexts.emailNeededText)).toBeDefined();
+  });
+
+  it("test_render_verification_form_shows_bengali_texts_when_locale_is_bn", () => {
+    // Act
+    renderVerificationForm("bn");
+
+    // Assert
+    expect(
+      screen.getByRole("heading", {
+        name: bengaliMessages.verificationCode.title,
+      }),
+    ).toBeDefined();
+    expect(
+      screen.getByRole("button", {
+        name: bengaliMessages.verificationCode.submit,
+      }),
+    ).toBeDefined();
+  });
+
+  it("test_submit_verification_form_shows_summary_when_code_not_six_digits", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "123");
+
+    // Act
+    submitForm();
+
+    // Assert
+    const errorSummary = await findAlert(verificationTexts.errorSummaryTitle);
+    expect(errorSummary.getAttribute("role")).toBe("alert");
+    expect(errorSummary.textContent).toContain(
+      `${verificationTexts.codeLabel}: ${fieldErrorTexts.six_digits_required}`,
+    );
+    expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+  });
+
+  it("test_submit_verification_form_moves_focus_to_summary_when_code_invalid", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    const errorSummary = await findAlert(verificationTexts.errorSummaryTitle);
+    await waitFor(() => expect(document.activeElement).toBe(errorSummary));
+  });
+
+  it("test_submit_verification_form_sends_email_and_code_when_values_valid", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() =>
+      expect(fakeApiClient.requestApi).toHaveBeenCalledWith(verifyPath, {
+        method: "POST",
+        body: { email: testEmail, code: "482913" },
+      }),
+    );
+  });
+
+  it("test_submit_verification_form_sends_typed_email_when_email_missing", async () => {
+    // Arrange
+    renderVerificationForm();
+    typeIntoField(verificationTexts.emailLabel, ` ${testEmail} `);
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() =>
+      expect(fakeApiClient.requestApi).toHaveBeenCalledWith(verifyPath, {
+        method: "POST",
+        body: { email: testEmail, code: "482913" },
+      }),
+    );
+  });
+
+  it("test_submit_verification_form_shows_success_and_forgets_email_on_200", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert
+    const successAlert = await findAlert(verificationTexts.successTitle);
+    expect(successAlert.textContent).toContain(verificationTexts.successText);
+    expect(
+      screen.getByRole("link", { name: verificationTexts.loginLink }),
+    ).toHaveProperty("pathname", "/login");
+    expect(screen.queryByLabelText(verificationTexts.codeLabel)).toBeNull();
+    expect(readRegistrationEmail()).toBeNull();
+  });
+
+  it("test_submit_verification_form_moves_focus_to_success_alert_on_200", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert
+    const successAlert = await findAlert(verificationTexts.successTitle);
+    await waitFor(() => expect(document.activeElement).toBe(successAlert));
+  });
+
+  it("test_submit_verification_form_shows_code_error_when_status_is_400", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildApiError(400, "invalid_verification_code"),
+    );
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert
+    const apiErrorAlert = await findAlert(verificationTexts.apiErrorTitle);
+    expect(apiErrorAlert.getAttribute("role")).toBe("alert");
+    expect(
+      screen.getAllByText(errorTexts.invalid_verification_code),
+    ).toHaveLength(1);
+  });
+
+  it("test_submit_verification_form_shows_field_error_when_server_sends_422", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildApiError(422, "validation_failed", [
+        { pointer: "/code", code: "invalid_format", detail: "Wrong format." },
+      ]),
+    );
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert
+    const errorSummary = await findAlert(verificationTexts.errorSummaryTitle);
+    expect(errorSummary.textContent).toContain(
+      `${verificationTexts.codeLabel}: ${fieldErrorTexts.six_digits_required}`,
+    );
+    expect(document.getElementById("verification-code-error")?.textContent).toBe(
+      fieldErrorTexts.six_digits_required,
+    );
+    expect(screen.queryByText(verificationTexts.apiErrorTitle)).toBeNull();
+  });
+
+  it("test_submit_verification_form_shows_general_alert_when_status_is_429", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(buildApiError(429, "rate_limited"));
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert
+    const apiErrorAlert = await findAlert(verificationTexts.apiErrorTitle);
+    expect(apiErrorAlert.textContent).toContain(errorTexts.rate_limited);
+  });
+
+  it("test_resend_code_sends_remembered_email_when_button_pressed", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+
+    // Act
+    pressResendButton();
+
+    // Assert
+    await waitFor(() =>
+      expect(fakeApiClient.requestApi).toHaveBeenCalledWith(resendPath, {
+        method: "POST",
+        body: { email: testEmail },
+      }),
+    );
+  });
+
+  it("test_resend_code_shows_neutral_notice_when_status_is_202", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+
+    // Act
+    pressResendButton();
+
+    // Assert
+    const noticeText = await screen.findByText(
+      verificationTexts.resendNoticeText,
+    );
+    expect(noticeText.closest('[role="status"]')).not.toBeNull();
+  });
+
+  it("test_resend_code_disables_button_with_countdown_after_202", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+
+    // Act
+    pressResendButton();
+
+    // Assert
+    await screen.findByText(verificationTexts.resendNoticeText);
+    expect(getButton("Send code again (60 s)").disabled).toBe(true);
+  });
+
+  it("test_resend_code_enables_button_again_when_countdown_ends", async () => {
+    // Arrange
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm("en", 2);
+    pressResendButton();
+    await screen.findByText(verificationTexts.resendNoticeText);
+    expect(getButton("Send code again (2 s)").disabled).toBe(true);
+
+    // Act
+    for (let secondNumber = 0; secondNumber < 2; secondNumber += 1) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1000);
+      });
+    }
+
+    // Assert
+    expect(getButton(verificationTexts.resendButton).disabled).toBe(false);
+  });
+
+  it("test_resend_code_shows_email_error_without_request_when_email_invalid", async () => {
+    // Arrange
+    renderVerificationForm();
+    typeIntoField(verificationTexts.emailLabel, "not-an-email");
+
+    // Act
+    pressResendButton();
+
+    // Assert
+    expect(await screen.findByText(fieldErrorTexts.invalid_format)).toBeDefined();
+    await waitFor(() =>
+      expect(document.activeElement).toBe(
+        screen.getByLabelText(verificationTexts.emailLabel),
+      ),
+    );
+    expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+  });
+
+  it("test_submit_verification_form_shows_format_text_when_code_has_no_text", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildApiError(422, "validation_failed", [
+        { pointer: "/email", code: "not_a_known_code", detail: "Unknown." },
+      ]),
+    );
+    renderVerificationForm();
+    typeIntoField(verificationTexts.emailLabel, testEmail);
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert
+    const errorSummary = await findAlert(verificationTexts.errorSummaryTitle);
+    expect(errorSummary.textContent).toContain(
+      `${verificationTexts.emailLabel}: ${fieldErrorTexts.invalid_format}`,
+    );
+  });
+
+  it("test_resend_code_sends_typed_email_when_email_missing", async () => {
+    // Arrange
+    renderVerificationForm();
+    typeIntoField(verificationTexts.emailLabel, ` ${testEmail} `);
+
+    // Act
+    pressResendButton();
+
+    // Assert
+    await waitFor(() =>
+      expect(fakeApiClient.requestApi).toHaveBeenCalledWith(resendPath, {
+        method: "POST",
+        body: { email: testEmail },
+      }),
+    );
+  });
+
+  it("test_resend_code_shows_general_alert_when_status_is_429", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(buildApiError(429, "rate_limited"));
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+
+    // Act
+    pressResendButton();
+
+    // Assert
+    const apiErrorAlert = await findAlert(verificationTexts.apiErrorTitle);
+    expect(apiErrorAlert.textContent).toContain(errorTexts.rate_limited);
+    expect(screen.queryByText(verificationTexts.resendNoticeText)).toBeNull();
+  });
+
+  it("test_resend_code_hides_verify_error_when_resend_starts", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValueOnce(
+      buildApiError(400, "invalid_verification_code"),
+    );
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "482913");
+    submitForm();
+    await screen.findByText(errorTexts.invalid_verification_code);
+
+    // Act
+    pressResendButton();
+
+    // Assert
+    await screen.findByText(verificationTexts.resendNoticeText);
+    expect(screen.queryByText(errorTexts.invalid_verification_code)).toBeNull();
+  });
+
+  it("test_code_input_has_numeric_mode_and_one_time_code_autocomplete", () => {
+    // Act
+    renderVerificationForm();
+
+    // Assert
+    const codeInput = screen.getByLabelText(verificationTexts.codeLabel);
+    expect(codeInput.getAttribute("inputmode")).toBe("numeric");
+    expect(codeInput.getAttribute("autocomplete")).toBe("one-time-code");
+    expect(codeInput.getAttribute("maxlength")).toBe("6");
+  });
+
+  it("test_code_field_sets_aria_invalid_and_describedby_when_error_shown", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    const codeInput = screen.getByLabelText(verificationTexts.codeLabel);
+    expect(codeInput.getAttribute("aria-invalid")).toBeNull();
+    expect(codeInput.getAttribute("aria-describedby")).toBe(
+      "verification-code-hint",
+    );
+
+    // Act
+    submitForm();
+
+    // Assert
+    await findAlert(verificationTexts.errorSummaryTitle);
+    expect(codeInput.getAttribute("aria-invalid")).toBe("true");
+    expect(codeInput.getAttribute("aria-describedby")).toBe(
+      "verification-code-hint verification-code-error",
+    );
+  });
+});

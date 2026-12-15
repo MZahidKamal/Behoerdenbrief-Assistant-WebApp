@@ -39,6 +39,11 @@ type OperationWithNoContent = {
   requestBody?: never;
   responses: { 204: { headers: unknown; content?: never } };
 };
+type OperationWithAcceptedNoContent = {
+  parameters: NoParameters;
+  requestBody?: never;
+  responses: { 202: { headers: unknown; content?: never } };
+};
 
 describe("requestApi types (checked by npx tsc --noEmit)", () => {
   it("test_request_api_types_give_generated_answer_when_path_and_method_exist", () => {
@@ -103,6 +108,12 @@ describe("requestApi types (checked by npx tsc --noEmit)", () => {
     >().toEqualTypeOf<{ id: string }>();
     expectTypeOf<
       ApiSuccessResponseBodyOf<OperationWithNoContent>
+    >().toEqualTypeOf<undefined>();
+  });
+
+  it("test_request_api_types_give_undefined_for_202_without_content", () => {
+    expectTypeOf<
+      ApiSuccessResponseBodyOf<OperationWithAcceptedNoContent>
     >().toEqualTypeOf<undefined>();
   });
 });
