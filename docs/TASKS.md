@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.93
+**Document Version:** 0.94
 **Status:** Draft
 **Last updated:** 2026-12-15
 
