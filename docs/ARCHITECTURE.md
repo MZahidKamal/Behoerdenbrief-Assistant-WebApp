@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.82
+**Document Version:** 0.83
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -124,7 +124,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Framework | Next.js (App Router) + TypeScript (strict) | Modern React, server and client components |
 | Styling | Tailwind CSS with shadcn/ui components (copied into `components/ui/` with the shadcn/ui tool, no `init`; MEMORY D-135), Base UI primitives (`@base-ui/react`), `class-variance-authority` for variants, `cn` for merging class names, and lucide icons (`lucide-react`) (UI_DESIGN §8–§9) | Accessible components that we own as code; desktop-first, responsive design |
 | Server state | TanStack Query | Caching, retries, mutations and status polling in the browser |
-| Forms | React Hook Form + Zod | Few re-renders, type-safe validation |
+| Forms | React Hook Form + Zod (through `@hookform/resolvers`) | Few re-renders, type-safe validation |
 | i18n | next-intl, without i18n routing: the UI language is in the cookie `NEXT_LOCALE`, read on the server in `i18n/request.ts` (MEMORY D-136) | All UI text in message files (English + Bengali) |
 | PWA | Web app manifest + service worker | Installable app, push notifications |
 | PDF preview | Browser's built-in PDF viewer, loading the token-protected download endpoint in an embedded frame | No extra library; files stay encrypted in storage |
@@ -311,6 +311,8 @@ client_side/
 ├── app/
 │   ├── page.tsx                # landing page `/` (public)
 │   ├── (auth)/                 # login, register, verify-code, reset-password, reactivate
+│   │   ├── layout.tsx          # Shared auth layout: info column, form column, legal links
+│   │   └── register/           # Registration form (S-04)
 │   ├── (user)/                 # dashboard, complete-profile, upload, letters (history),
 │   │                           # letters/[id] (explanation with recognised authority, reply preview, chat,
 │   │                           # PDF preview), profile, notifications (reminder settings), subscription
@@ -326,6 +328,7 @@ client_side/
 │   │                           # icon-maskable-512.png (built once at build time)
 │   └── layout.tsx
 ├── features/                   # Mirrors backend domains
+│   ├── users/                  # registration form, its Zod schema and hook
 │   ├── letters/                # components, hooks (TanStack Query), zod schemas
 │   ├── replies/                # Bengali preview, chat box, PDF preview, download / email actions
 │   ├── profile/
@@ -350,6 +353,7 @@ client_side/
 │   ├── query-client.ts         # TanStack Query setup
 │   ├── QueryProvider.tsx       # Gives the query client to the app (root layout)
 │   ├── usePollingQuery.ts      # Hook: polls a query while its background work runs
+│   ├── berlin-date.ts          # Today's date in Europe/Berlin as YYYY-MM-DD
 │   ├── AuthSessionProvider.tsx # Login state, user and access token for the app (root layout)
 │   ├── ServiceWorkerRegistration.tsx # Registers public/service-worker.js on every page (root layout)
 │   └── development-file-watch.ts # File polling interval of the development server in Docker (§12.3)
@@ -1220,3 +1224,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-12 | 0.80 | §11.1: new setting `RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL` (3), `RATE_LIMIT_IP_HASH_KEY` also for the email identifier of the password reset request (T-088, MEMORY D-193) |
 | 2026-12-13 | 0.81 | §11.1: new required setting `REACTIVATION_CODE_HASH_KEY` (T-399, MEMORY D-196) |
 | 2026-12-15 | 0.82 | §5 tree: `app/initial_data_seed.py` and `seed/initial_data.toml` (TOML instead of YAML) (T-116, MEMORY D-210) |
+| 2026-12-15 | 0.83 | §3.2: `@hookform/resolvers` named in the Forms row; §6: `app/(auth)/layout.tsx`, `app/(auth)/register/`, `features/users/` and `lib/berlin-date.ts` added (T-097, MEMORY D-230) |

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.91
+**Document Version:** 0.92
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -779,7 +779,7 @@ Total: 399 tasks.
   - Learn: Ownership checks
   - Note: Done on 2026-12-14. `PATCH` and `DELETE /api/v1/me/reference-numbers/{reference_number_id}` in `features/users/router.py`, with the service functions `change_own_reference_number` and `delete_own_reference_number` and the repository functions `get_decrypted_reference_number_by_id`, `update_reference_number` and `delete_reference_number` (one WHERE on `id` and `user_id`, so another user's number or an unknown id gets `404 not_found`). New `ReferenceNumberNotFoundError`, `ReferenceNumberChangeRequest` and the shared `refuse_null_value`. An empty body only reads the number; a sent number is encrypted again with the row id. Numbers of inactive authorities can be changed and deleted. `FakeReferenceNumberRepository` got the three new methods. New tests: 7 repository, 4 users service tests, and 17 API test functions (20 test runs); all 1568 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. The API types were regenerated; client lint, tests, tsc and build passed. Of the 16 failure variants, 14 failed their target test on their own assertion and 1 with "DID NOT RAISE", with only the traced extras; M10 (without `populate_existing`) is equivalent, shown by a probe. No new dependency. Decisions in MEMORY D-202.
 
-- [ ] **T-097** · Frontend: registration form
+- [x] **T-097** · Frontend: registration form
   - Done when: Registration page with React Hook Form and Zod using the field limits; consents and disclaimer text; component tests
   - Depends on: T-054, T-053, T-085
   - Read: PRD A-01, A-06, §10; API_DESIGN §1.12; SCREENS S-04
@@ -2690,3 +2690,4 @@ Total: 399 tasks.
 | 2026-12-15 | 0.89 | T-114 done (`GET` and `POST /api/v1/admin/authorities`: all authorities sorted by `casefold()` then id; create with trimmed values, `null` for an empty description, other names equal without case refused, `409 authority_name_exists` from the unique index in a savepoint, `create` audit entry in the same transaction; knowledge source counts `0` until T-167, note added there; helpers moved to `tests/api/conftest.py` and `tests/support`; 10/10 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.34 §5.2, MEMORY 1.06 D-208 |
 | 2026-12-15 | 0.90 | T-115 done (`PATCH /api/v1/admin/authorities/{authority_id}`: any subset of fields, `null` refused except for `description`, unknown fields refused, no write and no audit entry when nothing changes, `404 not_found` for an unknown id, `409 authority_name_exists` from the unique index in a savepoint, `update` audit entry with only the changed fields; row read with `FOR UPDATE`; `refuse_null_value` moved to `core/schema_validators.py`; 16/16 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.35 §5.2, MEMORY 1.07 D-209 |
 | 2026-12-15 | 0.91 | T-116 done (`seed_initial_data` with `seed/initial_data.toml`: the six launch authorities inserted only if missing, case ignored, never changed; file checked with the admin API rules and `extra="forbid"`; no audit entry; Dockerfile copies `seed/`; 12/12 mutations killed; no new dependency); DATA_MODEL 0.24 §12, ARCHITECTURE 0.82 §5 tree, MEMORY 1.08 D-210 |
+| 2026-12-15 | 0.92 | T-097 done (registration form S-04 at `/register` in the new auth layout: React Hook Form + Zod checks of D-189 in the browser, age 18 on today's Berlin date, error summary with focus, one general alert for API errors; `useCreateRegistration`; shadcn `label` and `checkbox`; new packages `react-hook-form` 7.93.0, `zod` 4.6.7, `@hookform/resolvers` 7.0.12; 23/23 mutations killed, M16 after one added test); ARCHITECTURE 0.83 §3.2 and §6, RULES 0.20 §10.2, MEMORY 1.10 D-230 |

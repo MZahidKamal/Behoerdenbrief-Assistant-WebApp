@@ -1,0 +1,379 @@
+/**
+ * Component tests for the register form (SCREENS S-04, UI_DESIGN §11).
+ * The form reads its texts with next-intl and sends with TanStack Query,
+ * so each test renders it inside both providers with the real message
+ * files. The API client is mocked at the `lib/api/client.ts` level
+ * (ARCHITECTURE §9.3); the current time is fixed.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { RegistrationForm } from "@/features/users/components/RegistrationForm";
+import type { SupportedLocale } from "@/i18n/locale-settings";
+import { ApiError } from "@/lib/api/client";
+import bengaliMessages from "@/messages/bn.json";
+import englishMessages from "@/messages/en.json";
+
+// The mocked typed request. vi.hoisted makes it exist before the
+// vi.mock factory runs.
+const fakeApiClient = vi.hoisted(() => ({ requestApi: vi.fn() }));
+
+vi.mock("@/lib/api/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/api/client")>()),
+  requestApi: fakeApiClient.requestApi,
+}));
+
+// The real message file for each UI language.
+const messagesByLocale = { en: englishMessages, bn: bengaliMessages };
+
+// Short names for the English texts the tests look for.
+const registrationTexts = englishMessages.registration;
+const fieldErrorTexts = englishMessages.fieldErrors;
+
+// A fixed current time: 15 December 2026 in Berlin.
+const fixedCurrentTime = new Date("2026-12-15T10:00:00Z");
+
+/**
+ * Render the register form in one UI language.
+ *
+ * @param locale - The UI language; English by default.
+ */
+function renderRegistrationForm(locale: SupportedLocale = "en") {
+  const queryClient = new QueryClient();
+  render(
+    <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]}>
+      <QueryClientProvider client={queryClient}>
+        <RegistrationForm getCurrentTime={() => fixedCurrentTime} />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+}
+
+/**
+ * Type a value into the text field with the given label.
+ *
+ * @param labelText - The visible label of the field.
+ * @param value - The text to type.
+ */
+function typeIntoField(labelText: string, value: string) {
+  fireEvent.change(screen.getByLabelText(labelText), {
+    target: { value },
+  });
+}
+
+/** Fill every field with valid invented data and give both consents. */
+function fillValidForm() {
+  typeIntoField(registrationTexts.emailLabel, "rahim@example.com");
+  typeIntoField(registrationTexts.firstNameLabel, "Rahim");
+  typeIntoField(registrationTexts.lastNameLabel, "Uddin");
+  typeIntoField(registrationTexts.dateOfBirthLabel, "14.05.1990");
+  typeIntoField(registrationTexts.passwordLabel, "a-long-passphrase-2026");
+  fireEvent.click(
+    screen.getByRole("checkbox", {
+      name: registrationTexts.disclaimerConsentLabel,
+    }),
+  );
+  fireEvent.click(
+    screen.getByRole("checkbox", {
+      name: registrationTexts.privacyConsentLabel,
+    }),
+  );
+}
+
+/** Press the submit button. */
+function submitForm() {
+  fireEvent.click(
+    screen.getByRole("button", { name: registrationTexts.submit }),
+  );
+}
+
+/**
+ * Find the error summary after a submit.
+ *
+ * @returns The alert element that holds the summary title.
+ */
+async function findErrorSummary(): Promise<HTMLElement> {
+  const summaryTitle = await screen.findByText(
+    registrationTexts.errorSummaryTitle,
+  );
+  const summaryElement = summaryTitle.closest<HTMLElement>('[role="alert"]');
+  if (summaryElement === null) {
+    throw new Error("The error summary has no alert role.");
+  }
+  return summaryElement;
+}
+
+describe("RegistrationForm", () => {
+  beforeEach(() => {
+    fakeApiClient.requestApi.mockReset();
+    fakeApiClient.requestApi.mockResolvedValue({
+      next_step: "enter_verification_code",
+    });
+  });
+
+  it("test_render_registration_form_shows_all_fields_when_locale_is_en", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert
+    expect(
+      screen.getByRole("heading", { name: registrationTexts.title }),
+    ).toBeDefined();
+    for (const labelText of [
+      registrationTexts.emailLabel,
+      registrationTexts.firstNameLabel,
+      registrationTexts.lastNameLabel,
+      registrationTexts.dateOfBirthLabel,
+      registrationTexts.passwordLabel,
+    ]) {
+      expect(screen.getByLabelText(labelText).tagName).toBe("INPUT");
+    }
+    expect(screen.getAllByRole("checkbox")).toHaveLength(2);
+    expect(
+      screen.getByRole("button", { name: registrationTexts.submit }),
+    ).toBeDefined();
+  });
+
+  it("test_render_registration_form_shows_bengali_title_when_locale_is_bn", () => {
+    // Act
+    renderRegistrationForm("bn");
+
+    // Assert
+    expect(
+      screen.getByRole("heading", { name: bengaliMessages.registration.title }),
+    ).toBeDefined();
+  });
+
+  it("test_submit_registration_form_shows_error_summary_when_fields_are_empty", async () => {
+    // Arrange
+    renderRegistrationForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    const errorSummary = await findErrorSummary();
+    expect(within(errorSummary).getAllByRole("listitem")).toHaveLength(7);
+    expect(
+      within(errorSummary).getByRole("link", {
+        name: `${registrationTexts.emailLabel}: ${fieldErrorTexts.required}`,
+      }).getAttribute("href"),
+    ).toBe("#registration-email");
+    expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+  });
+
+  it("test_submit_registration_form_focuses_summary_when_fields_are_invalid", async () => {
+    // Arrange
+    renderRegistrationForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    const errorSummary = await findErrorSummary();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(errorSummary);
+    });
+  });
+
+  it("test_submit_registration_form_marks_field_invalid_when_its_value_is_wrong", async () => {
+    // Arrange
+    renderRegistrationForm();
+    fillValidForm();
+    typeIntoField(registrationTexts.emailLabel, "rahim.example.com");
+
+    // Act
+    submitForm();
+
+    // Assert
+    const emailInput = screen.getByLabelText(registrationTexts.emailLabel);
+    await waitFor(() => {
+      expect(emailInput.getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(emailInput.getAttribute("aria-describedby")).toBe(
+      "registration-email-error",
+    );
+    expect(document.getElementById("registration-email-error")?.textContent).toBe(
+      fieldErrorTexts.invalid_format,
+    );
+    expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+  });
+
+  it("test_submit_registration_form_marks_consent_invalid_when_unchecked", async () => {
+    // Arrange
+    renderRegistrationForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    const disclaimerCheckbox = screen.getByRole("checkbox", {
+      name: registrationTexts.disclaimerConsentLabel,
+    });
+    await waitFor(() => {
+      expect(disclaimerCheckbox.getAttribute("aria-invalid")).toBe("true");
+    });
+    expect(disclaimerCheckbox.getAttribute("aria-describedby")).toBe(
+      "registration-disclaimer-accepted-error",
+    );
+  });
+
+  it("test_blur_email_field_shows_field_error_when_email_is_invalid", async () => {
+    // Arrange
+    renderRegistrationForm();
+    typeIntoField(registrationTexts.emailLabel, "rahim.example.com");
+
+    // Act
+    fireEvent.blur(screen.getByLabelText(registrationTexts.emailLabel));
+
+    // Assert
+    expect(await screen.findByText(fieldErrorTexts.invalid_format)).toBeDefined();
+    expect(screen.queryByText(registrationTexts.errorSummaryTitle)).toBeNull();
+  });
+
+  it("test_submit_registration_form_sends_body_when_all_fields_are_valid", async () => {
+    // Arrange
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitFor(() => {
+      expect(fakeApiClient.requestApi).toHaveBeenCalledTimes(1);
+    });
+    expect(fakeApiClient.requestApi).toHaveBeenCalledWith(
+      "/api/v1/registrations",
+      {
+        method: "POST",
+        body: {
+          email: "rahim@example.com",
+          password: "a-long-passphrase-2026",
+          first_name: "Rahim",
+          last_name: "Uddin",
+          date_of_birth: "1990-05-14",
+          disclaimer_accepted: true,
+          privacy_terms_accepted: true,
+        },
+      },
+    );
+  });
+
+  it("test_submit_registration_form_disables_button_when_request_is_running", async () => {
+    // Arrange: the request never ends.
+    fakeApiClient.requestApi.mockReturnValue(new Promise(() => {}));
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    const submitButton = screen.getByRole("button", {
+      name: registrationTexts.submit,
+    });
+    await waitFor(() => {
+      expect(submitButton.getAttribute("aria-busy")).toBe("true");
+    });
+    expect(submitButton.hasAttribute("data-disabled")).toBe(true);
+  });
+
+  it("test_submit_registration_form_shows_error_text_when_api_request_fails", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      new ApiError({
+        status: 503,
+        code: "service_unavailable",
+        title: "Service unavailable",
+        detail: null,
+        instance: null,
+        fieldErrors: [],
+      }),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    expect(
+      await screen.findByText(englishMessages.errors.service_unavailable),
+    ).toBeDefined();
+    expect(screen.getByText(registrationTexts.apiErrorTitle)).toBeDefined();
+  });
+
+  it("test_toggle_password_visibility_shows_password_when_toggle_is_pressed", () => {
+    // Arrange
+    renderRegistrationForm();
+    const passwordInput = screen.getByLabelText(registrationTexts.passwordLabel);
+
+    // Act
+    fireEvent.click(
+      screen.getByRole("button", { name: registrationTexts.showPassword }),
+    );
+
+    // Assert
+    expect(passwordInput.getAttribute("type")).toBe("text");
+    expect(
+      screen.getByRole("button", { name: registrationTexts.hidePassword }),
+    ).toBeDefined();
+  });
+
+  it("test_open_disclaimer_shows_full_disclaimer_text_when_toggle_is_pressed", () => {
+    // Arrange
+    renderRegistrationForm();
+    const disclaimerToggle = screen.getByText(registrationTexts.disclaimerToggle);
+
+    // Act
+    fireEvent.click(disclaimerToggle);
+
+    // Assert
+    expect(disclaimerToggle.closest("details")?.open).toBe(true);
+    for (const disclaimerText of [
+      registrationTexts.disclaimerSupportingTool,
+      registrationTexts.disclaimerNotLegalAdvice,
+      registrationTexts.disclaimerCheckInformation,
+      registrationTexts.disclaimerUserDecides,
+      registrationTexts.disclaimerContactHelp,
+    ]) {
+      expect(screen.getByText(disclaimerText)).toBeDefined();
+    }
+  });
+
+  it("test_blur_date_field_uses_system_time_when_no_time_is_given", async () => {
+    // Arrange: only Date is faked, at 1 January 2020. A person born on
+    // 01.01.2003 is 17 then, but older than 18 on the real date.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2020-01-01T10:00:00Z"));
+    try {
+      render(
+        <NextIntlClientProvider locale="en" messages={englishMessages}>
+          <QueryClientProvider client={new QueryClient()}>
+            <RegistrationForm />
+          </QueryClientProvider>
+        </NextIntlClientProvider>,
+      );
+      typeIntoField(registrationTexts.dateOfBirthLabel, "01.01.2003");
+
+      // Act
+      fireEvent.blur(screen.getByLabelText(registrationTexts.dateOfBirthLabel));
+
+      // Assert
+      expect(
+        await screen.findByText(fieldErrorTexts.minimum_age_not_met),
+      ).toBeDefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
