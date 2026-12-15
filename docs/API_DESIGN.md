@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.32
+**Document Version:** 0.33
 **Status:** Draft
-**Last updated:** 2026-12-14
+**Last updated:** 2026-12-15
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -648,6 +648,8 @@ Access: User. Used by the frontend for the authority change (§4.5); an upload n
 ```json
 { "items": [ { "id": "9a1b…", "display_name": "Techniker Krankenkasse (TK)", "description": "Gesetzliche Krankenkasse" } ] }
 ```
+
+Only active authorities are listed, ordered by `display_name` without case, then by `id`; `description` is `null` when the authority has none (§1.3, MEMORY D-207).
 
 ### 4.5 Letters
 
@@ -1404,3 +1406,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-13 | 0.30 | §1.12: the postal code has only the digits `0`–`9`; §4.3: `PATCH /me` takes the address (all three fields or none, `required` per missing field, after the age check); the first address of a `verified` account makes it `active`, sets `profile_completed_at` and calls the trial hook; the identity is written first (T-093, MEMORY D-199) |
 | 2026-12-13 | 0.31 | §4.3: `GET /me/reference-numbers` also lists the numbers of inactive authorities, ordered by the authority name without case, then by the authority id (T-095, MEMORY D-201) |
 | 2026-12-14 | 0.32 | §4.3: `PATCH` and `DELETE /me/reference-numbers/{reference_number_id}` also work on numbers of inactive authorities; an empty `PATCH` body changes nothing and returns the stored number (T-096, MEMORY D-202) |
+| 2026-12-15 | 0.33 | §4.4: `GET /authorities` lists only active authorities, ordered by `display_name` without case, then by `id`; `description` is `null` when empty (T-113, MEMORY D-207) |

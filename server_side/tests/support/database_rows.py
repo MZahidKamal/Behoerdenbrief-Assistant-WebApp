@@ -3,9 +3,9 @@
 A helper lives here once, never as a private copy in a second test file.
 """
 
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from app.core.database import Base
+from app.core.database import Base, create_session_factory
 from app.features.users.models import User
 from tests.factories.users import build_user
 
@@ -33,3 +33,15 @@ async def add_new_user(session: AsyncSession) -> User:
     user = build_user()
     await add_and_flush(session, user)
     return user
+
+
+async def save_and_commit_rows(engine: AsyncEngine, *rows: object) -> None:
+    """Save new rows in their own session and commit them, for API tests.
+
+    Args:
+        engine: The engine for the TestDB.
+        rows: The new model objects to save.
+    """
+    async with create_session_factory(engine)() as session:
+        session.add_all(rows)
+        await session.commit()

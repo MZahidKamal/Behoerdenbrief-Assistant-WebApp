@@ -44,3 +44,18 @@ async def get_authorities_by_ids(
         select(Authority).where(Authority.id.in_(authority_ids))
     )
     return list(authorities)
+
+
+async def list_active_authorities(database_session: AsyncSession) -> list[Authority]:
+    """Load all active authorities (API_DESIGN §4.4).
+
+    Args:
+        database_session: The session of the current request.
+
+    Returns:
+        The active authorities, in no fixed order.
+    """
+    authorities = await database_session.scalars(
+        select(Authority).where(Authority.is_active.is_(True))
+    )
+    return list(authorities)

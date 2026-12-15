@@ -464,6 +464,33 @@
           }
         }
       }
+    },
+    "/api/v1/authorities": {
+      "get": {
+        "tags": [
+          "authorities"
+        ],
+        "summary": "Read Active Authorities",
+        "description": "List the active authorities (API_DESIGN §4.4).\n\nAccess: User. The frontend uses the list when a user changes the\nauthority of a letter; an upload needs no authority (PRD U-08, E-09).\n\nArgs:\n    current_user: The account and its checked token; only the access\n        check needs it.\n    database_session: The session of the request.\n\nReturns:\n    The active authorities, sorted by name, case ignored, then by id.",
+        "operationId": "list_active_authorities",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuthorityListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -479,6 +506,55 @@
         ],
         "title": "AccountStatus",
         "description": "The stage of an account (DATA_MODEL §3.1, §11)."
+      },
+      "AuthorityListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AuthorityResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AuthorityListResponse",
+        "description": "The body of `GET /api/v1/authorities` (API_DESIGN §4.4).\n\nAttributes:\n    items: The active authorities, sorted by name, case ignored, then by\n        authority id (MEMORY D-201)."
+      },
+      "AuthorityResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "description"
+        ],
+        "title": "AuthorityResponse",
+        "description": "One active authority (API_DESIGN §4.4).\n\nAttributes:\n    id: The authority id.\n    display_name: The name of the authority.\n    description: A short text about the authority, or `None` when it has\n        none (API_DESIGN §1.3)."
       },
       "HTTPValidationError": {
         "properties": {

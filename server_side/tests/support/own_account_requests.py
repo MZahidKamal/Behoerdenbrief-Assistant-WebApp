@@ -5,10 +5,11 @@ Moved from `tests/api/test_me_own_account.py`, so there is one copy
 """
 
 from datetime import datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import httpx
 from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
@@ -22,6 +23,7 @@ from tests.support.authenticated_requests import (
 from tests.support.encrypted_account_rows import (
     FIRST_ADDRESS,
     FIRST_IDENTITY,
+    TEST_ENCRYPTION_KEYS,
     build_user_with_encrypted_values,
 )
 
@@ -88,6 +90,35 @@ async def save_encrypted_user(
         database_session.add(user)
         await database_session.commit()
     return user_id
+
+
+async def save_encrypted_user_for_application(
+    application: FastAPI,
+    test_database_engine: AsyncEngine,
+    account_status: AccountStatus,
+    email_prefix: str,
+) -> UUID:
+    """Give the app the test keys and save an encrypted account.
+
+    An active account gets `FIRST_ADDRESS`; any other status gets none.
+
+    Args:
+        application: The app under test; it gets `TEST_ENCRYPTION_KEYS`.
+        test_database_engine: The engine of the TestDB.
+        account_status: The status of the account.
+        email_prefix: The start of the invented login email.
+
+    Returns:
+        The id of the saved account.
+    """
+    # The app gets the keys that encrypt the rows of these tests.
+    application.state.encryption_keys = TEST_ENCRYPTION_KEYS
+    return await save_encrypted_user(
+        test_database_engine,
+        account_status,
+        f"{email_prefix}-{uuid4().hex}@example.test",
+        with_address=account_status == AccountStatus.ACTIVE,
+    )
 
 
 def build_fresh_login_header(

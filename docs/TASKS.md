@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.87
+**Document Version:** 0.88
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -888,11 +888,12 @@ Total: 399 tasks.
   - Learn: Traceability of admin actions
   - Note: Done on 2026-12-15. Service function `record_admin_action` in `app/features/admin/service.py`, with the protocol `AdminAuditRepository` and the frozen dataclass `FieldChange`; it takes the model of the target table and stores its `__tablename__`, stores `target_id` as text and the field changes as `{"field": {"old": …, "new": …}}`. Repository function `add_admin_audit_log` with the frozen dataclass `NewAdminAuditLog` in `app/features/admin/repository.py`: add and flush in the caller's session, never commit, so a database error (for example an unknown admin) raises inside the call and the caller's rollback undoes both. The helper cannot tell which field is personal; the caller passes only fields of configuration tables. New tests: 7 in `tests/integration/features/admin/test_admin_audit_service.py`; all 1634 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 7 of 7 failure variants failed their target test with no extras; M1 (flush removed) failed test 7 with "DID NOT RAISE". No new dependency. Decisions in MEMORY D-206.
 
-- [ ] **T-113** · `GET /authorities`
+- [x] **T-113** · `GET /authorities`
   - Done when: Active authorities for users (used when a user changes a letter's authority, not for the upload); API test
   - Depends on: T-074, T-076
   - Read: API_DESIGN §4.4; PRD E-09
   - Learn: A read endpoint through all layers
+  - Note: Done on 2026-12-15. Route `GET /api/v1/authorities` in the new `app/features/authorities/router.py` (access level User through `CurrentUser`, general rate limit only), with `AuthorityResponse` and `AuthorityListResponse` in the new `schemas.py`. Service function `list_active_authorities` with the frozen dataclass `ActiveAuthority` sorts by `display_name.casefold()`, then by id; repository function `list_active_authorities` loads only active rows. `description` is `null` when empty. Test helpers moved to `tests/support`: `save_and_commit_rows` (`database_rows.py`) and `save_encrypted_user_for_application` (`own_account_requests.py`); `_save_user` in `test_me_reference_numbers.py` became a one-call wrapper. New tests: 6 in `tests/api/test_authorities.py`; all 1640 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 5 of 5 failure variants failed their target test with no extras. The client API types were regenerated. No new dependency. Decisions in MEMORY D-207.
 
 - [ ] **T-114** · Admin: list and create authorities
   - Done when: `GET` and `POST /admin/authorities` with `alternative_names` (at most 20, each 1–100 characters, no duplicates), audit entry and `authority_name_exists`; API tests
@@ -2681,3 +2682,4 @@ Total: 399 tasks.
 | 2026-12-14 | 0.85 | T-110 done (`require_admin_role` and `AdminUser`: the role from `users.role`, then `aal2`, then the 8-hour limit from the smallest `amr` time; `403 forbidden`, `mfa_required` and `admin_session_expired` without `WWW-Authenticate`; the session is not revoked; no new dependency); MEMORY 1.02 D-204 |
 | 2026-12-15 | 0.86 | T-111 done (table `admin_audit_logs`: shared trigger functions `reject_delete_before_retention_period()` with `'2 years'` and `reject_update()`; CHECK through the shared `build_allowed_values_check`; `RESTRICT`, two indexes, revoke from three roles, RLS not forced; mutation M11 equivalent; no new dependency); DATA_MODEL 0.22 §5, §8, §9, MEMORY 1.03 D-205 |
 | 2026-12-15 | 0.87 | T-112 done (audit log helper `record_admin_action` in `admin/service.py` with `add_admin_audit_log` in `admin/repository.py`: add and flush in the caller's session, never commit; table name from the model; field changes as old and new; 7/7 mutations killed; no new dependency); DATA_MODEL 0.23 §5, MEMORY 1.04 D-206 |
+| 2026-12-15 | 0.88 | T-113 done (`GET /api/v1/authorities` for users: active authorities only, sorted by `casefold()` then id, `description` null when empty; router and schemas in `features/authorities`; test helpers `save_and_commit_rows` and `save_encrypted_user_for_application` moved to `tests/support`; 5/5 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.33 §4.4, MEMORY 1.05 D-207 |
