@@ -25,6 +25,14 @@ vi.mock("@/lib/ServiceWorkerRegistration", () => ({
   ServiceWorkerRegistration: serviceWorkerRegistrationSpy,
 }));
 
+// A spy in place of the real ExpiredSessionHandler, which needs the App
+// Router. It renders nothing, like the real one (MEMORY D-234).
+const expiredSessionHandlerSpy = vi.hoisted(() => vi.fn(() => null));
+
+vi.mock("@/lib/ExpiredSessionHandler", () => ({
+  ExpiredSessionHandler: expiredSessionHandlerSpy,
+}));
+
 // Each fake font gives only the CSS variable class that the layout uses.
 vi.mock("next/font/google", () => ({
   Noto_Sans: () => ({ variable: "noto-sans-variable" }),
@@ -89,6 +97,7 @@ describe("RootLayout", () => {
   beforeEach(() => {
     fakeRequest.locale = "en";
     serviceWorkerRegistrationSpy.mockClear();
+    expiredSessionHandlerSpy.mockClear();
   });
 
   it("test_render_root_layout_puts_children_inside_main_when_rendered", async () => {
@@ -150,6 +159,14 @@ describe("RootLayout", () => {
 
     // Assert
     expect(serviceWorkerRegistrationSpy).toHaveBeenCalledOnce();
+  });
+
+  it("test_render_root_layout_renders_expired_session_handler_once", async () => {
+    // Act
+    await renderRootLayoutToDocument();
+
+    // Assert
+    expect(expiredSessionHandlerSpy).toHaveBeenCalledOnce();
   });
 });
 

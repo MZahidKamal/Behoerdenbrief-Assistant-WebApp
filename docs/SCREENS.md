@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.9
+**Document Version:** 0.10
 **Status:** Draft
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later
@@ -104,7 +104,7 @@ Phone (< 768 px):
 ### 2.3 Error handling on every screen
 
 - Problem Details errors are shown by `code` with the text `errors.<code>` (API_DESIGN §3, TASKS T-053).
-- `401` → session ended → `/login?next=…` (T-101); `403 account_read_only` → upgrade message with a link to S-15; `429 rate_limited` → "একটু পরে আবার চেষ্টা করুন" with the `Retry-After` time; `503` or network error → `ErrorState` with retry.
+- `401` → session ended: this browser signs out, then `/login?next=…&reason=session_ended` with the info "Please log in again"; the Logout button leads to `/login` without `next` (T-101, MEMORY D-234); `403 account_read_only` → upgrade message with a link to S-15; `429 rate_limited` → "একটু পরে আবার চেষ্টা করুন" with the `Retry-After` time; `503` or network error → `ErrorState` with retry.
 - `404 not_found` on a detail page → S-25 (also for resources of other users, API_DESIGN §2.3).
 
 ---
@@ -740,3 +740,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-15 | 0.7 | S-04: 409 alerts with links and focus; `password_rejected` text without naming the leaked-password list; email kept in memory, not in browser storage (T-098, MEMORY D-231) |
 | 2026-12-15 | 0.8 | S-05: one numeric code field instead of Input OTP, 60 s resend wait, neutral resend notice, success alert with a link to S-03 (T-099, MEMORY D-232) |
 | 2026-12-15 | 0.9 | S-03: rule for the `next` path, every Supabase refusal gets the general message, a failed `GET /me` ends the session (T-100, MEMORY D-233) |
+| 2026-12-16 | 0.10 | §2.3: a `401` signs out this browser and leads to `/login?next=…&reason=session_ended` with an info alert; the Logout button leads to `/login` without `next` (T-101, MEMORY D-234) |

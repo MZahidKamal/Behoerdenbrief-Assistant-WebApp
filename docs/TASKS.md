@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.95
+**Document Version:** 0.96
 **Status:** Draft
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-16
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -807,11 +807,12 @@ Total: 399 tasks.
   - Learn: Login flows in the browser
   - Note: Done on 2026-12-15. `/login` (`LoginForm`, `features/users/`) logs in with `signInWithPassword` of Supabase Auth in the browser; the session stays in `localStorage` (SECURITY §4.2). Every refused login (4xx except 429, also `email_not_confirmed` and `user_banned`) shows one general message; `429` shows `errors.rate_limited`, status 0 `errors.network_error`, any other error `errors.service_unavailable`. After the login, `GET /me` picks the page: `/complete-profile` for a `verified` account without a complete profile, else the `next` path (`getSafeNextPath`: exactly one leading `/`, same origin after `new URL`, never `/login`) or `/dashboard`, with `router.replace`. A failed `GET /me` signs out with scope `local`; `403 account_deleted` shows an info alert with the focus and a link to `/reactivate`. Links to `/reset-password`, `/register` and `/verify-code`. All 423 tests passed, with 100% coverage on every new file; 28/28 mutations killed (M5 by the expected tsc error). No new dependency. Decisions in MEMORY D-233.
 
-- [ ] **T-101** · Frontend: logout and expired sessions
+- [x] **T-101** · Frontend: logout and expired sessions
   - Done when: Logout button; an expired or revoked session, or `401 session_expired` from the API, signs the user out and leads to the login page; component tests
   - Depends on: T-100, T-393
   - Read: SECURITY §4.2; SCREENS §1.1, §2.3
   - Learn: Session lifecycle
+  - Note: Done on 2026-12-16. A Logout button (`LogoutButton`, `features/users/`) shows in the site header while a user is logged in; it calls `signOut({ scope: "local" })`, which removes the session from the browser before the server call, so an `error` in the answer is not shown; only a thrown error shows `logout.errorText`. `ExpiredSessionHandler` (`lib/`, mounted once in the root layout) signs out with scope `local` on every API `401` of a query or a mutation, except on `/login`. When the status changes from `authenticated` to `unauthenticated` (Logout, logout in another tab, a refused token refresh, or the 401), it calls `router.replace`: `/login` after the Logout button, else `/login?next=<path>&reason=session_ended`; the login page then shows the info "Please log in again" with the focus. New text `errors.session_expired`. All 458 tests passed, with 100% coverage on every new and changed file; 22/22 mutations killed. No new dependency. Decisions in MEMORY D-234.
 
 - [ ] **T-102** · Frontend: password reset
   - Done when: Request page and new-password page (Supabase recovery link); the new password is sent to `POST /me/password` (T-391), not set with Supabase Auth in the browser; component tests
@@ -2698,3 +2699,4 @@ Total: 399 tasks.
 | 2026-12-15 | 0.93 | T-097 Note added (done 2026-12-15, PR #144, MEMORY D-230); T-098 done (registration results: `/verify-code` with the email in memory, 409 info alerts with focus and links, 422 field errors by JSON pointer with the error summary, `password_rejected` at the password, `fieldErrors.too_short`; 18/18 mutations killed; no new dependency); SCREENS 0.7 S-04, MEMORY 1.11 D-231 |
 | 2026-12-15 | 0.94 | T-099 done (verification code page: remembered email or an email field, one numeric code field, success alert with focus and a link to `/login`, 422 by JSON pointer with `six_digits_required`, neutral resend notice and 60 s wait; bodyless `202` gives `undefined` in the API client; 20/20 mutations killed; no new dependency); SCREENS 0.8 S-05, MEMORY 1.12 D-232, K-62 |
 | 2026-12-15 | 0.95 | T-100 done (login page: Supabase Auth in the browser, one general message for every refused login, `GET /me` picks the next page, `next` only as a same-origin path, sign-out when `GET /me` fails; 28/28 mutations killed; no new dependency); SCREENS 0.9 S-03, MEMORY 1.13 D-233 |
+| 2026-12-16 | 0.96 | T-101 done (Logout button in the site header, `signOut` with scope `local`; every API `401` signs out; the end of a session leads to `/login`, with `next` and `reason=session_ended` unless the user pressed Logout; 22/22 mutations killed; no new dependency); SCREENS 0.10 §2.3, MEMORY 1.15 D-234, K-63 |

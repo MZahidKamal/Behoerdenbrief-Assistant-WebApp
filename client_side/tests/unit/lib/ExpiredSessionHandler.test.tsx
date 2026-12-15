@@ -1,0 +1,245 @@
+/**
+ * Unit tests for ExpiredSessionHandler (SECURITY §4.2; SCREENS §1.1,
+ * §2.3; MEMORY D-234). The Supabase auth client, the App Router and the
+ * login status are fakes; the query client is real, so failed queries
+ * and mutations reach the handler as in the app.
+ */
+import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
+import { render } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { ApiError } from "@/lib/api/client";
+import type { AuthSessionStatus } from "@/lib/AuthSessionProvider";
+import { ExpiredSessionHandler } from "@/lib/ExpiredSessionHandler";
+import { createQueryClient } from "@/lib/query-client";
+import {
+  rememberDeliberateLogout,
+  takeDeliberateLogout,
+} from "@/lib/session-end";
+
+// The mocks are created before vi.mock runs, so the factories can use them.
+const { fakeLoginState, fakeRouter, signOutMock } = vi.hoisted(() => ({
+  fakeLoginState: { status: "loading" as AuthSessionStatus },
+  fakeRouter: { replace: vi.fn(), push: vi.fn() },
+  signOutMock: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  getSupabaseAuthClient: () => ({ signOut: signOutMock }),
+}));
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => fakeRouter,
+}));
+
+vi.mock("@/lib/AuthSessionProvider", () => ({
+  useAuthSession: () => ({
+    status: fakeLoginState.status,
+    user: null,
+    getAccessToken: async () => undefined,
+  }),
+}));
+
+/**
+ * Build an ApiError with the given status and code.
+ *
+ * @param status - The HTTP status.
+ * @param code - The error code.
+ * @returns The error.
+ */
+function buildApiError(status: number, code: string): ApiError {
+  return new ApiError({
+    status,
+    code,
+    title: "Request failed",
+    detail: null,
+    instance: "/api/v1/letters",
+    fieldErrors: [],
+  });
+}
+
+/**
+ * Render the handler with a new query client and the given first status.
+ *
+ * @param firstStatus - The login status of the first render.
+ * @returns The query client, and functions to change the status and to
+ *   unmount.
+ */
+function renderExpiredSessionHandler(firstStatus: AuthSessionStatus) {
+  fakeLoginState.status = firstStatus;
+  const queryClient: QueryClient = createQueryClient();
+  // A new element for every render: React skips a render of the same
+  // element, so the handler would never read the changed status.
+  function buildHandlerElement() {
+    return (
+      <QueryClientProvider client={queryClient}>
+        <ExpiredSessionHandler />
+      </QueryClientProvider>
+    );
+  }
+  const { rerender, unmount } = render(buildHandlerElement());
+
+  function changeStatus(nextStatus: AuthSessionStatus) {
+    fakeLoginState.status = nextStatus;
+    rerender(buildHandlerElement());
+  }
+
+  return { queryClient, changeStatus, unmount };
+}
+
+/**
+ * Let one query fail with the given error.
+ *
+ * @param queryClient - The query client of the test.
+ * @param error - The error of the query.
+ */
+async function failQuery(queryClient: QueryClient, error: Error) {
+  await queryClient
+    .fetchQuery({
+      queryKey: ["letters"],
+      queryFn: () => Promise.reject(error),
+      retry: false,
+    })
+    .catch(() => undefined);
+}
+
+/**
+ * Let one mutation fail with the given error.
+ *
+ * @param queryClient - The query client of the test.
+ * @param error - The error of the mutation.
+ */
+async function failMutation(queryClient: QueryClient, error: Error) {
+  await queryClient
+    .getMutationCache()
+    .build(queryClient, { mutationFn: () => Promise.reject(error) })
+    .execute(undefined)
+    .catch(() => undefined);
+}
+
+beforeEach(() => {
+  signOutMock.mockReset();
+  signOutMock.mockResolvedValue({ error: null });
+  fakeRouter.replace.mockReset();
+  fakeRouter.push.mockReset();
+  takeDeliberateLogout();
+  window.history.replaceState(null, "", "/letters/abc?page=2#top");
+});
+
+describe("ExpiredSessionHandler: API 401", () => {
+  it("test_handler_signs_out_locally_when_query_fails_with_session_expired", async () => {
+    // Arrange
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    // Act
+    await failQuery(queryClient, buildApiError(401, "session_expired"));
+
+    // Assert
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
+  });
+
+  it("test_handler_signs_out_locally_when_mutation_fails_with_401", async () => {
+    // Arrange
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    // Act
+    await failMutation(queryClient, buildApiError(401, "invalid_token"));
+
+    // Assert
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
+  });
+
+  it("test_handler_keeps_session_when_query_fails_with_403", async () => {
+    // Arrange
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    // Act
+    await failQuery(queryClient, buildApiError(403, "forbidden"));
+
+    // Assert
+    expect(signOutMock).not.toHaveBeenCalled();
+  });
+
+  it("test_handler_does_not_sign_out_when_401_comes_on_login_page", async () => {
+    // Arrange: the login form handles its own errors (useLogIn).
+    window.history.replaceState(null, "", "/login");
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    // Act
+    await failMutation(queryClient, buildApiError(401, "session_expired"));
+
+    // Assert
+    expect(signOutMock).not.toHaveBeenCalled();
+  });
+
+  it("test_handler_stops_listening_to_caches_when_unmounted", async () => {
+    // Arrange
+    const { queryClient, unmount } =
+      renderExpiredSessionHandler("authenticated");
+    unmount();
+
+    // Act
+    await failQuery(queryClient, buildApiError(401, "session_expired"));
+    await failMutation(queryClient, buildApiError(401, "session_expired"));
+
+    // Assert
+    expect(signOutMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("ExpiredSessionHandler: end of the session", () => {
+  it("test_handler_redirects_to_login_with_next_when_session_ends", () => {
+    // Arrange
+    const { changeStatus } = renderExpiredSessionHandler("authenticated");
+
+    // Act
+    changeStatus("unauthenticated");
+
+    // Assert
+    expect(fakeRouter.replace).toHaveBeenCalledTimes(1);
+    expect(fakeRouter.replace).toHaveBeenCalledWith(
+      "/login?next=%2Fletters%2Fabc%3Fpage%3D2%23top&reason=session_ended",
+    );
+  });
+
+  it("test_handler_redirects_to_login_without_next_after_deliberate_logout", () => {
+    // Arrange
+    const { changeStatus } = renderExpiredSessionHandler("authenticated");
+    rememberDeliberateLogout();
+
+    // Act
+    changeStatus("unauthenticated");
+
+    // Assert
+    expect(fakeRouter.replace).toHaveBeenCalledTimes(1);
+    expect(fakeRouter.replace).toHaveBeenCalledWith("/login");
+    expect(takeDeliberateLogout()).toBe(false);
+  });
+
+  it("test_handler_does_not_redirect_when_first_status_is_unauthenticated", () => {
+    // Arrange: a visitor who was never logged in, for example on /register.
+    const { changeStatus } = renderExpiredSessionHandler("loading");
+
+    // Act
+    changeStatus("unauthenticated");
+
+    // Assert
+    expect(fakeRouter.replace).not.toHaveBeenCalled();
+  });
+
+  it("test_handler_does_not_redirect_when_session_ends_on_login_page", () => {
+    // Arrange
+    window.history.replaceState(null, "", "/login");
+    const { changeStatus } = renderExpiredSessionHandler("authenticated");
+    rememberDeliberateLogout();
+
+    // Act
+    changeStatus("unauthenticated");
+
+    // Assert: no redirect, and the mark does not stay for later.
+    expect(fakeRouter.replace).not.toHaveBeenCalled();
+    expect(takeDeliberateLogout()).toBe(false);
+  });
+});
