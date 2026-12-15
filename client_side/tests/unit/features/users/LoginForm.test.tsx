@@ -16,6 +16,7 @@ import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError } from "@/lib/api/client";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
 const {
@@ -301,6 +302,42 @@ describe("LoginForm", () => {
       "login-password-error",
     );
     expect(signInWithPasswordMock).not.toHaveBeenCalled();
+  });
+
+  it("test_first_failed_submit_focuses_summary_in_browser_order", async () => {
+    // Arrange
+    renderLoginForm();
+
+    // Act: the browser order sends the errors one render after onInvalid.
+    await submitInBrowserOrder(getButton(loginTexts.submit));
+
+    // Assert: one check without retry, so the render order counts.
+    const errorSummary = getAlert(loginTexts.errorSummaryTitle);
+    expect(document.activeElement).toBe(errorSummary);
+  });
+
+  it("test_typing_after_failed_submit_keeps_focus_in_the_field", async () => {
+    // Arrange: a failed submit moved the focus to the summary.
+    renderLoginForm();
+    submitForm();
+    await waitForText(loginTexts.errorSummaryTitle);
+    const errorSummary = getAlert(loginTexts.errorSummaryTitle);
+    await waitFor(() => expect(document.activeElement).toBe(errorSummary));
+    const emailField = getField(loginTexts.emailLabel);
+    emailField.focus();
+
+    // Act: a valid email removes one error from the summary.
+    fireEvent.change(emailField, { target: { value: testEmail } });
+
+    // Assert: the focus stays in the field the user types in.
+    await waitFor(() =>
+      expect(
+        screen.queryByText(
+          `${loginTexts.emailLabel}: ${fieldErrorTexts.required}`,
+        ),
+      ).toBeNull(),
+    );
+    expect(document.activeElement).toBe(emailField);
   });
 
   it("test_submit_invalid_email_shows_format_error_at_email_field", async () => {

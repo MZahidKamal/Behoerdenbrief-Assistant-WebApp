@@ -77,6 +77,8 @@ export function LoginForm() {
   const router = useRouter();
   const logIn = useLogIn();
   const errorSummaryRef = useRef<HTMLDivElement>(null);
+  // The failed submit whose summary already took the focus.
+  const focusedFailedSubmitCountRef = useRef(0);
   const accountDeletedAlertRef = useRef<HTMLDivElement>(null);
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
@@ -97,12 +99,21 @@ export function LoginForm() {
     logIn.error instanceof ApiError &&
     logIn.error.code === accountDeletedErrorCode;
 
-  // After each failed submit, the focus moves to the error summary.
+  // After each failed submit, the focus moves to the error summary once it
+  // is on the page. react-hook-form sends the errors to React after
+  // onInvalid, so the summary can appear one render later; the effect runs
+  // after every render, and moves the focus only once per failed submit.
   useEffect(() => {
-    if (failedSubmitCount > 0) {
-      errorSummaryRef.current?.focus();
+    const errorSummaryElement = errorSummaryRef.current;
+    if (
+      failedSubmitCount === focusedFailedSubmitCountRef.current ||
+      errorSummaryElement === null
+    ) {
+      return;
     }
-  }, [failedSubmitCount]);
+    focusedFailedSubmitCountRef.current = failedSubmitCount;
+    errorSummaryElement.focus();
+  });
 
   // The account-deleted message takes the focus, so a screen reader
   // reads it (an info alert has no alert role).

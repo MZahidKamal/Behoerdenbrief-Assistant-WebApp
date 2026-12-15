@@ -223,6 +223,8 @@ export function RegistrationForm({
   const createRegistration = useCreateRegistration();
   const router = useRouter();
   const errorSummaryRef = useRef<HTMLDivElement>(null);
+  // The failed submit whose summary already took the focus.
+  const focusedFailedSubmitCountRef = useRef(0);
   const resultAlertRef = useRef<HTMLDivElement>(null);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
@@ -254,12 +256,21 @@ export function RegistrationForm({
     shouldFocusError: false,
   });
 
-  // After each failed submit, the focus moves to the error summary.
+  // After each failed submit, the focus moves to the error summary once it
+  // is on the page. react-hook-form sends the errors to React after
+  // onInvalid, so the summary can appear one render later; the effect runs
+  // after every render, and moves the focus only once per failed submit.
   useEffect(() => {
-    if (failedSubmitCount > 0) {
-      errorSummaryRef.current?.focus();
+    const errorSummaryElement = errorSummaryRef.current;
+    if (
+      failedSubmitCount === focusedFailedSubmitCountRef.current ||
+      errorSummaryElement === null
+    ) {
+      return;
     }
-  }, [failedSubmitCount]);
+    focusedFailedSubmitCountRef.current = failedSubmitCount;
+    errorSummaryElement.focus();
+  });
 
   // The 409 answer that has its own hint, or null.
   const accountResultCode = getAccountResultCode(createRegistration.error);

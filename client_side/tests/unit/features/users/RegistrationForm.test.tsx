@@ -25,6 +25,7 @@ import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError, type ApiFieldError } from "@/lib/api/client";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
 // The mocked typed request. vi.hoisted makes it exist before the
 // vi.mock factory runs.
@@ -233,6 +234,45 @@ describe("RegistrationForm", () => {
     await waitFor(() => {
       expect(document.activeElement).toBe(errorSummary);
     });
+  });
+
+  it("test_submit_registration_form_focuses_summary_on_first_failed_submit", async () => {
+    // Arrange
+    renderRegistrationForm();
+
+    // Act: the browser order sends the errors one render after onInvalid.
+    await submitInBrowserOrder(
+      screen.getByRole<HTMLButtonElement>("button", {
+        name: registrationTexts.submit,
+      }),
+    );
+
+    // Assert: one check without retry, so the render order counts.
+    const summaryTitle = screen.queryByText(registrationTexts.errorSummaryTitle);
+    expect(summaryTitle).not.toBeNull();
+    const errorSummary = (summaryTitle as HTMLElement).closest('[role="alert"]');
+    expect(document.activeElement).toBe(errorSummary);
+  });
+
+  it("test_type_registration_field_keeps_focus_after_failed_submit", async () => {
+    // Arrange: a failed submit moved the focus to the summary.
+    renderRegistrationForm();
+    submitForm();
+    const errorSummary = await findErrorSummary();
+    await waitFor(() => {
+      expect(document.activeElement).toBe(errorSummary);
+    });
+    const emailField = screen.getByLabelText(registrationTexts.emailLabel);
+    emailField.focus();
+
+    // Act: a valid email removes one error from the summary.
+    typeIntoField(registrationTexts.emailLabel, "rahim@example.com");
+
+    // Assert: the focus stays in the field the user types in.
+    await waitFor(() => {
+      expect(within(errorSummary).getAllByRole("listitem")).toHaveLength(6);
+    });
+    expect(document.activeElement).toBe(emailField);
   });
 
   it("test_submit_registration_form_marks_field_invalid_when_its_value_is_wrong", async () => {
