@@ -142,6 +142,16 @@
     outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
+
+  /*
+   * Microsoft Edge adds its own reveal and clear buttons to password
+   * fields. Our forms have their own show and hide button (UI_DESIGN §11),
+   * so the Edge buttons are hidden.
+   */
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
+  }
 }
 
 /* Users who ask for less motion get no animations (UI_DESIGN §12, §13). */
