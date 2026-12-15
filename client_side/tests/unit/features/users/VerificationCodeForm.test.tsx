@@ -402,10 +402,10 @@ describe("VerificationCodeForm", () => {
 
     // Assert
     await waitForResendNotice();
+    const noticeText = screen.queryByText(verificationTexts.resendNoticeText);
+    expect(noticeText).not.toBeNull();
     expect(
-      screen
-        .queryByText(verificationTexts.resendNoticeText)
-        ?.closest('[role="status"]'),
+      (noticeText as HTMLElement).closest('[role="status"]'),
     ).not.toBeNull();
   });
 
