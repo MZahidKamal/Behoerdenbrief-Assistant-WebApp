@@ -352,6 +352,37 @@ export interface paths {
         patch: operations["update_own_reference_number"];
         trace?: never;
     };
+    "/api/v1/authorities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read Active Authorities
+         * @description List the active authorities (API_DESIGN §4.4).
+         *
+         *     Access: User. The frontend uses the list when a user changes the
+         *     authority of a letter; an upload needs no authority (PRD U-08, E-09).
+         *
+         *     Args:
+         *         current_user: The account and its checked token; only the access
+         *             check needs it.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The active authorities, sorted by name, case ignored, then by id.
+         */
+        get: operations["list_active_authorities"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -362,6 +393,39 @@ export interface components {
          * @enum {string}
          */
         AccountStatus: "registered" | "verified" | "active" | "deleted" | "purged";
+        /**
+         * AuthorityListResponse
+         * @description The body of `GET /api/v1/authorities` (API_DESIGN §4.4).
+         *
+         *     Attributes:
+         *         items: The active authorities, sorted by name, case ignored, then by
+         *             authority id (MEMORY D-201).
+         */
+        AuthorityListResponse: {
+            /** Items */
+            items: components["schemas"]["AuthorityResponse"][];
+        };
+        /**
+         * AuthorityResponse
+         * @description One active authority (API_DESIGN §4.4).
+         *
+         *     Attributes:
+         *         id: The authority id.
+         *         display_name: The name of the authority.
+         *         description: A short text about the authority, or `None` when it has
+         *             none (API_DESIGN §1.3).
+         */
+        AuthorityResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Description */
+            description: string | null;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -1097,6 +1161,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_active_authorities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthorityListResponse"];
                 };
             };
         };

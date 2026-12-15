@@ -65,3 +65,43 @@ async def get_authority_summaries_by_ids(
         )
         for authority in authorities
     }
+
+
+@dataclass(frozen=True, kw_only=True)
+class ActiveAuthority:
+    """One active authority for the list of users (API_DESIGN §4.4)."""
+
+    id: UUID
+    display_name: str
+    description: str | None
+
+
+async def list_active_authorities(
+    database_session: AsyncSession,
+) -> list[ActiveAuthority]:
+    """Return the active authorities in list order (API_DESIGN §4.4).
+
+    The order is the name without case, then the id (MEMORY D-201).
+
+    Args:
+        database_session: The session of the current request.
+
+    Returns:
+        The active authorities, sorted.
+    """
+    authorities = await repository.list_active_authorities(database_session)
+    active_authorities = [
+        ActiveAuthority(
+            id=authority.id,
+            display_name=authority.display_name,
+            description=authority.description,
+        )
+        for authority in authorities
+    ]
+    return sorted(
+        active_authorities,
+        key=lambda active_authority: (
+            active_authority.display_name.casefold(),
+            active_authority.id,
+        ),
+    )

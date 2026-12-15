@@ -10,14 +10,14 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.core.database import create_session_factory
 from app.features.users.constants import AccountStatus
 from tests.factories.authorities import build_authority
 from tests.support.authenticated_requests import assert_problem
+from tests.support.database_rows import save_and_commit_rows
 from tests.support.encrypted_account_rows import TEST_ENCRYPTION_KEYS
 from tests.support.own_account_requests import (
     build_fresh_login_header,
-    save_encrypted_user,
+    save_encrypted_user_for_application,
 )
 from tests.support.problem_details import read_field_errors
 from tests.support.reference_number_rows import (
@@ -70,7 +70,7 @@ async def test_list_reference_numbers_sorts_items_and_keeps_inactive_authority(
     name_suffix = uuid4().hex
     lower_authority_id, higher_authority_id = sorted([uuid4(), uuid4()])
     inactive_authority_id = uuid4()
-    await _save_rows(
+    await save_and_commit_rows(
         test_database_engine,
         build_authority(
             id=lower_authority_id, display_name=f"Straße Amt {name_suffix}"
@@ -84,7 +84,7 @@ async def test_list_reference_numbers_sorts_items_and_keeps_inactive_authority(
             is_active=False,
         ),
     )
-    await _save_rows(
+    await save_and_commit_rows(
         test_database_engine,
         *(
             build_reference_number_with_encrypted_value(
@@ -867,13 +867,11 @@ async def _save_user(
     test_database_engine: AsyncEngine,
     account_status: AccountStatus,
 ) -> UUID:
-    # The app gets the keys that encrypt the rows of these tests.
-    access_level_application.state.encryption_keys = TEST_ENCRYPTION_KEYS
-    return await save_encrypted_user(
+    return await save_encrypted_user_for_application(
+        access_level_application,
         test_database_engine,
         account_status,
-        f"reference-numbers-{uuid4().hex}@example.test",
-        with_address=account_status == AccountStatus.ACTIVE,
+        "reference-numbers",
     )
 
 
@@ -882,19 +880,13 @@ async def _save_authority(
 ) -> tuple[UUID, str]:
     authority_id = uuid4()
     display_name = f"Test Authority {uuid4().hex}"
-    await _save_rows(
+    await save_and_commit_rows(
         test_database_engine,
         build_authority(
             id=authority_id, display_name=display_name, is_active=is_active
         ),
     )
     return authority_id, display_name
-
-
-async def _save_rows(test_database_engine: AsyncEngine, *rows: object) -> None:
-    async with create_session_factory(test_database_engine)() as database_session:
-        database_session.add_all(rows)
-        await database_session.commit()
 
 
 async def _get_reference_numbers(
@@ -935,7 +927,7 @@ async def _save_reference_number(
     reference_number_row = build_reference_number_with_encrypted_value(
         user_id, authority_id, "A123456789", TEST_ENCRYPTION_KEYS
     )
-    await _save_rows(test_database_engine, reference_number_row)
+    await save_and_commit_rows(test_database_engine, reference_number_row)
     return reference_number_row.id
 
 
