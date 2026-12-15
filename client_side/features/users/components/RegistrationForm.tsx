@@ -1,0 +1,507 @@
+"use client";
+
+/**
+ * The register form (SCREENS S-04; PRD A-01, A-06): the fields, both
+ * consents with the disclaimer text, the field checks and the submit.
+ * The next page after success and the special 409 messages come with
+ * T-098; until then every API error shows its general error text.
+ */
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, EyeOff } from "lucide-react";
+import Link from "next/link";
+import { useTranslations, type Messages } from "next-intl";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Controller, useForm, type Resolver } from "react-hook-form";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useCreateRegistration } from "@/features/users/hooks/useCreateRegistration";
+import {
+  createRegistrationFormSchema,
+  toRegistrationRequest,
+  type RegistrationFormInput,
+  type RegistrationFormValues,
+} from "@/features/users/registration-form-schema";
+import { useApiErrorText } from "@/lib/api";
+import { getTodayInBerlin } from "@/lib/berlin-date";
+
+/** One field of the registration form. */
+type RegistrationFieldName = keyof RegistrationFormInput;
+
+/** One of the two consent checkboxes. */
+type ConsentFieldName = "disclaimerAccepted" | "privacyTermsAccepted";
+
+/** One key of the `fieldErrors` group in the message files. */
+type FieldErrorMessageKey = keyof Messages["fieldErrors"];
+
+// Fields in the order of the form; the error summary keeps this order.
+const registrationFieldNames: RegistrationFieldName[] = [
+  "email",
+  "firstName",
+  "lastName",
+  "dateOfBirth",
+  "password",
+  "disclaimerAccepted",
+  "privacyTermsAccepted",
+];
+
+// The id of each field's input; labels, hints and errors refer to it.
+const fieldIds: Record<RegistrationFieldName, string> = {
+  email: "registration-email",
+  firstName: "registration-first-name",
+  lastName: "registration-last-name",
+  dateOfBirth: "registration-date-of-birth",
+  password: "registration-password",
+  disclaimerAccepted: "registration-disclaimer-accepted",
+  privacyTermsAccepted: "registration-privacy-terms-accepted",
+};
+
+// The key of each field's label text in the `registration` messages.
+const fieldLabelKeys = {
+  email: "emailLabel",
+  firstName: "firstNameLabel",
+  lastName: "lastNameLabel",
+  dateOfBirth: "dateOfBirthLabel",
+  password: "passwordLabel",
+  disclaimerAccepted: "disclaimerConsentLabel",
+  privacyTermsAccepted: "privacyConsentLabel",
+} as const satisfies Record<
+  RegistrationFieldName,
+  keyof Messages["registration"]
+>;
+
+// The parts of the disclaimer (PRD §10), in this order.
+const disclaimerTextKeys = [
+  "disclaimerSupportingTool",
+  "disclaimerNotLegalAdvice",
+  "disclaimerCheckInformation",
+  "disclaimerUserDecides",
+  "disclaimerContactHelp",
+] as const;
+
+// An empty form: no text and no consent given.
+const emptyFormValues: RegistrationFormInput = {
+  email: "",
+  firstName: "",
+  lastName: "",
+  dateOfBirth: "",
+  password: "",
+  disclaimerAccepted: false,
+  privacyTermsAccepted: false,
+};
+
+/** Give the id of a field's label. */
+function getLabelId(fieldName: RegistrationFieldName): string {
+  return `${fieldIds[fieldName]}-label`;
+}
+
+/** Give the id of a field's hint. */
+function getHintId(fieldName: RegistrationFieldName): string {
+  return `${fieldIds[fieldName]}-hint`;
+}
+
+/** Give the id of a field's error text. */
+function getErrorId(fieldName: RegistrationFieldName): string {
+  return `${fieldIds[fieldName]}-error`;
+}
+
+/**
+ * Give the target of a field's link in the error summary: the input, or
+ * for a checkbox its label, because the checkbox's real input is hidden.
+ */
+function getSummaryLinkTargetId(fieldName: RegistrationFieldName): string {
+  return fieldName === "disclaimerAccepted" ||
+    fieldName === "privacyTermsAccepted"
+    ? getLabelId(fieldName)
+    : fieldIds[fieldName];
+}
+
+/** Join the ids of the texts that describe a field, or give undefined. */
+function joinDescriptionIds(
+  descriptionIds: Array<string | false>,
+): string | undefined {
+  const presentIds = descriptionIds.filter(
+    (descriptionId): descriptionId is string => descriptionId !== false,
+  );
+  return presentIds.length > 0 ? presentIds.join(" ") : undefined;
+}
+
+/** Give the current time of the device. */
+function getSystemTime(): Date {
+  return new Date();
+}
+
+/** Props of {@link FieldFrame}. */
+type FieldFrameProps = {
+  /** The field the frame belongs to. */
+  fieldName: RegistrationFieldName;
+  /** The visible label text. */
+  labelText: string;
+  /** Optional hint below the label, for example a format. */
+  hintText?: string;
+  /** The field's error text, when it has an error. */
+  errorText?: string;
+  /** The input element. */
+  children: ReactNode;
+};
+
+/**
+ * The label, the hint, the input and the error text of one text field
+ * (UI_DESIGN §11: label above, hint below the label, error under the
+ * field).
+ */
+function FieldFrame({
+  fieldName,
+  labelText,
+  hintText,
+  errorText,
+  children,
+}: FieldFrameProps) {
+  return (
+    <div className="flex flex-col gap-2">
+      <Label id={getLabelId(fieldName)} htmlFor={fieldIds[fieldName]}>
+        {labelText}
+      </Label>
+      {hintText !== undefined && (
+        <p id={getHintId(fieldName)} className="text-small text-muted-foreground">
+          {hintText}
+        </p>
+      )}
+      {children}
+      {errorText !== undefined && (
+        <p id={getErrorId(fieldName)} className="text-small text-destructive">
+          {errorText}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Props of {@link RegistrationForm}. */
+export type RegistrationFormProps = {
+  /** Gives the current time for the age check; tests pass a fixed time. */
+  getCurrentTime?: () => Date;
+};
+
+/**
+ * The register form with field checks, error summary, consents and the
+ * submit to `POST /api/v1/registrations`.
+ *
+ * @param props - See {@link RegistrationFormProps}.
+ * @returns The form with its title and the link to the login page.
+ */
+export function RegistrationForm({
+  getCurrentTime = getSystemTime,
+}: RegistrationFormProps) {
+  const translateRegistration = useTranslations("registration");
+  const translateFieldError = useTranslations("fieldErrors");
+  const getApiErrorText = useApiErrorText();
+  const createRegistration = useCreateRegistration();
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
+  const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
+
+  // The schema is built at every check, so the age check always uses
+  // today's date in Berlin, also when the page stays open over midnight.
+  const registrationResolver: Resolver<
+    RegistrationFormInput,
+    unknown,
+    RegistrationFormValues
+  > = (formValues, context, options) =>
+    zodResolver(
+      createRegistrationFormSchema(getTodayInBerlin(getCurrentTime())),
+    )(formValues, context, options);
+
+  // Fields are checked when they lose focus and on submit (UI_DESIGN §11).
+  // After a failed submit the focus goes to the error summary, not to
+  // the first field.
+  const {
+    register,
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<RegistrationFormInput, unknown, RegistrationFormValues>({
+    resolver: registrationResolver,
+    defaultValues: emptyFormValues,
+    mode: "onBlur",
+    shouldFocusError: false,
+  });
+
+  // After each failed submit, the focus moves to the error summary.
+  useEffect(() => {
+    if (failedSubmitCount > 0) {
+      errorSummaryRef.current?.focus();
+    }
+  }, [failedSubmitCount]);
+
+  /** Give the text of a field's error, or undefined when it has none. */
+  function getFieldErrorText(
+    fieldName: RegistrationFieldName,
+  ): string | undefined {
+    // Every message of the schema is a key of the `fieldErrors` texts.
+    const fieldErrorCode = errors[fieldName]?.message;
+    return fieldErrorCode === undefined
+      ? undefined
+      : translateFieldError(fieldErrorCode as FieldErrorMessageKey);
+  }
+
+  /** Give the id, error marks and form binding of one text input. */
+  function getTextInputProps(
+    fieldName: Exclude<RegistrationFieldName, ConsentFieldName>,
+    hasHint: boolean,
+  ) {
+    const hasError = getFieldErrorText(fieldName) !== undefined;
+    return {
+      id: fieldIds[fieldName],
+      "aria-invalid": hasError ? true : undefined,
+      "aria-describedby": joinDescriptionIds([
+        hasHint && getHintId(fieldName),
+        hasError && getErrorId(fieldName),
+      ]),
+      ...register(fieldName),
+    };
+  }
+
+  /** Render one consent checkbox with its label and its error text. */
+  function renderConsentField(fieldName: ConsentFieldName) {
+    const errorText = getFieldErrorText(fieldName);
+    return (
+      <div className="flex flex-col gap-2">
+        <div className="flex items-start gap-3">
+          <Controller
+            control={control}
+            name={fieldName}
+            render={({ field }) => (
+              <Checkbox
+                id={fieldIds[fieldName]}
+                name={field.name}
+                checked={field.value}
+                onCheckedChange={(isChecked) => field.onChange(isChecked)}
+                onBlur={field.onBlur}
+                className="mt-0.5"
+                aria-labelledby={getLabelId(fieldName)}
+                aria-invalid={errorText !== undefined ? true : undefined}
+                aria-describedby={
+                  errorText !== undefined ? getErrorId(fieldName) : undefined
+                }
+              />
+            )}
+          />
+          <Label id={getLabelId(fieldName)} htmlFor={fieldIds[fieldName]}>
+            {translateRegistration(fieldLabelKeys[fieldName])}
+          </Label>
+        </div>
+        {errorText !== undefined && (
+          <p
+            id={getErrorId(fieldName)}
+            className="pl-8 text-small text-destructive"
+          >
+            {errorText}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // Send the checked values; the API answer is shown above the form.
+  function sendRegistration(formValues: RegistrationFormValues) {
+    createRegistration.mutate(toRegistrationRequest(formValues));
+  }
+
+  // Count failed submits, so the effect above moves the focus each time.
+  function showErrorSummary() {
+    setFailedSubmitCount((previousCount) => previousCount + 1);
+  }
+
+  // The errors for the summary, in the order of the form.
+  const errorSummaryItems = registrationFieldNames.flatMap((fieldName) => {
+    const errorText = getFieldErrorText(fieldName);
+    return errorText === undefined ? [] : [{ fieldName, errorText }];
+  });
+
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="text-h1 text-foreground">
+        {translateRegistration("title")}
+      </h1>
+
+      {/* Error summary after a failed submit, with a link to each field
+          (UI_DESIGN §11). It can take the focus, but not by Tab. */}
+      {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
+        <Alert variant="error" ref={errorSummaryRef} tabIndex={-1}>
+          <AlertTitle>{translateRegistration("errorSummaryTitle")}</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc pl-5">
+              {errorSummaryItems.map(({ fieldName, errorText }) => (
+                <li key={fieldName}>
+                  <a href={`#${getSummaryLinkTargetId(fieldName)}`}>
+                    {translateRegistration("errorSummaryItem", {
+                      fieldLabel: translateRegistration(
+                        fieldLabelKeys[fieldName],
+                      ),
+                      errorText,
+                    })}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Any API error shows the text for its code (RULES §5). */}
+      {createRegistration.isError && (
+        <Alert variant="error">
+          <AlertTitle>{translateRegistration("apiErrorTitle")}</AlertTitle>
+          <AlertDescription>
+            {getApiErrorText(createRegistration.error)}
+          </AlertDescription>
+        </Alert>
+      )}
+
+      <form
+        noValidate
+        onSubmit={handleSubmit(sendRegistration, showErrorSummary)}
+        className="flex flex-col gap-5"
+      >
+        <FieldFrame
+          fieldName="email"
+          labelText={translateRegistration("emailLabel")}
+          errorText={getFieldErrorText("email")}
+        >
+          <Input
+            type="email"
+            autoComplete="email"
+            {...getTextInputProps("email", false)}
+          />
+        </FieldFrame>
+
+        {/* First name and last name share one row on desktop
+            (SCREENS S-04). */}
+        <div className="grid gap-5 md:grid-cols-2">
+          <FieldFrame
+            fieldName="firstName"
+            labelText={translateRegistration("firstNameLabel")}
+            errorText={getFieldErrorText("firstName")}
+          >
+            <Input
+              type="text"
+              autoComplete="given-name"
+              {...getTextInputProps("firstName", false)}
+            />
+          </FieldFrame>
+          <FieldFrame
+            fieldName="lastName"
+            labelText={translateRegistration("lastNameLabel")}
+            errorText={getFieldErrorText("lastName")}
+          >
+            <Input
+              type="text"
+              autoComplete="family-name"
+              {...getTextInputProps("lastName", false)}
+            />
+          </FieldFrame>
+        </div>
+
+        <FieldFrame
+          fieldName="dateOfBirth"
+          labelText={translateRegistration("dateOfBirthLabel")}
+          hintText={translateRegistration("dateOfBirthHint")}
+          errorText={getFieldErrorText("dateOfBirth")}
+        >
+          <Input type="text" {...getTextInputProps("dateOfBirth", true)} />
+        </FieldFrame>
+
+        <FieldFrame
+          fieldName="password"
+          labelText={translateRegistration("passwordLabel")}
+          hintText={translateRegistration("passwordHint")}
+          errorText={getFieldErrorText("password")}
+        >
+          {/* The button shows or hides the password (UI_DESIGN §11). */}
+          <div className="relative">
+            <Input
+              type={isPasswordVisible ? "text" : "password"}
+              autoComplete="new-password"
+              className="pr-12"
+              {...getTextInputProps("password", true)}
+            />
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon"
+              className="absolute top-0 right-0"
+              aria-label={
+                isPasswordVisible
+                  ? translateRegistration("hidePassword")
+                  : translateRegistration("showPassword")
+              }
+              onClick={() =>
+                setIsPasswordVisible((wasVisible) => !wasVisible)
+              }
+            >
+              {isPasswordVisible ? (
+                <EyeOff aria-hidden="true" />
+              ) : (
+                <Eye aria-hidden="true" />
+              )}
+            </Button>
+          </div>
+        </FieldFrame>
+
+        <div className="flex flex-col gap-3">
+          {renderConsentField("disclaimerAccepted")}
+          {/* The full disclaimer, opened on request (PRD §10). */}
+          <details className="rounded-lg border border-border bg-card px-4 py-3">
+            <summary className="cursor-pointer text-small font-medium text-primary">
+              {translateRegistration("disclaimerToggle")}
+            </summary>
+            <ul className="mt-3 list-disc space-y-2 pl-5 text-small text-foreground">
+              {disclaimerTextKeys.map((disclaimerTextKey) => (
+                <li key={disclaimerTextKey}>
+                  {translateRegistration(disclaimerTextKey)}
+                </li>
+              ))}
+            </ul>
+          </details>
+        </div>
+
+        <div className="flex flex-col gap-2">
+          {renderConsentField("privacyTermsAccepted")}
+          {/* A new tab keeps the typed values of this form. */}
+          <Link
+            href="/legal/datenschutz"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="self-start pl-8 text-small text-primary underline underline-offset-4"
+          >
+            {translateRegistration("privacyTermsLink")}
+          </Link>
+        </div>
+
+        {/* While the request runs, the button shows a spinner and blocks
+            a second submit (UI_DESIGN §11). */}
+        <Button
+          type="submit"
+          className="w-full"
+          isLoading={createRegistration.isPending}
+        >
+          {translateRegistration("submit")}
+        </Button>
+      </form>
+
+      <p className="text-small text-foreground">
+        {translateRegistration("loginPrompt")}{" "}
+        <Link
+          href="/login"
+          className="text-primary underline underline-offset-4"
+        >
+          {translateRegistration("loginLink")}
+        </Link>
+      </p>
+    </div>
+  );
+}

@@ -68,5 +68,51 @@
     "network_error": "সার্ভারের সাথে সংযোগ হয়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।",
     "unexpected_response": "একটি সমস্যা হয়েছে। অনুগ্রহ করে পরে আবার চেষ্টা করুন।",
     "fallback": "একটি সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।"
+  },
+  "authLayout": {
+    "tagline": "সরকারি চিঠি বুঝতে সাহায্য, বাংলায়।",
+    "pointBengaliHelp": "বাংলায় ব্যাখ্যা",
+    "pointPrivacy": "অ্যাডমিন কখনো আপনার চিঠি দেখে না",
+    "pointEuData": "ডেটা ইইউ-তেই থাকে",
+    "footerNavigationLabel": "আইনি পাতা",
+    "footerImpressum": "Impressum",
+    "footerDatenschutz": "Datenschutz",
+    "footerAgb": "AGB"
+  },
+  "registration": {
+    "title": "অ্যাকাউন্ট তৈরি করুন",
+    "errorSummaryTitle": "অনুগ্রহ করে এগুলো ঠিক করুন:",
+    "errorSummaryItem": "{fieldLabel}: {errorText}",
+    "apiErrorTitle": "নিবন্ধন হয়নি",
+    "emailLabel": "ইমেইল",
+    "firstNameLabel": "নামের প্রথম অংশ",
+    "lastNameLabel": "নামের শেষ অংশ (পদবি)",
+    "dateOfBirthLabel": "জন্ম তারিখ",
+    "dateOfBirthHint": "ফরম্যাট DD.MM.YYYY, ইংরেজি অঙ্কে, যেমন 14.05.1990",
+    "passwordLabel": "পাসওয়ার্ড",
+    "passwordHint": "কমপক্ষে ১২টি অক্ষর",
+    "showPassword": "পাসওয়ার্ড দেখান",
+    "hidePassword": "পাসওয়ার্ড লুকান",
+    "disclaimerConsentLabel": "আমি দায়মুক্তি বিবৃতি মেনে নিচ্ছি",
+    "disclaimerToggle": "দায়মুক্তি বিবৃতি পড়ুন",
+    "disclaimerSupportingTool": "এই অ্যাপ একটি সহায়ক টুল। এটি আপনাকে সরকারি চিঠি বুঝতে ও উত্তর তৈরি করতে সাহায্য করে।",
+    "disclaimerNotLegalAdvice": "এটি আইনি পরামর্শ নয় (Rechtsberatung নয়), এবং এটি আইনজীবী বা পরামর্শ কেন্দ্রের বিকল্প নয়।",
+    "disclaimerCheckInformation": "AI ভুল করতে পারে। কিছু করার আগে সব তথ্য, বিশেষ করে সময়সীমা, যাচাই করুন।",
+    "disclaimerUserDecides": "চিঠি পাঠাবেন কি না, তা শুধু আপনিই ঠিক করেন, এবং চিঠির বিষয়বস্তুর দায় আপনার।",
+    "disclaimerContactHelp": "জটিল বা গুরুত্বপূর্ণ বিষয়ে সরাসরি কর্তৃপক্ষ, কোনো পরামর্শ কেন্দ্র (যেমন Caritas, Diakonie) বা আইনজীবীর সাথে যোগাযোগ করুন।",
+    "privacyConsentLabel": "আমি গোপনীয়তা শর্ত মেনে নিচ্ছি, এবং আমার চিঠিতে থাকা স্বাস্থ্য ও সামাজিক তথ্য প্রক্রিয়া করার সম্মতি দিচ্ছি।",
+    "privacyTermsLink": "গোপনীয়তা শর্ত পড়ুন (নতুন ট্যাবে খোলে)",
+    "submit": "অ্যাকাউন্ট তৈরি করুন",
+    "loginPrompt": "আগে থেকেই অ্যাকাউন্ট আছে?",
+    "loginLink": "লগইন করুন"
+  },
+  "fieldErrors": {
+    "required": "অনুগ্রহ করে এই ঘরটি পূরণ করুন।",
+    "too_long": "লেখাটি খুব লম্বা।",
+    "invalid_format": "লেখার ফরম্যাট ঠিক নয়।",
+    "invalid_date": "এই তারিখটি নেই।",
+    "minimum_age_not_met": "আপনার বয়স কমপক্ষে ১৮ বছর হতে হবে।",
+    "password_too_short": "পাসওয়ার্ডে কমপক্ষে ১২টি অক্ষর থাকতে হবে।",
+    "consent_required": "এগিয়ে যেতে অনুগ্রহ করে এটি মেনে নিন।"
   }
 }

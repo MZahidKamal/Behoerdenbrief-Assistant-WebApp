@@ -68,5 +68,51 @@
     "network_error": "No connection to the server. Please check your internet and try again.",
     "unexpected_response": "Something went wrong. Please try again later.",
     "fallback": "Something went wrong. Please try again."
+  },
+  "authLayout": {
+    "tagline": "Help with official letters, in Bengali.",
+    "pointBengaliHelp": "Explanation in Bengali",
+    "pointPrivacy": "Admin never sees your letters",
+    "pointEuData": "Data stays in the EU",
+    "footerNavigationLabel": "Legal pages",
+    "footerImpressum": "Impressum",
+    "footerDatenschutz": "Datenschutz",
+    "footerAgb": "AGB"
+  },
+  "registration": {
+    "title": "Create an account",
+    "errorSummaryTitle": "Please fix the following:",
+    "errorSummaryItem": "{fieldLabel}: {errorText}",
+    "apiErrorTitle": "Registration failed",
+    "emailLabel": "Email",
+    "firstNameLabel": "First name",
+    "lastNameLabel": "Last name",
+    "dateOfBirthLabel": "Date of birth",
+    "dateOfBirthHint": "Format DD.MM.YYYY, for example 14.05.1990",
+    "passwordLabel": "Password",
+    "passwordHint": "At least 12 characters",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "disclaimerConsentLabel": "I accept the disclaimer",
+    "disclaimerToggle": "Read the disclaimer",
+    "disclaimerSupportingTool": "This app is a supporting tool that helps you understand official letters and prepare replies.",
+    "disclaimerNotLegalAdvice": "It is not legal advice (no Rechtsberatung) and does not replace a lawyer or a counselling centre.",
+    "disclaimerCheckInformation": "The AI can make mistakes. Check all information, especially deadlines, before you act.",
+    "disclaimerUserDecides": "You alone decide whether to send a letter, and you are responsible for its content.",
+    "disclaimerContactHelp": "For complex or important matters, contact the authority directly, a counselling centre (e.g., Caritas, Diakonie) or a lawyer.",
+    "privacyConsentLabel": "I accept the privacy terms and agree that health and social data in my letters may be processed.",
+    "privacyTermsLink": "Read the privacy terms (opens in a new tab)",
+    "submit": "Create account",
+    "loginPrompt": "Already have an account?",
+    "loginLink": "Log in"
+  },
+  "fieldErrors": {
+    "required": "Please fill in this field.",
+    "too_long": "This entry is too long.",
+    "invalid_format": "This entry has a wrong format.",
+    "invalid_date": "This date does not exist.",
+    "minimum_age_not_met": "You must be at least 18 years old.",
+    "password_too_short": "The password must have at least 12 characters.",
+    "consent_required": "Please accept this to continue."
   }
 }
