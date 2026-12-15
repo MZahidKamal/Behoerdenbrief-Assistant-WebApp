@@ -301,7 +301,8 @@ async function createApiErrorFromResponse(
  *
  * @param path - Full API path, for example `/api/v1/letters`.
  * @param options - Method, body, access token and cancel signal.
- * @returns The response body as JSON; `undefined` for `204 No Content`.
+ * @returns The response body as JSON; `undefined` for `204 No Content`
+ *   and for a `202` without a body.
  * @throws ApiError when the API answers with an error, the answer is
  *   not valid, or the API cannot be reached.
  */
@@ -377,7 +378,8 @@ export async function sendApiRequest(
  *
  * @param path - API path from the generated schema, for example `/health`.
  * @param options - Method, body, access token and cancel signal.
- * @returns The success answer; `undefined` for `204 No Content`.
+ * @returns The success answer; `undefined` for `204 No Content` and for
+ *   a `202` without a body.
  * @throws ApiError when the API answers with an error, the answer is
  *   not valid, or the API cannot be reached.
  */

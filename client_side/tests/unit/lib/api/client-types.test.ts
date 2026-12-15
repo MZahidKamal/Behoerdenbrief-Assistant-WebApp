@@ -12,8 +12,9 @@ import {
   type ApiSuccessResponseBodyOf,
 } from "@/lib/api/client";
 
-// Fake generated operations: the OpenAPI document has no endpoint with a
-// request body or a 204 answer yet.
+// Fake generated operations, so each body and answer shape is tested on
+// its own: a required or optional body, 200, 201, a 202 without content
+// and 204, independent of the endpoints in the OpenAPI document.
 type NoParameters = {
   query?: never;
   header?: never;

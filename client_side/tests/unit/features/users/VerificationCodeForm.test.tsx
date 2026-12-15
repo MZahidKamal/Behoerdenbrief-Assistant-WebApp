@@ -78,7 +78,10 @@ function renderVerificationForm(
  * @param value - The text to type.
  */
 function typeIntoField(labelText: string, value: string) {
-  fireEvent.change(screen.getByLabelText(labelText), {
+  // The field must exist; a missing field fails on this assert.
+  const field = screen.queryByLabelText(labelText);
+  expect(field).not.toBeNull();
+  fireEvent.change(field as HTMLElement, {
     target: { value },
   });
 }
@@ -142,7 +145,19 @@ async function findAlert(titleText: string): Promise<HTMLElement> {
  * @returns The button element.
  */
 function getButton(buttonName: string): HTMLButtonElement {
-  return screen.getByRole("button", { name: buttonName }) as HTMLButtonElement;
+  // The button must exist; a missing button fails on this assert.
+  const button = screen.queryByRole("button", { name: buttonName });
+  expect(button).not.toBeNull();
+  return button as HTMLButtonElement;
+}
+
+/** Wait until the neutral resend notice shows; it fails on its assert. */
+async function waitForResendNotice(): Promise<void> {
+  await waitFor(() =>
+    expect(
+      screen.queryByText(verificationTexts.resendNoticeText),
+    ).not.toBeNull(),
+  );
 }
 
 describe("VerificationCodeForm", () => {
@@ -177,7 +192,9 @@ describe("VerificationCodeForm", () => {
     renderVerificationForm();
 
     // Assert
-    expect(screen.getByLabelText(verificationTexts.emailLabel)).toBeDefined();
+    expect(
+      screen.queryByLabelText(verificationTexts.emailLabel),
+    ).not.toBeNull();
     expect(screen.getByText(verificationTexts.emailNeededText)).toBeDefined();
   });
 
@@ -384,10 +401,12 @@ describe("VerificationCodeForm", () => {
     pressResendButton();
 
     // Assert
-    const noticeText = await screen.findByText(
-      verificationTexts.resendNoticeText,
-    );
-    expect(noticeText.closest('[role="status"]')).not.toBeNull();
+    await waitForResendNotice();
+    expect(
+      screen
+        .queryByText(verificationTexts.resendNoticeText)
+        ?.closest('[role="status"]'),
+    ).not.toBeNull();
   });
 
   it("test_resend_code_disables_button_with_countdown_after_202", async () => {
@@ -399,7 +418,7 @@ describe("VerificationCodeForm", () => {
     pressResendButton();
 
     // Assert
-    await screen.findByText(verificationTexts.resendNoticeText);
+    await waitForResendNotice();
     expect(getButton("Send code again (60 s)").disabled).toBe(true);
   });
 
@@ -409,7 +428,7 @@ describe("VerificationCodeForm", () => {
     rememberRegistrationEmail(testEmail);
     renderVerificationForm("en", 2);
     pressResendButton();
-    await screen.findByText(verificationTexts.resendNoticeText);
+    await waitForResendNotice();
     expect(getButton("Send code again (2 s)").disabled).toBe(true);
 
     // Act
@@ -432,7 +451,9 @@ describe("VerificationCodeForm", () => {
     pressResendButton();
 
     // Assert
-    expect(await screen.findByText(fieldErrorTexts.invalid_format)).toBeDefined();
+    await waitFor(() =>
+      expect(screen.queryByText(fieldErrorTexts.invalid_format)).not.toBeNull(),
+    );
     await waitFor(() =>
       expect(document.activeElement).toBe(
         screen.getByLabelText(verificationTexts.emailLabel),
@@ -509,7 +530,7 @@ describe("VerificationCodeForm", () => {
     pressResendButton();
 
     // Assert
-    await screen.findByText(verificationTexts.resendNoticeText);
+    await waitForResendNotice();
     expect(screen.queryByText(errorTexts.invalid_verification_code)).toBeNull();
   });
 
