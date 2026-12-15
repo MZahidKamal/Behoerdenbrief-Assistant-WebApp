@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.85
+**Document Version:** 0.86
 **Status:** Draft
-**Last updated:** 2026-12-14
+**Last updated:** 2026-12-15
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -874,11 +874,12 @@ Total: 399 tasks.
   - Learn: Authorisation for privileged users
   - Note: Done on 2026-12-14. FastAPI dependency `require_admin_role` in `app/core/dependencies.py` with the route type `AdminUser`: it builds on `CurrentUser` and checks, in this order, `users.role = admin` (`403 forbidden`), the MFA level `aal2` (`403 mfa_required`) and a session start (the smallest `amr` time) less than 8 hours ago (8 hours or more → `403 admin_session_expired`, and the session is not revoked); each refusal writes one INFO line without ids. New in `app/core/security.py`: `ADMIN_SESSION_LIFETIME` and the errors `ForbiddenError`, `MfaRequiredError` and `AdminSessionExpiredError`. `save_user` in `tests/support/authenticated_requests.py` takes a `role`; `access_level_client` has the route `/test-only/admin-user`. New tests: 12 API test functions in `tests/api/test_admin_access.py` (14 test runs); all 1603 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. All 18 failure variants failed their target test on their own assertion, with only the traced extras. No new dependency. Decisions in MEMORY D-204.
 
-- [ ] **T-111** · Table `admin_audit_logs`
+- [x] **T-111** · Table `admin_audit_logs`
   - Done when: Migration and model with the trigger that blocks deletion before two years; integration test
   - Depends on: T-073
   - Read: DATA_MODEL `admin_audit_logs`, §5
   - Learn: Append-only tables with triggers
+  - Note: Done on 2026-12-15. Migration `add_admin_audit_logs_table` and model `AdminAuditLog` in `app/features/admin/models.py`, with `AdminAuditActionType` (`create`, `update`, `delete`, `view`) in `app/features/admin/constants.py`; the CHECK is built by the shared helper `build_allowed_values_check`, moved to `app/core/database.py` (also used by `users`). `admin_user_id` → `users.id` with `RESTRICT`; indexes `(admin_user_id, created_at)` and `(target_table, target_id)`. Shared trigger functions `reject_delete_before_retention_period()` (argument `'2 years'`) and `reject_update()` with `search_path = ''`; `EXECUTE` revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; table rights revoked from the three roles; RLS enabled, not forced. New test helper `get_sqlstate_of_statement` in `tests/support/database_errors.py`. New tests: 20 test runs in `tests/integration/features/admin/test_admin_audit_logs_table.py`, 3 in `tests/integration/test_database_errors.py` and 1 in `tests/unit/core/test_database.py`; all 1627 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 17 of 18 failure variants failed their target test with only the traced extras; M11 (table REVOKE removed) is equivalent, because the base migration's default-rights revoke already closes new tables. No new dependency. Decisions in MEMORY D-205.
 
 - [ ] **T-112** · Audit log helper
   - Done when: A service function writes an audit entry in the same transaction as the admin change; tests
@@ -2677,3 +2678,4 @@ Total: 399 tasks.
 | 2026-12-14 | 0.83 | T-096 done (`PATCH` and `DELETE /me/reference-numbers/{reference_number_id}`; another user's number or an unknown id gets `404 not_found`; numbers of inactive authorities can be changed and deleted; an empty `PATCH` body changes nothing; no new dependency); API_DESIGN 0.32 §4.3, MEMORY 1.00 D-202 |
 | 2026-12-14 | 0.84 | T-109 done (`promote_user_to_admin --email`; only an `active` account becomes an admin, checked in the same WHERE; an unknown email, another status or a changed row → exit 1; already admin → exit 0 without a write; no message prints the email; no new dependency); MEMORY 1.01 D-203 |
 | 2026-12-14 | 0.85 | T-110 done (`require_admin_role` and `AdminUser`: the role from `users.role`, then `aal2`, then the 8-hour limit from the smallest `amr` time; `403 forbidden`, `mfa_required` and `admin_session_expired` without `WWW-Authenticate`; the session is not revoked; no new dependency); MEMORY 1.02 D-204 |
+| 2026-12-15 | 0.86 | T-111 done (table `admin_audit_logs`: shared trigger functions `reject_delete_before_retention_period()` with `'2 years'` and `reject_update()`; CHECK through the shared `build_allowed_values_check`; `RESTRICT`, two indexes, revoke from three roles, RLS not forced; mutation M11 equivalent; no new dependency); DATA_MODEL 0.22 §5, §8, §9, MEMORY 1.03 D-205 |
