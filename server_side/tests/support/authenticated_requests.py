@@ -6,7 +6,7 @@
 them. All values are invented.
 """
 
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -173,3 +173,60 @@ def assert_problem(
     assert response.headers["content-type"] == "application/problem+json"
     assert response.json()["code"] == code
     assert response.json()["detail"] == title
+
+
+def sign_admin_token(
+    user_id: UUID,
+    signing_key: ec.EllipticCurvePrivateKey,
+    mfa_level: str,
+    session_started_at: datetime,
+) -> str:
+    """Sign a valid access token with this MFA level and session start.
+
+    Args:
+        user_id: The user id for the `sub` claim.
+        signing_key: The test signing key.
+        mfa_level: The `aal` claim, for example `aal2`.
+        session_started_at: The time of the password step.
+
+    Returns:
+        The signed token.
+    """
+    # A password step at the session start and a TOTP step one minute later,
+    # so a test sees that the TOTP step does not move the start (MEMORY D-172).
+    claims = build_claims(user_id)
+    claims["aal"] = mfa_level
+    claims["amr"] = [
+        {"method": "password", "timestamp": int(session_started_at.timestamp())},
+        {
+            "method": "totp",
+            "timestamp": int((session_started_at + timedelta(minutes=1)).timestamp()),
+        },
+    ]
+    return sign_access_token(claims, signing_key)
+
+
+async def save_user_and_sign_admin_token(
+    engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+    role: UserRole,
+    mfa_level: str,
+    session_started_at: datetime,
+    account_status: AccountStatus = AccountStatus.ACTIVE,
+) -> tuple[UUID, str]:
+    """Save an account, then sign a token with this MFA level and start.
+
+    Args:
+        engine: The engine of the test database.
+        signing_key: The test signing key.
+        role: The role of the account.
+        mfa_level: The `aal` claim, for example `aal2`.
+        session_started_at: The time of the password step.
+        account_status: The status of the account.
+
+    Returns:
+        The user id and the signed token.
+    """
+    user_id = await save_user(engine, account_status, role=role)
+    access_token = sign_admin_token(user_id, signing_key, mfa_level, session_started_at)
+    return user_id, access_token

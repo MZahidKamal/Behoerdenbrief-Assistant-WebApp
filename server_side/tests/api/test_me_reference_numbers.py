@@ -1,6 +1,6 @@
 """API tests of the reference numbers of the own account (API_DESIGN §4.3)."""
 
-from collections.abc import AsyncIterator, Mapping
+from collections.abc import Mapping
 from uuid import UUID, uuid4
 
 import allure
@@ -31,27 +31,6 @@ ACCESS_STORY = "API_DESIGN §2.2"
 REFERENCE_NUMBERS_ROUTE_PATH = "/api/v1/me/reference-numbers"
 TOO_LONG_VALUE = "A" * 51
 REFERENCE_FIELD_NAMES = ["reference_label", "reference_number"]
-
-
-@pytest.fixture
-async def server_error_client(
-    access_level_application: FastAPI,
-) -> AsyncIterator[httpx.AsyncClient]:
-    """Build a client that gets a 500 answer instead of the app error.
-
-    Args:
-        access_level_application: The app under test.
-
-    Yields:
-        A client that talks to the app in memory.
-    """
-    async with httpx.AsyncClient(
-        transport=httpx.ASGITransport(
-            app=access_level_application, raise_app_exceptions=False
-        ),
-        base_url="http://test",
-    ) as client:
-        yield client
 
 
 async def test_list_reference_numbers_sorts_items_and_keeps_inactive_authority(

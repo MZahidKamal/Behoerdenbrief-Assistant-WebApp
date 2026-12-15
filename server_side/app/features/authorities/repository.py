@@ -4,6 +4,7 @@ from collections.abc import Collection
 from uuid import UUID
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.authorities.models import Authority
@@ -59,3 +60,65 @@ async def list_active_authorities(database_session: AsyncSession) -> list[Author
         select(Authority).where(Authority.is_active.is_(True))
     )
     return list(authorities)
+
+
+async def list_all_authorities(database_session: AsyncSession) -> list[Authority]:
+    """Load all authorities, active or not (API_DESIGN §5.2).
+
+    Args:
+        database_session: The session of the current request.
+
+    Returns:
+        All authorities, in no fixed order.
+    """
+    authorities = await database_session.scalars(select(Authority))
+    return list(authorities)
+
+
+_DISPLAY_NAME_UNIQUE_INDEX_NAME = "uq_authorities_display_name_case_insensitive"
+
+
+async def create_authority(
+    database_session: AsyncSession,
+    *,
+    display_name: str,
+    description: str | None,
+    alternative_names: list[str],
+    is_active: bool,
+) -> Authority | None:
+    """Save a new authority (API_DESIGN §5.2).
+
+    A savepoint holds the INSERT, so a name that exists already undoes only
+    the INSERT, and the session stays usable (MEMORY D-201).
+
+    Args:
+        database_session: The session of the current request.
+        display_name: The name, already trimmed.
+        description: The description, already trimmed, or `None`.
+        alternative_names: The other names, each already trimmed.
+        is_active: Whether the authority is offered to users and the AI.
+
+    Returns:
+        The new authority, or `None` when another authority has this name,
+        case ignored.
+
+    Raises:
+        IntegrityError: Another constraint fails.
+    """
+    authority = Authority(
+        display_name=display_name,
+        description=description,
+        alternative_names=alternative_names,
+        is_active=is_active,
+    )
+    try:
+        async with database_session.begin_nested():
+            database_session.add(authority)
+            await database_session.flush()
+    except IntegrityError as error:
+        # `error.orig` holds only the database message; `str(error)` would
+        # also hold the SQL parameters. Neither text is logged.
+        if _DISPLAY_NAME_UNIQUE_INDEX_NAME not in str(error.orig):
+            raise
+        return None
+    return authority
