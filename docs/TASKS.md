@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.90
+**Document Version:** 0.91
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -909,11 +909,12 @@ Total: 399 tasks.
   - Learn: Deactivating instead of deleting
   - Note: Done on 2026-12-15. Route `PATCH /api/v1/admin/authorities/{authority_id}` in `app/features/authorities/admin_router.py` (access level Admin through `AdminUser`, general rate limit only); schema `AuthorityChangeRequest` (`extra="forbid"`; `null` refused for `display_name`, `alternative_names` and `is_active`; `description: null` removes the description) with the field types `OptionalDescription` and `AlternativeNameList`, which `AuthorityCreateRequest` now shares; `refuse_null_value` moved from `features/users/schemas.py` to the new `app/core/schema_validators.py`. Service function `update_authority` reads the row with `FOR UPDATE`, raises `AuthorityToChangeNotFoundError` (`404 not_found`), saves and logs only the changed fields, writes nothing when no value changes, and raises `AuthorityNameExistsError` (`409 authority_name_exists`) when the repository function `update_authority` returns `None` for the unique name index in a savepoint; the `update` audit entry is written with `record_admin_action` in the same transaction. New tests: 15 in `tests/api/test_admin_authorities.py` and 1 in `tests/integration/features/authorities/test_authorities_repository.py`; all 1682 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 16 of 16 failure variants failed their target test; their extras were recorded before the runs. The client API types were regenerated. No new dependency. Decisions in MEMORY D-209.
 
-- [ ] **T-116** · Seed command with the six launch authorities
-  - Done when: `seed/initial_data.yaml` and `seed_initial_data` insert the six launch authorities with their `alternative_names` only if missing; running twice changes nothing; test
+- [x] **T-116** · Seed command with the six launch authorities
+  - Done when: `seed/initial_data.toml` and `seed_initial_data` insert the six launch authorities with their `alternative_names` only if missing; running twice changes nothing; test
   - Depends on: T-114
   - Read: DATA_MODEL §12; RAG §3.1; MEMORY D-031, D-017
   - Learn: Idempotent seed data
+  - Note: Done on 2026-12-15. Command `seed_initial_data` (option `--seed-file`) in `app/command_line.py`; new `app/initial_data_seed.py` with `InitialAuthority` (`AuthorityCreateRequest` with `extra="forbid"`), `InitialData`, `load_initial_data`, `insert_missing_authorities` and `seed_initial_data_into_database`; new `server_side/seed/initial_data.toml` (TOML read with `tomllib`, so no new dependency) with the six launch authorities of RAG §3.1 and no description. The repository function `create_authority` skips an existing name, case ignored; existing rows are never changed; no admin audit entry; the Dockerfile copies `seed/`. New tests: 6 in `tests/integration/test_seed_initial_data_command.py` and 8 (9 cases) in `tests/unit/test_command_line.py`; all 1697 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 12 of 12 failure variants failed their target test; their extras were recorded before the runs. No new dependency. Decisions in MEMORY D-210.
 
 - [ ] **T-117** · Frontend: admin layout
   - Done when: `/admin` layout with navigation; only for admins; component tests
@@ -2688,3 +2689,4 @@ Total: 399 tasks.
 | 2026-12-15 | 0.88 | T-113 done (`GET /api/v1/authorities` for users: active authorities only, sorted by `casefold()` then id, `description` null when empty; router and schemas in `features/authorities`; test helpers `save_and_commit_rows` and `save_encrypted_user_for_application` moved to `tests/support`; 5/5 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.33 §4.4, MEMORY 1.05 D-207 |
 | 2026-12-15 | 0.89 | T-114 done (`GET` and `POST /api/v1/admin/authorities`: all authorities sorted by `casefold()` then id; create with trimmed values, `null` for an empty description, other names equal without case refused, `409 authority_name_exists` from the unique index in a savepoint, `create` audit entry in the same transaction; knowledge source counts `0` until T-167, note added there; helpers moved to `tests/api/conftest.py` and `tests/support`; 10/10 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.34 §5.2, MEMORY 1.06 D-208 |
 | 2026-12-15 | 0.90 | T-115 done (`PATCH /api/v1/admin/authorities/{authority_id}`: any subset of fields, `null` refused except for `description`, unknown fields refused, no write and no audit entry when nothing changes, `404 not_found` for an unknown id, `409 authority_name_exists` from the unique index in a savepoint, `update` audit entry with only the changed fields; row read with `FOR UPDATE`; `refuse_null_value` moved to `core/schema_validators.py`; 16/16 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.35 §5.2, MEMORY 1.07 D-209 |
+| 2026-12-15 | 0.91 | T-116 done (`seed_initial_data` with `seed/initial_data.toml`: the six launch authorities inserted only if missing, case ignored, never changed; file checked with the admin API rules and `extra="forbid"`; no audit entry; Dockerfile copies `seed/`; 12/12 mutations killed; no new dependency); DATA_MODEL 0.24 §12, ARCHITECTURE 0.82 §5 tree, MEMORY 1.08 D-210 |

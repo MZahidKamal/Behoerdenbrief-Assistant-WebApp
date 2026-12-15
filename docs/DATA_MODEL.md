@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.23
+**Document Version:** 0.24
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -917,18 +917,18 @@ Initial data comes from a versioned file and a command, not from migrations.
 
 | Topic | Rule |
 |---|---|
-| File | `server_side/seed/initial_data.yaml` (committed, contains no secrets and no personal data) |
-| Command | `python -m app.command_line seed_initial_data` |
+| File | `server_side/seed/initial_data.toml` (committed, contains no secrets and no personal data; read with the standard library `tomllib`; each authority is checked with the rules of `AuthorityCreateRequest`, and an unknown key is refused) |
+| Command | `python -m app.command_line seed_initial_data` (option `--seed-file`, default `server_side/seed/initial_data.toml`) |
 | When | Automatically in CI/CD after every production migration, and locally after `alembic upgrade head` (ARCHITECTURE §12.4, §13.3) |
-| Idempotent | Inserts only rows that do not exist yet (matched by natural key); never updates or deletes, so changes made by admin are kept |
+| Idempotent | Inserts only rows that do not exist yet (matched by natural key; `authorities.display_name` with case ignored); never updates or deletes, so changes made by admin are kept; writes no admin audit entry (`admin_audit_logs.admin_user_id` needs an admin) |
 | Stripe | The seed writes database rows only. Missing Stripe products and prices are created by the worker task `create_missing_stripe_prices` (Stripe keys stay in Render) |
 | Crawling | Seeded URL sources get `indexing_status = pending` and `next_crawl_at = now`; the worker's periodic `recrawl_due_sources` job crawls and indexes them (no broker access needed from CI) |
 
-**Content of `initial_data.yaml`**
+**Content of `initial_data.toml`**
 
 | Table | Natural key | Values |
 |---|---|---|
-| `authorities` | `display_name` | The six launch authorities, active, each with its `alternative_names` as listed in RAG §3.1 (PRD §4): Techniker Krankenkasse (TK), Jobcenter, Agentur für Arbeit, Wohngeldstelle, Wohnungsamt, Familienkasse (Kindergeld and Kinderzuschlag) |
+| `authorities` | `display_name` | The six launch authorities, active, each with its `alternative_names` as listed in RAG §3.1 (PRD §4): Techniker Krankenkasse (TK), Jobcenter, Agentur für Arbeit, Wohngeldstelle, Wohnungsamt, Familienkasse (one authority for Kindergeld and Kinderzuschlag); no `description`; "Bürgergeld" without the note in brackets |
 | `plans` | `display_name` | **Free trial:** `plan_type = trial`, 30 days, 5 transactions per calendar month, `limit_scope = total`, 20 chat messages per letter, active |
 | `plans` + `plan_prices` | `display_name` | **Monthly:** `plan_type = paid`, 15 transactions per calendar month, `limit_scope = total`, 20 chat messages per letter, `499` cents `EUR`, active and current, `stripe_sync_status = pending` |
 | `application_settings` | `setting_key` | `recrawl_interval_days = 30` |
@@ -963,3 +963,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-13 | 0.21 | T-094 `user_authority_reference_numbers`: one number per user and authority (unique `(user_id, authority_id)` with the explicit name `uq_user_authority_reference_numbers_user_id_authority_id`); own index on `authority_id`; `user_id` with `CASCADE`, `authority_id` with `RESTRICT`; CHECKs for `reference_label` (1–50 characters, trimmed); no CHECK on `reference_number_encrypted`; revoke also from `service_role`, RLS not forced; trigger `set_updated_at_on_user_authority_reference_numbers` (MEMORY D-200) |
 | 2026-12-15 | 0.22 | T-111 `admin_audit_logs`: §5 retention rule names `reject_delete_before_retention_period()` with the argument `'2 years'`, and a new §5 row: `reject_update()` rejects every `UPDATE`; §8 row (revoke from the three roles, `EXECUTE` revoked on both trigger functions, RLS not forced); §9 trigger names `reject_delete_before_retention_period_on_admin_audit_logs` and `reject_update_on_admin_audit_logs`, and helper functions `reject_delete_before_retention_period()` and `reject_update()` (MEMORY D-205) |
 | 2026-12-15 | 0.23 | T-112 audit log helper: the §5 row "Every admin action is written to `admin_audit_logs` …" names `admin.service.record_admin_action` (add and flush in the caller's session, never commit) (MEMORY D-206) |
+| 2026-12-15 | 0.24 | T-116 seed command: `seed/initial_data.toml` (TOML, not YAML), option `--seed-file`, file checked with the `AuthorityCreateRequest` rules and `extra="forbid"`, authorities matched by `display_name` with case ignored, no admin audit entry; Familienkasse wording aligned with RAG §3.1 (MEMORY D-210) |
