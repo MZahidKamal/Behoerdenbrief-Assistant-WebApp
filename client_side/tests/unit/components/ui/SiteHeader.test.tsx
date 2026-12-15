@@ -17,6 +17,13 @@ vi.mock("@/i18n/locale-cookie-action", () => ({
   saveLocaleChoiceInCookie: vi.fn(),
 }));
 
+// The real Logout button needs the login session and the query client;
+// it has its own tests (LogoutButton.test.tsx). Here a stub shows where
+// the header puts it.
+vi.mock("@/features/users/components/LogoutButton", () => ({
+  LogoutButton: () => <button type="button">Logout stub</button>,
+}));
+
 // The real message file for each UI language.
 const messagesByLocale = { en: englishMessages, bn: bengaliMessages };
 
@@ -60,4 +67,16 @@ describe("SiteHeader", () => {
       expect(within(bannerElement).getByRole("button", { name: triggerName })).toBeDefined();
     },
   );
+
+  it("test_render_site_header_shows_logout_button_before_language_switch", () => {
+    // Act
+    renderSiteHeader("en");
+
+    // Assert
+    const bannerElement = screen.getByRole("banner");
+    const buttonNames = within(bannerElement)
+      .getAllByRole("button")
+      .map((buttonElement) => buttonElement.textContent);
+    expect(buttonNames).toEqual(["Logout stub", "EN"]);
+  });
 });

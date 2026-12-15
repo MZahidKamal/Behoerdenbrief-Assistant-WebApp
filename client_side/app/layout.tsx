@@ -5,6 +5,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import { AuthSessionProvider } from "@/lib/AuthSessionProvider";
+import { ExpiredSessionHandler } from "@/lib/ExpiredSessionHandler";
 import { QueryProvider } from "@/lib/QueryProvider";
 import { ServiceWorkerRegistration } from "@/lib/ServiceWorkerRegistration";
 import "./globals.css";
@@ -65,6 +66,8 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // AuthSessionProvider gives the login state and the access token to the
   // header and the pages; it sits inside QueryProvider, because it empties
   // the query cache on logout and when the user changes (MEMORY D-146).
+  // ExpiredSessionHandler ends the session on an API 401 and leads to the
+  // login page when the session ends; it shows nothing (MEMORY D-234).
   // ServiceWorkerRegistration registers the push service worker on every
   // page; it needs no provider and shows nothing (MEMORY D-149).
   return (
@@ -77,6 +80,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <NextIntlClientProvider>
           <QueryProvider>
             <AuthSessionProvider>
+              <ExpiredSessionHandler />
               <SiteHeader />
               <main
                 id="main-content"

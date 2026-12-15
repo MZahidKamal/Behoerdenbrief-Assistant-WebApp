@@ -14,6 +14,7 @@
     "malformed_request": "Your request could not be read. Please try again.",
     "authentication_required": "Please log in to continue.",
     "invalid_token": "Your login has expired. Please log in again.",
+    "session_expired": "Your session has expired. Please log in again.",
     "account_deleted": "This account has been deleted.",
     "profile_incomplete": "Please complete your profile first.",
     "account_read_only": "Your account is read-only. Choose a plan to use this feature.",
@@ -147,7 +148,13 @@
     "forgotPasswordLink": "Forgot password?",
     "registerPrompt": "No account yet?",
     "registerLink": "Create an account",
-    "verifyEmailLink": "Confirm your email with a code"
+    "verifyEmailLink": "Confirm your email with a code",
+    "sessionEndedTitle": "Please log in again",
+    "sessionEndedText": "Your session has ended. Log in again to continue."
+  },
+  "logout": {
+    "button": "Log out",
+    "errorText": "Logout failed. Please try again."
   },
   "fieldErrors": {
     "required": "Please fill in this field.",

@@ -10,7 +10,7 @@ import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations, type Messages } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -33,6 +33,7 @@ import {
   getSafeNextPath,
 } from "@/features/users/login-redirect";
 import { ApiError, useApiErrorText } from "@/lib/api";
+import { sessionEndedReason } from "@/lib/session-end";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -63,6 +64,27 @@ function getErrorId(fieldName: LoginFieldName): string {
   return `${fieldIds[fieldName]}-error`;
 }
 
+// The query of the login page does not change while the form is open,
+// so the `reason` store has nothing to subscribe to.
+function subscribeToNothing(): () => void {
+  return () => undefined;
+}
+
+// In the browser: whether ExpiredSessionHandler sent the user here after
+// the session ended (MEMORY D-234).
+function readIsSessionEnded(): boolean {
+  const reasonValue = new URLSearchParams(window.location.search).get(
+    "reason",
+  );
+  return reasonValue === sessionEndedReason;
+}
+
+// On the server there is no query to read; the first browser render
+// matches it, so there is no hydration mismatch.
+function readIsSessionEndedOnServer(): boolean {
+  return false;
+}
+
 /**
  * The login form. After the login it goes to the page that `GET /me`
  * and the `next` query value pick (SCREENS §1.1).
@@ -80,6 +102,12 @@ export function LoginForm() {
   // The failed submit whose summary already took the focus.
   const focusedFailedSubmitCountRef = useRef(0);
   const accountDeletedAlertRef = useRef<HTMLDivElement>(null);
+  const sessionEndedAlertRef = useRef<HTMLDivElement>(null);
+  const isSessionEnded = useSyncExternalStore(
+    subscribeToNothing,
+    readIsSessionEnded,
+    readIsSessionEndedOnServer,
+  );
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
@@ -122,6 +150,14 @@ export function LoginForm() {
       accountDeletedAlertRef.current?.focus();
     }
   }, [isAccountDeleted]);
+
+  // The session-ended message takes the focus once, so a screen reader
+  // reads why the login is asked for again.
+  useEffect(() => {
+    if (isSessionEnded) {
+      sessionEndedAlertRef.current?.focus();
+    }
+  }, [isSessionEnded]);
 
   /** Give the text of a field's error, or undefined when it has none. */
   function getFieldErrorText(fieldName: LoginFieldName): string | undefined {
@@ -178,6 +214,15 @@ export function LoginForm() {
   return (
     <div className="flex flex-col gap-6">
       <h1 className="text-h1 text-foreground">{translateLogin("title")}</h1>
+
+      {/* The session ended (an API 401 or a refused token refresh); the
+          browser came here from ExpiredSessionHandler (SCREENS §2.3). */}
+      {isSessionEnded && (
+        <Alert variant="info" ref={sessionEndedAlertRef} tabIndex={-1}>
+          <AlertTitle>{translateLogin("sessionEndedTitle")}</AlertTitle>
+          <AlertDescription>{translateLogin("sessionEndedText")}</AlertDescription>
+        </Alert>
+      )}
 
       {/* Error summary after a failed submit, with a link to each field
           (UI_DESIGN §11). It can take the focus, but not by Tab. */}

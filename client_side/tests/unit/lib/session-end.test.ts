@@ -1,0 +1,97 @@
+/**
+ * Unit tests for the session-end helpers (SECURITY §4.2, SCREENS §2.3,
+ * MEMORY D-234).
+ */
+import { describe, expect, it } from "vitest";
+
+import { ApiError } from "@/lib/api/client";
+import {
+  buildLoginPathAfterSessionEnd,
+  isEndedSessionError,
+  rememberDeliberateLogout,
+  takeDeliberateLogout,
+} from "@/lib/session-end";
+
+/**
+ * Build an ApiError with the given status and code.
+ *
+ * @param status - The HTTP status.
+ * @param code - The error code.
+ * @returns The error.
+ */
+function buildApiError(status: number, code: string): ApiError {
+  return new ApiError({
+    status,
+    code,
+    title: "Request failed",
+    detail: null,
+    instance: "/api/v1/me",
+    fieldErrors: [],
+  });
+}
+
+describe("isEndedSessionError", () => {
+  it("test_is_ended_session_error_returns_true_when_api_error_has_status_401", () => {
+    // Act
+    const isEnded = isEndedSessionError(buildApiError(401, "session_expired"));
+
+    // Assert
+    expect(isEnded).toBe(true);
+  });
+
+  it("test_is_ended_session_error_returns_false_when_api_error_has_status_403", () => {
+    // Act
+    const isEnded = isEndedSessionError(buildApiError(403, "forbidden"));
+
+    // Assert
+    expect(isEnded).toBe(false);
+  });
+
+  it("test_is_ended_session_error_returns_false_when_error_is_not_api_error", () => {
+    // Arrange: a plain object and an Error that only look like a 401.
+    const lookalikeObject = { status: 401, code: "session_expired" };
+    const lookalikeError = Object.assign(new Error("401"), { status: 401 });
+
+    // Act and Assert
+    expect(isEndedSessionError(lookalikeObject)).toBe(false);
+    expect(isEndedSessionError(lookalikeError)).toBe(false);
+  });
+});
+
+describe("buildLoginPathAfterSessionEnd", () => {
+  it("test_build_login_path_keeps_path_query_and_hash_as_encoded_next_value", () => {
+    // Arrange
+    const currentLocation = {
+      pathname: "/letters/abc",
+      search: "?page=2&sort=new",
+      hash: "#top",
+    };
+
+    // Act
+    const loginPathAfterSessionEnd =
+      buildLoginPathAfterSessionEnd(currentLocation);
+
+    // Assert
+    expect(loginPathAfterSessionEnd).toBe(
+      "/login?next=%2Fletters%2Fabc%3Fpage%3D2%26sort%3Dnew%23top" +
+        "&reason=session_ended",
+    );
+  });
+});
+
+describe("rememberDeliberateLogout and takeDeliberateLogout", () => {
+  it("test_take_deliberate_logout_returns_true_once_after_it_was_remembered", () => {
+    // Arrange
+    const markBeforeLogout = takeDeliberateLogout();
+    rememberDeliberateLogout();
+
+    // Act
+    const firstMark = takeDeliberateLogout();
+    const secondMark = takeDeliberateLogout();
+
+    // Assert
+    expect(markBeforeLogout).toBe(false);
+    expect(firstMark).toBe(true);
+    expect(secondMark).toBe(false);
+  });
+});

@@ -8,6 +8,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LoginForm } from "@/features/users/components/LoginForm";
@@ -627,5 +628,48 @@ describe("LoginForm", () => {
       expect(screen.queryByText(loginTexts.invalidLoginText)).toBeNull(),
     );
     expect(signInWithPasswordMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("test_login_form_shows_session_ended_info_when_reason_is_session_ended", () => {
+    // Arrange: ExpiredSessionHandler sent the browser here.
+    window.history.replaceState(
+      null,
+      "",
+      "/login?next=%2Fletters&reason=session_ended",
+    );
+
+    // Act
+    renderLoginForm();
+
+    // Assert: the info shows and takes the focus.
+    const sessionEndedAlert = getAlert(loginTexts.sessionEndedTitle);
+    expect(sessionEndedAlert.textContent).toContain(loginTexts.sessionEndedText);
+    expect(document.activeElement).toBe(sessionEndedAlert);
+  });
+
+  it("test_login_form_hides_session_ended_info_when_reason_is_missing", () => {
+    // Act
+    renderLoginForm();
+
+    // Assert
+    expect(screen.queryByText(loginTexts.sessionEndedTitle)).toBeNull();
+  });
+
+  it("test_login_form_server_render_hides_session_ended_info", () => {
+    // Arrange: the server cannot read the query, even when it has a reason.
+    window.history.replaceState(null, "", "/login?reason=session_ended");
+
+    // Act
+    const serverMarkup = renderToStaticMarkup(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <QueryClientProvider client={new QueryClient()}>
+          <LoginForm />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+
+    // Assert: the form is there, the info is not.
+    expect(serverMarkup).toContain(loginTexts.title);
+    expect(serverMarkup).not.toContain(loginTexts.sessionEndedTitle);
   });
 });
