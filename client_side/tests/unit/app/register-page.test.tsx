@@ -1,15 +1,21 @@
 /**
  * Component tests for the register page `/register` (SCREENS S-04).
- * The page shows the register form, which needs next-intl and TanStack
- * Query, so the test renders it inside both providers.
+ * The page shows the register form, which needs next-intl, TanStack
+ * Query and the App Router, so the test renders it inside both providers.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import RegisterPage from "@/app/(auth)/register/page";
 import englishMessages from "@/messages/en.json";
+
+// The form calls useRouter, which needs the App Router; this test only
+// checks the render, so a fake router is enough.
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn() }),
+}));
 
 describe("RegisterPage", () => {
   it("test_render_register_page_shows_registration_form_when_page_opens", () => {

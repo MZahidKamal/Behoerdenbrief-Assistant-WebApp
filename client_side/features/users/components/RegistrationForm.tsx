@@ -1,41 +1,50 @@
 "use client";
 
 /**
- * The register form (SCREENS S-04; PRD A-01, A-06): the fields, both
- * consents with the disclaimer text, the field checks and the submit.
- * The next page after success and the special 409 messages come with
- * T-098; until then every API error shows its general error text.
+ * The register form (SCREENS S-04; PRD A-01, A-06, A-07, A-10): the
+ * fields, both consents with the disclaimer text, the field checks, the
+ * submit and the API answer: the code page after success, the two 409
+ * hints, server field errors and a general text for other errors.
  */
 import { zodResolver } from "@hookform/resolvers/zod";
+import { cn } from "cn";
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
-import { useTranslations, type Messages } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useMessages, useTranslations, type Messages } from "next-intl";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, type Resolver } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCreateRegistration } from "@/features/users/hooks/useCreateRegistration";
+import { getRegistrationFieldErrors } from "@/features/users/registration-api-errors";
+import { rememberRegistrationEmail } from "@/features/users/registration-email-store";
 import {
   createRegistrationFormSchema,
   toRegistrationRequest,
+  type RegistrationFieldName,
   type RegistrationFormInput,
   type RegistrationFormValues,
 } from "@/features/users/registration-form-schema";
 import { useApiErrorText } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
 import { getTodayInBerlin } from "@/lib/berlin-date";
-
-/** One field of the registration form. */
-type RegistrationFieldName = keyof RegistrationFormInput;
 
 /** One of the two consent checkboxes. */
 type ConsentFieldName = "disclaimerAccepted" | "privacyTermsAccepted";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
+
+/** The two 409 answers that have their own hint (PRD A-07, A-10). */
+type AccountResultCode = "possible_existing_account" | "reactivation_available";
+
+// The field error text for a server code that has no text of its own.
+const fallbackFieldErrorMessageKey: FieldErrorMessageKey = "invalid_format";
 
 // Fields in the order of the form; the error summary keeps this order.
 const registrationFieldNames: RegistrationFieldName[] = [
@@ -134,6 +143,17 @@ function getSystemTime(): Date {
   return new Date();
 }
 
+/** Give the 409 code that has its own hint, or null for any other error. */
+function getAccountResultCode(error: unknown): AccountResultCode | null {
+  if (!(error instanceof ApiError)) {
+    return null;
+  }
+  return error.code === "possible_existing_account" ||
+    error.code === "reactivation_available"
+    ? error.code
+    : null;
+}
+
 /** Props of {@link FieldFrame}. */
 type FieldFrameProps = {
   /** The field the frame belongs to. */
@@ -198,9 +218,12 @@ export function RegistrationForm({
 }: RegistrationFormProps) {
   const translateRegistration = useTranslations("registration");
   const translateFieldError = useTranslations("fieldErrors");
+  const fieldErrorMessages = useMessages().fieldErrors;
   const getApiErrorText = useApiErrorText();
   const createRegistration = useCreateRegistration();
+  const router = useRouter();
   const errorSummaryRef = useRef<HTMLDivElement>(null);
+  const resultAlertRef = useRef<HTMLDivElement>(null);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
 
@@ -222,6 +245,7 @@ export function RegistrationForm({
     register,
     control,
     handleSubmit,
+    setError,
     formState: { errors },
   } = useForm<RegistrationFormInput, unknown, RegistrationFormValues>({
     resolver: registrationResolver,
@@ -237,15 +261,36 @@ export function RegistrationForm({
     }
   }, [failedSubmitCount]);
 
+  // The 409 answer that has its own hint, or null.
+  const accountResultCode = getAccountResultCode(createRegistration.error);
+
+  // After a 409 answer, the focus moves to its hint, so a screen reader
+  // reads it (an info alert has no alert role). Each answer is a new
+  // error object, so the focus also moves after a second equal answer.
+  useEffect(() => {
+    if (accountResultCode !== null) {
+      resultAlertRef.current?.focus();
+    }
+  }, [accountResultCode, createRegistration.error]);
+
   /** Give the text of a field's error, or undefined when it has none. */
   function getFieldErrorText(
     fieldName: RegistrationFieldName,
   ): string | undefined {
-    // Every message of the schema is a key of the `fieldErrors` texts.
+    // A message is a field error code, from the schema or from the
+    // server (see sendRegistration).
     const fieldErrorCode = errors[fieldName]?.message;
-    return fieldErrorCode === undefined
-      ? undefined
-      : translateFieldError(fieldErrorCode as FieldErrorMessageKey);
+    if (fieldErrorCode === undefined) {
+      return undefined;
+    }
+
+    // A server code is used as a key only when it is an own key of the
+    // `fieldErrors` texts; a code without a text gets the format text.
+    return translateFieldError(
+      Object.hasOwn(fieldErrorMessages, fieldErrorCode)
+        ? (fieldErrorCode as FieldErrorMessageKey)
+        : fallbackFieldErrorMessageKey,
+    );
   }
 
   /** Give the id, error marks and form binding of one text input. */
@@ -306,9 +351,29 @@ export function RegistrationForm({
     );
   }
 
-  // Send the checked values; the API answer is shown above the form.
+  // Send the checked values. Success opens the code page; field errors
+  // from the server go to their fields and the error summary; any other
+  // error is shown above the form.
   function sendRegistration(formValues: RegistrationFormValues) {
-    createRegistration.mutate(toRegistrationRequest(formValues));
+    const registrationRequest = toRegistrationRequest(formValues);
+    createRegistration.mutate(registrationRequest, {
+      onSuccess: () => {
+        // The code page needs the email, but never in the URL (SCREENS
+        // S-04), so it stays in memory.
+        rememberRegistrationEmail(registrationRequest.email);
+        router.push("/verify-code");
+      },
+      onError: (error) => {
+        const serverFieldErrors = getRegistrationFieldErrors(error);
+        if (serverFieldErrors.length === 0) {
+          return;
+        }
+        for (const { fieldName, code } of serverFieldErrors) {
+          setError(fieldName, { type: "server", message: code });
+        }
+        showErrorSummary();
+      },
+    });
   }
 
   // Count failed submits, so the effect above moves the focus each time.
@@ -352,15 +417,59 @@ export function RegistrationForm({
         </Alert>
       )}
 
-      {/* Any API error shows the text for its code (RULES §5). */}
-      {createRegistration.isError && (
-        <Alert variant="error">
-          <AlertTitle>{translateRegistration("apiErrorTitle")}</AlertTitle>
+      {/* A possible existing account: a general hint that never shows
+          an email (PRD A-07). It can take the focus, but not by Tab. */}
+      {accountResultCode === "possible_existing_account" && (
+        <Alert variant="info" ref={resultAlertRef} tabIndex={-1}>
+          <AlertTitle>
+            {translateRegistration("possibleExistingAccountTitle")}
+          </AlertTitle>
           <AlertDescription>
-            {getApiErrorText(createRegistration.error)}
+            <p>{translateRegistration("possibleExistingAccountText")}</p>
+            <p className="flex flex-wrap gap-x-4 gap-y-2">
+              <Link href="/login">{translateRegistration("loginLink")}</Link>
+              <Link href="/reset-password">
+                {translateRegistration("resetPasswordLink")}
+              </Link>
+            </p>
           </AlertDescription>
         </Alert>
       )}
+
+      {/* A deleted account: the offer to reactivate it (PRD A-10). It can
+          take the focus, but not by Tab. */}
+      {accountResultCode === "reactivation_available" && (
+        <Alert variant="info" ref={resultAlertRef} tabIndex={-1}>
+          <AlertTitle>
+            {translateRegistration("reactivationAvailableTitle")}
+          </AlertTitle>
+          <AlertDescription>
+            <p>{translateRegistration("reactivationAvailableText")}</p>
+            <Link
+              href="/reactivate"
+              className={cn(
+                buttonVariants({ variant: "secondary" }),
+                "no-underline",
+              )}
+            >
+              {translateRegistration("reactivateAccountButton")}
+            </Link>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Every other API error shows the text for its code (RULES §5);
+          field errors from the server are shown at their fields. */}
+      {createRegistration.isError &&
+        accountResultCode === null &&
+        getRegistrationFieldErrors(createRegistration.error).length === 0 && (
+          <Alert variant="error">
+            <AlertTitle>{translateRegistration("apiErrorTitle")}</AlertTitle>
+            <AlertDescription>
+              {getApiErrorText(createRegistration.error)}
+            </AlertDescription>
+          </Alert>
+        )}
 
       <form
         noValidate

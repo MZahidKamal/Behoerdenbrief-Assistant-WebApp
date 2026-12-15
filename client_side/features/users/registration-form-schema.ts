@@ -213,6 +213,9 @@ export type RegistrationFormInput = z.input<RegistrationFormSchema>;
 /** The form values after a successful check. */
 export type RegistrationFormValues = z.output<RegistrationFormSchema>;
 
+/** One field of the registration form. */
+export type RegistrationFieldName = keyof RegistrationFormInput;
+
 /**
  * Build the API request body from the checked form values.
  *

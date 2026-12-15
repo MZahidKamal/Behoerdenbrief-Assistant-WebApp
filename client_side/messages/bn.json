@@ -104,15 +104,23 @@
     "privacyTermsLink": "গোপনীয়তা শর্ত পড়ুন (নতুন ট্যাবে খোলে)",
     "submit": "অ্যাকাউন্ট তৈরি করুন",
     "loginPrompt": "আগে থেকেই অ্যাকাউন্ট আছে?",
-    "loginLink": "লগইন করুন"
+    "loginLink": "লগইন করুন",
+    "possibleExistingAccountTitle": "আপনার হয়তো আগে থেকেই একটি অ্যাকাউন্ট আছে",
+    "possibleExistingAccountText": "লগইন করুন অথবা পাসওয়ার্ড রিসেট করুন।",
+    "resetPasswordLink": "পাসওয়ার্ড রিসেট করুন",
+    "reactivationAvailableTitle": "একটি মুছে ফেলা অ্যাকাউন্ট আছে",
+    "reactivationAvailableText": "আপনি এটি আবার চালু করতে পারেন। নতুন করে বিনামূল্যে ট্রায়াল পাওয়া যাবে না।",
+    "reactivateAccountButton": "অ্যাকাউন্ট আবার চালু করুন"
   },
   "fieldErrors": {
     "required": "অনুগ্রহ করে এই ঘরটি পূরণ করুন।",
     "too_long": "লেখাটি খুব লম্বা।",
+    "too_short": "লেখাটি খুব ছোট।",
     "invalid_format": "লেখার ফরম্যাট ঠিক নয়।",
     "invalid_date": "এই তারিখটি নেই।",
     "minimum_age_not_met": "আপনার বয়স কমপক্ষে ১৮ বছর হতে হবে।",
     "password_too_short": "পাসওয়ার্ডে কমপক্ষে ১২টি অক্ষর থাকতে হবে।",
+    "password_rejected": "এই পাসওয়ার্ডটি নিরাপদ নয়। অনুগ্রহ করে অন্য একটি পাসওয়ার্ড বেছে নিন।",
     "consent_required": "এগিয়ে যেতে অনুগ্রহ করে এটি মেনে নিন।"
   }
 }
