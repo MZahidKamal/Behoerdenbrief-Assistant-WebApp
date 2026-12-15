@@ -223,9 +223,9 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 ### S-05 Verification code — `/verify-code`
 
 **Purpose:** confirm the email (PRD A-08). Also used after a reactivation request (S-07), then with the reactivation endpoint.
-**Content:** "We sent a code to <email>", Input OTP (6 digits), "Send code again" (disabled with a countdown after use).
+**Content:** "We sent a code to <email>", one numeric code field (6 digits, `autocomplete="one-time-code"`), "Send code again" (disabled for 60 s with the seconds shown after use; a neutral notice that never confirms an account; MEMORY D-232).
 **API:** `POST /registrations/verify` (or `POST /reactivations/verify`); resend: `POST /registrations/verification-code` (always `202`).
-**Success:** "Email confirmed" → S-03. **Error:** `400 invalid_verification_code` → one message for wrong, expired or used; `422 validation_failed` with `invalid_format` on the field `code` → field message "Enter the 6 digits".
+**Success:** "Email confirmed" alert with the focus and a link "Log in" → S-03. **Error:** `400 invalid_verification_code` → one message for wrong, expired or used; `422 validation_failed` with `invalid_format` on the field `code` → field message "Enter the 6 digits".
 **Edge case:** page opened without an email in memory → an email field above the code.
 
 ### S-06 Reset password — `/reset-password`
@@ -738,3 +738,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-03 | 0.5 | S-06: the new password is sent to `POST /me/password`; S-13: "Change password" goes through the backend (T-070, MEMORY D-170) |
 | 2026-12-11 | 0.6 | S-05: `422 validation_failed` for a code that is not exactly 6 digits, with a field message (T-086, MEMORY D-190) |
 | 2026-12-15 | 0.7 | S-04: 409 alerts with links and focus; `password_rejected` text without naming the leaked-password list; email kept in memory, not in browser storage (T-098, MEMORY D-231) |
+| 2026-12-15 | 0.8 | S-05: one numeric code field instead of Input OTP, 60 s resend wait, neutral resend notice, success alert with a link to S-03 (T-099, MEMORY D-232) |
