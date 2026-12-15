@@ -130,6 +130,25 @@
     "errorSummaryItem": "{fieldLabel}: {errorText}",
     "apiErrorTitle": "That did not work"
   },
+  "login": {
+    "title": "Log in",
+    "emailLabel": "Email",
+    "passwordLabel": "Password",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "submit": "Log in",
+    "errorSummaryTitle": "Please fix the following:",
+    "errorSummaryItem": "{fieldLabel}: {errorText}",
+    "apiErrorTitle": "Login failed",
+    "invalidLoginText": "The email or the password is wrong.",
+    "accountDeletedTitle": "This account has been deleted",
+    "accountDeletedText": "You can reactivate it.",
+    "reactivateAccountLink": "Reactivate account",
+    "forgotPasswordLink": "Forgot password?",
+    "registerPrompt": "No account yet?",
+    "registerLink": "Create an account",
+    "verifyEmailLink": "Confirm your email with a code"
+  },
   "fieldErrors": {
     "required": "Please fill in this field.",
     "too_long": "This entry is too long.",
