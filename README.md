@@ -44,7 +44,7 @@ ARCHITECTURE §12.4.
    Supabase must be running (`supabase start`):
 
    ```powershell
-   docker exec supabase_db_behoerdenbrief_assistant_webapp psql -U postgres -c "CREATE DATABASE behoerdenbrief_assistant_webapp_testdb;"
+   docker exec supabase_db_bbaw_supabase_container psql -U postgres -c "CREATE DATABASE behoerdenbrief_assistant_webapp_testdb;"
    ```
 
    - `supabase stop` keeps the TestDB.

@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.08
+**Document Version:** 1.09
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -1061,6 +1061,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Wait until the 7-day cooldown ends (2026-12-07 19:39 UTC); close the pull request and update `minimatch` by hand later; dismiss the alert until the merge; merge without checking the pull request again.
 - Details: MEMORY D-153, D-154, D-155; PR #99; PR #101
 
+#### D-157 · 2026-12-15 · Local Docker project names
+- Decision: The Supabase CLI `project_id` in `supabase/config.toml` is `bbaw_supabase_container`, and the Docker Compose `name:` in `docker-compose.yml` is `bbaw_redis_server_client_container`. The container, network and volume names follow (for example `supabase_db_bbaw_supabase_container`); `ci.yml` and the README use the new database container name. The database name `behoerdenbrief_assistant_webapp_testdb` and the image tag `behoerdenbrief-server` stay. The local data is not copied: a `pg_dumpall` backup outside the repository, then new empty volumes, `alembic upgrade head` and `seed_initial_data`; the old volumes and the backup are deleted after the merge with green CI.
+- Reason: Developer decision in the Docker rename planning on 2026-12-15 (Q1 to Q6). The Supabase CLI and Docker Compose build volume names from the project name, so new names mean new empty volumes. The Supabase CLI cuts a longer `project_id` to 40 characters without a warning (observed with CLI v3.4.0). Redis holds only the queue, task results, rate limits and one-time tokens. The `server` container was unhealthy because its settings had no `REACTIVATION_CODE_HASH_KEY` (MEMORY D-196); the rename recreates the container.
+- Alternatives (all not chosen): Q2: copy the old volumes into the new names, or dump and restore with `pg_dump` and `psql`; Q3: copy the old Redis volume; Q4: a task row in TASKS first, with a T-id branch; Q5: a longer healthcheck timeout; Q6: one PR with a healthcheck change.
+- Details: MEMORY D-152, D-196
+
 ### 2.7 User Interface (D-130 – D-149)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -1422,3 +1428,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-15 | 1.06 | D-208 (admin authorities: `GET` and `POST /admin/authorities` in `admin_router.py`; sort by `casefold()` then id; counts `0` until T-167; savepoint and the unique index name give `409 authority_name_exists`; `create` audit entry in the same transaction; other names equal without case refused with `invalid_format`; test helpers moved; the M8 kill relies on insertion order; no new package) |
 | 2026-12-15 | 1.07 | D-209 (admin authorities: `PATCH /admin/authorities/{authority_id}` with any subset; only changed fields saved and logged; no write when nothing changes; `null` refused except for `description`; unknown fields refused; `404 not_found` and `409 authority_name_exists`; row read with `FOR UPDATE`; `refuse_null_value` moved to `core/schema_validators.py`; lock and savepoint without mutation; no new package); §2.3 range widened to D-170 – D-229 |
 | 2026-12-15 | 1.08 | D-210 (seed command `seed_initial_data`: `seed/initial_data.toml` read with `tomllib`; `InitialAuthority` with the admin API rules and `extra="forbid"`; file checked before settings; only missing authorities inserted through `create_authority`, case ignored, never changed; no audit entry; Dockerfile copies `seed/`; no new package) |
+| 2026-12-15 | 1.09 | D-157 (local Docker project names: Supabase `project_id` `bbaw_supabase_container` and Compose `name:` `bbaw_redis_server_client_container`; `ci.yml` and README use the new database container name; test database name and image tag unchanged; fresh start after a `pg_dumpall` backup, no volume copy; no new package) |
