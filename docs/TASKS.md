@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.86
+**Document Version:** 0.87
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -881,11 +881,12 @@ Total: 399 tasks.
   - Learn: Append-only tables with triggers
   - Note: Done on 2026-12-15. Migration `add_admin_audit_logs_table` and model `AdminAuditLog` in `app/features/admin/models.py`, with `AdminAuditActionType` (`create`, `update`, `delete`, `view`) in `app/features/admin/constants.py`; the CHECK is built by the shared helper `build_allowed_values_check`, moved to `app/core/database.py` (also used by `users`). `admin_user_id` → `users.id` with `RESTRICT`; indexes `(admin_user_id, created_at)` and `(target_table, target_id)`. Shared trigger functions `reject_delete_before_retention_period()` (argument `'2 years'`) and `reject_update()` with `search_path = ''`; `EXECUTE` revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; table rights revoked from the three roles; RLS enabled, not forced. New test helper `get_sqlstate_of_statement` in `tests/support/database_errors.py`. New tests: 20 test runs in `tests/integration/features/admin/test_admin_audit_logs_table.py`, 3 in `tests/integration/test_database_errors.py` and 1 in `tests/unit/core/test_database.py`; all 1627 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 17 of 18 failure variants failed their target test with only the traced extras; M11 (table REVOKE removed) is equivalent, because the base migration's default-rights revoke already closes new tables. No new dependency. Decisions in MEMORY D-205.
 
-- [ ] **T-112** · Audit log helper
+- [x] **T-112** · Audit log helper
   - Done when: A service function writes an audit entry in the same transaction as the admin change; tests
   - Depends on: T-111, T-110
   - Read: PRD AD-13; DATA_MODEL §5
   - Learn: Traceability of admin actions
+  - Note: Done on 2026-12-15. Service function `record_admin_action` in `app/features/admin/service.py`, with the protocol `AdminAuditRepository` and the frozen dataclass `FieldChange`; it takes the model of the target table and stores its `__tablename__`, stores `target_id` as text and the field changes as `{"field": {"old": …, "new": …}}`. Repository function `add_admin_audit_log` with the frozen dataclass `NewAdminAuditLog` in `app/features/admin/repository.py`: add and flush in the caller's session, never commit, so a database error (for example an unknown admin) raises inside the call and the caller's rollback undoes both. The helper cannot tell which field is personal; the caller passes only fields of configuration tables. New tests: 7 in `tests/integration/features/admin/test_admin_audit_service.py`; all 1634 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 7 of 7 failure variants failed their target test with no extras; M1 (flush removed) failed test 7 with "DID NOT RAISE". No new dependency. Decisions in MEMORY D-206.
 
 - [ ] **T-113** · `GET /authorities`
   - Done when: Active authorities for users (used when a user changes a letter's authority, not for the upload); API test
@@ -2679,3 +2680,4 @@ Total: 399 tasks.
 | 2026-12-14 | 0.84 | T-109 done (`promote_user_to_admin --email`; only an `active` account becomes an admin, checked in the same WHERE; an unknown email, another status or a changed row → exit 1; already admin → exit 0 without a write; no message prints the email; no new dependency); MEMORY 1.01 D-203 |
 | 2026-12-14 | 0.85 | T-110 done (`require_admin_role` and `AdminUser`: the role from `users.role`, then `aal2`, then the 8-hour limit from the smallest `amr` time; `403 forbidden`, `mfa_required` and `admin_session_expired` without `WWW-Authenticate`; the session is not revoked; no new dependency); MEMORY 1.02 D-204 |
 | 2026-12-15 | 0.86 | T-111 done (table `admin_audit_logs`: shared trigger functions `reject_delete_before_retention_period()` with `'2 years'` and `reject_update()`; CHECK through the shared `build_allowed_values_check`; `RESTRICT`, two indexes, revoke from three roles, RLS not forced; mutation M11 equivalent; no new dependency); DATA_MODEL 0.22 §5, §8, §9, MEMORY 1.03 D-205 |
+| 2026-12-15 | 0.87 | T-112 done (audit log helper `record_admin_action` in `admin/service.py` with `add_admin_audit_log` in `admin/repository.py`: add and flush in the caller's session, never commit; table name from the model; field changes as old and new; 7/7 mutations killed; no new dependency); DATA_MODEL 0.23 §5, MEMORY 1.04 D-206 |

@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.22
+**Document Version:** 0.23
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -754,7 +754,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Purging identity data sets `account_status = purged`, clears email, name and date of birth, keeps `identity_hash`, deletes the Supabase Auth user | `users.service` |
 | Registration matching a **purged** account: a new account is created without trial; the `identity_hash` moves from the purged row to the new row (purged row: `NULL`), and the new row stores `previous_user_id` | `users.service` (one database transaction) |
 | A token usage belongs to a transaction, except `knowledge_ingestion` and `mcp_query` (MCP searches are linked to the MCP access token when there is one) | `CHECK (transaction_id IS NOT NULL OR operation_type IN ('knowledge_ingestion', 'mcp_query'))` |
-| Every admin action is written to `admin_audit_logs` in the same database transaction (AD-13) | `admin` service and the services called by admin routes |
+| Every admin action is written to `admin_audit_logs` in the same database transaction (AD-13) | `admin.service.record_admin_action`, called by the services of admin routes: it adds the row and flushes it in the caller's session and never commits, so the caller's commit saves both and its rollback removes both (T-112) |
 | One transaction per letter | Unique `transactions.letter_id` |
 | At most one draft per letter (R-05) | Partial unique index on `reply_documents(letter_id)` where `document_status = 'draft'` |
 | Draft has no version number; locked and sent documents have one (R-08) | `CHECK ((document_status = 'draft') = (version_number IS NULL))` |
@@ -962,3 +962,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-13 | 0.20 | T-399 `reactivation_codes`: one row per user (unique `user_id`, `CASCADE`); `code_hash` as HMAC-SHA256 with `REACTIVATION_CODE_HASH_KEY`; `expires_at`, `used_at`, `failed_attempt_count` (default 0), `created_at` and `updated_at`; CHECKs for the hash format, a count not below 0 and `expires_at > created_at`; revoke also from `service_role`, RLS not forced; trigger `set_updated_at_on_reactivation_codes` (MEMORY D-196) |
 | 2026-12-13 | 0.21 | T-094 `user_authority_reference_numbers`: one number per user and authority (unique `(user_id, authority_id)` with the explicit name `uq_user_authority_reference_numbers_user_id_authority_id`); own index on `authority_id`; `user_id` with `CASCADE`, `authority_id` with `RESTRICT`; CHECKs for `reference_label` (1–50 characters, trimmed); no CHECK on `reference_number_encrypted`; revoke also from `service_role`, RLS not forced; trigger `set_updated_at_on_user_authority_reference_numbers` (MEMORY D-200) |
 | 2026-12-15 | 0.22 | T-111 `admin_audit_logs`: §5 retention rule names `reject_delete_before_retention_period()` with the argument `'2 years'`, and a new §5 row: `reject_update()` rejects every `UPDATE`; §8 row (revoke from the three roles, `EXECUTE` revoked on both trigger functions, RLS not forced); §9 trigger names `reject_delete_before_retention_period_on_admin_audit_logs` and `reject_update_on_admin_audit_logs`, and helper functions `reject_delete_before_retention_period()` and `reject_update()` (MEMORY D-205) |
+| 2026-12-15 | 0.23 | T-112 audit log helper: the §5 row "Every admin action is written to `admin_audit_logs` …" names `admin.service.record_admin_action` (add and flush in the caller's session, never commit) (MEMORY D-206) |
