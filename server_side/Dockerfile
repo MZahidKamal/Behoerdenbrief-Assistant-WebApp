@@ -59,6 +59,8 @@ COPY --link app ./app
 # can run `alembic upgrade head` (ARCHITECTURE §12.4, DATA_MODEL §9).
 COPY --link alembic.ini ./
 COPY --link migrations ./migrations
+# The seed file for `seed_initial_data` (DATA_MODEL §12).
+COPY --link seed ./seed
 
 USER application_user
 

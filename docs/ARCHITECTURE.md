@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.81
+**Document Version:** 0.82
 **Status:** Draft
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-15
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -165,6 +165,7 @@ server_side/
 ├── app/
 │   ├── main.py                       # App factory, middleware, router registration, /health, MCP mounted at /mcp
 │   ├── command_line.py               # Developer commands, e.g. promote_user_to_admin, run_mcp_server_local
+│   ├── initial_data_seed.py          # Seed data: checks seed/initial_data.toml, inserts only missing rows (DATA_MODEL §12)
 │   ├── tool_registry.py              # Collects the AI tools from the features' tools.py, each marked public or user_scoped; gives each step its tool list and the MCP server only the public tools
 │   ├── core/                         # Cross-cutting, no business logic
 │   │   ├── config.py                 # Settings from environment variables
@@ -230,7 +231,7 @@ server_side/
 │       └── reply_letter.html         # DIN 5008 template for WeasyPrint (fixed parts: RAG §7.6)
 ├── migrations/                       # Alembic
 ├── seed/
-│   └── initial_data.yaml             # Seed data (DATA_MODEL §12)
+│   └── initial_data.toml             # Seed data (DATA_MODEL §12)
 ├── tests/                            # Mirrors app/ structure (see §9)
 ├── Dockerfile                        # One image for API and worker (§12.2)
 ├── .dockerignore
@@ -1218,3 +1219,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-12 | 0.79 | §11.1: new setting `RATE_LIMIT_VERIFICATION_CODE_RESEND_PER_15_MINUTES_EMAIL` (3), `RATE_LIMIT_IP_HASH_KEY` also for the email identifier of the signup code resend (T-087, MEMORY D-192) |
 | 2026-12-12 | 0.80 | §11.1: new setting `RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL` (3), `RATE_LIMIT_IP_HASH_KEY` also for the email identifier of the password reset request (T-088, MEMORY D-193) |
 | 2026-12-13 | 0.81 | §11.1: new required setting `REACTIVATION_CODE_HASH_KEY` (T-399, MEMORY D-196) |
+| 2026-12-15 | 0.82 | §5 tree: `app/initial_data_seed.py` and `seed/initial_data.toml` (TOML instead of YAML) (T-116, MEMORY D-210) |

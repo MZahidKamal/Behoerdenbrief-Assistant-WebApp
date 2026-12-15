@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.7
+**Document Version:** 0.8
 **Status:** Draft
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-15
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -96,7 +96,7 @@ Recognition notes (in the prompt, §7.9): a Familienkasse letter also shows "Bun
 
 ### 3.2 Launch sources (seed data)
 
-These URLs are in `seed/initial_data.yaml` (DATA_MODEL §12), one block per authority. Every source is crawled with the robots.txt check of §4; robots.txt of tk.de allowed the TK pages (checked 2026-11-19); robots.txt of the other sites and the terms of use of all sites must be checked before launch **(verify)**. Since 1 July 2026 the Jobcenter benefit is called **Grundsicherungsgeld** instead of Bürgergeld; Jobcenter letters can still use the old name for a while.
+These URLs are in `seed/initial_data.toml` (DATA_MODEL §12), one block per authority. Every source is crawled with the robots.txt check of §4; robots.txt of tk.de allowed the TK pages (checked 2026-11-19); robots.txt of the other sites and the terms of use of all sites must be checked before launch **(verify)**. Since 1 July 2026 the Jobcenter benefit is called **Grundsicherungsgeld** instead of Bürgergeld; Jobcenter letters can still use the old name for a while.
 
 **Techniker Krankenkasse (TK)**
 
@@ -534,3 +534,4 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 | 2026-11-21 | 0.5 | Final review: MCP query embeddings recorded as `mcp_query`; `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` |
 | 2026-11-22 | 0.6 | References to the API design document changed to `API_DESIGN.md` and `API_DESIGN §` (MEMORY D-105) |
 | 2026-12-01 | 0.7 | §8.2: the fixed "not sure" text and the "nothing found" sentence always come from `messages/bn.json`, also when the UI is in English (MEMORY D-138) |
+| 2026-12-15 | 0.8 | §3.2: the seed file is `seed/initial_data.toml` (T-116, MEMORY D-210) |
