@@ -25,6 +25,8 @@ if TYPE_CHECKING:
     from pydantic import SecretStr
     from sqlalchemy.ext.asyncio import AsyncSession
 
+    from app.initial_data_seed import InitialData
+
 # The program name in the help text, so it shows the real way to start it.
 PROGRAM_NAME = "python -m app.command_line"
 
@@ -35,6 +37,11 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_OPENAPI_OUTPUT_PATH = (
     REPOSITORY_ROOT / "client_side" / "lib" / "api" / "openapi.json"
 )
+
+# The seed file (DATA_MODEL §12), found from this file's place: `server_side/`
+# locally and `/app/` in the image, so the command works from any directory.
+SERVER_SIDE_ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_SEED_FILE_PATH = SERVER_SIDE_ROOT / "seed" / "initial_data.toml"
 
 
 @dataclass(frozen=True)
@@ -203,6 +210,82 @@ def promote_user_to_admin(parsed_arguments: argparse.Namespace) -> int:
     )
 
 
+def _add_seed_initial_data_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--seed-file",
+        type=Path,
+        default=DEFAULT_SEED_FILE_PATH,
+        help="The seed file. Default: server_side/seed/initial_data.toml",
+    )
+
+
+async def _seed_initial_data_with_new_engine(
+    database_url: SecretStr, initial_data: InitialData
+) -> int:
+    from app.core.database import create_database_engine, create_session_factory
+    from app.initial_data_seed import seed_initial_data_into_database
+
+    database_engine = create_database_engine(database_url)
+    try:
+        async with create_session_factory(database_engine)() as database_session:
+            return await seed_initial_data_into_database(database_session, initial_data)
+    finally:
+        # Close the pooled connections before `asyncio.run` ends its loop.
+        await database_engine.dispose()
+
+
+def seed_initial_data(parsed_arguments: argparse.Namespace) -> int:
+    """Insert the missing seed rows of the seed file (DATA_MODEL §12).
+
+    The file is read and checked first, so a broken file is found without
+    settings and before any database connection.
+
+    Args:
+        parsed_arguments: The read options; `seed_file` is the file path.
+
+    Returns:
+        0 when the missing rows are inserted; 1 when the file cannot be read,
+        is not valid TOML, or breaks a rule, or a setting is missing or wrong.
+    """
+    import tomllib
+
+    from pydantic import ValidationError
+
+    from app.core.config import get_settings
+    from app.initial_data_seed import load_initial_data
+
+    # Read and check the file. The messages name the place and the rule,
+    # never the values.
+    seed_file_path: Path = parsed_arguments.seed_file
+    try:
+        initial_data = load_initial_data(seed_file_path)
+    except OSError:
+        print(f"Cannot read the seed file {seed_file_path}.", file=sys.stderr)
+        return 1
+    except tomllib.TOMLDecodeError as error:
+        print(f"The seed file is not valid TOML: {error}", file=sys.stderr)
+        return 1
+    except ValidationError as error:
+        rule_breaks = "; ".join(
+            f"{'.'.join(str(part) for part in detail['loc'])}: {detail['msg']}"
+            for detail in error.errors(include_url=False, include_input=False)
+        )
+        print(f"The seed file breaks a rule: {rule_breaks}", file=sys.stderr)
+        return 1
+
+    # Without correct settings there is no database address. Show the short
+    # message (it never contains values), not a long traceback.
+    try:
+        settings = get_settings()
+    except InvalidSettingsError as error:
+        print(f"Cannot read the settings: {error}", file=sys.stderr)
+        return 1
+
+    return asyncio.run(
+        _seed_initial_data_with_new_engine(settings.database_url, initial_data)
+    )
+
+
 # All real commands. Later tasks add one entry each.
 DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
     DeveloperCommand(
@@ -216,6 +299,12 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         description="Give an active account the admin role (by its email).",
         add_arguments=_add_promote_user_to_admin_arguments,
         run=promote_user_to_admin,
+    ),
+    DeveloperCommand(
+        name="seed_initial_data",
+        description="Insert the missing seed rows (only rows that do not exist).",
+        add_arguments=_add_seed_initial_data_arguments,
+        run=seed_initial_data,
     ),
 )
 

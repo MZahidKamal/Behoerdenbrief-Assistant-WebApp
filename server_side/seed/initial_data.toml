@@ -1,0 +1,61 @@
+# Seed data (DATA_MODEL §12). Committed; no secrets and no personal data.
+# `seed_initial_data` inserts only missing rows and never changes a row.
+
+# The six launch authorities and their other names (RAG §3.1, MEMORY D-017).
+[[authorities]]
+display_name = "Techniker Krankenkasse (TK)"
+alternative_names = ["Techniker Krankenkasse", "TK", "Die Techniker"]
+is_active = true
+
+[[authorities]]
+display_name = "Jobcenter"
+alternative_names = [
+    "Jobcenter",
+    "Grundsicherung für Arbeitsuchende",
+    "SGB II",
+    "Grundsicherungsgeld",
+    "Bürgergeld",
+]
+is_active = true
+
+[[authorities]]
+display_name = "Agentur für Arbeit"
+alternative_names = [
+    "Agentur für Arbeit",
+    "Bundesagentur für Arbeit",
+    "Arbeitsagentur",
+    "Arbeitslosengeld",
+    "SGB III",
+]
+is_active = true
+
+[[authorities]]
+display_name = "Wohngeldstelle"
+alternative_names = [
+    "Wohngeldstelle",
+    "Wohngeldbehörde",
+    "Wohngeld",
+    "Mietzuschuss",
+    "Lastenzuschuss",
+]
+is_active = true
+
+[[authorities]]
+display_name = "Wohnungsamt"
+alternative_names = [
+    "Wohnungsamt",
+    "Amt für Wohnungswesen",
+    "Wohnberechtigungsschein",
+    "WBS",
+]
+is_active = true
+
+[[authorities]]
+display_name = "Familienkasse"
+alternative_names = [
+    "Familienkasse",
+    "Familienkasse der Bundesagentur für Arbeit",
+    "Kindergeld",
+    "Kinderzuschlag",
+]
+is_active = true

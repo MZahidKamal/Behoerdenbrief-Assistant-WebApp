@@ -16,11 +16,13 @@ import app.core.config
 import app.main
 from app.command_line import (
     DEFAULT_OPENAPI_OUTPUT_PATH,
+    DEFAULT_SEED_FILE_PATH,
     DEVELOPER_COMMANDS,
     DeveloperCommand,
     main,
 )
 from app.core.config import InvalidSettingsError
+from app.initial_data_seed import InitialAuthority, InitialData, load_initial_data
 
 # Allure groups the results by feature. The commands belong to no feature.
 pytestmark = [allure.feature("server")]
@@ -325,3 +327,264 @@ def test_promote_user_to_admin_stops_with_exit_code_2_when_email_is_missing(
         main(["promote_user_to_admin"])
 
     assert exit_information.value.code == 2
+
+
+# One valid entry with invented names; tests change one part of it.
+VALID_AUTHORITY_ENTRY = (
+    "[[authorities]]\n"
+    'display_name = "Invented Office"\n'
+    'alternative_names = ["Invented Office", "Invented"]\n'
+    "is_active = true\n"
+)
+# An exit code that no branch of `seed_initial_data` returns by itself.
+RUNNER_EXIT_CODE = 7
+
+
+def _write_seed_file(tmp_path: Path, seed_text: str) -> Path:
+    seed_file_path = tmp_path / "initial_data.toml"
+    seed_file_path.write_text(seed_text, encoding="utf-8")
+    return seed_file_path
+
+
+def _install_recording_seed_runner(monkeypatch: pytest.MonkeyPatch) -> list[object]:
+    # Fake settings and a runner that records what it gets, so a missing
+    # check would reach the runner and return `RUNNER_EXIT_CODE`.
+    received_arguments: list[object] = []
+
+    async def record_runner_arguments(
+        database_url: SecretStr, initial_data: InitialData
+    ) -> int:
+        received_arguments.extend([database_url, initial_data])
+        return RUNNER_EXIT_CODE
+
+    monkeypatch.setattr(app.core.config, "get_settings", _return_fake_settings)
+    monkeypatch.setattr(
+        app.command_line, "_seed_initial_data_with_new_engine", record_runner_arguments
+    )
+    return received_arguments
+
+
+def test_seed_initial_data_returns_1_when_settings_are_invalid(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Arrange: the default seed file is valid; the settings are not.
+    def raise_invalid_settings_error() -> None:
+        raise InvalidSettingsError(
+            "Missing or invalid settings: DATABASE_URL (required)."
+        )
+
+    monkeypatch.setattr(app.core.config, "get_settings", raise_invalid_settings_error)
+
+    # Act
+    exit_code = main(["seed_initial_data"])
+
+    # Assert
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "Cannot read the settings: "
+        "Missing or invalid settings: DATABASE_URL (required).\n"
+    )
+
+
+def test_seed_initial_data_passes_url_and_seed_file_to_runner(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    # Arrange
+    received_arguments = _install_recording_seed_runner(monkeypatch)
+    seed_file_path = _write_seed_file(tmp_path, VALID_AUTHORITY_ENTRY)
+
+    # Act
+    exit_code = main(["seed_initial_data", "--seed-file", str(seed_file_path)])
+
+    # Assert: the runner gets the checked content of the given file.
+    assert exit_code == RUNNER_EXIT_CODE
+    assert received_arguments == [
+        FAKE_DATABASE_URL,
+        InitialData(
+            authorities=[
+                InitialAuthority(
+                    display_name="Invented Office",
+                    alternative_names=["Invented Office", "Invented"],
+                    is_active=True,
+                )
+            ]
+        ),
+    ]
+
+
+def test_seed_initial_data_returns_1_when_file_has_duplicate_names(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Arrange: two other names that are equal when case is ignored.
+    received_arguments = _install_recording_seed_runner(monkeypatch)
+    seed_file_path = _write_seed_file(
+        tmp_path,
+        VALID_AUTHORITY_ENTRY.replace('"Invented Office", "Invented"', '"A", "a"'),
+    )
+
+    # Act
+    exit_code = main(["seed_initial_data", "--seed-file", str(seed_file_path)])
+
+    # Assert: the place and the rule, no values; the runner never ran.
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "The seed file breaks a rule: authorities.0.alternative_names: "
+        "The other names repeat, case ignored.\n"
+    )
+    assert received_arguments == []
+
+
+def test_seed_initial_data_returns_1_when_file_has_syntax_error(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Arrange: the table header misses its closing brackets.
+    received_arguments = _install_recording_seed_runner(monkeypatch)
+    seed_file_path = _write_seed_file(tmp_path, "[[authorities\n")
+
+    # Act
+    exit_code = main(["seed_initial_data", "--seed-file", str(seed_file_path)])
+
+    # Assert
+    assert exit_code == 1
+    assert capsys.readouterr().err.startswith("The seed file is not valid TOML: ")
+    assert received_arguments == []
+
+
+def test_seed_initial_data_returns_1_when_file_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Arrange: a path without a file.
+    received_arguments = _install_recording_seed_runner(monkeypatch)
+    missing_file_path = tmp_path / "missing.toml"
+
+    # Act
+    exit_code = main(["seed_initial_data", "--seed-file", str(missing_file_path)])
+
+    # Assert
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        f"Cannot read the seed file {missing_file_path}.\n"
+    )
+    assert received_arguments == []
+
+
+@pytest.mark.parametrize(
+    "seed_text",
+    [
+        pytest.param('unknown_key = "x"\n' + VALID_AUTHORITY_ENTRY, id="top level"),
+        pytest.param(
+            VALID_AUTHORITY_ENTRY + 'alternative_name = ["Invented"]\n',
+            id="inside an entry",
+        ),
+    ],
+)
+def test_seed_initial_data_returns_1_when_file_has_unknown_key(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    seed_text: str,
+) -> None:
+    # Arrange: a typo must not be ignored (MEMORY D-210, Q13).
+    received_arguments = _install_recording_seed_runner(monkeypatch)
+    seed_file_path = _write_seed_file(tmp_path, seed_text)
+
+    # Act
+    exit_code = main(["seed_initial_data", "--seed-file", str(seed_file_path)])
+
+    # Assert
+    assert exit_code == 1
+    assert "Extra inputs are not permitted" in capsys.readouterr().err
+    assert received_arguments == []
+
+
+def test_default_seed_file_holds_the_six_launch_authorities() -> None:
+    # Arrange: the launch authorities of RAG §3.1, typed here as the oracle.
+    # "Bürgergeld" is stored without the note in brackets (Q8).
+    expected_authorities = [
+        (
+            "Techniker Krankenkasse (TK)",
+            ["Techniker Krankenkasse", "TK", "Die Techniker"],
+        ),
+        (
+            "Jobcenter",
+            [
+                "Jobcenter",
+                "Grundsicherung für Arbeitsuchende",
+                "SGB II",
+                "Grundsicherungsgeld",
+                "Bürgergeld",
+            ],
+        ),
+        (
+            "Agentur für Arbeit",
+            [
+                "Agentur für Arbeit",
+                "Bundesagentur für Arbeit",
+                "Arbeitsagentur",
+                "Arbeitslosengeld",
+                "SGB III",
+            ],
+        ),
+        (
+            "Wohngeldstelle",
+            [
+                "Wohngeldstelle",
+                "Wohngeldbehörde",
+                "Wohngeld",
+                "Mietzuschuss",
+                "Lastenzuschuss",
+            ],
+        ),
+        (
+            "Wohnungsamt",
+            ["Wohnungsamt", "Amt für Wohnungswesen", "Wohnberechtigungsschein", "WBS"],
+        ),
+        (
+            "Familienkasse",
+            [
+                "Familienkasse",
+                "Familienkasse der Bundesagentur für Arbeit",
+                "Kindergeld",
+                "Kinderzuschlag",
+            ],
+        ),
+    ]
+
+    # Act and assert: the file exists first, so a wrong path fails here.
+    assert DEFAULT_SEED_FILE_PATH.is_file()
+    initial_data = load_initial_data(DEFAULT_SEED_FILE_PATH)
+    assert [
+        (authority.display_name, authority.alternative_names)
+        for authority in initial_data.authorities
+    ] == expected_authorities
+    assert all(authority.is_active for authority in initial_data.authorities)
+    assert all(authority.description is None for authority in initial_data.authorities)
+
+
+def test_seed_initial_data_returns_1_and_inserts_nothing_for_long_name(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Arrange: a `display_name` of 101 characters breaks the admin API rule.
+    received_arguments = _install_recording_seed_runner(monkeypatch)
+    seed_file_path = _write_seed_file(
+        tmp_path,
+        VALID_AUTHORITY_ENTRY.replace("Invented Office", "A" * 101, 1),
+    )
+
+    # Act
+    exit_code = main(["seed_initial_data", "--seed-file", str(seed_file_path)])
+
+    # Assert: the runner never ran, so nothing is inserted.
+    assert exit_code == 1
+    assert capsys.readouterr().err.startswith(
+        "The seed file breaks a rule: authorities.0.display_name: "
+    )
+    assert received_arguments == []
