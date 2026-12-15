@@ -291,3 +291,24 @@ async def access_level_client(
         base_url="http://test",
     ) as client:
         yield client
+
+
+@pytest.fixture
+async def server_error_client(
+    access_level_application: FastAPI,
+) -> AsyncIterator[httpx.AsyncClient]:
+    """Build a client that gets a 500 answer instead of the app error.
+
+    Args:
+        access_level_application: The app under test.
+
+    Yields:
+        A client that talks to the app in memory.
+    """
+    async with httpx.AsyncClient(
+        transport=httpx.ASGITransport(
+            app=access_level_application, raise_app_exceptions=False
+        ),
+        base_url="http://test",
+    ) as client:
+        yield client

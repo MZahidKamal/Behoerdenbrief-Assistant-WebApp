@@ -18,3 +18,14 @@ class AuthorityNotFoundError(AppException):
     code = AuthoritiesErrorCode.AUTHORITY_NOT_FOUND
     status = 422
     title = "Authority not found"
+
+
+class AuthorityNameExistsError(AppException):
+    """Another authority has this `display_name`, case ignored (API_DESIGN §5.2).
+
+    The unique index on `lower(display_name)` finds it (MEMORY D-175).
+    """
+
+    code = AuthoritiesErrorCode.AUTHORITY_NAME_EXISTS
+    status = 409
+    title = "Authority name exists"

@@ -7,7 +7,6 @@ exists only in the fixture `access_level_client` (API_DESIGN §2.2, §3.3).
 
 import logging
 from datetime import datetime, timedelta
-from uuid import UUID
 
 import allure
 import httpx
@@ -17,15 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.features.users.constants import AccountStatus, UserRole
 from app.integrations.authentication.fake import FakeAuthenticationAdapter
-from tests.support.access_tokens import sign_access_token
 from tests.support.authenticated_requests import (
     ADMIN_USER_ROUTE_PATH,
     NOW,
     TEST_SESSION_ID,
     assert_problem,
     build_bearer_header,
-    build_claims,
-    save_user,
+    save_user_and_sign_admin_token,
 )
 
 pytestmark = [allure.feature("server")]
@@ -41,42 +38,6 @@ DEPENDENCIES_LOGGER_NAME = "app.core.dependencies"
 FRESH_SESSION_START = NOW - timedelta(minutes=10)
 EXPIRED_SESSION_START = NOW - timedelta(hours=8)
 LAST_VALID_SESSION_START = NOW - timedelta(hours=8) + timedelta(seconds=1)
-
-
-def _sign_admin_token(
-    user_id: UUID,
-    signing_key: ec.EllipticCurvePrivateKey,
-    mfa_level: str,
-    session_started_at: datetime,
-) -> str:
-    # A password step at the session start and a TOTP step one minute later,
-    # so a test sees that the TOTP step does not move the start (MEMORY D-172).
-    claims = build_claims(user_id)
-    claims["aal"] = mfa_level
-    claims["amr"] = [
-        {"method": "password", "timestamp": int(session_started_at.timestamp())},
-        {
-            "method": "totp",
-            "timestamp": int((session_started_at + timedelta(minutes=1)).timestamp()),
-        },
-    ]
-    return sign_access_token(claims, signing_key)
-
-
-async def _save_user_and_sign_token(
-    engine: AsyncEngine,
-    signing_key: ec.EllipticCurvePrivateKey,
-    role: UserRole,
-    mfa_level: str,
-    session_started_at: datetime,
-    account_status: AccountStatus = AccountStatus.ACTIVE,
-) -> tuple[UUID, str]:
-    # Save the account, then sign a token with this MFA level and start.
-    user_id = await save_user(engine, account_status, role=role)
-    access_token = _sign_admin_token(
-        user_id, signing_key, mfa_level, session_started_at
-    )
-    return user_id, access_token
 
 
 async def _get_admin_route(
@@ -99,7 +60,7 @@ async def test_admin_access_returns_account_when_admin_has_2fa_and_fresh_login(
     allure.dynamic.story(ACCESS_LEVEL_STORY)
 
     # Arrange
-    user_id, access_token = await _save_user_and_sign_token(
+    user_id, access_token = await save_user_and_sign_admin_token(
         test_database_engine, signing_key, UserRole.ADMIN, "aal2", FRESH_SESSION_START
     )
 
@@ -123,7 +84,7 @@ async def test_admin_access_returns_account_when_session_is_under_8_hours(
     allure.dynamic.story(ACCESS_LEVEL_STORY)
 
     # Arrange: the session started 8 hours minus 1 second ago.
-    _, access_token = await _save_user_and_sign_token(
+    _, access_token = await save_user_and_sign_admin_token(
         test_database_engine,
         signing_key,
         UserRole.ADMIN,
@@ -146,7 +107,7 @@ async def test_admin_access_returns_account_when_admin_profile_is_verified(
     allure.dynamic.story(ACCESS_LEVEL_STORY)
 
     # Arrange: Admin builds on User, not on Active user (API_DESIGN §2.2).
-    user_id, access_token = await _save_user_and_sign_token(
+    user_id, access_token = await save_user_and_sign_admin_token(
         test_database_engine,
         signing_key,
         UserRole.ADMIN,
@@ -174,7 +135,7 @@ async def test_admin_access_returns_403_admin_session_expired_at_8_hours(
     allure.dynamic.story(ERROR_CODE_STORY)
 
     # Arrange: exactly 8 hours; the TOTP step at 7:59 must not count.
-    _, access_token = await _save_user_and_sign_token(
+    _, access_token = await save_user_and_sign_admin_token(
         test_database_engine, signing_key, UserRole.ADMIN, "aal2", EXPIRED_SESSION_START
     )
 
@@ -194,7 +155,7 @@ async def test_admin_access_returns_403_forbidden_when_role_is_user(
     allure.dynamic.story(ERROR_CODE_STORY)
 
     # Arrange: a normal user with 2FA and a fresh login.
-    _, access_token = await _save_user_and_sign_token(
+    _, access_token = await save_user_and_sign_admin_token(
         test_database_engine, signing_key, UserRole.USER, "aal2", FRESH_SESSION_START
     )
 
@@ -214,7 +175,7 @@ async def test_admin_access_returns_403_mfa_required_when_session_is_aal1(
     allure.dynamic.story(ERROR_CODE_STORY)
 
     # Arrange: an admin without the 2FA step.
-    _, access_token = await _save_user_and_sign_token(
+    _, access_token = await save_user_and_sign_admin_token(
         test_database_engine, signing_key, UserRole.ADMIN, "aal1", FRESH_SESSION_START
     )
 
@@ -234,7 +195,7 @@ async def test_admin_access_checks_role_before_mfa_and_session_age(
     allure.dynamic.story(ACCESS_LEVEL_STORY)
 
     # Arrange: a user who would also fail the MFA and the age check.
-    _, access_token = await _save_user_and_sign_token(
+    _, access_token = await save_user_and_sign_admin_token(
         test_database_engine, signing_key, UserRole.USER, "aal1", EXPIRED_SESSION_START
     )
 
@@ -254,7 +215,7 @@ async def test_admin_access_checks_mfa_before_session_age(
     allure.dynamic.story(ACCESS_LEVEL_STORY)
 
     # Arrange: an admin who would also fail the age check.
-    _, access_token = await _save_user_and_sign_token(
+    _, access_token = await save_user_and_sign_admin_token(
         test_database_engine, signing_key, UserRole.ADMIN, "aal1", EXPIRED_SESSION_START
     )
 
@@ -274,7 +235,7 @@ async def test_admin_access_returns_403_account_deleted_when_admin_is_deleted(
     allure.dynamic.story(ACCESS_LEVEL_STORY)
 
     # Arrange: User runs first, so a deleted admin gets its own error.
-    _, access_token = await _save_user_and_sign_token(
+    _, access_token = await save_user_and_sign_admin_token(
         test_database_engine,
         signing_key,
         UserRole.ADMIN,
@@ -302,7 +263,7 @@ async def test_admin_access_does_not_revoke_session_when_8_hours_old(
     allure.dynamic.story(ACCESS_LEVEL_STORY)
 
     # Arrange: exactly 8 hours, so the admin limit is reached.
-    _, access_token = await _save_user_and_sign_token(
+    _, access_token = await save_user_and_sign_admin_token(
         test_database_engine, signing_key, UserRole.ADMIN, "aal2", EXPIRED_SESSION_START
     )
 
@@ -346,7 +307,7 @@ async def test_admin_access_logs_reason_without_ids_when_refused(
     allure.dynamic.story(LOGGING_STORY)
 
     # Arrange
-    user_id, access_token = await _save_user_and_sign_token(
+    user_id, access_token = await save_user_and_sign_admin_token(
         test_database_engine, signing_key, role, mfa_level, session_started_at
     )
 
@@ -379,7 +340,7 @@ async def test_admin_access_logs_nothing_when_admin_passes(
     allure.dynamic.story(LOGGING_STORY)
 
     # Arrange
-    _, access_token = await _save_user_and_sign_token(
+    _, access_token = await save_user_and_sign_admin_token(
         test_database_engine, signing_key, UserRole.ADMIN, "aal2", FRESH_SESSION_START
     )
 

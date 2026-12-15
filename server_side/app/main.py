@@ -31,6 +31,9 @@ from app.core.security import (
     build_json_web_key_set_url,
 )
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.features.authorities.admin_router import (
+    router as authorities_admin_router,
+)
 from app.features.authorities.router import router as authorities_router
 from app.features.users.router import router as users_router
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
@@ -231,6 +234,7 @@ def create_app() -> FastAPI:
     # The feature routes live under `/api/v1` (API_DESIGN §1.1).
     application.include_router(users_router, prefix="/api/v1")
     application.include_router(authorities_router, prefix="/api/v1")
+    application.include_router(authorities_admin_router, prefix="/api/v1/admin")
 
     return application
 

@@ -11,3 +11,5 @@ class AuthoritiesErrorCode(StrEnum):
 
     # The authority is unknown or not active.
     AUTHORITY_NOT_FOUND = "authority_not_found"
+    # Another authority has this name, case ignored (API_DESIGN §5.2).
+    AUTHORITY_NAME_EXISTS = "authority_name_exists"

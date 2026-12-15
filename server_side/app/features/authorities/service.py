@@ -5,12 +5,23 @@ Other features read authorities only through this module (DATA_MODEL §10).
 
 from collections.abc import Collection
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.admin.constants import AdminAuditActionType
+from app.features.admin.service import (
+    AdminAuditRepository,
+    FieldChange,
+    record_admin_action,
+)
 from app.features.authorities import repository
-from app.features.authorities.exceptions import AuthorityNotFoundError
+from app.features.authorities.exceptions import (
+    AuthorityNameExistsError,
+    AuthorityNotFoundError,
+)
+from app.features.authorities.models import Authority
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -105,3 +116,120 @@ async def list_active_authorities(
             active_authority.id,
         ),
     )
+
+
+@dataclass(frozen=True, kw_only=True)
+class AdminAuthority:
+    """One authority in the admin view (API_DESIGN §5.2)."""
+
+    id: UUID
+    display_name: str
+    description: str | None
+    alternative_names: list[str]
+    is_active: bool
+    knowledge_source_count: int
+    indexed_knowledge_source_count: int
+    created_at: datetime
+    updated_at: datetime
+
+
+def _build_admin_authority(authority: Authority) -> AdminAuthority:
+    # The table `knowledge_sources` comes with T-167, so no authority has a
+    # source yet; T-167 fills both counts.
+    return AdminAuthority(
+        id=authority.id,
+        display_name=authority.display_name,
+        description=authority.description,
+        alternative_names=list(authority.alternative_names),
+        is_active=authority.is_active,
+        knowledge_source_count=0,
+        indexed_knowledge_source_count=0,
+        created_at=authority.created_at,
+        updated_at=authority.updated_at,
+    )
+
+
+async def list_all_authorities(database_session: AsyncSession) -> list[AdminAuthority]:
+    """Return all authorities, active or not, in list order (API_DESIGN §5.2).
+
+    The order is the name without case, then the id (MEMORY D-201).
+
+    Args:
+        database_session: The session of the current request.
+
+    Returns:
+        All authorities, sorted.
+    """
+    authorities = await repository.list_all_authorities(database_session)
+    return sorted(
+        (_build_admin_authority(authority) for authority in authorities),
+        key=lambda admin_authority: (
+            admin_authority.display_name.casefold(),
+            admin_authority.id,
+        ),
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class NewAuthority:
+    """The checked values of a new authority (API_DESIGN §5.2)."""
+
+    display_name: str
+    description: str | None
+    alternative_names: list[str]
+    is_active: bool
+
+
+async def create_authority(
+    database_session: AsyncSession,
+    *,
+    admin_audit_repository: AdminAuditRepository,
+    admin_user_id: UUID,
+    new_authority: NewAuthority,
+) -> AdminAuthority:
+    """Save a new authority and its audit entry together (PRD AD-01, AD-13).
+
+    Args:
+        database_session: The session of the current request.
+        admin_audit_repository: The audit write: the module
+            `app.features.admin.repository` or a fake.
+        admin_user_id: The id of the admin who acts.
+        new_authority: The checked values.
+
+    Returns:
+        The new authority in the admin view.
+
+    Raises:
+        AuthorityNameExistsError: Another authority has this name, case
+            ignored.
+    """
+    authority = await repository.create_authority(
+        database_session,
+        display_name=new_authority.display_name,
+        description=new_authority.description,
+        alternative_names=new_authority.alternative_names,
+        is_active=new_authority.is_active,
+    )
+    if authority is None:
+        raise AuthorityNameExistsError
+    # `authorities` is a configuration table, so its values may be logged
+    # (DATA_MODEL §3.10).
+    await record_admin_action(
+        database_session,
+        admin_audit_repository=admin_audit_repository,
+        admin_user_id=admin_user_id,
+        action_type=AdminAuditActionType.CREATE,
+        target_model=Authority,
+        target_id=authority.id,
+        field_changes={
+            "display_name": FieldChange(
+                old_value=None, new_value=authority.display_name
+            ),
+            "description": FieldChange(old_value=None, new_value=authority.description),
+            "alternative_names": FieldChange(
+                old_value=None, new_value=list(authority.alternative_names)
+            ),
+            "is_active": FieldChange(old_value=None, new_value=authority.is_active),
+        },
+    )
+    return _build_admin_authority(authority)

@@ -383,6 +383,53 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/authorities": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Read All Authorities
+         * @description List all authorities, active or not (API_DESIGN §5.2).
+         *
+         *     Access: Admin. This view writes no audit entry: only changes and the
+         *     views of the users and invoices overviews do (API_DESIGN §5).
+         *
+         *     Args:
+         *         admin_user: The admin account and its checked token; only the access
+         *             check needs it.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         All authorities, sorted by name, case ignored, then by id.
+         */
+        get: operations["list_all_authorities"];
+        put?: never;
+        /**
+         * Create Authority
+         * @description Add an authority (API_DESIGN §5.2).
+         *
+         *     Access: Admin. The new authority and its audit entry are saved in the
+         *     same database transaction (PRD AD-13). A name that another authority
+         *     has already, case ignored, gives `409 authority_name_exists`.
+         *
+         *     Args:
+         *         authority_create_request: The checked and trimmed values.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The new authority.
+         */
+        post: operations["create_authority"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -393,6 +440,87 @@ export interface components {
          * @enum {string}
          */
         AccountStatus: "registered" | "verified" | "active" | "deleted" | "purged";
+        /**
+         * AdminAuthorityListResponse
+         * @description The body of `GET /api/v1/admin/authorities` (API_DESIGN §5.2).
+         *
+         *     Attributes:
+         *         items: All authorities, active or not, sorted by name, case ignored,
+         *             then by authority id (MEMORY D-201).
+         */
+        AdminAuthorityListResponse: {
+            /** Items */
+            items: components["schemas"]["AdminAuthorityResponse"][];
+        };
+        /**
+         * AdminAuthorityResponse
+         * @description One authority in the admin view (API_DESIGN §5.2).
+         *
+         *     Attributes:
+         *         id: The authority id.
+         *         display_name: The name of the authority.
+         *         description: A short text, or `None` when it has none.
+         *         alternative_names: The other names for the recognition by the AI.
+         *         is_active: Whether users and the AI see the authority.
+         *         knowledge_source_count: The number of knowledge sources.
+         *         indexed_knowledge_source_count: The number of indexed knowledge
+         *             sources.
+         *         created_at: When the authority was created.
+         *         updated_at: When the authority was changed last.
+         */
+        AdminAuthorityResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Description */
+            description: string | null;
+            /** Alternative Names */
+            alternative_names: string[];
+            /** Is Active */
+            is_active: boolean;
+            /** Knowledge Source Count */
+            knowledge_source_count: number;
+            /** Indexed Knowledge Source Count */
+            indexed_knowledge_source_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * AuthorityCreateRequest
+         * @description The body of `POST /api/v1/admin/authorities` (API_DESIGN §5.2).
+         *
+         *     Every text is trimmed before its limit is checked (API_DESIGN §1.12).
+         *
+         *     Attributes:
+         *         display_name: The name of the authority, 1-100 characters.
+         *         description: A short text, 0-1,000 characters; an empty text becomes
+         *             `None`.
+         *         alternative_names: At most 20 other names, each 1-100 characters, no
+         *             two equal when case is ignored.
+         *         is_active: Whether users and the AI see the authority.
+         */
+        AuthorityCreateRequest: {
+            /** Display Name */
+            display_name: string;
+            /** Description */
+            description?: string | null;
+            /** Alternative Names */
+            alternative_names?: string[];
+            /** Is Active */
+            is_active: boolean;
+        };
         /**
          * AuthorityListResponse
          * @description The body of `GET /api/v1/authorities` (API_DESIGN §4.4).
@@ -1181,6 +1309,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthorityListResponse"];
+                };
+            };
+        };
+    };
+    list_all_authorities: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAuthorityListResponse"];
+                };
+            };
+        };
+    };
+    create_authority: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AuthorityCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminAuthorityResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

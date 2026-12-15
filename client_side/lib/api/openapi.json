@@ -491,6 +491,78 @@
           }
         ]
       }
+    },
+    "/api/v1/admin/authorities": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Read All Authorities",
+        "description": "List all authorities, active or not (API_DESIGN §5.2).\n\nAccess: Admin. This view writes no audit entry: only changes and the\nviews of the users and invoices overviews do (API_DESIGN §5).\n\nArgs:\n    admin_user: The admin account and its checked token; only the access\n        check needs it.\n    database_session: The session of the request.\n\nReturns:\n    All authorities, sorted by name, case ignored, then by id.",
+        "operationId": "list_all_authorities",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAuthorityListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create Authority",
+        "description": "Add an authority (API_DESIGN §5.2).\n\nAccess: Admin. The new authority and its audit entry are saved in the\nsame database transaction (PRD AD-13). A name that another authority\nhas already, case ignored, gives `409 authority_name_exists`.\n\nArgs:\n    authority_create_request: The checked and trimmed values.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n\nReturns:\n    The new authority.",
+        "operationId": "create_authority",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuthorityCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminAuthorityResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -506,6 +578,133 @@
         ],
         "title": "AccountStatus",
         "description": "The stage of an account (DATA_MODEL §3.1, §11)."
+      },
+      "AdminAuthorityListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/AdminAuthorityResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "AdminAuthorityListResponse",
+        "description": "The body of `GET /api/v1/admin/authorities` (API_DESIGN §5.2).\n\nAttributes:\n    items: All authorities, active or not, sorted by name, case ignored,\n        then by authority id (MEMORY D-201)."
+      },
+      "AdminAuthorityResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "alternative_names": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Alternative Names"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          },
+          "knowledge_source_count": {
+            "type": "integer",
+            "title": "Knowledge Source Count"
+          },
+          "indexed_knowledge_source_count": {
+            "type": "integer",
+            "title": "Indexed Knowledge Source Count"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "description",
+          "alternative_names",
+          "is_active",
+          "knowledge_source_count",
+          "indexed_knowledge_source_count",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "AdminAuthorityResponse",
+        "description": "One authority in the admin view (API_DESIGN §5.2).\n\nAttributes:\n    id: The authority id.\n    display_name: The name of the authority.\n    description: A short text, or `None` when it has none.\n    alternative_names: The other names for the recognition by the AI.\n    is_active: Whether users and the AI see the authority.\n    knowledge_source_count: The number of knowledge sources.\n    indexed_knowledge_source_count: The number of indexed knowledge\n        sources.\n    created_at: When the authority was created.\n    updated_at: When the authority was changed last."
+      },
+      "AuthorityCreateRequest": {
+        "properties": {
+          "display_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Display Name"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Description"
+          },
+          "alternative_names": {
+            "items": {
+              "type": "string",
+              "maxLength": 100,
+              "minLength": 1
+            },
+            "type": "array",
+            "maxItems": 20,
+            "title": "Alternative Names"
+          },
+          "is_active": {
+            "type": "boolean",
+            "title": "Is Active"
+          }
+        },
+        "type": "object",
+        "required": [
+          "display_name",
+          "is_active"
+        ],
+        "title": "AuthorityCreateRequest",
+        "description": "The body of `POST /api/v1/admin/authorities` (API_DESIGN §5.2).\n\nEvery text is trimmed before its limit is checked (API_DESIGN §1.12).\n\nAttributes:\n    display_name: The name of the authority, 1-100 characters.\n    description: A short text, 0-1,000 characters; an empty text becomes\n        `None`.\n    alternative_names: At most 20 other names, each 1-100 characters, no\n        two equal when case is ignored.\n    is_active: Whether users and the AI see the authority."
       },
       "AuthorityListResponse": {
         "properties": {

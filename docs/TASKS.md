@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.88
+**Document Version:** 0.89
 **Status:** Draft
 **Last updated:** 2026-12-15
 
@@ -895,11 +895,12 @@ Total: 399 tasks.
   - Learn: A read endpoint through all layers
   - Note: Done on 2026-12-15. Route `GET /api/v1/authorities` in the new `app/features/authorities/router.py` (access level User through `CurrentUser`, general rate limit only), with `AuthorityResponse` and `AuthorityListResponse` in the new `schemas.py`. Service function `list_active_authorities` with the frozen dataclass `ActiveAuthority` sorts by `display_name.casefold()`, then by id; repository function `list_active_authorities` loads only active rows. `description` is `null` when empty. Test helpers moved to `tests/support`: `save_and_commit_rows` (`database_rows.py`) and `save_encrypted_user_for_application` (`own_account_requests.py`); `_save_user` in `test_me_reference_numbers.py` became a one-call wrapper. New tests: 6 in `tests/api/test_authorities.py`; all 1640 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 5 of 5 failure variants failed their target test with no extras. The client API types were regenerated. No new dependency. Decisions in MEMORY D-207.
 
-- [ ] **T-114** · Admin: list and create authorities
+- [x] **T-114** · Admin: list and create authorities
   - Done when: `GET` and `POST /admin/authorities` with `alternative_names` (at most 20, each 1–100 characters, no duplicates), audit entry and `authority_name_exists`; API tests
   - Depends on: T-112, T-113
   - Read: API_DESIGN §5.2, §1.12; RAG §3.1
   - Learn: Admin endpoints
+  - Note: Done on 2026-12-15. Routes `GET` and `POST /api/v1/admin/authorities` in the new `app/features/authorities/admin_router.py` (access level Admin through `AdminUser`, general rate limit only), included with the prefix `/api/v1/admin`; schemas `AuthorityCreateRequest`, `AdminAuthorityResponse` and `AdminAuthorityListResponse`. Service function `list_all_authorities` sorts by `display_name.casefold()`, then by id; service function `create_authority` raises `AuthorityNameExistsError` (`409 authority_name_exists`) or writes a `create` audit entry with `record_admin_action` in the same transaction. Repository function `create_authority` inserts in a savepoint and returns `None` only when the error names `uq_authorities_display_name_case_insensitive`. Both knowledge source counts are `0` until T-167. Test helpers moved: `server_error_client` to `tests/api/conftest.py`; `sign_admin_token` and `save_user_and_sign_admin_token` to `tests/support/authenticated_requests.py`. New tests: 11 in `tests/api/test_admin_authorities.py` and 1 in `tests/integration/features/authorities/test_authorities_repository.py`; all 1658 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 10 of 10 failure variants failed their target test with no extras. The client API types were regenerated. No new dependency. Decisions in MEMORY D-208.
 
 - [ ] **T-115** · Admin: update authorities
   - Done when: `PATCH /admin/authorities/{id}` (edit, other names, activate, deactivate) with audit entry; API tests
@@ -1239,6 +1240,7 @@ Total: 399 tasks.
   - Depends on: T-074
   - Read: DATA_MODEL `knowledge_sources`
   - Learn: Modelling data sources
+  - Note: Also fill `knowledge_source_count` and `indexed_knowledge_source_count` of the admin authority view (API_DESIGN §5.2); until then T-114 returns `0` for both (MEMORY D-208).
 
 - [ ] **T-168** · Table `knowledge_chunks`
   - Done when: Migration and model with the vector column, the generated German full-text column, HNSW and GIN indexes; integration test
@@ -2683,3 +2685,4 @@ Total: 399 tasks.
 | 2026-12-15 | 0.86 | T-111 done (table `admin_audit_logs`: shared trigger functions `reject_delete_before_retention_period()` with `'2 years'` and `reject_update()`; CHECK through the shared `build_allowed_values_check`; `RESTRICT`, two indexes, revoke from three roles, RLS not forced; mutation M11 equivalent; no new dependency); DATA_MODEL 0.22 §5, §8, §9, MEMORY 1.03 D-205 |
 | 2026-12-15 | 0.87 | T-112 done (audit log helper `record_admin_action` in `admin/service.py` with `add_admin_audit_log` in `admin/repository.py`: add and flush in the caller's session, never commit; table name from the model; field changes as old and new; 7/7 mutations killed; no new dependency); DATA_MODEL 0.23 §5, MEMORY 1.04 D-206 |
 | 2026-12-15 | 0.88 | T-113 done (`GET /api/v1/authorities` for users: active authorities only, sorted by `casefold()` then id, `description` null when empty; router and schemas in `features/authorities`; test helpers `save_and_commit_rows` and `save_encrypted_user_for_application` moved to `tests/support`; 5/5 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.33 §4.4, MEMORY 1.05 D-207 |
+| 2026-12-15 | 0.89 | T-114 done (`GET` and `POST /api/v1/admin/authorities`: all authorities sorted by `casefold()` then id; create with trimmed values, `null` for an empty description, other names equal without case refused, `409 authority_name_exists` from the unique index in a savepoint, `create` audit entry in the same transaction; knowledge source counts `0` until T-167, note added there; helpers moved to `tests/api/conftest.py` and `tests/support`; 10/10 mutations killed; API types regenerated; no new dependency); API_DESIGN 0.34 §5.2, MEMORY 1.06 D-208 |
