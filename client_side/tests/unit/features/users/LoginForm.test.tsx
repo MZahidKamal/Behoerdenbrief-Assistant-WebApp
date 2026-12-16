@@ -672,4 +672,31 @@ describe("LoginForm", () => {
     expect(serverMarkup).toContain(loginTexts.title);
     expect(serverMarkup).not.toContain(loginTexts.sessionEndedTitle);
   });
+
+  it("test_login_form_shows_password_changed_info_with_focus", () => {
+    // Arrange: ExpiredSessionHandler sent the browser here after a new
+    // password from a reset link.
+    window.history.replaceState(null, "", "/login?reason=password_changed");
+
+    // Act
+    renderLoginForm();
+
+    // Assert: the info shows and takes the focus.
+    const passwordChangedAlert = getAlert(loginTexts.passwordChangedTitle);
+    expect(passwordChangedAlert.textContent).toContain(
+      loginTexts.passwordChangedText,
+    );
+    expect(document.activeElement).toBe(passwordChangedAlert);
+  });
+
+  it("test_login_form_hides_password_changed_info_for_another_reason", () => {
+    // Arrange: the session ended; the password was not changed.
+    window.history.replaceState(null, "", "/login?reason=session_ended");
+
+    // Act
+    renderLoginForm();
+
+    // Assert
+    expect(screen.queryByText(loginTexts.passwordChangedTitle)).toBeNull();
+  });
 });

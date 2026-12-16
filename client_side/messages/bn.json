@@ -150,7 +150,35 @@
     "registerLink": "অ্যাকাউন্ট তৈরি করুন",
     "verifyEmailLink": "কোড দিয়ে আপনার ইমেইল নিশ্চিত করুন",
     "sessionEndedTitle": "অনুগ্রহ করে আবার লগইন করুন",
-    "sessionEndedText": "আপনার সেশন শেষ হয়ে গেছে। চালিয়ে যেতে আবার লগইন করুন।"
+    "sessionEndedText": "আপনার সেশন শেষ হয়ে গেছে। চালিয়ে যেতে আবার লগইন করুন।",
+    "passwordChangedTitle": "পাসওয়ার্ড পরিবর্তন হয়েছে",
+    "passwordChangedText": "আপনার নতুন পাসওয়ার্ড দিয়ে লগইন করুন।"
+  },
+  "passwordReset": {
+    "title": "পাসওয়ার্ড রিসেট করুন",
+    "requestText": "আপনার অ্যাকাউন্টের ইমেইল ঠিকানা লিখুন। নতুন পাসওয়ার্ড সেট করার জন্য আমরা আপনাকে একটি লিংক পাঠাব।",
+    "emailLabel": "ইমেইল",
+    "requestSubmit": "লিংক পাঠান",
+    "requestSentTitle": "আপনার ইমেইল দেখুন",
+    "requestSentText": "এই ইমেইল ঠিকানায় যদি কোনো অ্যাকাউন্ট থাকে, তাহলে আমরা নতুন পাসওয়ার্ড সেট করার একটি লিংক পাঠিয়েছি। লিংকটি ১ ঘণ্টা কার্যকর থাকবে।",
+    "checkingLinkText": "লিংকটি যাচাই করা হচ্ছে …",
+    "invalidLinkTitle": "এই লিংকটি কাজ করছে না",
+    "invalidLinkText": "লিংকটি ভুল, আগেই ব্যবহার করা হয়েছে বা মেয়াদ শেষ হয়ে গেছে। একটি নতুন লিংক চেয়ে নিন।",
+    "linkTooOldTitle": "সময় শেষ হয়ে গেছে",
+    "linkTooOldText": "লিংক খোলার পর ৫ মিনিটের মধ্যে নতুন পাসওয়ার্ড সেট করুন। একটি নতুন লিংক চেয়ে নিন।",
+    "newPasswordTitle": "নতুন পাসওয়ার্ড সেট করুন",
+    "newPasswordLabel": "নতুন পাসওয়ার্ড",
+    "passwordHint": "কমপক্ষে ১২টি অক্ষর",
+    "passwordRepeatLabel": "নতুন পাসওয়ার্ডটি আবার লিখুন",
+    "showNewPassword": "নতুন পাসওয়ার্ড দেখান",
+    "hideNewPassword": "নতুন পাসওয়ার্ড লুকান",
+    "showRepeatedPassword": "আবার লেখা পাসওয়ার্ড দেখান",
+    "hideRepeatedPassword": "আবার লেখা পাসওয়ার্ড লুকান",
+    "newPasswordSubmit": "নতুন পাসওয়ার্ড সংরক্ষণ করুন",
+    "errorSummaryTitle": "অনুগ্রহ করে এগুলো ঠিক করুন:",
+    "errorSummaryItem": "{fieldLabel}: {errorText}",
+    "apiErrorTitle": "কাজটি হয়নি",
+    "backToLoginLink": "লগইনে ফিরে যান"
   },
   "logout": {
     "button": "লগআউট করুন",
@@ -171,6 +199,7 @@
     "password_too_short": "পাসওয়ার্ডে কমপক্ষে ১২টি অক্ষর থাকতে হবে।",
     "password_rejected": "এই পাসওয়ার্ডটি নিরাপদ নয়। অনুগ্রহ করে অন্য একটি পাসওয়ার্ড বেছে নিন।",
     "consent_required": "এগিয়ে যেতে অনুগ্রহ করে এটি মেনে নিন।",
-    "six_digits_required": "৬টি সংখ্যা লিখুন।"
+    "six_digits_required": "৬টি সংখ্যা লিখুন।",
+    "passwords_do_not_match": "দুটি পাসওয়ার্ড এক নয়।"
   }
 }

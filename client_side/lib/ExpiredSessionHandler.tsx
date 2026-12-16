@@ -14,11 +14,13 @@ import {
   type AuthSessionStatus,
 } from "@/lib/AuthSessionProvider";
 import {
+  buildLoginPathAfterPasswordChange,
   buildLoginPathAfterSessionEnd,
   isEndedSessionError,
   isLoginPath,
   loginPath,
   takeDeliberateLogout,
+  takePasswordChangedLogout,
 } from "@/lib/session-end";
 import { getSupabaseAuthClient } from "@/lib/supabase";
 
@@ -85,7 +87,14 @@ export function ExpiredSessionHandler(): null {
     }
 
     const isDeliberateLogout = takeDeliberateLogout();
+    const isPasswordChangedLogout = takePasswordChangedLogout();
     if (isLoginPath(window.location.pathname)) {
+      return;
+    }
+    // After a new password from a reset link, the login page says that the
+    // password was changed (SCREENS S-06).
+    if (isPasswordChangedLogout) {
+      router.replace(buildLoginPathAfterPasswordChange());
       return;
     }
     router.replace(

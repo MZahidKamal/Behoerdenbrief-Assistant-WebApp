@@ -14,7 +14,9 @@ import { ExpiredSessionHandler } from "@/lib/ExpiredSessionHandler";
 import { createQueryClient } from "@/lib/query-client";
 import {
   rememberDeliberateLogout,
+  rememberPasswordChangedLogout,
   takeDeliberateLogout,
+  takePasswordChangedLogout,
 } from "@/lib/session-end";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
@@ -123,6 +125,7 @@ beforeEach(() => {
   fakeRouter.replace.mockReset();
   fakeRouter.push.mockReset();
   takeDeliberateLogout();
+  takePasswordChangedLogout();
   window.history.replaceState(null, "", "/letters/abc?page=2#top");
 });
 
@@ -216,6 +219,24 @@ describe("ExpiredSessionHandler: end of the session", () => {
     expect(fakeRouter.replace).toHaveBeenCalledTimes(1);
     expect(fakeRouter.replace).toHaveBeenCalledWith("/login");
     expect(takeDeliberateLogout()).toBe(false);
+  });
+
+  it("test_handler_goes_to_password_changed_login_path_after_password_change", () => {
+    // Arrange: a new password from a reset link, then the logout.
+    window.history.replaceState(null, "", "/reset-password");
+    const { changeStatus } = renderExpiredSessionHandler("authenticated");
+    rememberPasswordChangedLogout();
+
+    // Act
+    changeStatus("unauthenticated");
+
+    // Assert: the login page with the reason and no `next` path; the mark
+    // is used up.
+    expect(fakeRouter.replace).toHaveBeenCalledTimes(1);
+    expect(fakeRouter.replace).toHaveBeenCalledWith(
+      "/login?reason=password_changed",
+    );
+    expect(takePasswordChangedLogout()).toBe(false);
   });
 
   it("test_handler_does_not_redirect_when_first_status_is_unauthenticated", () => {

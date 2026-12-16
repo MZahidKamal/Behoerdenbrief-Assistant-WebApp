@@ -150,7 +150,35 @@
     "registerLink": "Create an account",
     "verifyEmailLink": "Confirm your email with a code",
     "sessionEndedTitle": "Please log in again",
-    "sessionEndedText": "Your session has ended. Log in again to continue."
+    "sessionEndedText": "Your session has ended. Log in again to continue.",
+    "passwordChangedTitle": "Password changed",
+    "passwordChangedText": "Log in with your new password."
+  },
+  "passwordReset": {
+    "title": "Reset password",
+    "requestText": "Enter the email of your account. We will send you a link to set a new password.",
+    "emailLabel": "Email",
+    "requestSubmit": "Send link",
+    "requestSentTitle": "Check your email",
+    "requestSentText": "If an account with this email exists, we sent a link to set a new password. The link is valid for 1 hour.",
+    "checkingLinkText": "Checking the link …",
+    "invalidLinkTitle": "This link does not work",
+    "invalidLinkText": "The link is wrong, already used or expired. Request a new link.",
+    "linkTooOldTitle": "The time is up",
+    "linkTooOldText": "Set the new password within 5 minutes after you open the link. Request a new link.",
+    "newPasswordTitle": "Set a new password",
+    "newPasswordLabel": "New password",
+    "passwordHint": "At least 12 characters",
+    "passwordRepeatLabel": "Repeat new password",
+    "showNewPassword": "Show new password",
+    "hideNewPassword": "Hide new password",
+    "showRepeatedPassword": "Show repeated password",
+    "hideRepeatedPassword": "Hide repeated password",
+    "newPasswordSubmit": "Save new password",
+    "errorSummaryTitle": "Please fix the following:",
+    "errorSummaryItem": "{fieldLabel}: {errorText}",
+    "apiErrorTitle": "That did not work",
+    "backToLoginLink": "Back to login"
   },
   "logout": {
     "button": "Log out",
@@ -171,6 +199,7 @@
     "password_too_short": "The password must have at least 12 characters.",
     "password_rejected": "This password is not safe. Please choose another password.",
     "consent_required": "Please accept this to continue.",
-    "six_digits_required": "Enter the 6 digits."
+    "six_digits_required": "Enter the 6 digits.",
+    "passwords_do_not_match": "The two passwords are not the same."
   }
 }

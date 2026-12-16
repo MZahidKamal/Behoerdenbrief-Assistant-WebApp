@@ -8,8 +8,11 @@ import { ApiError } from "@/lib/api/client";
 import {
   buildLoginPathAfterSessionEnd,
   isEndedSessionError,
+  buildLoginPathAfterPasswordChange,
   rememberDeliberateLogout,
+  rememberPasswordChangedLogout,
   takeDeliberateLogout,
+  takePasswordChangedLogout,
 } from "@/lib/session-end";
 
 /**
@@ -88,6 +91,35 @@ describe("rememberDeliberateLogout and takeDeliberateLogout", () => {
     // Act
     const firstMark = takeDeliberateLogout();
     const secondMark = takeDeliberateLogout();
+
+    // Assert
+    expect(markBeforeLogout).toBe(false);
+    expect(firstMark).toBe(true);
+    expect(secondMark).toBe(false);
+  });
+});
+
+describe("buildLoginPathAfterPasswordChange", () => {
+  it("test_build_login_path_after_password_change_sets_reason_password_changed", () => {
+    // Act
+    const loginPathAfterPasswordChange = buildLoginPathAfterPasswordChange();
+
+    // Assert: no `next` path, only the reason.
+    expect(loginPathAfterPasswordChange).toBe(
+      "/login?reason=password_changed",
+    );
+  });
+});
+
+describe("rememberPasswordChangedLogout and takePasswordChangedLogout", () => {
+  it("test_take_password_changed_logout_returns_true_once_then_false", () => {
+    // Arrange
+    const markBeforeLogout = takePasswordChangedLogout();
+    rememberPasswordChangedLogout();
+
+    // Act
+    const firstMark = takePasswordChangedLogout();
+    const secondMark = takePasswordChangedLogout();
 
     // Assert
     expect(markBeforeLogout).toBe(false);
