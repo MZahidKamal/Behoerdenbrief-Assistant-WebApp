@@ -6,13 +6,13 @@
  * §2.3; MEMORY D-234). It shows nothing.
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import {
   useAuthSession,
   type AuthSessionStatus,
 } from "@/lib/AuthSessionProvider";
+import { replaceLocation } from "@/lib/browser-navigation";
 import {
   buildLoginPathAfterAccountDeleted,
   buildLoginPathAfterPasswordChange,
@@ -36,7 +36,6 @@ import { getSupabaseAuthClient } from "@/lib/supabase";
  */
 export function ExpiredSessionHandler(): null {
   const queryClient = useQueryClient();
-  const router = useRouter();
   const { status } = useAuthSession();
   const previousStatusRef = useRef<AuthSessionStatus>(status);
 
@@ -107,22 +106,26 @@ export function ExpiredSessionHandler(): null {
     }
     // After a new password from a reset link, the login page says that the
     // password was changed (SCREENS S-06).
+    // Every way out is a full page load, not a client navigation: Next.js
+    // keeps visited pages hidden with their state (Cache Components), and
+    // only a new page clears that state and the cached queries of the
+    // ended session (MEMORY D-237).
     if (isPasswordChangedLogout) {
-      router.replace(buildLoginPathAfterPasswordChange());
+      replaceLocation(buildLoginPathAfterPasswordChange());
       return;
     }
     // After a `403 account_deleted`, the login page offers reactivation
     // (SCREENS §1.1).
     if (isAccountDeletedLogout) {
-      router.replace(buildLoginPathAfterAccountDeleted());
+      replaceLocation(buildLoginPathAfterAccountDeleted());
       return;
     }
-    router.replace(
+    replaceLocation(
       isDeliberateLogout
         ? loginPath
         : buildLoginPathAfterSessionEnd(window.location),
     );
-  }, [status, router]);
+  }, [status]);
 
   return null;
 }
