@@ -36,4 +36,17 @@ describe("HomePage", () => {
     expect(container.querySelector("section")).not.toBeNull();
     expect(screen.queryByRole("main")).toBeNull();
   });
+
+  it("test_home_page_shows_section_without_status_text_while_loading", () => {
+    // Act: the mocked login status is `loading`, as after a refresh.
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <HomePage />
+      </NextIntlClientProvider>,
+    );
+
+    // Assert: the home page shows no "Checking your login …" text.
+    expect(container.querySelector("section")).not.toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
 });

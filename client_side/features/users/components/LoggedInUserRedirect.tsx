@@ -31,7 +31,7 @@ export type LoggedInUserRedirectProps = {
  *
  * @param props - The component props.
  * @param props.children - The page content.
- * @returns The page content, or a loading text.
+ * @returns The page content, or a loading text; nothing without children.
  */
 export function LoggedInUserRedirect({
   children = null,
@@ -53,6 +53,11 @@ export function LoggedInUserRedirect({
     }
   }, [firstKnownStatus, router]);
 
+  // Without children (the home page), the page's own content is always
+  // visible, so a loading text would only flash; nothing shows.
+  if (children === null) {
+    return null;
+  }
   // While the status loads, and while the redirect is pending, the page
   // content stays hidden. A login on the page keeps the first known
   // status `unauthenticated`, so the form stays until its own redirect.

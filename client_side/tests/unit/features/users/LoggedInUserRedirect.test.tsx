@@ -146,4 +146,36 @@ describe("LoggedInUserRedirect", () => {
     expect(screen.queryByText(pageText)).not.toBeNull();
     expect(screen.queryByRole("status")).toBeNull();
   });
+
+  it("test_logged_in_user_redirect_without_children_shows_nothing_while_loading", () => {
+    // Arrange: the home page uses the redirect without children.
+    fakeLoginState.status = "loading";
+
+    // Act
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <LoggedInUserRedirect />
+      </NextIntlClientProvider>,
+    );
+
+    // Assert: no loading text; the page's own content stays alone.
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(container.innerHTML).toBe("");
+  });
+
+  it("test_logged_in_user_redirect_without_children_still_goes_to_dashboard", () => {
+    // Arrange
+    fakeLoginState.status = "authenticated";
+
+    // Act
+    render(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <LoggedInUserRedirect />
+      </NextIntlClientProvider>,
+    );
+
+    // Assert
+    expect(fakeRouter.replace).toHaveBeenCalledTimes(1);
+    expect(fakeRouter.replace).toHaveBeenCalledWith("/dashboard");
+  });
 });
