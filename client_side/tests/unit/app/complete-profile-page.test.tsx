@@ -8,7 +8,9 @@ import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 
-import CompleteProfilePage from "@/app/(user)/complete-profile/page";
+import CompleteProfilePage, {
+  instant,
+} from "@/app/(user)/complete-profile/page";
 import englishMessages from "@/messages/en.json";
 
 describe("CompleteProfilePage", () => {
@@ -26,5 +28,11 @@ describe("CompleteProfilePage", () => {
     expect((heading as HTMLElement).textContent).toBe(
       englishMessages.completeProfile.title,
     );
+  });
+
+  it("test_complete_profile_page_opts_out_of_instant_validation", () => {
+    // Assert: the guard waits for the browser session, so the page
+    // cannot be instant (MEMORY D-237).
+    expect(instant).toBe(false);
   });
 });

@@ -3,9 +3,11 @@
  * The root layout owns the main element, so the page must not add one.
  */
 import { render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it, vi } from "vitest";
 
 import HomePage from "@/app/page";
+import englishMessages from "@/messages/en.json";
 
 // The page holds LoggedInUserRedirect, which needs the App Router and the
 // login status; this test only checks the render, so fakes are enough.
@@ -24,7 +26,11 @@ vi.mock("@/lib/AuthSessionProvider", () => ({
 describe("HomePage", () => {
   it("test_render_home_page_shows_section_without_main_when_page_opens", () => {
     // Act
-    const { container } = render(<HomePage />);
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <HomePage />
+      </NextIntlClientProvider>,
+    );
 
     // Assert
     expect(container.querySelector("section")).not.toBeNull();

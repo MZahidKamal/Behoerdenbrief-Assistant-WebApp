@@ -7,7 +7,7 @@ import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 
-import DashboardPage from "@/app/(user)/dashboard/page";
+import DashboardPage, { instant } from "@/app/(user)/dashboard/page";
 import englishMessages from "@/messages/en.json";
 
 describe("DashboardPage", () => {
@@ -25,5 +25,11 @@ describe("DashboardPage", () => {
     expect((heading as HTMLElement).textContent).toBe(
       englishMessages.dashboard.title,
     );
+  });
+
+  it("test_dashboard_page_opts_out_of_instant_validation", () => {
+    // Assert: the guard waits for the browser session, so the page
+    // cannot be instant (MEMORY D-237).
+    expect(instant).toBe(false);
   });
 });

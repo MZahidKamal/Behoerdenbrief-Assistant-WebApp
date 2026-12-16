@@ -12,9 +12,8 @@ import { RegistrationForm } from "@/features/users/components/RegistrationForm";
  */
 export default function RegisterPage() {
   return (
-    <>
-      <LoggedInUserRedirect />
+    <LoggedInUserRedirect>
       <RegistrationForm />
-    </>
+    </LoggedInUserRedirect>
   );
 }

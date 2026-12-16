@@ -4,10 +4,12 @@
  * Sends a logged-in user from the start, login and register pages to the
  * home page (SCREENS §1.1, MEMORY D-237). It acts only when the page opened
  * while the user was already logged in: a login on the login page keeps
- * its own redirect (profile completion or `next`). It shows nothing.
+ * its own redirect (profile completion or `next`). The page content shows
+ * only after the browser knows that the user was not logged in.
  */
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useTranslations } from "next-intl";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { dashboardPath } from "@/features/users/login-redirect";
 import {
@@ -15,13 +17,26 @@ import {
   type AuthSessionStatus,
 } from "@/lib/AuthSessionProvider";
 
+/** Props of the LoggedInUserRedirect component. */
+export type LoggedInUserRedirectProps = {
+  /** The page content; shown only to a user who was not logged in. */
+  children?: ReactNode;
+};
+
 /**
  * Replaces the page with `/dashboard` when the first known login status
- * is `authenticated`.
+ * is `authenticated`. Until the first known status is `unauthenticated`,
+ * a loading text shows instead of the page content, so a logged-in user
+ * never sees the form for a moment.
  *
- * @returns Nothing; the component has no output.
+ * @param props - The component props.
+ * @param props.children - The page content.
+ * @returns The page content, or a loading text.
  */
-export function LoggedInUserRedirect(): null {
+export function LoggedInUserRedirect({
+  children = null,
+}: LoggedInUserRedirectProps) {
+  const translateLoggedInUserRedirect = useTranslations("loggedInUserRedirect");
   const router = useRouter();
   const { status } = useAuthSession();
   // The first status that is not `loading`. It is set during render, once
@@ -38,5 +53,15 @@ export function LoggedInUserRedirect(): null {
     }
   }, [firstKnownStatus, router]);
 
-  return null;
+  // While the status loads, and while the redirect is pending, the page
+  // content stays hidden. A login on the page keeps the first known
+  // status `unauthenticated`, so the form stays until its own redirect.
+  if (firstKnownStatus !== "unauthenticated") {
+    return (
+      <p role="status" className="text-body text-foreground">
+        {translateLoggedInUserRedirect("loadingText")}
+      </p>
+    );
+  }
+  return children;
 }

@@ -200,6 +200,9 @@
   "completeProfile": {
     "title": "আপনার প্রোফাইল সম্পূর্ণ করুন"
   },
+  "loggedInUserRedirect": {
+    "loadingText": "আপনার লগইন যাচাই করা হচ্ছে …"
+  },
   "fieldErrors": {
     "required": "অনুগ্রহ করে এই ঘরটি পূরণ করুন।",
     "too_long": "লেখাটি খুব লম্বা।",

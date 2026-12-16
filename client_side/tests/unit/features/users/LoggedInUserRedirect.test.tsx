@@ -3,11 +3,17 @@
  * login and register pages (SCREENS §1.1, MEMORY D-237). The App Router
  * and the login status are fakes.
  */
-import { render } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LoggedInUserRedirect } from "@/features/users/components/LoggedInUserRedirect";
 import type { AuthSessionStatus } from "@/lib/AuthSessionProvider";
+import englishMessages from "@/messages/en.json";
+
+// Invented page content inside the redirect.
+const pageText = "Login form";
+const loadingText = englishMessages.loggedInUserRedirect.loadingText;
 
 // The mocks are created before vi.mock runs, so the factories can use them.
 const { fakeLoginState, fakeRouter } = vi.hoisted(() => ({
@@ -35,12 +41,19 @@ vi.mock("@/lib/AuthSessionProvider", () => ({
  */
 function renderLoggedInUserRedirect(firstStatus: AuthSessionStatus) {
   fakeLoginState.status = firstStatus;
-  const { rerender } = render(<LoggedInUserRedirect />);
+  const buildElement = () => (
+    <NextIntlClientProvider locale="en" messages={englishMessages}>
+      <LoggedInUserRedirect>
+        <p>{pageText}</p>
+      </LoggedInUserRedirect>
+    </NextIntlClientProvider>
+  );
+  const { rerender } = render(buildElement());
 
   function changeStatus(nextStatus: AuthSessionStatus) {
     fakeLoginState.status = nextStatus;
     // A new element, so React renders again with the changed status.
-    rerender(<LoggedInUserRedirect />);
+    rerender(buildElement());
   }
 
   return { changeStatus };
@@ -91,5 +104,46 @@ describe("LoggedInUserRedirect", () => {
     // Assert
     expect(fakeRouter.replace).toHaveBeenCalledTimes(1);
     expect(fakeRouter.replace).toHaveBeenCalledWith("/dashboard");
+  });
+
+  it("test_logged_in_user_redirect_shows_loading_text_while_loading", () => {
+    // Act: the stored session is not known yet.
+    renderLoggedInUserRedirect("loading");
+
+    // Assert: the form is hidden, the loading text shows.
+    const loadingElement = screen.queryByRole("status");
+    expect(loadingElement).not.toBeNull();
+    expect((loadingElement as HTMLElement).textContent).toBe(loadingText);
+    expect(screen.queryByText(pageText)).toBeNull();
+  });
+
+  it("test_logged_in_user_redirect_shows_children_when_logged_out", () => {
+    // Act
+    renderLoggedInUserRedirect("unauthenticated");
+
+    // Assert
+    expect(screen.queryByText(pageText)).not.toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("test_logged_in_user_redirect_hides_children_when_logged_in", () => {
+    // Act: the page opens while a user is logged in.
+    renderLoggedInUserRedirect("authenticated");
+
+    // Assert: until /dashboard opens, only the loading text shows.
+    expect(screen.queryByText(pageText)).toBeNull();
+    expect(screen.queryByRole("status")).not.toBeNull();
+  });
+
+  it("test_logged_in_user_redirect_keeps_children_after_login_on_the_page", () => {
+    // Arrange: a visitor opens the login page.
+    const { changeStatus } = renderLoggedInUserRedirect("unauthenticated");
+
+    // Act: the login on the page succeeds.
+    changeStatus("authenticated");
+
+    // Assert: the form stays until its own redirect.
+    expect(screen.queryByText(pageText)).not.toBeNull();
+    expect(screen.queryByRole("status")).toBeNull();
   });
 });

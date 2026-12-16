@@ -20,7 +20,7 @@ vi.mock("next/navigation", () => ({
 // The page also holds LoggedInUserRedirect, which reads the login status.
 vi.mock("@/lib/AuthSessionProvider", () => ({
   useAuthSession: () => ({
-    status: "loading",
+    status: "unauthenticated",
     user: null,
     getAccessToken: async () => undefined,
   }),
