@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.10
+**Document Version:** 0.11
 **Status:** Draft
 **Last updated:** 2026-12-16
 
@@ -41,7 +41,7 @@
 | S-22 | Billing | `/admin/billing` | Admin | Admin | T-333 |
 | S-23 | MCP access tokens | `/admin/mcp-tokens` | Admin | Admin | T-299 |
 | S-24 | Audit log | `/admin/audit-log` | Admin | Admin | T-334 |
-| S-25 | Not found / general error | any | Global | — | — |
+| S-25 | Not found / general error | any | Global | — | T-400 (404 part) |
 | S-26 | Account deleted | `/account-deleted` | Public | Public | T-350 |
 
 All routes are named in ARCHITECTURE §6 (0.48); the place of the 2FA set-up is still open (§9 SC-O4).
@@ -694,7 +694,7 @@ Read-only table: time, admin customer number, action, table, target id, details 
 
 ### S-25 Not found / general error
 
-- **404 / `not_found`:** "Page not found" and a button to Home (also for letters of other users, API_DESIGN §2.3).
+- **404 / `not_found`:** "Page not found" and a button to Home (also for letters of other users, API_DESIGN §2.3). Built as `app/not-found.tsx` with a link to `/` ("Go to the start page"), inside the root layout with the site header (T-400, MEMORY D-235); the two parts below are still open.
 - **Unexpected error:** "Something went wrong", retry and Home; the error goes to Sentry without personal data (SECURITY §15).
 - **Offline:** banner "No internet connection" (no offline content, API_DESIGN §1.3).
 
@@ -741,3 +741,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-15 | 0.8 | S-05: one numeric code field instead of Input OTP, 60 s resend wait, neutral resend notice, success alert with a link to S-03 (T-099, MEMORY D-232) |
 | 2026-12-15 | 0.9 | S-03: rule for the `next` path, every Supabase refusal gets the general message, a failed `GET /me` ends the session (T-100, MEMORY D-233) |
 | 2026-12-16 | 0.10 | §2.3: a `401` signs out this browser and leads to `/login?next=…&reason=session_ended` with an info alert; the Logout button leads to `/login` without `next` (T-101, MEMORY D-234) |
+| 2026-12-16 | 0.11 | S-25: the 404 part is built (`app/not-found.tsx`, link to `/`); §1 task number for S-25 (T-400, MEMORY D-235) |

@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.16
+**Document Version:** 1.17
 **Status:** Draft
 **Last updated:** 2026-12-16
 
@@ -1220,6 +1220,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q-1: only `LogoutButton` and `useLogOut` now, mounted by the app-shell task, or a new `app/(user)/layout.tsx` now; Q-2: every feature hook handles `401` itself, or a wrapper hook `useApiQuery` for all features; Q-3: only `401 session_expired`, or every `401` plus `403 account_deleted` now; Q-4: the redirect only on user and admin routes with a list of public paths, or no status watcher, so a revoked session is noticed only at the next API call; Q-5: `/login?next=<current path>` also after the Logout button; Q-6: no message on the login page, or the `errors.session_expired` text kept in a memory-only store; Q-7: `signOut()` with the Supabase default scope `global`; Q-8: an error alert "You are still logged in" for every returned `error`, or navigating to `/login` even after a thrown error; Q-9: branch `feat/T-101-logout`.
 - Details: SECURITY §4.2; SCREENS §1.1, §2.3, S-03; API_DESIGN §2.2, §3.3; TASKS T-101; MEMORY D-145, D-146, D-233, K-63
 
+#### D-235 · 2026-12-16 · Own not-found page
+- Decision: `app/not-found.tsx` is our own root not-found page (SCREENS S-25, the 404 part): a sync Server Component with `useTranslations("notFound")`, an `h1` "Page not found", one sentence and a `Link` to `/` styled with `buttonVariants()` ("Go to the start page"). `generateMetadata` sets the page title from `notFound.title` with `getTranslations`. The page renders inside the root layout, so the site header with the language switch and, while a user is logged in, the Logout button stays (D-234). The link always leads to `/`; T-104 sends a logged-in user on from `/` to `/dashboard` (SCREENS §1.1). The error and offline parts of S-25 stay for later tasks. The built-in `forbidden` and `unauthorized` fallbacks still carry the dark-mode style; the app calls neither `forbidden()` nor `unauthorized()` today, and a future task that uses them needs its own page. No new package.
+- Reason: The developer chose option A for Q-1 to Q-8 and for P-1 on 2026-12-16. The built-in not-found page writes an unlayered `body` style with a `prefers-color-scheme: dark` rule (`next/dist/client/components/http-access-fallback/error-fallback.js`), which could turn the next page black (K-64). Next.js uses the root `app/not-found.tsx` for every unmatched URL and every `notFound()` call (`not-found.md`; `next-app-loader`: "If custom not-found.js is found, use it"); the Turbopack build output points `/_not-found` and the root `not-found` boundary to `[project]/app/not-found.tsx`. Next.js sends the root not-found page with every route, so it stays a Server Component. "Start page" instead of "Home", because SCREENS S-09 calls `/dashboard` "Home".
+- Alternatives (all not chosen): Q-1: `/dashboard` for a logged-in user through a Client Component with `useAuthSession()`, or always `/dashboard`; Q-2: hide the Logout button on the not-found page; Q-3: no metadata, or a title template `%s · Behördenbrief Assistant` in the root layout; Q-4: an async page with `getTranslations`; Q-5: the task in M03; Q-6: also `app/error.tsx` now, without Sentry; Q-7: only TASKS and MEMORY; P-1: own `app/forbidden.tsx` and `app/unauthorized.tsx` now, or a new open check for a later task.
+- Details: SCREENS §1.1, S-09, S-25; UI_DESIGN §7.4, §12, §14; TASKS T-104, T-400; MEMORY D-234, K-64
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1287,7 +1293,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-61 | Five unit test files (the service tests of account creation, password change, password reset, registration verification and verification code resend) still filter the service log lines inline with their own `SERVICE_LOGGER_NAME`, instead of the shared `get_service_log_records` in `tests/support/service_log_records.py`. Switch them in a later task | MEMORY D-178, D-198; TASKS T-092 | open | |
 | K-62 | `ApiError` does not keep the `Retry-After` header, so pages show only `errors.rate_limited` without the wait time that SCREENS §2.3 asks for. Decide whether to add `retryAfterSeconds` to `ApiError` for all pages | SCREENS §2.3; API_DESIGN §1.9; MEMORY D-232; TASKS T-099 | open | |
 | K-63 | SCREENS §1.1 asks for logout and the info "account deleted; you can reactivate it" on `403 account_deleted` on every user page; T-101 handles only `401`, and only the login page handles `403 account_deleted` (D-233). Decide which task adds the global handling | SCREENS §1.1; MEMORY D-233, D-234; TASKS T-101 | open | |
-| K-64 | The built-in Next.js not-found fallback injects an unlayered dark-mode body style, and Cache Components keeps it mounted in a hidden `Activity`, so the next page can turn black. Fix with our own `app/not-found.tsx` per SCREENS S-25 in a new task. Open question: is "Home" `/` or `/dashboard` for a logged-in user | SCREENS S-25; MEMORY D-234 | open | |
+| K-64 | The built-in Next.js not-found fallback injects an unlayered dark-mode body style, and Cache Components keeps it mounted in a hidden `Activity`, so the next page can turn black. Fix with our own `app/not-found.tsx` per SCREENS S-25 in a new task. Open question: is "Home" `/` or `/dashboard` for a logged-in user | SCREENS S-25; MEMORY D-234 | done | Own `app/not-found.tsx` (T-400, D-235); the Turbopack build points `/_not-found` and the root not-found boundary to it, and the built-in not-found text is gone from that route. "Home" is `/`; T-104 sends a logged-in user on to `/dashboard`. The built-in `forbidden` and `unauthorized` pages still carry the style; the app does not use them. 2026-12-16 |
 
 ### 3.2 Known issues
 
@@ -1470,3 +1476,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-15 | 1.14 | D-233 update (hand test: focus ring on every `Alert` on `:focus`; Edge password reveal and clear hidden in `globals.css`; error summary takes the focus once per failed submit after it is on the page, also on the first submit) |
 | 2026-12-16 | 1.15 | D-234 (logout and ended sessions: `LogoutButton` in the site header with `signOut` scope `local`, a returned error not shown; `ExpiredSessionHandler` signs out on every API `401` except on `/login` and leads to `/login`, with `next` and `reason=session_ended` unless the user pressed Logout; login info alert with focus; no new package); K-63 (global `403 account_deleted`) |
 | 2026-12-16 | 1.16 | K-64 (built-in not-found page style turns the next page black in dark mode) |
+| 2026-12-16 | 1.17 | D-235 (own not-found page `app/not-found.tsx`: link to `/`, own page title, inside the root layout; the built-in `forbidden` and `unauthorized` pages still carry the dark-mode style and are not used); K-64 done |
