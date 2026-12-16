@@ -12,9 +12,19 @@ export const loginPath = "/login";
 /** The `reason` query value that tells the login page a session ended. */
 export const sessionEndedReason = "session_ended";
 
+/**
+ * The `reason` query value that tells the login page the password was
+ * changed with a reset link (SCREENS S-06, MEMORY D-236).
+ */
+export const passwordChangedReason = "password_changed";
+
 // Set by the Logout button and read once by ExpiredSessionHandler. It is
 // JavaScript memory only, like the registration email store.
 let isDeliberateLogoutRemembered = false;
+
+// Set after a new password from a reset link, just before the logout, and
+// read once by ExpiredSessionHandler. JavaScript memory only.
+let isPasswordChangedLogoutRemembered = false;
 
 /**
  * Check whether an error means the API no longer accepts the session.
@@ -71,4 +81,34 @@ export function takeDeliberateLogout(): boolean {
   const wasDeliberateLogout = isDeliberateLogoutRemembered;
   isDeliberateLogoutRemembered = false;
   return wasDeliberateLogout;
+}
+
+/**
+ * Build the login path after a new password from a reset link. It keeps
+ * no `next` path; `reason` lets the login page say that the password was
+ * changed.
+ *
+ * @returns The login path with the `reason` value.
+ */
+export function buildLoginPathAfterPasswordChange(): string {
+  const loginSearchParameters = new URLSearchParams({
+    reason: passwordChangedReason,
+  });
+  return `${loginPath}?${loginSearchParameters.toString()}`;
+}
+
+/** Remember that the logout follows a new password from a reset link. */
+export function rememberPasswordChangedLogout(): void {
+  isPasswordChangedLogoutRemembered = true;
+}
+
+/**
+ * Read the password-changed mark and clear it.
+ *
+ * @returns True once after `rememberPasswordChangedLogout`, then false.
+ */
+export function takePasswordChangedLogout(): boolean {
+  const wasPasswordChangedLogout = isPasswordChangedLogoutRemembered;
+  isPasswordChangedLogoutRemembered = false;
+  return wasPasswordChangedLogout;
 }

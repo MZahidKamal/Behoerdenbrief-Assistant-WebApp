@@ -42,6 +42,26 @@ export const emailSchema = z
   .max(MAXIMUM_EMAIL_CHARACTERS, "too_long")
   .regex(emailShapePattern, "invalid_format");
 
+/**
+ * The rule of every new password (registration and password reset): not
+ * trimmed, at least 12 characters and at most 72 UTF-8 bytes
+ * (SECURITY §4.1, API_DESIGN §1.12).
+ */
+export const newPasswordSchema = z
+  .string()
+  .min(1, "required")
+  .refine(
+    (password) =>
+      password.length === 0 ||
+      Array.from(password).length >= MINIMUM_PASSWORD_CHARACTERS,
+    "password_too_short",
+  )
+  .refine(
+    (password) =>
+      new TextEncoder().encode(password).length <= MAXIMUM_PASSWORD_BYTES,
+    "too_long",
+  );
+
 // A date of birth as the user types it: DD.MM.YYYY with ASCII digits.
 const germanDatePattern = /^([0-9]{2})\.([0-9]{2})\.([0-9]{4})$/;
 
@@ -184,20 +204,7 @@ export function createRegistrationFormSchema(todayInBerlin: string) {
         return isoDateOfBirth;
       }),
     // Password: not trimmed; at least 12 characters and at most 72 bytes.
-    password: z
-      .string()
-      .min(1, "required")
-      .refine(
-        (password) =>
-          password.length === 0 ||
-          Array.from(password).length >= MINIMUM_PASSWORD_CHARACTERS,
-        "password_too_short",
-      )
-      .refine(
-        (password) =>
-          new TextEncoder().encode(password).length <= MAXIMUM_PASSWORD_BYTES,
-        "too_long",
-      ),
+    password: newPasswordSchema,
     // Both consents must be given (PRD A-06).
     disclaimerAccepted: z
       .boolean()

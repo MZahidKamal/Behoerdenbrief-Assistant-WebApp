@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.11
+**Document Version:** 0.12
 **Status:** Draft
 **Last updated:** 2026-12-16
 
@@ -172,6 +172,7 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 **Fields:** email, password (show and hide). Links: "Forgot password?" → S-06, "Create an account" → S-04.
 **Auth:** Supabase Auth in the browser (API_DESIGN §2.1). If the user has 2FA, a second step asks for the 6-digit code from the authenticator app **(verify the Supabase MFA challenge flow)**.
 **After login:** `GET /me` → redirect rules §1.1, or `next`. `next` is used only when it starts with exactly one `/` (never `//` or `/\`), stays on the same origin and is not `/login`; every Supabase refusal, also `user_banned` for a deleted account, gets the general message, and when `GET /me` fails the session is ended (`403 account_deleted` → the info with a link to S-07) (T-100, MEMORY D-233).
+**Password changed:** after a new password from S-06, the page opens with `reason=password_changed` and shows the success info "Password changed" with the focus (T-102, MEMORY D-236).
 **Errors:** every failed login (wrong email or password, email not confirmed yet) → one general message, which never reveals whether an account exists (SECURITY §4.1); too many tries → rate-limit text. A link "Confirm your email with a code" → S-05 is always shown under the form, so unconfirmed users find the code page without a special error.
 
 ```
@@ -230,10 +231,11 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 
 ### S-06 Reset password — `/reset-password`
 
-**Purpose:** PRD A-02. Two states on one route:
+**Purpose:** PRD A-02. Three states on one route (T-102, MEMORY D-236):
 
-1. **Request:** email field → `POST /password-resets` → always the same confirmation ("If the email exists, we sent a link").
-2. **New password:** opened from the email link; new password and repeat; sent to the backend with `POST /me/password` (API_DESIGN §2.1, MEMORY D-170) **(verify the Supabase recovery link handling)** → success → S-03.
+1. **Request:** email field → `POST /password-resets` → always the same notice ("If an account with this email exists, we sent a link …"), which never shows the email; link "Back to login".
+2. **Link check:** the reset email links to `/reset-password?token_hash=…&type=recovery` (own template `supabase/templates/recovery.html`, valid for 1 hour). The page removes the token hash from the URL, then checks it once with Supabase Auth in the browser (`verifyOtp`, type `recovery`) and shows "Checking the link …". A link that does not work → state 1 with "This link does not work".
+3. **New password:** new password and repeat, each with its own show/hide button; sent to the backend with `POST /me/password` (API_DESIGN §2.1, MEMORY D-170) within 5 minutes after the link was opened (else `403 recent_login_required` → state 1 with "The time is up") → success → this browser's session ends → S-03 with the info "Password changed".
 
 ### S-07 Reactivate account — `/reactivate`
 
@@ -742,3 +744,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-15 | 0.9 | S-03: rule for the `next` path, every Supabase refusal gets the general message, a failed `GET /me` ends the session (T-100, MEMORY D-233) |
 | 2026-12-16 | 0.10 | §2.3: a `401` signs out this browser and leads to `/login?next=…&reason=session_ended` with an info alert; the Logout button leads to `/login` without `next` (T-101, MEMORY D-234) |
 | 2026-12-16 | 0.11 | S-25: the 404 part is built (`app/not-found.tsx`, link to `/`); §1 task number for S-25 (T-400, MEMORY D-235) |
+| 2026-12-16 | 0.12 | S-06: three states, reset link with a token hash, session end after the new password (T-102, MEMORY D-236); S-03: "Password changed" info |

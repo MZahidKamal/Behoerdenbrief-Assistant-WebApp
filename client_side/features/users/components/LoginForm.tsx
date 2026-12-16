@@ -33,7 +33,7 @@ import {
   getSafeNextPath,
 } from "@/features/users/login-redirect";
 import { ApiError, useApiErrorText } from "@/lib/api";
-import { sessionEndedReason } from "@/lib/session-end";
+import { passwordChangedReason, sessionEndedReason } from "@/lib/session-end";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -70,19 +70,17 @@ function subscribeToNothing(): () => void {
   return () => undefined;
 }
 
-// In the browser: whether ExpiredSessionHandler sent the user here after
-// the session ended (MEMORY D-234).
-function readIsSessionEnded(): boolean {
-  const reasonValue = new URLSearchParams(window.location.search).get(
-    "reason",
-  );
-  return reasonValue === sessionEndedReason;
+// In the browser: why ExpiredSessionHandler sent the user here, for
+// example after the session ended (MEMORY D-234) or after a new password
+// (MEMORY D-236); null without a reason.
+function readLoginReason(): string | null {
+  return new URLSearchParams(window.location.search).get("reason");
 }
 
 // On the server there is no query to read; the first browser render
 // matches it, so there is no hydration mismatch.
-function readIsSessionEndedOnServer(): boolean {
-  return false;
+function readLoginReasonOnServer(): string | null {
+  return null;
 }
 
 /**
@@ -103,11 +101,14 @@ export function LoginForm() {
   const focusedFailedSubmitCountRef = useRef(0);
   const accountDeletedAlertRef = useRef<HTMLDivElement>(null);
   const sessionEndedAlertRef = useRef<HTMLDivElement>(null);
-  const isSessionEnded = useSyncExternalStore(
+  const passwordChangedAlertRef = useRef<HTMLDivElement>(null);
+  const loginReason = useSyncExternalStore(
     subscribeToNothing,
-    readIsSessionEnded,
-    readIsSessionEndedOnServer,
+    readLoginReason,
+    readLoginReasonOnServer,
   );
+  const isSessionEnded = loginReason === sessionEndedReason;
+  const isPasswordChanged = loginReason === passwordChangedReason;
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
 
@@ -158,6 +159,14 @@ export function LoginForm() {
       sessionEndedAlertRef.current?.focus();
     }
   }, [isSessionEnded]);
+
+  // The password-changed message takes the focus once, so a screen reader
+  // reads it (a success alert has no alert role).
+  useEffect(() => {
+    if (isPasswordChanged) {
+      passwordChangedAlertRef.current?.focus();
+    }
+  }, [isPasswordChanged]);
 
   /** Give the text of a field's error, or undefined when it has none. */
   function getFieldErrorText(fieldName: LoginFieldName): string | undefined {
@@ -221,6 +230,17 @@ export function LoginForm() {
         <Alert variant="info" ref={sessionEndedAlertRef} tabIndex={-1}>
           <AlertTitle>{translateLogin("sessionEndedTitle")}</AlertTitle>
           <AlertDescription>{translateLogin("sessionEndedText")}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* The password was changed with a reset link; the browser came here
+          from ExpiredSessionHandler (SCREENS S-06). */}
+      {isPasswordChanged && (
+        <Alert variant="success" ref={passwordChangedAlertRef} tabIndex={-1}>
+          <AlertTitle>{translateLogin("passwordChangedTitle")}</AlertTitle>
+          <AlertDescription>
+            {translateLogin("passwordChangedText")}
+          </AlertDescription>
         </Alert>
       )}
 
