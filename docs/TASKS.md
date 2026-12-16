@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.96
+**Document Version:** 0.97
 **Status:** Draft
 **Last updated:** 2026-12-16
 
@@ -34,7 +34,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
 | M03 Frontend Foundation | T-047 – T-060, T-395 (15) | Layout, translations, API client, generated types, auth client, PWA shell |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
-| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398, T-399 (46) | Register, verify, log in, profile, reference numbers |
+| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-400 (47) | Register, verify, log in, profile, reference numbers |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
 | M07 Background Worker | T-120 – T-127, T-389 (9) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 399 tasks.
+Total: 400 tasks.
 
 ## 3. Tasks
 
@@ -813,6 +813,13 @@ Total: 399 tasks.
   - Read: SECURITY §4.2; SCREENS §1.1, §2.3
   - Learn: Session lifecycle
   - Note: Done on 2026-12-16. A Logout button (`LogoutButton`, `features/users/`) shows in the site header while a user is logged in; it calls `signOut({ scope: "local" })`, which removes the session from the browser before the server call, so an `error` in the answer is not shown; only a thrown error shows `logout.errorText`. `ExpiredSessionHandler` (`lib/`, mounted once in the root layout) signs out with scope `local` on every API `401` of a query or a mutation, except on `/login`. When the status changes from `authenticated` to `unauthenticated` (Logout, logout in another tab, a refused token refresh, or the 401), it calls `router.replace`: `/login` after the Logout button, else `/login?next=<path>&reason=session_ended`; the login page then shows the info "Please log in again" with the focus. New text `errors.session_expired`. All 458 tests passed, with 100% coverage on every new and changed file; 22/22 mutations killed. No new dependency. Decisions in MEMORY D-234.
+
+- [x] **T-400** · Frontend: own not-found page
+  - Done when: `app/not-found.tsx` shows "Page not found", a short text and a link to the start page in the UI language, inside the root layout, with its own page title; the built-in Next.js not-found page and its dark-mode body style are no longer used (MEMORY K-64); component tests
+  - Depends on: T-101
+  - Read: SCREENS S-25, §1.1; UI_DESIGN §7.4, §12, §14; MEMORY K-64
+  - Learn: Special files of the App Router
+  - Note: Done on 2026-12-16. `app/not-found.tsx` (Server Component) shows "Page not found", one sentence and a link styled as a button to `/` ("Go to the start page") in the UI language, inside the root layout with the site header, so a logged-in user still sees the Logout button. `generateMetadata` sets the page title from `notFound.title`. The Turbopack build points `/_not-found` and the root not-found boundary to `app/not-found.tsx`; the built-in not-found page is gone from that route (K-64). New texts `notFound.title`, `notFound.text` and `notFound.startPageLink`. All 463 tests passed, with 100% coverage on the new file; 8/8 mutations killed. No new dependency. Decisions in MEMORY D-235.
 
 - [ ] **T-102** · Frontend: password reset
   - Done when: Request page and new-password page (Supabase recovery link); the new password is sent to `POST /me/password` (T-391), not set with Supabase Auth in the browser; component tests
@@ -2700,3 +2707,4 @@ Total: 399 tasks.
 | 2026-12-15 | 0.94 | T-099 done (verification code page: remembered email or an email field, one numeric code field, success alert with focus and a link to `/login`, 422 by JSON pointer with `six_digits_required`, neutral resend notice and 60 s wait; bodyless `202` gives `undefined` in the API client; 20/20 mutations killed; no new dependency); SCREENS 0.8 S-05, MEMORY 1.12 D-232, K-62 |
 | 2026-12-15 | 0.95 | T-100 done (login page: Supabase Auth in the browser, one general message for every refused login, `GET /me` picks the next page, `next` only as a same-origin path, sign-out when `GET /me` fails; 28/28 mutations killed; no new dependency); SCREENS 0.9 S-03, MEMORY 1.13 D-233 |
 | 2026-12-16 | 0.96 | T-101 done (Logout button in the site header, `signOut` with scope `local`; every API `401` signs out; the end of a session leads to `/login`, with `next` and `reason=session_ended` unless the user pressed Logout; 22/22 mutations killed; no new dependency); SCREENS 0.10 §2.3, MEMORY 1.15 D-234, K-63 |
+| 2026-12-16 | 0.97 | T-400 added and done (own not-found page `app/not-found.tsx` with a link to `/` and its own page title; it replaces the built-in page with its dark-mode body style; 8/8 mutations killed; no new dependency); M05 has 47 tasks, total 400; SCREENS 0.11 S-25, MEMORY 1.17 D-235, K-64 |
