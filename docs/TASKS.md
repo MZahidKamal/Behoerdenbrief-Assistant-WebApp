@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.97
+**Document Version:** 0.98
 **Status:** Draft
 **Last updated:** 2026-12-16
 
@@ -821,11 +821,12 @@ Total: 400 tasks.
   - Learn: Special files of the App Router
   - Note: Done on 2026-12-16. `app/not-found.tsx` (Server Component) shows "Page not found", one sentence and a link styled as a button to `/` ("Go to the start page") in the UI language, inside the root layout with the site header, so a logged-in user still sees the Logout button. `generateMetadata` sets the page title from `notFound.title`. The Turbopack build points `/_not-found` and the root not-found boundary to `app/not-found.tsx`; the built-in not-found page is gone from that route (K-64). New texts `notFound.title`, `notFound.text` and `notFound.startPageLink`. All 463 tests passed, with 100% coverage on the new file; 8/8 mutations killed. No new dependency. Decisions in MEMORY D-235.
 
-- [ ] **T-102** · Frontend: password reset
+- [x] **T-102** · Frontend: password reset
   - Done when: Request page and new-password page (Supabase recovery link); the new password is sent to `POST /me/password` (T-391), not set with Supabase Auth in the browser; component tests
   - Depends on: T-100, T-088, T-391
   - Read: API_DESIGN §4.2; SCREENS S-06
   - Learn: Password reset flows
+  - Note: Done on 2026-12-16. `/reset-password` (`PasswordResetFlow`, `features/users/components/`) has three steps on one route. Without a link, `PasswordResetRequestForm` sends `POST /password-resets` and always shows the same notice, which never shows the email. The reset email (own template `supabase/templates/recovery.html`) links to `/reset-password?token_hash=…&type=recovery`; the page reads the token hash once, removes it from the URL with `window.history.replaceState`, and checks it once with `verifyOtp` (type `recovery`) in the browser; `detectSessionInUrl` stays `false`. Then `NewPasswordForm` (new password and repeat, each with its own show/hide button) sends the password to `POST /me/password` with the token of the recovery session and ends this browser's session with scope `local`; the login page shows "Password changed". A link that does not work, or a password sent more than 5 minutes after the link was opened (`403 recent_login_required`), leads back to the request form with a message. `supabase/config.toml`: `site_url` `http://localhost:3000` and the recovery template. The password rule is shared as `newPasswordSchema`. New texts: group `passwordReset`, `fieldErrors.passwords_do_not_match`, `login.passwordChangedTitle`, `login.passwordChangedText`. All 518 tests passed, with 100% coverage on every new and changed file; 20/20 mutations killed. No new dependency. Decisions in MEMORY D-236; open check K-65.
 
 - [ ] **T-103** · Frontend: reactivation
   - Done when: Request and code pages, reached from `reactivation_available`; component tests
@@ -2708,3 +2709,4 @@ Total: 400 tasks.
 | 2026-12-15 | 0.95 | T-100 done (login page: Supabase Auth in the browser, one general message for every refused login, `GET /me` picks the next page, `next` only as a same-origin path, sign-out when `GET /me` fails; 28/28 mutations killed; no new dependency); SCREENS 0.9 S-03, MEMORY 1.13 D-233 |
 | 2026-12-16 | 0.96 | T-101 done (Logout button in the site header, `signOut` with scope `local`; every API `401` signs out; the end of a session leads to `/login`, with `next` and `reason=session_ended` unless the user pressed Logout; 22/22 mutations killed; no new dependency); SCREENS 0.10 §2.3, MEMORY 1.15 D-234, K-63 |
 | 2026-12-16 | 0.97 | T-400 added and done (own not-found page `app/not-found.tsx` with a link to `/` and its own page title; it replaces the built-in page with its dark-mode body style; 8/8 mutations killed; no new dependency); M05 has 47 tasks, total 400; SCREENS 0.11 S-25, MEMORY 1.17 D-235, K-64 |
+| 2026-12-16 | 0.98 | T-102 done (password reset: request form, reset link with a token hash checked by `verifyOtp`, new password through `POST /me/password`, then logout and the "Password changed" info on the login page; own recovery email template; 20/20 mutations killed; no new dependency); SCREENS 0.12 S-06, S-03, MEMORY 1.18 D-236, K-65 |
