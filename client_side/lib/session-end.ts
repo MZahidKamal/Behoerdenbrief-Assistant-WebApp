@@ -27,6 +27,19 @@ let isDeliberateLogoutRemembered = false;
 let isPasswordChangedLogoutRemembered = false;
 
 /**
+ * The `reason` query value that tells the login page the account was
+ * deleted, so it can offer reactivation (SCREENS §1.1, MEMORY K-63).
+ */
+export const accountDeletedReason = "account_deleted";
+
+// The API code of a deleted account (API_DESIGN §2.2).
+const accountDeletedErrorCode = "account_deleted";
+
+// Set when the API answered `403 account_deleted`, just before the logout,
+// and read once by ExpiredSessionHandler. JavaScript memory only.
+let isAccountDeletedLogoutRemembered = false;
+
+/**
  * Check whether an error means the API no longer accepts the session.
  * Every `401` counts: `authentication_required`, `invalid_token` and
  * `session_expired` (SCREENS §2.3).
@@ -111,4 +124,59 @@ export function takePasswordChangedLogout(): boolean {
   const wasPasswordChangedLogout = isPasswordChangedLogoutRemembered;
   isPasswordChangedLogoutRemembered = false;
   return wasPasswordChangedLogout;
+}
+
+/**
+ * Build the login path for a logged-out user who opens a user page
+ * (SCREENS §1.1). The page goes into `next`, so the user comes back after
+ * the login; there is no `reason`, because no session ended here.
+ *
+ * @param currentLocation - The path, query and hash of the current page.
+ * @returns The login path with the encoded `next` value.
+ */
+export function buildLoginPathForProtectedPage(
+  currentLocation: Pick<Location, "pathname" | "search" | "hash">,
+): string {
+  const nextPath = `${currentLocation.pathname}${currentLocation.search}${currentLocation.hash}`;
+  const loginSearchParameters = new URLSearchParams({ next: nextPath });
+  return `${loginPath}?${loginSearchParameters.toString()}`;
+}
+
+/**
+ * Check whether an error means the account was deleted (SCREENS §1.1).
+ *
+ * @param error - Any error, for example the error of a query.
+ * @returns True for an ApiError with the code `account_deleted`.
+ */
+export function isAccountDeletedError(error: unknown): boolean {
+  return error instanceof ApiError && error.code === accountDeletedErrorCode;
+}
+
+/**
+ * Build the login path after the API said the account was deleted. It
+ * keeps no `next` path; `reason` lets the login page offer reactivation.
+ *
+ * @returns The login path with the `reason` value.
+ */
+export function buildLoginPathAfterAccountDeleted(): string {
+  const loginSearchParameters = new URLSearchParams({
+    reason: accountDeletedReason,
+  });
+  return `${loginPath}?${loginSearchParameters.toString()}`;
+}
+
+/** Remember that the logout follows a `403 account_deleted`. */
+export function rememberAccountDeletedLogout(): void {
+  isAccountDeletedLogoutRemembered = true;
+}
+
+/**
+ * Read the account-deleted mark and clear it.
+ *
+ * @returns True once after `rememberAccountDeletedLogout`, then false.
+ */
+export function takeAccountDeletedLogout(): boolean {
+  const wasAccountDeletedLogout = isAccountDeletedLogoutRemembered;
+  isAccountDeletedLogoutRemembered = false;
+  return wasAccountDeletedLogout;
 }

@@ -17,6 +17,15 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn() }),
 }));
 
+// The page also holds LoggedInUserRedirect, which reads the login status.
+vi.mock("@/lib/AuthSessionProvider", () => ({
+  useAuthSession: () => ({
+    status: "loading",
+    user: null,
+    getAccessToken: async () => undefined,
+  }),
+}));
+
 describe("RegisterPage", () => {
   it("test_render_register_page_shows_registration_form_when_page_opens", () => {
     // Act
@@ -30,12 +39,14 @@ describe("RegisterPage", () => {
 
     // Assert
     expect(
-      screen.getByRole("heading", {
+      screen.queryByRole("heading", {
         name: englishMessages.registration.title,
       }),
-    ).toBeDefined();
+    ).not.toBeNull();
     expect(
-      screen.getByRole("button", { name: englishMessages.registration.submit }),
-    ).toBeDefined();
+      screen.queryByRole("button", {
+        name: englishMessages.registration.submit,
+      }),
+    ).not.toBeNull();
   });
 });

@@ -16,6 +16,15 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: vi.fn(), push: vi.fn() }),
 }));
 
+// The page also holds LoggedInUserRedirect, which reads the login status.
+vi.mock("@/lib/AuthSessionProvider", () => ({
+  useAuthSession: () => ({
+    status: "loading",
+    user: null,
+    getAccessToken: async () => undefined,
+  }),
+}));
+
 describe("LoginPage", () => {
   it("test_render_login_page_shows_login_form", () => {
     // Act

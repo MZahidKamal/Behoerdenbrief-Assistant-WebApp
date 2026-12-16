@@ -16,11 +16,11 @@ const singleSlashStartPattern = /^\/(?![/\\])/;
 // The login page itself is never a target after the login.
 const loginPath = "/login";
 
-// The page for a verified account without a complete profile.
-const completeProfilePath = "/complete-profile";
+/** The page for a verified account without a complete profile. */
+export const completeProfilePath = "/complete-profile";
 
-// The home page of a logged-in user.
-const dashboardPath = "/dashboard";
+/** The home page of a logged-in user. */
+export const dashboardPath = "/dashboard";
 
 /**
  * Give the `next` value as a path of this site, or null when it is not

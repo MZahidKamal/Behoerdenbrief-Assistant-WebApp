@@ -15,6 +15,7 @@ import { createQueryClient } from "@/lib/query-client";
 import {
   rememberDeliberateLogout,
   rememberPasswordChangedLogout,
+  takeAccountDeletedLogout,
   takeDeliberateLogout,
   takePasswordChangedLogout,
 } from "@/lib/session-end";
@@ -126,6 +127,7 @@ beforeEach(() => {
   fakeRouter.push.mockReset();
   takeDeliberateLogout();
   takePasswordChangedLogout();
+  takeAccountDeletedLogout();
   window.history.replaceState(null, "", "/letters/abc?page=2#top");
 });
 
@@ -189,6 +191,32 @@ describe("ExpiredSessionHandler: API 401", () => {
 
     // Assert
     expect(signOutMock).not.toHaveBeenCalled();
+  });
+
+  it("test_handler_signs_out_locally_when_query_fails_with_account_deleted", async () => {
+    // Arrange
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    // Act
+    await failQuery(queryClient, buildApiError(403, "account_deleted"));
+
+    // Assert: this browser signs out, and the mark is set for the redirect.
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
+    expect(takeAccountDeletedLogout()).toBe(true);
+  });
+
+  it("test_handler_keeps_session_on_account_deleted_on_login_page", async () => {
+    // Arrange: the login form handles its own errors (useLogIn).
+    window.history.replaceState(null, "", "/login");
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    // Act
+    await failMutation(queryClient, buildApiError(403, "account_deleted"));
+
+    // Assert
+    expect(signOutMock).not.toHaveBeenCalled();
+    expect(takeAccountDeletedLogout()).toBe(false);
   });
 });
 
@@ -262,5 +290,23 @@ describe("ExpiredSessionHandler: end of the session", () => {
     // Assert: no redirect, and the mark does not stay for later.
     expect(fakeRouter.replace).not.toHaveBeenCalled();
     expect(takeDeliberateLogout()).toBe(false);
+  });
+
+  it("test_handler_goes_to_account_deleted_login_path_after_account_deleted", async () => {
+    // Arrange: a user page got `403 account_deleted`.
+    const { queryClient, changeStatus } =
+      renderExpiredSessionHandler("authenticated");
+    await failQuery(queryClient, buildApiError(403, "account_deleted"));
+
+    // Act: the SIGNED_OUT event ends the session.
+    changeStatus("unauthenticated");
+
+    // Assert: the login page with the reason and no `next` path; the mark
+    // is used up.
+    expect(fakeRouter.replace).toHaveBeenCalledTimes(1);
+    expect(fakeRouter.replace).toHaveBeenCalledWith(
+      "/login?reason=account_deleted",
+    );
+    expect(takeAccountDeletedLogout()).toBe(false);
   });
 });

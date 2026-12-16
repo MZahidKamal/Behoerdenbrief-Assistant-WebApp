@@ -14,11 +14,15 @@ import {
   type AuthSessionStatus,
 } from "@/lib/AuthSessionProvider";
 import {
+  buildLoginPathAfterAccountDeleted,
   buildLoginPathAfterPasswordChange,
   buildLoginPathAfterSessionEnd,
+  isAccountDeletedError,
   isEndedSessionError,
   isLoginPath,
   loginPath,
+  rememberAccountDeletedLogout,
+  takeAccountDeletedLogout,
   takeDeliberateLogout,
   takePasswordChangedLogout,
 } from "@/lib/session-end";
@@ -36,14 +40,23 @@ export function ExpiredSessionHandler(): null {
   const { status } = useAuthSession();
   const previousStatusRef = useRef<AuthSessionStatus>(status);
 
-  // A 401 from any query or mutation ends this browser's session. The
-  // login page handles its own errors (useLogIn), so it is skipped there.
-  // The SIGNED_OUT event then changes the status, and the effect below
-  // leads to the login page.
+  // A 401 or a `403 account_deleted` from any query or mutation ends this
+  // browser's session (SCREENS §1.1, §2.3). The login page handles its own
+  // errors (useLogIn), so it is skipped there. The SIGNED_OUT event then
+  // changes the status, and the effect below leads to the login page.
   useEffect(() => {
     function signOutWhenSessionEnded(error: unknown) {
-      if (!isEndedSessionError(error) || isLoginPath(window.location.pathname)) {
+      const isAccountDeleted = isAccountDeletedError(error);
+      if (
+        (!isEndedSessionError(error) && !isAccountDeleted) ||
+        isLoginPath(window.location.pathname)
+      ) {
         return;
+      }
+      // A deleted account leads to the login page with the reactivation
+      // info instead of the session-ended info.
+      if (isAccountDeleted) {
+        rememberAccountDeletedLogout();
       }
       void getSupabaseAuthClient().signOut({ scope: "local" });
     }
@@ -88,6 +101,7 @@ export function ExpiredSessionHandler(): null {
 
     const isDeliberateLogout = takeDeliberateLogout();
     const isPasswordChangedLogout = takePasswordChangedLogout();
+    const isAccountDeletedLogout = takeAccountDeletedLogout();
     if (isLoginPath(window.location.pathname)) {
       return;
     }
@@ -95,6 +109,12 @@ export function ExpiredSessionHandler(): null {
     // password was changed (SCREENS S-06).
     if (isPasswordChangedLogout) {
       router.replace(buildLoginPathAfterPasswordChange());
+      return;
+    }
+    // After a `403 account_deleted`, the login page offers reactivation
+    // (SCREENS §1.1).
+    if (isAccountDeletedLogout) {
+      router.replace(buildLoginPathAfterAccountDeleted());
       return;
     }
     router.replace(

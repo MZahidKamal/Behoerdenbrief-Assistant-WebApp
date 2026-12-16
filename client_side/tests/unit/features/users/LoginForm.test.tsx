@@ -12,11 +12,11 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LoginForm } from "@/features/users/components/LoginForm";
-import type { OwnAccount } from "@/features/users/login-redirect";
 import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError } from "@/lib/api/client";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { buildOwnAccount } from "@/tests/support/own-account";
 import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
@@ -60,37 +60,6 @@ const errorTexts = englishMessages.errors;
 const testEmail = "rahim@example.com";
 const testPassword = "a-long-passphrase-2026";
 const testAccessToken = "invented-access-token";
-
-/**
- * Build an own account with invented data.
- *
- * @param accountStatus - The account status; `active` by default.
- * @param isProfileComplete - Whether the profile is complete.
- * @returns The account as `GET /api/v1/me` gives it.
- */
-function buildOwnAccount(
-  accountStatus: OwnAccount["account_status"] = "active",
-  isProfileComplete = true,
-): OwnAccount {
-  return {
-    id: "6b0d2f9e-1c55-4a8e-9a43-0e2b7a1d5c10",
-    customer_number: "C-000123",
-    email: testEmail,
-    first_name: "Rahim",
-    last_name: "Uddin",
-    date_of_birth: "1990-05-14",
-    address: null,
-    account_status: accountStatus,
-    role: "user",
-    is_profile_complete: isProfileComplete,
-    notification_settings: {
-      reminder_email_enabled: true,
-      reminder_push_enabled: false,
-      reminder_days_before_deadline: [7, 3, 1],
-    },
-    created_at: "2026-11-19T21:43:00Z",
-  };
-}
 
 /**
  * Let the fake Supabase refuse the login.
@@ -698,5 +667,28 @@ describe("LoginForm", () => {
 
     // Assert
     expect(screen.queryByText(loginTexts.passwordChangedTitle)).toBeNull();
+  });
+
+  it("test_reason_account_deleted_shows_account_deleted_info_with_focus", () => {
+    // Arrange: ExpiredSessionHandler sent the browser here after a user
+    // page got `403 account_deleted`.
+    window.history.replaceState(null, "", "/login?reason=account_deleted");
+
+    // Act
+    renderLoginForm();
+
+    // Assert: the info with the reactivation link shows and takes the focus.
+    const accountDeletedAlert = getAlert(loginTexts.accountDeletedTitle);
+    expect(accountDeletedAlert.textContent).toContain(
+      loginTexts.accountDeletedText,
+    );
+    const reactivateLink = screen.queryByRole("link", {
+      name: loginTexts.reactivateAccountLink,
+    });
+    expect(reactivateLink).not.toBeNull();
+    expect((reactivateLink as HTMLAnchorElement).getAttribute("href")).toBe(
+      "/reactivate",
+    );
+    expect(document.activeElement).toBe(accountDeletedAlert);
   });
 });

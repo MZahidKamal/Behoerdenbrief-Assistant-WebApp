@@ -189,6 +189,17 @@
     "text": "This page does not exist or was moved. Check the address, or go to the start page.",
     "startPageLink": "Go to the start page"
   },
+  "userRouteGuard": {
+    "loadingText": "Loading your account …",
+    "errorTitle": "Your account could not be loaded",
+    "retryButton": "Try again"
+  },
+  "dashboard": {
+    "title": "Home"
+  },
+  "completeProfile": {
+    "title": "Complete your profile"
+  },
   "fieldErrors": {
     "required": "Please fill in this field.",
     "too_long": "This entry is too long.",

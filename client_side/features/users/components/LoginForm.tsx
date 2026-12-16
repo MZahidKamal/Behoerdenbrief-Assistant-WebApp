@@ -33,7 +33,11 @@ import {
   getSafeNextPath,
 } from "@/features/users/login-redirect";
 import { ApiError, useApiErrorText } from "@/lib/api";
-import { passwordChangedReason, sessionEndedReason } from "@/lib/session-end";
+import {
+  accountDeletedReason,
+  passwordChangedReason,
+  sessionEndedReason,
+} from "@/lib/session-end";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -127,6 +131,10 @@ export function LoginForm() {
   const isAccountDeleted =
     logIn.error instanceof ApiError &&
     logIn.error.code === accountDeletedErrorCode;
+  // A user page got `403 account_deleted`; ExpiredSessionHandler ended the
+  // session and sent the browser here (SCREENS §1.1).
+  const isAccountDeletedReason = loginReason === accountDeletedReason;
+  const isAccountDeletedInfoShown = isAccountDeleted || isAccountDeletedReason;
 
   // After each failed submit, the focus moves to the error summary once it
   // is on the page. react-hook-form sends the errors to React after
@@ -147,10 +155,10 @@ export function LoginForm() {
   // The account-deleted message takes the focus, so a screen reader
   // reads it (an info alert has no alert role).
   useEffect(() => {
-    if (isAccountDeleted) {
+    if (isAccountDeletedInfoShown) {
       accountDeletedAlertRef.current?.focus();
     }
-  }, [isAccountDeleted]);
+  }, [isAccountDeletedInfoShown]);
 
   // The session-ended message takes the focus once, so a screen reader
   // reads why the login is asked for again.
@@ -268,7 +276,7 @@ export function LoginForm() {
 
       {/* A deleted account: the session is already ended; the message
           leads to reactivation (SCREENS §1.1). */}
-      {isAccountDeleted && (
+      {isAccountDeletedInfoShown && (
         <Alert variant="info" ref={accountDeletedAlertRef} tabIndex={-1}>
           <AlertTitle>{translateLogin("accountDeletedTitle")}</AlertTitle>
           <AlertDescription>
