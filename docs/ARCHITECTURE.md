@@ -311,7 +311,7 @@ client_side/
 ├── app/
 │   ├── page.tsx                # landing page `/` (public)
 │   ├── (auth)/                 # login, register, verify-code, reset-password, reactivate
-│   │   ├── layout.tsx          # Shared auth layout: info column, form column, legal links
+│   │   ├── layout.tsx          # Passes each auth page through; each page renders AuthFrame (D-237)
 │   │   └── register/           # Registration form (S-04)
 │   ├── (user)/                 # dashboard, complete-profile, upload, letters (history),
 │   │   │                       # letters/[id] (explanation with recognised authority, reply preview, chat,
@@ -329,7 +329,7 @@ client_side/
 │   │                           # icon-maskable-512.png (built once at build time)
 │   └── layout.tsx
 ├── features/                   # Mirrors backend domains
-│   ├── users/                  # registration form, its Zod schema and hook
+│   ├── users/                  # registration form, its Zod schema and hook; components/AuthFrame.tsx (frame of the auth pages)
 │   ├── letters/                # components, hooks (TanStack Query), zod schemas
 │   ├── replies/                # Bengali preview, chat box, PDF preview, download / email actions
 │   ├── profile/
@@ -1227,4 +1227,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-13 | 0.81 | §11.1: new required setting `REACTIVATION_CODE_HASH_KEY` (T-399, MEMORY D-196) |
 | 2026-12-15 | 0.82 | §5 tree: `app/initial_data_seed.py` and `seed/initial_data.toml` (TOML instead of YAML) (T-116, MEMORY D-210) |
 | 2026-12-15 | 0.83 | §3.2: `@hookform/resolvers` named in the Forms row; §6: `app/(auth)/layout.tsx`, `app/(auth)/register/`, `features/users/` and `lib/berlin-date.ts` added (T-097, MEMORY D-230) |
-| 2026-12-16 | 0.84 | §6: `app/(user)/layout.tsx` with the route guard; a session end loads the login page as a new page (T-104, MEMORY D-237) |
+| 2026-12-16 | 0.84 | §6: `app/(user)/layout.tsx` with the route guard; a session end loads the login page as a new page (T-104, MEMORY D-237); auth layout passes pages through, AuthFrame (D-237) |
