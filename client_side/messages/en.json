@@ -156,6 +156,11 @@
     "button": "Log out",
     "errorText": "Logout failed. Please try again."
   },
+  "notFound": {
+    "title": "Page not found",
+    "text": "This page does not exist or was moved. Check the address, or go to the start page.",
+    "startPageLink": "Go to the start page"
+  },
   "fieldErrors": {
     "required": "Please fill in this field.",
     "too_long": "This entry is too long.",
