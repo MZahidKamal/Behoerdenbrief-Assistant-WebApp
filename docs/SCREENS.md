@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.14
+**Document Version:** 0.15
 **Status:** Draft
 **Last updated:** 2026-12-17
 
@@ -527,6 +527,8 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 | My data | "Download my data" → `POST /me/data-exports`; list with status (poll `GET /me/data-exports`), download when `ready`, expiry date (7 days) | H-06; `410 data_export_expired` |
 | Delete account | Danger zone: what happens (H-05) → password again (Supabase login) → `ConfirmDialog` → `DELETE /me` with `{ "confirmation": "delete_my_account" }` → logout → S-26 | `403 recent_login_required` → ask for the password again |
 
+**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-107, T-108, T-322, T-350, T-351, T-392). `/dashboard` links to this page until the user navigation exists (K-67).
+
 ```
 ┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
 │ (sidebar)            │  Profile                                                              │
@@ -751,3 +753,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-16 | 0.12 | S-06: three states, reset link with a token hash, session end after the new password (T-102, MEMORY D-236); S-03: "Password changed" info |
 | 2026-12-16 | 0.13 | §1.1: built as a client guard in `app/(user)/layout.tsx`, `next` only when never logged in on the page, `active` away from `/complete-profile`, first-status rule for `/`, `/login`, `/register`, `account_deleted` from every page; S-08, S-09: minimal pages (T-104, MEMORY D-237) |
 | 2026-12-17 | 0.14 | S-08: the form is built; the trial message waits for T-209 (T-105, MEMORY D-238, K-66) |
+| 2026-12-17 | 0.15 | S-13: Account and Personal data cards built (T-106, MEMORY D-240, K-67) |
