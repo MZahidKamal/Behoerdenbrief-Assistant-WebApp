@@ -1,8 +1,8 @@
 /**
- * Profile completion page `/complete-profile` (SCREENS S-08). For now only
- * the title; the address form comes with T-105.
+ * Profile completion page `/complete-profile` (SCREENS S-08): the address
+ * form of a new account.
  */
-import { useTranslations } from "next-intl";
+import { ProfileCompletionForm } from "@/features/profile/components/ProfileCompletionForm";
 
 // The guard in app/(user)/layout.tsx shows this page only after the
 // browser knows the account, so a navigation here cannot be instant
@@ -15,10 +15,5 @@ export const instant = false;
  * @returns The page content.
  */
 export default function CompleteProfilePage() {
-  const translateCompleteProfile = useTranslations("completeProfile");
-  return (
-    <h1 className="text-h1 text-foreground">
-      {translateCompleteProfile("title")}
-    </h1>
-  );
+  return <ProfileCompletionForm />;
 }

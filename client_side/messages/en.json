@@ -198,7 +198,17 @@
     "title": "Home"
   },
   "completeProfile": {
-    "title": "Complete your profile"
+    "title": "Complete your profile",
+    "introText": "Your reply letters need your address. Your free trial starts after this step.",
+    "identityText": "Name: {firstName} {lastName} · born {dateOfBirth}",
+    "addressLineLabel": "Street and number",
+    "postalCodeLabel": "Postal code",
+    "postalCodeHint": "5 digits, for example 60311",
+    "cityLabel": "City",
+    "submit": "Save address",
+    "errorSummaryTitle": "Please fix the following:",
+    "errorSummaryItem": "{fieldLabel}: {errorText}",
+    "apiErrorTitle": "Address not saved"
   },
   "loggedInUserRedirect": {
     "loadingText": "Checking your login …"
