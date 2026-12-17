@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.00
+**Document Version:** 1.01
 **Status:** Draft
 **Last updated:** 2026-12-17
 
@@ -848,11 +848,12 @@ Total: 400 tasks.
   - Learn: Multi-step onboarding
   - Note: Done on 2026-12-17. `/complete-profile` shows `ProfileCompletionForm` (`features/profile/`; schema `profile-completion-form-schema.ts`, helper `profile-completion-api-errors.ts`, hook `useCompleteProfile`): name and date of birth from `GET /me` (DD.MM.YYYY by `lib/german-date.ts`), street and number, postal code and city with the rules of API_DESIGN §1.12 (lengths in code points, postal code `[0-9]{5}`). `PATCH /me` sends only the three trimmed fields; the answer goes into the `["users","me"]` cache, and `UserRouteGuard` alone replaces the page with `/dashboard`; `onMutate` stops a running `GET /me`, so an older answer cannot overwrite the saved one. 422 field errors show at the fields with the error summary; other errors one alert; `401` and `account_deleted` stay with `ExpiredSessionHandler`. `lib/query-client.ts`: mutations use `networkMode: "always"`, so an offline save fails at once with the error alert instead of waiting and running later by itself (found in the hand test). The trial message of S-08 waits for T-209 (K-66). New texts in group `completeProfile`. All 606 tests passed, 100% coverage on every new and changed file; 21/21 mutations killed (M1–M20 and the `networkMode` mutation). No new dependency. Decisions in MEMORY D-238, D-239.
 
-- [ ] **T-106** · Frontend: profile page
+- [x] **T-106** · Frontend: profile page
   - Done when: Show and edit name, date of birth and address; customer number shown; component tests
   - Depends on: T-105
   - Read: PRD A-04–A-05; API_DESIGN §4.3; SCREENS S-13
   - Learn: Edit forms with existing data
+  - Note: Done on 2026-12-17. `/profile` (`app/(user)/profile/page.tsx`, `instant = false`) shows h1 "Profile" and two cards (`features/profile/components/`): `ProfileAccountCard` (customer number with the A-05 hint, email read-only) and `PersonalDataCard` (read view: name, date of birth DD.MM.YYYY, address with `lang="de"`; "Edit personal data" mounts `PersonalDataForm` with the six fields filled from the `["users","me"]` cache). `getChangedPersonalData` sends only the changed fields (the three address fields together when one changed); with no change nothing is sent, the form closes and says so. Save and Cancel unmount the form, so no old edit shows again (D-237); the focus goes back to the Edit button, and a status text after the Edit button tells the result and clears after 5 seconds or when Edit opens again; Save and Cancel keep the field focus on mousedown, so a blur error cannot lose the click. `422` field errors at the fields with the error summary; `409 possible_existing_account` with its own profile text; other errors one alert; `401` and `account_deleted` stay with `ExpiredSessionHandler`. Shared field rules in `features/users/personal-data-field-schemas.ts` (name length now in code points, like the server); `useCompleteProfile` became `useChangeOwnAccount`; `getOwnAccountChangeFieldErrors` maps all six pointers, and `getProfileCompletionFieldErrors` filters it. `/dashboard` links to `/profile` (K-67). New texts in group `profile` and `dashboard.profileLink`. All 672 tests passed, with 100% coverage on every new and changed file; 34/34 mutations (M1–M27, F1–F7) killed. No new dependency. Decisions in MEMORY D-240; open checks K-67, K-68.
 
 - [ ] **T-392** · Frontend: change password in settings
   - Done when: In S-13, "Change password" asks for the current password again (Supabase login), then the new password twice, and sends it to `POST /me/password`; `password_rejected` and `recent_login_required` are shown; component tests
@@ -2714,3 +2715,4 @@ Total: 400 tasks.
 | 2026-12-16 | 0.98 | T-102 done (password reset: request form, reset link with a token hash checked by `verifyOtp`, new password through `POST /me/password`, then logout and the "Password changed" info on the login page; own recovery email template; 20/20 mutations killed; no new dependency); SCREENS 0.12 S-06, S-03, MEMORY 1.18 D-236, K-65 |
 | 2026-12-16 | 0.99 | T-104 done (route protection: `UserRouteGuard` in `app/(user)/layout.tsx` sends logged-out users to `/login?next=…` and verified accounts to `/complete-profile`; `LoggedInUserRedirect` on `/`, `/login`, `/register`; every `403 account_deleted` signs out and leads to the login info; minimal `/dashboard` and `/complete-profile` pages; 38/38 mutations killed; no new dependency); SCREENS 0.13 §1.1, S-08, S-09, MEMORY 1.19 D-237, K-63 done; ARCHITECTURE 0.84 §6 |
 | 2026-12-17 | 1.00 | T-105 done (profile completion form at `/complete-profile`: address with the API rules, `PATCH /me`, answer into the cache, the guard leads to `/dashboard`; mutations fail at once when the browser is offline; 21/21 mutations killed; no new dependency); SCREENS 0.14 S-08, MEMORY 1.20 D-238, D-239, K-66; ARCHITECTURE 0.85 §6 |
+| 2026-12-17 | 1.01 | T-106 done (profile page `/profile`: account card with the customer number, personal data with read view and edit form; only changed fields are sent; shared field rules, name length in code points; 34/34 mutations killed; no new dependency); SCREENS 0.15 S-13, MEMORY 1.21 D-240, K-67, K-68 |

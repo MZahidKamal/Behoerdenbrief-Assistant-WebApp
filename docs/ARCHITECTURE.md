@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.85
+**Document Version:** 0.86
 **Status:** Draft
 **Last updated:** 2026-12-17
 
@@ -329,10 +329,10 @@ client_side/
 │   │                           # icon-maskable-512.png (built once at build time)
 │   └── layout.tsx
 ├── features/                   # Mirrors backend domains
-│   ├── users/                  # registration form, its Zod schema and hook; components/AuthFrame.tsx (frame of the auth pages)
+│   ├── users/                  # registration form, its Zod schema and hook; components/AuthFrame.tsx (frame of the auth pages); personal-data-field-schemas.ts (shared name, date and address rules)
 │   ├── letters/                # components, hooks (TanStack Query), zod schemas
 │   ├── replies/                # Bengali preview, chat box, PDF preview, download / email actions
-│   ├── profile/                # profile completion form, its Zod schema and hook
+│   ├── profile/                # profile completion form, profile page cards, their schemas and hook
 │   ├── notifications/          # push permission, subscription to Web Push
 │   ├── billing/                # plan display, Stripe Checkout / Portal redirects, invoices
 │   └── admin/
@@ -1231,3 +1231,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-15 | 0.83 | §3.2: `@hookform/resolvers` named in the Forms row; §6: `app/(auth)/layout.tsx`, `app/(auth)/register/`, `features/users/` and `lib/berlin-date.ts` added (T-097, MEMORY D-230) |
 | 2026-12-16 | 0.84 | §6: `app/(user)/layout.tsx` with the route guard; a session end loads the login page as a new page (T-104, MEMORY D-237); auth layout passes pages through, AuthFrame (D-237) |
 | 2026-12-17 | 0.85 | §6: `features/profile/` (profile completion form) and `lib/german-date.ts` in the tree; rule: mutations use `networkMode: "always"` (T-105, MEMORY D-238) |
+| 2026-12-17 | 0.86 | §6: shared personal data rules in features/users, profile page in features/profile (T-106, MEMORY D-240) |

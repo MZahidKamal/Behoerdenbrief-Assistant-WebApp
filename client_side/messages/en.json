@@ -195,7 +195,27 @@
     "retryButton": "Try again"
   },
   "dashboard": {
-    "title": "Home"
+    "title": "Home",
+    "profileLink": "Profile"
+  },
+  "profile": {
+    "title": "Profile",
+    "accountTitle": "Account",
+    "customerNumberLabel": "Customer number",
+    "customerNumberHint": "Only for contact with us. It never appears on your reply letters.",
+    "emailLabel": "Email",
+    "emailHint": "The email address cannot be changed.",
+    "personalDataTitle": "Personal data",
+    "personalDataText": "Your reply letters use these details.",
+    "nameLabel": "Name",
+    "addressLabel": "Address",
+    "editButton": "Edit personal data",
+    "saveButton": "Save changes",
+    "cancelButton": "Cancel",
+    "savedText": "Your personal data is saved.",
+    "noChangesText": "Nothing was changed.",
+    "apiErrorTitle": "Changes not saved",
+    "possibleExistingAccountText": "These details match another account, so they were not saved. Please check your name and date of birth."
   },
   "completeProfile": {
     "title": "Complete your profile",

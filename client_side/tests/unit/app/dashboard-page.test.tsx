@@ -32,4 +32,20 @@ describe("DashboardPage", () => {
     // cannot be instant (MEMORY D-237).
     expect(instant).toBe(false);
   });
+
+  it("test_render_dashboard_page_shows_link_to_profile", () => {
+    // Act
+    render(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <DashboardPage />
+      </NextIntlClientProvider>,
+    );
+
+    // Assert: a plain link until the user navigation exists (MEMORY K-67).
+    const profileLink = screen.queryByRole("link", {
+      name: englishMessages.dashboard.profileLink,
+    });
+    expect(profileLink).not.toBeNull();
+    expect((profileLink as HTMLElement).getAttribute("href")).toBe("/profile");
+  });
 });

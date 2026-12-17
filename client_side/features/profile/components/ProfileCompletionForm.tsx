@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { useCompleteProfile } from "@/features/profile/hooks/useCompleteProfile";
+import { useChangeOwnAccount } from "@/features/profile/hooks/useChangeOwnAccount";
 import { getProfileCompletionFieldErrors } from "@/features/profile/profile-completion-api-errors";
 import {
   profileCompletionFormSchema,
@@ -106,7 +106,7 @@ export function ProfileCompletionForm() {
   const fieldErrorMessages = useMessages().fieldErrors;
   const getApiErrorText = useApiErrorText();
   const ownAccountQuery = useOwnAccount();
-  const completeProfile = useCompleteProfile();
+  const completeProfile = useChangeOwnAccount();
   const errorSummaryRef = useRef<HTMLDivElement>(null);
   // The failed submit whose summary already took the focus.
   const focusedFailedSubmitCountRef = useRef(0);
