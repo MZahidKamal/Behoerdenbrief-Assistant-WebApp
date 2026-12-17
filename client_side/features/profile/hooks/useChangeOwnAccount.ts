@@ -1,28 +1,34 @@
 /**
- * Hook that saves the address of a new account with `PATCH /api/v1/me`
- * (API_DESIGN §4.3; SCREENS S-08).
+ * Hook that changes the own account with `PATCH /api/v1/me`: the address
+ * of a new account (SCREENS S-08) and the personal data on the profile
+ * page (SCREENS S-13; API_DESIGN §4.3).
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
-import type { ProfileCompletionRequest } from "@/features/profile/profile-completion-form-schema";
 import { ownAccountQueryKey } from "@/features/users/hooks/useOwnAccount";
 import type { OwnAccount } from "@/features/users/login-redirect";
 import { requestApi } from "@/lib/api";
+import type { components } from "@/lib/api/schema";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
 
+/** The request body of `PATCH /api/v1/me` (generated type). */
+export type OwnAccountChangeRequest =
+  components["schemas"]["OwnAccountChangeRequest"];
+
 /**
- * Give a mutation that sends the address and puts the answer into the
- * cache of `GET /api/v1/me`.
+ * Give a mutation that sends a change of the own account and puts the
+ * answer into the cache of `GET /api/v1/me`.
  *
- * The answer shows the account as `active`, so UserRouteGuard leads the
- * user from `/complete-profile` to `/dashboard`; the form itself never
- * navigates (MEMORY D-237). The cache is written here and not in a
- * callback of `mutate`, because the form is gone when the guard leads on.
+ * After a profile completion the answer shows the account as `active`,
+ * so UserRouteGuard leads the user from `/complete-profile` to
+ * `/dashboard`; the form itself never navigates (MEMORY D-237). The cache
+ * is written here and not in a callback of `mutate`, because that form is
+ * gone when the guard leads on.
  *
  * @returns The TanStack Query mutation. Its `error` is an ApiError when
- *   the API refused the address.
+ *   the API refused the change.
  */
-export function useCompleteProfile() {
+export function useChangeOwnAccount() {
   const queryClient = useQueryClient();
   const { getAccessToken } = useAuthSession();
 
@@ -33,12 +39,12 @@ export function useCompleteProfile() {
       await queryClient.cancelQueries({ queryKey: ownAccountQueryKey });
     },
     mutationFn: async (
-      profileCompletionRequest: ProfileCompletionRequest,
+      ownAccountChangeRequest: OwnAccountChangeRequest,
     ): Promise<OwnAccount> =>
       requestApi("/api/v1/me", {
         method: "PATCH",
         accessToken: await getAccessToken(),
-        body: profileCompletionRequest,
+        body: ownAccountChangeRequest,
       }),
     onSuccess: (ownAccount) => {
       queryClient.setQueryData(ownAccountQueryKey, ownAccount);

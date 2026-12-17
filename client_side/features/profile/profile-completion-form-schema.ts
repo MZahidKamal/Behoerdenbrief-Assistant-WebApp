@@ -6,53 +6,27 @@
  */
 import { z } from "zod";
 
+import {
+  addressLineSchema,
+  citySchema,
+  postalCodeSchema,
+} from "@/features/users/personal-data-field-schemas";
 import type { components } from "@/lib/api/schema";
 
 /** The request body of `PATCH /api/v1/me` (generated type). */
 export type ProfileCompletionRequest =
   components["schemas"]["OwnAccountChangeRequest"];
 
-/** Most characters of the street and house number. */
-export const MAXIMUM_ADDRESS_LINE_CHARACTERS = 100;
-
-/** Most characters of the city. */
-export const MAXIMUM_CITY_CHARACTERS = 50;
-
-// A German postal code: exactly 5 ASCII digits, like the server.
-const germanPostalCodePattern = /^[0-9]{5}$/;
-
 /**
- * Build the rule of one address text: trimmed, not empty, and at most the
- * given number of characters. Like the server, a character is one Unicode
- * code point, so an emoji counts once.
- *
- * @param maximumCharacters - The most characters the text may have.
- * @returns The Zod rule.
- */
-function createAddressTextSchema(maximumCharacters: number) {
-  return z
-    .string()
-    .trim()
-    .min(1, "required")
-    .refine(
-      (addressText) => Array.from(addressText).length <= maximumCharacters,
-      "too_long",
-    );
-}
-
-/**
- * The Zod schema of the profile completion form. Each error message is a
+ * The Zod schema of the profile completion form, built from the shared
+ * address rules (personal-data-field-schemas). Each error message is a
  * field error code with a text in the `fieldErrors` group of the message
  * files.
  */
 export const profileCompletionFormSchema = z.object({
-  addressLine: createAddressTextSchema(MAXIMUM_ADDRESS_LINE_CHARACTERS),
-  postalCode: z
-    .string()
-    .trim()
-    .min(1, "required")
-    .regex(germanPostalCodePattern, "invalid_format"),
-  city: createAddressTextSchema(MAXIMUM_CITY_CHARACTERS),
+  addressLine: addressLineSchema,
+  postalCode: postalCodeSchema,
+  city: citySchema,
 });
 
 /** The form values while the user types. */
