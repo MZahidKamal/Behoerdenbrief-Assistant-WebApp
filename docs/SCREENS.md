@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.13
+**Document Version:** 0.14
 **Status:** Draft
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-17
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later
@@ -254,7 +254,7 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 **API:** `PATCH /me` with all three address fields together → `200`. Then `GET /billing/subscription` → success message "Free trial started, ends DD.MM.YYYY" (reactivated accounts get no trial: text and link to S-15).
 **After:** → S-09. Reference numbers can be added later in S-13.
 **Layout:** a single centered card (max 640 px) inside the app shell without the sidebar items (only logo and logout), because nothing else works before this step.
-**Built so far:** T-104 adds the route with its title only, so the redirect has a target; T-105 adds the form (MEMORY D-237).
+**Built so far:** T-105 adds the form inside a card (MEMORY D-238); after saving, the route guard leads to S-09. The trial message waits for `GET /billing/subscription` (T-209, K-66). The app shell without sidebar items comes with the app-shell task.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -750,3 +750,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-16 | 0.11 | S-25: the 404 part is built (`app/not-found.tsx`, link to `/`); §1 task number for S-25 (T-400, MEMORY D-235) |
 | 2026-12-16 | 0.12 | S-06: three states, reset link with a token hash, session end after the new password (T-102, MEMORY D-236); S-03: "Password changed" info |
 | 2026-12-16 | 0.13 | §1.1: built as a client guard in `app/(user)/layout.tsx`, `next` only when never logged in on the page, `active` away from `/complete-profile`, first-status rule for `/`, `/login`, `/register`, `account_deleted` from every page; S-08, S-09: minimal pages (T-104, MEMORY D-237) |
+| 2026-12-17 | 0.14 | S-08: the form is built; the trial message waits for T-209 (T-105, MEMORY D-238, K-66) |

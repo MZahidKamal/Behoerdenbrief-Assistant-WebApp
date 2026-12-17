@@ -4,7 +4,7 @@
  * takes the browser path. The server path is tested in
  * query-client-server.test.ts.
  */
-import { QueryClient } from "@tanstack/react-query";
+import { onlineManager, QueryClient } from "@tanstack/react-query";
 import { describe, expect, it } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
@@ -53,6 +53,44 @@ describe("createQueryClient", () => {
     expect(queryClient.getDefaultOptions().queries?.retry).toBe(
       shouldRetryQuery,
     );
+  });
+
+  it("test_create_query_client_fails_mutation_at_once_when_offline", async () => {
+    // Arrange: the browser reports that it is offline.
+    onlineManager.setOnline(false);
+    try {
+      const queryClient = createQueryClient();
+      const mutation = queryClient.getMutationCache().build(queryClient, {
+        mutationFn: async () => {
+          throw createApiError(0, "network_error");
+        },
+      });
+
+      // Act: a paused mutation would still wait after 50 ms.
+      const mutationOutcome = await Promise.race([
+        mutation.execute(undefined).then(
+          () => "succeeded",
+          () => "failed",
+        ),
+        new Promise<string>((resolve) => {
+          setTimeout(() => resolve("still waiting"), 50);
+        }),
+      ]);
+
+      // Assert
+      expect(mutationOutcome).toBe("failed");
+      expect(mutation.state.isPaused).toBe(false);
+    } finally {
+      onlineManager.setOnline(true);
+    }
+  });
+
+  it("test_create_query_client_keeps_query_network_mode_default", () => {
+    // Act
+    const queryClient = createQueryClient();
+
+    // Assert: only mutations change; queries keep the TanStack default.
+    expect(queryClient.getDefaultOptions().queries?.networkMode).toBeUndefined();
   });
 });
 
