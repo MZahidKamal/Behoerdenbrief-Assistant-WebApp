@@ -1,7 +1,7 @@
 /**
  * Unit tests for ExpiredSessionHandler (SECURITY §4.2; SCREENS §1.1,
- * §2.3; MEMORY D-234). The Supabase auth client, the App Router and the
- * login status are fakes; the query client is real, so failed queries
+ * §2.3; MEMORY D-234, D-237). The Supabase auth client, the full page
+ * load and the login status are fakes; the query client is real, so failed queries
  * and mutations reach the handler as in the app.
  */
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
@@ -15,23 +15,27 @@ import { createQueryClient } from "@/lib/query-client";
 import {
   rememberDeliberateLogout,
   rememberPasswordChangedLogout,
+  takeAccountDeletedLogout,
   takeDeliberateLogout,
   takePasswordChangedLogout,
 } from "@/lib/session-end";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
-const { fakeLoginState, fakeRouter, signOutMock } = vi.hoisted(() => ({
-  fakeLoginState: { status: "loading" as AuthSessionStatus },
-  fakeRouter: { replace: vi.fn(), push: vi.fn() },
-  signOutMock: vi.fn(),
-}));
+const { fakeLoginState, fakeBrowserNavigation, signOutMock } = vi.hoisted(
+  () => ({
+    fakeLoginState: { status: "loading" as AuthSessionStatus },
+    fakeBrowserNavigation: { replaceLocation: vi.fn() },
+    signOutMock: vi.fn(),
+  }),
+);
 
 vi.mock("@/lib/supabase", () => ({
   getSupabaseAuthClient: () => ({ signOut: signOutMock }),
 }));
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => fakeRouter,
+// jsdom cannot load a new page, so the full page load is a fake.
+vi.mock("@/lib/browser-navigation", () => ({
+  replaceLocation: fakeBrowserNavigation.replaceLocation,
 }));
 
 vi.mock("@/lib/AuthSessionProvider", () => ({
@@ -122,10 +126,10 @@ async function failMutation(queryClient: QueryClient, error: Error) {
 beforeEach(() => {
   signOutMock.mockReset();
   signOutMock.mockResolvedValue({ error: null });
-  fakeRouter.replace.mockReset();
-  fakeRouter.push.mockReset();
+  fakeBrowserNavigation.replaceLocation.mockReset();
   takeDeliberateLogout();
   takePasswordChangedLogout();
+  takeAccountDeletedLogout();
   window.history.replaceState(null, "", "/letters/abc?page=2#top");
 });
 
@@ -190,6 +194,32 @@ describe("ExpiredSessionHandler: API 401", () => {
     // Assert
     expect(signOutMock).not.toHaveBeenCalled();
   });
+
+  it("test_handler_signs_out_locally_when_query_fails_with_account_deleted", async () => {
+    // Arrange
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    // Act
+    await failQuery(queryClient, buildApiError(403, "account_deleted"));
+
+    // Assert: this browser signs out, and the mark is set for the redirect.
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
+    expect(takeAccountDeletedLogout()).toBe(true);
+  });
+
+  it("test_handler_keeps_session_on_account_deleted_on_login_page", async () => {
+    // Arrange: the login form handles its own errors (useLogIn).
+    window.history.replaceState(null, "", "/login");
+    const { queryClient } = renderExpiredSessionHandler("authenticated");
+
+    // Act
+    await failMutation(queryClient, buildApiError(403, "account_deleted"));
+
+    // Assert
+    expect(signOutMock).not.toHaveBeenCalled();
+    expect(takeAccountDeletedLogout()).toBe(false);
+  });
 });
 
 describe("ExpiredSessionHandler: end of the session", () => {
@@ -201,8 +231,8 @@ describe("ExpiredSessionHandler: end of the session", () => {
     changeStatus("unauthenticated");
 
     // Assert
-    expect(fakeRouter.replace).toHaveBeenCalledTimes(1);
-    expect(fakeRouter.replace).toHaveBeenCalledWith(
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledTimes(1);
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledWith(
       "/login?next=%2Fletters%2Fabc%3Fpage%3D2%23top&reason=session_ended",
     );
   });
@@ -216,8 +246,8 @@ describe("ExpiredSessionHandler: end of the session", () => {
     changeStatus("unauthenticated");
 
     // Assert
-    expect(fakeRouter.replace).toHaveBeenCalledTimes(1);
-    expect(fakeRouter.replace).toHaveBeenCalledWith("/login");
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledTimes(1);
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledWith("/login");
     expect(takeDeliberateLogout()).toBe(false);
   });
 
@@ -232,8 +262,8 @@ describe("ExpiredSessionHandler: end of the session", () => {
 
     // Assert: the login page with the reason and no `next` path; the mark
     // is used up.
-    expect(fakeRouter.replace).toHaveBeenCalledTimes(1);
-    expect(fakeRouter.replace).toHaveBeenCalledWith(
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledTimes(1);
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledWith(
       "/login?reason=password_changed",
     );
     expect(takePasswordChangedLogout()).toBe(false);
@@ -247,7 +277,7 @@ describe("ExpiredSessionHandler: end of the session", () => {
     changeStatus("unauthenticated");
 
     // Assert
-    expect(fakeRouter.replace).not.toHaveBeenCalled();
+    expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
   });
 
   it("test_handler_does_not_redirect_when_session_ends_on_login_page", () => {
@@ -260,7 +290,25 @@ describe("ExpiredSessionHandler: end of the session", () => {
     changeStatus("unauthenticated");
 
     // Assert: no redirect, and the mark does not stay for later.
-    expect(fakeRouter.replace).not.toHaveBeenCalled();
+    expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
     expect(takeDeliberateLogout()).toBe(false);
+  });
+
+  it("test_handler_goes_to_account_deleted_login_path_after_account_deleted", async () => {
+    // Arrange: a user page got `403 account_deleted`.
+    const { queryClient, changeStatus } =
+      renderExpiredSessionHandler("authenticated");
+    await failQuery(queryClient, buildApiError(403, "account_deleted"));
+
+    // Act: the SIGNED_OUT event ends the session.
+    changeStatus("unauthenticated");
+
+    // Assert: the login page with the reason and no `next` path; the mark
+    // is used up.
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledTimes(1);
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledWith(
+      "/login?reason=account_deleted",
+    );
+    expect(takeAccountDeletedLogout()).toBe(false);
   });
 });

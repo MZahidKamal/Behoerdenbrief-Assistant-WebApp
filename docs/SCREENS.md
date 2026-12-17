@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.12
+**Document Version:** 0.13
 **Status:** Draft
 **Last updated:** 2026-12-16
 
@@ -56,6 +56,8 @@ All routes are named in ARCHITECTURE §6 (0.48); the place of the 2FA set-up is 
 | `is_read_only = true` | Pages open normally with the read-only banner (UI_DESIGN §10) |
 | API returns `403 account_deleted` | Logout → `/login` with the info "account deleted; you can reactivate it" and a link to S-07 |
 | Logged in, opens `/`, `/login` or `/register` | `/dashboard` |
+
+Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/layout.tsx` checks every user page; `next` holds path, query and hash, and is only set when the user was never logged in on the page (an ending session follows §2.3). An `active` account on `/complete-profile` goes to `/dashboard`. On `/`, `/login` and `/register` the redirect to `/dashboard` happens only when the first known status is logged in, so a login on the page keeps its own redirect. The `403 account_deleted` row works from every page except `/login`. Admin routes follow with S-16. Until the browser knows the login status, `/login` and `/register` show "Checking your login …" instead of the form, so a logged-in user never sees the form before `/dashboard` opens.
 
 ## 2. Global Patterns
 
@@ -252,6 +254,7 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 **API:** `PATCH /me` with all three address fields together → `200`. Then `GET /billing/subscription` → success message "Free trial started, ends DD.MM.YYYY" (reactivated accounts get no trial: text and link to S-15).
 **After:** → S-09. Reference numbers can be added later in S-13.
 **Layout:** a single centered card (max 640 px) inside the app shell without the sidebar items (only logo and logout), because nothing else works before this step.
+**Built so far:** T-104 adds the route with its title only, so the redirect has a target; T-105 adds the form (MEMORY D-237).
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -273,6 +276,7 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 
 **Purpose:** show first what needs attention.
 **PRD:** E-03, H-01, B-02, B-09.
+**Built so far:** T-104 adds the route with the page title "Home" only; the sections follow in later tasks (MEMORY D-237).
 
 | Section | Content | Data |
 |---|---|---|
@@ -745,3 +749,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-16 | 0.10 | §2.3: a `401` signs out this browser and leads to `/login?next=…&reason=session_ended` with an info alert; the Logout button leads to `/login` without `next` (T-101, MEMORY D-234) |
 | 2026-12-16 | 0.11 | S-25: the 404 part is built (`app/not-found.tsx`, link to `/`); §1 task number for S-25 (T-400, MEMORY D-235) |
 | 2026-12-16 | 0.12 | S-06: three states, reset link with a token hash, session end after the new password (T-102, MEMORY D-236); S-03: "Password changed" info |
+| 2026-12-16 | 0.13 | §1.1: built as a client guard in `app/(user)/layout.tsx`, `next` only when never logged in on the page, `active` away from `/complete-profile`, first-status rule for `/`, `/login`, `/register`, `account_deleted` from every page; S-08, S-09: minimal pages (T-104, MEMORY D-237) |

@@ -6,19 +6,23 @@
  * §2.3; MEMORY D-234). It shows nothing.
  */
 import { useQueryClient } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
 
 import {
   useAuthSession,
   type AuthSessionStatus,
 } from "@/lib/AuthSessionProvider";
+import { replaceLocation } from "@/lib/browser-navigation";
 import {
+  buildLoginPathAfterAccountDeleted,
   buildLoginPathAfterPasswordChange,
   buildLoginPathAfterSessionEnd,
+  isAccountDeletedError,
   isEndedSessionError,
   isLoginPath,
   loginPath,
+  rememberAccountDeletedLogout,
+  takeAccountDeletedLogout,
   takeDeliberateLogout,
   takePasswordChangedLogout,
 } from "@/lib/session-end";
@@ -32,18 +36,26 @@ import { getSupabaseAuthClient } from "@/lib/supabase";
  */
 export function ExpiredSessionHandler(): null {
   const queryClient = useQueryClient();
-  const router = useRouter();
   const { status } = useAuthSession();
   const previousStatusRef = useRef<AuthSessionStatus>(status);
 
-  // A 401 from any query or mutation ends this browser's session. The
-  // login page handles its own errors (useLogIn), so it is skipped there.
-  // The SIGNED_OUT event then changes the status, and the effect below
-  // leads to the login page.
+  // A 401 or a `403 account_deleted` from any query or mutation ends this
+  // browser's session (SCREENS §1.1, §2.3). The login page handles its own
+  // errors (useLogIn), so it is skipped there. The SIGNED_OUT event then
+  // changes the status, and the effect below leads to the login page.
   useEffect(() => {
     function signOutWhenSessionEnded(error: unknown) {
-      if (!isEndedSessionError(error) || isLoginPath(window.location.pathname)) {
+      const isAccountDeleted = isAccountDeletedError(error);
+      if (
+        (!isEndedSessionError(error) && !isAccountDeleted) ||
+        isLoginPath(window.location.pathname)
+      ) {
         return;
+      }
+      // A deleted account leads to the login page with the reactivation
+      // info instead of the session-ended info.
+      if (isAccountDeleted) {
+        rememberAccountDeletedLogout();
       }
       void getSupabaseAuthClient().signOut({ scope: "local" });
     }
@@ -88,21 +100,32 @@ export function ExpiredSessionHandler(): null {
 
     const isDeliberateLogout = takeDeliberateLogout();
     const isPasswordChangedLogout = takePasswordChangedLogout();
+    const isAccountDeletedLogout = takeAccountDeletedLogout();
     if (isLoginPath(window.location.pathname)) {
       return;
     }
     // After a new password from a reset link, the login page says that the
     // password was changed (SCREENS S-06).
+    // Every way out is a full page load, not a client navigation: Next.js
+    // keeps visited pages hidden with their state (Cache Components), and
+    // only a new page clears that state and the cached queries of the
+    // ended session (MEMORY D-237).
     if (isPasswordChangedLogout) {
-      router.replace(buildLoginPathAfterPasswordChange());
+      replaceLocation(buildLoginPathAfterPasswordChange());
       return;
     }
-    router.replace(
+    // After a `403 account_deleted`, the login page offers reactivation
+    // (SCREENS §1.1).
+    if (isAccountDeletedLogout) {
+      replaceLocation(buildLoginPathAfterAccountDeleted());
+      return;
+    }
+    replaceLocation(
       isDeliberateLogout
         ? loginPath
         : buildLoginPathAfterSessionEnd(window.location),
     );
-  }, [status, router]);
+  }, [status]);
 
   return null;
 }

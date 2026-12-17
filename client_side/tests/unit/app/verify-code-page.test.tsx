@@ -33,5 +33,8 @@ describe("VerifyCodePage", () => {
         name: englishMessages.verificationCode.submit,
       }),
     ).toBeDefined();
+    expect(
+      screen.queryByText(englishMessages.authLayout.tagline),
+    ).not.toBeNull();
   });
 });

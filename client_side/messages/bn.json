@@ -189,6 +189,20 @@
     "text": "এই পাতাটি নেই বা সরিয়ে নেওয়া হয়েছে। ঠিকানাটি দেখে নিন, অথবা শুরুর পাতায় যান।",
     "startPageLink": "শুরুর পাতায় যান"
   },
+  "userRouteGuard": {
+    "loadingText": "আপনার অ্যাকাউন্ট লোড হচ্ছে …",
+    "errorTitle": "আপনার অ্যাকাউন্ট লোড করা যায়নি",
+    "retryButton": "আবার চেষ্টা করুন"
+  },
+  "dashboard": {
+    "title": "হোম"
+  },
+  "completeProfile": {
+    "title": "আপনার প্রোফাইল সম্পূর্ণ করুন"
+  },
+  "loggedInUserRedirect": {
+    "loadingText": "আপনার লগইন যাচাই করা হচ্ছে …"
+  },
   "fieldErrors": {
     "required": "অনুগ্রহ করে এই ঘরটি পূরণ করুন।",
     "too_long": "লেখাটি খুব লম্বা।",

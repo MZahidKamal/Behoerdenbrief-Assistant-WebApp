@@ -7,10 +7,13 @@ import { describe, expect, it } from "vitest";
 import { ApiError } from "@/lib/api/client";
 import {
   buildLoginPathAfterSessionEnd,
+  buildLoginPathForProtectedPage,
   isEndedSessionError,
   buildLoginPathAfterPasswordChange,
+  rememberAccountDeletedLogout,
   rememberDeliberateLogout,
   rememberPasswordChangedLogout,
+  takeAccountDeletedLogout,
   takeDeliberateLogout,
   takePasswordChangedLogout,
 } from "@/lib/session-end";
@@ -120,6 +123,43 @@ describe("rememberPasswordChangedLogout and takePasswordChangedLogout", () => {
     // Act
     const firstMark = takePasswordChangedLogout();
     const secondMark = takePasswordChangedLogout();
+
+    // Assert
+    expect(markBeforeLogout).toBe(false);
+    expect(firstMark).toBe(true);
+    expect(secondMark).toBe(false);
+  });
+});
+
+describe("buildLoginPathForProtectedPage", () => {
+  it("test_build_login_path_for_protected_page_keeps_path_query_and_hash", () => {
+    // Arrange
+    const currentLocation = {
+      pathname: "/letters/abc",
+      search: "?page=2&sort=new",
+      hash: "#top",
+    };
+
+    // Act
+    const loginPathForProtectedPage =
+      buildLoginPathForProtectedPage(currentLocation);
+
+    // Assert: only `next`, no `reason`, because no session ended.
+    expect(loginPathForProtectedPage).toBe(
+      "/login?next=%2Fletters%2Fabc%3Fpage%3D2%26sort%3Dnew%23top",
+    );
+  });
+});
+
+describe("rememberAccountDeletedLogout and takeAccountDeletedLogout", () => {
+  it("test_take_account_deleted_logout_is_true_once_after_remember", () => {
+    // Arrange
+    const markBeforeLogout = takeAccountDeletedLogout();
+    rememberAccountDeletedLogout();
+
+    // Act
+    const firstMark = takeAccountDeletedLogout();
+    const secondMark = takeAccountDeletedLogout();
 
     // Assert
     expect(markBeforeLogout).toBe(false);
