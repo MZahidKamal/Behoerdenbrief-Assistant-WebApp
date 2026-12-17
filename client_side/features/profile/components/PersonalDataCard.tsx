@@ -27,6 +27,9 @@ const statusTextKeys = {
   "savedText" | "noChangesText" | undefined
 >;
 
+// How long the status text stays after the form closed (MEMORY D-240).
+const statusTextDisplayMilliseconds = 5000;
+
 /** The props of the personal data card. */
 type PersonalDataCardProps = {
   /** Gives the current time for the age check; tests pass a fixed time. */
@@ -70,6 +73,20 @@ export function PersonalDataCard({ getCurrentTime }: PersonalDataCardProps) {
     editButtonElement.focus();
   });
 
+  // The status text clears itself after a while, so an old result does not
+  // stay on the page; each close starts the time again.
+  useEffect(() => {
+    if (closeResult === null) {
+      return;
+    }
+    const statusClearTimeoutId = setTimeout(() => {
+      setCloseResult(null);
+    }, statusTextDisplayMilliseconds);
+    return () => {
+      clearTimeout(statusClearTimeoutId);
+    };
+  }, [closeResult, closedFormCount]);
+
   const ownAccount = ownAccountQuery.data;
   if (ownAccount === undefined) {
     return null;
@@ -104,11 +121,6 @@ export function PersonalDataCard({ getCurrentTime }: PersonalDataCardProps) {
             {translateProfile("personalDataText")}
           </p>
         </div>
-
-        {/* The result of the last close; screen readers read it out. */}
-        <p role="status" className="text-body text-foreground">
-          {statusTextKey === undefined ? "" : translateProfile(statusTextKey)}
-        </p>
 
         {isEditing ? (
           <PersonalDataForm
@@ -156,6 +168,12 @@ export function PersonalDataCard({ getCurrentTime }: PersonalDataCardProps) {
             </Button>
           </>
         )}
+
+        {/* The result of the last close, after the Edit button; screen
+            readers read it out. */}
+        <p role="status" className="text-body text-foreground">
+          {statusTextKey === undefined ? "" : translateProfile(statusTextKey)}
+        </p>
       </CardContent>
     </Card>
   );

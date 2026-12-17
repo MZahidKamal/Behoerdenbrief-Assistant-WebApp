@@ -9,7 +9,12 @@
  */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMessages, useTranslations, type Messages } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent as ReactMouseEvent,
+} from "react";
 import { useForm, type Resolver } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -103,6 +108,19 @@ function joinDescriptionIds(
     (descriptionId): descriptionId is string => descriptionId !== false,
   );
   return presentIds.length > 0 ? presentIds.join(" ") : undefined;
+}
+
+/**
+ * Keep the focus in the field while the mouse is down on Save or Cancel.
+ * Without this, the field's blur check can show an error line that moves
+ * the button before the mouse goes up, so the click is lost (MEMORY D-240).
+ *
+ * @param mouseDownEvent - The mousedown event of the button.
+ */
+function keepFieldFocusOnMouseDown(
+  mouseDownEvent: ReactMouseEvent<HTMLButtonElement>,
+) {
+  mouseDownEvent.preventDefault();
 }
 
 /** The props of the personal data form. */
@@ -364,13 +382,18 @@ export function PersonalDataForm({
         {/* While the request runs, Save shows a spinner and both buttons
             block (UI_DESIGN §11). */}
         <div className="flex flex-col gap-3 md:flex-row">
-          <Button type="submit" isLoading={changeOwnAccount.isPending}>
+          <Button
+            type="submit"
+            isLoading={changeOwnAccount.isPending}
+            onMouseDown={keepFieldFocusOnMouseDown}
+          >
             {translateProfile("saveButton")}
           </Button>
           <Button
             type="button"
             variant="outline"
             disabled={changeOwnAccount.isPending}
+            onMouseDown={keepFieldFocusOnMouseDown}
             onClick={() => {
               onClosed("cancelled");
             }}

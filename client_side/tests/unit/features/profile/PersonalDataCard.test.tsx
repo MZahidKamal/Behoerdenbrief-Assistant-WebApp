@@ -8,9 +8,17 @@
  * status are fakes, so no network call is made.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PersonalDataCard } from "@/features/profile/components/PersonalDataCard";
 import { ownAccountQueryKey } from "@/features/users/hooks/useOwnAccount";
@@ -61,6 +69,9 @@ const changedAccount: OwnAccount = {
 
 // A fixed time in Berlin's day 2026-12-17, for the age check.
 const fixedCurrentTime = new Date("2026-12-17T12:00:00Z");
+
+// The status text stays 5 seconds after the form closed (MEMORY D-240).
+const statusDisplayMilliseconds = 5000;
 
 /** The options the card passes to the mocked `requestApi`. */
 type RequestOptions = { method: string; accessToken?: string; body?: unknown };
@@ -203,6 +214,24 @@ beforeEach(() => {
   fakeApiClient.requestApi.mockReset();
   answerApiCalls(async () => changedAccount);
 });
+
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.useRealTimers();
+});
+
+/** Let waiting promises and zero-delay timers run under fake timers. */
+async function runPendingWork() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+}
+
+/** Save the open form without a change, under fake timers. */
+async function saveWithoutChange() {
+  fireEvent.click(getButton(profileTexts.saveButton));
+  await runPendingWork();
+}
 
 describe("PersonalDataCard", () => {
   it("test_personal_data_card_shows_name_date_and_address_in_read_view", () => {
@@ -632,5 +661,133 @@ describe("PersonalDataCard", () => {
         document.getElementById("personal-data-last-name-error")?.textContent,
       ).toBe(fieldErrorTexts.invalid_format);
     });
+  });
+
+  it("test_personal_data_card_shows_status_after_edit_button", async () => {
+    // Arrange
+    renderPersonalDataCard();
+    openForm();
+
+    // Act
+    fireEvent.click(getButton(profileTexts.saveButton));
+
+    // Assert: the status follows the Edit button in reading order.
+    await waitFor(() => {
+      expect(getStatusText()).toBe(profileTexts.noChangesText);
+    });
+    const editButton = getButton(profileTexts.editButton);
+    expect(editButton.compareDocumentPosition(screen.getByRole("status"))).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
+  });
+
+  it("test_personal_data_card_clears_status_after_five_seconds", async () => {
+    // Arrange
+    vi.useFakeTimers();
+    renderPersonalDataCard();
+    openForm();
+    await saveWithoutChange();
+    expect(getStatusText()).toBe(profileTexts.noChangesText);
+
+    // Act
+    act(() => {
+      vi.advanceTimersByTime(statusDisplayMilliseconds - 1);
+    });
+    const statusTextJustBeforeEnd = getStatusText();
+    act(() => {
+      vi.advanceTimersByTime(1);
+    });
+
+    // Assert
+    expect(statusTextJustBeforeEnd).toBe(profileTexts.noChangesText);
+    expect(getStatusText()).toBe("");
+  });
+
+  it("test_personal_data_card_clears_status_when_edit_opens_again", async () => {
+    // Arrange
+    renderPersonalDataCard();
+    openForm();
+    fireEvent.click(getButton(profileTexts.saveButton));
+    await waitFor(() => {
+      expect(getStatusText()).toBe(profileTexts.noChangesText);
+    });
+
+    // Act: well within the five seconds.
+    openForm();
+
+    // Assert
+    expect(getStatusText()).toBe("");
+  });
+
+  it("test_personal_data_card_clears_status_timer_on_unmount", async () => {
+    // Arrange
+    vi.useFakeTimers();
+    const setTimeoutSpy = vi.spyOn(globalThis, "setTimeout");
+    const clearTimeoutSpy = vi.spyOn(globalThis, "clearTimeout");
+    const consoleErrorSpy = vi.spyOn(console, "error");
+    renderPersonalDataCard();
+    openForm();
+    await saveWithoutChange();
+    const statusTimerIndex = setTimeoutSpy.mock.calls.findIndex(
+      (setTimeoutArguments) => setTimeoutArguments[1] === statusDisplayMilliseconds,
+    );
+    const statusTimerId = setTimeoutSpy.mock.results[statusTimerIndex]?.value;
+
+    // Act
+    cleanup();
+    act(() => {
+      vi.advanceTimersByTime(statusDisplayMilliseconds);
+    });
+
+    // Assert
+    expect(statusTimerId).toBeDefined();
+    expect(clearTimeoutSpy).toHaveBeenCalledWith(statusTimerId);
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["save", profileTexts.saveButton],
+    ["cancel", profileTexts.cancelButton],
+  ])(
+    "test_personal_data_card_%s_mouse_down_keeps_field_focus",
+    (_buttonKind, buttonName) => {
+      // Arrange
+      renderPersonalDataCard();
+      openForm();
+      const button = getButton(buttonName);
+      const mouseDownEvent = createEvent.mouseDown(button);
+
+      // Act
+      fireEvent(button, mouseDownEvent);
+
+      // Assert: the browser does not move the focus to the button.
+      expect(mouseDownEvent.defaultPrevented).toBe(true);
+    },
+  );
+
+  it("test_personal_data_card_mouse_save_after_blur_error_shows_summary", async () => {
+    // Arrange: the empty field shows its error when it loses the focus.
+    renderPersonalDataCard();
+    openForm();
+    typeIntoField(registrationTexts.firstNameLabel, "");
+    fireEvent.blur(getInput(registrationTexts.firstNameLabel));
+    await waitFor(() => {
+      expect(
+        document.getElementById("personal-data-first-name-error")?.textContent,
+      ).toBe(fieldErrorTexts.required);
+    });
+    const saveButton = getButton(profileTexts.saveButton);
+
+    // Act: a mouse click is mousedown, then the click.
+    fireEvent.mouseDown(saveButton);
+    await submitInBrowserOrder(saveButton);
+
+    // Assert: one check without retry, so the render order counts.
+    const summaryTitle = screen.queryByText(completeProfileTexts.errorSummaryTitle);
+    expect(summaryTitle).not.toBeNull();
+    const errorSummary = (summaryTitle as HTMLElement).closest('[role="alert"]');
+    expect(document.activeElement).toBe(errorSummary);
+    expect((errorSummary as HTMLElement).querySelectorAll("li")).toHaveLength(1);
+    expect(getPatchBodies()).toHaveLength(0);
   });
 });
