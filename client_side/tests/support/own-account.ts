@@ -33,3 +33,20 @@ export function buildOwnAccount(
     created_at: "2026-11-19T21:43:00Z",
   };
 }
+
+/**
+ * Build an active own account with a complete profile and an invented
+ * address, as the profile page gets it.
+ *
+ * @returns The account as `GET /api/v1/me` gives it.
+ */
+export function buildOwnAccountWithAddress(): OwnAccount {
+  return {
+    ...buildOwnAccount(),
+    address: {
+      address_line: "Musterstraße 1",
+      postal_code: "60311",
+      city: "Frankfurt am Main",
+    },
+  };
+}
