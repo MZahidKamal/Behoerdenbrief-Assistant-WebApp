@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.99
+**Document Version:** 1.00
 **Status:** Draft
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-17
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -841,11 +841,12 @@ Total: 400 tasks.
   - Learn: Guards in the App Router
   - Note: Done on 2026-12-16. `app/(user)/layout.tsx` wraps every user page in `UserRouteGuard` (Client Component, `features/users/components/`), because the session is in `localStorage` (D-145). The guard reads the path with `usePathname` and decides with `getUserRouteDecision` (`features/users/user-route-guard.ts`): while the status loads it shows "Loading your account …"; a user who was never logged in on this page goes to `/login?next=<path, query, hash>`; an ending session stays with `ExpiredSessionHandler` (D-234). `GET /me` runs through `useOwnAccount` (query key `["users","me"]`); a `verified` account with an incomplete profile goes to `/complete-profile`, an `active` account on `/complete-profile` goes to `/dashboard`; another `GET /me` error hides the page and shows an error alert with "Try again". `LoggedInUserRedirect` on `/`, `/login` and `/register` sends a logged-in user to `/dashboard` only when the first known status is logged in, so a login on the page keeps its own redirect. K-63: every `403 account_deleted` signs out this browser (scope `local`, not on `/login`) and leads to `/login?reason=account_deleted`, where the "account deleted" info shows with the focus. `/login` and `/register` show their form only after the browser knows that the user is not logged in ("Checking your login …" until then); the two user pages export `instant = false`. New minimal pages `/dashboard` (h1 "Home") and `/complete-profile` (h1 only; T-105 fills it). The test builder `buildOwnAccount` moved to `tests/support/own-account.ts`. New texts: group `userRouteGuard`, `dashboard.title`, `completeProfile.title`, `loggedInUserRedirect.loadingText`. Every session end loads the login page as a new page, so no hidden page keeps the old login state; the auth pages render their frame through `AuthFrame`. All 562 tests passed, with 100% coverage on every new and changed file; 38/38 mutations killed. No new dependency. Decisions in MEMORY D-237; K-63 done.
 
-- [ ] **T-105** · Frontend: profile completion
+- [x] **T-105** · Frontend: profile completion
   - Done when: Address form; after saving, the app continues to the main page; component tests
   - Depends on: T-104, T-093
   - Read: PRD A-04, A-09; SCREENS S-08
   - Learn: Multi-step onboarding
+  - Note: Done on 2026-12-17. `/complete-profile` shows `ProfileCompletionForm` (`features/profile/`; schema `profile-completion-form-schema.ts`, helper `profile-completion-api-errors.ts`, hook `useCompleteProfile`): name and date of birth from `GET /me` (DD.MM.YYYY by `lib/german-date.ts`), street and number, postal code and city with the rules of API_DESIGN §1.12 (lengths in code points, postal code `[0-9]{5}`). `PATCH /me` sends only the three trimmed fields; the answer goes into the `["users","me"]` cache, and `UserRouteGuard` alone replaces the page with `/dashboard`; `onMutate` stops a running `GET /me`, so an older answer cannot overwrite the saved one. 422 field errors show at the fields with the error summary; other errors one alert; `401` and `account_deleted` stay with `ExpiredSessionHandler`. `lib/query-client.ts`: mutations use `networkMode: "always"`, so an offline save fails at once with the error alert instead of waiting and running later by itself (found in the hand test). The trial message of S-08 waits for T-209 (K-66). New texts in group `completeProfile`. All 606 tests passed, 100% coverage on every new and changed file; 21/21 mutations killed (M1–M20 and the `networkMode` mutation). No new dependency. Decisions in MEMORY D-238, D-239.
 
 - [ ] **T-106** · Frontend: profile page
   - Done when: Show and edit name, date of birth and address; customer number shown; component tests
@@ -2712,3 +2713,4 @@ Total: 400 tasks.
 | 2026-12-16 | 0.97 | T-400 added and done (own not-found page `app/not-found.tsx` with a link to `/` and its own page title; it replaces the built-in page with its dark-mode body style; 8/8 mutations killed; no new dependency); M05 has 47 tasks, total 400; SCREENS 0.11 S-25, MEMORY 1.17 D-235, K-64 |
 | 2026-12-16 | 0.98 | T-102 done (password reset: request form, reset link with a token hash checked by `verifyOtp`, new password through `POST /me/password`, then logout and the "Password changed" info on the login page; own recovery email template; 20/20 mutations killed; no new dependency); SCREENS 0.12 S-06, S-03, MEMORY 1.18 D-236, K-65 |
 | 2026-12-16 | 0.99 | T-104 done (route protection: `UserRouteGuard` in `app/(user)/layout.tsx` sends logged-out users to `/login?next=…` and verified accounts to `/complete-profile`; `LoggedInUserRedirect` on `/`, `/login`, `/register`; every `403 account_deleted` signs out and leads to the login info; minimal `/dashboard` and `/complete-profile` pages; 38/38 mutations killed; no new dependency); SCREENS 0.13 §1.1, S-08, S-09, MEMORY 1.19 D-237, K-63 done; ARCHITECTURE 0.84 §6 |
+| 2026-12-17 | 1.00 | T-105 done (profile completion form at `/complete-profile`: address with the API rules, `PATCH /me`, answer into the cache, the guard leads to `/dashboard`; mutations fail at once when the browser is offline; 21/21 mutations killed; no new dependency); SCREENS 0.14 S-08, MEMORY 1.20 D-238, D-239, K-66; ARCHITECTURE 0.85 §6 |

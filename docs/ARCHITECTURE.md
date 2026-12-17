@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.84
+**Document Version:** 0.85
 **Status:** Draft
-**Last updated:** 2026-12-16
+**Last updated:** 2026-12-17
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -332,7 +332,7 @@ client_side/
 │   ├── users/                  # registration form, its Zod schema and hook; components/AuthFrame.tsx (frame of the auth pages)
 │   ├── letters/                # components, hooks (TanStack Query), zod schemas
 │   ├── replies/                # Bengali preview, chat box, PDF preview, download / email actions
-│   ├── profile/
+│   ├── profile/                # profile completion form, its Zod schema and hook
 │   ├── notifications/          # push permission, subscription to Web Push
 │   ├── billing/                # plan display, Stripe Checkout / Portal redirects, invoices
 │   └── admin/
@@ -355,6 +355,7 @@ client_side/
 │   ├── QueryProvider.tsx       # Gives the query client to the app (root layout)
 │   ├── usePollingQuery.ts      # Hook: polls a query while its background work runs
 │   ├── berlin-date.ts          # Today's date in Europe/Berlin as YYYY-MM-DD
+│   ├── german-date.ts          # An ISO date shown as DD.MM.YYYY
 │   ├── AuthSessionProvider.tsx # Login state, user and access token for the app (root layout)
 │   ├── ServiceWorkerRegistration.tsx # Registers public/service-worker.js on every page (root layout)
 │   └── development-file-watch.ts # File polling interval of the development server in Docker (§12.3)
@@ -378,6 +379,7 @@ client_side/
 - All API calls go through `lib/api/client.ts` and TanStack Query hooks inside `features/*/hooks`.
 - The access token comes from `getAccessToken()` of `useAuthSession` at the moment of each call; it is never kept in a query key or in module state (MEMORY D-146).
 - Polling uses `usePollingQuery` (`lib/usePollingQuery.ts`, TanStack Query `refetchInterval`): it polls while any status of the data is `queued`, `pending` or `processing`, and not after a failed fetch or while the tab is hidden (MEMORY D-147).
+- Mutations use `networkMode: "always"` (default in `lib/query-client.ts`): offline, a mutation fails at once with `network_error` and the form shows its error alert; it never waits and runs later by itself. Queries keep the TanStack default (MEMORY D-238).
 - Images are compressed in the browser before upload.
 - Push permission is requested only after the user turns on push reminders, never on first visit.
 - The service worker (`public/service-worker.js`) handles only `push` and `notificationclick`, plus `install` and `activate` for updates; it has no `fetch` handler and never caches API requests (API_DESIGN §1.3). `lib/ServiceWorkerRegistration.tsx` registers it on every page with scope `/` and `updateViaCache: "none"`; a new version takes over at once (MEMORY D-149).
@@ -1228,3 +1230,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-15 | 0.82 | §5 tree: `app/initial_data_seed.py` and `seed/initial_data.toml` (TOML instead of YAML) (T-116, MEMORY D-210) |
 | 2026-12-15 | 0.83 | §3.2: `@hookform/resolvers` named in the Forms row; §6: `app/(auth)/layout.tsx`, `app/(auth)/register/`, `features/users/` and `lib/berlin-date.ts` added (T-097, MEMORY D-230) |
 | 2026-12-16 | 0.84 | §6: `app/(user)/layout.tsx` with the route guard; a session end loads the login page as a new page (T-104, MEMORY D-237); auth layout passes pages through, AuthFrame (D-237) |
+| 2026-12-17 | 0.85 | §6: `features/profile/` (profile completion form) and `lib/german-date.ts` in the tree; rule: mutations use `networkMode: "always"` (T-105, MEMORY D-238) |
