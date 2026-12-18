@@ -1,12 +1,12 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.16
+**Document Version:** 0.17
 **Status:** Draft
 **Last updated:** 2026-12-18
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
-> Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later
+> Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
 > **Wireframes are drawn for desktop first** (1440 px, UI_DESIGN §7). Each screen then says how it changes on tablet (768 px) and phone (375 px).
 > Wireframe labels are in **English for readability**. The real texts are keys in `messages/bn.json` and `messages/en.json`; Bengali examples in this document are not final wording. Symbols in wireframes (`[i]`, `(!)`, `↗`) only stand for lucide icons (UI_DESIGN §8).
 > API paths are shown without the `/api/v1` prefix.
@@ -758,3 +758,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-17 | 0.14 | S-08: the form is built; the trial message waits for T-209 (T-105, MEMORY D-238, K-66) |
 | 2026-12-17 | 0.15 | S-13: Account and Personal data cards built (T-106, MEMORY D-240, K-67) |
 | 2026-12-18 | 0.16 | S-09: "My authorities" with cases, contact history and "Write a new letter"; S-12a: header box with Confirm, Edit and earlier versions, translation with bold reference numbers, letter chat; S-12b: recipient and references from the header, `header_not_confirmed`, composed letters; S-08 and S-13: reference numbers removed (MEMORY D-250–D-256) |
+| 2026-12-18 | 0.17 | Header: pointer to DESIGN_HANDOFF §6, the design status of each screen (MEMORY D-241) |

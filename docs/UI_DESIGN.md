@@ -1,12 +1,12 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.7
+**Document Version:** 0.8
 **Status:** Draft
-**Last updated:** 2026-12-02
+**Last updated:** 2026-12-18
 
 > This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
-> Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a
+> Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a · Design handoff to the design chat: DESIGN_HANDOFF.md
 > Items marked **(verify)** must be confirmed in the library or browser documentation during implementation.
 > Where this document needs a change in another document, it is listed in §20 and is not yet approved there.
 
@@ -395,3 +395,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-01 | 0.5 | §14: language cookie `NEXT_LOCALE` read on the server, no language in the URL (verify note done, T-049); default UI language English (UI-O4 decided); AI content always Bengali (MEMORY D-136 – D-138) |
 | 2026-12-01 | 0.6 | §8: own flag SVGs in the language switch as the exception to lucide; §9.2: language switch is a Dropdown Menu with radio items, not a Toggle Group; §9.3: `LanguageSwitch`; §14: dropdown with flags, short codes and language names, cookie attributes (T-050, MEMORY D-139, D-140) |
 | 2026-12-02 | 0.7 | §18.1: icons and manifest built in T-058, all icons drawn in code from one mark (MEMORY D-148); the iOS splash screen check stays open and points to T-324 |
+| 2026-12-18 | 0.8 | Header: pointer to DESIGN_HANDOFF.md, the handoff to the design chat (MEMORY D-241) |
