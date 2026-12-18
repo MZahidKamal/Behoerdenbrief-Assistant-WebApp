@@ -137,6 +137,7 @@ appears after 1–2 seconds (MEMORY D-126). After a change in
 - [RAG](docs/RAG.md) — knowledge ingestion, retrieval and prompts
 - [UI_DESIGN](docs/UI_DESIGN.md) — look and feel, colours, components, accessibility
 - [SCREENS](docs/SCREENS.md) — every screen: route, content, states and wireframe
+- [DESIGN_HANDOFF](docs/DESIGN_HANDOFF.md) — handoff to the design chat: rules, page status, output format
 - [RULES](docs/RULES.md) — development rules
 - [TASKS](docs/TASKS.md) — build plan
 - [MEMORY](docs/MEMORY.md) — decisions and open checks

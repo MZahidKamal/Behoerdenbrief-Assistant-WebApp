@@ -1,0 +1,467 @@
+# DESIGN_HANDOFF
+
+**Product:** Behördenbrief Assistant (Web App)
+**Document Version:** 0.1
+**Status:** Draft
+**Last updated:** 2026-12-18
+
+> This document is the only source the **design chat** reads. It says what the design may change, what it must keep, which pages exist, and which files the design chat must deliver.
+> The design chat cannot see the code or the other documents. Everything it needs is in this file.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241.
+
+---
+
+## 1. Purpose and Workflow
+
+### 1.1 Who does what
+
+| Role | Does |
+|---|---|
+| Developer | Owns every decision. Uploads this file to the design chat after every change of it. Reviews and approves each design. Saves the output files under `docs/design/<page-id>/v<major>.<minor>/` and tells the repository side; a docs change in the repository then updates §6 and the version and change log of this file |
+| Design chat | Makes the Design System (tokens and components) and the page designs as artboards at desktop, tablet and phone size. Follows §4 and §5. Delivers the files of §8 for every approved page |
+| Implementation task (in the repository, later) | Builds an approved design into the web app, with all tests passing (§9) |
+
+### 1.2 Gates
+
+1. **Design System first.** No page design is approved before the Design System has an approved version.
+2. **One page at a time.** The developer names the page (screen id from §6). The design chat designs it for desktop, tablet and phone and shows every state of §7.
+3. **Approval.** Only the developer approves. The approval names the version, for example "S-13 v1.0 approved".
+4. **Output.** After approval the design chat delivers the files of §8. The developer saves them under `docs/design/<page-id>/v<major>.<minor>/` (for example `docs/design/S-13/v1.0/`) and tells the repository side. A docs change in the repository (not the developer by hand) then updates the status in §6, and the version and change log of this file.
+5. **Implementation.** A separate task builds the design into the app (§9). Until then the app keeps its plain UI (MEMORY D-239).
+
+### 1.3 Versions
+
+- Every output has a version: `<page-id> v<major>.<minor>`, for example `S-13 v1.0`. The Design System uses the id `design-system`.
+- **Minor** (v1.0 → v1.1): small changes in look (colour shade, spacing, a variant), same layout and same components.
+- **Major** (v1.1 → v2.0): a new layout, new components, or a change that needs a new Design System version.
+- An approved version is never changed. A change is a new version in a new folder.
+- Each page design names the Design System version it is built on.
+
+### 1.4 Keeping this file current
+
+When this file changes, its version goes up (line 4), the date changes (line 6), and the change log at the end gets a row. The developer then uploads the new file to the design chat. The design chat always follows the newest version it was given.
+
+## 2. The Product in Short
+
+- **Users:** Bengali-speaking people in Germany who got a letter from a German authority (for example Techniker Krankenkasse, Jobcenter). They often do not understand the German text, fear a fine or a missed deadline, and feel time pressure. The design must **calm first, then guide** (UI_DESIGN §1).
+- **What the app does:** the user uploads a photo of the letter; the app explains it in Bengali, shows the deadline, and helps to write a correct German reply.
+- **Languages:** the whole UI is in **English** (default) or **Bengali**, switched by the user. The explanation, the reply preview and the AI chat are always in Bengali. German text from letters (authority names, reference numbers) stays German.
+- **Devices:** **desktop first**, responsive for tablet and phone, with no feature missing on a small screen. The upload screen must also work well with the phone camera (UI_DESIGN §2 principle 6).
+- **Design principles (UI_DESIGN §2):** reassurance first, details after · a deadline is never red (amber with icon and text) · soft, slow motion · honest about uncertainty (calm info style, not error) · never colour alone (colour + icon + text) · trust and privacy visible (disclaimer) · quiet: one primary action per view, few colours, whitespace instead of lines.
+- **Style direction:** minimal and clean. No purple or pink "AI" gradients, no glassmorphism, no emoji as icons, no stock photos of people, no generated pictures.
+
+## 3. The Tech the Design Must Fit
+
+### 3.1 Stack
+
+- **Next.js 16.4.6** (App Router) with **React 19.3.1** and **Tailwind CSS 4.3.5** (theme tokens as CSS variables in `app/globals.css`, linked to Tailwind with `@theme inline`).
+- **next-intl 4.16.2** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
+- **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.9.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.85.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
+- Tailwind breakpoints stay at their defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px. Layout changes happen only at `md`, `lg` and `xl`.
+- **Light mode only.** The code has no dark mode. Do not design a dark mode.
+
+### 3.2 Colour tokens that exist today
+
+Names follow shadcn/ui; "own" marks a project token. All text pairs pass WCAG 2.2 AA today (UI_DESIGN §3.2).
+
+| Token | Value | Use |
+|---|---|---|
+| `--background` | `#F8FAFF` | Page background |
+| `--foreground` | `#0F172A` | Main text |
+| `--card` | `#FFFFFF` | Cards, inputs |
+| `--card-foreground` | `#0F172A` | Text on cards |
+| `--popover` | `#FFFFFF` | Menus, dialogs |
+| `--popover-foreground` | `#0F172A` | Text in menus |
+| `--primary` | `#1D4ED8` | Main button, links, focus, active mark |
+| `--primary-foreground` | `#FFFFFF` | Text on primary |
+| `--primary-hover` (own) | `#1E40AF` | Hover of primary |
+| `--secondary` | `#E6EEFF` | Sidebar, soft blocks, auth info column |
+| `--secondary-strong` (own) | `#D6E2FF` | Active item, hover on secondary |
+| `--secondary-foreground` | `#1E3A8A` | Text on secondary |
+| `--muted` | `#F1F5F9` | Disabled background, skeletons |
+| `--muted-foreground` | `#475569` | Hints, meta text |
+| `--accent` | `#E6EEFF` | Hover of ghost buttons and menu items |
+| `--accent-foreground` | `#1E3A8A` | Text on accent |
+| `--border` | `#DCE3F0` | Card borders, dividers (decorative) |
+| `--input` | `#64748B` | Borders of inputs and checkboxes |
+| `--ring` | `#1D4ED8` | Focus ring |
+| `--destructive` | `#B42318` | Error text, delete buttons |
+| `--destructive-hover` (own) | `#912018` | Hover of destructive |
+| `--danger-background` (own) | `#FEF3F2` | Error alert background |
+| `--deadline` (own) | `#92400E` | Deadline text and icon; warning alert |
+| `--deadline-background` (own) | `#FEF3C7` | Deadline badge, warning alert background |
+| `--success` (own) | `#067647` | Success text and icon |
+| `--success-background` (own) | `#ECFDF3` | Success alert background |
+| `--info` (own) | `#1E40AF` | Info text and icon |
+| `--info-background` (own) | `#EFF4FF` | Info alert background |
+| `--disabled-foreground` (own) | `#94A3B8` | Disabled text only |
+
+### 3.3 Type tokens that exist today
+
+Font weights: headings 600, labels and buttons 500, text 400. Phone sizes apply below 768 px, desktop sizes from 768 px.
+
+| Token | Phone size / line height | From 768 px |
+|---|---|---|
+| `text-h1` | 24 / 32 px | 30 / 38 px |
+| `text-h2` | 20 / 28 px | 24 / 32 px |
+| `text-h3` | 18 / 26 px | 20 / 28 px |
+| `text-lead` | 17 / 27 px | 18 / 29 px |
+| `text-body` | 16 / 26 px | 16 / 26 px |
+| `text-small` | 14 / 22 px | 14 / 22 px |
+| `text-caption` | 12 / 18 px | 12 / 18 px |
+
+### 3.4 Fonts
+
+- **Noto Sans** (subsets `latin`, `latin-ext`) and **Noto Sans Bengali** (subset `bengali`), weights 400, 500 and 600 only, `display: swap`, served from our own domain.
+- Font stack: Noto Sans, Noto Sans Bengali, `system-ui`, `sans-serif`.
+- A new font family is a new dependency (§5).
+
+### 3.5 Spacing, radius, shadow today
+
+There are **no own tokens** for these yet; the code uses the Tailwind defaults:
+
+- Spacing: 4 px base (4, 8, 12, 16, 24, 32, 48, 64). Page padding 16 px phone, 24 px tablet, 32 px desktop. Content at most 1280 px; reading text at most 720 px; auth forms at most 440 px; profile and form cards at most 640 px.
+- Radius: 8 px buttons, inputs and alerts; 12 px cards and menus; full for pills (the language switch); 4 px checkboxes.
+- Shadow: cards have a border, no shadow; menus use a soft shadow (Tailwind `shadow-md`).
+- Heights: buttons and inputs 40 px with a mouse, 44 px on touch screens.
+
+A design that needs named radius, shadow or spacing values delivers them as **new** tokens (§8.1).
+
+### 3.6 Bengali text needs
+
+- Bengali conjuncts and vowel signs need room: body line height at least 1.6, never cut line heights (no `leading-none` on Bengali labels).
+- Bengali text is often longer than English. German words can be very long ("Familienversicherung", "Versichertennummer"). No fixed widths for buttons, tabs, badges or table columns with text; they grow or wrap.
+- Navigation labels wrap to a second line instead of being cut.
+- Check every design with the longest text of both languages (§7 gives both) at 375 px and 1024 px.
+- Bengali labels may carry the German term in brackets, for example "পোস্ট কোড (Postleitzahl)".
+
+## 4. What the Design May Change
+
+- **Colours:** the values of every token in §3.2, and new tokens, as long as every text pair keeps the contrast of §5 and the meaning of each token stays (for example `--deadline` stays a calm amber, never red).
+- **Type scale:** the sizes, line heights and weights of §3.3 (only weights 400, 500, 600 are loaded; another weight needs the developer's approval (it loads more font files)). Body text never below 16 px; content text never below 14 px.
+- **Spacing:** page padding, gaps, inner space of cards and forms.
+- **Radius and shadows:** all values of §3.5, as new named tokens.
+- **Component look:** colours, borders, radius, sizes, icon placement and the variants of buttons, inputs, alerts, cards, checkboxes, menus and the language switch, as long as all states of UI_DESIGN §9.2 stay (default, hover, focus, pressed, disabled, loading, error).
+- **Layout inside a page:** the arrangement of cards, columns and sections at each breakpoint, as long as the content, the reading order and the order of meaning (§5) stay.
+- **Icons:** which lucide icon is used where, and its size (16, 20 or 24 px), as long as a status keeps its icon and text.
+- **The app name in the header:** its type and placement. The logo itself is still open (UI_DESIGN §19 UI-O2).
+
+## 5. What the Design Must Not Change
+
+- **Routes:** every page keeps its route (§6). No new page, no merged pages, no route in another language.
+- **Form fields:** the same fields, the same required and optional fields, and the same **order of meaning** (for example email before password, street before postal code before city). Two short fields may share a row from 768 px (today: first name and last name, postal code and city); on phones every field has its own row.
+- **Validation rules:** limits and formats stay (date `DD.MM.YYYY`, postal code 5 digits, password at least 12 characters, code 6 digits). The design shows the rules; it never changes them.
+- **Texts:** the meaning of every text and its key stay. A design may shorten the wording only with the developer's approval. **Every new text needs both English and Bengali**, with a proposed key (for example `profile.newHintText`).
+- **Data shown:** the same data in each state; nothing added that the API does not give, nothing left out. The customer number shows only on the profile page.
+- **Accessibility (WCAG 2.2 AA):**
+  - contrast at least 4.5:1 for text and 3:1 for large text and UI parts (input borders, focus ring, icons that carry meaning);
+  - a visible focus ring on every focusable element (today 2 px `--ring` with 2 px offset), never removed or hidden under a sticky bar;
+  - a visible label above every field, no placeholder-only labels;
+  - field errors under the field they belong to, plus the error summary at the top of the form after a failed submit;
+  - everything usable by keyboard, in a logical order; dialogs and menus keep the focus inside;
+  - touch targets at least 44 × 44 px on touch screens, 24 × 24 px with a mouse;
+  - status never by colour alone (colour, icon and text);
+  - works at 200 % zoom and at 320 px width without horizontal scrolling;
+  - motion 150–300 ms, no shaking, bouncing or flashing, and none at all with "reduce motion".
+- **Behaviour:** what a button does, where a link leads, which element takes the focus after an action (for example an alert after a failed login), and when a message shows or hides.
+- **Dependencies:** no new font, icon set, component library, animation library or image without the developer's approval.
+- **Privacy:** no real letters, real names or real personal data in the designs; use the example data of §7.
+
+## 6. Page Status
+
+"Built in app": yes = the route exists in the app today; partly = the route exists but only some sections; planned = not built yet. Planned pages are designed **only when the developer asks**.
+
+| Screen | Route | Built in app | Design status | Output folder | Notes |
+|---|---|---|---|---|---|
+| Design System | — | yes (tokens and 9 components) | Not started | `docs/design/design-system/` | First gate (§1.2) |
+| Site header | every page | yes | Not started | `docs/design/site-header/` | App name, Logout (logged in), language switch. The sidebar app shell of SCREENS §2.1 is planned |
+| S-03 Login | `/login` | yes | Not started | `docs/design/S-03/` | 2FA step planned (T-108) |
+| S-04 Register | `/register` | yes | Not started | `docs/design/S-04/` | |
+| S-05 Verification code | `/verify-code` | yes | Not started | `docs/design/S-05/` | Reactivation mode planned |
+| S-06 Reset password | `/reset-password` | yes | Not started | `docs/design/S-06/` | Three steps on one route |
+| S-08 Complete profile | `/complete-profile` | yes | Not started | `docs/design/S-08/` | Trial message planned (K-66) |
+| S-09 Home | `/dashboard` | partly | Not started | `docs/design/S-09/` | Only title and profile link today; cards planned, incl. "My authorities": design only when the developer asks |
+| S-13 Profile | `/profile` | partly | Not started | `docs/design/S-13/` | Account and personal data built; section navigation, security, my data, delete account planned |
+| S-25 Not found | any unknown URL | partly | Not started | `docs/design/S-25/` | 404 built; general error and offline banner planned |
+| S-01 Landing page | `/` | planned | planned: design only when the developer asks | `docs/design/S-01/` | `/` is an empty placeholder today |
+| S-02 Legal pages | `/legal/impressum`, `/legal/datenschutz`, `/legal/agb` | planned | planned: design only when the developer asks | `docs/design/S-02/` | Language open (SC-O5) |
+| S-07 Reactivate account | `/reactivate` | planned | planned: design only when the developer asks | `docs/design/S-07/` | |
+| S-10 Upload letter | `/upload` | planned | planned: design only when the developer asks | `docs/design/S-10/` | Phone camera |
+| S-11 Letter history | `/letters` | planned | planned: design only when the developer asks | `docs/design/S-11/` | |
+| S-12 Letter detail | `/letters/[id]` | planned | planned: design only when the developer asks | `docs/design/S-12/` | Tabs; S-12a header box, translation, letter chat; S-12b reply; S-12c original pages |
+| S-14 Reminder settings | `/notifications` | planned | planned: design only when the developer asks | `docs/design/S-14/` | |
+| S-15 Subscription | `/subscription` | planned | planned: design only when the developer asks | `docs/design/S-15/` | |
+| S-16 Admin access gate | `/admin` | planned | planned: design only when the developer asks | `docs/design/S-16/` | |
+| S-17 Authorities | `/admin/authorities` | planned | planned: design only when the developer asks | `docs/design/S-17/` | |
+| S-18 Knowledge sources | `/admin/sources` | planned | planned: design only when the developer asks | `docs/design/S-18/` | |
+| S-19 Plans | `/admin/plans` | planned | planned: design only when the developer asks | `docs/design/S-19/` | |
+| S-20 Usage | `/admin/usage` | planned | planned: design only when the developer asks | `docs/design/S-20/` | |
+| S-21 Users | `/admin/users` | planned | planned: design only when the developer asks | `docs/design/S-21/` | |
+| S-22 Billing | `/admin/billing` | planned | planned: design only when the developer asks | `docs/design/S-22/` | |
+| S-23 MCP access tokens | `/admin/mcp-tokens` | planned | planned: design only when the developer asks | `docs/design/S-23/` | |
+| S-24 Audit log | `/admin/audit-log` | planned | planned: design only when the developer asks | `docs/design/S-24/` | |
+| S-26 Account deleted | `/account-deleted` | planned | planned: design only when the developer asks | `docs/design/S-26/` | |
+
+Design status values: Not started · In design · Approved vX.Y · Implemented vX.Y.
+
+## 7. Built Screens: States, Components and Texts
+
+Texts are given as `key`: English / Bengali. `{name}` is a value the app fills in. Error texts come from the group `errors.<code>`; the codes each page can show are named.
+Example data for designs: Rahim Uddin, born 14.05.1990, rahim@example.com, customer number C-000123, Musterstraße 1, 60311 Frankfurt am Main.
+
+### 7.1 Every page: site header
+
+- **Components:** app name (word mark), Logout button (ghost, only while logged in), language switch (pill-shaped outline button with a round flag, short code and chevron; a menu with flag, language name in its own language and a check mark).
+- **States:** logged out (no Logout) · logged in · menu open · language saving (busy) · logout failed (`logout.errorText`).
+- **Texts:**
+  - `layout.appName`: Behördenbrief Assistant / Behördenbrief Assistant
+  - `logout.button`: Log out / লগআউট করুন
+  - `logout.errorText`: Logout failed. Please try again. / লগআউট হয়নি। অনুগ্রহ করে আবার চেষ্টা করুন।
+  - `languageSwitch.triggerLabel` (screen reader name): Language: {shortCode} / ভাষা: {shortCode}
+  - `languageSwitch.menuLabel`: Language / ভাষা
+  - `languageSwitch.englishOption`, `bengaliOption`: English, বাংলা (same in both)
+  - `languageSwitch.englishShortCode`, `bengaliShortCode`: EN, বাং (same in both)
+
+### 7.2 Auth frame (S-03 to S-06)
+
+- **Layout today:** desktop (≥ 1024 px): two columns; left an info column (`secondary` background) with the tagline and three points with check icons; right the form column (max 440 px) with the legal links below. Tablet and phone: only the form column, centered.
+- **Texts:**
+  - `authLayout.tagline`: Help with official letters, in Bengali. / সরকারি চিঠি বুঝতে সাহায্য, বাংলায়।
+  - `authLayout.pointBengaliHelp`: Explanation in Bengali / বাংলায় ব্যাখ্যা
+  - `authLayout.pointPrivacy`: Admin never sees your letters / অ্যাডমিন কখনো আপনার চিঠি দেখে না
+  - `authLayout.pointEuData`: Data stays in the EU / ডেটা ইইউ-তেই থাকে
+  - `authLayout.footerNavigationLabel` (screen reader): Legal pages / আইনি পাতা
+  - `authLayout.footerImpressum`, `footerDatenschutz`, `footerAgb`: Impressum, Datenschutz, AGB (German in both)
+
+### 7.3 Forms: shared states and texts
+
+Every form below has these states: empty · filled · field error (red border, message under the field) · error summary at the top after a failed submit (title and one link per field, takes the focus) · submitting (button with spinner, text kept, disabled) · general error alert (error style, title and text).
+
+- `*.errorSummaryTitle`: Please fix the following: / অনুগ্রহ করে এগুলো ঠিক করুন:
+- `*.errorSummaryItem`: {fieldLabel}: {errorText} (same in both)
+- `fieldErrors.required`: Please fill in this field. / অনুগ্রহ করে এই ঘরটি পূরণ করুন।
+- `fieldErrors.too_long`: This entry is too long. / লেখাটি খুব লম্বা।
+- `fieldErrors.too_short`: The text is too short. / লেখাটি খুব ছোট।
+- `fieldErrors.invalid_format`: This entry has a wrong format. / লেখার ফরম্যাট ঠিক নয়।
+- `fieldErrors.invalid_date`: This date does not exist. / এই তারিখটি নেই।
+- `fieldErrors.minimum_age_not_met`: You must be at least 18 years old. / আপনার বয়স কমপক্ষে ১৮ বছর হতে হবে।
+- `fieldErrors.password_too_short`: The password must have at least 12 characters. / পাসওয়ার্ডে কমপক্ষে ১২টি অক্ষর থাকতে হবে।
+- `fieldErrors.password_rejected`: This password is not safe. Please choose another password. / এই পাসওয়ার্ডটি নিরাপদ নয়। অনুগ্রহ করে অন্য একটি পাসওয়ার্ড বেছে নিন।
+- `fieldErrors.consent_required`: Please accept this to continue. / এগিয়ে যেতে অনুগ্রহ করে এটি মেনে নিন।
+- `fieldErrors.six_digits_required`: Enter the 6 digits. / ৬টি সংখ্যা লিখুন।
+- `fieldErrors.passwords_do_not_match`: The two passwords are not the same. / দুটি পাসওয়ার্ড এক নয়।
+- Often shown error codes: `errors.rate_limited`, `errors.network_error`, `errors.service_unavailable`, `errors.fallback`.
+
+### 7.4 S-03 Login — `/login`
+
+- **Components:** Input (email, password with show/hide icon button), Button (primary "Log in"), Alert (error, info, success), links.
+- **Fields (order):** email, password.
+- **States:** checking the login (only the text `loggedInUserRedirect.loadingText`, no frame) · form · shared form states (§7.3) · wrong login (one general message) · session ended (info, takes the focus) · password changed (success, takes the focus) · account deleted (info with a reactivate link, takes the focus).
+- **Texts:**
+  - `loggedInUserRedirect.loadingText`: Checking your login … / আপনার লগইন যাচাই করা হচ্ছে …
+  - `login.title`: Log in / লগইন করুন
+  - `login.emailLabel`: Email / ইমেইল
+  - `login.passwordLabel`: Password / পাসওয়ার্ড
+  - `login.showPassword`, `hidePassword`: Show password, Hide password / পাসওয়ার্ড দেখান, পাসওয়ার্ড লুকান
+  - `login.submit`: Log in / লগইন করুন
+  - `login.apiErrorTitle`: Login failed / লগইন হয়নি
+  - `login.invalidLoginText`: The email or the password is wrong. / ইমেইল বা পাসওয়ার্ড ভুল।
+  - `login.accountDeletedTitle`: This account has been deleted / এই অ্যাকাউন্টটি মুছে ফেলা হয়েছে
+  - `login.accountDeletedText`: You can reactivate it. / আপনি এটি আবার চালু করতে পারেন।
+  - `login.reactivateAccountLink`: Reactivate account / অ্যাকাউন্ট আবার চালু করুন
+  - `login.forgotPasswordLink`: Forgot password? / পাসওয়ার্ড ভুলে গেছেন?
+  - `login.registerPrompt` + `registerLink`: No account yet? Create an account / এখনও অ্যাকাউন্ট নেই? অ্যাকাউন্ট তৈরি করুন
+  - `login.verifyEmailLink`: Confirm your email with a code / কোড দিয়ে আপনার ইমেইল নিশ্চিত করুন
+  - `login.sessionEndedTitle`: Please log in again / অনুগ্রহ করে আবার লগইন করুন
+  - `login.sessionEndedText`: Your session has ended. Log in again to continue. / আপনার সেশন শেষ হয়ে গেছে। চালিয়ে যেতে আবার লগইন করুন।
+  - `login.passwordChangedTitle`: Password changed / পাসওয়ার্ড পরিবর্তন হয়েছে
+  - `login.passwordChangedText`: Log in with your new password. / আপনার নতুন পাসওয়ার্ড দিয়ে লগইন করুন।
+
+### 7.5 S-04 Register — `/register`
+
+- **Components:** Input, Label, Checkbox (20 px box, 44 px click area), a native expandable block for the full disclaimer, Button, Alert, links.
+- **Fields (order, checked in the code):** email; first name and last name (one row from 768 px); date of birth with hint; password with hint and show/hide; consent "disclaimer" with the expandable full text below it; consent "privacy" with a link below it (new tab). A hint sits between the label and the input.
+- **States:** checking the login · form · disclaimer open or closed · shared form states (§7.3) · "you may already have an account" (info with two links, takes the focus) · "a deleted account exists" (info with a secondary button, takes the focus).
+- **Texts:**
+  - `registration.title`: Create an account / অ্যাকাউন্ট তৈরি করুন
+  - `registration.apiErrorTitle`: Registration failed / নিবন্ধন হয়নি
+  - `registration.emailLabel`: Email / ইমেইল
+  - `registration.firstNameLabel`: First name / নামের প্রথম অংশ
+  - `registration.lastNameLabel`: Last name / নামের শেষ অংশ (পদবি)
+  - `registration.dateOfBirthLabel`: Date of birth / জন্ম তারিখ
+  - `registration.dateOfBirthHint`: Format DD.MM.YYYY, for example 14.05.1990 / ফরম্যাট DD.MM.YYYY, ইংরেজি অঙ্কে, যেমন 14.05.1990
+  - `registration.passwordLabel`: Password / পাসওয়ার্ড
+  - `registration.passwordHint`: At least 12 characters / কমপক্ষে ১২টি অক্ষর
+  - `registration.disclaimerConsentLabel`: I accept the disclaimer / আমি দায়মুক্তি বিবৃতি মেনে নিচ্ছি
+  - `registration.disclaimerToggle`: Read the disclaimer / দায়মুক্তি বিবৃতি পড়ুন
+  - `registration.disclaimerSupportingTool`, `disclaimerNotLegalAdvice`, `disclaimerCheckInformation`, `disclaimerUserDecides`, `disclaimerContactHelp`: five sentences of the full disclaimer (the longest texts of the page; see the message files)
+  - `registration.privacyConsentLabel`: I accept the privacy terms and agree that health and social data in my letters may be processed. / আমি গোপনীয়তা শর্ত মেনে নিচ্ছি, এবং আমার চিঠিতে থাকা স্বাস্থ্য ও সামাজিক তথ্য প্রক্রিয়া করার সম্মতি দিচ্ছি।
+  - `registration.privacyTermsLink`: Read the privacy terms (opens in a new tab) / গোপনীয়তা শর্ত পড়ুন (নতুন ট্যাবে খোলে)
+  - `registration.submit`: Create account / অ্যাকাউন্ট তৈরি করুন
+  - `registration.loginPrompt` + `loginLink`: Already have an account? Log in / আগে থেকেই অ্যাকাউন্ট আছে? লগইন করুন
+  - `registration.possibleExistingAccountTitle`: You may already have an account / আপনার হয়তো আগে থেকেই একটি অ্যাকাউন্ট আছে
+  - `registration.possibleExistingAccountText`: Log in or reset your password. / লগইন করুন অথবা পাসওয়ার্ড রিসেট করুন।
+  - `registration.resetPasswordLink`: Reset password / পাসওয়ার্ড রিসেট করুন
+  - `registration.reactivationAvailableTitle`: A deleted account exists / একটি মুছে ফেলা অ্যাকাউন্ট আছে
+  - `registration.reactivationAvailableText`: You can reactivate it. There is no new free trial. / আপনি এটি আবার চালু করতে পারেন। নতুন করে বিনামূল্যে ট্রায়াল পাওয়া যাবে না।
+  - `registration.reactivateAccountButton`: Reactivate account / অ্যাকাউন্ট আবার চালু করুন
+
+### 7.6 S-05 Verification code — `/verify-code`
+
+- **Components:** Input (code: numeric, 6 digits), Input (email, only when needed), Button (primary "Confirm email", secondary "Send code again"), Alert.
+- **States:** email known ("We sent a code to …") · email unknown (email field above the code) · shared form states (§7.3) · success (the form goes away; only the title and the success alert with the login link stay; the alert takes the focus) · resend notice (neutral) · resend waiting (button disabled, seconds shown for 60 s).
+- **Texts:**
+  - `verificationCode.title`: Confirm your email / আপনার ইমেইল নিশ্চিত করুন
+  - `verificationCode.sentToText`: We sent a code to {email}. / আমরা {email} ঠিকানায় একটি কোড পাঠিয়েছি।
+  - `verificationCode.emailNeededText`: Enter your email and the code from our email. / আপনার ইমেইল ঠিকানা আর ইমেইলে পাওয়া কোডটি লিখুন।
+  - `verificationCode.emailLabel`: Email / ইমেইল
+  - `verificationCode.codeLabel`: Code / কোড
+  - `verificationCode.codeHint`: The 6 digits from the email / ইমেইলে পাওয়া ৬টি সংখ্যা
+  - `verificationCode.submit`: Confirm email / ইমেইল নিশ্চিত করুন
+  - `verificationCode.resendButton`: Send code again / আবার কোড পাঠান
+  - `verificationCode.resendCountdown`: Send code again ({seconds} s) / আবার কোড পাঠান ({seconds} সেকেন্ড)
+  - `verificationCode.resendNoticeText`: If this email is waiting for a code, we sent a new one. / এই ইমেইল ঠিকানায় যদি কোনো কোড পাঠানোর কথা থাকে, তাহলে আমরা একটি নতুন কোড পাঠিয়েছি।
+  - `verificationCode.successTitle`: Email confirmed / ইমেইল নিশ্চিত হয়েছে
+  - `verificationCode.successText`: You can log in now. / এখন আপনি লগইন করতে পারেন।
+  - `verificationCode.loginLink`: Log in / লগইন করুন
+  - `verificationCode.apiErrorTitle`: That did not work / কাজটি হয়নি
+  - Error code shown: `errors.invalid_verification_code`
+
+### 7.7 S-06 Reset password — `/reset-password`
+
+- **Components:** Input, Button, Alert, link.
+- **States:** start (only the title, a moment) · request form (the `requestText` sentence, the email field, the button, then the "Back to login" link) · request sent (info, replaces the sentence and the form, takes the focus; the "Back to login" link stays below it) · checking the link (text only) · link does not work (error, then the request form) · new password form (the h1 changes to `passwordReset.newPasswordTitle`; new password with the hint `passwordReset.passwordHint`, then the repeat, each with show/hide) · time is up (then the request form) · shared form states (§7.3).
+- **Texts:**
+  - `passwordReset.title`: Reset password / পাসওয়ার্ড রিসেট করুন
+  - `passwordReset.requestText`: Enter the email of your account. We will send you a link to set a new password. / আপনার অ্যাকাউন্টের ইমেইল ঠিকানা লিখুন। নতুন পাসওয়ার্ড সেট করার জন্য আমরা আপনাকে একটি লিংক পাঠাব।
+  - `passwordReset.emailLabel`: Email / ইমেইল
+  - `passwordReset.requestSubmit`: Send link / লিংক পাঠান
+  - `passwordReset.requestSentTitle`: Check your email / আপনার ইমেইল দেখুন
+  - `passwordReset.requestSentText`: If an account with this email exists, we sent a link to set a new password. The link is valid for 1 hour. / এই ইমেইল ঠিকানায় যদি কোনো অ্যাকাউন্ট থাকে, তাহলে আমরা নতুন পাসওয়ার্ড সেট করার একটি লিংক পাঠিয়েছি। লিংকটি ১ ঘণ্টা কার্যকর থাকবে।
+  - `passwordReset.checkingLinkText`: Checking the link … / লিংকটি যাচাই করা হচ্ছে …
+  - `passwordReset.invalidLinkTitle`: This link does not work / এই লিংকটি কাজ করছে না
+  - `passwordReset.invalidLinkText`: The link is wrong, already used or expired. Request a new link. / লিংকটি ভুল, আগেই ব্যবহার করা হয়েছে বা মেয়াদ শেষ হয়ে গেছে। একটি নতুন লিংক চেয়ে নিন।
+  - `passwordReset.linkTooOldTitle`: The time is up / সময় শেষ হয়ে গেছে
+  - `passwordReset.linkTooOldText`: Set the new password within 5 minutes after you open the link. Request a new link. / লিংক খোলার পর ৫ মিনিটের মধ্যে নতুন পাসওয়ার্ড সেট করুন। একটি নতুন লিংক চেয়ে নিন।
+  - `passwordReset.newPasswordTitle`: Set a new password / নতুন পাসওয়ার্ড সেট করুন
+  - `passwordReset.newPasswordLabel`: New password / নতুন পাসওয়ার্ড
+  - `passwordReset.passwordHint`: At least 12 characters / কমপক্ষে ১২টি অক্ষর
+  - `passwordReset.passwordRepeatLabel`: Repeat new password / নতুন পাসওয়ার্ডটি আবার লিখুন
+  - `passwordReset.showNewPassword`, `hideNewPassword`, `showRepeatedPassword`, `hideRepeatedPassword`: screen reader names of the show/hide buttons
+  - `passwordReset.newPasswordSubmit`: Save new password / নতুন পাসওয়ার্ড সংরক্ষণ করুন
+  - `passwordReset.apiErrorTitle`: That did not work / কাজটি হয়নি
+  - `passwordReset.backToLoginLink`: Back to login / লগইনে ফিরে যান
+
+### 7.8 User pages: shared states
+
+Every user page first shows the account check: loading (`userRouteGuard.loadingText`) or an error alert with a "Try again" button. A read-only account is not shown on the built pages yet (it comes with the subscription pages).
+
+- `userRouteGuard.loadingText`: Loading your account … / আপনার অ্যাকাউন্ট লোড হচ্ছে …
+- `userRouteGuard.errorTitle`: Your account could not be loaded / আপনার অ্যাকাউন্ট লোড করা যায়নি
+- `userRouteGuard.retryButton`: Try again / আবার চেষ্টা করুন
+
+### 7.9 S-08 Complete profile — `/complete-profile`
+
+- **Components:** Card (max 640 px), Input (`lang="de"`), Label, Button, Alert.
+- **Fields (order):** name and date of birth as read-only text; street and number; postal code (with hint) and city (one row from 768 px, widths 1 : 2).
+- **States:** account check (§7.8) · form · shared form states (§7.3). After saving, the app opens Home; there is no success view.
+- **Texts:**
+  - `completeProfile.title`: Complete your profile / আপনার প্রোফাইল সম্পূর্ণ করুন
+  - `completeProfile.introText`: Your reply letters need your address. Your free trial starts after this step. / উত্তরের চিঠিতে আপনার ঠিকানা লাগবে। এই ধাপের পরে আপনার ফ্রি ট্রায়াল শুরু হবে।
+  - `completeProfile.identityText`: Name: {firstName} {lastName} · born {dateOfBirth} / নাম: {firstName} {lastName} · জন্ম তারিখ: {dateOfBirth}
+  - `completeProfile.addressLineLabel`: Street and number / রাস্তা ও বাড়ির নম্বর (Straße und Hausnummer)
+  - `completeProfile.postalCodeLabel`: Postal code / পোস্ট কোড (Postleitzahl)
+  - `completeProfile.postalCodeHint`: 5 digits, for example 60311 / ৫ সংখ্যা, যেমন 60311
+  - `completeProfile.cityLabel`: City / শহর (Ort)
+  - `completeProfile.submit`: Save address / ঠিকানা সংরক্ষণ করুন
+  - `completeProfile.apiErrorTitle`: Address not saved / ঠিকানা সংরক্ষণ হয়নি
+
+### 7.10 S-09 Home — `/dashboard` (partly built)
+
+- **Today:** account check (§7.8), the title, and a plain link to the profile (until the navigation exists).
+- **Texts:** `dashboard.title`: Home / হোম · `dashboard.profileLink`: Profile / প্রোফাইল
+- The cards of SCREENS S-09 are planned; design them only when the developer asks.
+
+### 7.11 S-13 Profile — `/profile` (partly built)
+
+- **Components:** two Cards in one column (max 640 px), each with an h2; Input, Label, Button (outline "Edit personal data", primary "Save changes", outline "Cancel"), Alert, status text.
+- **Account card:** a list of label and value: customer number with hint; email (read-only) with hint.
+- **Personal data card, read view:** the title and one sentence, then a list of label and value: name, date of birth (DD.MM.YYYY), address in one line (`lang="de"`); button "Edit personal data".
+- **Personal data card, edit form (order, checked in the code):** first name; last name; date of birth with the registration hint; street and number; postal code (with hint) and city (one row from 768 px, widths 1 : 2). The fields start with the saved values; the address fields have `lang="de"`. Save and Cancel are stacked on phones and side by side from 768 px. When the form opens, the focus goes to first name.
+- **States:** account check (§7.8) · read view · edit form · shared form states (§7.3; Cancel is disabled while saving) · saved (status text after the Edit button, gone after 5 s) · nothing changed (status text) · details match another account (error alert with the title `profile.apiErrorTitle` and the text `profile.possibleExistingAccountText`). After Save or Cancel the form goes away and the focus goes back to the Edit button.
+- **Texts:**
+  - `profile.title`: Profile / প্রোফাইল
+  - `profile.accountTitle`: Account / অ্যাকাউন্ট
+  - `profile.customerNumberLabel`: Customer number / গ্রাহক নম্বর
+  - `profile.customerNumberHint`: Only for contact with us. It never appears on your reply letters. / শুধু আমাদের সাথে যোগাযোগের জন্য। এটি কখনো আপনার উত্তরের চিঠিতে থাকে না।
+  - `profile.emailLabel`: Email / ইমেইল
+  - `profile.emailHint`: The email address cannot be changed. / ইমেইল ঠিকানা পরিবর্তন করা যায় না।
+  - `profile.personalDataTitle`: Personal data / ব্যক্তিগত তথ্য
+  - `profile.personalDataText`: Your reply letters use these details. / আপনার উত্তরের চিঠিতে এই তথ্য ব্যবহার হয়।
+  - `profile.nameLabel`: Name / নাম
+  - `profile.addressLabel`: Address / ঠিকানা
+  - `profile.editButton`: Edit personal data / ব্যক্তিগত তথ্য পরিবর্তন করুন
+  - `profile.saveButton`: Save changes / পরিবর্তন সংরক্ষণ করুন
+  - `profile.cancelButton`: Cancel / বাতিল করুন
+  - `profile.savedText`: Your personal data is saved. / আপনার ব্যক্তিগত তথ্য সংরক্ষণ হয়েছে।
+  - `profile.noChangesText`: Nothing was changed. / কিছুই পরিবর্তন করা হয়নি।
+  - `profile.apiErrorTitle`: Changes not saved / পরিবর্তন সংরক্ষণ হয়নি
+  - `profile.possibleExistingAccountText`: These details match another account, so they were not saved. Please check your name and date of birth. / এই তথ্য অন্য একটি অ্যাকাউন্টের সাথে মিলে যায়, তাই সংরক্ষণ হয়নি। অনুগ্রহ করে আপনার নাম ও জন্ম তারিখ দেখে নিন।
+  - The field labels and hints come from the `registration` and `completeProfile` groups (§7.5, §7.9).
+
+### 7.12 S-25 Not found (404)
+
+- **Components:** heading, one sentence, a link styled as the primary button.
+- **Texts:**
+  - `notFound.title`: Page not found / পাতাটি খুঁজে পাওয়া যায়নি
+  - `notFound.text`: This page does not exist or was moved. Check the address, or go to the start page. / এই পাতাটি নেই বা সরিয়ে নেওয়া হয়েছে। ঠিকানাটি দেখে নিন, অথবা শুরুর পাতায় যান।
+  - `notFound.startPageLink`: Go to the start page / শুরুর পাতায় যান
+
+## 8. Output Format for Every Approved Design
+
+For every approved page (and for the Design System) the design chat delivers these files, ready to save in `docs/design/<page-id>/v<major>.<minor>/`:
+
+### 8.1 `design-tokens.json`
+
+- One JSON object with the groups `color`, `typography`, `spacing`, `radius`, `shadow`.
+- Every entry uses the **exact token name of §3** as its key (for example `"--primary"`, `"text-h1"`), with `value` and `status`: `"unchanged"`, `"changed"` (with `previous`) or `"new"`.
+- New tokens follow the naming of §3: kebab-case, a `-foreground` pair for every new background colour that carries text.
+- Every colour pair that carries text lists its contrast ratio (`contrast`, for example `"6.70 on --card"`).
+- A page file lists only tokens that differ from the Design System version it is built on, plus `"designSystemVersion"`.
+
+### 8.2 `spec.md`
+
+1. Title, version, Design System version, date, and the source artifact (its title and link) so the design can be found again.
+2. Layout per breakpoint: phone (< 768), tablet (768–1023), desktop (1024–1279), desktop large (≥ 1280): columns, widths, order of sections, what moves or hides.
+3. Components: each component with its variant, size and tokens, using the names of §3 and the shadcn/ui component names (Button, Input, Label, Checkbox, Alert, Card, Dropdown Menu, …).
+4. Spacing: page padding, gaps and inner space in px and Tailwind steps.
+5. States: every state of §7 for this page, each with what changes on screen.
+6. Texts: every text by key; new texts with proposed key, English and Bengali.
+7. Accessibility notes: contrast of every new pair, focus order, which element takes the focus after an action, touch target sizes, what a screen reader reads.
+8. Changes from the previous version (for v1.1 and later).
+
+### 8.3 Screenshots
+
+- PNG files of the default state at the four test widths of UI_DESIGN §7.1, the same widths as the hand QA (§9): **1440 px** and **1024 px** (desktop), **768 px** (tablet) and **375 px** (phone): `desktop-1440.png`, `desktop-1024.png`, `tablet-768.png`, `phone-375.png`.
+- One more PNG per important state, at 1440 px, named `desktop-1440-<state>.png` (for example `desktop-1440-error-summary.png`).
+- Each file under **500 KB**. Example data only (§5 privacy).
+- If the design chat cannot export a PNG at an exact width or under 500 KB, it says so before the approval, and the developer decides how to take the screenshots.
+
+### 8.4 Design System
+
+The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the same three kinds of files: `design-tokens.json` (all tokens), `spec.md` (every component with all variants and states of UI_DESIGN §9.2, plus type, colour, spacing, radius and shadow scales) and screenshots of the component sheet (`components-desktop-1440.png`, more files when needed, each under 500 KB).
+
+## 9. How the Implementation Task Uses an Output
+
+1. **Order:** the Design System first (tokens into `app/globals.css`, then the components in `components/ui/`), then the pages in the order of §6, one page per task.
+2. **Inputs:** the approved folder only. The task reads `design-tokens.json` and `spec.md`; the screenshots are the visual check.
+3. **Limits:** the task follows §5. Anything in the design that breaks §5 stops the task and goes back to the developer.
+4. **Checks:** all repository checks pass (lint, type check, tests with full coverage, build), and every changed text exists in both message files.
+5. **Hand QA** at four widths: 1440, 1024, 768 and 375 px (UI_DESIGN §7.1), in English and in Bengali, with the keyboard, at 200 % zoom, and with "reduce motion" on. The developer compares each width with the screenshots.
+6. **Status:** after the merge, the row in §6 changes to "Implemented vX.Y".
+
+## 10. Change Log
+
+| Date | Version | Change |
+|---|---|---|
+| 2026-12-18 | 0.1 | First draft: workflow, product, tech, rules for changes, page status, built screens with states and texts, output format, implementation |

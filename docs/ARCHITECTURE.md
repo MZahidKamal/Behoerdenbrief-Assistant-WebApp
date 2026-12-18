@@ -1,12 +1,12 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.87
+**Document Version:** 0.88
 **Status:** Draft
 **Last updated:** 2026-12-18
 
 > This document answers **how the system is organised and built**.
-> Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
+> Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
 > Everything described here is built as part of the project; there is no MVP split.
 
 ---
@@ -1245,3 +1245,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-17 | 0.85 | §6: `features/profile/` (profile completion form) and `lib/german-date.ts` in the tree; rule: mutations use `networkMode: "always"` (T-105, MEMORY D-238) |
 | 2026-12-17 | 0.86 | §6: shared personal data rules in features/users, profile page in features/profile (T-106, MEMORY D-240) |
 | 2026-12-18 | 0.87 | §4: new feature `cases`; `users` without reference numbers; `letters` with header versions, translation, letter chat and composed letters; §7.1: header saved as version 1, step `translating`, Confirm and Edit; §7.2: recipient and reference block from the current header, composed letters; §11.1: new required setting `CASE_REFERENCE_HASH_KEY` (MEMORY D-250–D-256) |
+| 2026-12-18 | 0.88 | Header: pointer to DESIGN_HANDOFF.md (MEMORY D-241) |

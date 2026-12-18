@@ -1,7 +1,7 @@
 # Product Requirements Document (PRD)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.24
+**Document Version:** 0.25
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -427,6 +427,7 @@ All project documents live in `docs/`:
 | RAG.md | Knowledge ingestion, retrieval, prompts, evaluation |
 | UI_DESIGN.md | Look and feel: principles, colours, type, layout, components, accessibility |
 | SCREENS.md | Every screen: route, content, API data, states and wireframe |
+| DESIGN_HANDOFF.md | Handoff to the design chat: what the design may change, page status, output format |
 
 ## 15. Change Log
 
@@ -456,3 +457,4 @@ All project documents live in `docs/`:
 | 2026-11-22 | 0.22 | References to the API design document changed to `API_DESIGN.md` and `API_DESIGN §` (MEMORY D-105) |
 | 2026-12-01 | 0.23 | Design priority in §2: desktop first, responsive for tablet and phone, upload built for the phone camera (UI_DESIGN §2); UI_DESIGN.md and SCREENS.md added to §14 (MEMORY D-132) |
 | 2026-12-18 | 0.24 | Letter header with Confirm and Edit and header versions (E-11, E-12), full Bengali translation (E-13), letter chat (E-14); R-03 uses the current header; A-04 without reference numbers; new §6.13 authority contacts, cases with contact history and new letters without upload (C-01–C-05); H-04, H-06, AD-10 and the main flow updated; §5 new terms (MEMORY D-250–D-256) |
+| 2026-12-18 | 0.25 | §14: DESIGN_HANDOFF.md added to the document list (MEMORY D-241) |
