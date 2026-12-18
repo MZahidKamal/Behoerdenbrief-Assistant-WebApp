@@ -1,9 +1,9 @@
 # Product Requirements Document (PRD)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.23
+**Document Version:** 0.24
 **Status:** Draft
-**Last updated:** 2026-12-01
+**Last updated:** 2026-12-18
 
 > This document answers **what** we are building and **why**.
 > Technical details live in other documents (see [Related Documents](#14-related-documents)).
@@ -77,6 +77,11 @@ Added later by admin: AOK, and Ausländerbehörde last, after a legal check, bec
 | **MCP Server** | An endpoint that follows the Model Context Protocol, so that external AI clients can use the app's tools, one resource and one prompt. It offers only public official information. |
 | **MCP Access Token** | A secret created by admin for one partner (e.g., a counselling centre); an external AI client needs it to use the MCP server over HTTP. Admin can revoke it. |
 | **Letter** | An official letter uploaded by the user as one or more images or a PDF. |
+| **Letter Header** | The facts at the top of a letter: sender authority with department, officer, phone, email and address; receiver; letter date; deadlines; all reference numbers (Aktenzeichen, Kundennummer, BG-Nummer and others). The AI reads it after the upload; the user confirms or corrects it. Every confirmation or correction is kept as a header version; the newest confirmed version is the current header. |
+| **Case (Vorgang)** | One matter of the user at one authority, identified by a reference number found on the user's letters. |
+| **Contact History** | The contact details and reference numbers of a case, taken from the confirmed headers of the user's letters (never the user's own name and address), each with its source letter and letter date. The details of the letter with the newest letter date are the current ones; older details stay as history, marked as older. |
+| **Translation** | The full Bengali translation of a letter, shown below the header box; reference numbers are shown in bold. |
+| **Composed Letter** | A new letter to an authority written without an upload: the user picks a case on the home page, and the reply flow starts with the case's newest contact details and reference numbers. |
 | **Explanation** | The Bengali explanation of a letter: summary, required actions, deadline, whether a reply is needed, sources. |
 | **Bengali Reply Preview** | The content of the planned reply, written in Bengali. It is the basis for the German letter and is updated through the reply chat. |
 | **Reply Chat** | A chat box next to the Bengali preview. The user writes in Banglish, English or Bengali to ask questions or to request additions and changes; the app answers and updates the preview. Saved with the letter. |
@@ -118,6 +123,10 @@ All features below are in scope.
 | E-08 | If reading a letter fails for a technical reason, the user can retry it; the retry is not counted as a new transaction, and a letter that failed for a technical reason does not count towards the monthly limit |
 | E-09 | The recognised authority is shown at the top of the explanation (with a note asking the user to check it when the AI is not sure); if it is wrong, the user picks the right one from the active authorities and the explanation is created again (not counted as a new transaction); the earlier preview, chat and draft are removed, and a change is no longer possible once a reply version has been locked |
 | E-10 | If the letter is from an authority that the app does not support, the user is told so; no explanation is created and the letter does not count towards the monthly limit. If the AI was wrong, the user can pick the right authority from the active authorities and the explanation is created (not counted as a new transaction) |
+| E-11 | A small **header box** is shown above the translation with the letter header (sender authority with department, officer, phone, email, address; receiver; letter date; deadlines; reference numbers) and two buttons, **Confirm** and **Edit**. Edit turns the same box, in the same place, into a form filled with the current values; Save saves at once. The deadlines stay read-only in the box and are corrected only through E-07. The authority itself is changed only through E-09 |
+| E-12 | A confirmed header can be corrected later in the same way; every correction is kept as a new header version, and the history of versions can be seen. A sent reply version keeps the header it was generated with |
+| E-13 | Below the header box the app shows the **full Bengali translation** of the letter; reference numbers are shown in bold |
+| E-14 | Next to the translation there is a **letter chat**: the user asks questions about the letter in Banglish, English or Bengali; answers show what they are based on (official sources, the letter, or both); the chat is saved with the letter and deleted with it |
 
 ### 6.3 User: Reply Letter
 
@@ -125,7 +134,7 @@ All features below are in scope.
 |---|---|
 | R-01 | The app shows a **Bengali reply preview** (suggested content of the reply) |
 | R-02 | Next to the preview there is a **reply chat**: the user writes in Banglish, English or Bengali to ask questions (the app answers) or to request additions and changes (the app updates the Bengali preview using the user's information and text). To answer, the AI can look up the authority's official information itself; when neither the official sources nor the letter answer a question, it says so. Answers show the official sources they used |
-| R-03 | The recipient address (the authority's office) and the authority's file reference (Aktenzeichen) are taken from the uploaded letter; the user can correct both before generating |
+| R-03 | The recipient address, the reference numbers ("Ihr Zeichen") and the letter date ("Ihr Schreiben vom") of the reply are taken from the current header of the letter (E-11, E-12); a reply to an uploaded letter can be generated only after the header is confirmed |
 | R-04 | **"Generate letter"** creates the German letter (DIN 5008 business letter layout) from the Bengali preview, the profile data and the recipient address; it is shown only as a **PDF preview** |
 | R-05 | The German letter **cannot be edited directly**; to change it, the user uses the chat again (preview updated), then generates again; the new draft replaces the previous one. If the preview changed after the draft was generated, the app warns that the draft is outdated |
 | R-06 | **Download:** the browser's save dialog opens so the user can choose the location (where the browser supports it); the draft becomes a **locked version** |
@@ -144,7 +153,7 @@ All features below are in scope.
 | A-01 | Register with email, first name, last name, date of birth and password (minimum age 18); login; logout |
 | A-02 | Password reset |
 | A-03 | Two-factor authentication (2FA), optional for users |
-| A-04 | Profile: first name, last name, date of birth, address, and authority reference numbers (e.g., TK insurance number) for automatic insertion into replies |
+| A-04 | Profile: first name, last name, date of birth and address. Reference numbers are not entered in the profile; they come from the confirmed letter headers (E-11, C-01) |
 | A-05 | The app's own customer number is **never** printed on reply letters |
 | A-06 | Accept disclaimer and privacy terms at registration, including explicit consent to processing health and social data contained in letters |
 | A-07 | **Duplicate check at registration:** normalised first name + last name + date of birth (case, spaces and umlaut spelling such as ü/ue ignored) are compared with existing accounts; on a match with an active account, registration is blocked with a general message ("you may already have an account; please log in or reset your password"), **without showing any email address** |
@@ -160,9 +169,9 @@ All features below are in scope.
 | H-01 | History of all letters with explanation, reply chat and all reply versions |
 | H-02 | View original uploaded images at any time |
 | H-03 | Data is kept long-term until the user deletes it |
-| H-04 | User can delete letter content (images, text, explanation, chat, preview, drafts, versions); after a confirmation dialog it is deleted **permanently and immediately** (no recovery); the transaction record remains for billing |
+| H-04 | User can delete letter content (images, text, header versions, translation, explanation, chats, preview, drafts, versions); after a confirmation dialog it is deleted **permanently and immediately** (no recovery); the contact details and reference numbers that came from this letter are removed from its cases, and a case that no other uploaded letter supports is deleted (a composed letter never keeps a case alive; it keeps its own header versions and only loses its link to the case); the transaction record remains for billing |
 | H-05 | User can delete the account after entering the password again: all letters and their files are deleted permanently; the account is marked as deleted (deactivated) but not physically removed; email, name and date of birth remain for the duplicate check and reactivation until the legal retention period of the account's invoices ends, then only the identity hash remains; transaction and invoice records remain |
-| H-06 | **"Download my data":** the user can download all own data (profile, letters, explanations, chat, versions, transactions, invoice list) as a ZIP file; the file is available for 7 days |
+| H-06 | **"Download my data":** the user can download all own data (profile, letters, header versions, translations, explanations, chats, versions, cases with contact history, transactions, invoice list) as a ZIP file; the file is available for 7 days |
 | H-07 | Accounts without login for **3 years** are deleted like H-05 after two warning emails (30 days and 7 days before) |
 
 ### 6.6 User: Reminders and Notifications
@@ -209,7 +218,7 @@ All features below are in scope.
 | AD-07 | Aggregated statistics: transactions per authority, total tokens of user transactions, AI cost of knowledge ingestion, letters with an unsupported or user-changed authority, AI tool calls per tool and MCP calls and their tokens per access token |
 | AD-08 | Users overview: customer number, email, name, transaction count, downloads, subscription status (no address, date of birth or letter content) |
 | AD-09 | Billing overview: invoices, payment status, payment method **type only** (e.g., Visa, PayPal, SEPA) |
-| AD-10 | **Admin can never view any letter content, image, explanation, chat, preview, or reply, under any circumstances** (no support access, even with user consent) |
+| AD-10 | **Admin can never view any letter content, image, header, translation, explanation, chat, preview, reply, case or contact detail, under any circumstances** (no support access, even with user consent) |
 | AD-11 | Manage plans: price, trial duration, transaction limit, whether the limit counts per authority or in total, and maximum chat messages per letter; a price change applies **only to new subscribers** (existing subscribers keep their price) |
 | AD-12 | Admin role is granted only by the developer through a server command; **2FA is mandatory** for admin access; admin sessions end after 8 hours |
 | AD-13 | Every admin action (changes and views of user or billing overviews) is recorded in an audit log that cannot be deleted |
@@ -240,6 +249,16 @@ All features below are in scope.
 | L-01 | Impressum, Datenschutzerklärung, AGB pages with complete content |
 | L-02 | Legal texts reviewed by a lawyer before public launch |
 
+### 6.13 User: Authority Contacts and New Letters
+
+| ID | Feature |
+|---|---|
+| C-01 | When a header is confirmed or corrected, the app updates the user's cases: each reference number of the kinds Aktenzeichen, Kundennummer, BG-Nummer and Versichertennummer identifies a case at the letter's authority; one letter can belong to several cases. The user's own name and address are never copied into a case |
+| C-02 | Every case keeps its contact details (department, officer, phone, email, address) and reference numbers as a history: each entry names its source letter and letter date; the entry from the letter with the newest letter date is current, older entries are marked as older. A correction of a header replaces only the entries of the same letter |
+| C-03 | On the home page the user picks an authority, then a case, and sees the newest contact details with the reference numbers, and the older details as history |
+| C-04 | From a case, the user can **write a new letter without an upload**: the reply flow starts with the case's newest contact details and reference numbers filled in; the user describes the purpose in the reply chat. Whether such a letter counts towards the plan's letter limit is decided later (MEMORY K-70) |
+| C-05 | Contact details and cases are visible only to their user; they are never shared with other users, admin or the MCP server |
+
 ## 7. User Flow
 
 ### Main flow (user)
@@ -248,17 +267,22 @@ All features below are in scope.
 1.  Register → verify email code → login → complete profile (trial starts) / later: login
 2.  (no authority selection needed)
 3.  Upload letter (camera / file / drag & drop), one or more pages → preview → submit
-4.  Read Bengali explanation: recognised authority (change it if wrong), deadline (top),
-    summary, required actions, reply needed or not, sources; correct the deadline if needed
+4.  Check the header box and confirm it (or edit and save); read the Bengali translation
+    (reference numbers in bold) and the explanation: recognised authority (change it if wrong),
+    deadline (top), summary, required actions, reply needed or not, sources; ask questions in
+    the letter chat; correct the deadline if needed
 5.  See the Bengali reply preview
 6.  Use the reply chat (Banglish / English / Bengali): ask questions or request changes
     → app answers and updates the Bengali preview
-7.  Check / correct the recipient address
+7.  Check the recipient and reference numbers from the header (correct the header if needed)
 8.  "Generate letter" → German letter shown as PDF preview
 9.  Need changes? → back to the chat (step 6) → generate again
 10. Download (save dialog) or "Email me" → version locked
 11. Print, sign, send by post → mark as "sent" with date
 12. Receive email / push reminders before the deadline
+
+Later: Home → authority → case → newest contact details and reference numbers
+        → "Write a new letter" → reply chat → generate → download or email (C-03, C-04)
 ```
 
 ### Registration flow
@@ -431,3 +455,4 @@ All project documents live in `docs/`:
 | 2026-11-22 | 0.21 | §4: neutral example of an external AI client (MEMORY D-101) |
 | 2026-11-22 | 0.22 | References to the API design document changed to `API_DESIGN.md` and `API_DESIGN §` (MEMORY D-105) |
 | 2026-12-01 | 0.23 | Design priority in §2: desktop first, responsive for tablet and phone, upload built for the phone camera (UI_DESIGN §2); UI_DESIGN.md and SCREENS.md added to §14 (MEMORY D-132) |
+| 2026-12-18 | 0.24 | Letter header with Confirm and Edit and header versions (E-11, E-12), full Bengali translation (E-13), letter chat (E-14); R-03 uses the current header; A-04 without reference numbers; new §6.13 authority contacts, cases with contact history and new letters without upload (C-01–C-05); H-04, H-06, AD-10 and the main flow updated; §5 new terms (MEMORY D-250–D-256) |

@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.01
+**Document Version:** 1.02
 **Status:** Draft
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-18
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -17,7 +17,7 @@
 | Order | Work through the milestones in order and inside a milestone from top to bottom, unless "Depends on" allows otherwise. One task at a time (RULES §1.1) |
 | Size | One task = **one idea** = one pull request, readable in about 30–60 minutes, usually under ~150 changed lines including tests. If a task turns out bigger, the AI coding assistant proposes to split it (RULES §1.2) |
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
-| Status | `[ ]` open · `[x]` done. The assistant asks the developer before ticking a box or changing this file (RULES §1.2); ticking happens in the task's own pull request |
+| Status | `[ ]` open · `[x]` done · `[-]` cancelled (the entry stays with a Note why; the id is never reused). The assistant asks the developer before ticking a box or changing this file (RULES §1.2); ticking happens in the task's own pull request |
 | Kinds | No mark = the assistant writes code. **[Developer]** = only the developer can do it (accounts, secrets, payments, lawyer); the assistant reminds and may prepare step-by-step instructions. **[Check K-xx]** = an open check from MEMORY §3.1; the assistant researches current documentation, the developer confirms, the result goes into MEMORY.md (with approval) |
 | New tasks | Found work is proposed to the developer, then added with the next free id at the right place. Ids are never reused or renumbered (the renumberings in versions 0.3 and 0.4 happened before any task was started) |
 | Done | "Done when" plus the general definition of done (RULES §1.4: tests, checks, docstrings, documents) |
@@ -34,15 +34,15 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
 | M03 Frontend Foundation | T-047 – T-060, T-395 (15) | Layout, translations, API client, generated types, auth client, PWA shell |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
-| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-400 (47) | Register, verify, log in, profile, reference numbers |
+| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402 (49) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
 | M07 Background Worker | T-120 – T-127, T-389 (9) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
 | M09 LLM Integration | T-141 – T-166 (26) | Model adapters, fallback, prompts, token accounting, tool calling (registry, loop, tool-call log) |
 | M10 Knowledge Ingestion and Retrieval | T-167 – T-201 (35) | Admin adds sources; chunks, embeddings, hybrid search, search tool, seed sources of all launch authorities |
 | M11 Plans, Trial and Limits | T-202 – T-211 (10) | Plans, trial start, read-only, monthly limits |
-| M12 Letters and Explanation | T-212 – T-244 (33) | Upload a letter, the AI recognises the authority, Bengali explanation (honest when nothing is found) |
-| M13 Reply | T-245 – T-283 (39) | Bengali preview, chat with tools, German letter PDF, versions, email, authority change |
+| M12 Letters and Explanation | T-212 – T-244, T-403 – T-415 (46) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
+| M13 Reply | T-245 – T-283, T-416 – T-422 (46) | Bengali preview, letter chat and reply chat with tools, German letter PDF from the current header, versions, email, authority change, new letters without upload, dashboard lookup |
 | M14 MCP Server | T-284 – T-300 (17) | MCP server at `/mcp` and as a local command, access tokens, protection, MCP tests |
 | M15 Payments | T-301 – T-313 (13) | Stripe Checkout, Portal, webhooks, invoices |
 | M16 Notifications | T-314 – T-324 (11) | Account emails, email and push reminders |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 400 tasks.
+Total: 422 tasks.
 
 ## 3. Tasks
 
@@ -764,6 +764,7 @@ Total: 400 tasks.
   - Read: DATA_MODEL `user_authority_reference_numbers`, §7
   - Learn: Unique constraints for business rules
   - Note: Done on 2026-12-13. `features/users/models.py`: new model `UserAuthorityReferenceNumber` with the unique pair `(user_id, authority_id)` under the explicit name `uq_user_authority_reference_numbers_user_id_authority_id`, an own index on `authority_id`, two CHECKs on `reference_label` (1–50 characters, trimmed) and `updated_at` from the database. New migration `ffb515687ccf`: the table with `CASCADE` for the user and `RESTRICT` for the authority, RLS enabled, rights revoked from `anon`, `authenticated` and `service_role`, and the trigger `set_updated_at_on_user_authority_reference_numbers`; the downgrade drops the table. No CHECK on `reference_number_encrypted`, because `core/encryption.py` owns its format. Test helpers: new `tests/support/database_rows.py` with `add_and_flush` and `add_new_user`, now used by the users, authorities and reactivation codes table tests instead of their private copies; new factory `tests/factories/user_authority_reference_numbers.py`. 18 new test functions (22 test runs) in `test_user_authority_reference_numbers_table.py`; all 1506 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Client checks were skipped: no client file changed, and the API types are unchanged. Each of the 12 failure variants (the unique pair, its second column, the `authority_id` index, the two delete actions, both length limits, the trimmed CHECK in the migration and in the model, RLS, the `service_role` revoke and the trigger) failed its target test, 5 with "DID NOT RAISE" and 7 on their own assertion, with only the traced extras; a 13th variant (an empty downgrade) was dropped, because it leaves the TestDB stuck below head with the table still present. No new dependency. Decisions in MEMORY D-200.
+  - Superseded: on 2026-12-17 by the letter-header plan (MEMORY D-250); removed by T-401.
 
 - [x] **T-095** · Reference numbers: list and create
   - Done when: `GET` and `POST /me/reference-numbers` with `reference_number_exists` and `authority_not_found`; API tests
@@ -771,6 +772,7 @@ Total: 400 tasks.
   - Read: API_DESIGN §4.3
   - Learn: Nested resources
   - Note: Done on 2026-12-13. `GET` and `POST /api/v1/me/reference-numbers` in `features/users/router.py`, with the service functions `list_own_reference_numbers` and `create_own_reference_number` and the repository functions `list_decrypted_reference_numbers_by_user_id` and `create_reference_number` (row id from `uuid4()`; a savepoint, and the named unique pair gives `409 reference_number_exists`). New `features/authorities/service.py` with `require_active_authority_by_id` (`422 authority_not_found`) and `get_authority_summaries_by_ids`, plus its repository, constants and exceptions. Numbers of inactive authorities are listed; the order is the authority name with `casefold()`, then the authority id. New test helpers `tests/support/fake_reference_number_repository.py`, `fake_authority_directory.py` and `reference_number_rows.py`; `build_fresh_login_header` in `tests/support/own_account_requests.py` is now public. New tests: 6 repository, 5 authorities service and 5 users service tests, and 13 API test functions (15 test runs); all 1537 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. The API types were regenerated; client lint, tests, tsc and build passed. Each of the 13 failure variants failed its target test, 3 with "DID NOT RAISE" and 10 on their own assertion, with only the traced extras; M2 first crashed, so the 201 and 409 API tests now use a client that returns the 500 response. The en and bn texts of the two new codes are left to a frontend task. No new dependency. Decisions in MEMORY D-201.
+  - Superseded: on 2026-12-17 by the letter-header plan (MEMORY D-250); removed by T-401.
 
 - [x] **T-096** · Reference numbers: update and delete
   - Done when: `PATCH` and `DELETE /me/reference-numbers/{id}`; another user's id → 404; API tests
@@ -778,6 +780,7 @@ Total: 400 tasks.
   - Read: API_DESIGN §2.3, §4.3
   - Learn: Ownership checks
   - Note: Done on 2026-12-14. `PATCH` and `DELETE /api/v1/me/reference-numbers/{reference_number_id}` in `features/users/router.py`, with the service functions `change_own_reference_number` and `delete_own_reference_number` and the repository functions `get_decrypted_reference_number_by_id`, `update_reference_number` and `delete_reference_number` (one WHERE on `id` and `user_id`, so another user's number or an unknown id gets `404 not_found`). New `ReferenceNumberNotFoundError`, `ReferenceNumberChangeRequest` and the shared `refuse_null_value`. An empty body only reads the number; a sent number is encrypted again with the row id. Numbers of inactive authorities can be changed and deleted. `FakeReferenceNumberRepository` got the three new methods. New tests: 7 repository, 4 users service tests, and 17 API test functions (20 test runs); all 1568 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. The API types were regenerated; client lint, tests, tsc and build passed. Of the 16 failure variants, 14 failed their target test on their own assertion and 1 with "DID NOT RAISE", with only the traced extras; M10 (without `populate_existing`) is equivalent, shown by a probe. No new dependency. Decisions in MEMORY D-202.
+  - Superseded: on 2026-12-17 by the letter-header plan (MEMORY D-250); removed by T-401.
 
 - [x] **T-097** · Frontend: registration form
   - Done when: Registration page with React Hook Form and Zod using the field limits; consents and disclaimer text; component tests
@@ -861,11 +864,24 @@ Total: 400 tasks.
   - Read: SCREENS S-13; SECURITY §4.1
   - Learn: Re-authentication before sensitive changes
 
-- [ ] **T-107** · Frontend: reference numbers
+- [-] **T-107** · Frontend: reference numbers
   - Done when: List, add, edit and delete reference numbers per authority; component tests
   - Depends on: T-106, T-096
   - Read: PRD A-04; SCREENS S-13
   - Learn: Lists with inline editing
+  - Note: Cancelled on 2026-12-17. The product idea changed: reference numbers come from the confirmed letter headers (MEMORY D-250). The work was built and checked on the local branch `feat/T-107-reference-numbers` and not merged; its shared parts (form helpers, `field-errors.ts`, `requestApi` path parameters) move to T-402, the rest is dropped (MEMORY D-256).
+
+- [ ] **T-401** · Remove manual reference numbers (backend)
+  - Done when: The four `/me/reference-numbers` endpoints, their service, repository, schemas, exceptions, error code `reference_number_exists`, the model `UserAuthorityReferenceNumber` and their tests and test helpers are gone; a new forward migration drops `user_authority_reference_numbers` (its downgrade creates it again); `require_active_authority_by_id` stays with its tests; `openapi.json` and `schema.d.ts` regenerated; full suite at 100% coverage
+  - Depends on: T-096
+  - Read: MEMORY D-250, D-256; DATA_MODEL §3.1, §9; API_DESIGN §4.1
+  - Learn: Removing a feature cleanly with a forward migration
+
+- [ ] **T-402** · Frontend: shared form helpers and path parameters
+  - Done when: `lib/form-fields.ts`, `lib/text-field-schemas.ts`, `useFormCloseStatus`, `form-control-class-name.ts`, `lib/api/field-errors.ts` (with the `own-account-change-api-errors` refactor) and the `requestApi` option `pathParameters` (each value through `encodeURIComponent`, a missing value throws) are merged with their tests and without reference-number UI; lint, tsc, tests and build pass
+  - Depends on: T-106
+  - Read: MEMORY D-144, D-256; API_DESIGN §1.2
+  - Learn: Keeping shared code when a feature is dropped
 
 - [ ] **T-108** · Frontend: optional 2FA for users
   - Done when: Enrol and remove TOTP in settings; login with the second factor; component tests
@@ -1532,7 +1548,7 @@ Total: 400 tasks.
 ### M12 Letters and Explanation
 
 - [ ] **T-212** · Table `letters`
-  - Done when: Migration and model with all columns and checks; integration test
+  - Done when: Migration and model with all columns and checks, including `letter_kind` and the step `translating`; no recipient, file-reference or contact columns (MEMORY D-250); integration test
   - Depends on: T-143
   - Read: DATA_MODEL `letters`
   - Learn: One-to-one relation to transactions
@@ -1548,6 +1564,24 @@ Total: 400 tasks.
   - Depends on: T-212
   - Read: DATA_MODEL `letter_explanations`
   - Learn: Storing AI results
+
+- [ ] **T-404** · Table `letter_header_versions`
+  - Done when: Migration and model; unique `(letter_id, version_number)`; trigger allows only `confirmed_at` from `NULL` on an `extracted` version; integration tests
+  - Depends on: T-212
+  - Read: DATA_MODEL `letter_header_versions`, §7, §8; MEMORY D-251
+  - Learn: Append-only versions with a database trigger
+
+- [ ] **T-407** · Table `letter_translations`
+  - Done when: Migration and model (one row per letter, `CASCADE`); integration test
+  - Depends on: T-212
+  - Read: DATA_MODEL `letter_translations`
+  - Learn: One-to-one tables for optional results
+
+- [ ] **T-410** · Tables for cases and contact history
+  - Done when: Migrations and models of `user_authority_cases` (unique HMAC key), `letter_cases`, `case_reference_numbers`, `case_contact_versions`; required setting `CASE_REFERENCE_HASH_KEY` with its checks; integration tests
+  - Depends on: T-404
+  - Read: DATA_MODEL §3.12, §4, §7, §8; SECURITY §5.6; ARCHITECTURE §11.1; MEMORY D-252
+  - Learn: Matching encrypted values with a keyed hash
 
 - [ ] **T-215** · `POST /letters`: request and checks
   - Done when: Multipart parsing (`pages` only, no authority), Plan user, upload rate limit, file checks, total monthly limit (`transaction_limit_reached`); nothing is stored yet on errors; API tests for all error codes
@@ -1573,6 +1607,24 @@ Total: 400 tasks.
   - Read: API_DESIGN §4.5, §2.3
   - Learn: Nested response schemas
 
+- [ ] **T-409** · Letter header API
+  - Done when: `GET …/header`, `POST …/header/confirmation` (`409 header_already_confirmed`), `POST …/header/versions` (new confirmed version; deadlines copied unchanged from the version before, a sent `deadlines` → `422 validation_failed`); another user's letter → 404; letter not `ready` → `409 invalid_state`; API tests
+  - Depends on: T-218, T-405
+  - Read: API_DESIGN §4.5; PRD E-11, E-12
+  - Learn: Versioned resources in a REST API
+
+- [ ] **T-411** · Build cases from each confirmed header version
+  - Done when: In one transaction the rows of the same letter are replaced, cases found or created by HMAC, the receiver never copied, composed letters skipped, cases without a link from an uploaded letter deleted (a composed-letter link never keeps a case); unit and integration tests, including "newest letter date wins", an old letter corrected later and a case with only a composed letter left
+  - Depends on: T-409, T-410
+  - Read: DATA_MODEL §3.12, §5; PRD C-01, C-02; MEMORY D-252
+  - Learn: Rebuilding derived data in one transaction
+
+- [ ] **T-412** · Cases API
+  - Done when: `GET /cases` (with `authority_id`) and `GET /cases/{case_id}` with newest contact, current numbers and history (`is_current`); another user's case → 404; API tests
+  - Depends on: T-411
+  - Read: API_DESIGN §4.4; PRD C-02, C-03
+  - Learn: Reading current values from a history table
+
 - [ ] **T-219** · `process_letter`: scanning step
   - Done when: Status `processing` / `scanning`; every page scanned and images re-encoded; infected → `failed` with `malware_detected`; task tests
   - Depends on: T-216, T-138, T-135
@@ -1591,11 +1643,35 @@ Total: 400 tasks.
   - Read: RAG §7.3–§7.5
   - Learn: Writing a prompt with a strict JSON schema
 
+- [ ] **T-403** · Prompt and schema: letter header
+  - Done when: `LetterReadingResult.header` (sender with department, officer, phone, email, address; receiver; `letter_date`; `deadlines[]` with quote; `reference_numbers[]` with kind, label and value) validated; unit tests with the fake provider
+  - Depends on: T-221
+  - Read: RAG §7.5; MEMORY D-250, D-251
+  - Learn: Nested structured output
+
 - [ ] **T-222** · `process_letter`: reading step
-  - Done when: Text, letter date, recipient address, file reference, contact and validated search queries are stored (encrypted); empty text → `letter_unreadable`; tokens recorded; task tests
+  - Done when: Text and validated search queries are stored (encrypted); the header is stored by T-405; empty text → `letter_unreadable`; tokens recorded; task tests
   - Depends on: T-219, T-220, T-221, T-153, T-194
   - Read: RAG §6.1, §8.1; ARCHITECTURE §7.1 step 7a2
   - Learn: Turning model output into stored data
+
+- [ ] **T-405** · Reading step stores header version 1
+  - Done when: `process_letter` stores version 1 (`extracted`, not confirmed) and sets `letters.letter_date`; task tests
+  - Depends on: T-222, T-403, T-404
+  - Read: ARCHITECTURE §7.1; DATA_MODEL `letter_header_versions`
+  - Learn: Keeping the AI result next to the user's corrections
+
+- [ ] **T-406** · Prompt and schema: translation
+  - Done when: `translation_v1.md` and `LetterTranslationResult` (paragraphs, segments with `reference_value`); unit tests with the fake provider
+  - Depends on: T-155
+  - Read: RAG §7.4, §7.5; MEMORY D-253
+  - Learn: Marking exact values inside generated text
+
+- [ ] **T-408** · `process_letter`: translation step
+  - Done when: Step `translating`; translation stored; guardrail on `reference_value` (in the letter text, equal to `text`); tokens `translation`; task tests
+  - Depends on: T-405, T-406, T-407, T-153
+  - Read: RAG §1, §7.5, §8.1
+  - Learn: Guardrails for marked output
 
 - [ ] **T-223** · Tools `list_authorities` and `get_authority_details`
   - Done when: `features/authorities/tools.py`: active authorities with id, name, other names and description; details with indexed sources; inactive or unknown id → `not_found`; registered as `public`; unit tests
@@ -1669,6 +1745,12 @@ Total: 400 tasks.
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.4
   - Learn: Safe deletion while work is running
 
+- [ ] **T-413** · Deletion and export of headers, translations and cases
+  - Done when: Deleting a letter removes its versions, translation, chats, links and case rows and the cases left without a link from an uploaded letter; a composed letter of such a case keeps its header versions and loses only its `letter_cases` row; T-338 and T-340 cover the new tables; tests
+  - Depends on: T-411, T-234
+  - Read: DATA_MODEL §5; PRD H-04, H-05, H-06; MEMORY D-252
+  - Learn: Deleting derived data with its source
+
 - [ ] **T-235** · Original page view
   - Done when: `POST /letters/{id}/pages/{page_id}/download-token` (inline); API test
   - Depends on: T-218, T-140
@@ -1676,7 +1758,7 @@ Total: 400 tasks.
   - Learn: Reusing the download-token mechanism
 
 - [ ] **T-236** · `PATCH /letters/{letter_id}`
-  - Done when: Correct `user_deadline`, recipient address and file reference; reminder rescheduling wired in T-317; API tests
+  - Done when: Correct `user_deadline`; reminder rescheduling wired in T-317; API tests
   - Depends on: T-218
   - Read: API_DESIGN §4.5; PRD E-07, R-03
   - Learn: Partial updates
@@ -1718,8 +1800,8 @@ Total: 400 tasks.
   - Read: PRD E-01–E-06, E-09, §10; RAG §8.2; API_DESIGN §4.5; SCREENS S-12
   - Learn: Displaying AI results honestly
 
-- [ ] **T-243** · Frontend: deadline and address correction
-  - Done when: Edit deadline (and remove the correction); edit recipient address and file reference; component tests
+- [ ] **T-243** · Frontend: deadline correction
+  - Done when: Edit deadline (and remove the correction); component tests
   - Depends on: T-242, T-236
   - Read: PRD E-07, R-03; SCREENS S-12
   - Learn: Inline editing
@@ -1730,6 +1812,18 @@ Total: 400 tasks.
   - Read: PRD H-02, H-04; SCREENS S-12
   - Learn: Viewing protected files
 
+- [ ] **T-414** · Frontend: header box
+  - Done when: Box above the translation with the current header or "not confirmed yet", Confirm and Edit; Edit turns the same box into a prefilled form (reference rows can be added and removed; deadlines read-only with a link to the deadline correction, E-07); Save saves at once; corrections later; earlier versions listed; component tests
+  - Depends on: T-242, T-409
+  - Read: PRD E-11, E-12; SCREENS S-12a; API_DESIGN §4.5
+  - Learn: Read view and edit form in the same place
+
+- [ ] **T-415** · Frontend: translation with bold reference numbers
+  - Done when: Translation below the header box, `lang="bn"`; segments with `reference_value` in `<strong>`; component tests
+  - Depends on: T-414, T-408
+  - Read: PRD E-13; SCREENS S-12a; API_DESIGN §4.5
+  - Learn: Rendering structured text safely
+
 
 ### M13 Reply
 
@@ -1739,10 +1833,10 @@ Total: 400 tasks.
   - Read: DATA_MODEL `reply_previews`
   - Learn: One preview per letter
 
-- [ ] **T-246** · Table `reply_chat_messages`
-  - Done when: Migration and model; integration test
+- [ ] **T-246** · Table `letter_chat_messages`
+  - Done when: Migration and model with `chat_kind` (`explanation`, `reply`); integration test
   - Depends on: T-245
-  - Read: DATA_MODEL `reply_chat_messages`
+  - Read: DATA_MODEL `letter_chat_messages`; MEMORY D-254
   - Learn: Storing a conversation
 
 - [ ] **T-247** · Table `reply_documents`
@@ -1808,7 +1902,7 @@ Total: 400 tasks.
 - [ ] **T-257** · Chat answers: basis, sources and preview flag
   - Done when: Each answer stores `answer_basis`, the used sources (`source_references`) and `preview_was_updated`; when nothing is found the answer says so (`not_found`); task tests
   - Depends on: T-256
-  - Read: RAG §7.5, §8.2; DATA_MODEL `reply_chat_messages`; PRD R-02
+  - Read: RAG §7.5, §8.2; DATA_MODEL `letter_chat_messages`; PRD R-02
   - Learn: Showing where an AI answer comes from
 
 - [ ] **T-258** · Retry a failed chat answer
@@ -1842,8 +1936,8 @@ Total: 400 tasks.
   - Learn: Generating formal German with an LLM
 
 - [ ] **T-263** · Placeholder filling
-  - Done when: Allowed placeholders filled from the decrypted profile; unknown placeholder blocks rendering; `missing_reference_number`; unit tests
-  - Depends on: T-262, T-096
+  - Done when: Allowed placeholders `{{SENDER_FULL_NAME}}`, `{{SENDER_ADDRESS}}` and `{{CITY_AND_DATE}}` filled from the decrypted profile; unknown placeholder blocks rendering; unit tests
+  - Depends on: T-262
   - Read: SECURITY §9.1; RAG §7.6
   - Learn: Keeping personal data away from the LLM
 
@@ -1968,6 +2062,48 @@ Total: 400 tasks.
   - Read: PRD E-09, E-10; API_DESIGN §4.4–§4.5; SCREENS S-12
   - Learn: Letting the user correct the AI in the UI
   - Note: Put the `202` letter of the authority change into the cache with `setQueryData`; `usePollingQuery` then polls again by itself (MEMORY D-147).
+
+- [ ] **T-416** · Letter chat: prompt, task and endpoints
+  - Done when: `chat_kind` on `letter_chat_messages`; `explanation_chat_v1.md`; `POST …/explanation/chat-messages` and retry; the task uses `search_official_sources` and `get_letter_details` only; user messages of both chats count together against the plan's chat limit per letter; API and task tests
+  - Depends on: T-246, T-253, T-254, T-256
+  - Read: API_DESIGN §4.5; RAG §7.5, §7.8; MEMORY D-254
+  - Learn: Two chats on one table
+
+- [ ] **T-417** · Reply uses the current header
+  - Done when: Reference block (every reference number of the current header, "label: value", one line each) and recipient from the current header; the German letter prompt forbids reference numbers in the body; "Ihr Schreiben vom" only with a letter date; an uploaded letter without a confirmed header → `422 header_not_confirmed`; unit tests
+  - Depends on: T-263, T-409
+  - Read: RAG §7.6; API_DESIGN §4.6; PRD R-03
+  - Learn: One source of truth for letter data
+
+- [ ] **T-418** · Composed letters: data and endpoint
+  - Done when: `letter_kind` and `transaction_kind` used; `POST /letters/composed` creates the letter, the transaction (billing per K-70), header version 1 (`case`) and the `letter_cases` link (which never keeps the case alive); another user's case → 404; API tests
+  - Depends on: T-412, T-216, T-207
+  - Read: API_DESIGN §4.5; DATA_MODEL `letters`, `transactions`; MEMORY D-255, K-70
+  - Learn: A second entry point into an existing pipeline
+
+- [ ] **T-419** · Reply pipeline without a source letter
+  - Done when: A composed letter starts with an empty preview; the reply chat fills it; `get_letter_details` returns only the header; the German letter has no "Ihr Schreiben vom"; task tests
+  - Depends on: T-418, T-250, T-256, T-264
+  - Read: RAG §1, §7.6; ARCHITECTURE §7.2
+  - Learn: Prompts with optional inputs
+
+- [ ] **T-420** · Frontend: letter chat beside the translation
+  - Done when: Chat panel next to the translation (desktop), after it (tablet), "Letter | Chat" switch (phone); shows what each answer is based on (official sources, the letter, or both), retry, shared counter; component tests
+  - Depends on: T-415, T-416, T-275
+  - Read: PRD E-14; SCREENS S-12a
+  - Learn: Reusing a chat component in a second place
+
+- [ ] **T-421** · Frontend: dashboard lookup
+  - Done when: Authority → case → newest contact with its reference numbers and source letter; older details marked as older; component tests
+  - Depends on: T-412, T-104
+  - Read: PRD C-03; SCREENS S-09; API_DESIGN §4.4
+  - Learn: Master-detail views
+
+- [ ] **T-422** · Frontend: write a new letter from a case
+  - Done when: "Write a new letter" on a case creates the composed letter and opens its reply tab with the prefilled header box; read-only accounts see the reason; component tests
+  - Depends on: T-421, T-418, T-419, T-274
+  - Read: PRD C-04; SCREENS S-09, S-12b
+  - Learn: Starting a flow from saved data
 
 
 ### M14 MCP Server
@@ -2303,7 +2439,7 @@ Total: 400 tasks.
   - Learn: Forms with business constraints
 
 - [ ] **T-336** · Privacy test for admin
-  - Done when: An automated test calls every admin endpoint and fails if a response contains letter, explanation, preview, chat, reply, address, date of birth or reference number fields, or an MCP access token outside its creation response
+  - Done when: An automated test calls every admin endpoint and fails if a response contains letter, header, translation, explanation, preview, chat, reply, case, contact, address, date of birth or reference number fields, or an MCP access token outside its creation response
   - Depends on: T-335, T-326, T-327, T-328, T-331, T-201, T-299
   - Read: PRD AD-10, §11
   - Learn: Testing a privacy promise
@@ -2318,7 +2454,7 @@ Total: 400 tasks.
   - Learn: Re-authentication for dangerous actions
 
 - [ ] **T-338** · Account deletion clean-up
-  - Done when: Letters, files, push subscriptions, address and reference numbers deleted; Stripe subscription canceled; `delete_account_files`; task tests
+  - Done when: Letters (with header versions, translations and chats), cases, files, push subscriptions and address deleted; Stripe subscription canceled; `delete_account_files`; task tests
   - Depends on: T-337, T-234, T-308, T-320
   - Read: ARCHITECTURE §7.4
   - Learn: Deleting data across features
@@ -2716,3 +2852,4 @@ Total: 400 tasks.
 | 2026-12-16 | 0.99 | T-104 done (route protection: `UserRouteGuard` in `app/(user)/layout.tsx` sends logged-out users to `/login?next=…` and verified accounts to `/complete-profile`; `LoggedInUserRedirect` on `/`, `/login`, `/register`; every `403 account_deleted` signs out and leads to the login info; minimal `/dashboard` and `/complete-profile` pages; 38/38 mutations killed; no new dependency); SCREENS 0.13 §1.1, S-08, S-09, MEMORY 1.19 D-237, K-63 done; ARCHITECTURE 0.84 §6 |
 | 2026-12-17 | 1.00 | T-105 done (profile completion form at `/complete-profile`: address with the API rules, `PATCH /me`, answer into the cache, the guard leads to `/dashboard`; mutations fail at once when the browser is offline; 21/21 mutations killed; no new dependency); SCREENS 0.14 S-08, MEMORY 1.20 D-238, D-239, K-66; ARCHITECTURE 0.85 §6 |
 | 2026-12-17 | 1.01 | T-106 done (profile page `/profile`: account card with the customer number, personal data with read view and edit form; only changed fields are sent; shared field rules, name length in code points; 34/34 mutations killed; no new dependency); SCREENS 0.15 S-13, MEMORY 1.21 D-240, K-67, K-68 |
+| 2026-12-18 | 1.02 | Status `[-]` cancelled in §1; T-107 cancelled (reference numbers come from letter headers); T-094–T-096 marked superseded; new T-401, T-402 (M05), T-403–T-415 (M12: header, translation, cases), T-416–T-422 (M13: letter chat, reply from the header, composed letters, dashboard lookup); T-212, T-222, T-236, T-243, T-246, T-263, T-336, T-338 changed; milestone ranges and total 422 (MEMORY D-250–D-256) |
