@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.05
+**Document Version:** 1.06
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -972,11 +972,12 @@ Total: 422 tasks.
 
 ### M07 Background Worker
 
-- [ ] **T-120** · Celery app
+- [x] **T-120** · Celery app
   - Done when: `worker/celery_app.py` with Redis as broker; a simple synchronous sample task runs in a local worker
   - Depends on: T-030, T-014
   - Read: ARCHITECTURE §1, §4
   - Learn: Message queues, workers and tasks
+  - Note: Done on 2026-12-18. `app/worker/celery_app.py` with `create_celery_app(settings)`, the module app `celery_app` and the sample task `ping` ("pong"); Redis broker and result backend from the new required settings `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL` (databases 1 and 2 locally; `TEST_REDIS_URL` must differ from both); JSON only; the app refuses to start when `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`, `CELERY_BROKER_WRITE_URL` or `CELERY_RESULT_BACKEND` is set. New packages `celery[redis]==5.7.0` and the dev package `celery-types==0.26.0`. New tests: 9 runs in `tests/unit/worker/test_celery_app.py` and 15 new runs in `tests/unit/core/test_config.py`; all 1643 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 7 of 7 failure variants failed their target test on their own assert; M7 was dropped. The manual worker check in Docker (Q6) passed: a one-off worker in a server container ran `ping`, and a second one-off container got "pong". Decisions in MEMORY D-270.
 
 - [ ] **T-121** · Event-loop thread and `run_async`
   - Done when: `worker/task_base.py` starts one event loop on a daemon thread per worker process (`worker_process_init`); `run_async` submits a coroutine and waits for the result; tests
@@ -2859,3 +2860,4 @@ Total: 422 tasks.
 | 2026-12-18 | 1.03 | T-401 done (manual reference numbers removed: 4 endpoints, service, repository, schemas, errors, model, tests and helpers; a forward migration drops the table and its downgrade recreates it; the unused authority summary reads removed; 1619 tests, 100% coverage; mutation M1 not run; no new dependency); MEMORY 1.24 D-257, DATA_MODEL 0.26 §3.1, §9 |
 | 2026-12-18 | 1.04 | T-402 done (shared form helpers and the field error mapping merged; `form-control-class-name.ts` and `requestApi` path parameters left out, Done when changed; 681 tests; 6 of 6 mutations killed; no new dependency); T-402 title changed to "field error mapping"; T-107 note: the path parameters wait for the first task that calls a path with parameters; MEMORY 1.25 D-258, D-256 Status |
 | 2026-12-18 | 1.05 | T-392 done (Security card with the password change: new login with the current password, `POST /me/password`, the user stays logged in; 704 tests; 7 of 7 mutations killed; no new dependency); MEMORY 1.26 D-242, SCREENS 0.18 S-13 |
+| 2026-12-18 | 1.06 | T-120 done (Celery app with `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL`, JSON only, sample task `ping`, guard against Celery's own URL variables; 1643 tests; 7 of 7 mutations killed; new packages `celery[redis]==5.7.0` and `celery-types==0.26.0`); MEMORY 1.28 D-270, ARCHITECTURE 0.89 §11.1 |
