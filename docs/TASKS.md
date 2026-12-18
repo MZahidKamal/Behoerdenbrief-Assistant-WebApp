@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.07
+**Document Version:** 1.08
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -481,18 +481,19 @@ Total: 424 tasks.
   - Learn: Exact versions, peer dependencies, and how to prove that lint plugins still work after a major update
   - Note: Proofs on 2026-12-04: `eslint` 10.15.0, not 10.16.0, because 10.16.0 was less than 7 days old (cooldown idea of D-153). Installed with `npm install --save-exact --before 2026-11-27`, after a lock-only check in an empty scratch folder: no ERESOLVE error, only three peer warnings (`eslint-plugin-react`, `eslint-plugin-import` and `eslint-plugin-jsx-a11y` list `eslint` only up to 9), `npm audit` found 0 vulnerabilities. `npm ci`, lint, `next typegen`, `tsc`, 262 tests (lines 98.86 %) and `next build` passed. Rule-firing check through `eslint --stdin`: `react/jsx-key`, `react-hooks/rules-of-hooks`, `jsx-a11y/aria-props`, `import/no-anonymous-default-export` and `@next/next/no-img-element` each reported their probe; a clean control reported nothing. PR #90 is closed by hand; PR #89 is expected to close by itself after the merge; if it does not, it is closed by hand. Details in MEMORY D-155.
 
-- [ ] **T-423** · Frontend: Design System v1.0 tokens
-  - Done when: The changed and new tokens of `spec.md` §5 (colour, type h1, radius, shadow, motion) are in `app/globals.css` with the Tailwind utilities; existing components keep working; all checks pass
+- [x] **T-423** · Frontend: Design System v1.1 tokens
+  - Done when: The changed and new tokens of `spec.md` §5 (colour, type h1–h3, radius, shadow, motion) are in `app/globals.css` with the Tailwind utilities; existing components keep working; all checks pass
   - Depends on: T-048
-  - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.0/`
+  - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.1/`
   - Learn: Turning an approved design into design tokens and reusable components
+  - Note: Done on 2026-12-18. `app/globals.css` holds the tokens of Design System v1.1 (first v1.0, then v1.1 after the developer's first look in the app): the colours, h1–h3 from 768 px, radius, shadow and ease in a plain `@theme`, the durations in `:root`. The brand colours follow the tokens (`app/icon.svg`, `lib/brand/app-mark.tsx`, manifest test). 10 token tests in `tests/unit/app/globals-css.test.ts` (values, Tailwind links, WCAG 2.2 AA contrast of the text pairs) with the helper `tests/support/colour-contrast.ts`; all 713 client tests passed. Each of the mutations M1–M7 (v1.0), then M3′, M4′ and M8 (v1.1), failed its target test. No new dependency. Decisions in MEMORY D-244.
 
-- [ ] **T-424** · Frontend: Design System v1.0 components
-  - Done when: The components in `components/ui/` match every state of `design.html` (Button variants with pressed and loading, Input with the focus halo, Checkbox, Alert and ErrorSummary, Badge, Card and the midnight panel, Language switch, Skeleton, loading text). All checks pass. The hand QA at the four widths is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v1.0"
+- [ ] **T-424** · Frontend: Design System v1.1 components
+  - Done when: The components in `components/ui/` match every state of `design.html` (Button variants with pressed and loading, Input with the focus halo, Checkbox, Alert and ErrorSummary, Badge, Card and the midnight panel, Language switch, Skeleton, loading text). All checks pass. The hand QA at the four widths is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v1.1"
   - Depends on: T-423
-  - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.0/`
+  - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.1/`
   - Learn: Turning an approved design into design tokens and reusable components
-  - Note: The toast uses Sonner, a new npm package; it needs the developer's approval first (DESIGN_HANDOFF §5, MEMORY D-153). The task plan may split this task further.
+  - Note: The toast uses Sonner, a new npm package; it needs the developer's approval first (DESIGN_HANDOFF §5, MEMORY D-153). The task plan may split this task further. The component sizes follow `spec.md` §5.7 of v1.1 (controls 40 px high with a mouse and 44 px on touch screens, labels 14 px, input text 15 px from 768 px, the language switch with `rounded-button`, menu items with 8 px corners). Known coverage gap: `components/ui/card.tsx` line 100 (`CardAction`, not used by any page or test) is not covered, also on main; this task touches `card.tsx` and closes it.
 
 
 ### M04 Continuous Integration
@@ -2875,3 +2876,4 @@ Total: 424 tasks.
 | 2026-12-18 | 1.05 | T-392 done (Security card with the password change: new login with the current password, `POST /me/password`, the user stays logged in; 704 tests; 7 of 7 mutations killed; no new dependency); MEMORY 1.26 D-242, SCREENS 0.18 S-13 |
 | 2026-12-18 | 1.06 | T-120 done (Celery app with `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL`, JSON only, sample task `ping`, guard against Celery's own URL variables; 1643 tests; 7 of 7 mutations killed; new packages `celery[redis]==5.7.0` and `celery-types==0.26.0`); MEMORY 1.28 D-270, ARCHITECTURE 0.89 §11.1 |
 | 2026-12-18 | 1.07 | New T-423 (Design System v1.0 tokens) and T-424 (Design System v1.0 components) in M03, from the approved Design System v1.0 (DESIGN_HANDOFF 0.3); milestone range and total 424 |
+| 2026-12-18 | 1.08 | T-423 done (Design System v1.1 tokens in `app/globals.css`, the brand colours follow the tokens; 713 client tests; 10 of 10 mutations killed; no new dependency); T-423 and T-424 titles say v1.1 and both read `docs/design/design-system/v1.1/`; T-424 Done when says "Implemented v1.1", and its Note adds the v1.1 sizes and the `card.tsx` coverage gap; MEMORY 1.29 D-244, UI_DESIGN 0.9, DESIGN_HANDOFF 0.4 |

@@ -5,14 +5,14 @@ import { ImageResponse } from "next/og";
  * value as `--primary` in app/globals.css. Background of every app icon
  * and the manifest theme colour (UI_DESIGN §18.1).
  */
-export const BRAND_PRIMARY_COLOUR = "#1D4ED8";
+export const BRAND_PRIMARY_COLOUR = "#4338CA";
 
 /**
  * Page background colour: the `background` token of UI_DESIGN §3.2, the
  * same value as `--background` in app/globals.css. The manifest
  * background colour, shown on the splash screen (UI_DESIGN §18.1).
  */
-export const BRAND_BACKGROUND_COLOUR = "#F8FAFF";
+export const BRAND_BACKGROUND_COLOUR = "#F6F7FB";
 
 /** Colour of the mark itself: white on the brand colour (UI_DESIGN §18.1). */
 export const APP_MARK_COLOUR = "#FFFFFF";

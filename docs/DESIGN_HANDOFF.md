@@ -1,13 +1,13 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.3
+**Document Version:** 0.4
 **Status:** Draft
 **Last updated:** 2026-12-18
 
 > This document is the only source the **design chat** reads. It says what the design may change, what it must keep, which pages exist, and which files the design chat must deliver.
 > The design chat cannot see the code or the other documents. Everything it needs is in this file.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243, D-244.
 
 ---
 
@@ -62,39 +62,47 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 
 ### 3.2 Colour tokens that exist today
 
-Names follow shadcn/ui; "own" marks a project token. All text pairs pass WCAG 2.2 AA today (UI_DESIGN §3.2).
+Names follow shadcn/ui; "own" marks a project token. The values are those of Design System v1.1 (MEMORY D-244). All text pairs pass WCAG 2.2 AA today (UI_DESIGN §3.2).
 
 | Token | Value | Use |
 |---|---|---|
-| `--background` | `#F8FAFF` | Page background |
-| `--foreground` | `#0F172A` | Main text |
+| `--background` | `#F6F7FB` | Page background |
+| `--foreground` | `#0B1220` | Main text |
 | `--card` | `#FFFFFF` | Cards, inputs |
-| `--card-foreground` | `#0F172A` | Text on cards |
+| `--card-foreground` | `#0B1220` | Text on cards |
 | `--popover` | `#FFFFFF` | Menus, dialogs |
-| `--popover-foreground` | `#0F172A` | Text in menus |
-| `--primary` | `#1D4ED8` | Main button, links, focus, active mark |
+| `--popover-foreground` | `#0B1220` | Text in menus |
+| `--primary` | `#4338CA` | Main button, links, focus, active mark |
 | `--primary-foreground` | `#FFFFFF` | Text on primary |
-| `--primary-hover` (own) | `#1E40AF` | Hover of primary |
-| `--secondary` | `#E6EEFF` | Sidebar, soft blocks, auth info column |
-| `--secondary-strong` (own) | `#D6E2FF` | Active item, hover on secondary |
-| `--secondary-foreground` | `#1E3A8A` | Text on secondary |
-| `--muted` | `#F1F5F9` | Disabled background, skeletons |
-| `--muted-foreground` | `#475569` | Hints, meta text |
-| `--accent` | `#E6EEFF` | Hover of ghost buttons and menu items |
-| `--accent-foreground` | `#1E3A8A` | Text on accent |
-| `--border` | `#DCE3F0` | Card borders, dividers (decorative) |
-| `--input` | `#64748B` | Borders of inputs and checkboxes |
-| `--ring` | `#1D4ED8` | Focus ring |
+| `--primary-hover` (own) | `#3730A3` | Hover of primary |
+| `--primary-pressed` (own) | `#312E81` | Pressed primary button, pressed link |
+| `--secondary` | `#ECEBFD` | Sidebar, soft blocks |
+| `--secondary-strong` (own) | `#DDDBFB` | Active item, hover on secondary |
+| `--secondary-pressed` (own) | `#D0CDF9` | Pressed secondary button |
+| `--secondary-foreground` | `#312E81` | Text on secondary |
+| `--muted` | `#F1F2F7` | Disabled background, skeletons |
+| `--muted-foreground` | `#4A5368` | Hints, meta text |
+| `--accent` | `#ECEBFD` | Hover of ghost buttons and menu items |
+| `--accent-foreground` | `#312E81` | Text on accent |
+| `--border` | `#DDE1EC` | Card borders, dividers (decorative) |
+| `--input` | `#5B6478` | Borders of inputs and checkboxes |
+| `--ring` | `#4338CA` | Focus ring |
 | `--destructive` | `#B42318` | Error text, delete buttons |
 | `--destructive-hover` (own) | `#912018` | Hover of destructive |
+| `--destructive-pressed` (own) | `#7A1A12` | Pressed destructive button |
 | `--danger-background` (own) | `#FEF3F2` | Error alert background |
 | `--deadline` (own) | `#92400E` | Deadline text and icon; warning alert |
 | `--deadline-background` (own) | `#FEF3C7` | Deadline badge, warning alert background |
 | `--success` (own) | `#067647` | Success text and icon |
 | `--success-background` (own) | `#ECFDF3` | Success alert background |
-| `--info` (own) | `#1E40AF` | Info text and icon |
-| `--info-background` (own) | `#EFF4FF` | Info alert background |
+| `--info` (own) | `#3730A3` | Info text and icon |
+| `--info-background` (own) | `#EEF0FF` | Info alert background |
 | `--disabled-foreground` (own) | `#94A3B8` | Disabled text only |
+| `--midnight` (own) | `#0E1530` | Auth info panel, toast |
+| `--midnight-foreground` (own) | `#FFFFFF` | Text on midnight |
+| `--midnight-muted` (own) | `#C7CCE0` | Muted text on midnight |
+| `--glow` (own) | `#A5B4FC` | Step numbers, icons and orbit rings on midnight |
+| `--focus-halo` (own) | `#E0E7FF` | 4 px halo around a focused input |
 
 ### 3.3 Type tokens that exist today
 
@@ -102,9 +110,9 @@ Font weights: headings 600, labels and buttons 500, text 400. Phone sizes apply 
 
 | Token | Phone size / line height | From 768 px |
 |---|---|---|
-| `text-h1` | 24 / 32 px | 30 / 38 px |
-| `text-h2` | 20 / 28 px | 24 / 32 px |
-| `text-h3` | 18 / 26 px | 20 / 28 px |
+| `text-h1` | 24 / 32 px | 28 / 36 px |
+| `text-h2` | 20 / 28 px | 22 / 30 px |
+| `text-h3` | 18 / 26 px | 18 / 26 px |
 | `text-lead` | 17 / 27 px | 18 / 29 px |
 | `text-body` | 16 / 26 px | 16 / 26 px |
 | `text-small` | 14 / 22 px | 14 / 22 px |
@@ -116,16 +124,17 @@ Font weights: headings 600, labels and buttons 500, text 400. Phone sizes apply 
 - Font stack: Noto Sans, Noto Sans Bengali, `system-ui`, `sans-serif`.
 - A new font family is a new dependency (§5).
 
-### 3.5 Spacing, radius, shadow today
+### 3.5 Spacing, radius, shadow and motion today
 
-There are **no own tokens** for these yet; the code uses the Tailwind defaults:
+Radius, shadow and motion are own tokens of Design System v1.1 (MEMORY D-244); spacing uses the Tailwind defaults. The components in `components/ui/` move to the tokens in TASKS T-424.
 
 - Spacing: 4 px base (4, 8, 12, 16, 24, 32, 48, 64). Page padding 16 px phone, 24 px tablet, 32 px desktop. Content at most 1280 px; reading text at most 720 px; auth forms at most 440 px; profile and form cards at most 640 px.
-- Radius: 8 px buttons, inputs and alerts; 12 px cards and menus; full for pills (the language switch); 4 px checkboxes.
-- Shadow: cards have a border, no shadow; menus use a soft shadow (Tailwind `shadow-md`).
+- Radius: `--radius-checkbox` 6 px, `--radius-button` 10 px (buttons and the language switch), `--radius-input` 10 px (inputs, menus, toast), `--radius-alert` 12 px (alerts, error summary), `--radius-card` 16 px (cards, auth card, panels), `--radius-pill` 9999 px (badges and avatars); utilities `rounded-checkbox`, `rounded-button`, `rounded-input`, `rounded-alert`, `rounded-card`, `rounded-pill`. Menu items inside a dropdown use 8 px corners.
+- Shadow: `--shadow-menu` `0 8px 24px rgb(14 21 48 / 0.12)` (menus, popovers, toasts) and `--shadow-float` `0 12px 32px rgb(14 21 48 / 0.10)` (floating auth card, dialogs); utilities `shadow-menu`, `shadow-float`. Normal cards have a 1 px border and no shadow.
+- Motion: `--duration-fast` 150 ms, `--duration-base` 200 ms, `--duration-slow` 300 ms (Tailwind has no duration theme namespace, so classes read them, for example `duration-(--duration-fast)`); `--ease-enter` `cubic-bezier(0, 0, 0.2, 1)` and `--ease-exit` `cubic-bezier(0.4, 0, 1, 1)` (utilities `ease-enter`, `ease-exit`); `--motion-distance` 8 px.
 - Heights: buttons and inputs 40 px with a mouse, 44 px on touch screens.
 
-A design that needs named radius, shadow or spacing values delivers them as **new** tokens (§8.1, §8.2).
+A design that needs other named radius, shadow or spacing values delivers them as **new** tokens (§8.1, §8.2).
 
 ### 3.6 Bengali text needs
 
@@ -173,7 +182,7 @@ A design that needs named radius, shadow or spacing values delivers them as **ne
 
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
-| Design System | — | yes (tokens and 9 components) | Approved v1.0 | `docs/design/design-system/v1.0/` | First gate (§1.2) |
+| Design System | — | yes (tokens and 9 components) | Approved v1.1 | `docs/design/design-system/v1.1/` | First gate (§1.2); v1.0 replaced by v1.1 (denser) |
 | Site header | every page | yes | Not started | `docs/design/site-header/` | App name, Logout (logged in), language switch. The sidebar app shell of SCREENS §2.1 is planned |
 | S-03 Login | `/login` | yes | Not started | `docs/design/S-03/` | 2FA step planned (T-108) |
 | S-04 Register | `/register` | yes | Not started | `docs/design/S-04/` | |
@@ -468,3 +477,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-18 | 0.1 | First draft: workflow, product, tech, rules for changes, page status, built screens with states and texts, output format, implementation |
 | 2026-12-18 | 0.2 | §8: the output is one self-contained `design.html` and a short `spec.md`, with rules for `design.html`; `design-tokens.json` and the PNG screenshots removed. §9: the task reads both files, and the hand QA compares the app with `design.html`. §1.1, §1.4: the design chat reads the copy in the claude.ai Project docs, no upload. §3.5: pointer to §8.1, §8.2 (MEMORY D-243) |
 | 2026-12-18 | 0.3 | §6: Design System v1.0 approved by the developer; status "Approved v1.0", output folder `docs/design/design-system/v1.0/` |
+| 2026-12-18 | 0.4 | Header: MEMORY D-244 added to the source documents. §3.2, §3.3, §3.5: the tokens that exist today are those of Design System v1.1 (T-423, MEMORY D-244): changed and new colours, h1–h3 from 768 px, radius, shadow and motion tokens. §6: Design System v1.1 approved by the developer; status "Approved v1.1", output folder `docs/design/design-system/v1.1/`, v1.0 replaced by v1.1 (denser) |

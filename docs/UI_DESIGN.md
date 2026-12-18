@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.8
+**Document Version:** 0.9
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -41,15 +41,15 @@ Style direction: minimal and clean. No purple or pink "AI" gradients, no glassmo
 
 ## 3. Colour
 
-### 3.1 Palette: "Soft azure" and the 60-30-10 rule
+### 3.1 Palette: Design System v1.1 and the 60-30-10 rule
 
 The palette follows the **60-30-10 rule**, adapted for an app:
 
 | Share | Role | Colours | Where |
 |---|---|---|---|
-| **60 %** | Base | `background` `#F8FAFF`, `card` `#FFFFFF` | Page background, cards, inputs, dialogs |
-| **30 %** | Secondary | `secondary` `#E6EEFF`, text colours, borders | Sidebar, selected rows and menu items, soft highlight blocks, info notes, all text |
-| **10 %** | Accent | `primary` `#1D4ED8` | Primary buttons, links, focus ring, active navigation mark, progress |
+| **60 %** | Base | `background` `#F6F7FB`, `card` `#FFFFFF` | Page background, cards, inputs, dialogs |
+| **30 %** | Secondary | `secondary` `#ECEBFD`, text colours, borders | Sidebar, selected rows and menu items, soft highlight blocks, info notes, all text |
+| **10 %** | Accent | `primary` `#4338CA` | Primary buttons, links, focus ring, active navigation mark, progress |
 
 The status colours (deadline, danger, success) are **outside** the 60-30-10 shares: they appear only when there is a real status to show.
 
@@ -63,33 +63,41 @@ Every text pair below was computed against WCAG 2.2 AA (text at least 4.5:1, UI 
 
 | Token | Hex | Use | Contrast |
 |---|---|---|---|
-| `--background` | `#F8FAFF` | Page background (60 %) | — |
-| `--foreground` | `#0F172A` | Main text | 17.10 on background, 17.85 on white, 15.33 on secondary |
+| `--background` | `#F6F7FB` | Page background (60 %) | — |
+| `--foreground` | `#0B1220` | Main text | 17.49 on background, 18.72 on white, 15.93 on secondary |
 | `--card`, `--popover` | `#FFFFFF` | Cards, menus, dialogs, inputs | — |
-| `--card-foreground`, `--popover-foreground` | `#0F172A` | Text on cards | 17.85 |
-| `--primary` | `#1D4ED8` | Main buttons, links, active marks (10 %) | 6.42 on background, 6.70 on white, 5.76 on secondary |
-| `--primary-foreground` | `#FFFFFF` | Text on primary | 6.70 |
-| `--primary-hover` (own) | `#1E40AF` | Hover and pressed primary | white text 8.72 |
-| `--secondary` | `#E6EEFF` | Sidebar, selected items, soft blocks (30 %) | — |
-| `--secondary-strong` (own) | `#D6E2FF` | Active sidebar item, hover on secondary | primary text 5.16 |
-| `--secondary-foreground` | `#1E3A8A` | Text on secondary when it carries a label | 8.90 on secondary, 7.98 on secondary-strong |
-| `--muted` | `#F1F5F9` | Disabled backgrounds, skeletons | — |
-| `--muted-foreground` | `#475569` | Secondary text, hints, meta data | 7.26 on background, 7.58 on white, 6.51 on secondary |
-| `--accent` | `#E6EEFF` | Hover background of ghost buttons and menu items (shadcn/ui name; same value as `secondary`) | — |
-| `--accent-foreground` | `#1E3A8A` | Text on accent | 8.90 |
-| `--border` | `#DCE3F0` | Card borders and dividers (decorative only) | 1.29 (decorative, not essential UI) |
-| `--input` | `#64748B` | Borders of inputs, checkboxes, selects, switches | 4.76 on white, 4.56 on background |
-| `--ring` | `#1D4ED8` | Focus ring | 6.70 on white, 6.42 on background |
+| `--card-foreground`, `--popover-foreground` | `#0B1220` | Text on cards | 18.72 |
+| `--primary` | `#4338CA` | Main buttons, links, active marks (10 %) | 7.38 on background, 7.90 on white, 6.72 on secondary |
+| `--primary-foreground` | `#FFFFFF` | Text on primary | 7.90 |
+| `--primary-hover` (own) | `#3730A3` | Hover of primary | white text 9.93 |
+| `--primary-pressed` (own) | `#312E81` | Pressed primary button, pressed link | white text 11.42 |
+| `--secondary` | `#ECEBFD` | Sidebar, selected items, soft blocks (30 %) | — |
+| `--secondary-strong` (own) | `#DDDBFB` | Active sidebar item, hover on secondary | secondary-foreground text 8.49, foreground text 13.91 |
+| `--secondary-pressed` (own) | `#D0CDF9` | Pressed secondary button | secondary-foreground text 7.50 |
+| `--secondary-foreground` | `#312E81` | Text on secondary when it carries a label | 9.72 on secondary, 8.49 on secondary-strong, 11.42 on white |
+| `--muted` | `#F1F2F7` | Disabled backgrounds, skeletons | — |
+| `--muted-foreground` | `#4A5368` | Secondary text, hints, meta data | 7.19 on background, 7.70 on white, 6.88 on muted |
+| `--accent` | `#ECEBFD` | Hover background of ghost buttons and menu items (shadcn/ui name; same value as `secondary`) | — |
+| `--accent-foreground` | `#312E81` | Text on accent | 9.72 |
+| `--border` | `#DDE1EC` | Card borders and dividers (decorative only) | decorative, not essential UI |
+| `--input` | `#5B6478` | Borders of inputs, checkboxes, selects, switches | 5.93 on white, 5.54 on background |
+| `--ring` | `#4338CA` | Focus ring | 7.90 on white, 7.38 on background |
 | `--destructive` | `#B42318` | Destructive buttons (delete) and error text | white text 6.57; 6.57 on white |
-| `--destructive-hover` (own) | `#912018` | Hover and pressed destructive button | white text 8.66 |
+| `--destructive-hover` (own) | `#912018` | Hover of destructive button | white text 8.66 |
+| `--destructive-pressed` (own) | `#7A1A12` | Pressed destructive button | white text 10.58 |
 | `--danger-background` (own) | `#FEF3F2` | Error alert background | danger text 6.05 |
 | `--deadline` (own) | `#92400E` | Deadline text and icon | 6.37 on deadline background, 7.09 on white |
 | `--deadline-background` (own) | `#FEF3C7` | Deadline badge and banner | — |
 | `--success` (own) | `#067647` | Success text and icon | 5.40 on success background |
 | `--success-background` (own) | `#ECFDF3` | Success alert background | — |
-| `--info` (own) | `#1E40AF` | Info notes, "the app is not sure", disclaimer icon | 7.91 on info background |
-| `--info-background` (own) | `#EFF4FF` | Info alert background | — |
-| `--disabled-foreground` (own) | `#94A3B8` | Disabled text only (exempt from contrast rules) | 2.56 |
+| `--info` (own) | `#3730A3` | Info notes, "the app is not sure", disclaimer icon | 8.77 on info background |
+| `--info-background` (own) | `#EEF0FF` | Info alert background | — |
+| `--disabled-foreground` (own) | `#94A3B8` | Disabled text only (exempt from contrast rules) | 2.29 on muted, 2.56 on white (exempt) |
+| `--midnight` (own) | `#0E1530` | Auth info panel, toast | — |
+| `--midnight-foreground` (own) | `#FFFFFF` | Text on midnight | 17.97 |
+| `--midnight-muted` (own) | `#C7CCE0` | Muted text on midnight | 11.25 on midnight |
+| `--glow` (own) | `#A5B4FC` | Step numbers, icons and orbit rings on midnight | 9.01 on midnight |
+| `--focus-halo` (own) | `#E0E7FF` | 4 px halo around a focused input | decorative |
 | `--sidebar` and `--sidebar-*` | as `secondary`, `foreground`, `primary`, `ring` | shadcn/ui sidebar variables mapped to the same values | as above |
 
 ### 3.3 Rules
@@ -97,8 +105,8 @@ Every text pair below was computed against WCAG 2.2 AA (text at least 4.5:1, UI 
 - Never use a light grey such as `#94A3B8` for essential text or borders; it is only for disabled text.
 - Status colours always come with an icon and a text label (§2 principle 5).
 - Red (`destructive`) only for: form errors, failed uploads or processing, destructive actions and their confirmation.
-- Primary blue is used sparingly: at most **one primary button per view**; other buttons are secondary, outline or ghost.
-- Chart colours (admin statistics) use the primary blue and neutral greys; no rainbow palettes.
+- Primary indigo is used sparingly: at most **one primary button per view**; other buttons are secondary, outline or ghost.
+- Chart colours (admin statistics) use the primary indigo and neutral greys; no rainbow palettes.
 
 ## 4. Typography
 
@@ -113,13 +121,13 @@ Every text pair below was computed against WCAG 2.2 AA (text at least 4.5:1, UI 
 | Reading width | Long text (explanation, legal pages) at most 720 px wide, about 65–75 characters per line |
 | Long German words | Elements with German text get `lang="de"` and `hyphens: auto`; names and file references may break with `overflow-wrap: anywhere` (§15) |
 
-Type scale (desktop / phone):
+Type scale (desktop from 768 px / phone; Design System v1.1, MEMORY D-244):
 
 | Token | Desktop size / line height | Phone | Use |
 |---|---|---|---|
-| `text-h1` | 30 / 38 px | 24 / 32 px | Page title |
-| `text-h2` | 24 / 32 px | 20 / 28 px | Section title |
-| `text-h3` | 20 / 28 px | 18 / 26 px | Card title |
+| `text-h1` | 28 / 36 px | 24 / 32 px | Page title |
+| `text-h2` | 22 / 30 px | 20 / 28 px | Section title |
+| `text-h3` | 18 / 26 px | 18 / 26 px | Card title |
 | `text-lead` | 18 / 29 px | 17 / 27 px | Reassurance block, first line of the summary |
 | `text-body` | 16 / 26 px | 16 / 26 px | Default text |
 | `text-small` | 14 / 22 px | 14 / 22 px | Hints, meta data, table cells |
@@ -133,8 +141,8 @@ Type scale (desktop / phone):
 | Page padding | 32 px desktop, 24 px tablet, 16 px phone |
 | Content width | App content at most 1280 px; reading text at most 720 px; auth forms at most 440 px |
 | Gaps | 24 px between cards on desktop, 16 px on phone; 8 px between related controls |
-| Radius | 8 px inputs and buttons, 12 px cards, dialogs and sheets, full for badges and avatars |
-| Shadow | Two levels only: a soft shadow for cards that float (menus, popovers), a stronger one for dialogs and sheets. Normal cards use the `border` colour, not a shadow |
+| Radius | Tokens: `--radius-checkbox` 6 px (checkboxes), `--radius-button` 10 px (buttons, language switch), `--radius-input` 10 px (inputs, menus, toasts), `--radius-alert` 12 px (alerts, error summary), `--radius-card` 16 px (cards, auth card, panels), `--radius-pill` full (badges and avatars); utilities `rounded-checkbox`, `rounded-button`, `rounded-input`, `rounded-alert`, `rounded-card`, `rounded-pill`. Menu items inside a dropdown use 8 px |
+| Shadow | Two levels only: `--shadow-menu` `0 8px 24px rgb(14 21 48 / 0.12)` for menus, popovers and toasts; `--shadow-float` `0 12px 32px rgb(14 21 48 / 0.10)` for the floating auth card and dialogs (utilities `shadow-menu`, `shadow-float`). Normal cards use the `border` colour, not a shadow |
 
 ## 6. Layers (z-index)
 
@@ -301,9 +309,9 @@ Every data area has these states. Texts come from the message files.
 
 ## 13. Motion
 
-- Durations: 150 ms (hover, press), 200 ms (fade, small move), 300 ms (dialog, sheet, drawer, tab change).
-- Easing: `ease-out` for entering, `ease-in` for leaving.
-- Allowed: fade, short slide (at most 8 px), progress bar growth, the shadcn/ui open and close animations.
+- Durations: 150 ms (hover, press, colour change), 200 ms (fade, alert, toast, small move), 300 ms (dialog, sheet, drawer, tab change); tokens `--duration-fast`, `--duration-base` and `--duration-slow` in `:root` of `app/globals.css`, used as `duration-(--duration-fast)`, because Tailwind has no duration theme namespace.
+- Easing: `--ease-enter` `cubic-bezier(0, 0, 0.2, 1)` for entering, `--ease-exit` `cubic-bezier(0.4, 0, 1, 1)` for leaving (utilities `ease-enter`, `ease-exit`).
+- Allowed: fade, short slide (at most 8 px, `--motion-distance`), progress bar growth, the shadcn/ui open and close animations.
 - Not allowed: shaking on error, bouncing, flashing, auto-playing carousels, parallax.
 
 ## 14. UI Text and Language
@@ -349,7 +357,7 @@ Every data area has these states. Texts come from the message files.
 ### 18.1 Brand
 
 - App name and logo are still open (§19 UI-O2). Until then the name "Behördenbrief Assistant" is set in the font as a word mark with a simple icon (letter with a check mark) in `primary`.
-- PWA (PRD P-01, P-02, TASKS T-058): icons 192 and 512 px (also maskable) and a 180 px Apple touch icon, `primary` background with a white mark; manifest `theme_color` `#1D4ED8`, `background_color` `#F8FAFF`. All icons are drawn in code from one mark in `lib/brand/app-mark.tsx`, so a new logo (§19 UI-O2) changes one file (MEMORY D-148). **(Verify the current iOS splash screen requirements: still open, checked on an installed PWA on iPhone in TASKS T-324.)**
+- PWA (PRD P-01, P-02, TASKS T-058): icons 192 and 512 px (also maskable) and a 180 px Apple touch icon, `primary` background with a white mark; manifest `theme_color` `#4338CA`, `background_color` `#F6F7FB`, the values of the `primary` and `background` tokens; `app/icon.svg` and `lib/brand/app-mark.tsx` use the same colours (MEMORY D-244). All icons are drawn in code from one mark in `lib/brand/app-mark.tsx`, so a new logo (§19 UI-O2) changes one file (MEMORY D-148). **(Verify the current iOS splash screen requirements: still open, checked on an installed PWA on iPhone in TASKS T-324.)**
 - Favicon: the same mark as SVG and 32 px PNG.
 
 ### 18.2 Disclaimer placement (PRD §10)
@@ -396,3 +404,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-01 | 0.6 | §8: own flag SVGs in the language switch as the exception to lucide; §9.2: language switch is a Dropdown Menu with radio items, not a Toggle Group; §9.3: `LanguageSwitch`; §14: dropdown with flags, short codes and language names, cookie attributes (T-050, MEMORY D-139, D-140) |
 | 2026-12-02 | 0.7 | §18.1: icons and manifest built in T-058, all icons drawn in code from one mark (MEMORY D-148); the iOS splash screen check stays open and points to T-324 |
 | 2026-12-18 | 0.8 | Header: pointer to DESIGN_HANDOFF.md, the handoff to the design chat (MEMORY D-241) |
+| 2026-12-18 | 0.9 | Design System v1.1 (T-423, MEMORY D-244): §3.1, §3.2 palette and colour tokens with the new contrast values, new own tokens `--primary-pressed`, `--secondary-pressed`, `--destructive-pressed`, `--midnight`, `--midnight-foreground`, `--midnight-muted`, `--glow`, `--focus-halo`; §3.3 primary indigo; §4 h1–h3 from 768 px; §5 radius and shadow tokens; §13 motion tokens; §18.1 manifest and icon colours |

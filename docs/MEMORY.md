@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.28
+**Document Version:** 1.29
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -1144,6 +1144,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: The developer chose light blue over the earlier teal; it feels calm and trustworthy.
 - Alternatives: Four other light palettes (Sky calm, Ocean breeze, Powder indigo, Morning mist) and the teal draft (rejected by the developer).
 - Details: UI_DESIGN §3
+- Status: the palette is replaced by D-244; the rule of checking every text pair for WCAG 2.2 AA stands
 
 #### D-132 · 2026-12-01 · Desktop-first responsive design
 - Decision: Wireframes and layouts are drawn desktop first and adapt to tablet and phone; the upload screen is built for the phone camera; Tailwind breakpoints stay at their defaults.
@@ -1339,6 +1340,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: The design chat asked for this output, and the developer approved it on 2026-12-18. The design chat makes Claude artifacts (D-241). The hand QA runs at 1440, 1024, 768 and 375 px (UI_DESIGN §7.1). The review chose A for Q2 to Q6 on 2026-12-18.
 - Alternatives (all not chosen): Q1: the D-241 output: `design-tokens.json` and PNG screenshots at 1440, 1024, 768 and 375 px next to a long `spec.md`, with an upload of DESIGN_HANDOFF after every change; Q2: only the requested items in `spec.md`, without title, versions, date and the changes from the previous version; Q3: four fixed frames side by side, one per width; Q4: no SVG, icons as labelled placeholders; Q5: the URL of the Tailwind script without the exact version; Q6: a D-241 Status line that names only the output format.
 - Details: DESIGN_HANDOFF §1.1, §1.4, §3.5, §8, §9; UI_DESIGN §7.1; MEMORY D-241
+
+#### D-244 · 2026-12-18 · Design System v1.1 palette and tokens
+- Decision: `app/globals.css` holds the tokens of Design System v1.1 (`docs/design/design-system/v1.1/spec.md` §5): the palette with `--primary` `#4338CA` and `--background` `#F6F7FB` and the new own colours `--primary-pressed`, `--secondary-pressed`, `--destructive-pressed`, `--midnight`, `--midnight-foreground`, `--midnight-muted`, `--glow` and `--focus-halo`; from 768 px h1 28/36, h2 22/30 and h3 18/26 px (phone sizes unchanged); the radius tokens `--radius-checkbox` 6, `--radius-button` 10, `--radius-input` 10, `--radius-alert` 12, `--radius-card` 16 and `--radius-pill` 9999 px; the shadows `--shadow-menu` and `--shadow-float`; the motion tokens `--duration-fast` 150, `--duration-base` 200 and `--duration-slow` 300 ms, `--ease-enter`, `--ease-exit` and `--motion-distance` 8 px. The brand colours follow the tokens: the manifest `theme_color` and `background_color`, `app/icon.svg` and `lib/brand/app-mark.tsx` use `#4338CA` and `#F6F7FB`, and the manifest test keeps checking brand = token. Radius, shadow and ease are in a plain `@theme` block, as in `design.html`, so Tailwind makes the utilities (such as `rounded-card`, `shadow-menu`, `ease-enter`) and writes the CSS variables into the build. The durations are in `:root`, and classes read them as `duration-(--duration-fast)`.
+- Reason: The developer approved Design System v1.0 on 2026-12-18, then v1.1 on 2026-12-18 after the first look at v1.0 in the app ("too large, too spread out"). The review chose A for Q1 to Q5 on 2026-12-18. The `theme.css` of Tailwind CSS 4.3.5 has `--ease-*` but no `--duration-*` theme namespace; the build CSS holds `--radius-card`, `--shadow-menu`, `--ease-enter` and `--duration-fast`.
+- Alternatives (all not chosen): Q1: keep the old brand colours and drop the token link in the manifest test, or a separate task; Q2: radius, shadow and ease inside the existing `@theme inline`; Q3: the durations in `@theme` as `--duration-*` after a build proof; Q4: skip the read of DESIGN_HANDOFF §5; Q5: only a note in D-131, or no MEMORY change; keep the "Soft azure" palette (D-131); the v1.0 sizes (from 768 px h1 32/40, h2 24/32 and h3 20/28 px; radius button 12, input 14, alert 14 and card 24 px).
+- Details: UI_DESIGN §3, §4, §5, §13, §18.1; DESIGN_HANDOFF §3.2, §3.3, §3.5, §6; MEMORY D-131
 
 ## 3. Open Checks and Known Issues
 
@@ -1608,3 +1615,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-18 | 1.26 | D-242 (T-392: password change in the security card of the profile page; new login with the current password, the user stays logged in, a wrong current password at its field, new code in `features/profile`) |
 | 2026-12-18 | 1.27 | D-243 (design output: one self-contained `design.html` and a short `spec.md` replace `design-tokens.json` and the PNG screenshots; the design chat reads the Project copy of DESIGN_HANDOFF, no upload); D-241 Status line (output format and upload replaced by D-243) |
 | 2026-12-18 | 1.28 | §2.2 range widened to D-270 – D-289; D-270 (T-120: Celery app with `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL`, JSON only, sample task `ping`, guard against Celery's own URL variables, `celery[redis]==5.7.0` and `celery-types==0.26.0`) |
+| 2026-12-18 | 1.29 | D-244 (T-423: Design System v1.1 palette and tokens in `app/globals.css`; the brand colours follow the tokens; radius, shadow and ease in a plain `@theme`, the durations in `:root`); D-131 Status line (palette replaced by D-244) |
