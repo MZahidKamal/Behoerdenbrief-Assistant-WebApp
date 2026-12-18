@@ -66,9 +66,9 @@ describe("manifest", () => {
     const webAppManifest = manifest();
 
     // Assert
-    expect(primaryTokenValue).toBe("#1D4ED8");
+    expect(primaryTokenValue).toBe("#4338CA");
     expect(webAppManifest.theme_color).toBe(primaryTokenValue);
-    expect(backgroundTokenValue).toBe("#F8FAFF");
+    expect(backgroundTokenValue).toBe("#F6F7FB");
     expect(webAppManifest.background_color).toBe(backgroundTokenValue);
   });
 

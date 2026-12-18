@@ -1,41 +1,58 @@
 @import "tailwindcss";
 
 /*
- * Design tokens of UI_DESIGN §3.2 ("Soft azure", MEMORY D-131).
+ * Design tokens of UI_DESIGN §3.2 (Design System v1.0, MEMORY D-244).
  * Light theme only for now. The names follow shadcn/ui, so its
  * components use our colours without changes (UI_DESIGN §9.1).
  * Tokens marked "own" are not part of shadcn/ui.
  */
 :root {
-  --background: #F8FAFF;
-  --foreground: #0F172A;
+  --background: #F6F7FB;
+  --foreground: #0B1220;
   --card: #FFFFFF;
-  --card-foreground: #0F172A;
+  --card-foreground: #0B1220;
   --popover: #FFFFFF;
-  --popover-foreground: #0F172A;
-  --primary: #1D4ED8;
+  --popover-foreground: #0B1220;
+  --primary: #4338CA;
   --primary-foreground: #FFFFFF;
-  --primary-hover: #1E40AF; /* own */
-  --secondary: #E6EEFF;
-  --secondary-strong: #D6E2FF; /* own */
-  --secondary-foreground: #1E3A8A;
-  --muted: #F1F5F9;
-  --muted-foreground: #475569;
-  --accent: #E6EEFF;
-  --accent-foreground: #1E3A8A;
-  --border: #DCE3F0;
-  --input: #64748B;
-  --ring: #1D4ED8;
+  --primary-hover: #3730A3; /* own */
+  --primary-pressed: #312E81; /* own */
+  --secondary: #ECEBFD;
+  --secondary-strong: #DDDBFB; /* own */
+  --secondary-pressed: #D0CDF9; /* own */
+  --secondary-foreground: #312E81;
+  --muted: #F1F2F7;
+  --muted-foreground: #4A5368;
+  --accent: #ECEBFD;
+  --accent-foreground: #312E81;
+  --border: #DDE1EC;
+  --input: #5B6478;
+  --ring: #4338CA;
   --destructive: #B42318;
   --destructive-hover: #912018; /* own */
+  --destructive-pressed: #7A1A12; /* own */
   --danger-background: #FEF3F2; /* own */
   --deadline: #92400E; /* own */
   --deadline-background: #FEF3C7; /* own */
   --success: #067647; /* own */
   --success-background: #ECFDF3; /* own */
-  --info: #1E40AF; /* own */
-  --info-background: #EFF4FF; /* own */
+  --info: #3730A3; /* own */
+  --info-background: #EEF0FF; /* own */
   --disabled-foreground: #94A3B8; /* own */
+  --midnight: #0E1530; /* own */
+  --midnight-foreground: #FFFFFF; /* own */
+  --midnight-muted: #C7CCE0; /* own */
+  --glow: #A5B4FC; /* own */
+  --focus-halo: #E0E7FF; /* own */
+
+  /*
+   * Motion of UI_DESIGN §13. Tailwind has no duration theme namespace,
+   * so classes read these values, for example duration-(--duration-fast).
+   */
+  --duration-fast: 150ms;
+  --duration-base: 200ms;
+  --duration-slow: 300ms;
+  --motion-distance: 8px;
 
   /*
    * Type scale of UI_DESIGN §4, phone sizes first (1rem = 16px).
@@ -54,8 +71,8 @@
 /* From the tablet width (768px) the larger sizes apply (UI_DESIGN §4, §7.1). */
 @media (min-width: 48rem) {
   :root {
-    --type-h1-size: 1.875rem; /* 30px */
-    --type-h1-line-height: 2.375rem; /* 38px */
+    --type-h1-size: 2rem; /* 32px */
+    --type-h1-line-height: 2.5rem; /* 40px */
     --type-h2-size: 1.5rem; /* 24px */
     --type-h2-line-height: 2rem; /* 32px */
     --type-h3-size: 1.25rem; /* 20px */
@@ -79,8 +96,10 @@
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-primary-hover: var(--primary-hover);
+  --color-primary-pressed: var(--primary-pressed);
   --color-secondary: var(--secondary);
   --color-secondary-strong: var(--secondary-strong);
+  --color-secondary-pressed: var(--secondary-pressed);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
@@ -91,6 +110,7 @@
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
   --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-pressed: var(--destructive-pressed);
   --color-danger-background: var(--danger-background);
   --color-deadline: var(--deadline);
   --color-deadline-background: var(--deadline-background);
@@ -99,6 +119,11 @@
   --color-info: var(--info);
   --color-info-background: var(--info-background);
   --color-disabled-foreground: var(--disabled-foreground);
+  --color-midnight: var(--midnight);
+  --color-midnight-foreground: var(--midnight-foreground);
+  --color-midnight-muted: var(--midnight-muted);
+  --color-glow: var(--glow);
+  --color-focus-halo: var(--focus-halo);
 
   /* Font stack of UI_DESIGN §4; the font files come from app/layout.tsx. */
   --font-sans:
@@ -122,6 +147,24 @@
   --text-small--line-height: 1.375rem; /* 22px */
   --text-caption: 0.75rem; /* 12px */
   --text-caption--line-height: 1.125rem; /* 18px */
+}
+
+/*
+ * Radius, shadow and easing of UI_DESIGN §5 and §13, for example
+ * rounded-card, shadow-menu and ease-enter. A plain @theme block, so the
+ * values also exist as CSS variables.
+ */
+@theme {
+  --radius-checkbox: 6px;
+  --radius-button: 12px;
+  --radius-input: 14px;
+  --radius-alert: 14px;
+  --radius-card: 24px;
+  --radius-pill: 9999px;
+  --shadow-menu: 0 8px 24px rgb(14 21 48 / 0.12);
+  --shadow-float: 0 12px 32px rgb(14 21 48 / 0.10);
+  --ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 
 @layer base {
