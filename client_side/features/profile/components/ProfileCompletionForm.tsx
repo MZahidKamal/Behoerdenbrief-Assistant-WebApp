@@ -27,6 +27,7 @@ import {
 } from "@/features/profile/profile-completion-form-schema";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 import { useApiErrorText } from "@/lib/api";
+import { joinDescriptionIds } from "@/lib/form-fields";
 import { formatIsoDateAsGermanDate } from "@/lib/german-date";
 import { isAccountDeletedError, isEndedSessionError } from "@/lib/session-end";
 
@@ -82,16 +83,6 @@ function getHintId(fieldName: ProfileCompletionFieldName): string {
 /** Give the id of a field's error text. */
 function getErrorId(fieldName: ProfileCompletionFieldName): string {
   return `${fieldIds[fieldName]}-error`;
-}
-
-/** Join the ids of the texts that describe a field, or give undefined. */
-function joinDescriptionIds(
-  descriptionIds: Array<string | false>,
-): string | undefined {
-  const presentIds = descriptionIds.filter(
-    (descriptionId): descriptionId is string => descriptionId !== false,
-  );
-  return presentIds.length > 0 ? presentIds.join(" ") : undefined;
 }
 
 /**

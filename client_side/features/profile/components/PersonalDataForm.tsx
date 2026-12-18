@@ -9,12 +9,7 @@
  */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMessages, useTranslations, type Messages } from "next-intl";
-import {
-  useEffect,
-  useRef,
-  useState,
-  type MouseEvent as ReactMouseEvent,
-} from "react";
+import { useEffect, useRef, useState } from "react";
 import { useForm, type Resolver } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -35,6 +30,10 @@ import type { OwnAccount } from "@/features/users/login-redirect";
 import { useApiErrorText } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { getTodayInBerlin } from "@/lib/berlin-date";
+import {
+  joinDescriptionIds,
+  keepFieldFocusOnMouseDown,
+} from "@/lib/form-fields";
 import { isAccountDeletedError, isEndedSessionError } from "@/lib/session-end";
 
 /** How the form closed: saved, nothing to save, or cancelled. */
@@ -98,29 +97,6 @@ function getHintId(fieldName: PersonalDataFieldName): string {
 /** Give the id of a field's error text. */
 function getErrorId(fieldName: PersonalDataFieldName): string {
   return `${fieldIds[fieldName]}-error`;
-}
-
-/** Join the ids of the texts that describe a field, or give undefined. */
-function joinDescriptionIds(
-  descriptionIds: Array<string | false>,
-): string | undefined {
-  const presentIds = descriptionIds.filter(
-    (descriptionId): descriptionId is string => descriptionId !== false,
-  );
-  return presentIds.length > 0 ? presentIds.join(" ") : undefined;
-}
-
-/**
- * Keep the focus in the field while the mouse is down on Save or Cancel.
- * Without this, the field's blur check can show an error line that moves
- * the button before the mouse goes up, so the click is lost (MEMORY D-240).
- *
- * @param mouseDownEvent - The mousedown event of the button.
- */
-function keepFieldFocusOnMouseDown(
-  mouseDownEvent: ReactMouseEvent<HTMLButtonElement>,
-) {
-  mouseDownEvent.preventDefault();
 }
 
 /** The props of the personal data form. */

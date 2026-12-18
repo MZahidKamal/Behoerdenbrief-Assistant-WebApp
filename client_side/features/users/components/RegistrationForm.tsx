@@ -33,6 +33,7 @@ import {
 import { useApiErrorText } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { getTodayInBerlin } from "@/lib/berlin-date";
+import { joinDescriptionIds } from "@/lib/form-fields";
 
 /** One of the two consent checkboxes. */
 type ConsentFieldName = "disclaimerAccepted" | "privacyTermsAccepted";
@@ -126,16 +127,6 @@ function getSummaryLinkTargetId(fieldName: RegistrationFieldName): string {
     fieldName === "privacyTermsAccepted"
     ? getLabelId(fieldName)
     : fieldIds[fieldName];
-}
-
-/** Join the ids of the texts that describe a field, or give undefined. */
-function joinDescriptionIds(
-  descriptionIds: Array<string | false>,
-): string | undefined {
-  const presentIds = descriptionIds.filter(
-    (descriptionId): descriptionId is string => descriptionId !== false,
-  );
-  return presentIds.length > 0 ? presentIds.join(" ") : undefined;
 }
 
 /** Give the current time of the device. */
