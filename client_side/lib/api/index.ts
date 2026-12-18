@@ -16,3 +16,5 @@ export type {
   ApiRequestMethod,
 } from "@/lib/api/client";
 export { useApiErrorText } from "@/lib/api/useApiErrorText";
+export { getFieldErrorsByPointer } from "@/lib/api/field-errors";
+export type { FormFieldError } from "@/lib/api/field-errors";
