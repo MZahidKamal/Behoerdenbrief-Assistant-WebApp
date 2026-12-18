@@ -300,6 +300,7 @@ Data blocks (user message):
 | Letter reading | Page images (PDF pages rendered to images first, §7.7) |
 | Authority recognition | `letter_text`, `sender_address` (both from letter reading; no images); tools `list_authorities`, `get_authority_details` |
 | Explanation | `letter_text`, `knowledge` |
+| Letter chat | `translation` (current, DATA_MODEL `letter_translations`), `explanation`, `letter_text`, `header` (the current header version), `chat_history` (last `REPLY_CHAT_HISTORY_MESSAGES` = **10** letter-chat messages before the new one; older messages are not sent), `user_message`; tools `search_official_sources`, `get_letter_details` (official sources and the same letter's details only); never other letters or profile data (MEMORY D-254, §7.5) |
 | Reply preview | `letter_text`, `explanation`, `knowledge` |
 | Reply chat | `letter_text`, `knowledge` (the explanation's chunks), `reply_preview` (current), `chat_history` (last `REPLY_CHAT_HISTORY_MESSAGES` = **10** messages before the new one; older messages are not sent), `user_message`; tools `search_official_sources`, `get_letter_details`, `update_reply_preview` |
 | German letter | `letter_text`, `knowledge`, `reply_preview` |
@@ -542,4 +543,4 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 | 2026-11-22 | 0.6 | References to the API design document changed to `API_DESIGN.md` and `API_DESIGN §` (MEMORY D-105) |
 | 2026-12-01 | 0.7 | §8.2: the fixed "not sure" text and the "nothing found" sentence always come from `messages/bn.json`, also when the UI is in English (MEMORY D-138) |
 | 2026-12-15 | 0.8 | §3.2: the seed file is `seed/initial_data.toml` (T-116, MEMORY D-210) |
-| 2026-12-18 | 0.9 | §1: letter header and the new translation step 1a, letter chat, composed letters; §7.4: no reference numbers in the German letter body; §7.5: `LetterReadingResult.header`, new `LetterTranslationResult` with marked reference numbers, letter chat on `ReplyChatAnswerResult`; §7.6: recipient and reference block from the current header; §8.1: check of the marked reference numbers; §8.2: contact from the header (MEMORY D-250–D-256) |
+| 2026-12-18 | 0.9 | §1: letter header and the new translation step 1a, letter chat, composed letters; §7.3: inputs of the letter chat; §7.4: no reference numbers in the German letter body; §7.5: `LetterReadingResult.header`, new `LetterTranslationResult` with marked reference numbers, letter chat on `ReplyChatAnswerResult`; §7.6: recipient and reference block from the current header; §8.1: check of the marked reference numbers; §8.2: contact from the header (MEMORY D-250–D-256) |

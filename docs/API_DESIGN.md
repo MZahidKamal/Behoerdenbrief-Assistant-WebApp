@@ -771,7 +771,7 @@ Access: User. Poll while `processing_status` is `queued` or `processing`. Respon
 
 #### `PATCH /api/v1/letters/{letter_id}` — Correct the deadline
 
-Access: User (also read-only). Request (any subset):
+Access: User (also read-only). Request:
 
 ```json
 { "user_deadline": "2026-12-05" }
@@ -1475,4 +1475,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-15 | 0.33 | §4.4: `GET /authorities` lists only active authorities, ordered by `display_name` without case, then by `id`; `description` is `null` when empty (T-113, MEMORY D-207) |
 | 2026-12-15 | 0.34 | §5.2: `GET /admin/authorities` sorted by `display_name` without case, then `id`; both knowledge source counts `0` until T-167; `POST` requires `display_name` and `is_active`, saves an empty `description` as `null`, refuses `alternative_names` that are equal without case with `invalid_format`, and writes a `create` audit entry; `GET` writes none (T-114, MEMORY D-208) |
 | 2026-12-15 | 0.35 | §5.2: `PATCH /admin/authorities/{authority_id}` with any subset; `description` `null` or empty removes it; `null` for the other fields and unknown fields give `invalid_format`; an empty body or the same values write nothing; unknown id `404 not_found`; another authority's name `409 authority_name_exists`; audit entry with only the changed fields (T-115, MEMORY D-209) |
-| 2026-12-18 | 0.36 | `/me/reference-numbers` removed (§4.1, §4.3, §1.12); §4.4: `GET /cases` and `GET /cases/{case_id}` with contact history; §4.5: letter header endpoints with versions, letter chat, `POST /letters/composed`, `translation` in the letter detail, `PATCH /letters` for the deadline only; §4.6: `header_not_confirmed`, `missing_reference_number` removed, the delete text covers cases; §5: admin never returns headers, translations, cases or contacts (MEMORY D-250–D-256) |
+| 2026-12-18 | 0.36 | `/me/reference-numbers` removed (§4.1, §4.3, §1.12); §4.4: `GET /cases` and `GET /cases/{case_id}` with contact history; §4.5: letter header endpoints with versions, letter chat, `POST /letters/composed`, `translation` in the letter detail, `PATCH /letters` for the deadline only (single-field `Request:`); §4.6: `header_not_confirmed`, `missing_reference_number` removed, the delete text covers cases; §5: admin never returns headers, translations, cases or contacts (MEMORY D-250–D-256) |
