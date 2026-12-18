@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.27
+**Document Version:** 1.28
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -206,7 +206,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q1: bring `form-control-class-name.ts` with a comment that names only `Input`; Q2: bring `pathParameters` now, with its tests on `PATCH /api/v1/admin/authorities/{authority_id}`; Q3: only the `own-account-change-api-errors` refactor.
 - Details: TASKS T-107, T-402; MEMORY D-144, D-240, D-256
 
-### 2.2 Architecture and Platform (D-020 – D-039)
+### 2.2 Architecture and Platform (D-020 – D-039, D-270 – D-289)
 
 #### D-020 · 2026-11-19 · Monorepo
 - Decision: One repository with `docs/`, `client_side/`, `server_side/`, Git at the root; the AI coding assistant runs from the root.
@@ -334,6 +334,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decision. Local work costs nothing, works offline and never touches production data; settings as code are the same on every computer and in CI. One stack is enough, because tests need only Postgres and pgvector. Docker and Postgres names cannot contain `ö`.
 - Alternatives: Cloud development project with a test database in it (D-029, D-032, replaced); two local Supabase projects at the same time (rejected: needs the experimental `supabase stack` feature); a plain Postgres container (rejected: no Supabase roles, no Auth and no Storage).
 - Details: ARCHITECTURE §9, §12, §13.2; DATA_MODEL §9
+
+#### D-270 · 2026-12-18 · T-120: Celery app, own Redis settings and a guard against Celery's own variables
+- Decision: `app/worker/celery_app.py` builds the app with `create_celery_app(settings)` and keeps the module app `celery_app` for `celery -A app.worker.celery_app`. Broker and result backend are Redis, from two new required settings `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL` (`SecretStr`, the same form check as `REDIS_URL`); locally databases 1 and 2, apart from the rate limits on database 0. `TEST_REDIS_URL` must not name the same host, port and database as any of the three. Tasks and results use JSON only (`accept_content`, `result_accept_content`, `task_serializer`, `result_serializer`). Sample task `ping` (name `app.worker.celery_app.ping`) returns "pong". `create_celery_app` raises `InvalidSettingsError` before the app is built when `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`, `CELERY_BROKER_WRITE_URL` or `CELERY_RESULT_BACKEND` is set in the environment; the message names only the variables. Packages `celery[redis]==5.7.0` (with `redis==8.2.0` kept) and the dev package `celery-types==0.26.0`, both older than 7 days (D-153).
+- Reason: The developer approved the new packages (Q5 B, typing option A); the review chat chose Q1 A, Q2 B, Q3 A, Q4 A, Q6 A, Q7 A, M7-1, R1 and T1 on 2026-12-18. Celery reads `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` from the environment before its own config value (`celery/app/utils.py` lines 113 and 120; also `CELERY_BROKER_READ_URL` line 97 and `CELERY_BROKER_WRITE_URL` line 105), so with the first names M1 survived and the checked values could be skipped. Celery 5.7.0 has no `py.typed`; strict mypy failed with `import-untyped` and `untyped-decorator` and passed with `celery-types`. Tests: 1643 passed with 100% coverage; pip-audit found no known vulnerabilities; 7 of 7 failure variants (M1–M6, M8) failed their target test on their own assert.
+- Alternatives (all not chosen): Q1: reuse `REDIS_URL`, or optional settings with `REDIS_URL` as default; Q2: all three on database 0; Q3: no result backend now; Q4: Celery's default content settings; Q5: `celery==5.7.0` without the extra; Q6: a worker on Windows with `--pool=solo`; Q7: the sample task in its own file `app/worker/sample_tasks.py`; typing: a mypy override with `ignore_missing_imports`, or `# type: ignore[misc]` on each task; R2: keep the names `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` and remove them in the tests; T2: the rename only, with a docs note; T3: remove the variables with `os.environ.pop`.
+- Details: ARCHITECTURE §1, §4.1, §11.1; README "Local development"; TASKS T-120, T-121, T-124; MEMORY D-023, D-024, D-153, D-180
 
 ### 2.3 Data and Security (D-040 – D-059, D-170 – D-229)
 
@@ -1601,3 +1607,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-18 | 1.25 | D-258 (T-402: only shared code with a user on main; `form-control-class-name.ts` left out; `requestApi` path parameters wait for the first task that calls a path with parameters, replacing that part of D-256; registration errors use the shared field error mapping); D-256 Status line (path parameters part replaced by D-258) |
 | 2026-12-18 | 1.26 | D-242 (T-392: password change in the security card of the profile page; new login with the current password, the user stays logged in, a wrong current password at its field, new code in `features/profile`) |
 | 2026-12-18 | 1.27 | D-243 (design output: one self-contained `design.html` and a short `spec.md` replace `design-tokens.json` and the PNG screenshots; the design chat reads the Project copy of DESIGN_HANDOFF, no upload); D-241 Status line (output format and upload replaced by D-243) |
+| 2026-12-18 | 1.28 | §2.2 range widened to D-270 – D-289; D-270 (T-120: Celery app with `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL`, JSON only, sample task `ping`, guard against Celery's own URL variables, `celery[redis]==5.7.0` and `celery-types==0.26.0`) |

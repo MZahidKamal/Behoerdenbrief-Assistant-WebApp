@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.88
+**Document Version:** 0.89
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -878,9 +878,9 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `STORAGE_BUCKET_SOURCES` | Knowledge source PDFs bucket |
 | `STORAGE_BUCKET_EXPORTS` | Data export ZIP bucket |
 | `REDIS_URL` | Redis connection of the rate limiter. Required. Scheme `redis` or `rediss`, a host and a valid port, the database in the path (for example `/0`); kept as a secret. Local values on Windows and in Docker: README "Local development" (MEMORY D-180) |
-| `TEST_REDIS_URL` | Redis database for the Redis tests only. Optional. The path must name a database from 1 to 15, no query, and not the same host, port and database as `REDIS_URL`; the tests empty this database before each test (§9.2, MEMORY D-180) |
-| `CELERY_BROKER_URL` | Celery broker (Redis) |
-| `CELERY_RESULT_BACKEND` | Celery results (Redis) |
+| `TEST_REDIS_URL` | Redis database for the Redis tests only. Optional. The path must name a database from 1 to 15, no query, and not the same host, port and database as `REDIS_URL`, `TASK_QUEUE_REDIS_URL` or `TASK_RESULT_REDIS_URL`; the tests empty this database before each test (§9.2, MEMORY D-180, D-270) |
+| `TASK_QUEUE_REDIS_URL` | Redis connection of the Celery task queue (broker). Required. Same form as `REDIS_URL`: scheme `redis` or `rediss`, a host and a valid port, the database in the path; kept as a secret. Locally database 1: `redis://127.0.0.1:6379/1` on Windows, `redis://redis:6379/1` in Docker. Not named `CELERY_BROKER_URL`, because Celery reads that variable itself before the value the app gives it (MEMORY D-270) |
+| `TASK_RESULT_REDIS_URL` | Redis connection of the Celery task results (result backend). Required. Same rules as `TASK_QUEUE_REDIS_URL`; locally database 2. `create_celery_app` refuses to start when one of Celery's own variables `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`, `CELERY_BROKER_WRITE_URL` or `CELERY_RESULT_BACKEND` is set, because Celery would use it instead of the checked URLs (fail closed; the message names only the variables) (MEMORY D-270) |
 | `LLM_PROVIDER` | Primary provider name: `vertex_gemini` (`fake` in tests) |
 | `GOOGLE_CLOUD_PROJECT` | Google Cloud project for Vertex AI |
 | `GOOGLE_CLOUD_LOCATION` | Vertex AI region for primary model and embeddings (`europe-west3`) |
@@ -1246,3 +1246,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-17 | 0.86 | §6: shared personal data rules in features/users, profile page in features/profile (T-106, MEMORY D-240) |
 | 2026-12-18 | 0.87 | §4: new feature `cases`; `users` without reference numbers; `letters` with header versions, translation, letter chat and composed letters; §7.1: header saved as version 1, step `translating`, Confirm and Edit; §7.2: recipient and reference block from the current header, composed letters; §11.1: new required setting `CASE_REFERENCE_HASH_KEY` (MEMORY D-250–D-256) |
 | 2026-12-18 | 0.88 | Header: pointer to DESIGN_HANDOFF.md (MEMORY D-241) |
+| 2026-12-18 | 0.89 | §11.1: `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` renamed to `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL` (required, Redis form, secret; local databases 1 and 2); the app refuses to start when one of Celery's own URL variables is set; `TEST_REDIS_URL` must not equal them (MEMORY D-270) |

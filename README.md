@@ -93,6 +93,14 @@ ARCHITECTURE §12.4.
    - `REDIS_URL=redis://127.0.0.1:6379/0` when the API runs directly on
      Windows, or `REDIS_URL=redis://redis:6379/0` when it runs in Docker (the
      Compose service is called `redis`).
+   - `TASK_QUEUE_REDIS_URL=redis://127.0.0.1:6379/1` and
+     `TASK_RESULT_REDIS_URL=redis://127.0.0.1:6379/2` when the API runs
+     directly on Windows, or the same with the host `redis` in Docker (the
+     worker always runs in Docker). Celery's task queue and results use
+     databases 1 and 2, apart from the rate limits on database 0. Never set
+     `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`, `CELERY_BROKER_WRITE_URL`
+     or `CELERY_RESULT_BACKEND`: the app refuses to start with them
+     (MEMORY D-270).
    - `TEST_REDIS_URL=redis://127.0.0.1:6379/15`, always this form locally. Only
      the tests use it, and they run on Windows. The database number in the
      path must be 1 to 15 and must not be the one of `REDIS_URL`: the tests

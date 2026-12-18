@@ -45,6 +45,15 @@ ALLOWED_TEST_REDIS_DATABASE_NUMBERS = range(1, 16)
 # The port Redis uses when a URL names none.
 DEFAULT_REDIS_PORT = 6379
 
+# The Redis databases the app uses: the rate limit counters, the Celery task
+# queue and the Celery task results. The test database must be none of them,
+# because the tests empty it.
+REDIS_URL_FIELD_NAMES_IN_USE = (
+    "redis_url",
+    "task_queue_redis_url",
+    "task_result_redis_url",
+)
+
 # Supabase API keys start with a prefix that tells their kind (MEMORY D-052).
 # A legacy `service_role` or `anon` key is a JWT and has no such prefix.
 SUPABASE_SECRET_KEY_PREFIX = "sb_secret_"  # noqa: S105  (a key prefix, not a key)
@@ -175,12 +184,24 @@ class Settings(BaseSettings):
             requests for the rate limits (SECURITY §11). Only `redis://` or
             `rediss://` (Redis with TLS). Kept as a secret, because the
             production address can hold the password (SECURITY §12, §13).
+        task_queue_redis_url: The connection string of the Redis database
+            that carries the Celery tasks (the broker), for example
+            `redis://127.0.0.1:6379/1` locally. Required. The same form rules
+            as `redis_url`. Kept as a secret, because the production address
+            can hold the password. The name has no `CELERY_` prefix, because
+            Celery reads its own variables first and would skip this check
+            (see `create_celery_app` in `app/worker/celery_app.py`).
+        task_result_redis_url: The connection string of the Redis database
+            that keeps the Celery task results (the result backend), for
+            example `redis://127.0.0.1:6379/2` locally. Required. The same
+            rules as `task_queue_redis_url`.
         test_redis_url: The connection string of the Redis database for the
             automated tests, for example `redis://127.0.0.1:6379/15`. Optional:
             only the tests use it, never the app. The tests empty this
             database before each test, so the path must be a database from 1
             to 15 (never 0), without a query. It must also name another
-            database than `redis_url` (not the same host, port and database).
+            database than `redis_url`, `task_queue_redis_url` and
+            `task_result_redis_url` (not the same host, port and database).
         rate_limit_per_minute_ip: Requests per IP address per minute, for
             every request except `/health` and CORS preflights (SECURITY
             §11). Optional, the default is 120. Must be larger than 0.
@@ -275,6 +296,11 @@ class Settings(BaseSettings):
     # `SecretStr`: the production address can hold the Redis password, so a
     # log line or an error must never show it (SECURITY §13).
     redis_url: SecretStr
+    # The task queue and the task results have their own Redis databases, so
+    # their keys stay apart from the rate limit counters. These fields come
+    # before `test_redis_url`, so its check can compare it with them.
+    task_queue_redis_url: SecretStr
+    task_result_redis_url: SecretStr
     test_redis_url: SecretStr | None = None
     # The values of SECURITY §11. The window of each limit and its rule for
     # a Redis outage are fixed in code (`core/rate_limit_groups.py`).
@@ -396,7 +422,9 @@ class Settings(BaseSettings):
             )
         return database_url
 
-    @field_validator("redis_url", "test_redis_url")
+    @field_validator(
+        "redis_url", "task_queue_redis_url", "task_result_redis_url", "test_redis_url"
+    )
     @classmethod
     def check_redis_url(cls, redis_url: SecretStr | None) -> SecretStr | None:
         """Check that a Redis URL has the scheme `redis` or `rediss` and a host.
@@ -440,13 +468,16 @@ class Settings(BaseSettings):
         """Check that the test Redis URL can never point to a database in use.
 
         The tests empty this database before each test (`FLUSHDB`). If it were
-        database 0, or the database of `REDIS_URL`, they would delete the data
-        of the development Redis.
+        database 0, or a database the app uses (`REDIS_URL`,
+        `TASK_QUEUE_REDIS_URL` or `TASK_RESULT_REDIS_URL`), they would delete the
+        data of the
+        development Redis.
 
         Args:
             test_redis_url: The URL as a secret, or `None` when it is not set.
             information: The fields that Pydantic has already checked. The
-                `redis_url` comes before this field, so it is there when valid.
+                three URLs in use come before this field, so they are there
+                when valid.
 
         Returns:
             The same URL.
@@ -454,7 +485,8 @@ class Settings(BaseSettings):
         Raises:
             ValueError: The path is not a database from 1 to 15, the URL has a
                 query or a fragment, or host, port and database are the same
-                as in `REDIS_URL`. The message never shows a value.
+                as in one of the three URLs in use. The message never shows a
+                value.
         """
         if test_redis_url is None:
             return None
@@ -475,15 +507,20 @@ class Settings(BaseSettings):
                 "for example redis://127.0.0.1:6379/15, without a query"
             )
 
-        # The same host, port and database as `REDIS_URL` would empty the
-        # app's own database. A different password does not make it another
-        # database, so only these three parts are compared. If `REDIS_URL` is
-        # wrong, Pydantic already reports it.
-        redis_url = information.data.get("redis_url")
-        if redis_url is not None:
-            app_address = _read_redis_address(redis_url.get_secret_value())
-            if app_address == (test_host, test_port, test_database_number):
-                raise ValueError("must not be the same Redis database as REDIS_URL")
+        # The same host, port and database as a URL in use would empty one of
+        # the app's own databases. A different password does not make it
+        # another database, so only these three parts are compared. If a URL
+        # in use is wrong, Pydantic already reports it, and it is not here.
+        test_address = (test_host, test_port, test_database_number)
+        for field_name in REDIS_URL_FIELD_NAMES_IN_USE:
+            url_in_use = information.data.get(field_name)
+            if url_in_use is None:
+                continue
+            if _read_redis_address(url_in_use.get_secret_value()) == test_address:
+                setting_name = field_name.upper()
+                raise ValueError(
+                    f"must not be the same Redis database as {setting_name}"
+                )
         return test_redis_url
 
     @field_validator("encryption_keys", mode="before")

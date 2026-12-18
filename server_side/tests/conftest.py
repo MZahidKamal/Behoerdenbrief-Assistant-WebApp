@@ -37,6 +37,14 @@ os.environ["DATABASE_URL"] = UNREACHABLE_DATABASE_URL
 UNREACHABLE_REDIS_URL = "redis://127.0.0.1:1/0"
 os.environ["REDIS_URL"] = UNREACHABLE_REDIS_URL
 
+# The two Redis URLs of the Celery tasks are required too. They point to the
+# same unreachable port, with the databases 1 and 2 of the local values, so no
+# test sends a task to the development Redis by mistake.
+UNREACHABLE_TASK_QUEUE_REDIS_URL = "redis://127.0.0.1:1/1"
+UNREACHABLE_TASK_RESULT_REDIS_URL = "redis://127.0.0.1:1/2"
+os.environ["TASK_QUEUE_REDIS_URL"] = UNREACHABLE_TASK_QUEUE_REDIS_URL
+os.environ["TASK_RESULT_REDIS_URL"] = UNREACHABLE_TASK_RESULT_REDIS_URL
+
 # ENCRYPTION_KEYS and ENCRYPTION_KEY_CURRENT_VERSION are required (MEMORY
 # D-121). This key is invented and public: it is the bytes 0, 1, 2, … 31 in
 # base64. It is only for tests and must never be used anywhere else.
