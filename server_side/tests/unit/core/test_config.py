@@ -95,6 +95,10 @@ REDIS_SETTINGS_STORY = "ARCHITECTURE §11"
 # shown.
 EXAMPLE_REDIS_PASSWORD = "example_redis_password"  # noqa: S105  (invented)
 
+# The two Redis settings of the Celery tasks. Like `REDIS_URL`, they come from
+# `tests/conftest.py` unless a test sets or removes them.
+TASK_REDIS_URL_SETTING_NAMES = ["TASK_QUEUE_REDIS_URL", "TASK_RESULT_REDIS_URL"]
+
 # The rule the rate limit setting tests check (SECURITY §11, MEMORY D-181).
 RATE_LIMIT_SETTINGS_STORY = "SECURITY §11"
 
@@ -1157,7 +1161,9 @@ def test_load_settings_raises_error_when_redis_url_is_missing(
     assert "required" in str(error_information.value)
 
 
-@pytest.mark.parametrize("setting_name", ["REDIS_URL", "TEST_REDIS_URL"])
+@pytest.mark.parametrize(
+    "setting_name", ["REDIS_URL", *TASK_REDIS_URL_SETTING_NAMES, "TEST_REDIS_URL"]
+)
 @pytest.mark.parametrize(
     "wrong_redis_url",
     [
@@ -1423,6 +1429,77 @@ def test_load_settings_names_only_redis_url_when_redis_url_is_wrong(
     message = str(error_information.value)
     assert "REDIS_URL" in message
     assert "TEST_REDIS_URL" not in message
+
+
+@pytest.mark.parametrize("setting_name", TASK_REDIS_URL_SETTING_NAMES)
+def test_load_settings_raises_error_when_task_redis_url_is_missing(
+    monkeypatch: pytest.MonkeyPatch, setting_name: str
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange
+    _set_redis_settings(monkeypatch)
+    monkeypatch.delenv(setting_name)
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert
+    assert setting_name in str(error_information.value)
+    assert "required" in str(error_information.value)
+
+
+def test_load_settings_keeps_task_redis_urls_secret_when_form_is_valid(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: both URLs hold the invented password, on two databases.
+    address_with_password = (
+        f"rediss://:{EXAMPLE_REDIS_PASSWORD}@redis.example.test:6380"
+    )
+    _set_redis_settings(monkeypatch)
+    monkeypatch.setenv("TASK_QUEUE_REDIS_URL", f"{address_with_password}/1")
+    monkeypatch.setenv("TASK_RESULT_REDIS_URL", f"{address_with_password}/2")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert: the values are kept, but printing never shows the password.
+    broker_url = settings.task_queue_redis_url.get_secret_value()
+    result_backend = settings.task_result_redis_url.get_secret_value()
+    assert broker_url == f"{address_with_password}/1"
+    assert result_backend == f"{address_with_password}/2"
+    assert EXAMPLE_REDIS_PASSWORD not in repr(settings)
+
+
+@pytest.mark.parametrize("setting_name", TASK_REDIS_URL_SETTING_NAMES)
+def test_load_settings_raises_error_when_test_redis_url_equals_task_redis_url(
+    monkeypatch: pytest.MonkeyPatch, setting_name: str
+) -> None:
+    allure.dynamic.story(REDIS_SETTINGS_STORY)
+
+    # Arrange: the test URL has the same host, port and database as one
+    # Celery URL, but another password. The tests would empty that database.
+    _set_redis_settings(
+        monkeypatch,
+        test_redis_url="redis://:second_example_password@redis.example.test:6379/5",
+    )
+    monkeypatch.setenv(
+        setting_name, "redis://:first_example_password@redis.example.test:6379/5"
+    )
+
+    # Act
+    with pytest.raises(InvalidSettingsError) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: refused, the reason names the Celery setting, no password shown.
+    message = str(error_information.value)
+    assert "TEST_REDIS_URL" in message
+    assert f"same Redis database as {setting_name}" in message
+    assert "first_example_password" not in message
+    assert "second_example_password" not in message
 
 
 def test_load_settings_uses_security_values_when_rate_limit_settings_are_not_set(
