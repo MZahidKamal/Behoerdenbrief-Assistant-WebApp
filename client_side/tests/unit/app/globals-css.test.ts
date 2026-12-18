@@ -178,10 +178,10 @@ describe("globals.css", () => {
     // Assert: spec.md §5.4, in the plain @theme block (rounded-card and others).
     expect(radiusTokens).toEqual({
       "--radius-checkbox": "6px",
-      "--radius-button": "12px",
-      "--radius-input": "14px",
-      "--radius-alert": "14px",
-      "--radius-card": "24px",
+      "--radius-button": "10px",
+      "--radius-input": "10px",
+      "--radius-alert": "12px",
+      "--radius-card": "16px",
       "--radius-pill": "9999px",
     });
   });
@@ -223,7 +223,7 @@ describe("globals.css", () => {
     });
   });
 
-  it("test_globals_css_h1_is_32_on_40_px_from_768_px", () => {
+  it("test_globals_css_h1_is_28_on_36_px_from_768_px", () => {
     // Arrange
     const desktopDeclarations = readBlockDeclarations(desktopRootBlockPattern);
 
@@ -233,8 +233,29 @@ describe("globals.css", () => {
       lineHeight: desktopDeclarations["--type-h1-line-height"],
     };
 
-    // Assert: spec.md §5.3, 32 px on 40 px (1rem = 16px).
-    expect(headingOneSizes).toEqual({ size: "2rem", lineHeight: "2.5rem" });
+    // Assert: v1.1 spec.md §5.3, 28 px on 36 px (1rem = 16px).
+    expect(headingOneSizes).toEqual({ size: "1.75rem", lineHeight: "2.25rem" });
+  });
+
+  it("test_globals_css_h2_is_22_on_30_and_h3_18_on_26_px_from_768_px", () => {
+    // Arrange
+    const desktopDeclarations = readBlockDeclarations(desktopRootBlockPattern);
+
+    // Act
+    const headingSizes = {
+      headingTwoSize: desktopDeclarations["--type-h2-size"],
+      headingTwoLineHeight: desktopDeclarations["--type-h2-line-height"],
+      headingThreeSize: desktopDeclarations["--type-h3-size"],
+      headingThreeLineHeight: desktopDeclarations["--type-h3-line-height"],
+    };
+
+    // Assert: v1.1 spec.md §5.3, h2 22 px on 30 px, h3 18 px on 26 px.
+    expect(headingSizes).toEqual({
+      headingTwoSize: "1.375rem",
+      headingTwoLineHeight: "1.875rem",
+      headingThreeSize: "1.125rem",
+      headingThreeLineHeight: "1.625rem",
+    });
   });
 
   it("test_globals_css_h1_stays_24_on_32_px_below_768_px", () => {
