@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
 
+import { LoadingText } from "@/components/ui/LoadingText";
 import { dashboardPath } from "@/features/users/login-redirect";
 import {
   useAuthSession,
@@ -62,11 +63,7 @@ export function LoggedInUserRedirect({
   // content stays hidden. A login on the page keeps the first known
   // status `unauthenticated`, so the form stays until its own redirect.
   if (firstKnownStatus !== "unauthenticated") {
-    return (
-      <p role="status" className="text-body text-foreground">
-        {translateLoggedInUserRedirect("loadingText")}
-      </p>
-    );
+    return <LoadingText text={translateLoggedInUserRedirect("loadingText")} />;
   }
   return children;
 }

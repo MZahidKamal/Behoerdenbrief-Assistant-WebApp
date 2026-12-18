@@ -10,6 +10,7 @@ import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { LoadingText } from "@/components/ui/LoadingText";
 import {
   NewPasswordForm,
   type NewLinkReason,
@@ -141,9 +142,7 @@ function PasswordResetSteps() {
         <h1 className="text-h1 text-foreground">
           {translatePasswordReset("title")}
         </h1>
-        <p role="status" className="text-body text-foreground">
-          {translatePasswordReset("checkingLinkText")}
-        </p>
+        <LoadingText text={translatePasswordReset("checkingLinkText")} />
       </div>
     );
   }

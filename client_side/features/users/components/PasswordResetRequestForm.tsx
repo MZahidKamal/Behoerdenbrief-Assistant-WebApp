@@ -13,6 +13,7 @@ import { useForm } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRequestPasswordReset } from "@/features/users/hooks/useRequestPasswordReset";
@@ -133,21 +134,19 @@ export function PasswordResetRequestForm() {
       {/* Error summary after a failed submit, with a link to the field
           (UI_DESIGN §11). It can take the focus, but not by Tab. */}
       {failedSubmitCount > 0 && emailErrorText !== undefined && (
-        <Alert variant="error" ref={errorSummaryRef} tabIndex={-1}>
-          <AlertTitle>{translatePasswordReset("errorSummaryTitle")}</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc pl-5">
-              <li>
-                <a href={`#${emailFieldId}`}>
-                  {translatePasswordReset("errorSummaryItem", {
-                    fieldLabel: translatePasswordReset("emailLabel"),
-                    errorText: emailErrorText,
-                  })}
-                </a>
-              </li>
-            </ul>
-          </AlertDescription>
-        </Alert>
+        <ErrorSummary
+          ref={errorSummaryRef}
+          title={translatePasswordReset("errorSummaryTitle")}
+          items={[
+            {
+              targetId: emailFieldId,
+              text: translatePasswordReset("errorSummaryItem", {
+                fieldLabel: translatePasswordReset("emailLabel"),
+                errorText: emailErrorText,
+              }),
+            },
+          ]}
+        />
       )}
 
       {/* Every API error shows the text for its code (RULES §5). */}

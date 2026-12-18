@@ -18,6 +18,7 @@ import { Controller, useForm, type Resolver } from "react-hook-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
+import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCreateRegistration } from "@/features/users/hooks/useCreateRegistration";
@@ -398,25 +399,17 @@ export function RegistrationForm({
       {/* Error summary after a failed submit, with a link to each field
           (UI_DESIGN §11). It can take the focus, but not by Tab. */}
       {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
-        <Alert variant="error" ref={errorSummaryRef} tabIndex={-1}>
-          <AlertTitle>{translateRegistration("errorSummaryTitle")}</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc pl-5">
-              {errorSummaryItems.map(({ fieldName, errorText }) => (
-                <li key={fieldName}>
-                  <a href={`#${getSummaryLinkTargetId(fieldName)}`}>
-                    {translateRegistration("errorSummaryItem", {
-                      fieldLabel: translateRegistration(
-                        fieldLabelKeys[fieldName],
-                      ),
-                      errorText,
-                    })}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
+        <ErrorSummary
+          ref={errorSummaryRef}
+          title={translateRegistration("errorSummaryTitle")}
+          items={errorSummaryItems.map(({ fieldName, errorText }) => ({
+            targetId: getSummaryLinkTargetId(fieldName),
+            text: translateRegistration("errorSummaryItem", {
+              fieldLabel: translateRegistration(fieldLabelKeys[fieldName]),
+              errorText,
+            }),
+          }))}
+        />
       )}
 
       {/* A possible existing account: a general hint that never shows
