@@ -24,7 +24,7 @@ const themeInlineBlockPattern = /^@theme inline \{([^}]*)\}/m;
 // A colour value written as "#RRGGBB".
 const hexColourPattern = /^#[0-9A-Fa-f]{6}$/;
 
-// Colour tokens of Design System v1.0 (docs/design/design-system/v1.0/spec.md §5.1, §5.2).
+// Colour tokens of Design System v1.1 (docs/design/design-system/v1.1/spec.md §5.1, §5.2).
 const expectedColourTokens: Record<string, string> = {
   "--background": "#F6F7FB",
   "--foreground": "#0B1220",
