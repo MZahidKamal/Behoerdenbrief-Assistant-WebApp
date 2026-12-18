@@ -1,13 +1,13 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.1
+**Document Version:** 0.2
 **Status:** Draft
 **Last updated:** 2026-12-18
 
 > This document is the only source the **design chat** reads. It says what the design may change, what it must keep, which pages exist, and which files the design chat must deliver.
 > The design chat cannot see the code or the other documents. Everything it needs is in this file.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243.
 
 ---
 
@@ -17,7 +17,7 @@
 
 | Role | Does |
 |---|---|
-| Developer | Owns every decision. Uploads this file to the design chat after every change of it. Reviews and approves each design. Saves the output files under `docs/design/<page-id>/v<major>.<minor>/` and tells the repository side; a docs change in the repository then updates §6 and the version and change log of this file |
+| Developer | Owns every decision. Reviews and approves each design. Saves the output files under `docs/design/<page-id>/v<major>.<minor>/` and tells the repository side; a docs change in the repository then updates §6 and the version and change log of this file. After every merged change of this file, the developer's review chat updates the copy in the claude.ai Project docs (§1.4) |
 | Design chat | Makes the Design System (tokens and components) and the page designs as artboards at desktop, tablet and phone size. Follows §4 and §5. Delivers the files of §8 for every approved page |
 | Implementation task (in the repository, later) | Builds an approved design into the web app, with all tests passing (§9) |
 
@@ -39,7 +39,7 @@
 
 ### 1.4 Keeping this file current
 
-When this file changes, its version goes up (line 4), the date changes (line 6), and the change log at the end gets a row. The developer then uploads the new file to the design chat. The design chat always follows the newest version it was given.
+When this file changes, its version goes up (line 4), the date changes (line 6), and the change log at the end gets a row. The file in the repository (`docs/DESIGN_HANDOFF.md`) is the source. A copy lives in the claude.ai Project docs as `claude/DESIGN_HANDOFF.md`, and the design chat reads that copy, so no upload is needed. After every merged change, the developer's review chat updates the Project copy. The design chat always follows the newest version in the Project docs.
 
 ## 2. The Product in Short
 
@@ -125,7 +125,7 @@ There are **no own tokens** for these yet; the code uses the Tailwind defaults:
 - Shadow: cards have a border, no shadow; menus use a soft shadow (Tailwind `shadow-md`).
 - Heights: buttons and inputs 40 px with a mouse, 44 px on touch screens.
 
-A design that needs named radius, shadow or spacing values delivers them as **new** tokens (§8.1).
+A design that needs named radius, shadow or spacing values delivers them as **new** tokens (§8.1, §8.2).
 
 ### 3.6 Bengali text needs
 
@@ -419,45 +419,46 @@ Every user page first shows the account check: loading (`userRouteGuard.loadingT
 
 ## 8. Output Format for Every Approved Design
 
-For every approved page (and for the Design System) the design chat delivers these files, ready to save in `docs/design/<page-id>/v<major>.<minor>/`:
+For every approved page (and for the Design System) the design chat delivers these two files, ready to save in `docs/design/<page-id>/v<major>.<minor>/`:
 
-### 8.1 `design-tokens.json`
+### 8.1 `design.html`
 
-- One JSON object with the groups `color`, `typography`, `spacing`, `radius`, `shadow`.
-- Every entry uses the **exact token name of §3** as its key (for example `"--primary"`, `"text-h1"`), with `value` and `status`: `"unchanged"`, `"changed"` (with `previous`) or `"new"`.
-- New tokens follow the naming of §3: kebab-case, a `-foreground` pair for every new background colour that carries text.
-- Every colour pair that carries text lists its contrast ratio (`contrast`, for example `"6.70 on --card"`).
-- A page file lists only tokens that differ from the Design System version it is built on, plus `"designSystemVersion"`.
+- One self-contained HTML file that shows the whole approved design.
+- Tokens as CSS variables with the exact names of §3: colours as in §3.2 (for example `--primary`, `--primary-foreground`), type as in `app/globals.css` (for example `--text-h1` and `--text-h1--line-height` for `text-h1`). New tokens follow the naming of §3: kebab-case, a `-foreground` pair for every new background colour that carries text.
+- Layout and look with Tailwind classes. Every shadcn/ui component has its name in an HTML comment directly before it, for example `<!-- shadcn: Button, variant default, size default -->`.
+- Every state of §7 for this page, each shown and labelled.
+- The layouts at **1440 px** and **1024 px** (desktop), **768 px** (tablet) and **375 px** (phone): the four test widths of UI_DESIGN §7.1, the same widths as the hand QA (§9). The page is responsive (phone < 768, tablet 768–1023, desktop 1024–1279, desktop large ≥ 1280 px), so the browser window at each width shows that layout.
 
 ### 8.2 `spec.md`
 
-1. Title, version, Design System version, date, and the source artifact (its title and link) so the design can be found again.
-2. Layout per breakpoint: phone (< 768), tablet (768–1023), desktop (1024–1279), desktop large (≥ 1280): columns, widths, order of sections, what moves or hides.
-3. Components: each component with its variant, size and tokens, using the names of §3 and the shadcn/ui component names (Button, Input, Label, Checkbox, Alert, Card, Dropdown Menu, …).
-4. Spacing: page padding, gaps and inner space in px and Tailwind steps.
-5. States: every state of §7 for this page, each with what changes on screen.
-6. Texts: every text by key; new texts with proposed key, English and Bengali.
-7. Accessibility notes: contrast of every new pair, focus order, which element takes the focus after an action, touch target sizes, what a screen reader reads.
-8. Changes from the previous version (for v1.1 and later).
+A short file next to `design.html`:
 
-### 8.3 Screenshots
+1. Title, version, Design System version and date.
+2. The source artifact: its title and link, so the design can be found again.
+3. Focus behaviour: the focus order, and which element takes the focus after each action.
+4. New text keys, each with its English and Bengali text.
+5. Changed or new tokens: name, value (and the previous value of a changed token), and the contrast ratio of every colour pair that carries text (for example `6.70 on --card`). A page lists only tokens that differ from the Design System version it is built on.
+6. The Tailwind browser script, if `design.html` uses one: its full URL with the exact version (§8.3).
+7. Changes from the previous version (for v1.1 and later).
 
-- PNG files of the default state at the four test widths of UI_DESIGN §7.1, the same widths as the hand QA (§9): **1440 px** and **1024 px** (desktop), **768 px** (tablet) and **375 px** (phone): `desktop-1440.png`, `desktop-1024.png`, `tablet-768.png`, `phone-375.png`.
-- One more PNG per important state, at 1440 px, named `desktop-1440-<state>.png` (for example `desktop-1440-error-summary.png`).
-- Each file under **500 KB**. Example data only (§5 privacy).
-- If the design chat cannot export a PNG at an exact width or under 500 KB, it says so before the approval, and the developer decides how to take the screenshots.
+### 8.3 Rules for `design.html`
+
+- Under **500 KB**.
+- No embedded images or fonts: no image files, no data URLs and no `@font-face`; the text uses the font stack of §3.4. Icons are inline `<svg>` copies of the lucide icons of §3.1 and of the two flags, each with its icon name in an HTML comment.
+- No external requests, except one Tailwind browser script from a CDN if needed, named in `spec.md`.
+- Example data only (§5 privacy).
 
 ### 8.4 Design System
 
-The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the same three kinds of files: `design-tokens.json` (all tokens), `spec.md` (every component with all variants and states of UI_DESIGN §9.2, plus type, colour, spacing, radius and shadow scales) and screenshots of the component sheet (`components-desktop-1440.png`, more files when needed, each under 500 KB).
+The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the same two files: `design.html` (every component with all variants and states of UI_DESIGN §9.2, plus the type, colour, spacing, radius and shadow scales, at the four widths of §8.1) and `spec.md` (§8.2; its token list holds every token that is changed or new compared with §3).
 
 ## 9. How the Implementation Task Uses an Output
 
 1. **Order:** the Design System first (tokens into `app/globals.css`, then the components in `components/ui/`), then the pages in the order of §6, one page per task.
-2. **Inputs:** the approved folder only. The task reads `design-tokens.json` and `spec.md`; the screenshots are the visual check.
+2. **Inputs:** the approved folder only. The task reads `design.html` and `spec.md`.
 3. **Limits:** the task follows §5. Anything in the design that breaks §5 stops the task and goes back to the developer.
 4. **Checks:** all repository checks pass (lint, type check, tests with full coverage, build), and every changed text exists in both message files.
-5. **Hand QA** at four widths: 1440, 1024, 768 and 375 px (UI_DESIGN §7.1), in English and in Bengali, with the keyboard, at 200 % zoom, and with "reduce motion" on. The developer compares each width with the screenshots.
+5. **Hand QA** at four widths: 1440, 1024, 768 and 375 px (UI_DESIGN §7.1), in English and in Bengali, with the keyboard, at 200 % zoom, and with "reduce motion" on. The developer compares the app with `design.html` in the browser at each of the four widths.
 6. **Status:** after the merge, the row in §6 changes to "Implemented vX.Y".
 
 ## 10. Change Log
@@ -465,3 +466,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | Date | Version | Change |
 |---|---|---|
 | 2026-12-18 | 0.1 | First draft: workflow, product, tech, rules for changes, page status, built screens with states and texts, output format, implementation |
+| 2026-12-18 | 0.2 | §8: the output is one self-contained `design.html` and a short `spec.md`, with rules for `design.html`; `design-tokens.json` and the PNG screenshots removed. §9: the task reads both files, and the hand QA compares the app with `design.html`. §1.1, §1.4: the design chat reads the copy in the claude.ai Project docs, no upload. §3.5: pointer to §8.1, §8.2 (MEMORY D-243) |
