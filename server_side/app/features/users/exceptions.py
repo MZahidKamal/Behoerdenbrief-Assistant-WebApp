@@ -84,26 +84,3 @@ class PasswordChangeServiceUnavailableError(AppException):
     code = CommonErrorCode.SERVICE_UNAVAILABLE
     status = 503
     title = "Service unavailable"
-
-
-class ReferenceNumberExistsError(AppException):
-    """The user has a reference number for this authority already.
-
-    API_DESIGN §4.3 allows one number per authority.
-    """
-
-    code = UsersErrorCode.REFERENCE_NUMBER_EXISTS
-    status = 409
-    title = "Reference number exists"
-
-
-class ReferenceNumberNotFoundError(AppException):
-    """The reference number does not exist, or another user owns it.
-
-    API_DESIGN §2.3 gives both cases the same answer, so ids of other users
-    cannot be discovered.
-    """
-
-    code = CommonErrorCode.NOT_FOUND
-    status = 404
-    title = "Reference number not found"

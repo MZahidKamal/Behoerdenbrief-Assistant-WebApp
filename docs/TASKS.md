@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.02
+**Document Version:** 1.03
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -871,11 +871,12 @@ Total: 422 tasks.
   - Learn: Lists with inline editing
   - Note: Cancelled on 2026-12-17. The product idea changed: reference numbers come from the confirmed letter headers (MEMORY D-250). The work was built and checked on the local branch `feat/T-107-reference-numbers` and not merged; its shared parts (form helpers, `field-errors.ts`, `requestApi` path parameters) move to T-402, the rest is dropped (MEMORY D-256).
 
-- [ ] **T-401** · Remove manual reference numbers (backend)
+- [x] **T-401** · Remove manual reference numbers (backend)
   - Done when: The four `/me/reference-numbers` endpoints, their service, repository, schemas, exceptions, error code `reference_number_exists`, the model `UserAuthorityReferenceNumber` and their tests and test helpers are gone; a new forward migration drops `user_authority_reference_numbers` (its downgrade creates it again); `require_active_authority_by_id` stays with its tests; `openapi.json` and `schema.d.ts` regenerated; full suite at 100% coverage
   - Depends on: T-096
   - Read: MEMORY D-250, D-256; DATA_MODEL §3.1, §9; API_DESIGN §4.1
   - Learn: Removing a feature cleanly with a forward migration
+  - Note: Done on 2026-12-18. Migration `9931febd65f9_drop_user_authority_reference_numbers_table` (after `d02202277414`) drops the table; its downgrade is a word-for-word copy of `ffb515687ccf.upgrade()`, checked by `tests/integration/test_reference_numbers_downgrade.py` (table gone at head, recreated catalog objects, revoked rights). Also removed: `get_authority_summaries_by_ids`, `get_authorities_by_ids`, `FakeAuthorityDirectory` and the en/bn texts `reference_number_exists` and `missing_reference_number`; `openapi.json` and `schema.d.ts` regenerated; 1619 tests, 100% coverage; mutation M1 not run (MEMORY D-257)
 
 - [ ] **T-402** · Frontend: shared form helpers and path parameters
   - Done when: `lib/form-fields.ts`, `lib/text-field-schemas.ts`, `useFormCloseStatus`, `form-control-class-name.ts`, `lib/api/field-errors.ts` (with the `own-account-change-api-errors` refactor) and the `requestApi` option `pathParameters` (each value through `encodeURIComponent`, a missing value throws) are merged with their tests and without reference-number UI; lint, tsc, tests and build pass
@@ -2853,3 +2854,4 @@ Total: 422 tasks.
 | 2026-12-17 | 1.00 | T-105 done (profile completion form at `/complete-profile`: address with the API rules, `PATCH /me`, answer into the cache, the guard leads to `/dashboard`; mutations fail at once when the browser is offline; 21/21 mutations killed; no new dependency); SCREENS 0.14 S-08, MEMORY 1.20 D-238, D-239, K-66; ARCHITECTURE 0.85 §6 |
 | 2026-12-17 | 1.01 | T-106 done (profile page `/profile`: account card with the customer number, personal data with read view and edit form; only changed fields are sent; shared field rules, name length in code points; 34/34 mutations killed; no new dependency); SCREENS 0.15 S-13, MEMORY 1.21 D-240, K-67, K-68 |
 | 2026-12-18 | 1.02 | Status `[-]` cancelled in §1; T-107 cancelled (reference numbers come from letter headers); T-094–T-096 marked superseded; new T-401, T-402 (M05), T-403–T-415 (M12: header, translation, cases), T-416–T-422 (M13: letter chat, reply from the header, composed letters, dashboard lookup); T-212, T-222, T-236, T-243, T-246, T-263, T-336, T-338 changed; milestone ranges and total 422 (MEMORY D-250–D-256) |
+| 2026-12-18 | 1.03 | T-401 done (manual reference numbers removed: 4 endpoints, service, repository, schemas, errors, model, tests and helpers; a forward migration drops the table and its downgrade recreates it; the unused authority summary reads removed; 1619 tests, 100% coverage; mutation M1 not run; no new dependency); MEMORY 1.24 D-257, DATA_MODEL 0.26 §3.1, §9 |

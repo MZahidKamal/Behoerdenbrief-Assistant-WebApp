@@ -5,7 +5,6 @@ Each route calls one service function (RULES §4.1).
 
 from datetime import date
 from typing import Annotated
-from uuid import UUID
 
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.exceptions import RequestValidationError
@@ -29,7 +28,6 @@ from app.core.encryption import EncryptionKeys
 from app.core.exceptions import FieldErrorCode
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
-from app.features.authorities import service as authorities_service
 from app.features.billing import service as billing_service
 from app.features.users import repository, service
 from app.features.users.repository import UserAddress, UserIdentity
@@ -38,10 +36,6 @@ from app.features.users.schemas import (
     OwnAccountResponse,
     PasswordChangeRequest,
     PasswordResetRequest,
-    ReferenceNumberChangeRequest,
-    ReferenceNumberCreationRequest,
-    ReferenceNumberListResponse,
-    ReferenceNumberResponse,
     RegistrationRequest,
     RegistrationResponse,
     RegistrationVerificationRequest,
@@ -406,163 +400,6 @@ async def change_own_password(
         authentication_adapter=authentication_adapter,
         leaked_password_checker=leaked_password_checker,
         clock=clock,
-    )
-    return Response(status_code=status.HTTP_204_NO_CONTENT)
-
-
-@router.get("/me/reference-numbers", operation_id="list_own_reference_numbers")
-async def read_own_reference_numbers(
-    current_user: CurrentUser,
-    database_session: DatabaseSession,
-    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
-) -> ReferenceNumberListResponse:
-    """List the own reference numbers (API_DESIGN §4.3).
-
-    Access: User. Numbers of inactive authorities are listed too. The order is
-    the authority name without case, then the authority id (MEMORY D-201).
-
-    Args:
-        current_user: The account and its checked token.
-        database_session: The session of the request.
-        encryption_keys: Decrypt the numbers.
-
-    Returns:
-        The numbers with plain values.
-    """
-    # The real caller passes the modules (MEMORY D-186).
-    own_reference_numbers = await service.list_own_reference_numbers(
-        database_session,
-        current_user.user.id,
-        encryption_keys,
-        reference_number_repository=repository,
-        authority_directory=authorities_service,
-    )
-    return ReferenceNumberListResponse(
-        items=[
-            ReferenceNumberResponse.model_validate(
-                own_reference_number, from_attributes=True
-            )
-            for own_reference_number in own_reference_numbers
-        ]
-    )
-
-
-@router.post(
-    "/me/reference-numbers",
-    status_code=status.HTTP_201_CREATED,
-    operation_id="create_own_reference_number",
-)
-async def add_own_reference_number(
-    reference_number_creation_request: ReferenceNumberCreationRequest,
-    current_user: CurrentUser,
-    database_session: DatabaseSession,
-    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
-) -> ReferenceNumberResponse:
-    """Add a reference number for one authority (API_DESIGN §4.3).
-
-    Access: User. A user has at most one number per authority; a second one
-    gets `409 reference_number_exists`. An unknown or inactive authority gets
-    `422 authority_not_found`.
-
-    Args:
-        reference_number_creation_request: The checked and trimmed body.
-        current_user: The account and its checked token.
-        database_session: The session of the request.
-        encryption_keys: Encrypt the number.
-
-    Returns:
-        The new number with plain values.
-    """
-    # The real caller passes the modules (MEMORY D-186).
-    own_reference_number = await service.create_own_reference_number(
-        database_session,
-        current_user.user.id,
-        encryption_keys,
-        authority_id=reference_number_creation_request.authority_id,
-        reference_label=reference_number_creation_request.reference_label,
-        reference_number=reference_number_creation_request.reference_number,
-        reference_number_repository=repository,
-        authority_directory=authorities_service,
-    )
-    return ReferenceNumberResponse.model_validate(
-        own_reference_number, from_attributes=True
-    )
-
-
-@router.patch(
-    "/me/reference-numbers/{reference_number_id}",
-    operation_id="update_own_reference_number",
-)
-async def change_own_reference_number(
-    reference_number_id: UUID,
-    reference_number_change_request: ReferenceNumberChangeRequest,
-    current_user: CurrentUser,
-    database_session: DatabaseSession,
-    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
-) -> ReferenceNumberResponse:
-    """Change one own reference number (API_DESIGN §4.3).
-
-    Access: User. A missing field keeps its value; an empty body changes
-    nothing. Numbers of inactive authorities can be changed too. Another
-    user's number, or an unknown id, gets `404 not_found` (API_DESIGN §2.3).
-
-    Args:
-        reference_number_id: The id of the number, from the path.
-        reference_number_change_request: The checked and trimmed body.
-        current_user: The account and its checked token.
-        database_session: The session of the request.
-        encryption_keys: Encrypt the new number and decrypt the stored one.
-
-    Returns:
-        The number after the change, with plain values.
-    """
-    # The real caller passes the modules (MEMORY D-186).
-    own_reference_number = await service.change_own_reference_number(
-        database_session,
-        current_user.user.id,
-        encryption_keys,
-        reference_number_id=reference_number_id,
-        reference_label=reference_number_change_request.reference_label,
-        reference_number=reference_number_change_request.reference_number,
-        reference_number_repository=repository,
-        authority_directory=authorities_service,
-    )
-    return ReferenceNumberResponse.model_validate(
-        own_reference_number, from_attributes=True
-    )
-
-
-@router.delete(
-    "/me/reference-numbers/{reference_number_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-    operation_id="delete_own_reference_number",
-    # The answer has no body (API_DESIGN §4.3).
-    response_class=Response,
-)
-async def remove_own_reference_number(
-    reference_number_id: UUID,
-    current_user: CurrentUser,
-    database_session: DatabaseSession,
-) -> Response:
-    """Delete one own reference number (API_DESIGN §4.3).
-
-    Access: User. Numbers of inactive authorities can be deleted too. Another
-    user's number, or an unknown id, gets `404 not_found` (API_DESIGN §2.3).
-
-    Args:
-        reference_number_id: The id of the number, from the path.
-        current_user: The account and its checked token.
-        database_session: The session of the request.
-
-    Returns:
-        An empty `204` answer.
-    """
-    # The real caller passes the module (MEMORY D-186).
-    await service.delete_own_reference_number(
-        database_session,
-        current_user.user.id,
-        reference_number_id=reference_number_id,
-        reference_number_repository=repository,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

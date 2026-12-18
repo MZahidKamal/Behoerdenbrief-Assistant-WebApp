@@ -3,7 +3,6 @@
 Other features read authorities only through this module (DATA_MODEL §10).
 """
 
-from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -54,29 +53,6 @@ async def require_active_authority_by_id(
     if authority is None:
         raise AuthorityNotFoundError
     return AuthoritySummary(id=authority.id, display_name=authority.display_name)
-
-
-async def get_authority_summaries_by_ids(
-    database_session: AsyncSession, authority_ids: Collection[UUID]
-) -> dict[UUID, AuthoritySummary]:
-    """Return the summaries of these authorities, active or not (MEMORY D-201).
-
-    Args:
-        database_session: The session of the current request.
-        authority_ids: The authority ids; an id without a row is left out.
-
-    Returns:
-        The summaries, keyed by the authority id.
-    """
-    authorities = await repository.get_authorities_by_ids(
-        database_session, authority_ids
-    )
-    return {
-        authority.id: AuthoritySummary(
-            id=authority.id, display_name=authority.display_name
-        )
-        for authority in authorities
-    }
 
 
 @dataclass(frozen=True, kw_only=True)

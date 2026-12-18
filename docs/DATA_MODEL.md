@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.25
+**Document Version:** 0.26
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -251,7 +251,7 @@ CHECK constraints of `users` (T-073, MEMORY D-174):
 | `ck_users_role_allowed_values` | `user`, `admin` |
 | `ck_users_reminder_days_before_deadline_valid` | the rule in the column table above |
 
-`user_authority_reference_numbers` (T-094) was removed by T-401 with a new migration that drops the table; its downgrade creates it again (MEMORY D-250, D-256). Reference numbers now come from the letter headers (§3.5, §3.12).
+`user_authority_reference_numbers` (T-094) was removed by T-401 with the new migration `9931febd65f9_drop_user_authority_reference_numbers_table`, which drops the table; its downgrade creates it again (MEMORY D-250, D-256, D-257). Reference numbers now come from the letter headers (§3.5, §3.12).
 
 #### `push_subscriptions`
 
@@ -913,7 +913,7 @@ Storage bucket access rules: SECURITY.md.
 | Downgrade | **Every migration has a working downgrade** |
 | Testing | Integration tests run upgrade to head, downgrade to base and upgrade again on `behoerdenbrief_assistant_webapp_testdb` (local, and in CI the Supabase database container) |
 | Applied migrations | Never edited; corrections are new migrations |
-| Backward compatibility | Migrations run before the new code is deployed (ARCHITECTURE §13.3), so each migration must work with the currently running code: add first, remove in a later release |
+| Backward compatibility | Migrations run before the new code is deployed (ARCHITECTURE §13.3), so each migration must work with the currently running code: add first, remove in a later release. T-401 removed the reference-number code and dropped its table in one release, because no production deploy exists yet (MEMORY D-257) |
 | Production | Applied only by the CI/CD pipeline (`alembic upgrade head` against the production database) |
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
@@ -1032,3 +1032,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-15 | 0.23 | T-112 audit log helper: the §5 row "Every admin action is written to `admin_audit_logs` …" names `admin.service.record_admin_action` (add and flush in the caller's session, never commit) (MEMORY D-206) |
 | 2026-12-15 | 0.24 | T-116 seed command: `seed/initial_data.toml` (TOML, not YAML), option `--seed-file`, file checked with the `AuthorityCreateRequest` rules and `extra="forbid"`, authorities matched by `display_name` with case ignored, no admin audit entry; Familienkasse wording aligned with RAG §3.1 (MEMORY D-210) |
 | 2026-12-18 | 0.25 | `user_authority_reference_numbers` removed (T-401); `letters`: `letter_kind`, step `translating`, recipient, file reference and contact moved into the new `letter_header_versions`; new `letter_translations`; new §3.12 cases (`user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions`) with the history rules; `transactions.transaction_kind`; `reply_chat_messages` renamed `letter_chat_messages` with `chat_kind`; ERD, §4, §5, §7, §8, §9, §10 (MEMORY D-250–D-256) |
+| 2026-12-18 | 0.26 | §3.1 note: the T-401 migration `9931febd65f9_drop_user_authority_reference_numbers_table`; §9 backward compatibility: T-401 removed the code and the table in one release (MEMORY D-257) |
