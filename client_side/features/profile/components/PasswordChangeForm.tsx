@@ -1,0 +1,426 @@
+"use client";
+
+/**
+ * The password change form on the profile page (SCREENS S-13; PRD A-02;
+ * SECURITY §4.1): the current password, then the new password twice.
+ * Save logs in again with the current password (Supabase Auth) and sends
+ * the new password to the backend (`POST /me/password`, MEMORY D-170).
+ * The form tells its parent how it closed; the parent removes it then, so
+ * no typed password stays on the page (MEMORY D-237).
+ */
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Eye, EyeOff } from "lucide-react";
+import { useTranslations, type Messages } from "next-intl";
+import { useEffect, useRef, useState } from "react";
+import { useForm } from "react-hook-form";
+
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { useChangeOwnPassword } from "@/features/profile/hooks/useChangeOwnPassword";
+import {
+  passwordChangeFormSchema,
+  type PasswordChangeFieldName,
+  type PasswordChangeFormInput,
+  type PasswordChangeFormValues,
+} from "@/features/profile/password-change-form-schema";
+import {
+  getLoginErrorKind,
+  LoginFailedError,
+} from "@/features/users/login-errors";
+import { ApiError, useApiErrorText } from "@/lib/api";
+import {
+  joinDescriptionIds,
+  keepFieldFocusOnMouseDown,
+} from "@/lib/form-fields";
+import { isAccountDeletedError, isEndedSessionError } from "@/lib/session-end";
+
+/** How the form closed: saved or cancelled. */
+export type PasswordChangeFormCloseResult = "saved" | "cancelled";
+
+/** One key of the `fieldErrors` group in the message files. */
+type FieldErrorMessageKey = keyof Messages["fieldErrors"];
+
+/** One key of the `profile` group in the message files. */
+type ProfileMessageKey = keyof Messages["profile"];
+
+/** A field error that the server or Supabase Auth caused. */
+type ServerFieldError = {
+  fieldName: PasswordChangeFieldName;
+  code: FieldErrorMessageKey;
+};
+
+// The API code of a leaked or refused new password; shown at its field.
+const passwordRejectedErrorCode = "password_rejected";
+
+// The API code when the new login is older than 5 minutes (API_DESIGN
+// §2.4); the user enters the current password again.
+const recentLoginRequiredErrorCode = "recent_login_required";
+
+// Fields in the order of the form; the error summary keeps this order.
+const passwordChangeFieldNames: PasswordChangeFieldName[] = [
+  "currentPassword",
+  "password",
+  "passwordRepeat",
+];
+
+// The id of each field's input; labels, hints and errors refer to it.
+const fieldIds: Record<PasswordChangeFieldName, string> = {
+  currentPassword: "password-change-current-password",
+  password: "password-change-new-password",
+  passwordRepeat: "password-change-new-password-repeat",
+};
+
+// Password managers fill the current password and offer a new one.
+const fieldAutoCompleteValues: Record<PasswordChangeFieldName, string> = {
+  currentPassword: "current-password",
+  password: "new-password",
+  passwordRepeat: "new-password",
+};
+
+// The texts of each field: its label and the names of the show and hide
+// button.
+const fieldTextKeys = {
+  currentPassword: {
+    label: "currentPasswordLabel",
+    show: "showCurrentPassword",
+    hide: "hideCurrentPassword",
+  },
+  password: {
+    label: "newPasswordLabel",
+    show: "showNewPassword",
+    hide: "hideNewPassword",
+  },
+  passwordRepeat: {
+    label: "passwordRepeatLabel",
+    show: "showRepeatedPassword",
+    hide: "hideRepeatedPassword",
+  },
+} as const satisfies Record<
+  PasswordChangeFieldName,
+  Record<"label" | "show" | "hide", ProfileMessageKey>
+>;
+
+// An empty form.
+const emptyFormValues: PasswordChangeFormInput = {
+  currentPassword: "",
+  password: "",
+  passwordRepeat: "",
+};
+
+/** Give the id of a field's hint. */
+function getHintId(fieldName: PasswordChangeFieldName): string {
+  return `${fieldIds[fieldName]}-hint`;
+}
+
+/** Give the id of a field's error text. */
+function getErrorId(fieldName: PasswordChangeFieldName): string {
+  return `${fieldIds[fieldName]}-error`;
+}
+
+/**
+ * Give the field error of a failed change, or undefined. A refused
+ * current password goes to its field: the user is logged in already, so
+ * the text tells nothing about other accounts. A refused new password
+ * goes to the new password field.
+ */
+function getServerFieldError(error: Error): ServerFieldError | undefined {
+  if (
+    error instanceof LoginFailedError &&
+    getLoginErrorKind(error.status) === "invalid_login"
+  ) {
+    return { fieldName: "currentPassword", code: "current_password_wrong" };
+  }
+  if (error instanceof ApiError && error.code === passwordRejectedErrorCode) {
+    return { fieldName: "password", code: passwordRejectedErrorCode };
+  }
+  return undefined;
+}
+
+/** The props of the password change form. */
+type PasswordChangeFormProps = {
+  /** The email of the own account, for the new login. */
+  email: string;
+  /** Called once when the form is done: saved or cancelled. */
+  onClosed: (closeResult: PasswordChangeFormCloseResult) => void;
+};
+
+/**
+ * The password change form with its three fields, the field checks, the
+ * new login, the save with `POST /me/password` and the Cancel button.
+ *
+ * @returns The form with its error summary and error alert.
+ */
+export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps) {
+  const translateProfile = useTranslations("profile");
+  const translateCompleteProfile = useTranslations("completeProfile");
+  const translateFieldError = useTranslations("fieldErrors");
+  const translateError = useTranslations("errors");
+  const getApiErrorText = useApiErrorText();
+  const changeOwnPassword = useChangeOwnPassword();
+  const errorSummaryRef = useRef<HTMLDivElement>(null);
+  // The failed submit whose summary already took the focus.
+  const focusedFailedSubmitCountRef = useRef(0);
+  const [failedSubmitCount, setFailedSubmitCount] = useState(0);
+  const [visibleFieldNames, setVisibleFieldNames] = useState<
+    ReadonlySet<PasswordChangeFieldName>
+  >(new Set());
+
+  // Fields are checked when they lose focus and on submit (UI_DESIGN §11).
+  // After a failed submit the focus goes to the error summary.
+  const {
+    register,
+    handleSubmit,
+    setError,
+    formState: { errors },
+  } = useForm<PasswordChangeFormInput, unknown, PasswordChangeFormValues>({
+    resolver: zodResolver(passwordChangeFormSchema),
+    defaultValues: emptyFormValues,
+    mode: "onBlur",
+    shouldFocusError: false,
+  });
+
+  // When the form opens, the focus goes to the current password, once.
+  useEffect(() => {
+    document.getElementById(fieldIds.currentPassword)?.focus();
+  }, []);
+
+  // After each failed submit, the focus moves to the error summary once it
+  // is on the page. react-hook-form sends the errors to React after
+  // onInvalid, so the summary can appear one render later; the effect runs
+  // after every render, and moves the focus only once per failed submit.
+  useEffect(() => {
+    const errorSummaryElement = errorSummaryRef.current;
+    if (
+      failedSubmitCount === focusedFailedSubmitCountRef.current ||
+      errorSummaryElement === null
+    ) {
+      return;
+    }
+    focusedFailedSubmitCountRef.current = failedSubmitCount;
+    errorSummaryElement.focus();
+  });
+
+  /** Give the text of a field's error, or undefined when it has none. */
+  function getFieldErrorText(
+    fieldName: PasswordChangeFieldName,
+  ): string | undefined {
+    const fieldErrorCode = errors[fieldName]?.message;
+    if (fieldErrorCode === undefined) {
+      return undefined;
+    }
+    // The codes come from passwordChangeFormSchema and from
+    // getServerFieldError; each one has a text.
+    return translateFieldError(fieldErrorCode as FieldErrorMessageKey);
+  }
+
+  // Count failed submits, so the effect above moves the focus each time.
+  function showErrorSummary() {
+    setFailedSubmitCount((previousCount) => previousCount + 1);
+  }
+
+  // Show or hide the typed password of one field.
+  function toggleFieldVisibility(fieldName: PasswordChangeFieldName) {
+    setVisibleFieldNames((previousFieldNames) => {
+      const nextFieldNames = new Set(previousFieldNames);
+      if (!nextFieldNames.delete(fieldName)) {
+        nextFieldNames.add(fieldName);
+      }
+      return nextFieldNames;
+    });
+  }
+
+  // Log in again and send the new password. A refused password goes to
+  // its field and the error summary; any other error is shown above the
+  // form, and the typed values stay.
+  function sendPasswordChange(formValues: PasswordChangeFormValues) {
+    changeOwnPassword.mutate(
+      {
+        email,
+        currentPassword: formValues.currentPassword,
+        newPassword: formValues.password,
+      },
+      {
+        onSuccess: () => {
+          onClosed("saved");
+        },
+        onError: (error) => {
+          const serverFieldError = getServerFieldError(error);
+          if (serverFieldError === undefined) {
+            return;
+          }
+          setError(serverFieldError.fieldName, {
+            type: "server",
+            message: serverFieldError.code,
+          });
+          showErrorSummary();
+        },
+      },
+    );
+  }
+
+  /**
+   * Give the text of the alert above the form, or undefined when there is
+   * no alert. A field error has no alert. A 401 or a deleted account ends
+   * the session in ExpiredSessionHandler, which loads the login page, so
+   * these errors get no alert either.
+   */
+  function getChangeErrorText(error: Error | null): string | undefined {
+    if (
+      error === null ||
+      isEndedSessionError(error) ||
+      isAccountDeletedError(error)
+    ) {
+      return undefined;
+    }
+    if (error instanceof LoginFailedError) {
+      const loginErrorKind = getLoginErrorKind(error.status);
+      // A wrong current password is shown at its field instead.
+      return loginErrorKind === "invalid_login"
+        ? undefined
+        : translateError(loginErrorKind);
+    }
+    if (!(error instanceof ApiError)) {
+      return getApiErrorText(error);
+    }
+    // A refused new password is shown at its field instead.
+    if (error.code === passwordRejectedErrorCode) {
+      return undefined;
+    }
+    if (error.code === recentLoginRequiredErrorCode) {
+      return translateProfile("recentLoginRequiredText");
+    }
+    return getApiErrorText(error);
+  }
+
+  /** Render one password field with its label, hint, button and error. */
+  function renderPasswordField(
+    fieldName: PasswordChangeFieldName,
+    hintText?: string,
+  ) {
+    const errorText = getFieldErrorText(fieldName);
+    const isVisible = visibleFieldNames.has(fieldName);
+    const textKeys = fieldTextKeys[fieldName];
+    return (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={fieldIds[fieldName]}>
+          {translateProfile(textKeys.label)}
+        </Label>
+        {hintText !== undefined && (
+          <p id={getHintId(fieldName)} className="text-small text-muted-foreground">
+            {hintText}
+          </p>
+        )}
+        {/* The button shows or hides the password (UI_DESIGN §11). */}
+        <div className="relative">
+          <Input
+            id={fieldIds[fieldName]}
+            type={isVisible ? "text" : "password"}
+            autoComplete={fieldAutoCompleteValues[fieldName]}
+            className="pr-12"
+            aria-invalid={errorText !== undefined ? true : undefined}
+            aria-describedby={joinDescriptionIds([
+              hintText !== undefined && getHintId(fieldName),
+              errorText !== undefined && getErrorId(fieldName),
+            ])}
+            {...register(fieldName)}
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="absolute top-0 right-0"
+            aria-label={translateProfile(
+              isVisible ? textKeys.hide : textKeys.show,
+            )}
+            onClick={() => {
+              toggleFieldVisibility(fieldName);
+            }}
+          >
+            {isVisible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
+          </Button>
+        </div>
+        {errorText !== undefined && (
+          <p id={getErrorId(fieldName)} className="text-small text-destructive">
+            {errorText}
+          </p>
+        )}
+      </div>
+    );
+  }
+
+  // The errors for the summary, in the order of the form.
+  const errorSummaryItems = passwordChangeFieldNames.flatMap((fieldName) => {
+    const errorText = getFieldErrorText(fieldName);
+    return errorText === undefined ? [] : [{ fieldName, errorText }];
+  });
+  const changeErrorText = getChangeErrorText(changeOwnPassword.error);
+
+  return (
+    <div className="flex flex-col gap-6">
+      {/* Error summary after a failed submit, with a link to each field
+          (UI_DESIGN §11). It can take the focus, but not by Tab. */}
+      {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
+        <Alert variant="error" ref={errorSummaryRef} tabIndex={-1}>
+          <AlertTitle>{translateCompleteProfile("errorSummaryTitle")}</AlertTitle>
+          <AlertDescription>
+            <ul className="list-disc pl-5">
+              {errorSummaryItems.map(({ fieldName, errorText }) => (
+                <li key={fieldName}>
+                  <a href={`#${fieldIds[fieldName]}`}>
+                    {translateCompleteProfile("errorSummaryItem", {
+                      fieldLabel: translateProfile(fieldTextKeys[fieldName].label),
+                      errorText,
+                    })}
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {/* Every other error shows the text for its code (RULES §5). */}
+      {changeErrorText !== undefined && (
+        <Alert variant="error">
+          <AlertTitle>{translateProfile("passwordErrorTitle")}</AlertTitle>
+          <AlertDescription>{changeErrorText}</AlertDescription>
+        </Alert>
+      )}
+
+      <form
+        noValidate
+        onSubmit={handleSubmit(sendPasswordChange, showErrorSummary)}
+        className="flex flex-col gap-5"
+      >
+        {renderPasswordField("currentPassword")}
+        {renderPasswordField("password", translateProfile("passwordHint"))}
+        {renderPasswordField("passwordRepeat")}
+
+        {/* While the request runs, Save shows a spinner and both buttons
+            block (UI_DESIGN §11). */}
+        <div className="flex flex-col gap-3 md:flex-row">
+          <Button
+            type="submit"
+            isLoading={changeOwnPassword.isPending}
+            onMouseDown={keepFieldFocusOnMouseDown}
+          >
+            {translateProfile("savePasswordButton")}
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={changeOwnPassword.isPending}
+            onMouseDown={keepFieldFocusOnMouseDown}
+            onClick={() => {
+              onClosed("cancelled");
+            }}
+          >
+            {translateProfile("cancelButton")}
+          </Button>
+        </div>
+      </form>
+    </div>
+  );
+}
