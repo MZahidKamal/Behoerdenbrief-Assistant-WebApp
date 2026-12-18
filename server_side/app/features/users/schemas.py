@@ -36,8 +36,6 @@ from app.features.users.identity_normalisation import (
 NAME_MAX_CHARACTERS = 50
 ADDRESS_LINE_MAX_CHARACTERS = 100
 CITY_MAX_CHARACTERS = 50
-REFERENCE_LABEL_MAX_CHARACTERS = 50
-REFERENCE_NUMBER_MAX_CHARACTERS = 50
 EMAIL_MAX_CHARACTERS = 254
 PASSWORD_MIN_CHARACTERS = 12
 # bcrypt in Supabase Auth uses only the first 72 bytes (MEMORY D-189).
@@ -262,18 +260,6 @@ City = Annotated[
         strip_whitespace=True, min_length=1, max_length=CITY_MAX_CHARACTERS
     ),
 ]
-ReferenceLabel = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=REFERENCE_LABEL_MAX_CHARACTERS
-    ),
-]
-ReferenceNumber = Annotated[
-    str,
-    StringConstraints(
-        strip_whitespace=True, min_length=1, max_length=REFERENCE_NUMBER_MAX_CHARACTERS
-    ),
-]
 
 
 class RegistrationRequest(BaseModel):
@@ -488,83 +474,3 @@ class OwnAccountChangeRequest(BaseModel):
     def refuse_null(cls, value: object) -> object:
         """Refuse a sent `null` with `refuse_null_value`."""
         return refuse_null_value(value)
-
-
-class ReferenceNumberCreationRequest(BaseModel):
-    """The body of `POST /api/v1/me/reference-numbers` (API_DESIGN §4.3).
-
-    Attributes:
-        authority_id: The authority of the number; it must be active.
-        reference_label: The name of the number, like "Versichertennummer".
-        reference_number: The number itself.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    authority_id: UUID
-    reference_label: ReferenceLabel
-    reference_number: ReferenceNumber
-
-
-class ReferenceNumberChangeRequest(BaseModel):
-    """The body of `PATCH /api/v1/me/reference-numbers/{reference_number_id}`.
-
-    A missing field keeps its stored value; a sent `null` is refused; an empty
-    body changes nothing (API_DESIGN §4.3).
-
-    Attributes:
-        reference_label: The new name of the number.
-        reference_number: The new number itself.
-    """
-
-    model_config = ConfigDict(extra="forbid")
-
-    reference_label: ReferenceLabel | None = None
-    reference_number: ReferenceNumber | None = None
-
-    @field_validator("reference_label", "reference_number", mode="before")
-    @classmethod
-    def refuse_null(cls, value: object) -> object:
-        """Refuse a sent `null` with `refuse_null_value`."""
-        return refuse_null_value(value)
-
-
-class ReferenceNumberAuthorityResponse(BaseModel):
-    """The authority of one reference number (API_DESIGN §4.3).
-
-    Attributes:
-        id: The authority id.
-        display_name: The name of the authority.
-    """
-
-    id: UUID
-    display_name: str
-
-
-class ReferenceNumberResponse(BaseModel):
-    """One reference number (API_DESIGN §4.3).
-
-    Attributes:
-        id: The id of the reference number.
-        authority: The authority of the number.
-        reference_label: The name of the number.
-        reference_number: The number, decrypted.
-        updated_at: When the number was last changed.
-    """
-
-    id: UUID
-    authority: ReferenceNumberAuthorityResponse
-    reference_label: str
-    reference_number: str
-    updated_at: datetime
-
-
-class ReferenceNumberListResponse(BaseModel):
-    """The body of `GET /api/v1/me/reference-numbers` (API_DESIGN §4.3).
-
-    Attributes:
-        items: The numbers, sorted by authority name, case ignored, then by
-            authority id (MEMORY D-201).
-    """
-
-    items: list[ReferenceNumberResponse]

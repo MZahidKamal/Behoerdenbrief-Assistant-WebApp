@@ -66,8 +66,6 @@ class UsersErrorCode(StrEnum):
     # The signup code is wrong, expired or already used, or no account waits
     # for a code with this email. One code for every case (API_DESIGN §4.2).
     INVALID_VERIFICATION_CODE = "invalid_verification_code"
-    # The user has a number for this authority already (API_DESIGN §4.3).
-    REFERENCE_NUMBER_EXISTS = "reference_number_exists"
 
 
 class RegistrationRefusalReason(StrEnum):
