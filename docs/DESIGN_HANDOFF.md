@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.5
+**Document Version:** 0.6
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -183,7 +183,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
 | Design System | — | yes (tokens and 9 components) | Partly implemented v1.1 (T-424; T-425 open) | `docs/design/design-system/v1.1/` | First gate (§1.2); v1.0 replaced by v1.1 (denser) |
-| Site header | every page | yes | Not started | `docs/design/site-header/` | App name, Logout (logged in), language switch. The sidebar app shell of SCREENS §2.1 is planned |
+| Site header | every page | yes | Approved v1.0 | `docs/design/site-header/v1.0/` | App name, Logout (logged in), language switch. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1 |
 | S-03 Login | `/login` | yes | Not started | `docs/design/S-03/` | 2FA step planned (T-108) |
 | S-04 Register | `/register` | yes | Not started | `docs/design/S-04/` | |
 | S-05 Verification code | `/verify-code` | yes | Not started | `docs/design/S-05/` | Reactivation mode planned |
@@ -479,3 +479,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-18 | 0.3 | §6: Design System v1.0 approved by the developer; status "Approved v1.0", output folder `docs/design/design-system/v1.0/` |
 | 2026-12-18 | 0.4 | Header: MEMORY D-244 added to the source documents. §3.2, §3.3, §3.5: the tokens that exist today are those of Design System v1.1 (T-423, MEMORY D-244): changed and new colours, h1–h3 from 768 px, radius, shadow and motion tokens. §6: Design System v1.1 approved by the developer; status "Approved v1.1", output folder `docs/design/design-system/v1.1/`, v1.0 replaced by v1.1 (denser) |
 | 2026-12-18 | 0.5 | Header: MEMORY D-245 – D-247 added to the source documents. §3.5: the components use the tokens since T-424. §5: focus rule: inputs show a 2 px `--ring` border plus the `--focus-halo` and no offset ring; every other focusable element keeps the 2 px ring with a 2 px offset (spec.md §3). §6: Design System row "Partly implemented v1.1 (T-424; T-425 open)"; new status value "Partly implemented vX.Y". §7.1: the language switch is an outline button with 10 px corners, no longer pill-shaped (T-424, MEMORY D-247) |
+| 2026-12-18 | 0.6 | §6: site header v1.0 approved by the developer; status "Approved v1.0", output folder `docs/design/site-header/v1.0/`, built on Design System v1.1 |
