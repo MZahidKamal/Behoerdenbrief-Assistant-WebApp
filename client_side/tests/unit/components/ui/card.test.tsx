@@ -42,4 +42,26 @@ describe("Card", () => {
     const cardElement = container.querySelector("[data-slot='card']");
     expect(cardElement?.getAttribute("data-size")).toBe("sm");
   });
+
+  it("test_render_card_adds_shadow_when_variant_is_floating", () => {
+    // Act
+    const { container } = render(<Card variant="floating">Content</Card>);
+
+    // Assert: spec.md §5.5, a floating card has the float shadow.
+    const cardElement = container.querySelector("[data-slot='card']");
+    expect(cardElement?.getAttribute("data-variant")).toBe("floating");
+    expect(Array.from(cardElement?.classList ?? [])).toContain(
+      "data-[variant=floating]:shadow-float",
+    );
+  });
+
+  it("test_render_card_uses_v1_1_radius_without_shadow_when_default", () => {
+    // Act
+    const { container } = render(<Card>Content</Card>);
+
+    // Assert: spec.md §5.4, 16px corners; a normal card has no shadow.
+    const cardElement = container.querySelector("[data-slot='card']");
+    expect(cardElement?.getAttribute("data-variant")).toBe("default");
+    expect(Array.from(cardElement?.classList ?? [])).toContain("rounded-card");
+  });
 });

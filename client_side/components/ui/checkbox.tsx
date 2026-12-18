@@ -1,5 +1,5 @@
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
-import { cn } from "cn";
+import { cn } from "@/lib/class-name-merge";
 import { CheckIcon } from "lucide-react";
 
 /**
@@ -17,11 +17,20 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
   // The box is 20px; the invisible "after" area around it makes the
   // click and touch area 44px. There is no "outline-none", so the global
   // focus ring stays visible (UI_DESIGN §12). Colours only from tokens.
+  // Base UI draws the box as a span, so the disabled look uses its
+  // data-disabled attribute (design.html: grey box, no transparency).
   return (
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
-        "peer relative flex size-5 shrink-0 items-center justify-center rounded-[4px] border border-input bg-card transition-colors after:absolute after:-inset-3 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive data-checked:border-primary data-checked:bg-primary data-checked:text-primary-foreground",
+        "peer relative flex size-5 shrink-0 items-center justify-center",
+        "rounded-checkbox border-[1.5px] border-input bg-card",
+        "transition-colors duration-(--duration-fast)",
+        "motion-reduce:transition-none after:absolute after:-inset-3",
+        "data-disabled:cursor-not-allowed data-disabled:border-border",
+        "data-disabled:bg-muted aria-invalid:border-2",
+        "aria-invalid:border-destructive data-checked:border-primary",
+        "data-checked:bg-primary data-checked:text-primary-foreground",
         className,
       )}
       {...props}
@@ -29,7 +38,10 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
       {/* The check mark is decoration; aria-checked tells the state. */}
       <CheckboxPrimitive.Indicator
         data-slot="checkbox-indicator"
-        className="grid place-content-center text-current transition-none [&>svg]:size-4"
+        className={cn(
+          "grid place-content-center text-current transition-none",
+          "[&>svg]:size-3.5",
+        )}
       >
         <CheckIcon aria-hidden="true" />
       </CheckboxPrimitive.Indicator>

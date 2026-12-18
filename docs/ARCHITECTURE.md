@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.89
+**Document Version:** 0.90
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -122,7 +122,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 |---|---|---|
 | Runtime | Node.js 26 (LTS) | Current LTS; Vitest 5 needs Node types 22 or newer (MEMORY D-107) |
 | Framework | Next.js (App Router) + TypeScript (strict) | Modern React, server and client components |
-| Styling | Tailwind CSS with shadcn/ui components (copied into `components/ui/` with the shadcn/ui tool, no `init`; MEMORY D-135), Base UI primitives (`@base-ui/react`), `class-variance-authority` for variants, `cn` for merging class names, and lucide icons (`lucide-react`) (UI_DESIGN §8–§9) | Accessible components that we own as code; desktop-first, responsive design |
+| Styling | Tailwind CSS with shadcn/ui components (copied into `components/ui/` with the shadcn/ui tool, no `init`; MEMORY D-135), Base UI primitives (`@base-ui/react`), `class-variance-authority` for variants, `cn` for merging class names (set up with the Design System tokens in `lib/class-name-merge.ts`; an ESLint `no-restricted-syntax` rule allows the package only there, MEMORY D-246), and lucide icons (`lucide-react`) (UI_DESIGN §8–§9) | Accessible components that we own as code; desktop-first, responsive design |
 | Server state | TanStack Query | Caching, retries, mutations and status polling in the browser |
 | Forms | React Hook Form + Zod (through `@hookform/resolvers`) | Few re-renders, type-safe validation |
 | i18n | next-intl, without i18n routing: the UI language is in the cookie `NEXT_LOCALE`, read on the server in `i18n/request.ts` (MEMORY D-136) | All UI text in message files (English + Bengali) |
@@ -1247,3 +1247,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-18 | 0.87 | §4: new feature `cases`; `users` without reference numbers; `letters` with header versions, translation, letter chat and composed letters; §7.1: header saved as version 1, step `translating`, Confirm and Edit; §7.2: recipient and reference block from the current header, composed letters; §11.1: new required setting `CASE_REFERENCE_HASH_KEY` (MEMORY D-250–D-256) |
 | 2026-12-18 | 0.88 | Header: pointer to DESIGN_HANDOFF.md (MEMORY D-241) |
 | 2026-12-18 | 0.89 | §11.1: `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` renamed to `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL` (required, Redis form, secret; local databases 1 and 2); the app refuses to start when one of Celery's own URL variables is set; `TEST_REDIS_URL` must not equal them (MEMORY D-270) |
+| 2026-12-18 | 0.90 | §3.2: `cn` is set up with the Design System tokens in `lib/class-name-merge.ts`; an ESLint `no-restricted-syntax` rule allows the package only there (T-424, MEMORY D-246) |

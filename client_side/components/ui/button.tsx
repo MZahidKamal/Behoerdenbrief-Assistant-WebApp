@@ -1,39 +1,90 @@
 import { Button as ButtonPrimitive } from "@base-ui/react/button";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "@/lib/class-name-merge";
 import { LoaderCircle } from "lucide-react";
 
+// The grey look of a disabled button that is not loading. A loading
+// button keeps its colour (aria-busy), so it does not flash grey.
+const greyLookWhenDisabledClasses = [
+  "data-disabled:not-aria-busy:bg-muted",
+  "data-disabled:not-aria-busy:text-disabled-foreground",
+];
+
 /**
- * Tailwind classes for each button variant and size (UI_DESIGN §9.2).
- * Also used to style a link (`<a>`) like a button.
+ * Tailwind classes for each button variant and size (UI_DESIGN §9.2,
+ * Design System v1.1). Also used to style a link (`<a>`) like a button.
  */
 const buttonVariants = cva(
-  // Shared look. There is no "outline-none", so the global focus ring
-  // from app/globals.css stays visible (UI_DESIGN §12). Disabled buttons
-  // turn grey; a loading button keeps its colour (aria-busy).
-  "group/button inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent bg-clip-padding text-body font-medium whitespace-nowrap transition-colors select-none active:translate-y-px data-disabled:pointer-events-none data-disabled:not-aria-busy:bg-muted data-disabled:not-aria-busy:text-disabled-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+  [
+    // Shared look. There is no "outline-none", so the global focus ring
+    // from app/globals.css stays visible (UI_DESIGN §12). The text may
+    // wrap, so a long Bengali label is never cut (DESIGN_HANDOFF §3.6).
+    // A pressed button scales to 0.98, never with "reduce motion"
+    // (UI_DESIGN §13).
+    "group/button inline-flex max-w-full shrink-0 items-center",
+    "justify-center gap-2 rounded-button border border-transparent",
+    "bg-clip-padding text-center text-sm font-medium select-none",
+    "transition-[color,background-color,transform]",
+    "duration-(--duration-fast) ease-enter active:scale-[0.98]",
+    "motion-reduce:transition-none motion-reduce:active:scale-100",
+    "data-disabled:pointer-events-none [&_svg]:pointer-events-none",
+    "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[18px]",
+  ],
   {
     variants: {
-      // Colours come only from our tokens (UI_DESIGN §3.2).
+      // Colours come only from our tokens (UI_DESIGN §3.2). Each variant
+      // has a hover and a pressed colour (Design System v1.1).
       // At most one "default" (primary) button per view (UI_DESIGN §3.3).
       variant: {
-        default: "bg-primary text-primary-foreground hover:bg-primary-hover",
-        secondary:
+        default: [
+          "bg-primary text-primary-foreground hover:bg-primary-hover",
+          "active:bg-primary-pressed",
+          ...greyLookWhenDisabledClasses,
+        ],
+        secondary: [
           "bg-secondary text-secondary-foreground hover:bg-secondary-strong",
-        outline:
-          "border-input bg-card text-foreground hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent",
-        ghost:
-          "text-foreground hover:bg-accent hover:text-accent-foreground aria-expanded:bg-accent",
-        destructive:
+          "active:bg-secondary-pressed",
+          ...greyLookWhenDisabledClasses,
+        ],
+        // Outline and ghost buttons keep their background when disabled;
+        // only the text (and the outline border) turns grey.
+        outline: [
+          "border-input bg-card text-foreground hover:bg-accent",
+          "active:bg-secondary-strong aria-expanded:bg-accent",
+          "data-disabled:not-aria-busy:border-border",
+          "data-disabled:not-aria-busy:text-disabled-foreground",
+        ],
+        ghost: [
+          "text-foreground hover:bg-accent hover:text-accent-foreground",
+          "active:bg-secondary-strong active:text-accent-foreground",
+          "aria-expanded:bg-accent",
+          "data-disabled:not-aria-busy:text-disabled-foreground",
+        ],
+        // The destructive focus ring uses its own colour (spec.md §3).
+        destructive: [
           "bg-destructive text-primary-foreground hover:bg-destructive-hover",
-        link: "text-primary underline-offset-4 hover:underline",
+          "active:bg-destructive-pressed focus-visible:outline-destructive",
+          ...greyLookWhenDisabledClasses,
+        ],
+        // A link is always underlined and does not scale when pressed.
+        link: [
+          "text-primary underline underline-offset-2 hover:text-primary-hover",
+          "hover:decoration-2 active:scale-100 active:text-primary-pressed",
+          "focus-visible:rounded-[4px]",
+          "data-disabled:not-aria-busy:text-disabled-foreground",
+        ],
       },
-      // Mouse: at least 24px. Touch screens: 44px (UI_DESIGN §12).
+      // 40px with a mouse, 44px on touch screens (spec.md §5.7,
+      // UI_DESIGN §12). The height is a minimum, so wrapped text fits.
       size: {
-        default:
-          "h-10 px-4 pointer-coarse:h-11 has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
-        sm: "h-9 px-3 text-small pointer-coarse:h-11 [&_svg:not([class*='size-'])]:size-4",
-        lg: "h-12 px-6",
+        default: [
+          "min-h-10 px-4 py-2 pointer-coarse:min-h-11",
+          "has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
+        ],
+        sm: [
+          "min-h-9 px-3 py-1.5 pointer-coarse:min-h-11",
+          "[&_svg:not([class*='size-'])]:size-4",
+        ],
         icon: "size-10 pointer-coarse:size-11",
       },
     },
@@ -84,11 +135,15 @@ function Button({
       aria-busy={isLoading || undefined}
       {...props}
     >
-      {/* The spinner is only decoration; the button text stays readable. */}
-      {isLoading && (
-        <LoaderCircle aria-hidden="true" className="animate-spin" />
-      )}
       {children}
+      {/* The spinner sits after the text, which stays readable. It is
+          only decoration and stands still with "reduce motion". */}
+      {isLoading && (
+        <LoaderCircle
+          aria-hidden="true"
+          className="animate-spin motion-reduce:animate-none"
+        />
+      )}
     </ButtonPrimitive>
   );
 }

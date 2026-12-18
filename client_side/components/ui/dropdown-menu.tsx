@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu as MenuPrimitive } from "@base-ui/react/menu";
-import { cn } from "cn";
+import { cn } from "@/lib/class-name-merge";
 import { CheckIcon } from "lucide-react";
 
 /**
@@ -67,13 +67,20 @@ function DropdownMenuContent({
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            // A floating card: soft shadow and our border colour
-            // (UI_DESIGN §5). At least as wide as the trigger; it
-            // scrolls when the screen is too low.
-            "z-50 max-h-(--available-height) w-(--anchor-width) min-w-40 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-xl border border-border bg-popover p-1 text-popover-foreground shadow-md",
-            // Short fade and scale when it opens and closes: 200 ms,
-            // ease-out in and ease-in out (UI_DESIGN §13).
-            "transition-[opacity,scale] duration-200 ease-out data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0 data-ending-style:ease-in",
+            // A floating card: menu shadow, our border colour and 10px
+            // corners (spec.md §5.4, §5.5). At least as wide as the
+            // trigger and at least 220px (design.html); it scrolls when
+            // the screen is too low.
+            "z-50 max-h-(--available-height) w-(--anchor-width) min-w-55",
+            "origin-(--transform-origin) overflow-x-hidden overflow-y-auto",
+            "rounded-input border border-border",
+            "bg-popover p-1.5 text-popover-foreground shadow-menu",
+            // Short fade and scale when it opens and closes, with the
+            // motion tokens; none with "reduce motion" (UI_DESIGN §13).
+            "transition-[opacity,scale] duration-(--duration-base) ease-enter",
+            "data-starting-style:scale-95 data-starting-style:opacity-0",
+            "data-ending-style:scale-95 data-ending-style:opacity-0",
+            "data-ending-style:ease-exit motion-reduce:transition-none",
             className,
           )}
           {...props}
@@ -115,8 +122,15 @@ function DropdownMenuRadioItem({
       className={cn(
         // There is no "outline-hidden", so the global focus ring stays
         // visible (UI_DESIGN §12). The highlighted item (mouse or arrow
-        // keys) gets the accent colour. Mouse: 36px; touch: 44px.
-        "relative flex min-h-9 cursor-default items-center gap-2 rounded-lg py-1.5 pr-9 pl-2 text-body select-none pointer-coarse:min-h-11 data-highlighted:bg-accent data-highlighted:text-accent-foreground data-disabled:pointer-events-none data-disabled:text-disabled-foreground [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-5",
+        // keys) and the chosen item get the accent colour (design.html).
+        // Mouse: 40px; touch: 44px; 8px corners (spec.md §5.4, §5.7).
+        "relative mb-0.5 flex min-h-10 cursor-default items-center gap-2.5",
+        "rounded-lg py-1.5 pr-9 pl-3 text-sm select-none last:mb-0",
+        "pointer-coarse:min-h-11 data-highlighted:bg-accent",
+        "data-highlighted:text-accent-foreground data-checked:bg-accent",
+        "data-checked:text-accent-foreground data-disabled:pointer-events-none",
+        "data-disabled:text-disabled-foreground [&_svg]:pointer-events-none",
+        "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[18px]",
         className,
       )}
       {...props}
@@ -124,7 +138,10 @@ function DropdownMenuRadioItem({
       {/* The check mark shows the chosen item. Screen readers get the
           state from aria-checked, so the icon is hidden from them. */}
       <span
-        className="pointer-events-none absolute right-2 flex items-center justify-center"
+        className={cn(
+          "pointer-events-none absolute right-3 flex items-center",
+          "justify-center",
+        )}
         data-slot="dropdown-menu-radio-item-indicator"
       >
         <MenuPrimitive.RadioItemIndicator>

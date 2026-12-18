@@ -104,4 +104,32 @@ describe("Alert", () => {
     expect(actionClassNames).toContain("right-3");
     expect(screen.queryByRole("button", { name: "Close" })).not.toBeNull();
   });
+
+  it("test_render_alert_shows_calendar_clock_when_variant_is_warning", () => {
+    // Act
+    const { container } = render(
+      <Alert variant="warning">
+        <AlertTitle>Deadline soon</AlertTitle>
+      </Alert>,
+    );
+
+    // Assert: a warning is about a deadline (design.html).
+    const iconElement = container.querySelector("svg");
+    expect(iconElement?.getAttribute("class")).toContain("lucide-calendar-clock");
+  });
+
+  it("test_render_alert_uses_v1_1_radius_without_border_when_rendered", () => {
+    // Act
+    const { container } = render(
+      <Alert variant="error">
+        <AlertTitle>Login failed</AlertTitle>
+      </Alert>,
+    );
+
+    // Assert: spec.md §5.4, 12px corners; the soft background is enough.
+    const alertElement = container.querySelector("[data-slot='alert']");
+    const alertClassNames = Array.from(alertElement?.classList ?? []);
+    expect(alertClassNames).toContain("rounded-alert");
+    expect(alertClassNames).not.toContain("border");
+  });
 });

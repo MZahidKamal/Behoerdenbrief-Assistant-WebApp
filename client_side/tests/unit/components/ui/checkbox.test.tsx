@@ -34,4 +34,26 @@ describe("Checkbox", () => {
     expect(checkboxElement.getAttribute("aria-invalid")).toBe("true");
     expect(checkboxElement.className).toContain("aria-invalid:border-destructive");
   });
+
+  it("test_render_checkbox_shows_grey_box_when_disabled", () => {
+    // Act
+    render(<Checkbox aria-label="I agree" disabled />);
+
+    // Assert: design.html, a grey box with a light border, no transparency.
+    const checkboxElement = screen.getByRole("checkbox", { name: "I agree" });
+    expect(checkboxElement.hasAttribute("data-disabled")).toBe(true);
+    const checkboxClassNames = Array.from(checkboxElement.classList);
+    expect(checkboxClassNames).toContain("data-disabled:bg-muted");
+    expect(checkboxClassNames).toContain("data-disabled:border-border");
+    expect(checkboxClassNames).not.toContain("disabled:opacity-50");
+  });
+
+  it("test_render_checkbox_uses_v1_1_radius_when_rendered", () => {
+    // Act
+    render(<Checkbox aria-label="I agree" />);
+
+    // Assert: spec.md §5.4, 6px corners.
+    const checkboxElement = screen.getByRole("checkbox", { name: "I agree" });
+    expect(Array.from(checkboxElement.classList)).toContain("rounded-checkbox");
+  });
 });

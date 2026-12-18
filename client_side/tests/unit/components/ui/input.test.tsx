@@ -41,4 +41,41 @@ describe("Input", () => {
     // Assert
     expect((screen.getByLabelText("City") as HTMLInputElement).disabled).toBe(true);
   });
+
+  it("test_render_input_shows_border_and_halo_when_focused", () => {
+    // Act
+    render(<Input aria-label="City" />);
+
+    // Assert: spec.md §3, a 2px ring border plus a 4px halo, no outline.
+    const inputClassNames = Array.from(screen.getByLabelText("City").classList);
+    expect(inputClassNames).toContain("outline-none");
+    expect(inputClassNames).toContain("focus-visible:border-2");
+    expect(inputClassNames).toContain("focus-visible:border-ring");
+    expect(inputClassNames).toContain(
+      "focus-visible:shadow-[0_0_0_4px_var(--focus-halo)]",
+    );
+  });
+
+  it("test_render_input_keeps_red_border_when_invalid_field_is_focused", () => {
+    // Act
+    render(<Input aria-label="City" aria-invalid="true" />);
+
+    // Assert: spec.md §3, the 2px red border stays while focused.
+    const inputClassNames = Array.from(screen.getByLabelText("City").classList);
+    expect(inputClassNames).toContain("aria-invalid:border-2");
+    expect(inputClassNames).toContain(
+      "aria-invalid:focus-visible:border-destructive",
+    );
+  });
+
+  it("test_render_input_uses_v1_1_radius_and_text_size_when_rendered", () => {
+    // Act
+    render(<Input aria-label="City" />);
+
+    // Assert: spec.md §5.4 and §5.7 (16px on phones, 15px from 768px).
+    const inputClassNames = Array.from(screen.getByLabelText("City").classList);
+    expect(inputClassNames).toContain("rounded-input");
+    expect(inputClassNames).toContain("text-base");
+    expect(inputClassNames).toContain("md:text-[15px]");
+  });
 });

@@ -86,4 +86,24 @@ describe("DropdownMenu", () => {
       expect(screen.queryByRole("menu")).toBeNull();
     });
   });
+
+  it("test_open_dropdown_menu_uses_v1_1_radius_and_shadow_when_open", () => {
+    // Act
+    renderOpenPeriodMenu();
+
+    // Assert: spec.md §5.4 and §5.5, 10px corners and the menu shadow.
+    const menuClassNames = Array.from(screen.getByRole("menu").classList);
+    expect(menuClassNames).toContain("rounded-input");
+    expect(menuClassNames).toContain("shadow-menu");
+  });
+
+  it("test_open_dropdown_menu_gives_chosen_item_accent_when_value_is_day", () => {
+    // Act
+    renderOpenPeriodMenu();
+
+    // Assert: design.html, the chosen item has the accent background.
+    const dayItem = screen.getByRole("menuitemradio", { name: "Day" });
+    expect(dayItem.hasAttribute("data-checked")).toBe(true);
+    expect(Array.from(dayItem.classList)).toContain("data-checked:bg-accent");
+  });
 });

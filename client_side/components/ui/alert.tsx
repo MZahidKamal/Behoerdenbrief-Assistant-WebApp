@@ -1,32 +1,41 @@
 import * as React from "react";
 import { cva, type VariantProps } from "class-variance-authority";
-import { cn } from "cn";
+import { cn } from "@/lib/class-name-merge";
 import {
+  CalendarClock,
   CircleAlert,
   CircleCheck,
   Info,
-  TriangleAlert,
   type LucideIcon,
 } from "lucide-react";
 
 /**
- * Tailwind classes for each alert variant (UI_DESIGN §9.2).
+ * Tailwind classes for each alert variant (UI_DESIGN §9.2,
+ * Design System v1.1).
  */
 const alertVariants = cva(
-  // Shared look: the icon sits in its own column on the left, the title
-  // and the description on the right. Icon 20px, centred on the first line.
-  // An alert that takes the focus by script shows the ring also after a
-  // mouse click, where :focus-visible does not match (UI_DESIGN §12).
-  "group/alert relative grid w-full grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-lg border px-4 py-3 text-left text-body has-data-[slot=alert-action]:pr-18 *:[svg]:row-span-2 *:[svg]:mt-0.75 *:[svg]:size-5 *:[svg]:text-current focus:outline-2 focus:outline-offset-2 focus:outline-ring",
+  [
+    // Shared look: the icon sits in its own column on the left, the
+    // title and the description on the right. Icon 20px, centred on the
+    // 22px title line. No border: the soft status background is enough
+    // (design.html). An alert that takes the focus by script shows the
+    // ring also after a mouse click, where :focus-visible does not match
+    // (UI_DESIGN §12).
+    "group/alert relative grid w-full grid-cols-[auto_1fr] gap-x-3 gap-y-0.5",
+    "rounded-alert px-4 py-3.5 text-left text-small",
+    "has-data-[slot=alert-action]:pr-18 *:[svg]:row-span-2 *:[svg]:mt-px",
+    "*:[svg]:size-5 *:[svg]:text-current",
+    "focus:outline-2 focus:outline-offset-2 focus:outline-ring",
+  ],
   {
     variants: {
       // Status colours only for a real status (UI_DESIGN §3.1, §3.3).
       // Each text colour was checked on its background (UI_DESIGN §3.2).
       variant: {
-        info: "border-info/30 bg-info-background text-info",
-        success: "border-success/30 bg-success-background text-success",
-        warning: "border-deadline/30 bg-deadline-background text-deadline",
-        error: "border-destructive/30 bg-danger-background text-destructive",
+        info: "bg-info-background text-info",
+        success: "bg-success-background text-success",
+        warning: "bg-deadline-background text-deadline",
+        error: "bg-danger-background text-destructive",
       },
     },
     defaultVariants: {
@@ -35,14 +44,15 @@ const alertVariants = cva(
   },
 );
 
-// The fixed icon of each variant (UI_DESIGN §8).
+// The fixed icon of each variant (UI_DESIGN §8). A warning is about a
+// deadline, so it shows the calendar clock (design.html).
 const alertIcons: Record<
   NonNullable<VariantProps<typeof alertVariants>["variant"]>,
   LucideIcon
 > = {
   info: Info,
   success: CircleCheck,
-  warning: TriangleAlert,
+  warning: CalendarClock,
   error: CircleAlert,
 };
 
@@ -94,7 +104,8 @@ function AlertTitle({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="alert-title"
       className={cn(
-        "col-start-2 font-semibold [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground",
+        "col-start-2 text-[15px] leading-[22px] font-semibold",
+        "[&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-foreground",
         className,
       )}
       {...props}
@@ -112,13 +123,14 @@ function AlertDescription({
   className,
   ...props
 }: React.ComponentProps<"div">) {
-  // Main text colour on the light status background, so it stays easy
-  // to read (contrast above 15:1).
+  // The text keeps the colour of its variant (design.html); each colour
+  // passes WCAG 2.2 AA on its status background (spec.md §5.1).
   return (
     <div
       data-slot="alert-description"
       className={cn(
-        "col-start-2 text-foreground text-pretty [&_a]:underline [&_a]:underline-offset-3 [&_a]:hover:text-primary [&_p:not(:last-child)]:mb-4",
+        "col-start-2 text-pretty [&_a]:underline [&_a]:underline-offset-3",
+        "[&_a]:hover:text-primary [&_p:not(:last-child)]:mb-4",
         className,
       )}
       {...props}

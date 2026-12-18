@@ -25,6 +25,23 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Only lib/class-name-merge.ts may import the cn package: it teaches cn
+  // the Design System tokens. A separate rule, so the Supabase block above
+  // keeps its no-restricted-imports options (flat config would replace them).
+  {
+    ignores: ["lib/class-name-merge.ts"],
+    rules: {
+      "no-restricted-syntax": [
+        "error",
+        {
+          selector: "ImportDeclaration[source.value=/^cn(\\/.*)?$/]",
+          message:
+            "Import cn from @/lib/class-name-merge " +
+            "(it knows the Design System tokens).",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

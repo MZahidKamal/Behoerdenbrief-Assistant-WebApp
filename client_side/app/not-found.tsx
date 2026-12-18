@@ -4,7 +4,7 @@
  * replaces the built-in Next.js page, whose dark-mode body style could
  * turn the next page black (MEMORY K-64, D-235).
  */
-import { cn } from "cn";
+import { cn } from "@/lib/class-name-merge";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { useTranslations } from "next-intl";

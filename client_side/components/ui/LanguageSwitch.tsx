@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronDownIcon } from "lucide-react";
+import { cn } from "@/lib/class-name-merge";
+import { ChevronDownIcon, LoaderCircle } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useTransition, type ComponentType } from "react";
 
@@ -82,10 +83,11 @@ export function LanguageSwitch() {
     });
   }
 
-  // Trigger: a pill-shaped outline button with flag, short code and a
-  // chevron that turns while the menu is open. The aria-label
-  // "Language: EN" also contains the visible short code, so speech
-  // input still works (WCAG 2.5.3).
+  // Trigger: an outline button with the button corners (spec.md §5.7),
+  // flag, short code and a chevron that turns while the menu is open.
+  // While the choice is saved, a spinner takes the place of the chevron.
+  // The aria-label "Language: EN" also contains the visible short code,
+  // so speech input still works (WCAG 2.5.3).
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -93,18 +95,28 @@ export function LanguageSwitch() {
           shortCode: currentShortCode,
         })}
         aria-busy={isSavingLocale || undefined}
-        className={buttonVariants({
-          variant: "outline",
-          size: "sm",
-          className: "gap-1.5 rounded-full px-3",
-        })}
+        className={cn(
+          buttonVariants({ variant: "outline", size: "sm" }),
+          "gap-1.5 pr-2.5 pl-2",
+        )}
       >
         <currentChoice.FlagIcon />
         <span>{currentShortCode}</span>
-        <ChevronDownIcon
-          aria-hidden="true"
-          className="size-4 transition-transform group-data-popup-open/button:rotate-180"
-        />
+        {isSavingLocale ? (
+          <LoaderCircle
+            aria-hidden="true"
+            className="size-4 animate-spin motion-reduce:animate-none"
+          />
+        ) : (
+          <ChevronDownIcon
+            aria-hidden="true"
+            className={cn(
+              "size-4 text-muted-foreground transition-transform",
+              "group-data-popup-open/button:rotate-180",
+              "motion-reduce:transition-none",
+            )}
+          />
+        )}
       </DropdownMenuTrigger>
 
       {/* Menu: one radio item per language with flag and full name in

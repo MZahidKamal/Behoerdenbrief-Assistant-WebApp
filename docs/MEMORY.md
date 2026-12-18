@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.29
+**Document Version:** 1.30
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -1347,6 +1347,24 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q1: keep the old brand colours and drop the token link in the manifest test, or a separate task; Q2: radius, shadow and ease inside the existing `@theme inline`; Q3: the durations in `@theme` as `--duration-*` after a build proof; Q4: skip the read of DESIGN_HANDOFF §5; Q5: only a note in D-131, or no MEMORY change; keep the "Soft azure" palette (D-131); the v1.0 sizes (from 768 px h1 32/40, h2 24/32 and h3 20/28 px; radius button 12, input 14, alert 14 and card 24 px).
 - Details: UI_DESIGN §3, §4, §5, §13, §18.1; DESIGN_HANDOFF §3.2, §3.3, §3.5, §6; MEMORY D-131
 
+#### D-245 · 2026-12-18 · Toast: Base UI Toast, no Sonner
+- Decision: Toasts use the Toast primitive of Base UI (`@base-ui/react/toast`, installed with 1.9.0); Sonner is not added. T-424 builds no toast; the first task that needs one builds it with the look of `design.html` (`--midnight`, `rounded-input`, `shadow-menu`).
+- Reason: `@base-ui/react` 1.9.0 exports `./toast` with 34 toast type files; decided in the T-424 review on 2026-12-18. No new dependency.
+- Alternatives (all not chosen): build the toast in T-424 with Base UI Toast; Sonner (a new npm package).
+- Details: UI_DESIGN §9.2; SCREENS (shared components); TASKS T-424
+
+#### D-246 · 2026-12-18 · Token-aware `cn` module with an ESLint guard
+- Decision: `client_side/lib/class-name-merge.ts` builds `cn` with `createCn` from `cn/config` and teaches it the own tokens: radius `checkbox`, `button`, `input`, `alert`, `card`, `pill`; shadow `menu`, `float`; font sizes `h1`, `h2`, `h3`, `lead`, `body`, `small`, `caption`. Every file imports `cn` from `@/lib/class-name-merge`. An ESLint `no-restricted-syntax` rule (ImportDeclaration with source `/^cn(\/.*)?$/`, ignores `lib/class-name-merge.ts`) forbids the package elsewhere; the D-145 `no-restricted-imports` block stays untouched, because in flat config a later block with the same rule replaces its options. No `withCn` plugin, no change to `next.config.ts`.
+- Reason: Proof tests showed that the default `cn` dropped `text-small` after a text colour (`cn("text-small", "text-foreground")` gave `text-foreground`) and kept two radius classes (`rounded-button rounded-full`). `cn` 0.5.2 is its own engine; `tailwind-merge` is only one of its keywords, not a dependency. The `cn` config and the separate `no-restricted-syntax` rule were decided in the T-424 review on 2026-12-18.
+- Alternatives (all not chosen): tailwind-merge with `extendTailwindMerge` (a new dependency); the `withCn` Next.js plugin (needs a `next.config.ts` change, may not apply in vitest); no fix and a docs rule instead; three `no-restricted-imports` blocks with both patterns.
+- Details: ARCHITECTURE §3.2; MEMORY D-134, D-135, D-145; TASKS T-424
+
+#### D-247 · 2026-12-18 · Design System v1.1 components (T-424)
+- Decision: The 8 components of `components/ui/` (button, input, label, checkbox, alert, card, dropdown menu, language switch) use the v1.1 tokens. Inputs show a 2 px `--ring` border plus the `--focus-halo` and no outline; every other focusable element keeps the 2 px ring with a 2 px offset. `CardAction` is removed (no use). The warning alert shows `CalendarClock`. The alert roles stay as they are: the error alert has `role="alert"`, the other variants have no role. Buttons use `min-h`, and their text may wrap. The loading spinner sits after the text. The button size `lg` is removed (no use). The language switch keeps its behaviour (guard, focus, aria); only a spinner replaces the chevron while saving. `Card variant="floating"` is for the auth card and dialogs. T-424 restyles the existing 8 files; T-425 adds ErrorSummary, Badge, MidnightPanel, Skeleton and LoadingText.
+- Reason: Design System v1.1 (D-244, `spec.md` §3, §5.7); Greps proved no use of `CardAction` and of size `lg`; the developer chose these options on 2026-12-18 and passed the hand test at 1440, 1024, 768 and 375 px.
+- Alternatives (all not chosen): keep CardAction with a test; keep TriangleAlert; role="status" on every alert as in design.html; fixed height and nowrap; spinner before the text; keep size lg; a disabled trigger as in design.html; callers add classes; everything in T-424.
+- Details: DESIGN_HANDOFF §3.5, §5, §6, §7.1; UI_DESIGN §9.2, §9.3, §12; TASKS T-424, T-425
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1616,3 +1634,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-18 | 1.27 | D-243 (design output: one self-contained `design.html` and a short `spec.md` replace `design-tokens.json` and the PNG screenshots; the design chat reads the Project copy of DESIGN_HANDOFF, no upload); D-241 Status line (output format and upload replaced by D-243) |
 | 2026-12-18 | 1.28 | §2.2 range widened to D-270 – D-289; D-270 (T-120: Celery app with `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL`, JSON only, sample task `ping`, guard against Celery's own URL variables, `celery[redis]==5.7.0` and `celery-types==0.26.0`) |
 | 2026-12-18 | 1.29 | D-244 (T-423: Design System v1.1 palette and tokens in `app/globals.css`; the brand colours follow the tokens; radius, shadow and ease in a plain `@theme`, the durations in `:root`); D-131 Status line (palette replaced by D-244) |
+| 2026-12-18 | 1.30 | D-245 (toast: Base UI Toast, no Sonner), D-246 (token-aware `cn` module with an ESLint guard), D-247 (T-424 component choices) |

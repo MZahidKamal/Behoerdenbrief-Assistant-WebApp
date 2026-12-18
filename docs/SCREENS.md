@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.18
+**Document Version:** 0.19
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -101,7 +101,7 @@ Phone (< 768 px):
 
 ### 2.2 Shared components (UI_DESIGN §9.3)
 
-`PageHeader`, `ReadOnlyBanner`, `DeadlineBadge`, `ReassuranceBlock`, `DisclaimerNote`, `SourceList`, `UncertaintyNote`, `ProcessingSteps`, `EmptyState`, `ErrorState`, `ConfirmDialog`, toasts (Sonner).
+`PageHeader`, `ReadOnlyBanner`, `DeadlineBadge`, `ReassuranceBlock`, `DisclaimerNote`, `SourceList`, `UncertaintyNote`, `ProcessingSteps`, `EmptyState`, `ErrorState`, `ConfirmDialog`, toasts (Base UI Toast, MEMORY D-245).
 
 ### 2.3 Error handling on every screen
 
@@ -760,3 +760,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-18 | 0.16 | S-09: "My authorities" with cases, contact history and "Write a new letter"; S-12a: header box with Confirm, Edit and earlier versions, translation with bold reference numbers, letter chat; S-12b: recipient and references from the header, `header_not_confirmed`, composed letters; S-08 and S-13: reference numbers removed (MEMORY D-250–D-256) |
 | 2026-12-18 | 0.17 | Header: pointer to DESIGN_HANDOFF §6, the design status of each screen (MEMORY D-241) |
 | 2026-12-18 | 0.18 | S-13: Security card with the password change built (T-392, MEMORY D-242) |
+| 2026-12-18 | 0.19 | Component list: toasts use Base UI Toast, no Sonner (T-424, MEMORY D-245) |
