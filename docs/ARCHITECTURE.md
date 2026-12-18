@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.86
+**Document Version:** 0.87
 **Status:** Draft
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-18
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md
@@ -212,8 +212,9 @@ server_side/
 │   ├── features/                     # ⭐ Domain modules (main structure)
 │   │   ├── users/                    # Registration, duplicate check, profile, settings, deletion/reactivation, admin role
 │   │   ├── authorities/              # Authorities (admin CRUD, user list)
+│   │   ├── cases/                    # Cases per user and authority: reference numbers and contact history from confirmed headers
 │   │   ├── knowledge/                # Sources, crawling, ingestion, chunks, retrieval (RAG)
-│   │   ├── letters/                  # Upload, pages, extracted text, explanation, deadline correction
+│   │   ├── letters/                  # Upload and composed letters, pages, extracted text, header versions, translation, explanation, letter chat, deadline correction
 │   │   ├── replies/                  # Bengali preview, reply chat, draft, versions, download, email
 │   │   ├── transactions/             # Transactions, token usage, limit checks
 │   │   ├── billing/                  # Plans, trials, subscriptions, invoices, Stripe webhooks
@@ -264,10 +265,11 @@ The `knowledge/` feature additionally contains `chunking.py`, `embedding.py` and
 
 | Feature | Owns | Celery tasks |
 |---|---|---|
-| `users` | Registration with normalised duplicate check (first name + last name + date of birth), profile and profile completion, reference numbers per authority, reminder preferences (email/push on/off, reminder days, default 7/3/1), soft account deletion and reactivation, admin role, data export (H-06), inactivity deletion (H-07), identity data purge after invoice retention | `delete_account_files`, `export_user_data`, `send_inactivity_warnings` (Beat), `delete_inactive_accounts` (Beat), `purge_expired_identity_data` (Beat), `delete_expired_data_exports` (Beat) |
+| `users` | Registration with normalised duplicate check (first name + last name + date of birth), profile and profile completion, reminder preferences (email/push on/off, reminder days, default 7/3/1), soft account deletion and reactivation, admin role, data export (H-06), inactivity deletion (H-07), identity data purge after invoice retention | `delete_account_files`, `export_user_data`, `send_inactivity_warnings` (Beat), `delete_inactive_accounts` (Beat), `purge_expired_identity_data` (Beat), `delete_expired_data_exports` (Beat) |
 | `authorities` | Authority records, active flag, other names for recognition; tools `list_authorities`, `get_authority_details` (also on MCP) | — |
+| `cases` | Cases (Vorgänge) per user and authority, found by the HMAC of a reference number (SECURITY §5.6); their reference numbers and contact history, rebuilt from every confirmed header version; the dashboard lookup (PRD C-01–C-05) | — (runs inside the request that confirms or corrects a header) |
 | `knowledge` | Knowledge sources (PDF, text, URL), crawling, chunks, embeddings, retrieval, one global re-crawl interval (admin setting); tool `search_official_sources` (also on MCP); authority catalog for the MCP resource | `ingest_source`, `crawl_source`, `recrawl_due_sources` (Beat, hourly; also picks up new seeded sources), `delete_source_files` |
-| `letters` | Letter, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, explanation, extracted recipient address, deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan), `delete_letter_files` |
+| `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan), `delete_letter_files` |
 | `replies` | Bengali reply preview, reply chat messages (with per-letter limit), the single current draft (German letter + PDF), locked versions (v1, v2, …), sent status, email delivery; tool `update_reply_preview` (own letter only) | `create_reply_preview`, `answer_reply_chat_message`, `generate_german_letter`, `send_reply_letter_email` |
 | `transactions` | Transaction records, token usage (including chat and every tool-calling round), tool-call log without content (`llm_tool_calls`, 1 year), monthly limit checks (calendar month): the total limit at upload, the per-authority limit after the authority is recognised | `purge_old_tool_calls` (Beat, 1 year) |
 | `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `sync_subscription_status`, `create_missing_stripe_prices` (Beat and on demand), `send_trial_ending_emails` (Beat), `expire_trials` (Beat) |
@@ -404,8 +406,10 @@ client_side/
 7.  Worker (process_letter):
       a. status: processing, step: scanning  → ClamAV scans every page; infected → failed (malware_detected)
                                                → images re-encoded, then encrypted and stored
-      a2. status: processing, step: reading  → PDF pages rendered to images → llm vision extracts text, letter date,
-                              sender (authority office) address, contact, file reference, search queries (RAG §7.5)
+      a2. status: processing, step: reading  → PDF pages rendered to images → llm vision extracts text, the letter
+                              header (sender with department, officer, phone, email, address; receiver; letter date;
+                              deadlines; all reference numbers) and search queries (RAG §7.5)
+                            → header saved as version 1 (`extracted`, not confirmed; DATA_MODEL `letter_header_versions`)
                             → authority recognition with tool calling (§7.11), its own text-only model call on the
                               extracted text and sender address: the model calls list_authorities (and
                               get_authority_details if needed) and names the authority, or none (RAG §7.9);
@@ -415,6 +419,8 @@ client_side/
                             → per-authority monthly limit checked (plans with limit per authority) → reached →
                               failed (transaction_limit_reached), transaction failed (not counted)
                             → tokens recorded
+      a3. status: processing, step: translating → llm text translates the letter text into Bengali; reference numbers
+                              are marked with their exact German value (RAG §7.5) → guardrail → tokens recorded
       b. status: processing, step: analysing → knowledge.retrieval (authority filter)
                             → llm text builds structured explanation:
                               summary, deadline, required actions, whether a reply is
@@ -423,8 +429,11 @@ client_side/
          user retry with the same transaction, API_DESIGN §4.5)
       d. If a deadline exists: notifications.service schedules reminders
       e. If a reply is needed: enqueue create_reply_preview (7.2)
-8.  Browser shows explanation: recognised authority, deadline on top, actions, reply needed (yes/no),
+8.  Browser shows the header box (Confirm, Edit), the Bengali translation with bold reference numbers, the
+    letter chat, and the explanation: recognised authority, deadline on top, actions, reply needed (yes/no),
     sources, disclaimer
+8a. User confirms or corrects the header → letters.service saves it (a correction is a new version)
+    → cases.service rebuilds the cases, reference numbers and contacts of this letter in the same transaction
 9.  User corrects or adds the deadline → letters.service saves the user value
     → notifications.service reschedules reminders
 10. User changes a wrongly recognised authority, or picks one for a letter that failed with
@@ -447,11 +456,13 @@ client_side/
       → llm answers in Bengali; it says so when neither the official sources nor the letter answer the question
       → answer saved; preview updated if the model called update_reply_preview → tokens of every round recorded
       → browser polls the chat and shows the answer and the updated preview
-3.  User checks / corrects the recipient address and the authority's file reference (taken from the letter)
+3.  The recipient and the reference block come from the current header version; an uploaded letter needs a
+    confirmed header first (422 header_not_confirmed). A composed letter (PRD C-04) starts here with header
+    version 1 (`case`) from the case's newest contact and numbers, and has no source letter text.
 4.  User clicks "Generate letter" → enqueue generate_german_letter:
       llm writes only the German subject and body from the Bengali preview, using placeholders
-      for the user's own data ({{SENDER_FULL_NAME}}, {{SENDER_ADDRESS}}, {{REFERENCE_NUMBER}},
-      {{CITY_AND_DATE}}; SECURITY §9.1)
+      for the user's own data ({{SENDER_FULL_NAME}}, {{SENDER_ADDRESS}}, {{CITY_AND_DATE}};
+      SECURITY §9.1) and never a reference number (the reference block lists them, RAG §7.6)
       → backend fills the placeholders from the decrypted profile
       → WeasyPrint renders the DIN 5008 PDF (German only) with the template's fixed parts:
         sender, recipient address, reference block, salutation, closing (RAG §7.6) → encrypted
@@ -895,6 +906,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md). One key of 32 random bytes in standard base64, no versions; must not be equal to any key in `ENCRYPTION_KEYS`. Required. Permanent: replaced only if it leaked (SECURITY §5.4, MEMORY D-124) |
 | `RATE_LIMIT_IP_HASH_KEY` | Secret key for the HMAC of client IP addresses in the rate limit counters, so Redis never holds an address. Also used for the HMAC of `email:` and the lowercase email in the limits per email of the signup code check, of the signup code resend and of the password reset request, so Redis never holds an email (MEMORY D-191, D-192, D-193). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY` or to any key in `ENCRYPTION_KEYS`. Required (SECURITY §11, MEMORY D-181) |
 | `REACTIVATION_CODE_HASH_KEY` | Secret key for the HMAC of reactivation codes, so the database never holds a code (SECURITY §5.5, MEMORY D-195). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY` or any key in `ENCRYPTION_KEYS`. Required (MEMORY D-196) |
+| `CASE_REFERENCE_HASH_KEY` | Secret key for the HMAC that finds a case by its reference number (SECURITY §5.6, MEMORY D-252). One key of 32 random bytes in standard base64, no versions; must not be equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `REACTIVATION_CODE_HASH_KEY` or any key in `ENCRYPTION_KEYS`. Required from T-410 on |
 | `MAX_UPLOAD_MB` | Upload size limit (10) |
 | `MAX_PAGES_PER_LETTER` | Page limit per letter (10) |
 | `MAX_UPLOAD_REQUEST_MB` | Size limit of a whole upload request (30, API_DESIGN §1.8) |
@@ -1232,3 +1244,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-16 | 0.84 | §6: `app/(user)/layout.tsx` with the route guard; a session end loads the login page as a new page (T-104, MEMORY D-237); auth layout passes pages through, AuthFrame (D-237) |
 | 2026-12-17 | 0.85 | §6: `features/profile/` (profile completion form) and `lib/german-date.ts` in the tree; rule: mutations use `networkMode: "always"` (T-105, MEMORY D-238) |
 | 2026-12-17 | 0.86 | §6: shared personal data rules in features/users, profile page in features/profile (T-106, MEMORY D-240) |
+| 2026-12-18 | 0.87 | §4: new feature `cases`; `users` without reference numbers; `letters` with header versions, translation, letter chat and composed letters; §7.1: header saved as version 1, step `translating`, Confirm and Edit; §7.2: recipient and reference block from the current header, composed letters; §11.1: new required setting `CASE_REFERENCE_HASH_KEY` (MEMORY D-250–D-256) |

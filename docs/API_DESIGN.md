@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.35
+**Document Version:** 0.36
 **Status:** Draft
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-18
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -23,7 +23,7 @@
 
 ### 1.2 URL naming
 
-- Resources are **plural nouns in kebab-case**: `/letters`, `/knowledge-sources`, `/reference-numbers`.
+- Resources are **plural nouns in kebab-case**: `/letters`, `/knowledge-sources`, `/chat-messages`.
 - Path ids are **UUIDs**. Human-readable numbers (`customer_number`, `transaction_number`) are only fields, never path parameters.
 - Child resources are nested at most one level below their owner: `/letters/{letter_id}/reply`, `/letters/{letter_id}/reply/chat-messages`.
 - A **singleton** child has a singular name: `/letters/{letter_id}/reply`, `/letters/{letter_id}/reply/draft`, `/me`.
@@ -91,7 +91,7 @@ Response envelope:
 }
 ```
 
-A `page` beyond the last page returns an empty `items` list (not an error). With no items, `total_items` and `total_pages` are 0. Default order: newest first (`created_at` descending), unless the endpoint says otherwise. Short lists that are naturally small (authorities for users, reference numbers, push subscriptions, chat messages of one letter, reply versions) are returned as a plain `items` array without page fields.
+A `page` beyond the last page returns an empty `items` list (not an error). With no items, `total_items` and `total_pages` are 0. Default order: newest first (`created_at` descending), unless the endpoint says otherwise. Short lists that are naturally small (authorities for users, cases of one user, header versions of one letter, push subscriptions, chat messages of one letter, reply versions) are returned as a plain `items` array without page fields.
 
 ### 1.7 Background work and polling
 
@@ -142,7 +142,7 @@ The API returns **no UI text**. Labels, messages and translations (English, Beng
 - FastAPI generates the OpenAPI document from the routers; the frontend types in `lib/api/schema.d.ts` are generated from it (ARCHITECTURE §6, §10). `/docs` and `/openapi.json` are disabled in production (SECURITY §12).
 - Every route sets `operation_id` to its handler function name, which is a full-word verb phrase (`upload_letter`, `get_letter_by_id`, `lock_reply_draft`).
 - Every route sets `tags` to its feature name (`users`, `letters`, `replies`, …) and declares its error responses with the problem schema (§3).
-- Pydantic schema names (in each feature's `schemas.py`): **`<Resource><Action>Request`** for request bodies and **`<Resource>Response`** for responses, in full words, e.g. `RegistrationCreateRequest`, `LetterUpdateRequest`, `LetterResponse`, `LetterListItemResponse`, `ReplyStateResponse`, `ReplyDraftLockRequest`, `ReplyDraftLockResponse`, `PaginatedResponse[LetterListItemResponse]`, `ProblemDetailsResponse`. The objects shown in this document (Letter, ReferenceNumber, DataExport, KnowledgeSource, Plan, …) are the `<Resource>Response` schemas.
+- Pydantic schema names (in each feature's `schemas.py`): **`<Resource><Action>Request`** for request bodies and **`<Resource>Response`** for responses, in full words, e.g. `RegistrationCreateRequest`, `LetterUpdateRequest`, `LetterResponse`, `LetterListItemResponse`, `ReplyStateResponse`, `ReplyDraftLockRequest`, `ReplyDraftLockResponse`, `PaginatedResponse[LetterListItemResponse]`, `ProblemDetailsResponse`. The objects shown in this document (Letter, HeaderVersion, DataExport, KnowledgeSource, Plan, …) are the `<Resource>Response` schemas.
 
 ### 1.12 Field limits
 
@@ -155,10 +155,12 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | `address_line` | 1–100 characters |
 | `postal_code` | Exactly 5 digits `0`–`9` (German postal code) |
 | `city` | 1–50 characters |
-| `reference_label` | 1–50 characters |
-| `reference_number` | 1–50 characters |
-| `recipient_address` | 1–100 characters, at most 6 lines |
-| `authority_file_reference` | 1–100 characters |
+| Header: `department`, `officer_name` | 1–100 characters |
+| Header: `phone` | 1–30 characters |
+| Header: `email` | 3–254 characters, an email address |
+| Header: `address` (sender, receiver) | 1–100 characters, at most 6 lines |
+| Header: `reference_numbers[]` | at most 10 items; `label` 1–50 characters, `value` 1–50 characters, `kind` one of `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer`, `other` |
+| Header: `deadlines[]` | read-only: never sent by the client; copied unchanged from the version before (PRD E-07, E-11) |
 | `message_text` (chat) | 1–1,000 characters (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`) |
 | `device_description` | 0–200 characters |
 | `email` | Checked with `email-validator` (`validate_email`, `check_deliverability=False`, `allow_smtputf8=False`), at most 254 characters, stored in lowercase by the service (MEMORY D-189) |
@@ -319,7 +321,6 @@ Background work does not return an HTTP error; the resource gets `failed` and an
 | Letter | `transaction_limit_reached` | DATA_MODEL §5 (per-authority limit after recognition) | No; not counted; a new upload after the limit resets or after an upgrade |
 | Letter, preview, chat answer, draft | `invalid_llm_output`, `llm_unavailable` | RAG §8.1 | Yes |
 | Letter, preview, chat answer, draft, data export | `internal_error` | this document | Yes |
-| Draft | `missing_reference_number` | §4.6 | Yes, after adding the number in the profile |
 | Draft | `pdf_rendering_failed` | §4.6 | Yes |
 | Knowledge source | `robots_disallowed`, `fetch_failed`, `no_text_layer`, `empty_content`, `embedding_failed` | RAG §4 | Admin edits or re-indexes |
 | Reply version email | `email_delivery_status = failed` (no code) | §4.6 | Yes ("send again") |
@@ -346,10 +347,6 @@ Background work does not return an HTTP error; the resource gets `failed` and an
 | `PATCH /api/v1/me` | Change profile (completing the address starts the trial) | User | A-04, A-09 |
 | `DELETE /api/v1/me` | Delete account | User + recent login | H-05 |
 | `POST /api/v1/me/password` | Set a new password (settings page or reset link) | User + recent login | A-02 |
-| `GET /api/v1/me/reference-numbers` | List reference numbers | User | A-04 |
-| `POST /api/v1/me/reference-numbers` | Add a reference number | User | A-04 |
-| `PATCH /api/v1/me/reference-numbers/{reference_number_id}` | Change a reference number | User | A-04 |
-| `DELETE /api/v1/me/reference-numbers/{reference_number_id}` | Delete a reference number | User | A-04 |
 | `PATCH /api/v1/me/notification-settings` | Reminder settings | User | N-03 |
 | `GET /api/v1/me/push-subscriptions` | List devices with push | User | N-02 |
 | `POST /api/v1/me/push-subscriptions` | Register a device for push | User | N-02, P-03 |
@@ -358,10 +355,18 @@ Background work does not return an HTTP error; the resource gets `failed` and an
 | `GET /api/v1/me/data-exports` | List exports and their status | User | H-06 |
 | `POST /api/v1/me/data-exports/{data_export_id}/download-token` | Download an export | User | H-06 |
 | `GET /api/v1/authorities` | Active authorities (for changing a letter's authority) | User | E-09 |
+| `GET /api/v1/cases` | Own cases, optionally of one authority | User | C-03 |
+| `GET /api/v1/cases/{case_id}` | Case with newest contact and history | User | C-02, C-03 |
 | `POST /api/v1/letters` | Upload a letter | Plan user | U-01–U-09 |
 | `GET /api/v1/letters` | Letter history | User | H-01 |
 | `GET /api/v1/letters/{letter_id}` | Letter with explanation (poll) | User | E-01–E-07 |
-| `PATCH /api/v1/letters/{letter_id}` | Correct deadline, recipient address, file reference | User | E-07, R-03 |
+| `POST /api/v1/letters/composed` | Start a new letter without upload from a case | Plan user | C-04 |
+| `PATCH /api/v1/letters/{letter_id}` | Correct the deadline | User | E-07 |
+| `GET /api/v1/letters/{letter_id}/header` | Current header and its versions | User | E-11, E-12 |
+| `POST /api/v1/letters/{letter_id}/header/confirmation` | Confirm the extracted header as it is | User | E-11 |
+| `POST /api/v1/letters/{letter_id}/header/versions` | Save an edited header (new version) | User | E-11, E-12 |
+| `POST /api/v1/letters/{letter_id}/explanation/chat-messages` | Send a letter chat message | Plan user | E-14 |
+| `POST /api/v1/letters/{letter_id}/explanation/chat-messages/{chat_message_id}/retry` | Retry a failed letter chat answer | Plan user | E-14 |
 | `DELETE /api/v1/letters/{letter_id}` | Delete letter content permanently | User | H-04 |
 | `POST /api/v1/letters/{letter_id}/retry` | Retry a failed letter | Plan user | — (§4.5) |
 | `POST /api/v1/letters/{letter_id}/authority-change` | Change a wrongly recognised authority | Plan user | E-09, E-10 |
@@ -565,34 +570,6 @@ The backend checks the password against leaked passwords (SECURITY §4.1), sets 
 | 429 | `rate_limited` | The limit per IP address of the authentication endpoints; with `Retry-After` |
 | 503 | `service_unavailable` | Redis is down (the limit fails closed); Supabase Auth cannot be reached when the password is set (nothing set); or the other sessions could not be ended (the password is already set; one WARNING line with only the error type; a retry is safe) |
 
-#### Reference numbers — `/api/v1/me/reference-numbers`
-
-Access: User. One reference number per authority (it fills `{{REFERENCE_NUMBER}}` and the reference block, RAG §7.6). `GET` also lists the numbers of inactive authorities; the order is the authority `display_name` without case (`casefold()`), then the authority id (MEMORY D-201). `PATCH` and `DELETE` also work on numbers of inactive authorities; an empty `PATCH` body changes nothing and returns the stored number (MEMORY D-202).
-
-| Endpoint | Request | Response |
-|---|---|---|
-| `GET /me/reference-numbers` | — | `200` `{ "items": [ReferenceNumber] }` |
-| `POST /me/reference-numbers` | `{ "authority_id": "…", "reference_label": "Versichertennummer", "reference_number": "A123456789" }` | `201` ReferenceNumber |
-| `PATCH /me/reference-numbers/{reference_number_id}` | `{ "reference_label": "…", "reference_number": "…" }` (any subset) | `200` ReferenceNumber |
-| `DELETE /me/reference-numbers/{reference_number_id}` | — | `204` |
-
-ReferenceNumber:
-
-```json
-{
-  "id": "0c7e…",
-  "authority": { "id": "9a1b…", "display_name": "Techniker Krankenkasse (TK)" },
-  "reference_label": "Versichertennummer",
-  "reference_number": "A123456789",
-  "updated_at": "2026-11-19T21:43:00Z"
-}
-```
-
-| Status | `code` | When |
-|---|---|---|
-| 409 | `reference_number_exists` | A number for this authority already exists |
-| 422 | `authority_not_found` | Unknown or inactive authority |
-
 #### `PATCH /api/v1/me/notification-settings` — Reminder settings
 
 Access: User. Request (any subset):
@@ -639,7 +616,7 @@ DataExport:
 | 409 | `invalid_state` | Download requested while not `ready` |
 | 410 | `data_export_expired` | Export older than 7 days |
 
-### 4.4 Authorities
+### 4.4 Authorities and cases
 
 #### `GET /api/v1/authorities` — Active authorities
 
@@ -650,6 +627,40 @@ Access: User. Used by the frontend for the authority change (§4.5); an upload n
 ```
 
 Only active authorities are listed, ordered by `display_name` without case, then by `id`; `description` is `null` when the authority has none (§1.3, MEMORY D-207).
+
+#### `GET /api/v1/cases` — Own cases
+
+Access: User. Query: `authority_id` (optional). Response `200` `{ "items": [CaseSummary] }`, ordered by the authority `display_name` without case, then by the newest `source_letter_date` (newest first):
+
+```json
+{
+  "id": "4b7d…",
+  "authority": { "id": "9a1b…", "display_name": "Techniker Krankenkasse (TK)" },
+  "case_reference": { "kind": "versichertennummer", "label": "Versichertennummer", "value": "A123456789" },
+  "newest_letter_date": "2026-11-12"
+}
+```
+
+#### `GET /api/v1/cases/{case_id}` — Case with contact history
+
+Access: User. Another user's case → `404 not_found`. Response `200`:
+
+```json
+{
+  "id": "4b7d…",
+  "authority": { "id": "9a1b…", "display_name": "Techniker Krankenkasse (TK)" },
+  "case_reference": { "kind": "versichertennummer", "label": "Versichertennummer", "value": "A123456789" },
+  "reference_numbers": [
+    { "kind": "versichertennummer", "label": "Versichertennummer", "value": "A123456789", "source_letter_id": "5d2e…", "source_letter_date": "2026-11-12", "is_current": true }
+  ],
+  "contacts": [
+    { "department": "Familienversicherung", "officer_name": "Frau Müller", "phone": "040 4606 0", "email": null, "address": "Techniker Krankenkasse\n20905 Hamburg", "source_letter_id": "5d2e…", "source_letter_date": "2026-11-12", "is_current": true }
+  ]
+}
+```
+
+- Rows are ordered by `source_letter_date` (newest first), then by the confirmation time of their header version. `is_current` is `true` only for the newest contact and for the newest number of each kind; older rows are history (PRD C-02).
+- A case exists only while at least one uploaded letter supports it; a composed letter never supports a case (PRD H-04).
 
 ### 4.5 Letters
 
@@ -673,6 +684,15 @@ Response `202`: Letter (the response of `GET /letters/{letter_id}`) with `proces
 | 415 | `unsupported_file_type` | Content is not JPEG, PNG, HEIC or PDF |
 | 422 | `too_many_pages` | More than 10 pages |
 | 422 | `invalid_pdf` | Encrypted PDF, or PDF with JavaScript, attachments or forms |
+
+#### `POST /api/v1/letters/composed` — New letter without upload
+
+Access: Plan user. Request: `{ "case_id": "4b7d…" }`. Creates a letter with `letter_kind: composed` (no pages, no explanation, `processing_status: ready`), a transaction with `transaction_kind: composed_letter` and header version 1 (`version_source: case`) filled with the case's newest contact and current reference numbers, and a `letter_cases` link to the case; the letter date is empty. The link never keeps the case alive: when the last uploaded letter of the case is deleted, the case and this link are deleted, and the composed letter keeps its header versions (PRD H-04). Whether the transaction counts towards the monthly limit: MEMORY K-70. Response `201`: Letter.
+
+| Status | `code` | When |
+|---|---|---|
+| 403 | `transaction_limit_reached` | Only if K-70 decides that composed letters count |
+| 404 | `not_found` | Unknown case or another user's case |
 
 #### `GET /api/v1/letters` — Letter history
 
@@ -708,11 +728,16 @@ Access: User. Poll while `processing_status` is `queued` or `processing`. Respon
   "authority_recognition_confidence": "high",
   "authority_changed_by_user_at": null,
   "can_change_authority": true,
+  "letter_kind": "uploaded",
   "letter_date": "2026-11-12",
   "deadline": { "extracted_deadline": "2026-12-03", "user_deadline": null, "effective_deadline": "2026-12-03" },
-  "recipient_address": "Techniker Krankenkasse\n20905 Hamburg",
-  "authority_file_reference": "FV-2026-4711",
-  "authority_contact": { "phone": "040 4606 0", "email": null, "contact_person": "Frau Müller" },
+  "is_header_confirmed": false,
+  "translation": {
+    "paragraphs": [
+      { "segments": [ { "text": "আপনার বিমা নম্বর ", "reference_value": null }, { "text": "A123456789", "reference_value": "A123456789" } ] }
+    ]
+  },
+  "explanation_chat": { "messages": [], "user_messages_used": 0, "user_message_limit": 20 },
   "explanation": {
     "summary": "TK আপনার পরিবারের বিমার তথ্য জানতে চাইছে …",
     "required_actions": [
@@ -738,16 +763,18 @@ Access: User. Poll while `processing_status` is `queued` or `processing`. Respon
 - `authority_recognition_confidence = low` → the frontend shows a note at the top asking the user to check the authority (PRD E-09, RAG §7.9).
 - `can_change_authority` is `true` when the letter is `ready` or failed with `authority_not_supported`, and no reply version is locked (§4.5 authority change).
 - `official_sources_found = false` → the frontend shows its fixed Bengali sentence that the official sources contain nothing on this topic (PRD E-05, RAG §8.2).
-- `is_uncertain = true` → the frontend shows the uncertainty message built from its fixed text, `uncertainty_note` and `authority_contact` (RAG §8.2).
+- `is_uncertain = true` → the frontend shows the uncertainty message built from its fixed text, `uncertainty_note` and the contact of the current header (RAG §8.2).
+- `translation` is `null` until the translation step is done, and always `null` for a composed letter. Segments with `reference_value` are shown in bold (PRD E-13).
+- The header is read with `GET …/header`; `is_header_confirmed` is `true` once a confirmed version exists.
 - `sources[].is_still_available = false` → shown as "source updated" (RAG §10).
 - The disclaimer is added by the frontend (PRD §10).
 
-#### `PATCH /api/v1/letters/{letter_id}` — Correct deadline and addresses
+#### `PATCH /api/v1/letters/{letter_id}` — Correct the deadline
 
 Access: User (also read-only). Request (any subset):
 
 ```json
-{ "user_deadline": "2026-12-05", "recipient_address": "Techniker Krankenkasse\n20905 Hamburg", "authority_file_reference": "FV-2026-4711" }
+{ "user_deadline": "2026-12-05" }
 ```
 
 `user_deadline: null` removes the correction (the AI value applies again). Changing the deadline reschedules reminders (PRD E-07). Response `200`: Letter.
@@ -756,9 +783,43 @@ Access: User (also read-only). Request (any subset):
 |---|---|---|
 | 409 | `invalid_state` | Letter not `ready` |
 
+#### Letter header — `/api/v1/letters/{letter_id}/header`
+
+Access: User (also read-only). Another user's letter → `404 not_found`. A letter that is not `ready` → `409 invalid_state`.
+
+| Endpoint | Request | Response |
+|---|---|---|
+| `GET …/header` | — | `200` `{ "current": HeaderVersion, "items": [HeaderVersion] }` (`current` is the newest confirmed version, or version 1 while nothing is confirmed; `items` newest first) |
+| `POST …/header/confirmation` | — | `200` HeaderVersion: version 1 gets `confirmed_at`; `409 header_already_confirmed` when a confirmed version exists |
+| `POST …/header/versions` | `{ "header": Header }` (all fields except `deadlines`; the new version copies the deadlines of the version before unchanged, and a sent `deadlines` gives `422 validation_failed`; a deadline is corrected only with `PATCH /letters/{letter_id}`, PRD E-07) | `201` HeaderVersion: the next version, `version_source: user`, confirmed at once; `422 validation_failed` (§1.12) |
+
+HeaderVersion:
+
+```json
+{
+  "id": "e81c…",
+  "version_number": 2,
+  "version_source": "user",
+  "confirmed_at": "2026-11-19T22:01:00Z",
+  "header": {
+    "sender": { "department": "Familienversicherung", "officer_name": "Frau Müller", "phone": "040 4606 0", "email": null, "address": "Techniker Krankenkasse\n20905 Hamburg" },
+    "receiver": { "name": "Rahim Uddin", "address": "Musterstraße 1\n60311 Frankfurt am Main" },
+    "letter_date": "2026-11-12",
+    "deadlines": [ { "date": "2026-12-03", "quote": "bis zum 03.12.2026" } ],
+    "reference_numbers": [ { "kind": "versichertennummer", "label": "Versichertennummer", "value": "A123456789" } ]
+  }
+}
+```
+
+The authority is not part of `header`; it changes only through the authority change (§4.5). Every confirmed version updates the cases (PRD C-01, C-02); a sent reply version keeps its PDF (PRD R-09). `letters.letter_date` follows the current version.
+
+#### Letter chat — `/api/v1/letters/{letter_id}/explanation/chat-messages`
+
+Access: Plan user. Like the reply chat (§4.6 `POST …/reply/chat-messages` and its retry), but the answer never changes the preview; the messages are returned in `explanation_chat` of `GET /letters/{letter_id}`. The user messages of the letter chat and the reply chat count together against the plan's chat message limit per letter (PRD R-12, E-14; MEMORY D-254); `user_messages_used` is the same number in both chats. Errors: `403 chat_message_limit_reached`, `409 invalid_state` (letter not `ready`, composed letter, or an answer still running).
+
 #### `DELETE /api/v1/letters/{letter_id}` — Delete letter content
 
-Access: User. Permanent and immediate, in any status, also while `queued` or `processing`: a running task that no longer finds the letter stops without error and stores nothing. The transaction record stays (PRD H-04, ARCHITECTURE §7.4). Response `204`.
+Access: User. Permanent and immediate, in any status, also while `queued` or `processing`: a running task that no longer finds the letter stops without error and stores nothing. The letter's header versions, translation, chats, case links and case rows are deleted with it; a case that no uploaded letter supports any more is deleted too, and a composed letter of that case keeps its own header versions and loses only its case link (PRD H-04, C-02). The transaction record stays (PRD H-04, ARCHITECTURE §7.4). Response `204`.
 
 #### `POST /api/v1/letters/{letter_id}/retry` — Retry a failed letter
 
@@ -883,9 +944,10 @@ Access: Plan user. No body. Starts `generate_german_letter` on the single draft 
 | Status | `code` | When |
 |---|---|---|
 | 409 | `invalid_state` | Preview not `ready`, a chat answer is still running, or a draft is already `queued` or `processing` |
-| 422 | `recipient_address_missing` | No recipient address on the letter |
+| 422 | `header_not_confirmed` | Uploaded letter without a confirmed header (PRD R-03) |
+| 422 | `recipient_address_missing` | No sender address in the current header |
 
-Async failure codes on the draft: `invalid_llm_output`, `llm_unavailable` (RAG §8.1), `missing_reference_number` (the letter body uses `{{REFERENCE_NUMBER}}` but the profile has no number for this authority), `pdf_rendering_failed`.
+Async failure codes on the draft: `invalid_llm_output`, `llm_unavailable` (RAG §8.1), `pdf_rendering_failed`. Reference numbers appear only in the reference block, from the current header; there is no reference-number placeholder (MEMORY D-250).
 
 #### `POST /api/v1/letters/{letter_id}/reply/draft/preview-token` — PDF preview of the draft
 
@@ -1073,7 +1135,7 @@ Response `200`: `{ "received": true }` (also for already processed and ignored e
 
 ## 5. Admin Endpoints
 
-All admin endpoints start with `/api/v1/admin`, require **Admin** (§2.2), use rate limit **general**, and write an audit log entry for every change and for every view of the users and invoices overviews (PRD AD-13, DATA_MODEL §5). No admin endpoint returns letter content, explanations, previews, chat, replies, addresses, dates of birth or reference numbers (PRD AD-10).
+All admin endpoints start with `/api/v1/admin`, require **Admin** (§2.2), use rate limit **general**, and write an audit log entry for every change and for every view of the users and invoices overviews (PRD AD-13, DATA_MODEL §5). No admin endpoint returns letter content, headers, translations, explanations, previews, chats, replies, cases, contact details, addresses, dates of birth or reference numbers (PRD AD-10).
 
 ### 5.1 Overview
 
@@ -1413,3 +1475,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-15 | 0.33 | §4.4: `GET /authorities` lists only active authorities, ordered by `display_name` without case, then by `id`; `description` is `null` when empty (T-113, MEMORY D-207) |
 | 2026-12-15 | 0.34 | §5.2: `GET /admin/authorities` sorted by `display_name` without case, then `id`; both knowledge source counts `0` until T-167; `POST` requires `display_name` and `is_active`, saves an empty `description` as `null`, refuses `alternative_names` that are equal without case with `invalid_format`, and writes a `create` audit entry; `GET` writes none (T-114, MEMORY D-208) |
 | 2026-12-15 | 0.35 | §5.2: `PATCH /admin/authorities/{authority_id}` with any subset; `description` `null` or empty removes it; `null` for the other fields and unknown fields give `invalid_format`; an empty body or the same values write nothing; unknown id `404 not_found`; another authority's name `409 authority_name_exists`; audit entry with only the changed fields (T-115, MEMORY D-209) |
+| 2026-12-18 | 0.36 | `/me/reference-numbers` removed (§4.1, §4.3, §1.12); §4.4: `GET /cases` and `GET /cases/{case_id}` with contact history; §4.5: letter header endpoints with versions, letter chat, `POST /letters/composed`, `translation` in the letter detail, `PATCH /letters` for the deadline only; §4.6: `header_not_confirmed`, `missing_reference_number` removed, the delete text covers cases; §5: admin never returns headers, translations, cases or contacts (MEMORY D-250–D-256) |

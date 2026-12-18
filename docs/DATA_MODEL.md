@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.24
+**Document Version:** 0.25
 **Status:** Draft
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-18
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -32,7 +32,7 @@ Only keys and relationships are shown; all columns are listed in §3.
 
 ```mermaid
 erDiagram
-    users ||--o{ user_authority_reference_numbers : "has"
+    users ||--o{ user_authority_cases : "has"
     users ||--o{ push_subscriptions : "has"
     users ||--o{ letters : "uploads"
     users ||--o{ transactions : "owns"
@@ -44,7 +44,7 @@ erDiagram
     users ||--o{ mcp_access_tokens : "creates (admin)"
     users |o--o| users : "previous account"
 
-    authorities ||--o{ user_authority_reference_numbers : "for"
+    authorities ||--o{ user_authority_cases : "for"
     authorities ||--o{ knowledge_sources : "has"
     authorities ||--o{ knowledge_chunks : "filters"
     authorities ||--o{ letters : "sent by"
@@ -62,8 +62,16 @@ erDiagram
 
     letters ||--o{ letter_pages : "has"
     letters ||--o| letter_explanations : "has"
+    letters ||--o{ letter_header_versions : "has"
+    letters ||--o| letter_translations : "has"
+    letters ||--o{ letter_cases : "belongs to"
+    user_authority_cases ||--o{ letter_cases : "supported by"
+    user_authority_cases ||--o{ case_reference_numbers : "has"
+    user_authority_cases ||--o{ case_contact_versions : "has"
+    letter_header_versions ||--o{ case_reference_numbers : "source of"
+    letter_header_versions ||--o{ case_contact_versions : "source of"
     letters ||--o| reply_previews : "has"
-    letters ||--o{ reply_chat_messages : "has"
+    letters ||--o{ letter_chat_messages : "has"
     letters ||--o{ reply_documents : "has"
     letters ||--o{ reminders : "triggers"
 
@@ -81,10 +89,11 @@ erDiagram
     authorities {
         uuid id PK
     }
-    user_authority_reference_numbers {
+    user_authority_cases {
         uuid id PK
         uuid user_id FK
         uuid authority_id FK
+        bytea case_reference_lookup_hash
     }
     push_subscriptions {
         uuid id PK
@@ -131,7 +140,7 @@ erDiagram
         uuid id PK
         uuid letter_id FK
     }
-    reply_chat_messages {
+    letter_chat_messages {
         uuid id PK
         uuid letter_id FK
     }
@@ -242,25 +251,7 @@ CHECK constraints of `users` (T-073, MEMORY D-174):
 | `ck_users_role_allowed_values` | `user`, `admin` |
 | `ck_users_reminder_days_before_deadline_valid` | the rule in the column table above |
 
-#### `user_authority_reference_numbers`
-
-The user's reference numbers at each authority (e.g., TK insurance number), inserted into replies.
-
-| Column | Type | Null | Description |
-|---|---|---|---|
-| `id` | uuid | no | Primary key |
-| `user_id` | uuid | no | → `users.id` |
-| `authority_id` | uuid | no | → `authorities.id` |
-| `reference_label` | text | no | Name of the number, e.g. "Versichertennummer" |
-| `reference_number_encrypted` | bytea | no | The number itself |
-| `created_at`, `updated_at` | timestamptz | no | |
-
-CHECK constraints of `user_authority_reference_numbers` (T-094, MEMORY D-200):
-
-| Name | Rule |
-|---|---|
-| `ck_user_authority_reference_numbers_reference_label_length` | `char_length(reference_label) BETWEEN 1 AND 50` |
-| `ck_user_authority_reference_numbers_reference_label_trimmed` | `reference_label = btrim(reference_label)` |
+`user_authority_reference_numbers` (T-094) was removed by T-401 with a new migration that drops the table; its downgrade creates it again (MEMORY D-250, D-256). Reference numbers now come from the letter headers (§3.5, §3.12).
 
 #### `push_subscriptions`
 
@@ -380,6 +371,7 @@ Global settings changed by admin.
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
 | `transaction_number` | text | no | `TX-2026-000123`; unique |
+| `transaction_kind` | text | no | `uploaded_letter`, `composed_letter` (PRD C-04); whether a composed letter counts towards the monthly limit is open (MEMORY K-70) |
 | `user_id` | uuid | no | → `users.id` |
 | `authority_id` | uuid | yes | → `authorities.id`; `NULL` until the AI has recognised the authority, and stays `NULL` when the letter's authority is not supported; follows the letter's `authority_id` when the user changes it; used for per-authority limits and admin statistics |
 | `letter_id` | uuid | yes | → `letters.id`; becomes `NULL` when the user deletes the letter |
@@ -434,21 +426,19 @@ One row per tool call, made by our own LLM steps or through the MCP server (ARCH
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
 | `user_id` | uuid | no | → `users.id` |
+| `letter_kind` | text | no | `uploaded` (pages, reading, translation, explanation) or `composed` (no pages; created from a case, `processing_status = ready` at once; PRD C-04) |
 | `authority_id` | uuid | yes | → `authorities.id`; the authority in use: the recognised one, or the one the user changed it to (PRD E-09); `NULL` until recognition and when the authority is not supported |
 | `recognised_authority_id` | uuid | yes | → `authorities.id`; the authority the AI recognised; never changed afterwards, so wrong recognitions can be counted without reading any letter |
 | `authority_recognition_confidence` | text | yes | `high` or `low` from the AI (RAG §7.9); `low` shows a note asking the user to check the authority; `NULL` until recognition and when not supported |
 | `authority_changed_by_user_at` | timestamptz | yes | When the user last changed the authority |
 | `processing_status` | text | no | `queued`, `processing`, `ready`, `failed` (common status model, ARCHITECTURE §7.9) |
-| `processing_step` | text | yes | While `processing`: `scanning`, `reading`, `analysing` |
+| `processing_step` | text | yes | While `processing`: `scanning`, `reading`, `translating`, `analysing` |
 | `error_code` | text | yes | Set when `failed`, e.g. `malware_detected`, `letter_unreadable`, `authority_not_supported`, `transaction_limit_reached` (per-authority limit after recognition), `invalid_llm_output`, `llm_unavailable` (API_DESIGN §3.4) |
 | `extracted_text_encrypted` | bytea | yes | Full text read from the pages |
-| `recipient_address_encrypted` | bytea | yes | Sender address of the authority office, extracted from the letter; editable by the user; used as recipient of the reply |
 | `extracted_deadline` | date | yes | Deadline found in the letter by the AI |
 | `user_deadline` | date | yes | Deadline corrected or added by the user; takes precedence |
 | `reply_needed` | boolean | yes | From the explanation |
-| `letter_date` | date | yes | Date of the letter, extracted by the AI (RAG §7.5); used for the deadline check and "Ihr Schreiben vom" |
-| `authority_file_reference_encrypted` | bytea | yes | The authority's file reference (Aktenzeichen) from the letter; editable by the user with the recipient address (PRD R-03) |
-| `authority_contact_encrypted` | bytea | yes | Phone, email and contact person from the letter (JSON before encryption); shown with the uncertainty message (RAG §8.2) |
+| `letter_date` | date | yes | Letter date of the current header version (`letter_header_versions`, §3.5); used for the deadline check, lists and "Ihr Schreiben vom"; `NULL` for a composed letter |
 | `search_queries_encrypted` | bytea | yes | Validated German search queries (JSON before encryption); reused when chunks are gone (RAG §6.2) |
 | `created_at`, `updated_at` | timestamptz | no | |
 
@@ -481,6 +471,31 @@ The effective deadline is `COALESCE(user_deadline, extracted_deadline)`.
 | `official_sources_found` | boolean | no | `false` when retrieval was weak (no relevant official source); the app then shows its fixed "nothing found" sentence (RAG §8.2) |
 | `created_at` | timestamptz | no | |
 
+#### `letter_header_versions`
+
+Snapshots of a letter's header (PRD E-11, E-12). Rows are never changed, except that `confirmed_at` of an `extracted` version can be set once.
+
+| Column | Type | Null | Description |
+|---|---|---|---|
+| `id` | uuid | no | Primary key |
+| `letter_id` | uuid | no | → `letters.id` (`CASCADE`) |
+| `user_id` | uuid | no | → `users.id`; for the ownership check |
+| `version_number` | integer | no | 1, 2, 3 …; unique with `letter_id` |
+| `version_source` | text | no | `extracted` (version 1 of an uploaded letter, from the AI), `user` (saved by the user), `case` (version 1 of a composed letter, filled from the case) |
+| `header_encrypted` | bytea | no | Header JSON before encryption: `sender` (department, officer_name, phone, email, address), `receiver` (name, address), `letter_date`, `deadlines[]` (date, quote; written only by the AI in version 1 and copied unchanged into every later version; a user correction goes to `letters.user_deadline`, PRD E-07), `reference_numbers[]` (kind, label, value) |
+| `confirmed_at` | timestamptz | yes | `NULL` only for an `extracted` version that is not confirmed yet; `user` and `case` versions are confirmed when created |
+| `created_at` | timestamptz | no | |
+
+Rules: the current header is the confirmed version with the highest `version_number`; while none is confirmed, version 1 is shown as not confirmed. A trigger refuses every `UPDATE` except `confirmed_at` from `NULL` on an `extracted` version, and refuses `DELETE` except through the `CASCADE` from `letters`.
+
+#### `letter_translations`
+
+| Column | Type | Null | Description |
+|---|---|---|---|
+| `letter_id` | uuid | no | Primary key; → `letters.id` (`CASCADE`) |
+| `translation_encrypted` | bytea | no | `LetterTranslationResult` JSON before encryption: `paragraphs[]` with `segments[]` (`text`, `reference_value`) (RAG §7.5) |
+| `created_at` | timestamptz | no | |
+
 ### 3.6 Feature `replies`
 
 #### `reply_previews`
@@ -495,16 +510,17 @@ The effective deadline is `COALESCE(user_deadline, extracted_deadline)`.
 | `error_code` | text | yes | |
 | `created_at`, `updated_at` | timestamptz | no | |
 
-#### `reply_chat_messages`
+#### `letter_chat_messages`
 
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
 | `letter_id` | uuid | no | → `letters.id` |
 | `sender_role` | text | no | `user`, `assistant` |
+| `chat_kind` | text | no | `explanation` (letter chat next to the translation, PRD E-14) or `reply` (reply chat, PRD R-02) |
 | `message_text_encrypted` | bytea | yes | Message; `NULL` while an assistant answer is still being generated |
 | `processing_status` | text | no | `ready` for user messages; `queued`, `processing`, `ready`, `failed` for assistant answers |
-| `preview_was_updated` | boolean | no | `true` if this answer changed the Bengali preview (through the `update_reply_preview` tool) |
+| `preview_was_updated` | boolean | no | `true` if this answer changed the Bengali preview (through the `update_reply_preview` tool); always `false` for `explanation` |
 | `answer_basis` | text | yes | Assistant answers: `official_sources`, `letter`, `both`, `not_found` (RAG §7.5); `NULL` for user messages and unfinished answers |
 | `source_references` | jsonb | no | Assistant answers: knowledge chunk ids, source titles and URLs used (public information); empty list otherwise |
 | `created_at`, `updated_at` | timestamptz | no | |
@@ -679,14 +695,57 @@ Access tokens for external AI clients that use the MCP server over HTTP (PRD AD-
 
 A token is valid when `revoked_at IS NULL` and (`expires_at IS NULL` or `expires_at > now()`).
 
+### 3.12 Feature `cases`
+
+#### `user_authority_cases`
+
+| Column | Type | Null | Description |
+|---|---|---|---|
+| `id` | uuid | no | Primary key |
+| `user_id` | uuid | no | → `users.id` (`CASCADE`) |
+| `authority_id` | uuid | no | → `authorities.id` (`RESTRICT`) |
+| `case_reference_kind` | text | no | `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer` |
+| `case_reference_label` | text | no | Label as printed on the letter that created the case |
+| `case_reference_value_encrypted` | bytea | no | The number |
+| `case_reference_lookup_hash` | bytea | no | HMAC of the normalised value (spaces removed, upper case) with `CASE_REFERENCE_HASH_KEY` (SECURITY §5.6); unique with `user_id` and `authority_id` |
+| `created_at`, `updated_at` | timestamptz | no | |
+
+#### `letter_cases`
+
+Links letters to cases (n : m). The link of an uploaded letter supports the case; the link of a composed letter (created by `POST /letters/composed`) never does. When the last uploaded letter of a case is deleted, the case is deleted, and the `CASCADE` on `case_id` removes the links of its composed letters; those letters keep their header versions (PRD H-04, MEMORY D-252).
+
+| Column | Type | Null | Description |
+|---|---|---|---|
+| `letter_id` | uuid | no | → `letters.id` (`CASCADE`); primary key with `case_id` |
+| `case_id` | uuid | no | → `user_authority_cases.id` (`CASCADE`) |
+
+#### `case_reference_numbers` and `case_contact_versions`
+
+Insert-only history of a case (PRD C-02). Both tables have:
+
+| Column | Type | Null | Description |
+|---|---|---|---|
+| `id` | uuid | no | Primary key |
+| `case_id` | uuid | no | → `user_authority_cases.id` (`CASCADE`) |
+| `source_letter_id` | uuid | no | → `letters.id` (`CASCADE`) |
+| `source_header_version_id` | uuid | no | → `letter_header_versions.id` (`CASCADE`) |
+| `source_letter_date` | date | no | `letter_date` of that header version |
+| `created_at` | timestamptz | no | |
+
+`case_reference_numbers` adds `reference_kind`, `reference_label` and `reference_value_encrypted`. `case_contact_versions` adds `department_encrypted`, `officer_name_encrypted`, `phone_encrypted`, `email_encrypted` and `address_encrypted` (each nullable). The receiver of a header is never stored here.
+
 ## 4. Relationships
 
 | From | To | Cardinality | On delete of parent |
 |---|---|---|---|
 | `users.id` | `auth.users.id` | 1 : 1 | Same value, **no foreign key constraint**: a purged account outlives its Supabase Auth user (the Auth user is disabled on deletion and removed on purge) |
 | `users.previous_user_id` | `users.id` | 0..1 : 0..1 | `RESTRICT` |
-| `user_authority_reference_numbers.user_id` | `users.id` | n : 1 | `CASCADE` |
-| `user_authority_reference_numbers.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
+| `user_authority_cases.user_id` | `users.id` | n : 1 | `CASCADE` |
+| `user_authority_cases.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
+| `letter_header_versions.letter_id` | `letters.id` | n : 1 | `CASCADE` |
+| `letter_translations.letter_id` | `letters.id` | 1 : 1 | `CASCADE` |
+| `letter_cases.letter_id`, `letter_cases.case_id` | `letters.id`, `user_authority_cases.id` | n : m | `CASCADE` |
+| `case_reference_numbers.*`, `case_contact_versions.*` (`case_id`, `source_letter_id`, `source_header_version_id`) | cases, letters, header versions | n : 1 | `CASCADE` |
 | `push_subscriptions.user_id` | `users.id` | n : 1 | `CASCADE` |
 | `reactivation_codes.user_id` | `users.id` | 1 : 0..1 | `CASCADE` |
 | `knowledge_sources.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
@@ -709,7 +768,7 @@ A token is valid when `revoked_at IS NULL` and (`expires_at IS NULL` or `expires
 | `letter_pages.letter_id` | `letters.id` | n : 1 | `CASCADE` |
 | `letter_explanations.letter_id` | `letters.id` | 1 : 0..1 | `CASCADE` |
 | `reply_previews.letter_id` | `letters.id` | 1 : 0..1 | `CASCADE` |
-| `reply_chat_messages.letter_id` | `letters.id` | n : 1 | `CASCADE` |
+| `letter_chat_messages.letter_id` | `letters.id` | n : 1 | `CASCADE` |
 | `reply_documents.letter_id` | `letters.id` | n : 1 | `CASCADE` |
 | `reminders.letter_id` | `letters.id` | n : 1 | `CASCADE` |
 | `reminders.user_id` | `users.id` | n : 1 | `CASCADE` |
@@ -766,9 +825,12 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Reminders for deadlines in the past are canceled | `send_due_reminders` |
 | Reminders are unique per letter and day; sent only once | Unique index `(letter_id, remind_on)`; `reminder_status` |
 | Deleting a letter is permanent; the transaction keeps its tokens and dates (H-04) | Relationships §4; `delete_letter_files` |
-| Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters, address, reference numbers and push subscriptions deleted; email, name, date of birth and `identity_hash` kept (H-05) | `users.service` |
+| A confirmed header version (PRD C-01, C-02) updates the cases in one transaction: the `case_reference_numbers` and `case_contact_versions` rows of the same letter are deleted, the `letter_cases` links of the letter are rebuilt, new rows are inserted from the version, and cases without a link from an uploaded letter are deleted (their composed-letter links go with them by `CASCADE`). Composed letters never change cases and never keep a case alive | `cases.service` |
+| Current values of a case: rows ordered by `source_letter_date` descending, then the `confirmed_at` of their header version; the first contact row and the first number row of each kind are current, the others are history. A later correction of an old letter keeps the place given by its letter date | `cases.service` |
+| Deleting a letter (PRD H-04) removes its header versions, translation, chats, links and case rows (`CASCADE`); then cases without a link from an uploaded letter are deleted in the same transaction; the links of their composed letters go with them (`CASCADE` on `letter_cases.case_id`), and the composed letters keep their header versions | `letters.service` |
+| Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters (with their header versions, translations and chats), cases, address and push subscriptions deleted; email, name, date of birth and `identity_hash` kept (H-05) | `users.service` |
 | A deleted account can be reactivated without a new trial (A-10) | `users.service`; trial index above |
-| Admin views never read encrypted letter, explanation, preview, chat or reply columns (AD-10) | `admin` feature uses only its own read-only queries; API tests |
+| Admin views never read encrypted letter, header, translation, explanation, preview, chat, reply, case or contact columns (AD-10) | `admin` feature uses only its own read-only queries; API tests |
 | Admin user overview shows customer number, email and name (AD-08) | `admin` feature (name decrypted only for this view) |
 | Stripe events are processed once | `stripe_events.id` primary key |
 
@@ -797,8 +859,11 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `users` | `email` (unique); `last_login_at`; `identity_data_retained_until` (partial, `WHERE account_status = 'deleted'`) | Admin search and sync; inactivity job; purge job |
 | `authorities` | `lower(display_name)` (unique) | One name per authority, case ignored (`409 authority_name_exists`) |
 | `data_exports` | `(user_id, created_at)`; `expires_at` | Export list; expiry job |
-| `user_authority_reference_numbers` | `(user_id, authority_id)` (unique: one number per authority; name `uq_user_authority_reference_numbers_user_id_authority_id`) | Reply generation; fills `{{REFERENCE_NUMBER}}` (RAG §7.6) |
-| `user_authority_reference_numbers` | `authority_id` | Foreign key index; the `RESTRICT` check when an authority is deleted (§1, MEMORY D-200) |
+| `user_authority_cases` | `(user_id, authority_id, case_reference_lookup_hash)` (unique) | Find or create a case when a header is confirmed |
+| `user_authority_cases` | `authority_id` | Foreign key index; the `RESTRICT` check when an authority is deleted |
+| `letter_header_versions` | `(letter_id, version_number)` (unique) | Current header and history |
+| `letter_cases` | `case_id` | Cases without a link; letters of a case |
+| `case_reference_numbers`, `case_contact_versions` | `(case_id, source_letter_date DESC)` and `source_letter_id` | Current values; replacing the rows of one letter |
 | `push_subscriptions` | `user_id` | Sending reminders |
 | `knowledge_sources` | `authority_id`; `next_crawl_at` (partial, URL sources) | Admin list; due re-crawls |
 | `knowledge_chunks` | `knowledge_source_id`; `authority_id`; HNSW on `embedding`; GIN on `content_search_vector` | Re-index; vector and full-text retrieval |
@@ -810,7 +875,7 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `llm_tool_calls` | `transaction_id`; `(mcp_access_token_id, created_at)`; `(tool_name, created_at)`; `created_at` | Debugging per transaction; MCP usage per token; statistics; retention job |
 | `mcp_access_tokens` | `token_hash` (unique) | Token check on every MCP request |
 | `letter_pages` | `(letter_id, page_number)` (unique) | Page order |
-| `reply_chat_messages` | `(letter_id, created_at)` | Chat display; chat limit count |
+| `letter_chat_messages` | `(letter_id, created_at)` | Chat display; chat limit count (both chats count together, MEMORY D-254) |
 | `reply_documents` | `(letter_id)` partial where draft (unique); `(letter_id, version_number)` (unique) | Draft and version rules |
 | `reminders` | `(remind_on, reminder_status)`; `(letter_id, remind_on)` (unique) | Daily reminder job; no duplicates |
 | `subscriptions` | `(subscription_status, current_period_end)` for trial jobs; `(user_id, subscription_status)`; `user_id` partial where `is_trial` (unique); `stripe_subscription_id` (unique) | Read-only check; one trial; webhooks |
@@ -830,7 +895,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `users` (T-073) | Rights on the table and on `users_customer_number_sequence` are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-174) |
 | `authorities` (T-074) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `text_array_values_are_trimmed_with_length_between` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-175) |
 | `reactivation_codes` (T-399) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-196) |
-| `user_authority_reference_numbers` (T-094) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-200) |
+| `letter_header_versions`, `letter_translations`, `user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions` | Rights revoked from `anon`, `authenticated` and `service_role`; RLS enabled, not forced (as MEMORY D-200) |
 | `admin_audit_logs` (T-111) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_delete_before_retention_period()` and `reject_update()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-205) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
@@ -853,7 +918,7 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for append-only tables); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_reference_numbers` it is `set_updated_at_on_user_authority_reference_numbers`, on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`) |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for append-only tables); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` it is `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`) |
 | Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205) |
 
 ## 10. ORM Models
@@ -864,7 +929,9 @@ One SQLAlchemy model class per table, in the owning feature's `models.py` (ARCHI
 |---|---|---|
 | `users` | `User` | `features/users/models.py` |
 | `data_exports` | `DataExport` | `features/users/models.py` |
-| `user_authority_reference_numbers` | `UserAuthorityReferenceNumber` | `features/users/models.py` |
+| `letter_header_versions` | `LetterHeaderVersion` | `features/letters/models.py` |
+| `letter_translations` | `LetterTranslation` | `features/letters/models.py` |
+| `user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions` | `UserAuthorityCase`, `LetterCase`, `CaseReferenceNumber`, `CaseContactVersion` | `features/cases/models.py` |
 | `authorities` | `Authority` | `features/authorities/models.py` |
 | `knowledge_sources` | `KnowledgeSource` | `features/knowledge/models.py` |
 | `knowledge_chunks` | `KnowledgeChunk` | `features/knowledge/models.py` |
@@ -876,7 +943,7 @@ One SQLAlchemy model class per table, in the owning feature's `models.py` (ARCHI
 | `letter_pages` | `LetterPage` | `features/letters/models.py` |
 | `letter_explanations` | `LetterExplanation` | `features/letters/models.py` |
 | `reply_previews` | `ReplyPreview` | `features/replies/models.py` |
-| `reply_chat_messages` | `ReplyChatMessage` | `features/replies/models.py` |
+| `letter_chat_messages` | `LetterChatMessage` | `features/replies/models.py` |
 | `reply_documents` | `ReplyDocument` | `features/replies/models.py` |
 | `reminders` | `Reminder` | `features/notifications/models.py` |
 | `push_subscriptions` | `PushSubscription` | `features/notifications/models.py` |
@@ -901,7 +968,7 @@ Only these transitions are allowed; services reject all others.
 | `users.account_status` | `registered → verified → active`; `active → deleted`; `deleted → verified` (reactivation, no trial; the address is entered again); `deleted → purged` (no way back) |
 | `data_exports.export_status` | `queued → processing → ready → expired`; `queued → failed`; `processing → failed` |
 | `letters.processing_status` | `queued → processing → ready`; `queued → failed`; `processing → failed`; `failed → queued` (retry, only for retryable error codes, API_DESIGN §4.5; not for `authority_not_supported` or `transaction_limit_reached`); `ready → processing` and `failed → processing` for `authority_not_supported` (authority changed by the user, step `analysing`, PRD E-09, E-10) |
-| `reply_previews.generation_status`, `reply_chat_messages.processing_status`, `reply_documents.generation_status` | `queued → processing → ready`; `queued → failed`; `processing → failed`; a failed item can be requested again (new `queued`) |
+| `reply_previews.generation_status`, `letter_chat_messages.processing_status`, `reply_documents.generation_status` | `queued → processing → ready`; `queued → failed`; `processing → failed`; a failed item can be requested again (new `queued`) |
 | `reply_documents.document_status` | `draft → locked → sent` (no way back) |
 | `reply_documents.email_delivery_status` | `NULL → queued` ("Email me" or first "send again"); `queued → sent`; `queued → failed`; `failed → queued` and `sent → queued` ("send again", API_DESIGN §4.6) |
 | `knowledge_sources.indexing_status` | `pending → processing → indexed`; `pending → failed`; `processing → failed`; `indexed → pending` and `failed → pending` (edit or re-crawl) |
@@ -964,3 +1031,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-15 | 0.22 | T-111 `admin_audit_logs`: §5 retention rule names `reject_delete_before_retention_period()` with the argument `'2 years'`, and a new §5 row: `reject_update()` rejects every `UPDATE`; §8 row (revoke from the three roles, `EXECUTE` revoked on both trigger functions, RLS not forced); §9 trigger names `reject_delete_before_retention_period_on_admin_audit_logs` and `reject_update_on_admin_audit_logs`, and helper functions `reject_delete_before_retention_period()` and `reject_update()` (MEMORY D-205) |
 | 2026-12-15 | 0.23 | T-112 audit log helper: the §5 row "Every admin action is written to `admin_audit_logs` …" names `admin.service.record_admin_action` (add and flush in the caller's session, never commit) (MEMORY D-206) |
 | 2026-12-15 | 0.24 | T-116 seed command: `seed/initial_data.toml` (TOML, not YAML), option `--seed-file`, file checked with the `AuthorityCreateRequest` rules and `extra="forbid"`, authorities matched by `display_name` with case ignored, no admin audit entry; Familienkasse wording aligned with RAG §3.1 (MEMORY D-210) |
+| 2026-12-18 | 0.25 | `user_authority_reference_numbers` removed (T-401); `letters`: `letter_kind`, step `translating`, recipient, file reference and contact moved into the new `letter_header_versions`; new `letter_translations`; new §3.12 cases (`user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions`) with the history rules; `transactions.transaction_kind`; `reply_chat_messages` renamed `letter_chat_messages` with `chat_kind`; ERD, §4, §5, §7, §8, §9, §10 (MEMORY D-250–D-256) |

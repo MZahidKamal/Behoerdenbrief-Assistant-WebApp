@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.15
+**Document Version:** 0.16
 **Status:** Draft
-**Last updated:** 2026-12-17
+**Last updated:** 2026-12-18
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later
@@ -252,7 +252,7 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 **Purpose:** enter the address so the trial can start (PRD A-09, B-01).
 **Content:** short reason (the reply letter needs your address; the free trial starts after this step), name and date of birth read-only from `GET /me`, fields: street and number, postal code (5 digits), city.
 **API:** `PATCH /me` with all three address fields together → `200`. Then `GET /billing/subscription` → success message "Free trial started, ends DD.MM.YYYY" (reactivated accounts get no trial: text and link to S-15).
-**After:** → S-09. Reference numbers can be added later in S-13.
+**After:** → S-09.
 **Layout:** a single centered card (max 640 px) inside the app shell without the sidebar items (only logo and logout), because nothing else works before this step.
 **Built so far:** T-105 adds the form inside a card (MEMORY D-238); after saving, the route guard leads to S-09. The trial message waits for `GET /billing/subscription` (T-209, K-66). The app shell without sidebar items comes with the app-shell task.
 
@@ -275,7 +275,7 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 ### S-09 Home — `/dashboard`
 
 **Purpose:** show first what needs attention.
-**PRD:** E-03, H-01, B-02, B-09.
+**PRD:** E-03, H-01, B-02, B-09, C-03, C-04.
 **Built so far:** T-104 adds the route with the page title "Home" only; the sections follow in later tasks (MEMORY D-237).
 
 | Section | Content | Data |
@@ -286,6 +286,7 @@ All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info 
 | Reply still open | Letters with `reply_needed = true` and `is_sent = false` | `GET /letters` |
 | Recent letters | Last 5 letters (authority, date, status, deadline), link "All letters" → S-11 | `GET /letters?page_size=5` |
 | Usage | "3 of 5 letters left this month · resets 01.12.2026", Progress, link → S-15 | `GET /billing/subscription` |
+| My authorities | Select of the authorities that have cases (`GET /cases`, grouped by authority) → list of its cases (reference label and number) → case panel: newest contact (department, officer, phone, email, address) with the letter it came from and its date, current reference numbers, "Older details" (collapsed, marked "older", each with source letter and date), button "Write a new letter" (disabled with a reason when read-only) → `POST /letters/composed` → S-12b of the new letter | `GET /cases`, `GET /cases/{case_id}`, `POST /letters/composed` |
 
 **States:** skeleton cards; no letters → `EmptyState` "No letters yet" and "Upload your first letter"; an error in one card does not block the others.
 
@@ -422,18 +423,21 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 
 #### S-12a Tab "Explanation" (letter `ready`)
 
-**PRD:** E-01–E-07, E-09. **Layout on desktop (≥ 1280 px):** main column (max 720 px) and a right side column (320 px) with the deadline card, the reply card and the sources. **1024–1279 px, tablet and phone:** one column in the order of the table.
+**PRD:** E-01–E-07, E-09, E-11–E-14. **Layout on desktop (≥ 1280 px):** main column (max 720 px) with the header box, the translation and the explanation, and a right side column (360 px) with the letter chat (sticky, own scroll area), the deadline card, the reply card and the sources. **1024–1279 px and tablet:** one column; the chat follows the translation. **Phone:** one column with a segmented switch at the top "Letter | Chat".
 
 | Order | Section | Content / rule |
 |---|---|---|
 | 1 | Authority check note | Only when `authority_recognition_confidence = low`: info "Please check that the authority is right" |
 | 2 | Recognised authority | Name and "Wrong authority?" (only when `can_change_authority = true`) → authority change dialog (E-09) |
+| 2a | **Header box** | Current header from `GET /letters/{letter_id}/header`: sender (authority name read-only, department, officer, phone, email, address), receiver, letter date, deadlines, reference numbers (label: value). Not confirmed yet → note "Please check these details" with "Confirm" (`POST …/header/confirmation`) and "Edit". Edit turns the same box into a form with the current values (reference numbers as a list: kind, label, value; add and remove rows); the deadlines stay read-only in the form, with the link "Correct the deadline" to the deadline card (E-07); "Save" → `POST …/header/versions` and the box shows the read view again; "Cancel" restores the read view. Confirmed → "Edit" stays for corrections; "Earlier versions" (collapsed) lists the versions with date and source (E-11, E-12) |
+| 2b | **Translation** | `translation.paragraphs[]`; segments with `reference_value` in bold (`<strong>`); `lang="bn"` (E-13) |
+| 2c | **Letter chat** (side column) | Like the reply chat (S-12b) without "preview updated": messages oldest first, sources, "not found in the official sources", retry; input 1–1,000 characters; counter shared with the reply chat (E-14) |
 | 3 | **Reassurance block** | `ReassuranceBlock`: first sentence of `summary`, the deadline in words, reply needed yes or no (UI_DESIGN §2 principle 1) |
 | 4 | Deadline (side column) | `DeadlineBadge` and date; "Correct the date" → date picker → `PATCH /letters/{letter_id}` with `user_deadline`; "Use the date from the letter again" when a user date exists (sends `null`) (E-07). A deadline in the past has a warning (RAG §8.1) |
 | 5 | Summary | Full `summary` (E-01) |
 | 6 | What to do | `required_actions[]`: action, needed documents, due date, shown like a checklist (not saved) (E-02) |
 | 7 | Reply (side column) | `reply_needed` and `reply_needed_reason`; button "Prepare the reply" → reply tab (E-06) |
-| 8 | Uncertainty | `UncertaintyNote` when `is_uncertain` (fixed text, `uncertainty_note`, `authority_contact` phone, email, contact person); fixed sentence when `official_sources_found = false` (E-05, RAG §8.2) |
+| 8 | Uncertainty | `UncertaintyNote` when `is_uncertain` (fixed text, `uncertainty_note`, the contact of the current header: phone, email, officer); fixed sentence when `official_sources_found = false` (E-05, RAG §8.2) |
 | 9 | Sources (side column) | `SourceList` from `sources[]`; `is_still_available = false` → "source updated" (E-04) |
 | 10 | Disclaimer | `DisclaimerNote` (PRD §10) |
 
@@ -445,18 +449,20 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 │                      │ Techniker Krankenkasse   TX-2026-000123   [cal] 12 days left · 03.12. ⋮│
 │                      │ [ Explanation ]  Reply   Original pages                               │
 │                      ├──────────────────────────────────────────────┬────────────────────────┤
-│                      │ Authority: Techniker Krankenkasse  Wrong? →  │ ┌ Deadline (amber) ────┐│
-│                      │ ┌ Reassurance (secondary) ─────────────────┐ │ │ 03.12.2026           ││
-│                      │ │ TK asks for your family insurance data.  │ │ │ 12 days left         ││
-│                      │ │ Send the form back by 03.12.2026.        │ │ │ Correct the date     ││
-│                      │ │ A reply is needed.                       │ │ └──────────────────────┘│
-│                      │ └──────────────────────────────────────────┘ │ ┌ Reply ───────────────┐│
-│                      │ Summary                                      │ │ A reply is needed:   ││
-│                      │ Bengali summary text …                       │ │ the letter asks …    ││
-│                      │ What to do                                   │ │ [ Prepare the reply ]││
-│                      │ ☐ Fill in the form                           │ └──────────────────────┘│
-│                      │   Documents: proof of income · by 03.12.     │ ┌ Sources ─────────────┐│
-│                      │ [i] The app is not sure about … (if any)     │ │ Familienversicherung↗││
+│                      │ Authority: Techniker Krankenkasse  Wrong? →  │ ┌ Letter chat ─────────┐│
+│                      │ ┌ Header (not confirmed yet) ──────────────┐ │ │ You: ei number ta ki?││
+│                      │ │ TK · Abt. Familienversicherung           │ │ │ App: এটি আপনার …     ││
+│                      │ │ Frau Müller · 040 4606 0 · fv@tk.de      │ │ │ Sources ↗            ││
+│                      │ │ Letter of 12.11.2026 · deadline 03.12.   │ │ │ [ Write …       ][➤] ││
+│                      │ │ Versichertennummer: A123456789           │ │ └──────────────────────┘│
+│                      │ │ [ Confirm ]  [ Edit ]                    │ │ ┌ Deadline (amber) ────┐│
+│                      │ └──────────────────────────────────────────┘ │ │ 03.12.2026 · Correct ││
+│                      │ Translation                                  │ └──────────────────────┘│
+│                      │ প্রিয় … আপনার বিমা নম্বর **A123456789** …       │ ┌ Reply ───────────────┐│
+│                      │ ┌ Reassurance (secondary) ─────────────────┐ │ │ [ Prepare the reply ]││
+│                      │ │ TK asks for your family insurance data.  │ │ └──────────────────────┘│
+│                      │ └──────────────────────────────────────────┘ │ ┌ Sources ─────────────┐│
+│                      │ Summary · What to do · Uncertainty           │ │ Familienversicherung↗││
 │                      │ [i] Disclaimer                               │ └──────────────────────┘│
 └──────────────────────┴──────────────────────────────────────────────┴────────────────────────┘
 ```
@@ -470,16 +476,17 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 |---|---|
 | No preview yet | `preview = null` (for example `reply_needed = false`): text and "Prepare a reply anyway" → `POST /letters/{letter_id}/reply/preview` |
 | Bengali preview | `preview_text`; `open_questions[]` as a soft list ("This information would make the reply better"); `queued` / `processing` → skeleton and step text; `failed` → error and retry (`POST …/reply/preview`) (R-01) |
-| Recipient and file reference | `recipient_address` (several lines, at most 6) and `authority_file_reference`, each with "Correct" → `PATCH /letters/{letter_id}` (R-03) |
+| Recipient and references | Read view of the current header: recipient address, reference numbers, letter date; link "Correct in the header" → S-12a header box (uploaded letter) or an inline header box (composed letter) (R-03, E-12) |
 | Chat | Messages oldest first; assistant answers show `SourceList` and the mark "not found in the official sources" when `answer_basis = not_found`; mark "preview updated" when `preview_was_updated`; a failed answer has "Try again" (`POST …/chat-messages/{chat_message_id}/retry`). Input: Textarea (1–1,000 characters, counter), hint "Write in Banglish, English or Bengali", send button. Counter "3 / 20 messages" from `user_messages_used` / `user_message_limit` (R-02, R-11, R-12) |
 | Generate | "Generate the German letter" → `POST …/reply/draft`; disabled while a chat answer or a draft is running (R-04) |
-| Draft | `generation_status` running → progress; `ready` → PDF preview in an embedded frame from `POST …/reply/draft/preview-token`, on phones with an extra link "Open in a new tab" (§9 SC-O6); `is_outdated` → warning "The preview changed — generate again" (locking is still allowed) (R-05); `failed` → by `error_code`: `missing_reference_number` → link to the reference numbers in S-13; other codes → retry |
+| Draft | `generation_status` running → progress; `ready` → PDF preview in an embedded frame from `POST …/reply/draft/preview-token`, on phones with an extra link "Open in a new tab" (§9 SC-O6); `is_outdated` → warning "The preview changed — generate again" (locking is still allowed) (R-05); `failed` → retry |
 | Lock actions | "Download" → `POST …/reply/draft/lock` with `download` → save dialog where supported, normal download elsewhere (R-06, ARCHITECTURE §6); "Email me" → dialog that email is less protected (SECURITY §14a) → `lock` with `email` (R-07). Both create the next version |
 | Versions | List v1, v2 …: date, delivery method, `email_delivery_status`, status. Actions: download again (`…/download-token`), email again (`…/email`), "Mark as sent" with a date (`PATCH …/versions/{reply_version_id}`, not in the future, not before the lock) (R-08–R-10) |
 | Disclaimer | Under the preview and under the PDF preview |
 
 **Read-only account:** chat, preview creation and generation are disabled with a reason and a link to S-15; locking an existing draft, the versions and "Mark as sent" stay available (B-09).
-**Errors:** `403 chat_message_limit_reached` → input disabled with an explanation; `409 invalid_state` → reload the reply state and show "Another step is running; try again in a moment"; `422 recipient_address_missing` → focus the address field.
+**Errors:** `403 chat_message_limit_reached` → input disabled with an explanation; `409 invalid_state` → reload the reply state and show "Another step is running; try again in a moment"; `422 header_not_confirmed` → "Please confirm the letter details first" with a link to the header box; `422 recipient_address_missing` → link to the header box.
+**Composed letter (C-04):** no Explanation and Original pages tabs; the page opens on the Reply tab with the header box (prefilled from the case) above an empty preview and the hint "Tell the chat what the letter should say".
 
 ```
 ┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
@@ -515,19 +522,18 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 ### S-13 Profile — `/profile`
 
 **Purpose:** personal data and account control (PRD A-03, A-04, A-05, H-05, H-06).
-**Layout on desktop:** a section navigation on the left inside the content (Account · Personal data · Reference numbers · Security · My data · Delete account) and the sections on the right as cards. **Phone:** one column of cards.
+**Layout on desktop:** a section navigation on the left inside the content (Account · Personal data · Security · My data · Delete account) and the sections on the right as cards. **Phone:** one column of cards.
 
 | Section | Content | API |
 |---|---|---|
 | Account | Customer number (shown only here, A-05), email (read-only), language switch, logout | `GET /me` |
 | Personal data | First name, last name, date of birth, address; edit form | `PATCH /me`; `409 possible_existing_account` |
-| Reference numbers | List per authority (label and number), add, edit, delete; hint "used in your reply letters" | `GET/POST/PATCH/DELETE /me/reference-numbers`; `409 reference_number_exists` |
 | Links | Reminder settings → S-14, Subscription → S-15 | — |
 | Security | Change password (current password again, then `POST /me/password`, T-392); 2FA on and off (optional for users, A-03, T-108) **(verify the Supabase MFA enrolment flow)** | Backend (password); Supabase Auth (2FA) |
 | My data | "Download my data" → `POST /me/data-exports`; list with status (poll `GET /me/data-exports`), download when `ready`, expiry date (7 days) | H-06; `410 data_export_expired` |
 | Delete account | Danger zone: what happens (H-05) → password again (Supabase login) → `ConfirmDialog` → `DELETE /me` with `{ "confirmation": "delete_my_account" }` → logout → S-26 | `403 recent_login_required` → ask for the password again |
 
-**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-107, T-108, T-322, T-350, T-351, T-392). `/dashboard` links to this page until the user navigation exists (K-67).
+**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-108, T-322, T-350, T-351, T-392). Reference numbers are not part of the profile; they come from the letter headers (MEMORY D-250). `/dashboard` links to this page until the user navigation exists (K-67).
 
 ```
 ┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
@@ -535,14 +541,11 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 │                      ├──────────────────┬────────────────────────────────────────────────────┤
 │                      │ ▌Account         │ ┌ Account ───────────────────────────────────────┐ │
 │                      │  Personal data   │ │ Customer number C-000123                       │ │
-│                      │  Reference no.   │ │ Email rahim@example.com     Language বাংলা|EN  │ │
-│                      │  Security        │ └────────────────────────────────────────────────┘ │
-│                      │  My data         │ ┌ Personal data ───────────────────────── Edit ─┐ │
-│                      │  Delete account  │ │ Rahim Uddin · 14.05.1990                       │ │
+│                      │  Security        │ │ Email rahim@example.com     Language বাংলা|EN  │ │
+│                      │  My data         │ └────────────────────────────────────────────────┘ │
+│                      │  Delete account  │ ┌ Personal data ───────────────────────── Edit ─┐ │
+│                      │                  │ │ Rahim Uddin · 14.05.1990                       │ │
 │                      │                  │ │ Musterstraße 1, 60311 Frankfurt am Main        │ │
-│                      │                  │ └────────────────────────────────────────────────┘ │
-│                      │                  │ ┌ Reference numbers ───────────────────── + Add ─┐ │
-│                      │                  │ │ TK · Versichertennummer · A123456789    ⋮      │ │
 │                      │                  │ └────────────────────────────────────────────────┘ │
 │                      │                  │ … Security · My data · Delete account (danger)     │
 └──────────────────────┴──────────────────┴────────────────────────────────────────────────────┘
@@ -754,3 +757,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-16 | 0.13 | §1.1: built as a client guard in `app/(user)/layout.tsx`, `next` only when never logged in on the page, `active` away from `/complete-profile`, first-status rule for `/`, `/login`, `/register`, `account_deleted` from every page; S-08, S-09: minimal pages (T-104, MEMORY D-237) |
 | 2026-12-17 | 0.14 | S-08: the form is built; the trial message waits for T-209 (T-105, MEMORY D-238, K-66) |
 | 2026-12-17 | 0.15 | S-13: Account and Personal data cards built (T-106, MEMORY D-240, K-67) |
+| 2026-12-18 | 0.16 | S-09: "My authorities" with cases, contact history and "Write a new letter"; S-12a: header box with Confirm, Edit and earlier versions, translation with bold reference numbers, letter chat; S-12b: recipient and references from the header, `header_not_confirmed`, composed letters; S-08 and S-13: reference numbers removed (MEMORY D-250–D-256) |

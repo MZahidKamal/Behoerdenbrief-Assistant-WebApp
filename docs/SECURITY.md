@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.35
+**Document Version:** 0.36
 **Status:** Draft
-**Last updated:** 2026-12-13
+**Last updated:** 2026-12-18
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -26,7 +26,7 @@
 | Class | Data | Where (DATA_MODEL) | Protection |
 |---|---|---|---|
 | **Letter content** (highest) | Uploaded images and PDFs, extracted text, recipient address, explanation, Bengali preview, chat, German letter text and PDFs, data exports | `letters`, `letter_pages`, `letter_explanations`, `reply_*`, file storage | Application encryption (§5) of columns **and files**; owner-only access; never in logs, never to admin |
-| **Personal data** | First and last name, date of birth, address, authority reference numbers, email | `users`, `user_authority_reference_numbers` | Application encryption (email excepted, needed for login and lookup); owner-only; admin sees only customer number, email and name (AD-08) |
+| **Personal data** | First and last name, date of birth, address, email; from the user's letters: reference numbers, receiver, and contact details of authority staff (officer name, phone, email) | `users`, `letter_header_versions`, `case_reference_numbers`, `case_contact_versions` | Application encryption (email excepted, needed for login and lookup); owner-only; admin sees only customer number, email and name (AD-08) |
 | **Identity hash** | HMAC of normalised name + date of birth | `users.identity_hash` | Keyed HMAC (§5.4); not reversible without the key |
 | **Billing data** | Stripe customer/subscription ids, payment method type, invoices | `users`, `subscriptions`, `invoices` | No card or bank data stored (§14); admin read-only |
 | **Operational data** | Transactions, token usage, tool-call log, audit log, push endpoints | `transactions`, `token_usages`, `llm_tool_calls`, `admin_audit_logs`, `push_subscriptions` | No letter content, tool input or tool result inside; push keys owner-only |
@@ -139,6 +139,11 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 - `HMAC-SHA256(REACTIVATION_CODE_HASH_KEY, reactivation:<user_id>:<code>)`, stored in `reactivation_codes.code_hash`; the code itself is never stored (MEMORY D-195, D-196).
 - The user id binds a code to its account, and the prefix keeps the text apart from other HMAC uses. Separate key, never equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY` or an encryption key. A code lives only 15 minutes, so the key can be replaced at any time; codes still open then stop working, and the user asks for a new one.
 
+### 5.6 Case reference hash
+
+- `HMAC-SHA256(CASE_REFERENCE_HASH_KEY, case-reference:<user_id>:<authority_id>:<normalised value>)`, stored in `user_authority_cases.case_reference_lookup_hash`; the value itself is stored only encrypted (`case_reference_numbers`). Normalised: spaces removed, upper case (DATA_MODEL §3.12).
+- Separate key, never equal to `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `REACTIVATION_CODE_HASH_KEY` or an encryption key. A new key needs a planned command that computes every hash again from the decrypted `case_reference_numbers` (never automatic); without it, new letters do not find their old cases.
+
 ## 6. Database
 
 - Table structure, RLS deny-all policies, revoked privileges and append-only triggers: **DATA_MODEL §5 and §8** (not repeated here).
@@ -181,15 +186,16 @@ Checked in this order; any failure rejects the upload with an error code.
 
 | Step | Sent to the LLM | Never sent |
 |---|---|---|
-| Reading the letter | Page images (decrypted in memory) | User profile data |
+| Reading the letter | Page images (decrypted in memory); the model returns text and the letter header | User profile data |
+| Translation | Extracted letter text | User profile data, page images |
 | Authority recognition | Extracted letter text and sender address; through tools, the active authorities' names, other names, descriptions and source titles | User profile data, page images |
-| Explanation | Extracted letter text, retrieved public knowledge chunks | Name, date of birth, address, reference numbers from the profile |
-| Bengali preview and chat | Explanation, letter text, current preview, the last 10 chat messages and the new message (RAG §7.3); through tools, public knowledge chunks of the letter's authority and details of the same letter | Other letters, other users' data, profile data |
+| Explanation | Extracted letter text, retrieved public knowledge chunks | Name, date of birth and address from the profile |
+| Bengali preview, reply chat and letter chat | Explanation, letter text, current preview (reply chat only), the last 10 messages of the same chat and the new message (RAG §7.3); through tools, public knowledge chunks of the letter's authority and details of the same letter | Other letters, cases and contacts of other letters, other users' data, profile data |
 | German letter | Bengali preview, letter text, retrieved public knowledge chunks (the LLM writes only subject and body; the template adds addresses and reference block, RAG §7.6) | The user's own name, address and reference numbers |
 | Embeddings | Public knowledge chunks, search queries derived from the letter, search queries from tools (model or MCP client) | Profile data |
 | MCP server | Nothing is sent to a chat model; only the search query is embedded | Any user data (§10a) |
 
-**Placeholders:** the LLM writes the German letter with placeholders such as `{{SENDER_FULL_NAME}}`, `{{SENDER_ADDRESS}}`, `{{REFERENCE_NUMBER}}`, `{{CITY_AND_DATE}}`. The backend replaces them with the decrypted profile values when the PDF is rendered. A letter with an unknown or unfilled placeholder is not rendered.
+**Placeholders:** the LLM writes the German letter with the placeholders `{{SENDER_FULL_NAME}}`, `{{SENDER_ADDRESS}}` and `{{CITY_AND_DATE}}` only. The backend replaces them with the decrypted profile values when the PDF is rendered. Reference numbers are never written by the LLM: the template's reference block lists them from the current header version (RAG §7.6, MEMORY D-250). A letter with an unknown or unfilled placeholder is not rendered.
 
 The letter itself can still contain personal data (it is addressed to the user); this is unavoidable and covered by consent (§16.2).
 
@@ -324,7 +330,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Storage | Local: `.env` files (in `.gitignore`); production: Render and Netlify secret settings; CI: GitHub Actions secrets (ARCHITECTURE §11.3) |
 | Frontend | Only public values (`NEXT_PUBLIC_*`); never a secret |
 | Logs and errors | Secrets and MCP access tokens are never logged; Sentry scrubbing removes headers such as `Authorization` |
-| Most sensitive | `ENCRYPTION_KEYS`, `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `REACTIVATION_CODE_HASH_KEY`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `VAPID_PRIVATE_KEY`, `GOOGLE_CLOUD_CREDENTIALS_JSON` (Vertex AI) and Mailjet keys |
+| Most sensitive | `ENCRYPTION_KEYS`, `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `REACTIVATION_CODE_HASH_KEY`, `CASE_REFERENCE_HASH_KEY`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `VAPID_PRIVATE_KEY`, `GOOGLE_CLOUD_CREDENTIALS_JSON` (Vertex AI) and Mailjet keys |
 | Rotation | Immediately on suspected leak; encryption keys as in §5.3 |
 | Backup of encryption keys | Stored securely outside the hosting provider (e.g., a password manager); losing all key versions makes all encrypted data unreadable |
 
@@ -348,7 +354,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 
 | Rule | Detail |
 |---|---|
-| Content | Logs contain ids, status, error codes, durations and token counts; **never** letter content, chat, tool input or tool results, MCP search queries, names, addresses, dates of birth, reference numbers, email addresses, tokens or keys; the token part of `/api/v1/downloads/{download_token}` is removed from access logs |
+| Content | Logs contain ids, status, error codes, durations and token counts; **never** letter content, chat, tool input or tool results, MCP search queries, names, addresses, dates of birth, reference numbers, phone numbers, email addresses, tokens or keys; the token part of `/api/v1/downloads/{download_token}` is removed from access logs |
 | Tool-call log | `llm_tool_calls`: tool name, round, success, error code, duration (§10a); kept **1 year**, then deleted by `purge_old_tool_calls` |
 | Sentry | `send_default_pii` off; a scrubbing hook removes request bodies, headers and user fields; only the user id is attached |
 | Retention | Application logs and Sentry events: **30 days** |
@@ -374,6 +380,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Duplicate check, identity data after deletion | Legitimate interest in preventing trial abuse and legal retention (Art. 6(1)(f), (c)) |
 | Error monitoring, security logs, audit log, tool-call log | Legitimate interest in security (Art. 6(1)(f)) |
 | Push notifications | Consent in the browser and in the settings |
+| Contact details of authority staff from the user's letters (officer name, direct phone, email) as a contact history | Proposed: legitimate interest of the user in answering the authority (Art. 6(1)(f)); **verify** before production (MEMORY K-69) |
 
 A **data protection impact assessment (DPIA, Art. 35)** is required before launch because special-category data is processed with AI **(verify)**.
 
@@ -381,8 +388,8 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 
 | Right | How the user exercises it |
 |---|---|
-| Access and portability (Art. 15, 20) | **"Download my data"** in the profile: a background job builds an encrypted ZIP (profile, letters, explanations, chat, versions, transactions, invoices list) and offers it through a one-time download token; the export is deleted after 7 days |
-| Rectification (Art. 16) | Profile editing; deadline correction |
+| Access and portability (Art. 15, 20) | **"Download my data"** in the profile: a background job builds an encrypted ZIP (profile, letters with their header versions and translations, explanations, both chats, cases with reference numbers and contacts, versions, transactions, invoices list) and offers it through a one-time download token; the export is deleted after 7 days |
+| Rectification (Art. 16) | Profile editing; deadline correction; header correction (a new header version, PRD E-12) |
 | Erasure (Art. 17) | Letter deletion (immediate, permanent); account deletion (soft delete with retention, §16.4). Deleted data can remain in provider backups until those backups expire **(verify Supabase backup retention)**; restored backups must re-apply deletions |
 | Withdrawal of consent | Delete letters or the account; turn off push or email reminders |
 | Objection and complaints | Contact address in the Datenschutzerklärung |
@@ -391,8 +398,9 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 
 | Data | Kept until |
 |---|---|
-| Letters, explanations, chat, replies, files | The user deletes them, or **3 years without login** (after two warning emails, at 30 days and 7 days before) |
-| Profile and reference numbers | Account deletion or 3-year inactivity deletion |
+| Letters, header versions, translations, explanations, chats, replies, files | The user deletes them, or **3 years without login** (after two warning emails, at 30 days and 7 days before) |
+| Cases, their reference numbers and contacts | Deleted with the last letter they come from (DATA_MODEL §5), or with the account |
+| Profile | Account deletion or 3-year inactivity deletion |
 | After account deletion: email, name, date of birth | End of the legal retention period of the account's invoices **(verify duration, likely 10 years)**; then name, date of birth and email are deleted, the Supabase Auth user is removed, and only `identity_hash` remains for the duplicate check (a later registration of the same person gets no trial, DATA_MODEL §5) |
 | Transactions and token usage | Never deleted (billing and cost evidence, DATA_MODEL §5); they contain no letter content, only ids, dates and token counts |
 | Invoices | Legal retention period **(verify)** |
@@ -479,3 +487,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-12 | 0.33 | §4.1: a reset email only for a `verified` or `active` account; §11: a limit per email for the password reset request (3 in 15 minutes, counted over all IP addresses, in addition to the limit per IP address); the same HMAC identifier as the code check, with its own counter; every request for every email is counted before the account lookup; fail closed when Redis is down (T-088, MEMORY D-193) |
 | 2026-12-12 | 0.34 | §4.2: a new password ends all other sessions and keeps the current one; the 5-minute rule also for a new password, where an `otp` entry also counts; §11: the new password endpoint is in the authentication limit (T-391, MEMORY D-194) |
 | 2026-12-13 | 0.35 | §5.5 (new): reactivation code hash with `REACTIVATION_CODE_HASH_KEY`, bound to the user id; the key can be replaced at any time; §13: the key is among the most sensitive secrets (T-399, MEMORY D-196) |
+| 2026-12-18 | 0.36 | §2: reference numbers and staff contacts come from letter headers; §5.6 (new): case reference hash with `CASE_REFERENCE_HASH_KEY`; §9.1: translation and letter chat, placeholders without a reference number; §13: the new key; §15: no phone numbers in logs; §16: legal basis of staff contacts (K-69), export, rectification and retention of headers and cases (MEMORY D-250–D-256) |

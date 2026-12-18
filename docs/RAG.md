@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.8
+**Document Version:** 0.9
 **Status:** Draft
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-18
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -21,9 +21,12 @@ INGESTION (admin, background)
   → fetch → extract text → clean → chunk → embed → store (vector + full text)
 
 ANSWERING (per letter, background)
-  1. Letter reading    page images → vision LLM → letter text, letter date, sender address,
-                       authority contact, authority file reference, deadline candidates,
-                       2–3 German search queries (no personal data)
+  1. Letter reading    page images → vision LLM → letter text, letter header (sender with
+                       department, officer, phone, email, address; receiver; letter date;
+                       deadlines; all reference numbers), 2–3 German search queries
+                       (no personal data)
+  1a. Translation      letter text → LLM → full Bengali translation with the reference
+                       numbers marked (§7.5)
   2. Authority         letter text + sender address → LLM with tools (list_authorities,
      recognition       get_authority_details) → one active authority or none (§7.9)
   3. Retrieval         queries → hybrid search (vector + German full text), filtered by the
@@ -41,7 +44,7 @@ MCP SERVER (external AI clients, no personal data)
   + authority catalog resource + one prompt (§7.10)
 ```
 
-Each step is a separate prompt with a separate, validated JSON output. Steps 1–4 run in `process_letter`, step 5 in `create_reply_preview`, step 6 in `answer_reply_chat_message`, step 7 in `generate_german_letter` (ARCHITECTURE §7.1, §7.2). Only steps 2 and 6 use tools; the tool-calling loop is ARCHITECTURE §7.11. Retrieval for the explanation (step 3) stays driven by our code, not by the model, so every explanation is based on the same search.
+Each step is a separate prompt with a separate, validated JSON output. Steps 1–4 (with 1a) run in `process_letter`, step 5 in `create_reply_preview`, step 6 in `answer_reply_chat_message` (reply chat and letter chat, §7.8), step 7 in `generate_german_letter` (ARCHITECTURE §7.1, §7.2). Only steps 2 and 6 use tools; the tool-calling loop is ARCHITECTURE §7.11. Retrieval for the explanation (step 3) stays driven by our code, not by the model, so every explanation is based on the same search. A composed letter (PRD C-04) runs only steps 5–7, without letter text.
 
 **Code locations:** retrieval, chunking and embedding in `features/knowledge/` (`retrieval.py`, `chunking.py`, `embedding.py`); model calls, fallback, the tool-calling loop (`tool_calling.py`), tool definitions (`tools.py`) and prompt files in `integrations/llm/`; tool handlers in each feature's `tools.py`, collected by `tool_registry.py`; each step's service in the feature that owns the step (`letters`, `replies`); the MCP server in `mcp_server/`.
 
@@ -245,10 +248,12 @@ Prompt files live in `server_side/app/integrations/llm/prompts/`, one file per s
 | Step | File | Output schema (Pydantic, in the owning feature's `schemas.py`) |
 |---|---|---|
 | Letter reading | `letter_reading_v1.md` | `LetterReadingResult` (`letters`) |
+| Translation | `translation_v1.md` | `LetterTranslationResult` (`letters`) |
 | Authority recognition | `authority_recognition_v1.md` | `AuthorityRecognitionResult` (`letters`) |
 | Explanation | `explanation_v1.md` | `LetterExplanationResult` (`letters`) |
 | Reply preview | `reply_preview_v1.md` | `ReplyPreviewResult` (`replies`) |
 | Reply chat | `reply_chat_answer_v1.md` | `ReplyChatAnswerResult` (`replies`) |
+| Letter chat | `explanation_chat_v1.md` | `ReplyChatAnswerResult` (`replies`) |
 | German letter | `german_letter_v1.md` | `GermanLetterResult` (`replies`) |
 | MCP prompt (§7.10) | `mcp_explain_official_topic_v1.md` (version from `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`) | — (a prompt template returned to the MCP client) |
 
@@ -313,20 +318,21 @@ Generation settings: temperature **0.1** for letter reading and authority recogn
 | No invention | Nothing that is neither in the letter, the knowledge blocks nor a tool result; no general knowledge about laws |
 | Nothing found | When neither the knowledge blocks nor a search result cover a question, say so plainly instead of guessing (§8.2) |
 | Local offices | For Jobcenter, Wohngeldstelle and Wohnungsamt, say that the information is general and that the local office's own rules can differ (§3) |
-| German letter | Formal German business letter (Sie-form), only the content of the Bengali preview, no Bengali; the user's own data only as placeholders (SECURITY §9.1) |
+| German letter | Formal German business letter (Sie-form), only the content of the Bengali preview, no Bengali; the user's own data only as placeholders (SECURITY §9.1); never a reference number in the body, because the reference block lists them (§7.6) |
 
 ### 7.5 Output schemas (fields)
 
 | Schema | Fields |
 |---|---|
 | `AuthorityRecognitionResult` | `authority_id` (one id from the `list_authorities` result, or `null` = no supported authority), `confidence_level` (`high`, `low`), `reason` (short, which names or topic on the letter decided it; not shown to the user) |
-| `LetterReadingResult` | `extracted_text`, `letter_date`, `sender_address`, `authority_contact` (`phone`, `email`, `contact_person`, each optional), `authority_file_reference` (the authority's Aktenzeichen / "Unser Zeichen", optional), `deadline_candidates[]` (date + exact German quote), `detected_topic`, `search_queries[]` (2–3), `readability` (`good`, `partial`, `poor`) |
+| `LetterReadingResult` | `extracted_text`, `header` (`sender`: `authority_name`, `department`, `officer_name`, `phone`, `email`, `address`, each optional except `address`; `receiver`: `name`, `address`, optional; `letter_date`; `deadlines[]` (date + exact German quote); `reference_numbers[]` (`kind`: `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer`, `other`; `label` as printed; `value` as printed)), `detected_topic`, `search_queries[]` (2–3), `readability` (`good`, `partial`, `poor`). Stored as header version 1 (`extracted`, DATA_MODEL `letter_header_versions`); `sender.address` is the authority's office used for authority recognition (§7.9) |
+| `LetterTranslationResult` | `paragraphs[]`, each with `segments[]`: `text` (Bengali, or the German value copied exactly) and `reference_value` (the exact German reference number when the segment is one, else `null`). Rule (§8.1): every `reference_value` appears in `extracted_text` (spaces ignored) and equals its `text`. Stored in `letter_translations`; segments with `reference_value` are shown in bold (PRD E-13) |
 | `LetterExplanationResult` | `summary`, `required_actions[]` (action, needed documents, due date), `deadline` (date + exact German quote from the letter, or none), `reply_needed` + `reply_needed_reason`, `confidence_level` (`high`, `medium`, `low`), `uncertainty_note`, `used_knowledge_ids[]` |
 | `ReplyPreviewResult` | `preview_text` (Bengali, in sections: purpose, content, attachments), `open_questions[]` (information the user should add) |
-| `ReplyChatAnswerResult` | `answer_text`, `answer_basis` (`official_sources`, `letter`, `both`, `not_found`), `used_knowledge_ids[]` (from the knowledge blocks or search results). The preview is changed only through the `update_reply_preview` tool, never through this result. `answer_basis` and the used sources are stored with the answer (DATA_MODEL `reply_chat_messages`) and shown to the user |
+| `ReplyChatAnswerResult` | `answer_text`, `answer_basis` (`official_sources`, `letter`, `both`, `not_found`), `used_knowledge_ids[]` (from the knowledge blocks or search results). The preview is changed only through the `update_reply_preview` tool, never through this result. `answer_basis` and the used sources are stored with the answer (DATA_MODEL `letter_chat_messages`) and shown to the user. The letter chat (PRD E-14, `chat_kind = explanation`) uses the same schema with its own prompt `explanation_chat_v1.md` and without `update_reply_preview` |
 | `GermanLetterResult` | `subject`, `body_paragraphs[]`, `attachments[]`, `used_placeholders[]` |
 
-Where the results are stored: DATA_MODEL `letters`, `letter_explanations`, `reply_previews`, `reply_chat_messages`, `reply_documents`.
+Where the results are stored: DATA_MODEL `letters`, `letter_header_versions`, `letter_translations`, `letter_explanations`, `reply_previews`, `letter_chat_messages`, `reply_documents`.
 
 ### 7.6 German letter: LLM part and template part
 
@@ -335,8 +341,8 @@ The LLM writes only **subject and body**. The DIN 5008 template (`templates/repl
 | Part | Source |
 |---|---|
 | Sender block | Profile (name, address), filled by the backend |
-| Recipient address | `letters.recipient_address_encrypted` (from the letter, editable by the user, PRD R-03) |
-| Reference block | User's reference number for this authority (profile), the authority's file reference (`letters.authority_file_reference_encrypted`, editable with the recipient address), "Ihr Schreiben vom" `letters.letter_date` — each line only if a value exists |
+| Recipient address | `sender.address` of the letter's current header version (PRD R-03, E-12) |
+| Reference block | The `reference_numbers[]` of the current header ("label: value", one line each), "Ihr Schreiben vom" from its `letter_date` — each line only if a value exists; a composed letter has no letter date. The reference block is the only place for reference numbers: the body never contains one, and there is no reference-number placeholder (MEMORY D-250) |
 | Place and date | Profile city + date of generation |
 | Subject | `GermanLetterResult.subject` |
 | Salutation | Fixed: "Sehr geehrte Damen und Herren," |
@@ -362,7 +368,7 @@ Tool definitions live in `integrations/llm/tools.py` (name, description, Pydanti
 | `get_authority_details` | Recognition; MCP | `authority_id` | `display_name`, `alternative_names`, `description`, its indexed sources (`title`, `source_url`) | Active authorities only; inactive or unknown id → `not_found` |
 | `search_official_sources` | Chat; MCP | `query` (MCP also `authority_id`) | §6.3 | Chat: the letter's authority; MCP: active authorities |
 | `get_letter_details` | Chat | none | The explanation's summary, required actions, deadline (user value first), `reply_needed`, open questions of the preview | The current user's current letter only |
-| `update_reply_preview` | Chat | `preview_text` (complete new Bengali preview) | `{"updated": true}` | The current letter's preview, through `replies.service` with the normal validation; sets `reply_chat_messages.preview_was_updated` |
+| `update_reply_preview` | Chat | `preview_text` (complete new Bengali preview) | `{"updated": true}` | The current letter's preview, through `replies.service` with the normal validation; sets `letter_chat_messages.preview_was_updated`; reply chat only |
 
 **Prompt rules for tool use**
 
@@ -407,6 +413,7 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 | The deadline's German quote appears in the extracted letter text | Deadline dropped, confidence `low`, user asked to check the letter |
 | Deadline is a real date, not before the letter date | Same as above; a deadline already in the past is shown with a warning |
 | `extracted_text` is empty | Letter `failed` with `letter_unreadable`; the user is asked to upload better photos |
+| Every translation `reference_value` appears in `extracted_text` (spaces ignored) and equals its segment `text` | Invalid output: one retry, then fallback model, then `invalid_llm_output` (PRD E-13) |
 | Recognised `authority_id` was in the `list_authorities` result | Otherwise invalid output (§7.9) |
 | Tool-calling loop stays within `LLM_MAX_TOOL_ROUNDS` | Final call without tools; still no answer → `invalid_llm_output` |
 | `update_reply_preview` text passes the preview validation (length, Bengali) | Error result to the model; the preview is unchanged |
@@ -422,7 +429,7 @@ The explanation shows the uncertainty message (PRD E-05) when **either**:
 - retrieval is **weak** (§6.1), or
 - the model returns `confidence_level = low` or `readability = poor`.
 
-The message is built by the app from three parts: a fixed Bengali text from `messages/bn.json`, also when the UI is in English (MEMORY D-138) ("the app is not sure"), the model's `uncertainty_note` (what is unclear), and the advice to contact the authority with the contact details from the letter (`authority_contact`, if present) or a counselling centre. The rest of the explanation is still shown, marked as uncertain.
+The message is built by the app from three parts: a fixed Bengali text from `messages/bn.json`, also when the UI is in English (MEMORY D-138) ("the app is not sure"), the model's `uncertainty_note` (what is unclear), and the advice to contact the authority with the contact details of the current header (phone, email, officer, if present) or a counselling centre. The rest of the explanation is still shown, marked as uncertain.
 
 **Nothing found in the official sources (PRD E-05, R-02)**
 
@@ -535,3 +542,4 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 | 2026-11-22 | 0.6 | References to the API design document changed to `API_DESIGN.md` and `API_DESIGN §` (MEMORY D-105) |
 | 2026-12-01 | 0.7 | §8.2: the fixed "not sure" text and the "nothing found" sentence always come from `messages/bn.json`, also when the UI is in English (MEMORY D-138) |
 | 2026-12-15 | 0.8 | §3.2: the seed file is `seed/initial_data.toml` (T-116, MEMORY D-210) |
+| 2026-12-18 | 0.9 | §1: letter header and the new translation step 1a, letter chat, composed letters; §7.4: no reference numbers in the German letter body; §7.5: `LetterReadingResult.header`, new `LetterTranslationResult` with marked reference numbers, letter chat on `ReplyChatAnswerResult`; §7.6: recipient and reference block from the current header; §8.1: check of the marked reference numbers; §8.2: contact from the header (MEMORY D-250–D-256) |
