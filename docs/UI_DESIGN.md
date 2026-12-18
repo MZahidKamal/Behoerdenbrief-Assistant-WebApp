@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.9
+**Document Version:** 0.10
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -229,7 +229,7 @@ Names follow the shadcn/ui documentation; some components may not exist in the B
 | Input OTP | 6-digit verification and 2FA codes | default, focus, error, paste of the whole code |
 | Calendar with Popover (date picker) | Deadline correction, "sent on" date | shows `DD.MM.YYYY`; Europe/Berlin day |
 | Alert | Inline info, success, warning, error | always icon, title and text |
-| Sonner (toast) | Short confirmations ("সংরক্ষিত হয়েছে") | auto-hide after 5 s; never for errors that need an action |
+| Toast (Base UI Toast in `@base-ui/react`; built by the first task that needs it; no Sonner, MEMORY D-245) | Short confirmations ("সংরক্ষিত হয়েছে") | auto-hide after 5 s; never for errors that need an action |
 | Badge | Letter status, deadline, version status | icon and text |
 | Tabs | Letter detail tabs | active, focus; arrow keys move between tabs |
 | Toggle Group | Small choices (for example the source type in the admin area) | as tabs |
@@ -254,7 +254,7 @@ Built from the components above, in `components/ui/`:
 
 | Component | Content |
 |---|---|
-| `LanguageSwitch` | Pill-shaped dropdown trigger with a round flag, a short code ("EN", "বাং") and a chevron; menu with flag and language name in its own language and a check mark for the current one; saves the choice with a Server Action (MEMORY D-139, D-140) |
+| `LanguageSwitch` | Outline dropdown trigger with 10 px corners (`--radius-button`), a round flag, a short code ("EN", "বাং") and a chevron (a spinner while the choice is saved); menu with flag and language name in its own language and a check mark for the current one; saves the choice with a Server Action (MEMORY D-139, D-140, D-247) |
 | `PageHeader` | Title, optional breadcrumb, optional main action on the right |
 | `DeadlineBadge` | Amber badge: icon, "12 দিন বাকি", date `DD.MM.YYYY`; past deadline shown with a warning text (RAG §8.1) |
 | `ReassuranceBlock` | The first block of an explanation (§2 principle 1) |
@@ -297,7 +297,7 @@ Every data area has these states. Texts come from the message files.
 |---|---|
 | Contrast | Text at least 4.5:1, large text and UI parts at least 3:1 (all tokens in §3.2 pass) |
 | Touch targets | At least **44 × 44 px** on touch screens, 8 px gap between targets; at least 24 × 24 px with a mouse (WCAG 2.5.8) |
-| Focus | Visible focus ring: 2 px `--ring` outline with 2 px offset on every focusable element; never removed; focused elements are never hidden under sticky bars (WCAG 2.4.11) |
+| Focus | Visible focus on every focusable element, never removed: inputs show a 2 px `--ring` border plus the 4 px `--focus-halo` and no outline; every other element shows a 2 px `--ring` outline with 2 px offset; focused elements are never hidden under sticky bars (WCAG 2.4.11) |
 | Keyboard | Everything usable by keyboard; logical tab order; a "skip to content" link; dialogs trap focus and return it on close |
 | Screen readers | Semantic HTML first; `aria-live="polite"` for background job progress and new chat answers; `role="alert"` for errors |
 | Language | `<html lang="bn">` or `lang="en"` by the chosen language; German text inside a page (authority names, quotes from the letter, file references) gets `lang="de"` |
@@ -405,3 +405,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-02 | 0.7 | §18.1: icons and manifest built in T-058, all icons drawn in code from one mark (MEMORY D-148); the iOS splash screen check stays open and points to T-324 |
 | 2026-12-18 | 0.8 | Header: pointer to DESIGN_HANDOFF.md, the handoff to the design chat (MEMORY D-241) |
 | 2026-12-18 | 0.9 | Design System v1.1 (T-423, MEMORY D-244): §3.1, §3.2 palette and colour tokens with the new contrast values, new own tokens `--primary-pressed`, `--secondary-pressed`, `--destructive-pressed`, `--midnight`, `--midnight-foreground`, `--midnight-muted`, `--glow`, `--focus-halo`; §3.3 primary indigo; §4 h1–h3 from 768 px; §5 radius and shadow tokens; §13 motion tokens; §18.1 manifest and icon colours |
+| 2026-12-18 | 0.10 | T-424 (MEMORY D-245, D-247): §9.2 toast is Base UI Toast, built by the first task that needs it, no Sonner; §9.3 `LanguageSwitch` with 10 px corners, no longer pill-shaped; §12 focus: inputs show a border plus the `--focus-halo`, every other element the 2 px ring with offset |

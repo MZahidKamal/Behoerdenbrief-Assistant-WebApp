@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.08
+**Document Version:** 1.09
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -32,7 +32,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-424 (17) | Layout, translations, API client, generated types, auth client, PWA shell |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-425 (18) | Layout, translations, API client, generated types, auth client, PWA shell |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402 (49) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 424 tasks.
+Total: 425 tasks.
 
 ## 3. Tasks
 
@@ -488,12 +488,19 @@ Total: 424 tasks.
   - Learn: Turning an approved design into design tokens and reusable components
   - Note: Done on 2026-12-18. `app/globals.css` holds the tokens of Design System v1.1 (first v1.0, then v1.1 after the developer's first look in the app): the colours, h1–h3 from 768 px, radius, shadow and ease in a plain `@theme`, the durations in `:root`. The brand colours follow the tokens (`app/icon.svg`, `lib/brand/app-mark.tsx`, manifest test). 10 token tests in `tests/unit/app/globals-css.test.ts` (values, Tailwind links, WCAG 2.2 AA contrast of the text pairs) with the helper `tests/support/colour-contrast.ts`; all 713 client tests passed. Each of the mutations M1–M7 (v1.0), then M3′, M4′ and M8 (v1.1), failed its target test. No new dependency. Decisions in MEMORY D-244.
 
-- [ ] **T-424** · Frontend: Design System v1.1 components
-  - Done when: The components in `components/ui/` match every state of `design.html` (Button variants with pressed and loading, Input with the focus halo, Checkbox, Alert and ErrorSummary, Badge, Card and the midnight panel, Language switch, Skeleton, loading text). All checks pass. The hand QA at the four widths is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v1.1"
+- [x] **T-424** · Frontend: Design System v1.1 components
+  - Done when: The 8 existing components in `components/ui/` (Button, Input, Label, Checkbox, Alert, Card, Dropdown Menu, Language switch) match their states in `design.html` (Button variants with pressed and loading, Input with the focus halo, Card with the floating variant). All checks pass. The hand QA at the four widths is done (DESIGN_HANDOFF §9 steps 4–5). The DESIGN_HANDOFF §6 row "Design System" says "Partly implemented v1.1 (T-424; T-425 open)"
   - Depends on: T-423
   - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.1/`
   - Learn: Turning an approved design into design tokens and reusable components
-  - Note: The toast uses Sonner, a new npm package; it needs the developer's approval first (DESIGN_HANDOFF §5, MEMORY D-153). The task plan may split this task further. The component sizes follow `spec.md` §5.7 of v1.1 (controls 40 px high with a mouse and 44 px on touch screens, labels 14 px, input text 15 px from 768 px, the language switch with `rounded-button`, menu items with 8 px corners). Known coverage gap: `components/ui/card.tsx` line 100 (`CardAction`, not used by any page or test) is not covered, also on main; this task touches `card.tsx` and closes it.
+  - Note: Done on 2026-12-18. The 8 components use the v1.1 tokens (radius, sizes of `spec.md` §5.7, pressed colours, motion tokens); inputs show a 2 px `--ring` border plus the `--focus-halo`; the language switch has 10 px corners and a spinner while saving. `lib/class-name-merge.ts` builds `cn` with `createCn` and the radius, shadow and font-size tokens; an ESLint `no-restricted-syntax` rule allows the `cn` package only there. `CardAction` and the button size `lg` removed (no use; closes the `card.tsx` coverage gap). No toast; the first task that needs one builds it with Base UI Toast (MEMORY D-245). All 739 client tests passed with 100 % coverage; all 10 type 1 mutations killed (M1–M8, MC, M3 again). No new dependency. Decisions in MEMORY D-245 – D-247.
+
+- [ ] **T-425** · Frontend: Design System v1.1 new components
+  - Done when: `components/ui/` has ErrorSummary (2 px `--destructive` border, `rounded-alert`, focus ring), Badge (deadline, success, info, destructive; icon and text, `rounded-pill`), MidnightPanel (`--midnight` with the orbit rings as decoration), Skeleton (stands still with reduce motion) and LoadingText (`role="status"`, spinner and text), each with every state of `design.html`. All checks pass. The hand QA at the four widths is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v1.1"
+  - Depends on: T-424
+  - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.1/`; MEMORY D-246, D-247
+  - Learn: Building new shared components from an approved design
+  - Note: Split from T-424 (MEMORY D-247). Eight form files name `ErrorSummary` today; the task gives the error summary the v1.1 look as one shared component. A new shadcn/ui component runs `shadcn add --dry-run` first (UI_DESIGN §9.1). No toast (MEMORY D-245).
 
 
 ### M04 Continuous Integration
@@ -2877,3 +2884,4 @@ Total: 424 tasks.
 | 2026-12-18 | 1.06 | T-120 done (Celery app with `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL`, JSON only, sample task `ping`, guard against Celery's own URL variables; 1643 tests; 7 of 7 mutations killed; new packages `celery[redis]==5.7.0` and `celery-types==0.26.0`); MEMORY 1.28 D-270, ARCHITECTURE 0.89 §11.1 |
 | 2026-12-18 | 1.07 | New T-423 (Design System v1.0 tokens) and T-424 (Design System v1.0 components) in M03, from the approved Design System v1.0 (DESIGN_HANDOFF 0.3); milestone range and total 424 |
 | 2026-12-18 | 1.08 | T-423 done (Design System v1.1 tokens in `app/globals.css`, the brand colours follow the tokens; 713 client tests; 10 of 10 mutations killed; no new dependency); T-423 and T-424 titles say v1.1 and both read `docs/design/design-system/v1.1/`; T-424 Done when says "Implemented v1.1", and its Note adds the v1.1 sizes and the `card.tsx` coverage gap; MEMORY 1.29 D-244, UI_DESIGN 0.9, DESIGN_HANDOFF 0.4 |
+| 2026-12-18 | 1.09 | T-424 done (8 components on the v1.1 tokens; token-aware `cn` in `lib/class-name-merge.ts` with an ESLint guard; `CardAction` and button size `lg` removed; 739 client tests, 100 % coverage; 10 of 10 mutations killed; no new dependency); T-424 Done when and Note updated (no Sonner; §6 "Partly implemented v1.1"); new T-425 (ErrorSummary, Badge, MidnightPanel, Skeleton, LoadingText) in M03; milestone range and total 425; MEMORY 1.30 D-245 – D-247, DESIGN_HANDOFF 0.5, UI_DESIGN 0.10, SCREENS 0.19, ARCHITECTURE 0.90 |

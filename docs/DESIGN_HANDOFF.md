@@ -1,13 +1,13 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.4
+**Document Version:** 0.5
 **Status:** Draft
 **Last updated:** 2026-12-18
 
 > This document is the only source the **design chat** reads. It says what the design may change, what it must keep, which pages exist, and which files the design chat must deliver.
 > The design chat cannot see the code or the other documents. Everything it needs is in this file.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243, D-244.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-247.
 
 ---
 
@@ -126,7 +126,7 @@ Font weights: headings 600, labels and buttons 500, text 400. Phone sizes apply 
 
 ### 3.5 Spacing, radius, shadow and motion today
 
-Radius, shadow and motion are own tokens of Design System v1.1 (MEMORY D-244); spacing uses the Tailwind defaults. The components in `components/ui/` move to the tokens in TASKS T-424.
+Radius, shadow and motion are own tokens of Design System v1.1 (MEMORY D-244); spacing uses the Tailwind defaults. The components in `components/ui/` use the tokens since TASKS T-424 (MEMORY D-247); the new components of TASKS T-425 follow.
 
 - Spacing: 4 px base (4, 8, 12, 16, 24, 32, 48, 64). Page padding 16 px phone, 24 px tablet, 32 px desktop. Content at most 1280 px; reading text at most 720 px; auth forms at most 440 px; profile and form cards at most 640 px.
 - Radius: `--radius-checkbox` 6 px, `--radius-button` 10 px (buttons and the language switch), `--radius-input` 10 px (inputs, menus, toast), `--radius-alert` 12 px (alerts, error summary), `--radius-card` 16 px (cards, auth card, panels), `--radius-pill` 9999 px (badges and avatars); utilities `rounded-checkbox`, `rounded-button`, `rounded-input`, `rounded-alert`, `rounded-card`, `rounded-pill`. Menu items inside a dropdown use 8 px corners.
@@ -164,7 +164,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
 - **Data shown:** the same data in each state; nothing added that the API does not give, nothing left out. The customer number shows only on the profile page.
 - **Accessibility (WCAG 2.2 AA):**
   - contrast at least 4.5:1 for text and 3:1 for large text and UI parts (input borders, focus ring, icons that carry meaning);
-  - a visible focus ring on every focusable element (today 2 px `--ring` with 2 px offset), never removed or hidden under a sticky bar;
+  - a visible focus indicator on every focusable element, never removed or hidden under a sticky bar: inputs show a 2 px `--ring` border plus the 4 px `--focus-halo` and no offset ring; every other focusable element shows a 2 px `--ring` ring with a 2 px offset;
   - a visible label above every field, no placeholder-only labels;
   - field errors under the field they belong to, plus the error summary at the top of the form after a failed submit;
   - everything usable by keyboard, in a logical order; dialogs and menus keep the focus inside;
@@ -182,7 +182,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
 
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
-| Design System | — | yes (tokens and 9 components) | Approved v1.1 | `docs/design/design-system/v1.1/` | First gate (§1.2); v1.0 replaced by v1.1 (denser) |
+| Design System | — | yes (tokens and 9 components) | Partly implemented v1.1 (T-424; T-425 open) | `docs/design/design-system/v1.1/` | First gate (§1.2); v1.0 replaced by v1.1 (denser) |
 | Site header | every page | yes | Not started | `docs/design/site-header/` | App name, Logout (logged in), language switch. The sidebar app shell of SCREENS §2.1 is planned |
 | S-03 Login | `/login` | yes | Not started | `docs/design/S-03/` | 2FA step planned (T-108) |
 | S-04 Register | `/register` | yes | Not started | `docs/design/S-04/` | |
@@ -211,7 +211,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
 | S-24 Audit log | `/admin/audit-log` | planned | planned: design only when the developer asks | `docs/design/S-24/` | |
 | S-26 Account deleted | `/account-deleted` | planned | planned: design only when the developer asks | `docs/design/S-26/` | |
 
-Design status values: Not started · In design · Approved vX.Y · Implemented vX.Y.
+Design status values: Not started · In design · Approved vX.Y · Partly implemented vX.Y (task ids) · Implemented vX.Y.
 
 ## 7. Built Screens: States, Components and Texts
 
@@ -220,7 +220,7 @@ Example data for designs: Rahim Uddin, born 14.05.1990, rahim@example.com, custo
 
 ### 7.1 Every page: site header
 
-- **Components:** app name (word mark), Logout button (ghost, only while logged in), language switch (pill-shaped outline button with a round flag, short code and chevron; a menu with flag, language name in its own language and a check mark).
+- **Components:** app name (word mark), Logout button (ghost, only while logged in), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron, a spinner in place of the chevron while saving; a menu with flag, language name in its own language and a check mark).
 - **States:** logged out (no Logout) · logged in · menu open · language saving (busy) · logout failed (`logout.errorText`).
 - **Texts:**
   - `layout.appName`: Behördenbrief Assistant / Behördenbrief Assistant
@@ -478,3 +478,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-18 | 0.2 | §8: the output is one self-contained `design.html` and a short `spec.md`, with rules for `design.html`; `design-tokens.json` and the PNG screenshots removed. §9: the task reads both files, and the hand QA compares the app with `design.html`. §1.1, §1.4: the design chat reads the copy in the claude.ai Project docs, no upload. §3.5: pointer to §8.1, §8.2 (MEMORY D-243) |
 | 2026-12-18 | 0.3 | §6: Design System v1.0 approved by the developer; status "Approved v1.0", output folder `docs/design/design-system/v1.0/` |
 | 2026-12-18 | 0.4 | Header: MEMORY D-244 added to the source documents. §3.2, §3.3, §3.5: the tokens that exist today are those of Design System v1.1 (T-423, MEMORY D-244): changed and new colours, h1–h3 from 768 px, radius, shadow and motion tokens. §6: Design System v1.1 approved by the developer; status "Approved v1.1", output folder `docs/design/design-system/v1.1/`, v1.0 replaced by v1.1 (denser) |
+| 2026-12-18 | 0.5 | Header: MEMORY D-245 – D-247 added to the source documents. §3.5: the components use the tokens since T-424. §5: focus rule: inputs show a 2 px `--ring` border plus the `--focus-halo` and no offset ring; every other focusable element keeps the 2 px ring with a 2 px offset (spec.md §3). §6: Design System row "Partly implemented v1.1 (T-424; T-425 open)"; new status value "Partly implemented vX.Y". §7.1: the language switch is an outline button with 10 px corners, no longer pill-shaped (T-424, MEMORY D-247) |
