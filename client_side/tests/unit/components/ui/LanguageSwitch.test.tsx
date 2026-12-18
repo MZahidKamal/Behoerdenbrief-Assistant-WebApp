@@ -141,4 +141,34 @@ describe("LanguageSwitch", () => {
       expect(screen.queryByRole("menu")).toBeNull();
     });
   });
+
+  it("test_render_language_switch_uses_button_corners_when_rendered", () => {
+    // Act
+    renderLanguageSwitch("en");
+
+    // Assert: spec.md §5.7, the button radius instead of the pill shape.
+    const triggerElement = screen.getByRole("button", { name: "Language: EN" });
+    const triggerClassNames = Array.from(triggerElement.classList);
+    expect(triggerClassNames).toContain("rounded-button");
+    expect(triggerClassNames).not.toContain("rounded-full");
+  });
+
+  it("test_choose_language_shows_spinner_instead_of_chevron_while_saving", async () => {
+    // Arrange: saving never ends, so the switch stays busy.
+    fakeLocaleCookieAction.saveLocaleChoiceInCookie.mockReturnValue(
+      new Promise<void>(() => undefined),
+    );
+    renderOpenEnglishLanguageSwitch();
+    const triggerElement = screen.getByRole("button", { name: "Language: EN" });
+
+    // Act
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "বাংলা" }));
+
+    // Assert: only the look changes; the name and aria-busy stay as before.
+    await waitFor(() => {
+      expect(triggerElement.getAttribute("aria-busy")).toBe("true");
+    });
+    expect(triggerElement.querySelector(".animate-spin")).not.toBeNull();
+    expect(triggerElement.querySelector(".lucide-chevron-down")).toBeNull();
+  });
 });

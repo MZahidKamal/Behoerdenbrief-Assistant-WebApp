@@ -1,5 +1,5 @@
 import * as React from "react";
-import { cn } from "cn";
+import { cn } from "@/lib/class-name-merge";
 
 /**
  * Props of {@link Card}: all `div` props and the size.
@@ -7,26 +7,46 @@ import { cn } from "cn";
 export type CardProps = React.ComponentProps<"div"> & {
   /** "sm" uses less inner space, for example in dense lists. */
   size?: "default" | "sm";
+  /**
+   * "floating" adds a shadow and more inner space, for the auth form
+   * card and dialogs (Design System v1.1).
+   */
+  variant?: "default" | "floating";
 };
 
 /**
  * A white box with a border for one block of content (UI_DESIGN §5).
  *
- * Build it from CardHeader, CardTitle, CardDescription, CardAction,
- * CardContent and CardFooter.
+ * Build it from CardHeader, CardTitle, CardDescription, CardContent and
+ * CardFooter.
  *
  * @param props - See {@link CardProps}.
  * @returns The card element.
  */
-function Card({ className, size = "default", ...props }: CardProps) {
-  // Normal cards use the border colour, not a shadow; radius 12px.
-  // Inner space: 16px on phones, 24px from the tablet width (UI_DESIGN §5).
+function Card({
+  className,
+  size = "default",
+  variant = "default",
+  ...props
+}: CardProps) {
+  // Normal cards use the border colour, not a shadow; radius 16px
+  // (spec.md §5.4, §5.5). Inner space 20px, 24px for a floating card,
+  // and 12px between the parts (design.html).
   return (
     <div
       data-slot="card"
       data-size={size}
+      data-variant={variant}
       className={cn(
-        "group/card flex flex-col gap-(--card-spacing) overflow-hidden rounded-xl border border-border bg-card py-(--card-spacing) text-body text-card-foreground [--card-spacing:--spacing(4)] md:[--card-spacing:--spacing(6)] has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:[--card-spacing:--spacing(3)] data-[size=sm]:has-data-[slot=card-footer]:pb-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl",
+        "group/card flex flex-col gap-3 overflow-hidden rounded-card border",
+        "border-border bg-card py-(--card-spacing) text-body",
+        "text-card-foreground [--card-spacing:--spacing(5)]",
+        "has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0",
+        "data-[size=sm]:[--card-spacing:--spacing(3)]",
+        "data-[size=sm]:has-data-[slot=card-footer]:pb-0",
+        "data-[variant=floating]:[--card-spacing:--spacing(6)]",
+        "data-[variant=floating]:shadow-float",
+        "*:[img:first-child]:rounded-t-card *:[img:last-child]:rounded-b-card",
         className,
       )}
       {...props}
@@ -35,18 +55,20 @@ function Card({ className, size = "default", ...props }: CardProps) {
 }
 
 /**
- * The top part of a card: title, description and an optional action.
+ * The top part of a card: title and description.
  *
  * @param props - All `div` props.
  * @returns The header element.
  */
 function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
-  // With a CardAction, the header gets a second column on the right.
   return (
     <div
       data-slot="card-header"
       className={cn(
-        "group/card-header @container/card-header grid auto-rows-min items-start gap-1 rounded-t-xl px-(--card-spacing) has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto] [.border-b]:pb-(--card-spacing)",
+        "group/card-header @container/card-header grid auto-rows-min",
+        "items-start gap-1 rounded-t-card px-(--card-spacing)",
+        "has-data-[slot=card-description]:grid-rows-[auto_auto]",
+        "[.border-b]:pb-(--card-spacing)",
         className,
       )}
       {...props}
@@ -68,7 +90,11 @@ function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
   return (
     <div
       data-slot="card-title"
-      className={cn("text-h3 group-data-[size=sm]/card:text-body group-data-[size=sm]/card:font-semibold", className)}
+      className={cn(
+        "text-h3 group-data-[size=sm]/card:text-body",
+        "group-data-[size=sm]/card:font-semibold",
+        className,
+      )}
       {...props}
     />
   );
@@ -85,25 +111,6 @@ function CardDescription({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-description"
       className={cn("text-small text-muted-foreground", className)}
-      {...props}
-    />
-  );
-}
-
-/**
- * A place for one action (for example a button) at the top right.
- *
- * @param props - All `div` props.
- * @returns The action element.
- */
-function CardAction({ className, ...props }: React.ComponentProps<"div">) {
-  return (
-    <div
-      data-slot="card-action"
-      className={cn(
-        "col-start-2 row-span-2 row-start-1 self-start justify-self-end",
-        className,
-      )}
       {...props}
     />
   );
@@ -137,7 +144,8 @@ function CardFooter({ className, ...props }: React.ComponentProps<"div">) {
     <div
       data-slot="card-footer"
       className={cn(
-        "flex items-center gap-2 rounded-b-xl border-t border-border p-(--card-spacing)",
+        "flex items-center gap-2 rounded-b-card border-t border-border",
+        "p-(--card-spacing)",
         className,
       )}
       {...props}
@@ -150,7 +158,6 @@ export {
   CardHeader,
   CardFooter,
   CardTitle,
-  CardAction,
   CardDescription,
   CardContent,
 };

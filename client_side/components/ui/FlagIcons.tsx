@@ -1,4 +1,4 @@
-import { cn } from "cn";
+import { cn } from "@/lib/class-name-merge";
 import type { ReactNode } from "react";
 
 /**

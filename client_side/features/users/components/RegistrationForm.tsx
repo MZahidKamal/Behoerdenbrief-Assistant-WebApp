@@ -7,7 +7,7 @@
  * hints, server field errors and a general text for other errors.
  */
 import { zodResolver } from "@hookform/resolvers/zod";
-import { cn } from "cn";
+import { cn } from "@/lib/class-name-merge";
 import { Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
