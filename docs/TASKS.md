@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.03
+**Document Version:** 1.04
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -878,11 +878,12 @@ Total: 422 tasks.
   - Learn: Removing a feature cleanly with a forward migration
   - Note: Done on 2026-12-18. Migration `9931febd65f9_drop_user_authority_reference_numbers_table` (after `d02202277414`) drops the table; its downgrade is a word-for-word copy of `ffb515687ccf.upgrade()`, checked by `tests/integration/test_reference_numbers_downgrade.py` (table gone at head, recreated catalog objects, revoked rights). Also removed: `get_authority_summaries_by_ids`, `get_authorities_by_ids`, `FakeAuthorityDirectory` and the en/bn texts `reference_number_exists` and `missing_reference_number`; `openapi.json` and `schema.d.ts` regenerated; 1619 tests, 100% coverage; mutation M1 not run (MEMORY D-257)
 
-- [ ] **T-402** · Frontend: shared form helpers and path parameters
-  - Done when: `lib/form-fields.ts`, `lib/text-field-schemas.ts`, `useFormCloseStatus`, `form-control-class-name.ts`, `lib/api/field-errors.ts` (with the `own-account-change-api-errors` refactor) and the `requestApi` option `pathParameters` (each value through `encodeURIComponent`, a missing value throws) are merged with their tests and without reference-number UI; lint, tsc, tests and build pass
+- [x] **T-402** · Frontend: shared form helpers and path parameters
+  - Done when: `lib/form-fields.ts`, `lib/text-field-schemas.ts`, `useFormCloseStatus` and `lib/api/field-errors.ts` (with the `own-account-change-api-errors` refactor) are merged with their tests and without reference-number UI; `form-control-class-name.ts` and the `requestApi` option `pathParameters` are left out, because nothing on main needs them (MEMORY D-258); lint, tsc, tests and build pass
   - Depends on: T-106
   - Read: MEMORY D-144, D-256; API_DESIGN §1.2
   - Learn: Keeping shared code when a feature is dropped
+  - Note: Done on 2026-12-18. Taken from the local branch `feat/T-107-reference-numbers`: 22f84c0 without `form-control-class-name.ts` (`Input` keeps its class string), and from c23fa89 only `field-errors.ts`, its test, the `index.ts` exports, the `own-account-change-api-errors` refactor and the tests of `form-fields.ts` and `text-field-schemas.ts`, with neutral test data; `registration-api-errors.ts` also uses `getFieldErrorsByPointer`. fcc0cf4 (`pathParameters`) was not taken; the first task that calls a path with parameters brings it (MEMORY D-258). 681 tests; 6 of 6 mutations failed their target test on its own assert
 
 - [ ] **T-108** · Frontend: optional 2FA for users
   - Done when: Enrol and remove TOTP in settings; login with the second factor; component tests
@@ -2855,3 +2856,4 @@ Total: 422 tasks.
 | 2026-12-17 | 1.01 | T-106 done (profile page `/profile`: account card with the customer number, personal data with read view and edit form; only changed fields are sent; shared field rules, name length in code points; 34/34 mutations killed; no new dependency); SCREENS 0.15 S-13, MEMORY 1.21 D-240, K-67, K-68 |
 | 2026-12-18 | 1.02 | Status `[-]` cancelled in §1; T-107 cancelled (reference numbers come from letter headers); T-094–T-096 marked superseded; new T-401, T-402 (M05), T-403–T-415 (M12: header, translation, cases), T-416–T-422 (M13: letter chat, reply from the header, composed letters, dashboard lookup); T-212, T-222, T-236, T-243, T-246, T-263, T-336, T-338 changed; milestone ranges and total 422 (MEMORY D-250–D-256) |
 | 2026-12-18 | 1.03 | T-401 done (manual reference numbers removed: 4 endpoints, service, repository, schemas, errors, model, tests and helpers; a forward migration drops the table and its downgrade recreates it; the unused authority summary reads removed; 1619 tests, 100% coverage; mutation M1 not run; no new dependency); MEMORY 1.24 D-257, DATA_MODEL 0.26 §3.1, §9 |
+| 2026-12-18 | 1.04 | T-402 done (shared form helpers and the field error mapping merged; `form-control-class-name.ts` and `requestApi` path parameters left out, Done when changed; 681 tests; 6 of 6 mutations killed; no new dependency); MEMORY 1.25 D-258 |
