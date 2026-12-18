@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.06
+**Document Version:** 1.07
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -32,7 +32,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395 (15) | Layout, translations, API client, generated types, auth client, PWA shell |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-424 (17) | Layout, translations, API client, generated types, auth client, PWA shell |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402 (49) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 422 tasks.
+Total: 424 tasks.
 
 ## 3. Tasks
 
@@ -480,6 +480,19 @@ Total: 422 tasks.
   - Read: ARCHITECTURE §3.2; MEMORY K-41, D-153
   - Learn: Exact versions, peer dependencies, and how to prove that lint plugins still work after a major update
   - Note: Proofs on 2026-12-04: `eslint` 10.15.0, not 10.16.0, because 10.16.0 was less than 7 days old (cooldown idea of D-153). Installed with `npm install --save-exact --before 2026-11-27`, after a lock-only check in an empty scratch folder: no ERESOLVE error, only three peer warnings (`eslint-plugin-react`, `eslint-plugin-import` and `eslint-plugin-jsx-a11y` list `eslint` only up to 9), `npm audit` found 0 vulnerabilities. `npm ci`, lint, `next typegen`, `tsc`, 262 tests (lines 98.86 %) and `next build` passed. Rule-firing check through `eslint --stdin`: `react/jsx-key`, `react-hooks/rules-of-hooks`, `jsx-a11y/aria-props`, `import/no-anonymous-default-export` and `@next/next/no-img-element` each reported their probe; a clean control reported nothing. PR #90 is closed by hand; PR #89 is expected to close by itself after the merge; if it does not, it is closed by hand. Details in MEMORY D-155.
+
+- [ ] **T-423** · Frontend: Design System v1.0 tokens
+  - Done when: The changed and new tokens of `spec.md` §5 (colour, type h1, radius, shadow, motion) are in `app/globals.css` with the Tailwind utilities; existing components keep working; all checks pass
+  - Depends on: T-048
+  - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.0/`
+  - Learn: Turning an approved design into design tokens and reusable components
+
+- [ ] **T-424** · Frontend: Design System v1.0 components
+  - Done when: The components in `components/ui/` match every state of `design.html` (Button variants with pressed and loading, Input with the focus halo, Checkbox, Alert and ErrorSummary, Badge, Card and the midnight panel, Language switch, Skeleton, loading text). All checks pass. The hand QA at the four widths is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v1.0"
+  - Depends on: T-423
+  - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.0/`
+  - Learn: Turning an approved design into design tokens and reusable components
+  - Note: The toast uses Sonner, a new npm package; it needs the developer's approval first (DESIGN_HANDOFF §5, MEMORY D-153). The task plan may split this task further.
 
 
 ### M04 Continuous Integration
@@ -2861,3 +2874,4 @@ Total: 422 tasks.
 | 2026-12-18 | 1.04 | T-402 done (shared form helpers and the field error mapping merged; `form-control-class-name.ts` and `requestApi` path parameters left out, Done when changed; 681 tests; 6 of 6 mutations killed; no new dependency); T-402 title changed to "field error mapping"; T-107 note: the path parameters wait for the first task that calls a path with parameters; MEMORY 1.25 D-258, D-256 Status |
 | 2026-12-18 | 1.05 | T-392 done (Security card with the password change: new login with the current password, `POST /me/password`, the user stays logged in; 704 tests; 7 of 7 mutations killed; no new dependency); MEMORY 1.26 D-242, SCREENS 0.18 S-13 |
 | 2026-12-18 | 1.06 | T-120 done (Celery app with `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL`, JSON only, sample task `ping`, guard against Celery's own URL variables; 1643 tests; 7 of 7 mutations killed; new packages `celery[redis]==5.7.0` and `celery-types==0.26.0`); MEMORY 1.28 D-270, ARCHITECTURE 0.89 §11.1 |
+| 2026-12-18 | 1.07 | New T-423 (Design System v1.0 tokens) and T-424 (Design System v1.0 components) in M03, from the approved Design System v1.0 (DESIGN_HANDOFF 0.3); milestone range and total 424 |

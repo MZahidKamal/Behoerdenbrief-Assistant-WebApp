@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.2
+**Document Version:** 0.3
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -173,7 +173,7 @@ A design that needs named radius, shadow or spacing values delivers them as **ne
 
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
-| Design System | — | yes (tokens and 9 components) | Not started | `docs/design/design-system/` | First gate (§1.2) |
+| Design System | — | yes (tokens and 9 components) | Approved v1.0 | `docs/design/design-system/v1.0/` | First gate (§1.2) |
 | Site header | every page | yes | Not started | `docs/design/site-header/` | App name, Logout (logged in), language switch. The sidebar app shell of SCREENS §2.1 is planned |
 | S-03 Login | `/login` | yes | Not started | `docs/design/S-03/` | 2FA step planned (T-108) |
 | S-04 Register | `/register` | yes | Not started | `docs/design/S-04/` | |
@@ -467,3 +467,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 |---|---|---|
 | 2026-12-18 | 0.1 | First draft: workflow, product, tech, rules for changes, page status, built screens with states and texts, output format, implementation |
 | 2026-12-18 | 0.2 | §8: the output is one self-contained `design.html` and a short `spec.md`, with rules for `design.html`; `design-tokens.json` and the PNG screenshots removed. §9: the task reads both files, and the hand QA compares the app with `design.html`. §1.1, §1.4: the design chat reads the copy in the claude.ai Project docs, no upload. §3.5: pointer to §8.1, §8.2 (MEMORY D-243) |
+| 2026-12-18 | 0.3 | §6: Design System v1.0 approved by the developer; status "Approved v1.0", output folder `docs/design/design-system/v1.0/` |
