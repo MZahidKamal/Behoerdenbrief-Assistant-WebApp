@@ -6,6 +6,11 @@
  */
 import { z } from "zod";
 
+import {
+  countCharacters,
+  createTrimmedTextSchema,
+} from "@/lib/text-field-schemas";
+
 /** Most characters of a first name or a last name. */
 export const MAXIMUM_NAME_CHARACTERS = 50;
 
@@ -44,14 +49,6 @@ const letterCharacterPattern = /^\p{Letter}$/u;
 
 // Days of each month in a year that is not a leap year.
 const daysInMonths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
-
-/**
- * Count the characters of a text like the server: one Unicode code point
- * is one character, so an emoji or a letter outside the BMP counts once.
- */
-function countCharacters(text: string): number {
-  return Array.from(text).length;
-}
 
 /** Check that one character is a letter of the Latin script. */
 function isLatinLetter(character: string): boolean {
@@ -171,27 +168,8 @@ export function createDateOfBirthSchema(todayInBerlin: string) {
     });
 }
 
-/**
- * Build the rule of one address text: trimmed, not empty, and at most the
- * given number of characters. Like the server, a character is one Unicode
- * code point, so an emoji counts once.
- *
- * @param maximumCharacters - The most characters the text may have.
- * @returns The Zod rule.
- */
-function createAddressTextSchema(maximumCharacters: number) {
-  return z
-    .string()
-    .trim()
-    .min(1, "required")
-    .refine(
-      (addressText) => countCharacters(addressText) <= maximumCharacters,
-      "too_long",
-    );
-}
-
-/** The rule of the street and house number. */
-export const addressLineSchema = createAddressTextSchema(
+/** The rule of the street and house number (shared trimmed text rule). */
+export const addressLineSchema = createTrimmedTextSchema(
   MAXIMUM_ADDRESS_LINE_CHARACTERS,
 );
 
@@ -202,5 +180,5 @@ export const postalCodeSchema = z
   .min(1, "required")
   .regex(germanPostalCodePattern, "invalid_format");
 
-/** The rule of the city. */
-export const citySchema = createAddressTextSchema(MAXIMUM_CITY_CHARACTERS);
+/** The rule of the city (shared trimmed text rule). */
+export const citySchema = createTrimmedTextSchema(MAXIMUM_CITY_CHARACTERS);

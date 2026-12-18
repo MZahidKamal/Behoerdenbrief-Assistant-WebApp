@@ -3,15 +3,11 @@
  * fields of the registration form (API_DESIGN §3.1, §4.2; UI_DESIGN §11).
  */
 import type { RegistrationFieldName } from "@/features/users/registration-form-schema";
+import { getFieldErrorsByPointer, type FormFieldError } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 
 /** One server error at one field of the registration form. */
-export type RegistrationFieldError = {
-  /** The form field the error belongs to. */
-  fieldName: RegistrationFieldName;
-  /** The field error code, for example `minimum_age_not_met`. */
-  code: string;
-};
+export type RegistrationFieldError = FormFieldError<RegistrationFieldName>;
 
 // The form field of each JSON pointer into the request body.
 const registrationFieldNamesByPointer: Record<string, RegistrationFieldName> = {
@@ -43,20 +39,5 @@ export function getRegistrationFieldErrors(
     return [{ fieldName: "password", code: "password_rejected" }];
   }
 
-  if (error.code !== "validation_failed") {
-    return [];
-  }
-
-  // The pointer comes from the network, so only own keys of the map
-  // count; an unknown pointer is skipped.
-  return error.fieldErrors.flatMap((fieldError) =>
-    Object.hasOwn(registrationFieldNamesByPointer, fieldError.pointer)
-      ? [
-          {
-            fieldName: registrationFieldNamesByPointer[fieldError.pointer],
-            code: fieldError.code,
-          },
-        ]
-      : [],
-  );
+  return getFieldErrorsByPointer(error, registrationFieldNamesByPointer);
 }

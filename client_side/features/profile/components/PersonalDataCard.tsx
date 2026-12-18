@@ -6,7 +6,7 @@
  * behind the "Edit personal data" button.
  */
 import { useTranslations } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -14,6 +14,7 @@ import {
   PersonalDataForm,
   type PersonalDataFormCloseResult,
 } from "@/features/profile/components/PersonalDataForm";
+import { useFormCloseStatus } from "@/features/profile/hooks/useFormCloseStatus";
 import { buildPersonalDataFormValues } from "@/features/profile/personal-data-form-schema";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 
@@ -26,9 +27,6 @@ const statusTextKeys = {
   PersonalDataFormCloseResult,
   "savedText" | "noChangesText" | undefined
 >;
-
-// How long the status text stays after the form closed (MEMORY D-240).
-const statusTextDisplayMilliseconds = 5000;
 
 /** The props of the personal data card. */
 type PersonalDataCardProps = {
@@ -52,40 +50,11 @@ export function PersonalDataCard({ getCurrentTime }: PersonalDataCardProps) {
   const translateRegistration = useTranslations("registration");
   const ownAccountQuery = useOwnAccount();
   const editButtonRef = useRef<HTMLButtonElement>(null);
-  // The closed form whose Edit button already took the focus.
-  const focusedClosedFormCountRef = useRef(0);
   const [isEditing, setIsEditing] = useState(false);
-  const [closeResult, setCloseResult] =
-    useState<PersonalDataFormCloseResult | null>(null);
-  const [closedFormCount, setClosedFormCount] = useState(0);
-
-  // After each close of the form, the focus goes back to the Edit button
-  // once it is on the page again, and only once per close.
-  useEffect(() => {
-    const editButtonElement = editButtonRef.current;
-    if (
-      closedFormCount === focusedClosedFormCountRef.current ||
-      editButtonElement === null
-    ) {
-      return;
-    }
-    focusedClosedFormCountRef.current = closedFormCount;
-    editButtonElement.focus();
-  });
-
-  // The status text clears itself after a while, so an old result does not
-  // stay on the page; each close starts the time again.
-  useEffect(() => {
-    if (closeResult === null) {
-      return;
-    }
-    const statusClearTimeoutId = setTimeout(() => {
-      setCloseResult(null);
-    }, statusTextDisplayMilliseconds);
-    return () => {
-      clearTimeout(statusClearTimeoutId);
-    };
-  }, [closeResult, closedFormCount]);
+  // How the form closed last; after each close the focus goes back to the
+  // Edit button, and the status text clears itself after a while.
+  const { closeResult, showCloseResult, clearCloseResult } =
+    useFormCloseStatus<PersonalDataFormCloseResult>();
 
   const ownAccount = ownAccountQuery.data;
   if (ownAccount === undefined) {
@@ -94,15 +63,14 @@ export function PersonalDataCard({ getCurrentTime }: PersonalDataCardProps) {
 
   // Open the form; an old status text goes away.
   function openForm() {
-    setCloseResult(null);
+    clearCloseResult();
     setIsEditing(true);
   }
 
   // Close the form and keep how it closed for the status text.
   function closeForm(formCloseResult: PersonalDataFormCloseResult) {
     setIsEditing(false);
-    setCloseResult(formCloseResult);
-    setClosedFormCount((previousCount) => previousCount + 1);
+    showCloseResult(formCloseResult, () => editButtonRef.current);
   }
 
   // The saved values, in the same form as the edit form shows them.
