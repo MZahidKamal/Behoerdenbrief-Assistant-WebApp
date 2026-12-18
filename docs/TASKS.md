@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.04
+**Document Version:** 1.05
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -858,11 +858,12 @@ Total: 422 tasks.
   - Learn: Edit forms with existing data
   - Note: Done on 2026-12-17. `/profile` (`app/(user)/profile/page.tsx`, `instant = false`) shows h1 "Profile" and two cards (`features/profile/components/`): `ProfileAccountCard` (customer number with the A-05 hint, email read-only) and `PersonalDataCard` (read view: name, date of birth DD.MM.YYYY, address with `lang="de"`; "Edit personal data" mounts `PersonalDataForm` with the six fields filled from the `["users","me"]` cache). `getChangedPersonalData` sends only the changed fields (the three address fields together when one changed); with no change nothing is sent, the form closes and says so. Save and Cancel unmount the form, so no old edit shows again (D-237); the focus goes back to the Edit button, and a status text after the Edit button tells the result and clears after 5 seconds or when Edit opens again; Save and Cancel keep the field focus on mousedown, so a blur error cannot lose the click. `422` field errors at the fields with the error summary; `409 possible_existing_account` with its own profile text; other errors one alert; `401` and `account_deleted` stay with `ExpiredSessionHandler`. Shared field rules in `features/users/personal-data-field-schemas.ts` (name length now in code points, like the server); `useCompleteProfile` became `useChangeOwnAccount`; `getOwnAccountChangeFieldErrors` maps all six pointers, and `getProfileCompletionFieldErrors` filters it. `/dashboard` links to `/profile` (K-67). New texts in group `profile` and `dashboard.profileLink`. All 672 tests passed, with 100% coverage on every new and changed file; 34/34 mutations (M1–M27, F1–F7) killed. No new dependency. Decisions in MEMORY D-240; open checks K-67, K-68.
 
-- [ ] **T-392** · Frontend: change password in settings
+- [x] **T-392** · Frontend: change password in settings
   - Done when: In S-13, "Change password" asks for the current password again (Supabase login), then the new password twice, and sends it to `POST /me/password`; `password_rejected` and `recent_login_required` are shown; component tests
   - Depends on: T-106, T-391
   - Read: SCREENS S-13; SECURITY §4.1
   - Learn: Re-authentication before sensitive changes
+  - Note: Done on 2026-12-18: Security card with one form of three fields; the new login uses the email from `GET /me`; the user stays logged in after the change; a wrong current password shows at its field; a test fires `SIGNED_IN` and `TOKEN_REFRESHED` during a change and proves that the form, the cache and the session stay; 704 tests; 7 of 7 mutations killed; no new dependency (MEMORY D-242).
 
 - [-] **T-107** · Frontend: reference numbers
   - Done when: List, add, edit and delete reference numbers per authority; component tests
@@ -2857,3 +2858,4 @@ Total: 422 tasks.
 | 2026-12-18 | 1.02 | Status `[-]` cancelled in §1; T-107 cancelled (reference numbers come from letter headers); T-094–T-096 marked superseded; new T-401, T-402 (M05), T-403–T-415 (M12: header, translation, cases), T-416–T-422 (M13: letter chat, reply from the header, composed letters, dashboard lookup); T-212, T-222, T-236, T-243, T-246, T-263, T-336, T-338 changed; milestone ranges and total 422 (MEMORY D-250–D-256) |
 | 2026-12-18 | 1.03 | T-401 done (manual reference numbers removed: 4 endpoints, service, repository, schemas, errors, model, tests and helpers; a forward migration drops the table and its downgrade recreates it; the unused authority summary reads removed; 1619 tests, 100% coverage; mutation M1 not run; no new dependency); MEMORY 1.24 D-257, DATA_MODEL 0.26 §3.1, §9 |
 | 2026-12-18 | 1.04 | T-402 done (shared form helpers and the field error mapping merged; `form-control-class-name.ts` and `requestApi` path parameters left out, Done when changed; 681 tests; 6 of 6 mutations killed; no new dependency); T-402 title changed to "field error mapping"; T-107 note: the path parameters wait for the first task that calls a path with parameters; MEMORY 1.25 D-258, D-256 Status |
+| 2026-12-18 | 1.05 | T-392 done (Security card with the password change: new login with the current password, `POST /me/password`, the user stays logged in; 704 tests; 7 of 7 mutations killed; no new dependency); MEMORY 1.26 D-242, SCREENS 0.18 S-13 |
