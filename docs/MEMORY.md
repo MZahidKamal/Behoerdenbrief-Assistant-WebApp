@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.25
+**Document Version:** 1.26
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -1321,6 +1321,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q1: screenshots at 1280, 768 and 390 px with the hand QA at the UI_DESIGN widths, or screenshots at 1440, 768 and 375 px, or the UI_DESIGN test widths changed to 1280, 1024, 768 and 390 px; Q2: only screen ids in the status table; Q3: radius, shadow and spacing stay Tailwind defaults; Q4: the `--sidebar-*` tokens listed as planned; Q5: the field order in §7 taken from SCREENS and MEMORY without reading the form code.
 - Details: DESIGN_HANDOFF; UI_DESIGN §3.2, §4, §5, §7.1, §9.2, §12; SCREENS §1, §8; MEMORY D-130, D-131, D-132, D-135, D-239
 
+#### D-242 · 2026-12-18 · Profile page: password change in the security card
+- Decision: The profile page gets `SecurityCard` after the personal data card. "Change password" mounts `PasswordChangeForm` with three fields (current password, new password, repeat), each with its own show/hide button. Save logs in again with `signInWithPassword`, with the email from `GET /me` (never typed) and the current password, then sends `POST /me/password` with the access token of that new login. After `204` the user stays logged in: the form closes, the status text "Your password is changed. Your other devices are logged out." shows for 5 seconds, and the focus goes back to the button (`useFormCloseStatus`). A refused current password (any Supabase 4xx except 429) shows `fieldErrors.current_password_wrong` at its field, and `password_rejected` shows at the new password field, both with the summary. `recent_login_required` shows `profile.recentLoginRequiredText`; a Supabase 429, network or server error shows the `errors` text of its kind; other API errors use `useApiErrorText`; `401` and `account_deleted` stay with `ExpiredSessionHandler`. The new code is in `features/profile` (`password-change-form-schema.ts`, `useChangeOwnPassword`, `PasswordChangeForm`, `SecurityCard`) and reuses `newPasswordSchema`, `PasswordChangeRequest` and `lib/form-fields`; `NewPasswordForm` and `useSetNewPassword` stay unchanged. No new package.
+- Reason: The developer chose A for Q1 to Q4 on 2026-12-18. API_DESIGN §4.3: `POST /me/password` needs a `password` entry under 5 minutes old, ends all other sessions and keeps the current one (D-194). Auth-event check: the only `onAuthStateChange` listener (`AuthSessionProvider`) clears the query cache only on `SIGNED_OUT` or a user change; `ExpiredSessionHandler` loads a new page only when the status goes from `authenticated` to `unauthenticated`, and signs out only on an `ApiError` with status 401. So the `SIGNED_IN` of the new login and a later `TOKEN_REFRESHED` keep the form, the cache and the session; a test fires both events during a change. 704 tests passed in two full runs; every new file has 100% coverage; 7/7 mutations killed (M1–M7, type 1; M1, M2 and M6 ran again after the focus check moved into the `waitFor`).
+- Alternatives (all not chosen): Q1: two steps, first the current password, then a second form within 5 minutes; Q2: log out and show the login page with "password changed", like the reset flow; Q3: make `NewPasswordForm` general with a current-password field; Q4: the general login message in an alert.
+- Details: PRD A-02; API_DESIGN §2.4, §4.3; SECURITY §4.1, §4.2; SCREENS S-13; TASKS T-392; MEMORY D-170, D-194, D-237, D-240
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1586,3 +1592,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-18 | 1.23 | D-241 (design handoff to a separate design chat: DESIGN_HANDOFF.md, gates and versions, output files under `docs/design/`, screenshots at 1440, 1024, 768 and 375 px) |
 | 2026-12-18 | 1.24 | D-257 (T-401: removal in one release, the unused authority summary reads removed, a downgrade test instead of mutation M1, which was not run) |
 | 2026-12-18 | 1.25 | D-258 (T-402: only shared code with a user on main; `form-control-class-name.ts` left out; `requestApi` path parameters wait for the first task that calls a path with parameters, replacing that part of D-256; registration errors use the shared field error mapping); D-256 Status line (path parameters part replaced by D-258) |
+| 2026-12-18 | 1.26 | D-242 (T-392: password change in the security card of the profile page; new login with the current password, the user stays logged in, a wrong current password at its field, new code in `features/profile`) |

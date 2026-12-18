@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.17
+**Document Version:** 0.18
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -533,7 +533,7 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 | My data | "Download my data" → `POST /me/data-exports`; list with status (poll `GET /me/data-exports`), download when `ready`, expiry date (7 days) | H-06; `410 data_export_expired` |
 | Delete account | Danger zone: what happens (H-05) → password again (Supabase login) → `ConfirmDialog` → `DELETE /me` with `{ "confirmation": "delete_my_account" }` → logout → S-26 | `403 recent_login_required` → ask for the password again |
 
-**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-108, T-322, T-350, T-351, T-392). Reference numbers are not part of the profile; they come from the letter headers (MEMORY D-250). `/dashboard` links to this page until the user navigation exists (K-67).
+**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). T-392 adds the Security card with "Change password": current password, new password twice; Save logs in again with the current password, then sends `POST /me/password`; the user stays logged in (MEMORY D-242). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-108, T-322, T-350, T-351). Reference numbers are not part of the profile; they come from the letter headers (MEMORY D-250). `/dashboard` links to this page until the user navigation exists (K-67).
 
 ```
 ┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
@@ -759,3 +759,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-17 | 0.15 | S-13: Account and Personal data cards built (T-106, MEMORY D-240, K-67) |
 | 2026-12-18 | 0.16 | S-09: "My authorities" with cases, contact history and "Write a new letter"; S-12a: header box with Confirm, Edit and earlier versions, translation with bold reference numbers, letter chat; S-12b: recipient and references from the header, `header_not_confirmed`, composed letters; S-08 and S-13: reference numbers removed (MEMORY D-250–D-256) |
 | 2026-12-18 | 0.17 | Header: pointer to DESIGN_HANDOFF §6, the design status of each screen (MEMORY D-241) |
+| 2026-12-18 | 0.18 | S-13: Security card with the password change built (T-392, MEMORY D-242) |

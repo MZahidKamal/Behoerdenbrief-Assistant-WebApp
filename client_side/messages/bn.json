@@ -213,7 +213,24 @@
     "savedText": "আপনার ব্যক্তিগত তথ্য সংরক্ষণ হয়েছে।",
     "noChangesText": "কিছুই পরিবর্তন করা হয়নি।",
     "apiErrorTitle": "পরিবর্তন সংরক্ষণ হয়নি",
-    "possibleExistingAccountText": "এই তথ্য অন্য একটি অ্যাকাউন্টের সাথে মিলে যায়, তাই সংরক্ষণ হয়নি। অনুগ্রহ করে আপনার নাম ও জন্ম তারিখ দেখে নিন।"
+    "possibleExistingAccountText": "এই তথ্য অন্য একটি অ্যাকাউন্টের সাথে মিলে যায়, তাই সংরক্ষণ হয়নি। অনুগ্রহ করে আপনার নাম ও জন্ম তারিখ দেখে নিন।",
+    "securityTitle": "নিরাপত্তা",
+    "securityText": "লগইনের পাসওয়ার্ড পরিবর্তন করুন।",
+    "changePasswordButton": "পাসওয়ার্ড পরিবর্তন করুন",
+    "currentPasswordLabel": "বর্তমান পাসওয়ার্ড",
+    "newPasswordLabel": "নতুন পাসওয়ার্ড",
+    "passwordHint": "কমপক্ষে ১২টি অক্ষর",
+    "passwordRepeatLabel": "নতুন পাসওয়ার্ডটি আবার লিখুন",
+    "showCurrentPassword": "বর্তমান পাসওয়ার্ড দেখান",
+    "hideCurrentPassword": "বর্তমান পাসওয়ার্ড লুকান",
+    "showNewPassword": "নতুন পাসওয়ার্ড দেখান",
+    "hideNewPassword": "নতুন পাসওয়ার্ড লুকান",
+    "showRepeatedPassword": "আবার লেখা পাসওয়ার্ড দেখান",
+    "hideRepeatedPassword": "আবার লেখা পাসওয়ার্ড লুকান",
+    "savePasswordButton": "নতুন পাসওয়ার্ড সংরক্ষণ করুন",
+    "passwordChangedText": "আপনার পাসওয়ার্ড পরিবর্তন হয়েছে। আপনার অন্য ডিভাইসগুলো থেকে লগআউট করা হয়েছে।",
+    "passwordErrorTitle": "পাসওয়ার্ড পরিবর্তন হয়নি",
+    "recentLoginRequiredText": "অনেক সময় লেগেছে। অনুগ্রহ করে বর্তমান পাসওয়ার্ডটি আবার লিখে সংরক্ষণ করুন।"
   },
   "completeProfile": {
     "title": "আপনার প্রোফাইল সম্পূর্ণ করুন",
@@ -242,6 +259,7 @@
     "password_rejected": "এই পাসওয়ার্ডটি নিরাপদ নয়। অনুগ্রহ করে অন্য একটি পাসওয়ার্ড বেছে নিন।",
     "consent_required": "এগিয়ে যেতে অনুগ্রহ করে এটি মেনে নিন।",
     "six_digits_required": "৬টি সংখ্যা লিখুন।",
-    "passwords_do_not_match": "দুটি পাসওয়ার্ড এক নয়।"
+    "passwords_do_not_match": "দুটি পাসওয়ার্ড এক নয়।",
+    "current_password_wrong": "বর্তমান পাসওয়ার্ডটি ভুল।"
   }
 }

@@ -213,7 +213,24 @@
     "savedText": "Your personal data is saved.",
     "noChangesText": "Nothing was changed.",
     "apiErrorTitle": "Changes not saved",
-    "possibleExistingAccountText": "These details match another account, so they were not saved. Please check your name and date of birth."
+    "possibleExistingAccountText": "These details match another account, so they were not saved. Please check your name and date of birth.",
+    "securityTitle": "Security",
+    "securityText": "Change the password you use to log in.",
+    "changePasswordButton": "Change password",
+    "currentPasswordLabel": "Current password",
+    "newPasswordLabel": "New password",
+    "passwordHint": "At least 12 characters",
+    "passwordRepeatLabel": "Repeat new password",
+    "showCurrentPassword": "Show current password",
+    "hideCurrentPassword": "Hide current password",
+    "showNewPassword": "Show new password",
+    "hideNewPassword": "Hide new password",
+    "showRepeatedPassword": "Show repeated password",
+    "hideRepeatedPassword": "Hide repeated password",
+    "savePasswordButton": "Save new password",
+    "passwordChangedText": "Your password is changed. Your other devices are logged out.",
+    "passwordErrorTitle": "Password not changed",
+    "recentLoginRequiredText": "This took too long. Please enter your current password again and save."
   },
   "completeProfile": {
     "title": "Complete your profile",
@@ -242,6 +259,7 @@
     "password_rejected": "This password is not safe. Please choose another password.",
     "consent_required": "Please accept this to continue.",
     "six_digits_required": "Enter the 6 digits.",
-    "passwords_do_not_match": "The two passwords are not the same."
+    "passwords_do_not_match": "The two passwords are not the same.",
+    "current_password_wrong": "The current password is wrong."
   }
 }

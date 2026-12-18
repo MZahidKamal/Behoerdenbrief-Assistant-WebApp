@@ -93,7 +93,7 @@ beforeEach(() => {
 });
 
 describe("Profile page under UserRouteGuard", () => {
-  it("test_profile_page_flow_shows_both_cards_for_an_active_account", async () => {
+  it("test_profile_page_flow_shows_all_cards_for_an_active_account", async () => {
     // Act
     renderGuardedProfilePage();
 
@@ -104,6 +104,7 @@ describe("Profile page under UserRouteGuard", () => {
       profileTexts.title,
       profileTexts.accountTitle,
       profileTexts.personalDataTitle,
+      profileTexts.securityTitle,
     ]);
     expect(fakeRouter.replace).not.toHaveBeenCalled();
   });

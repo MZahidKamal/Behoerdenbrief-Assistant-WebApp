@@ -1,11 +1,13 @@
 /**
- * Profile page `/profile` (SCREENS S-13): the account card and the
- * personal data card. The other sections come with their own tasks.
+ * Profile page `/profile` (SCREENS S-13): the account card, the personal
+ * data card and the security card. The other sections come with their
+ * own tasks.
  */
 import { useTranslations } from "next-intl";
 
 import { PersonalDataCard } from "@/features/profile/components/PersonalDataCard";
 import { ProfileAccountCard } from "@/features/profile/components/ProfileAccountCard";
+import { SecurityCard } from "@/features/profile/components/SecurityCard";
 
 // The guard in app/(user)/layout.tsx shows this page only after the
 // browser knows the account, so a navigation here cannot be instant
@@ -24,6 +26,7 @@ export default function ProfilePage() {
       <h1 className="text-h1 text-foreground">{translateProfile("title")}</h1>
       <ProfileAccountCard />
       <PersonalDataCard />
+      <SecurityCard />
     </div>
   );
 }
