@@ -1,9 +1,9 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.10
+**Document Version:** 0.11
 **Status:** Draft
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-19
 
 > This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
 > Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a · Design handoff to the design chat: DESIGN_HANDOFF.md
@@ -255,6 +255,11 @@ Built from the components above, in `components/ui/`:
 | Component | Content |
 |---|---|
 | `LanguageSwitch` | Outline dropdown trigger with 10 px corners (`--radius-button`), a round flag, a short code ("EN", "বাং") and a chevron (a spinner while the choice is saved); menu with flag and language name in its own language and a check mark for the current one; saves the choice with a Server Action (MEMORY D-139, D-140, D-247) |
+| `ErrorSummary` | The error Alert with a 2 px `--destructive` border and `rounded-alert`: title with icon, then one underlined link per field in the form order; `role="alert"` and `tabIndex` -1; takes the focus after a failed submit and shows the 2 px `--ring` ring; the form decides when it shows (§11, MEMORY D-248) |
+| `LoadingText` | Spinner (`--primary`) and text in `--muted-foreground`, `role="status"`; the spinner is hidden from screen readers and stands still with reduce motion (§13) |
+| `Badge` | Pill (`rounded-pill`, 14 px text) with the fixed icon of its variant and the text: deadline (amber, calendar clock), success, info, destructive; the icon is hidden from screen readers; the text wraps |
+| `MidnightPanel` | Panel in `--midnight` with `rounded-card`; orbit rings in `--glow` in the lower right corner, hidden from screen readers; the content sits above the rings |
+| `Skeleton` | Block in `--muted` with 8 px corners, hidden from screen readers; pulses and stands still with reduce motion (§10, §13) |
 | `PageHeader` | Title, optional breadcrumb, optional main action on the right |
 | `DeadlineBadge` | Amber badge: icon, "12 দিন বাকি", date `DD.MM.YYYY`; past deadline shown with a warning text (RAG §8.1) |
 | `ReassuranceBlock` | The first block of an explanation (§2 principle 1) |
@@ -274,6 +279,7 @@ Every data area has these states. Texts come from the message files.
 | State | Pattern |
 |---|---|
 | Loading (first load) | `Skeleton` in the shape of the content; no full-page spinner |
+| Loading (page check) | `LoadingText` while the login, the account or a reset link is checked; no full-page spinner |
 | Loading (background job) | `ProcessingSteps` with the step text from `processing_step` (for example "চিঠি পড়া হচ্ছে… (ধাপ ২/৩)"); polling with TanStack Query `refetchInterval` (ARCHITECTURE §6, API_DESIGN §1.7) |
 | Empty | `EmptyState`: icon, one sentence, one main action |
 | Error | `ErrorState` or an inline Alert: the text for `errors.<code>` (API_DESIGN §3.5), what to do next, a retry button when `is_retryable` is true; input is never lost |
@@ -406,3 +412,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-18 | 0.8 | Header: pointer to DESIGN_HANDOFF.md, the handoff to the design chat (MEMORY D-241) |
 | 2026-12-18 | 0.9 | Design System v1.1 (T-423, MEMORY D-244): §3.1, §3.2 palette and colour tokens with the new contrast values, new own tokens `--primary-pressed`, `--secondary-pressed`, `--destructive-pressed`, `--midnight`, `--midnight-foreground`, `--midnight-muted`, `--glow`, `--focus-halo`; §3.3 primary indigo; §4 h1–h3 from 768 px; §5 radius and shadow tokens; §13 motion tokens; §18.1 manifest and icon colours |
 | 2026-12-18 | 0.10 | T-424 (MEMORY D-245, D-247): §9.2 toast is Base UI Toast, built by the first task that needs it, no Sonner; §9.3 `LanguageSwitch` with 10 px corners, no longer pill-shaped; §12 focus: inputs show a border plus the `--focus-halo`, every other element the 2 px ring with offset |
+| 2026-12-19 | 0.11 | T-425 (MEMORY D-248): §9.3 `ErrorSummary`, `LoadingText`, `Badge`, `MidnightPanel`, `Skeleton`; §10 loading state for page checks |
