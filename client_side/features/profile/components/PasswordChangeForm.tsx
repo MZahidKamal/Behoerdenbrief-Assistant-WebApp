@@ -16,6 +16,7 @@ import { useForm } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useChangeOwnPassword } from "@/features/profile/hooks/useChangeOwnPassword";
@@ -362,23 +363,17 @@ export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps)
       {/* Error summary after a failed submit, with a link to each field
           (UI_DESIGN §11). It can take the focus, but not by Tab. */}
       {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
-        <Alert variant="error" ref={errorSummaryRef} tabIndex={-1}>
-          <AlertTitle>{translateCompleteProfile("errorSummaryTitle")}</AlertTitle>
-          <AlertDescription>
-            <ul className="list-disc pl-5">
-              {errorSummaryItems.map(({ fieldName, errorText }) => (
-                <li key={fieldName}>
-                  <a href={`#${fieldIds[fieldName]}`}>
-                    {translateCompleteProfile("errorSummaryItem", {
-                      fieldLabel: translateProfile(fieldTextKeys[fieldName].label),
-                      errorText,
-                    })}
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </AlertDescription>
-        </Alert>
+        <ErrorSummary
+          ref={errorSummaryRef}
+          title={translateCompleteProfile("errorSummaryTitle")}
+          items={errorSummaryItems.map(({ fieldName, errorText }) => ({
+            targetId: fieldIds[fieldName],
+            text: translateCompleteProfile("errorSummaryItem", {
+              fieldLabel: translateProfile(fieldTextKeys[fieldName].label),
+              errorText,
+            }),
+          }))}
+        />
       )}
 
       {/* Every other error shows the text for its code (RULES §5). */}

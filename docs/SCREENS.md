@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.19
+**Document Version:** 0.20
 **Status:** Draft
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-19
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -101,7 +101,7 @@ Phone (< 768 px):
 
 ### 2.2 Shared components (UI_DESIGN §9.3)
 
-`PageHeader`, `ReadOnlyBanner`, `DeadlineBadge`, `ReassuranceBlock`, `DisclaimerNote`, `SourceList`, `UncertaintyNote`, `ProcessingSteps`, `EmptyState`, `ErrorState`, `ConfirmDialog`, toasts (Base UI Toast, MEMORY D-245).
+`PageHeader`, `ReadOnlyBanner`, `DeadlineBadge`, `ReassuranceBlock`, `DisclaimerNote`, `SourceList`, `UncertaintyNote`, `ProcessingSteps`, `EmptyState`, `ErrorState`, `ConfirmDialog`, `ErrorSummary`, `LoadingText`, `MidnightPanel`, toasts (Base UI Toast, MEMORY D-245).
 
 ### 2.3 Error handling on every screen
 
@@ -761,3 +761,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-18 | 0.17 | Header: pointer to DESIGN_HANDOFF §6, the design status of each screen (MEMORY D-241) |
 | 2026-12-18 | 0.18 | S-13: Security card with the password change built (T-392, MEMORY D-242) |
 | 2026-12-18 | 0.19 | Component list: toasts use Base UI Toast, no Sonner (T-424, MEMORY D-245) |
+| 2026-12-19 | 0.20 | Component list: `ErrorSummary`, `LoadingText`, `MidnightPanel` added (T-425, MEMORY D-248) |

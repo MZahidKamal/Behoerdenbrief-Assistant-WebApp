@@ -1,9 +1,9 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.30
+**Document Version:** 1.31
 **Status:** Draft
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-19
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
 > The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES, UI_DESIGN, SCREENS). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
@@ -1365,6 +1365,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): keep CardAction with a test; keep TriangleAlert; role="status" on every alert as in design.html; fixed height and nowrap; spinner before the text; keep size lg; a disabled trigger as in design.html; callers add classes; everything in T-424.
 - Details: DESIGN_HANDOFF §3.5, §5, §6, §7.1; UI_DESIGN §9.2, §9.3, §12; TASKS T-424, T-425
 
+#### D-248 · 2026-12-19 · Design System v1.1 new components (T-425)
+- Decision: ErrorSummary, LoadingText, Badge, MidnightPanel and Skeleton are own components in `components/ui/`, written by hand without the shadcn CLI; Badge uses cva. ErrorSummary is the error Alert with a 2 px `--destructive` border; it takes `title`, `items` (target id and text) and `ref`, and each of the 8 forms keeps its own condition and focus logic. LoadingText (`role="status"`, spinner and text in `--muted-foreground`) replaces the 3 loading texts with the same keys at the same moment. Badge has a fixed lucide icon per variant (deadline `CalendarClock`, success `CircleCheck`, info `Loader`, destructive `CircleAlert`), and its text always shows. Skeleton uses `animate-pulse` with `motion-reduce:animate-none`. The orbit rings of MidnightPanel are `aria-hidden` decoration. Badge, MidnightPanel and Skeleton are not placed on any page yet; the page tasks place them.
+- Reason: Design System v1.1 (`design.html`, `spec.md` §3, §5.6); a Grep and Read of the 8 error summary copies showed the same behaviour; `globals-css.test.ts` already checks `--muted-foreground` on `--card` and on `--background` at 4.5:1; the developer chose these options on 2026-12-18 and 2026-12-19 and passed the hand test.
+- Alternatives (all not chosen): ErrorSummary owns the focus effect; LoadingText keeps `text-foreground`; Badge and Skeleton from the shadcn CLI; a new 1.6 s skeleton keyframe in `globals.css`; the caller passes the Badge icon; a new LoadingText contrast test, with the token helpers moved to `tests/support/` or with hex values in the test.
+- Details: DESIGN_HANDOFF §6; UI_DESIGN §9.3, §10; `spec.md` §3, §5.6; TASKS T-425
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1635,3 +1641,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-18 | 1.28 | §2.2 range widened to D-270 – D-289; D-270 (T-120: Celery app with `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL`, JSON only, sample task `ping`, guard against Celery's own URL variables, `celery[redis]==5.7.0` and `celery-types==0.26.0`) |
 | 2026-12-18 | 1.29 | D-244 (T-423: Design System v1.1 palette and tokens in `app/globals.css`; the brand colours follow the tokens; radius, shadow and ease in a plain `@theme`, the durations in `:root`); D-131 Status line (palette replaced by D-244) |
 | 2026-12-18 | 1.30 | D-245 (toast: Base UI Toast, no Sonner), D-246 (token-aware `cn` module with an ESLint guard), D-247 (T-424 component choices) |
+| 2026-12-19 | 1.31 | D-248 (T-425: own components ErrorSummary, LoadingText, Badge, MidnightPanel and Skeleton) |

@@ -12,6 +12,7 @@ import { useEffect, useState, type ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { LoadingText } from "@/components/ui/LoadingText";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 import { getUserRouteDecision } from "@/features/users/user-route-guard";
 import { useApiErrorText } from "@/lib/api";
@@ -101,9 +102,5 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
     );
   }
 
-  return (
-    <p role="status" className="text-body text-foreground">
-      {translateUserRouteGuard("loadingText")}
-    </p>
-  );
+  return <LoadingText text={translateUserRouteGuard("loadingText")} />;
 }
