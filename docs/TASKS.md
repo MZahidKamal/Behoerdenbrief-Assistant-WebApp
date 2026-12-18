@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.09
+**Document Version:** 1.10
 **Status:** Draft
 **Last updated:** 2026-12-18
 
@@ -32,7 +32,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-425 (18) | Layout, translations, API client, generated types, auth client, PWA shell |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-426 (19) | Layout, translations, API client, generated types, auth client, PWA shell |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402 (49) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 425 tasks.
+Total: 426 tasks.
 
 ## 3. Tasks
 
@@ -501,6 +501,13 @@ Total: 425 tasks.
   - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.1/`; MEMORY D-246, D-247
   - Learn: Building new shared components from an approved design
   - Note: Split from T-424 (MEMORY D-247). Eight form files name `ErrorSummary` today; the task gives the error summary the v1.1 look as one shared component. A new shadcn/ui component runs `shadcn add --dry-run` first (UI_DESIGN §9.1). No toast (MEMORY D-245).
+
+- [ ] **T-426** · Frontend: Site header v1.0
+  - Done when: SiteHeader, LanguageSwitch and the Logout button match every state of `design.html` at 1440, 1024, 768 and 375 px, in English and Bengali. Behaviour, focus and texts do not change (DESIGN_HANDOFF §5). All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Site header" says "Implemented v1.0"
+  - Depends on: T-425 (DESIGN_HANDOFF §9: Design System first)
+  - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v1.0/`; MEMORY D-246, D-247
+  - Learn: Building a page part from an approved design on top of the Design System
+  - Note: The design shows the saving trigger as disabled; the task keeps today's behaviour (MEMORY D-247: the same guard, the trigger keeps its focus) and takes only the look: `--border` border, `--muted-foreground` text, the spinner. The menu is 200 px wide in the design; the component keeps its 220 px minimum from Design System v1.1, for long Bengali text. The logout error becomes the compact alert under the header, aligned right; when it shows and hides does not change. Logout gets the lucide `log-out` icon.
 
 
 ### M04 Continuous Integration
@@ -2885,3 +2892,4 @@ Total: 425 tasks.
 | 2026-12-18 | 1.07 | New T-423 (Design System v1.0 tokens) and T-424 (Design System v1.0 components) in M03, from the approved Design System v1.0 (DESIGN_HANDOFF 0.3); milestone range and total 424 |
 | 2026-12-18 | 1.08 | T-423 done (Design System v1.1 tokens in `app/globals.css`, the brand colours follow the tokens; 713 client tests; 10 of 10 mutations killed; no new dependency); T-423 and T-424 titles say v1.1 and both read `docs/design/design-system/v1.1/`; T-424 Done when says "Implemented v1.1", and its Note adds the v1.1 sizes and the `card.tsx` coverage gap; MEMORY 1.29 D-244, UI_DESIGN 0.9, DESIGN_HANDOFF 0.4 |
 | 2026-12-18 | 1.09 | T-424 done (8 components on the v1.1 tokens; token-aware `cn` in `lib/class-name-merge.ts` with an ESLint guard; `CardAction` and button size `lg` removed; 739 client tests, 100 % coverage; 10 of 10 mutations killed; no new dependency); T-424 Done when and Note updated (no Sonner; §6 "Partly implemented v1.1"); new T-425 (ErrorSummary, Badge, MidnightPanel, Skeleton, LoadingText) in M03; milestone range and total 425; MEMORY 1.30 D-245 – D-247, DESIGN_HANDOFF 0.5, UI_DESIGN 0.10, SCREENS 0.19, ARCHITECTURE 0.90 |
+| 2026-12-18 | 1.10 | New task T-426 (Frontend: Site header v1.0) in M03, from the approved site header v1.0 (DESIGN_HANDOFF 0.6); depends on T-425; milestone range and total 426 |
