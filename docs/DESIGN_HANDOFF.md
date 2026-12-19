@@ -1,14 +1,14 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.16
+**Document Version:** 0.17
 **Status:** Draft
 **Last updated:** 2026-12-20
 
 > This document is the only source the **design chat** reads. It says what the design may change, what it must keep, which pages exist, and which files the design chat must deliver.
 > The design chat cannot see the code or the other documents. Everything it needs is in this file.
 > **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design chat. The approved look is Design System v2.1 (`docs/design/design-system/v2.1/`). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-294.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-295.
 
 ---
 
@@ -454,8 +454,9 @@ For every approved page (and for the Design System) the design chat delivers the
 ### 8.1 `design.html`
 
 - One self-contained HTML file that shows the whole approved design.
-- Tokens as CSS variables with the exact names of §3: colours as in §3.2 (for example `--primary`, `--primary-foreground`), type as in `app/globals.css` (for example `--text-h1` and `--text-h1--line-height` for `text-h1`). New tokens follow the naming of §3: kebab-case, a `-foreground` pair for every new background colour that carries text.
-- Layout and look with Tailwind classes. Every shadcn/ui component has its name in an HTML comment directly before it, for example `<!-- shadcn: Button, variant default, size default -->`.
+- Tokens as CSS variables with the exact names of §3 and of Design System v2.1 `spec.md` §5: colours as in §3.2 (for example `--primary`, `--primary-foreground`), type as in `app/globals.css` (for example `--text-h1` and `--text-h1--line-height` for `text-h1`). New tokens follow the naming of §3: kebab-case, a `-foreground` pair for every new background colour that carries text.
+- The file starts with one `<style type="text/tailwindcss">` block: the Design System v2.1 tokens in `@theme`, plus a few named `@utility` rules for looks that need more than a few classes (for example `aurora`, `glass-card`, `btn-sweep`). The implementation copies this block into `app/globals.css` (MEMORY D-295).
+- Layout and look with Tailwind classes (MEMORY D-295). Every shadcn/ui component has its name in an HTML comment directly before it, for example `<!-- shadcn: Button, variant default, size default -->`.
 - Every state of §7 for this page, each shown and labelled.
 - The layouts at **1440 px** and **1024 px** (desktop), **768 px** (tablet) and **375 px** (phone): the four test widths of UI_DESIGN §7.1, the same widths as the hand QA (§9). The page is responsive (phone < 768, tablet 768–1023, desktop 1024–1279, desktop large ≥ 1280 px), so the browser window at each width shows that layout.
 
@@ -468,19 +469,23 @@ A short file next to `design.html`:
 3. Focus behaviour: the focus order, and which element takes the focus after each action.
 4. New text keys, each with its English and Bengali text.
 5. Changed or new tokens: name, value (and the previous value of a changed token), and the contrast ratio of every colour pair that carries text (for example `6.70 on --card`). A page lists only tokens that differ from the Design System version it is built on.
-6. The Tailwind browser script, if `design.html` uses one: its full URL with the exact version (§8.3).
+6. The Tailwind browser script, if `design.html` uses one: its full URL with the exact version; and the Google Fonts stylesheet link, if `design.html` uses one: its full URL (§8.3).
 7. Changes from the previous version (for v1.1 and later).
 
 ### 8.3 Rules for `design.html`
 
 - Under **500 KB**.
-- No embedded images or fonts: no image files, no data URLs and no `@font-face`; the text uses the font stack of §3.4. Icons are inline `<svg>` copies of the lucide icons of §3.1 and of the two flags, each with its icon name in an HTML comment.
-- No external requests, except one Tailwind browser script from a CDN if needed, named in `spec.md`.
+- No embedded images or fonts: no image files, no data URLs and no `@font-face`; the text uses the fonts approved with Design System v2.1 (§3.4: Geist, Geist Mono, Instrument Serif, Noto Sans Bengali, Tiro Bangla). Icons are inline `<svg>` copies of the lucide icons of §3.1 and of the two flags, each with its icon name in an HTML comment.
+- No external requests, except these two, each named in `spec.md` (MEMORY D-295):
+  - one Tailwind browser script with the exact version of §3.1: `https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.3.5`;
+  - one Google Fonts stylesheet link for the approved fonts, for the preview only, for example `https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&family=Noto+Sans+Bengali:wght@300;400;500&family=Tiro+Bangla:ital@1&display=swap` (the link of Design System v2.1). The app never loads fonts from Google; it loads them with `next/font` (§3.4).
 - Example data only (§5 privacy).
 
 ### 8.4 Design System
 
 The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the same two files: `design.html` (every component with all variants and states of UI_DESIGN §9.2, plus the type, colour, spacing, radius and shadow scales, at the four widths of §8.1) and `spec.md` (§8.2; its token list holds every token that is changed or new compared with §3).
+
+Design System v2.1 is the approved exception: its `design.html` uses plain CSS classes, not Tailwind classes, with the same token names as §8.1. It stays as approved (MEMORY D-295). Page designs on v2.1 follow §8.1.
 
 ## 9. How the Implementation Task Uses an Output
 
@@ -511,3 +516,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-19 | 0.14 | Header: MEMORY D-293 added to the source documents. §6: the S-16 admin layout is built design-independent (T-117, MEMORY D-293); its look is still to come |
 | 2026-12-19 | 0.15 | §3.1: versions of Next.js (16.5.1), next-intl (4.17.2) and lucide-react (1.91.0) after Dependabot PR #169 |
 | 2026-12-20 | 0.16 | Header: principle of MEMORY D-294 (the look is free; this file binds the technical facts only) and D-294 added to the source documents. §1.1, §2, §3.1 – §3.5: look parts as built today, approved look Design System v2.1; next-themes and the v2.1 fonts approved. §4: the look is free. §5: binding technical facts; accessibility baseline with Bengali line height at least 1.6. §6: Design System "Approved v2.1", output folder `docs/design/design-system/v2.1/`, v2.0 the superseded draft; site header, S-03 (with the 2FA step), S-04 and S-16 need v2.1 designs. §7.1: `themeSwitch.*` keys; §7.1, §7.2, §7.5, §7.9, §7.11: marks for TASKS T-433 – T-435. §9: hand QA in the light and the dark theme |
+| 2026-12-20 | 0.17 | Header source list (MEMORY D-295). §8 output format (MEMORY D-295): §8.1 page designs use Tailwind classes with one `<style type="text/tailwindcss">` block (v2.1 tokens in `@theme`, named `@utility` rules) that the implementation copies into `app/globals.css`; §8.2 item 6 also names the Google Fonts link; §8.3 the approved v2.1 fonts, external requests only the Tailwind browser script 4.3.5 and one Google Fonts link for the preview; §8.4 Design System v2.1 is the approved exception with plain CSS classes and the same token names |
