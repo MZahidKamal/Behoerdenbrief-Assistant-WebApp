@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 import { fulfillJson } from "@/tests/e2e/support/mock-http";
 
@@ -114,6 +114,96 @@ export async function mockSupabasePasswordLogin(page: Page): Promise<void> {
     (url) =>
       url.href === `${supabaseAuthBaseUrl}/token?grant_type=password`,
     (route) => fulfillJson(route, 200, buildMockSupabaseSession()),
+  );
+}
+
+/**
+ * Refuse the password login with a Supabase Auth error status, for
+ * example 400 for a wrong password. The app keeps only the status
+ * (login-errors.ts `LoginFailedError`).
+ *
+ * @param page - The Playwright page.
+ * @param status - The HTTP status of the refusal.
+ */
+export async function mockSupabasePasswordLoginRefusal(
+  page: Page,
+  status: number,
+): Promise<void> {
+  await page.route(
+    (url) =>
+      url.href === `${supabaseAuthBaseUrl}/token?grant_type=password`,
+    (route) =>
+      fulfillJson(route, status, {
+        code: status,
+        error_code: "invalid_credentials",
+        msg: "Invalid login credentials",
+      }),
+  );
+}
+
+/**
+ * Answer only the CORS preflight of a request and never the request
+ * itself, so the page stays in its waiting state.
+ *
+ * @param route - The intercepted request.
+ */
+async function answerOnlyThePreflight(route: Route): Promise<void> {
+  if (route.request().method() === "OPTIONS") {
+    await fulfillJson(route, 204);
+  }
+}
+
+/**
+ * Hold the password login: it never answers, so the submit button stays
+ * busy.
+ *
+ * @param page - The Playwright page.
+ */
+export async function holdSupabasePasswordLogin(page: Page): Promise<void> {
+  await page.route(
+    (url) =>
+      url.href === `${supabaseAuthBaseUrl}/token?grant_type=password`,
+    answerOnlyThePreflight,
+  );
+}
+
+/**
+ * Start the tab with an expired session in localStorage. auth-js then
+ * refreshes it before it reports the login status (GoTrueClient
+ * `_recoverAndRefresh`).
+ *
+ * @param page - The Playwright page.
+ */
+export async function startWithExpiredSession(page: Page): Promise<void> {
+  const expiredSession = buildMockSupabaseSession();
+  expiredSession.expires_at = Math.floor(Date.now() / 1000) - 60;
+  await page.addInitScript(
+    ({ storageKey, storedSession, markerKey }) => {
+      if (window.sessionStorage.getItem(markerKey) !== null) {
+        return;
+      }
+      window.sessionStorage.setItem(markerKey, "yes");
+      window.localStorage.setItem(storageKey, JSON.stringify(storedSession));
+    },
+    {
+      storageKey: supabaseSessionStorageKey,
+      storedSession: expiredSession,
+      markerKey: sessionSeededMarkerKey,
+    },
+  );
+}
+
+/**
+ * Hold the token refresh (POST /token?grant_type=refresh_token): it never
+ * answers, so the login status stays unknown.
+ *
+ * @param page - The Playwright page.
+ */
+export async function holdSupabaseTokenRefresh(page: Page): Promise<void> {
+  await page.route(
+    (url) =>
+      url.href === `${supabaseAuthBaseUrl}/token?grant_type=refresh_token`,
+    answerOnlyThePreflight,
   );
 }
 

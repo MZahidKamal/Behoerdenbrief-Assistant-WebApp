@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.33
+**Document Version:** 1.34
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -1137,7 +1137,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): pull T-358 forward; run against the Docker client; logged-out pages only; a real test user in the local Supabase; users from the backend test fixtures; invented values on the CI Build step and reuse of its build; a separate e2e job; Chromium plus WebKit; screenshot baselines; Allure now; JSON mock files; colours read from the CSS variables at run time; one PR for all.
 - Details: TASKS T-427, T-428, T-429, T-358, T-359; ARCHITECTURE §9.3, §13.3; RULES §1.5, §10.2
 
-### 2.7 User Interface (D-130 – D-149, D-230 – D-249)
+### 2.7 User Interface (D-130 – D-149, D-230 – D-249, D-290 – D-309)
 
 #### D-130 · 2026-12-01 · UI components and icons
 - Decision: shadcn/ui components, copied into the repository (`client_side/components/ui/`), with Base UI primitives and lucide icons.
@@ -1382,6 +1382,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: DESIGN_HANDOFF §5 does not let a design change the focus order. Before T-426 the Logout button unmounted when no user was logged in and lost its error; the reset keeps that. `spec.md` §3.1 asks for `lang="de"`. A reported focus loss after Esc did not reproduce in the developer's browser check (focusin log, also with the focus on a page link before a mouse open); two focus tests stay as a regression guard. Decided in the T-426 review on 2026-12-19; the developer passed the hand test (12 steps) at 1440, 1024, 768 and 375 px.
 - Alternatives (all not chosen): the design order (language switch, then Logout) or the visual order by CSS `order`; SiteHeader as a Client Component with one useLogOut, a React portal into a slot under the header, or an alert absolutely positioned inside the header; no `lang` on the app name; the design menu padding passed by LanguageSwitch or changed in `dropdown-menu.tsx`; own alert markup as in `design.html` or a new compact size in `alert.tsx`; a `finalFocus` function for keyboard closes or `finalFocus` with the trigger ref.
 - Details: DESIGN_HANDOFF §5, §6, §7.1; UI_DESIGN §9.3; `docs/design/site-header/v1.0/spec.md` §3; MEMORY D-234, D-247; TASKS T-426
+
+#### D-290 · 2026-12-19 · S-03 Login and the auth frame v1.0 (T-430)
+- Decision: AuthFrame is one floating Card (400 px below 1024 px, 760 px from 1024 px, 800 px from 1280 px) with MidnightPanel as the info panel (a band below 1024 px, a 320 / 360 px column from 1024 px) and the legal links centred under the card. The three points are an ordered list numbered 01–03 from the index, with no new key. Below 1024 px numbers and texts are 14 px (`text-small`), not 13 px as in `spec.md` §3.1. Tokens first: the only arbitrary value is the 17 px tagline below 1024 px. The submit button carries an arrow after its text, hidden while loading. The login check text is centred. Kept as built (C1–C8): the spinner after the text; site header v1.0; no focus move on a wrong login; MidnightPanel with 3 rings; the panel as a `div`; title and links outside the form; 14 px points; the Button rule `has-data-[icon=inline-end]:pr-3` instead of the design's `px-4`. The S-04 name fields keep two columns from 768 px. T-430 comes before T-428 and T-429, so both test the new frame once. Every hand check of S-03 is automated in `login-page.spec.ts` with mocked services.
+- Reason: DESIGN_HANDOFF §4 (content text never below 14 px) and §5 (built rules, focus); `spec.md` §3.3 (wrong login as today); Design System v1.1 `spec.md` (`--midnight-muted` 11.25:1 and `--glow` 9.01:1 on `--midnight`); the developer chose these options on 2026-12-19 and passed the hand test at 1440, 1024, 768 and 375 px in English and Bengali.
+- Alternatives (all not chosen): C1: the spinner before the text; C2: header v1.1 with a disabled trigger and a 200 px menu; C3: the wrong-login alert takes the focus; C4: 5 orbit rings in MidnightPanel or as own SVG in AuthFrame; C5: an `aside` by a new MidnightPanel prop; C6: title and links inside the form; C7: 13 px point texts; C8: the design's `px-4` on the submit button; Q2: a K check for the old frame texts in SCREENS and UI_DESIGN; Q3: one name column on S-04 until its design; Q4: copies of the error-summary and form axe tests in the new spec; T-428 before T-430.
+- Details: DESIGN_HANDOFF §3.5, §6, §7.2; UI_DESIGN §7; SCREENS §4; `docs/design/S-03/v1.0/spec.md` §3; MEMORY D-247, D-248, D-249; TASKS T-430
 
 ## 3. Open Checks and Known Issues
 
@@ -1656,3 +1662,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-19 | 1.31 | D-248 (T-425: own components ErrorSummary, LoadingText, Badge, MidnightPanel and Skeleton) |
 | 2026-12-19 | 1.32 | D-249 (T-426: site header v1.0; order Logout → language switch kept; LogoutArea with one shared `useLogOut`; reset on logout; `lang="de"`; compact error Alert; menu keeps 220 px; no `finalFocus` change) |
 | 2026-12-19 | 1.33 | D-158 (T-427: Playwright E2E with mocked services; versions, Chromium only; build and start on port 3100 with invented public values; CI Build step unchanged (D-151); guard; typed `page.route` mocks; touch probe; no screenshot baselines; three PRs) |
+| 2026-12-19 | 1.34 | D-290 (T-430: S-03 Login and auth frame v1.0; floating card with MidnightPanel; 14 px points below 1024 px; eight conflicts kept as built; hand checks automated); §2.7 range D-290 – D-309 |

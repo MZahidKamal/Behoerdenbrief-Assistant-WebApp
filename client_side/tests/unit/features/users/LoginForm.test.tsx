@@ -579,6 +579,38 @@ describe("LoginForm", () => {
     );
   });
 
+  it("test_submit_button_shows_arrow_icon_after_text_when_idle", () => {
+    // Act
+    renderLoginForm();
+
+    // Assert: the arrow comes last, after the text (S-03 spec.md §3.2).
+    const lastButtonElement = getButton(loginTexts.submit).lastElementChild;
+    expect(lastButtonElement?.getAttribute("data-icon")).toBe("inline-end");
+    expect(lastButtonElement?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("test_busy_submit_button_hides_arrow_and_shows_spinner_last", async () => {
+    // Arrange: the login never answers.
+    signInWithPasswordMock.mockReturnValue(new Promise(() => {}));
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert: only the spinner shows, after the text (MEMORY D-247).
+    await waitFor(() =>
+      expect(getButton(loginTexts.submit).getAttribute("aria-busy")).toBe(
+        "true",
+      ),
+    );
+    const submitButton = getButton(loginTexts.submit);
+    expect(submitButton.querySelector("[data-icon='inline-end']")).toBeNull();
+    expect(
+      submitButton.lastElementChild?.classList.contains("animate-spin"),
+    ).toBe(true);
+  });
+
   it("test_new_submit_hides_previous_login_error", async () => {
     // Arrange: the first login is refused.
     refuseLogin(400, "invalid_credentials");

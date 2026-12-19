@@ -6,7 +6,7 @@
  * login (SECURITY §4.1), and the links to the other auth pages.
  */
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations, type Messages } from "next-intl";
@@ -230,7 +230,8 @@ export function LoginForm() {
   const passwordErrorText = getFieldErrorText("password");
 
   return (
-    <div className="flex flex-col gap-6">
+    // 16px between the blocks of the page (S-03 spec.md §3.2).
+    <div className="flex flex-col gap-4">
       <h1 className="text-h1 text-foreground">{translateLogin("title")}</h1>
 
       {/* The session ended (an API 401 or a refused token refresh); the
@@ -294,9 +295,9 @@ export function LoginForm() {
       <form
         noValidate
         onSubmit={handleSubmit(sendLogin, showErrorSummary)}
-        className="flex flex-col gap-5"
+        className="flex flex-col gap-4"
       >
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor={fieldIds.email}>{translateLogin("emailLabel")}</Label>
           <Input
             id={fieldIds.email}
@@ -315,7 +316,7 @@ export function LoginForm() {
           )}
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="flex flex-col gap-1.5">
           <Label htmlFor={fieldIds.password}>
             {translateLogin("passwordLabel")}
           </Label>
@@ -325,7 +326,7 @@ export function LoginForm() {
               id={fieldIds.password}
               type={isPasswordVisible ? "text" : "password"}
               autoComplete="current-password"
-              className="pr-12"
+              className="pr-11"
               aria-invalid={passwordErrorText !== undefined ? true : undefined}
               aria-describedby={
                 passwordErrorText !== undefined
@@ -364,21 +365,32 @@ export function LoginForm() {
         </div>
 
         {/* While the login runs, the button shows a spinner and blocks a
-            second submit (UI_DESIGN §11). */}
+            second submit (UI_DESIGN §11). The arrow after the text (S-03
+            spec.md §3.2) gives way to the spinner, which stays after the
+            text (MEMORY D-247). */}
         <Button type="submit" className="w-full" isLoading={logIn.isPending}>
           {translateLogin("submit")}
+          {!logIn.isPending && (
+            <ArrowRight aria-hidden="true" data-icon="inline-end" />
+          )}
         </Button>
       </form>
 
-      <div className="flex flex-col gap-2 text-small">
-        <Link href="/reset-password">{translateLogin("forgotPasswordLink")}</Link>
+      {/* The links keep the width of their text, so the focus ring fits
+          the text (S-03 design.html). */}
+      <div className="flex flex-col gap-1 text-small">
+        <Link href="/reset-password" className="self-start">
+          {translateLogin("forgotPasswordLink")}
+        </Link>
         <p>
           {translateLogin("registerPrompt")}{" "}
           <Link href="/register">{translateLogin("registerLink")}</Link>
         </p>
         {/* Always shown, so an unconfirmed user finds the code page
             without a special error (SCREENS S-03). */}
-        <Link href="/verify-code">{translateLogin("verifyEmailLink")}</Link>
+        <Link href="/verify-code" className="self-start">
+          {translateLogin("verifyEmailLink")}
+        </Link>
       </div>
     </div>
   );
