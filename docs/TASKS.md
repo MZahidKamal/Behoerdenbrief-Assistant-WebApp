@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.13
+**Document Version:** 1.14
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -32,7 +32,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-429 (22) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-430 (23) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402 (49) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 429 tasks.
+Total: 430 tasks.
 
 ## 3. Tasks
 
@@ -517,7 +517,7 @@ Total: 429 tasks.
   - Note: Done on 2026-12-19. 36 tests, with a guard self-test and two probes (mocked session, pointer coarse); two local runs and one with `CI=1` without a failure; 4 of 4 type 1 mutations killed. New dev packages `@playwright/test` 1.66.0 and `@axe-core/playwright` 4.14.1. Decision in MEMORY D-158.
 
 - [ ] **T-428** · Frontend: E2E of the design tokens and components
-  - Done when: The T-423 and T-424 hand tests run in Playwright with mocked services: page colours, focus ring with offset on buttons and links, favicon and app icon, h1–h3 sizes on phones and from 768 px, Bengali not cut at 375 px; buttons 40 px with 10 px corners and 14 px text, darker when pressed, no shrink with reduced motion, Bengali wrap at 375 px; input focus with 2 px border and halo, a red input stays red on focus; links underlined; checkbox 6 px corners and 2 px red border on error; login error alert 12 px corners, no border, red text; profile cards 16 px corners, no shadow, 14 px description; 44 px touch sizes
+  - Done when: The T-423 and T-424 hand tests run in Playwright with mocked services: page colours, focus ring with offset on buttons and links, favicon and app icon, h1–h3 sizes on phones and from 768 px, Bengali not cut at 375 px; buttons 40 px with 10 px corners and 14 px text, darker when pressed, no shrink with reduced motion, Bengali wrap at 375 px; input focus with 2 px border and halo, a red input stays red on focus; links underlined; checkbox 6 px corners and 2 px red border on error; login error alert 12 px corners, no border, red text; profile cards 16 px corners, no shadow, 14 px description; the language menu aligned to the end of the trigger; the app name with −0.01 em letter spacing; 44 px touch sizes
   - Depends on: T-427
   - Read: UI_DESIGN §3–§5, §9, §12, §13; MEMORY D-158
   - Learn: Checking a design system in the browser
@@ -527,6 +527,13 @@ Total: 429 tasks.
   - Depends on: T-427
   - Read: UI_DESIGN §11, §12; SCREENS; MEMORY D-158
   - Learn: Testing forms and accessibility on every page
+
+- [ ] **T-430** · Frontend: S-03 Login and the auth frame v1.0
+  - Done when: `/login` and the auth frame match every state of `docs/design/S-03/v1.0/design.html` at 1440, 1024, 768 and 375 px, in English and Bengali: the card with MidnightPanel (a band below 1024 px, a 320 / 360 px column from 1024 px), the numbered points in place of the check icons, the form, and the legal links under the card. Fields, texts, routes, validation, behaviour and focus do not change (DESIGN_HANDOFF §5). New Playwright tests with mocked services, in the spirit of T-427, cover the S-03 states: form, error summary (focus and field links), wrong login, session ended, password changed, account deleted with the reactivate link, submitting, checking the login, the card width at the four widths, and axe in English and Bengali. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, DESIGN_HANDOFF §6 row "S-03 Login" says "Implemented v1.0", and §3.5 and §7.2 describe the new auth frame
+  - Depends on: T-426, T-427
+  - Read: DESIGN_HANDOFF §3.5, §5, §7.2, §7.3, §7.4, §9; `docs/design/S-03/v1.0/`; MEMORY D-247, D-248, D-249
+  - Learn: Building a shared page frame from an approved design
+  - Note: Conflicts with the design, each handled by an earlier decision (the approved design stays unchanged): (1) the submit spinner sits after the text, not before it as in `spec.md` §3.2 (MEMORY D-247); (2) the header in the design is site header v1.1, whose saving trigger is disabled and whose menu is 200 px wide; the built header stays (trigger enabled while saving, menu at least 220 px; MEMORY D-247, D-249). The auth frame is shared by S-04 to S-06 (`spec.md` §3.1), so their frame changes too; their own page designs come later.
 
 
 ### M04 Continuous Integration
@@ -2916,3 +2923,4 @@ Total: 429 tasks.
 | 2026-12-19 | 1.11 | T-425 done (MEMORY D-248) |
 | 2026-12-19 | 1.12 | T-426 done (MEMORY D-249) |
 | 2026-12-19 | 1.13 | New tasks T-427 (done), T-428 and T-429 in M03 (Playwright E2E of the M03 screens); T-358 narrowed to the full stack, the test users and the `deploy.yml` job, on top of T-427; milestone range and total 429 (MEMORY D-158) |
+| 2026-12-19 | 1.14 | New task T-430 (Frontend: S-03 Login and the auth frame v1.0) in M03, from the approved S-03 v1.0 (DESIGN_HANDOFF 0.9); depends on T-426 and T-427; site header v1.1 needs no task (same as the code); T-428 Done-when also checks the language menu end alignment and the app name letter spacing; milestone range and total 430 |
