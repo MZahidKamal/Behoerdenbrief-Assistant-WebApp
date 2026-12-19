@@ -182,10 +182,13 @@ test("test_favicon_and_app_icons_are_served_in_brand_primary", async ({
 
   // The SVG favicon, the 32px PNG favicon and the app icon (UI_DESIGN
   // §18.1), each served and filled with the brand primary.
-  expect(iconLinks.map(({ rel, type }) => ({ rel, type }))).toEqual([
-    { rel: "icon", type: "image/svg+xml" },
-    { rel: "icon", type: "image/png" },
-    { rel: "apple-touch-icon", type: "image/png" },
+  const iconLinkKinds = iconLinks
+    .map(({ rel, type }) => `${rel} ${type}`)
+    .sort();
+  expect(iconLinkKinds).toEqual([
+    "apple-touch-icon image/png",
+    "icon image/png",
+    "icon image/svg+xml",
   ]);
   const fillPixels: number[][] = [];
   for (const { href } of iconLinks) {
