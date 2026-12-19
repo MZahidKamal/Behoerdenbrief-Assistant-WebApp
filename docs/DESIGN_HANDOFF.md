@@ -1,13 +1,13 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.12
+**Document Version:** 0.13
 **Status:** Draft
 **Last updated:** 2026-12-19
 
 > This document is the only source the **design chat** reads. It says what the design may change, what it must keep, which pages exist, and which files the design chat must deliver.
 > The design chat cannot see the code or the other documents. Everything it needs is in this file.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290, D-291.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-292.
 
 ---
 
@@ -185,7 +185,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
 |---|---|---|---|---|---|
 | Design System | — | yes (tokens and 14 components) | Implemented v1.1 | `docs/design/design-system/v1.1/` | First gate (§1.2); v1.0 replaced by v1.1 (denser) |
 | Site header | every page | yes | Implemented v1.1 (same as v1.0 in code) | `docs/design/site-header/v1.1/` | App name, Logout (logged in), language switch; button order Logout → language switch (MEMORY D-249), shown in v1.1. Where v1.1 differs from the code, the built rules of §5 apply. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1 |
-| S-03 Login | `/login` | yes | Implemented v1.0 | `docs/design/S-03/v1.0/` | 2FA step planned (T-108). With the auth frame shared by S-04 to S-06. Built in TASKS T-430 (MEMORY D-290). Built on Design System v1.1 and site header v1.1 |
+| S-03 Login | `/login` | yes | Implemented v1.0 | `docs/design/S-03/v1.0/` | 2FA step built design-independent from Design System v1.1 parts (T-108, MEMORY D-292); its look is still to come. With the auth frame shared by S-04 to S-06. Built in TASKS T-430 (MEMORY D-290). Built on Design System v1.1 and site header v1.1 |
 | S-04 Register | `/register` | yes | Implemented v1.0 | `docs/design/S-04/v1.0/` | With the auth frame of S-03 v1.0. Built in TASKS T-431 (MEMORY D-291). Built on Design System v1.1 and site header v1.1 |
 | S-05 Verification code | `/verify-code` | yes | Not started | `docs/design/S-05/` | Reactivation mode planned |
 | S-06 Reset password | `/reset-password` | yes | Not started | `docs/design/S-06/` | Three steps on one route |
@@ -489,3 +489,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-19 | 0.10 | Header: MEMORY D-290 added to the source documents. §3.5: auth card widths as built. §6: S-03 Login "Implemented v1.0" (T-430, MEMORY D-290). §7.2: the auth frame as built (floating card, MidnightPanel band or column, numbered points, legal links under the card) |
 | 2026-12-19 | 0.11 | §6: S-04 Register "Approved v1.0", output folder `docs/design/S-04/v1.0/`, built in TASKS T-431. §7.5: the show/hide password keys; built rules for the date of birth field, the privacy link and the reactivate link |
 | 2026-12-19 | 0.12 | Header: MEMORY D-291 added to the source documents. §6: S-04 Register "Implemented v1.0" (T-431, MEMORY D-291). §7.5: built rules for the checkbox as a native button, the 44 px disclaimer summary on touch screens, the alert spacing and the reactivate padding |
+| 2026-12-19 | 0.13 | Header: MEMORY D-292 added to the source documents. §6: the S-03 2FA step is built design-independent (T-108, MEMORY D-292); its look is still to come |

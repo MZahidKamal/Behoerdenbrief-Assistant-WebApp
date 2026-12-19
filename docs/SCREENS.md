@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.21
+**Document Version:** 0.22
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -172,10 +172,11 @@ All auth screens: **one floating card** (UI_DESIGN §7.4, MEMORY D-290). Below 1
 
 **Purpose:** log in (PRD A-01, A-03, A-11).
 **Fields:** email, password (show and hide). Links: "Forgot password?" → S-06, "Create an account" → S-04.
-**Auth:** Supabase Auth in the browser (API_DESIGN §2.1). If the user has 2FA, a second step asks for the 6-digit code from the authenticator app **(verify the Supabase MFA challenge flow)**.
+**Auth:** Supabase Auth in the browser (API_DESIGN §2.1). If the user has 2FA, a second step asks for the 6-digit code from the authenticator app: after the password the session is at level `aal1` with next level `aal2` (`mfa.getAuthenticatorAssuranceLevel`); the code goes through `mfa.challenge` and `mfa.verify`, and only then `GET /me` runs (MEMORY D-292).
 **After login:** `GET /me` → redirect rules §1.1, or `next`. `next` is used only when it starts with exactly one `/` (never `//` or `/\`), stays on the same origin and is not `/login`; every Supabase refusal, also `user_banned` for a deleted account, gets the general message, and when `GET /me` fails the session is ended (`403 account_deleted` → the info with a link to S-07) (T-100, MEMORY D-233).
 **Password changed:** after a new password from S-06, the page opens with `reason=password_changed` and shows the success info "Password changed" with the focus (T-102, MEMORY D-236).
 **Errors:** every failed login (wrong email or password, email not confirmed yet) → one general message, which never reveals whether an account exists (SECURITY §4.1); too many tries → rate-limit text. A link "Confirm your email with a code" → S-05 is always shown under the form, so unconfirmed users find the code page without a special error.
+**Built so far:** T-108 adds the 2FA code step in the same card, built only from Design System v1.1 parts (its own look comes later): title, text, one code field (6 digits, `one-time-code`), "Verify" and "Cancel". A wrong or expired code shows at the field and in the error summary; Cancel ends the waiting login in this browser and shows the password form again. A reload during the step shows the step again (session status `second_factor_required`, MEMORY D-292).
 
 ```
 ┌──────────────────────────────────────────────┬───────────────────────────────────────────────┐
@@ -529,11 +530,11 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 | Account | Customer number (shown only here, A-05), email (read-only), language switch, logout | `GET /me` |
 | Personal data | First name, last name, date of birth, address; edit form | `PATCH /me`; `409 possible_existing_account` |
 | Links | Reminder settings → S-14, Subscription → S-15 | — |
-| Security | Change password (current password again, then `POST /me/password`, T-392); 2FA on and off (optional for users, A-03, T-108) **(verify the Supabase MFA enrolment flow)** | Backend (password); Supabase Auth (2FA) |
+| Security | Change password (current password again, then `POST /me/password`, T-392); 2FA on and off (optional for users, A-03, T-108): `mfa.enroll` (TOTP, QR code), then `mfa.challenge` and `mfa.verify` with a code from the app; off: a current code, then `mfa.unenroll` (MEMORY D-292) | Backend (password); Supabase Auth (2FA) |
 | My data | "Download my data" → `POST /me/data-exports`; list with status (poll `GET /me/data-exports`), download when `ready`, expiry date (7 days) | H-06; `410 data_export_expired` |
 | Delete account | Danger zone: what happens (H-05) → password again (Supabase login) → `ConfirmDialog` → `DELETE /me` with `{ "confirmation": "delete_my_account" }` → logout → S-26 | `403 recent_login_required` → ask for the password again |
 
-**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). T-392 adds the Security card with "Change password": current password, new password twice; Save logs in again with the current password, then sends `POST /me/password`; the user stays logged in (MEMORY D-242). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-108, T-322, T-350, T-351). Reference numbers are not part of the profile; they come from the letter headers (MEMORY D-250). `/dashboard` links to this page until the user navigation exists (K-67).
+**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). T-392 adds the Security card with "Change password": current password, new password twice; Save logs in again with the current password, then sends `POST /me/password`; the user stays logged in (MEMORY D-242). T-108 adds the 2FA part of the Security card, built only from Design System v1.1 parts (its own look comes later): the state with "Turn on 2FA" or "Turn off 2FA"; the setup shows the QR code as an image, the setup key hidden like a password, and a code field; Cancel removes the unconfirmed factor; turning off asks for a current code first. For a user with 2FA the password form also asks for the code, and `POST /me/password` is sent with the `aal2` token (MEMORY D-292). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-322, T-350, T-351). Reference numbers are not part of the profile; they come from the letter headers (MEMORY D-250). `/dashboard` links to this page until the user navigation exists (K-67).
 
 ```
 ┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
@@ -763,3 +764,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-18 | 0.19 | Component list: toasts use Base UI Toast, no Sonner (T-424, MEMORY D-245) |
 | 2026-12-19 | 0.20 | Component list: `ErrorSummary`, `LoadingText`, `MidnightPanel` added (T-425, MEMORY D-248) |
 | 2026-12-19 | 0.21 | Auth screens: one floating card with the MidnightPanel info panel (T-430, MEMORY D-290) |
+| 2026-12-19 | 0.22 | S-03: 2FA code step built; S-13: 2FA on and off in the Security card, password change with a code; "verify" marks removed (T-108, MEMORY D-292) |

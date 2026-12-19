@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.19
+**Document Version:** 1.20
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -949,11 +949,19 @@ Total: 431 tasks.
   - Learn: Keeping shared code when a feature is dropped
   - Note: Done on 2026-12-18. Taken from the local branch `feat/T-107-reference-numbers`: 22f84c0 without `form-control-class-name.ts` (`Input` keeps its class string), and from c23fa89 only `field-errors.ts`, its test, the `index.ts` exports, the `own-account-change-api-errors` refactor and the tests of `form-fields.ts` and `text-field-schemas.ts`, with neutral test data; `registration-api-errors.ts` also uses `getFieldErrorsByPointer`. fcc0cf4 (`pathParameters`) was not taken; the first task that calls a path with parameters brings it (MEMORY D-258). 681 tests; 6 of 6 mutations failed their target test on its own assert
 
-- [ ] **T-108** · Frontend: optional 2FA for users
+- [x] **T-108** · Frontend: optional 2FA for users
   - Done when: Enrol and remove TOTP in settings; login with the second factor; component tests
   - Depends on: T-106
   - Read: PRD A-03; SECURITY §4.1; SCREENS S-03, S-13
   - Learn: TOTP multi-factor authentication
+  - Note: Done on 2026-12-19, design-independent: only Design System v1.1 parts, no new visual pattern; the S-03 code step and the S-13 2FA section get their look later (MEMORY D-292). Login: after the password, a user with a verified TOTP factor gets the code step (`SecondFactorStep`); the session status `second_factor_required` comes from the token's `aal` claim and the verified factors. Profile: `TwoFactorSettings` turns 2FA on (QR code as an `<img>` from an encoded `data:` URL, setup key hidden like a password, code check) and off (code check, then the factor is removed). The password change of a 2FA user asks for a code and sends `POST /me/password` with the `aal2` token; Q2 was built as fallback A (the guard keeps the page), because option D failed its proof. 851 Vitest tests with 100% coverage; 12 new E2E tests (6 hand checks in en and bn, axe on each new screen); 13 of 13 mutations failed their target test on its own assert. No new dependency. Backend gap: T-432, K-71.
+
+- [ ] **T-432** · 2FA users: require `aal2` on user endpoints
+  - Done when: For an account with a verified TOTP factor, user endpoints (also `POST /me/password`) refuse an `aal1` token with the existing `MfaRequiredError`; accounts without 2FA keep working with `aal1`; API tests
+  - Depends on: T-108
+  - Read: SECURITY §4.1, §4.2; API_DESIGN §2.2; MEMORY D-172, D-292, K-71
+  - Learn: Step-up authentication on the server
+  - Note: Backend task for PyCharm. How the server knows that a user has a verified factor is open; decide it in the task.
 
 
 ### M06 Admin Basics and Authorities
@@ -2938,3 +2946,4 @@ Total: 431 tasks.
 | 2026-12-19 | 1.17 | T-431 done: S-04 Register v1.0 built, with the checkbox focus fix and the shared link look also on S-03 (MEMORY D-291) |
 | 2026-12-19 | 1.18 | T-428 done: design system E2E in `design-system.spec.ts`; its Done-when now says 16 px card text under the h2, not 14 px description (the cards use `text-body`); M18 and M21 recorded as equivalent |
 | 2026-12-19 | 1.19 | T-429 done: forms, loading states, axe and zoom E2E in `form-pages.spec.ts` and `loading-texts.spec.ts`; `openPageAtWidth` moved to `tests/e2e/support/page-helpers.ts` |
+| 2026-12-19 | 1.20 | T-108 done: optional TOTP 2FA for users, built design-independent on Design System v1.1 (MEMORY D-292); new backend task T-432 (`aal2` on user endpoints for 2FA users) |
