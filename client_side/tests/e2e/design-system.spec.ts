@@ -1,0 +1,525 @@
+/**
+ * E2E tests of Design System v1.1 in the browser (UI_DESIGN §3–§5, §9,
+ * §12, §13; TASKS T-428): the token colours, focus rings, icons, type
+ * sizes, buttons, inputs, checkbox, error alert, profile cards, the
+ * language menu, the app name and the touch sizes, on real pages with
+ * mocked services. The plain link look and the 44px header controls stay
+ * in login-page.spec.ts, register-page.spec.ts and site-header.spec.ts.
+ */
+import type { Locator, Page } from "@playwright/test";
+
+import { expect, test } from "@/tests/e2e/support/end-to-end-test";
+import { expectNoHorizontalScroll } from "@/tests/e2e/support/layout-helpers";
+import { mockGetOwnAccount } from "@/tests/e2e/support/mock-api";
+import {
+  mockSupabasePasswordLoginRefusal,
+  mockUserEmail,
+  startLoggedIn,
+} from "@/tests/e2e/support/mock-supabase-auth";
+import {
+  openHydratedPage,
+  setLocaleCookie,
+} from "@/tests/e2e/support/page-helpers";
+
+// A tall window, so the page never scrolls down and no scrollbar takes
+// width from the layout.
+const tallViewportHeight = 1600;
+
+// Colours as the browser reports them (UI_DESIGN §3.2). They are fixed
+// values, so a changed token fails the test.
+const backgroundColour = "rgb(246, 247, 251)"; // --background #F6F7FB
+const foregroundColour = "rgb(11, 18, 32)"; // --foreground #0B1220
+const ringColour = "rgb(67, 56, 202)"; // --ring and --primary #4338CA
+const primaryPressedColour = "rgb(49, 46, 129)"; // --primary-pressed #312E81
+const destructiveColour = "rgb(180, 35, 24)"; // --destructive #B42318
+// The 4px --focus-halo #E0E7FF around a focused input: the last layer of
+// the box-shadow list that Tailwind writes.
+const focusHaloShadow = /, rgb\(224, 231, 255\) 0px 0px 0px 4px$/;
+// The brand primary #4338CA as a canvas pixel (red, green, blue, alpha).
+const brandPrimaryPixel = [67, 56, 202, 255];
+
+// A Bengali button text that is too long for one line at 375px.
+const longBengaliButtonText =
+  "আপনার অ্যাকাউন্টে নিরাপদে লগইন করুন এবং আপনার সব সরকারি চিঠি দেখুন";
+
+/**
+ * Open a page at a width, in a tall window.
+ *
+ * @param page - The Playwright page.
+ * @param path - The path to open.
+ * @param width - The window width in CSS pixels.
+ */
+async function openPageAtWidth(
+  page: Page,
+  path: string,
+  width: number,
+): Promise<void> {
+  await page.setViewportSize({ width, height: tallViewportHeight });
+  await openHydratedPage(page, path);
+}
+
+/**
+ * Open /profile as the invented, logged-in user with a mocked session
+ * and a mocked `GET /api/v1/me`, and wait for the card titles.
+ *
+ * @param page - The Playwright page.
+ * @param width - The window width in CSS pixels.
+ */
+async function openLoggedInProfile(page: Page, width: number): Promise<void> {
+  await startLoggedIn(page);
+  await mockGetOwnAccount(page);
+  await openPageAtWidth(page, "/profile", width);
+  await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
+}
+
+/**
+ * Press the mouse button on the login submit button and keep it down.
+ *
+ * @param page - The Playwright page.
+ * @returns The pressed button.
+ */
+async function pressLoginButtonDown(page: Page): Promise<Locator> {
+  const loginButton = page.locator("button[type='submit']");
+  const buttonBox = await loginButton.boundingBox();
+  expect(buttonBox).not.toBeNull();
+  const box = buttonBox as NonNullable<typeof buttonBox>;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  const isPressed = await loginButton.evaluate((button) =>
+    button.matches(":active"),
+  );
+  expect(isPressed).toBe(true);
+  return loginButton;
+}
+
+/**
+ * Check the 2px --ring outline with 2px offset on a focused element
+ * (UI_DESIGN §12).
+ *
+ * @param element - The element that should have the focus.
+ */
+async function expectFocusRingWithOffset(element: Locator): Promise<void> {
+  await expect(element).toBeFocused();
+  await expect(element).toHaveCSS("outline-style", "solid");
+  await expect(element).toHaveCSS("outline-width", "2px");
+  await expect(element).toHaveCSS("outline-color", ringColour);
+  await expect(element).toHaveCSS("outline-offset", "2px");
+}
+
+/**
+ * Draw an icon on a canvas and give one pixel of it. The pixel at
+ * (width / 8, height / 8) lies in the brand fill, outside the white mark
+ * in the centre (proved by a probe in T-428 for all three icons).
+ *
+ * @param page - The Playwright page.
+ * @param iconHref - The address of the icon.
+ * @returns The pixel as red, green, blue and alpha.
+ */
+async function readIconFillPixel(
+  page: Page,
+  iconHref: string,
+): Promise<number[]> {
+  return page.evaluate(async (href) => {
+    const iconImage = new Image();
+    iconImage.src = href;
+    await iconImage.decode();
+    const canvas = document.createElement("canvas");
+    canvas.width = iconImage.naturalWidth;
+    canvas.height = iconImage.naturalHeight;
+    const context = canvas.getContext("2d") as CanvasRenderingContext2D;
+    context.drawImage(iconImage, 0, 0);
+    const pixelX = Math.floor(canvas.width / 8);
+    const pixelY = Math.floor(canvas.height / 8);
+    return Array.from(context.getImageData(pixelX, pixelY, 1, 1).data);
+  }, iconHref);
+}
+
+test("test_page_uses_background_and_foreground_token_colours", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+
+  const body = page.locator("body");
+
+  await expect(body).toHaveCSS("background-color", backgroundColour);
+  await expect(body).toHaveCSS("color", foregroundColour);
+});
+
+test("test_button_and_link_show_2px_ring_with_2px_offset_on_keyboard_focus", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  await page.getByLabel("Password", { exact: true }).focus();
+
+  // Password field, then "Show password", then "Log in", then the first
+  // help link (site-header.spec.ts checks this tab order).
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+  await expectFocusRingWithOffset(page.getByRole("button", { name: "Log in" }));
+  await page.keyboard.press("Tab");
+
+  await expectFocusRingWithOffset(
+    page.getByRole("link", { name: "Forgot password?" }),
+  );
+});
+
+test("test_favicon_and_app_icons_are_served_in_brand_primary", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+
+  const iconLinks = await page.evaluate(() =>
+    Array.from(
+      document.querySelectorAll(
+        "link[rel='icon'], link[rel='apple-touch-icon']",
+      ),
+    ).map((iconLink) => ({
+      rel: iconLink.getAttribute("rel"),
+      type: iconLink.getAttribute("type"),
+      href: iconLink.getAttribute("href") ?? "",
+    })),
+  );
+
+  // The SVG favicon, the 32px PNG favicon and the app icon (UI_DESIGN
+  // §18.1), each served and filled with the brand primary.
+  const iconLinkKinds = iconLinks
+    .map(({ rel, type }) => `${rel} ${type}`)
+    .sort();
+  expect(iconLinkKinds).toEqual([
+    "apple-touch-icon image/png",
+    "icon image/png",
+    "icon image/svg+xml",
+  ]);
+  const fillPixels: number[][] = [];
+  for (const { href } of iconLinks) {
+    const iconResponse = await page.request.get(href);
+    expect(iconResponse.status(), href).toBe(200);
+    fillPixels.push(await readIconFillPixel(page, href));
+  }
+  expect(fillPixels).toEqual(Array(3).fill(brandPrimaryPixel));
+});
+
+test("test_h1_is_24px_on_phone_and_28px_from_768px", async ({ page }) => {
+  await openPageAtWidth(page, "/login", 375);
+  const heading = page.locator("h1");
+
+  await expect(heading).toHaveCSS("font-size", "24px");
+  await expect(heading).toHaveCSS("line-height", "32px");
+  await page.setViewportSize({ width: 768, height: tallViewportHeight });
+
+  await expect(heading).toHaveCSS("font-size", "28px");
+  await expect(heading).toHaveCSS("line-height", "36px");
+});
+
+test("test_h2_is_20px_on_phone_and_22px_from_768px", async ({ page }) => {
+  await openLoggedInProfile(page, 375);
+  const heading = page.getByRole("heading", { level: 2 }).first();
+
+  await expect(heading).toHaveCSS("font-size", "20px");
+  await expect(heading).toHaveCSS("line-height", "28px");
+  await page.setViewportSize({ width: 768, height: tallViewportHeight });
+
+  await expect(heading).toHaveCSS("font-size", "22px");
+  await expect(heading).toHaveCSS("line-height", "30px");
+});
+
+for (const width of [375, 768]) {
+  test(`test_h3_token_is_18px_with_26px_line_height_at_${width}px`, async ({
+    page,
+  }) => {
+    await openPageAtWidth(page, "/login", width);
+
+    // No page uses text-h3 yet, so a probe element reads the h3 tokens of
+    // app/globals.css and is removed again.
+    const headingThreeSize = await page.evaluate(() => {
+      const probeElement = document.createElement("div");
+      probeElement.style.fontSize = "var(--type-h3-size)";
+      probeElement.style.lineHeight = "var(--type-h3-line-height)";
+      document.body.append(probeElement);
+      const probeStyle = getComputedStyle(probeElement);
+      const size = {
+        fontSize: probeStyle.fontSize,
+        lineHeight: probeStyle.lineHeight,
+      };
+      probeElement.remove();
+      return size;
+    });
+
+    expect(headingThreeSize).toEqual({ fontSize: "18px", lineHeight: "26px" });
+  });
+}
+
+for (const { pageName, path } of [
+  { pageName: "login", path: "/login" },
+  { pageName: "register", path: "/register" },
+]) {
+  test(`test_bengali_${pageName}_title_is_not_cut_at_375px`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, "bn");
+
+    await openPageAtWidth(page, path, 375);
+
+    // One full 32px line of the phone h1, with nothing cut on any side
+    // (UI_DESIGN §4: Bengali vowel signs need the line height).
+    const heading = page.locator("h1");
+    const headingBox = await heading.boundingBox();
+    expect(Math.round(headingBox?.height ?? 0)).toBe(32);
+    await expect(heading).toHaveCSS("line-height", "32px");
+    const headingOverflow = await heading.evaluate((headingElement) => ({
+      isCutSideways: headingElement.scrollWidth > headingElement.clientWidth,
+      isCutBelow: headingElement.scrollHeight > headingElement.clientHeight,
+    }));
+    expect(headingOverflow).toEqual({ isCutSideways: false, isCutBelow: false });
+  });
+}
+
+test("test_button_is_40px_high_with_10px_corners_and_14px_text", async ({
+  page,
+}) => {
+  await openPageAtWidth(page, "/login", 1440);
+
+  const loginButton = page.locator("button[type='submit']");
+
+  const buttonBox = await loginButton.boundingBox();
+  expect(buttonBox?.height).toBe(40);
+  await expect(loginButton).toHaveCSS("border-top-left-radius", "10px");
+  await expect(loginButton).toHaveCSS("font-size", "14px");
+});
+
+test("test_bengali_button_text_wraps_without_cut_at_375px", async ({
+  page,
+}) => {
+  await setLocaleCookie(page, "bn");
+  await openPageAtWidth(page, "/login", 375);
+  const loginButton = page.locator("button[type='submit']");
+
+  // No real Bengali button is long enough to wrap (probe in T-428), so the
+  // test puts a long text into the real login button.
+  await loginButton.evaluate((button, longText) => {
+    const textWalker = document.createTreeWalker(button, NodeFilter.SHOW_TEXT);
+    const firstTextNode = textWalker.nextNode();
+    if (firstTextNode !== null) {
+      firstTextNode.textContent = longText;
+    }
+  }, longBengaliButtonText);
+
+  // The text wraps to more lines inside the button and is never cut
+  // (DESIGN_HANDOFF §3.6).
+  await expect(loginButton).toContainText(longBengaliButtonText);
+  const buttonBox = await loginButton.boundingBox();
+  expect(buttonBox?.height ?? 0).toBeGreaterThan(40);
+  const isTextCut = await loginButton.evaluate(
+    (button) => button.scrollWidth > button.clientWidth,
+  );
+  expect(isTextCut).toBe(false);
+  await expectNoHorizontalScroll(page);
+});
+
+test("test_primary_button_turns_darker_while_pressed", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  await expect(page.locator("button[type='submit']")).toHaveCSS(
+    "background-color",
+    ringColour,
+  );
+
+  const loginButton = await pressLoginButtonDown(page);
+
+  await expect(loginButton).toHaveCSS("background-color", primaryPressedColour);
+  await page.mouse.up();
+});
+
+test("test_pressed_button_shrinks_when_motion_is_allowed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openHydratedPage(page, "/login");
+
+  const loginButton = await pressLoginButtonDown(page);
+
+  await expect(loginButton).toHaveCSS("scale", "0.98");
+  await page.mouse.up();
+});
+
+test("test_pressed_button_does_not_shrink_with_reduced_motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHydratedPage(page, "/login");
+
+  const loginButton = await pressLoginButtonDown(page);
+
+  // motion-reduce:active:scale-100 in button.tsx (UI_DESIGN §13).
+  await expect(loginButton).toHaveCSS("scale", "1");
+  await page.mouse.up();
+});
+
+test("test_focused_input_shows_2px_ring_border_and_4px_halo", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const emailInput = page.locator("#login-email");
+
+  // Language switch, then the email field.
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Tab");
+
+  // Inputs show a border and the halo instead of the outline (UI_DESIGN
+  // §12, MEMORY D-247).
+  await expect(emailInput).toBeFocused();
+  await expect(emailInput).toHaveCSS("border-top-width", "2px");
+  await expect(emailInput).toHaveCSS("border-top-color", ringColour);
+  await expect(emailInput).toHaveCSS("box-shadow", focusHaloShadow);
+  await expect(emailInput).toHaveCSS("outline-style", "none");
+});
+
+test("test_invalid_input_keeps_red_border_while_focused", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  await page.getByRole("button", { name: "Log in" }).click();
+  const emailInput = page.locator("#login-email");
+  await expect(emailInput).toHaveAttribute("aria-invalid", "true");
+  await expect(emailInput).not.toBeFocused();
+  await expect(emailInput).toHaveCSS("border-top-width", "2px");
+  await expect(emailInput).toHaveCSS("border-top-color", destructiveColour);
+
+  // The error summary link moves the focus to the field.
+  await page
+    .getByRole("alert")
+    .getByRole("link", { name: /^Email: / })
+    .press("Enter");
+
+  await expect(emailInput).toBeFocused();
+  // The focus comes from the summary link; it must still be :focus-visible.
+  const isFocusVisible = await emailInput.evaluate((element) =>
+    element.matches(":focus-visible"),
+  );
+  expect(isFocusVisible).toBe(true);
+  await expect(emailInput).toHaveCSS("border-top-width", "2px");
+  await expect(emailInput).toHaveCSS("border-top-color", destructiveColour);
+});
+
+test("test_checkbox_has_6px_corners_and_2px_red_border_on_error", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+  const checkbox = page.locator("#registration-disclaimer-accepted");
+  await expect(checkbox).toHaveCSS("border-top-left-radius", "6px");
+
+  await page.locator("button[type='submit']").click();
+
+  await expect(checkbox).toHaveAttribute("aria-invalid", "true");
+  await expect(checkbox).toHaveCSS("border-top-width", "2px");
+  await expect(checkbox).toHaveCSS("border-top-color", destructiveColour);
+});
+
+test("test_login_error_alert_has_12px_corners_no_border_and_red_text", async ({
+  page,
+}) => {
+  await mockSupabasePasswordLoginRefusal(page, 400);
+  await openHydratedPage(page, "/login");
+  await page.locator("#login-email").fill(mockUserEmail);
+  await page.locator("#login-password").fill("invented-e2e-passphrase");
+
+  await page.locator("button[type='submit']").click();
+
+  const loginErrorAlert = page
+    .locator("[data-slot='alert']")
+    .filter({ hasText: "Login failed" });
+  await expect(loginErrorAlert).toBeVisible();
+  await expect(loginErrorAlert).toHaveCSS("border-top-left-radius", "12px");
+  await expect(loginErrorAlert).toHaveCSS("border-top-width", "0px");
+  await expect(loginErrorAlert).toHaveCSS("color", destructiveColour);
+});
+
+test("test_profile_cards_have_16px_corners_and_no_shadow", async ({ page }) => {
+  await openLoggedInProfile(page, 1440);
+
+  const profileCards = page.locator("[data-slot='card']");
+
+  // Normal cards use the border colour, not a shadow (UI_DESIGN §5).
+  await expect(profileCards).toHaveCount(3);
+  for (const profileCard of await profileCards.all()) {
+    await expect(profileCard).toHaveCSS("border-top-left-radius", "16px");
+    await expect(profileCard).toHaveCSS("box-shadow", "none");
+  }
+});
+
+test("test_profile_card_texts_are_16px_with_26px_line_height", async ({
+  page,
+}) => {
+  await openLoggedInProfile(page, 1440);
+
+  // The text under the h2 of the personal data and the security card.
+  const cardTexts = page.locator("[data-slot='card'] h2 + p");
+
+  await expect(cardTexts).toHaveCount(2);
+  for (const cardText of await cardTexts.all()) {
+    await expect(cardText).toHaveCSS("font-size", "16px");
+    await expect(cardText).toHaveCSS("line-height", "26px");
+  }
+});
+
+for (const width of [375, 1440]) {
+  test(`test_language_menu_ends_at_trigger_end_at_${width}px`, async ({
+    page,
+  }) => {
+    // No open animation, so the menu box is final at once.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openPageAtWidth(page, "/login", width);
+    const trigger = page.getByRole("button", { name: "Language: EN" });
+
+    await trigger.click();
+
+    // The right edge of the menu meets the right edge of the trigger
+    // (LanguageSwitch align="end").
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await expect
+      .poll(async () => {
+        const menuBox = await menu.boundingBox();
+        const triggerBox = await trigger.boundingBox();
+        const menuEnd = (menuBox?.x ?? 0) + (menuBox?.width ?? 0);
+        const triggerEnd = (triggerBox?.x ?? 0) + (triggerBox?.width ?? 0);
+        return Math.abs(menuEnd - triggerEnd);
+      })
+      .toBeLessThanOrEqual(1);
+  });
+}
+
+for (const { width, letterSpacing } of [
+  { width: 375, letterSpacing: "-0.15px" },
+  { width: 768, letterSpacing: "-0.16px" },
+]) {
+  test(`test_app_name_letter_spacing_is_minus_0_01em_at_${width}px`, async ({
+    page,
+  }) => {
+    await openPageAtWidth(page, "/login", width);
+
+    const appName = page.getByRole("banner").locator('p[lang="de"]');
+
+    // -0.01em of the 15px phone size and of the 16px size from 768px.
+    await expect(appName).toHaveCSS("letter-spacing", letterSpacing);
+  });
+}
+
+test.describe("touch mode", () => {
+  // A touch screen: (pointer: coarse) matches (mock-probes.spec.ts).
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("test_button_input_and_icon_button_are_44px_in_touch_mode", async ({
+    page,
+  }) => {
+    await openHydratedPage(page, "/login");
+
+    const touchHeights = [];
+    for (const touchTarget of [
+      page.getByRole("button", { name: "Log in" }),
+      page.locator("#login-email"),
+      page.getByRole("button", { name: "Show password" }),
+    ]) {
+      const targetBox = await touchTarget.boundingBox();
+      touchHeights.push(targetBox?.height);
+    }
+
+    // 44px touch targets (UI_DESIGN §12).
+    expect(touchHeights).toEqual([44, 44, 44]);
+  });
+});
