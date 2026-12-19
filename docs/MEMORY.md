@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.34
+**Document Version:** 1.35
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -1389,6 +1389,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): C1: the spinner before the text; C2: header v1.1 with a disabled trigger and a 200 px menu; C3: the wrong-login alert takes the focus; C4: 5 orbit rings in MidnightPanel or as own SVG in AuthFrame; C5: an `aside` by a new MidnightPanel prop; C6: title and links inside the form; C7: 13 px point texts; C8: the design's `px-4` on the submit button; Q2: a K check for the old frame texts in SCREENS and UI_DESIGN; Q3: one name column on S-04 until its design; Q4: copies of the error-summary and form axe tests in the new spec; T-428 before T-430.
 - Details: DESIGN_HANDOFF §3.5, §6, §7.2; UI_DESIGN §7; SCREENS §4; `docs/design/S-03/v1.0/spec.md` §3; MEMORY D-247, D-248, D-249; TASKS T-430
 
+#### D-291 · 2026-12-19 · S-04 Register v1.0 (T-431)
+- Decision: RegistrationForm follows S-04 v1.0 inside the auth frame: 16 px between blocks, 6 px from label to hint to input, the hint 14 / 20 px, the two consents 8 px apart, the disclaimer as an indented `details` with a turning `chevron-right` and a `--muted` box of five paragraphs, `external-link` after the privacy link, `arrow-right` after the submit text and hidden while loading, the 409 links in `--info` with weight 500, the consent label 14 / 22 px with weight 400 (`text-small` after the label's `leading-5`; our `cn` drops `leading-5`). Kept as built (C1–C10): site header v1.0; MidnightPanel with 3 rings; the panel as a `div`; title and log-in line outside the form; 14 px points; the Button rule `has-data-[icon=inline-end]:pr-3`; the built points margins; no `inputmode` and no `autocomplete` on the date of birth; `rel="noopener noreferrer"`; "Reactivate account" as a link to `/reactivate` in the secondary button look at size sm. New: C11 the two account alerts keep the AlertDescription spacing; C12 the disclaimer summary is 44 px high on touch screens; C13 the reactivate link keeps the size sm padding. Fixed in T-431: an error summary link of a consent led to its label, which cannot take the focus, because Base UI put the field id on its hidden input; each checkbox is now a native button (`nativeButton`, `render={<button type="button" />}`) that carries the id, and the link points at it. One shared `linkClassName` next to `buttonVariants` gives the plain links the design look; it is also applied to the three S-03 help links as a T-430 follow-up, because they showed `rgb(11, 18, 32)` without underline (Tailwind preflight). The summary uses the global focus ring. Every hand check of S-04 is automated in `register-page.spec.ts` with mocked services; three tests guard built layout.
+- Reason: `docs/design/S-04/v1.0/spec.md` §3 and `design.html`; DESIGN_HANDOFF §5 (focus, 44 px touch targets, built rules) and §7.5; Base UI `CheckboxRoot.js` (`rootId = nativeButton ? controlId : id`) and `useButton.js` (`type: 'button'` for a native button); the spec-first E2E run on the unchanged form (28 failed, 66 passed; the checkbox summary links did not move the focus; the S-03 links measured `rgb(11, 18, 32)`, `none`, `auto`); axe `link-in-text-block` (serious) without the underline; the developer chose these options on 2026-12-19.
+- Alternatives (all not chosen): Q1: `font-normal leading-[22px]` or a plain `<label>`; Q2: the design's 4 px and 6 px inside the account alerts; Q3: the design's 32 px summary; Q4: the design's `px-3.5` on the reactivate link; Q5: the design classes copied onto each link or a global `a` rule in `globals.css`; Q6: the register layout tests in `login-page.spec.ts`; Q7: the 768 px Bengali test left in `login-page.spec.ts`; Q8: code first, then mutations; checkbox focus: an optional per-item focus target in ErrorSummary, or the defect kept as a K check.
+- Details: DESIGN_HANDOFF §5, §6, §7.5; `docs/design/S-04/v1.0/spec.md` §3; MEMORY D-247, D-248, D-290; TASKS T-430, T-431
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1663,3 +1669,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-19 | 1.32 | D-249 (T-426: site header v1.0; order Logout → language switch kept; LogoutArea with one shared `useLogOut`; reset on logout; `lang="de"`; compact error Alert; menu keeps 220 px; no `finalFocus` change) |
 | 2026-12-19 | 1.33 | D-158 (T-427: Playwright E2E with mocked services; versions, Chromium only; build and start on port 3100 with invented public values; CI Build step unchanged (D-151); guard; typed `page.route` mocks; touch probe; no screenshot baselines; three PRs) |
 | 2026-12-19 | 1.34 | D-290 (T-430: S-03 Login and auth frame v1.0; floating card with MidnightPanel; 14 px points below 1024 px; eight conflicts kept as built; hand checks automated); §2.7 range D-290 – D-309 |
+| 2026-12-19 | 1.35 | D-291 (T-431: S-04 Register v1.0; ten conflicts kept as built plus C11–C13; checkbox focus fixed with a native button; shared link look, also on S-03 as a T-430 follow-up; hand checks automated) |
