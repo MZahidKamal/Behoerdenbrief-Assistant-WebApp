@@ -1,24 +1,27 @@
 /**
- * Frame of the auth pages (SCREENS §4, UI_DESIGN §7.4): on desktop a
- * calm info column on the left and the form column on the right; on
- * tablet and phone only the form column, centered. The language switch
+ * Frame of the auth pages (S-03 v1.0 `spec.md` §3.1): one floating card
+ * with the MidnightPanel info panel and the form column, and the legal
+ * links centred under the card. The panel is a band above the form below
+ * 1024px and a column on the left from 1024px. The language switch
  * is already in the site header of the root layout. Each auth page
  * renders the frame itself, so the login and register pages can hide the
  * whole frame until the login status is known (MEMORY D-237).
  */
-import { Check } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
-// The three short points of the info column (SCREENS S-03), in order.
+import { Card } from "@/components/ui/card";
+import { MidnightPanel } from "@/components/ui/MidnightPanel";
+
+// The three short points of the info panel (SCREENS S-03), in order.
 const infoPointKeys = [
   "pointBengaliHelp",
   "pointPrivacy",
   "pointEuData",
 ] as const;
 
-// The legal pages in the footer of the form column (SCREENS S-02).
+// The legal pages in the links under the card (SCREENS S-02).
 const legalPageLinks = [
   { href: "/legal/impressum", labelKey: "footerImpressum" },
   { href: "/legal/datenschutz", labelKey: "footerDatenschutz" },
@@ -32,48 +35,75 @@ export type AuthFrameProps = {
 };
 
 /**
- * The two-column frame around every auth page.
+ * The card frame around every auth page, with the legal links under it.
  *
  * @param props - The component props.
  * @param props.children - The auth page content, for example the form.
- * @returns The info column and the form column with the footer links.
+ * @returns The card with the info panel and the form column, and the legal
+ *   links.
  */
 export function AuthFrame({ children }: AuthFrameProps) {
   const translateAuthLayout = useTranslations("authLayout");
 
   return (
-    <div className="grid gap-8 lg:grid-cols-2 lg:gap-12">
-      {/* Info column: only on desktop, on the calm secondary colour. */}
-      <div className="hidden rounded-lg bg-secondary p-8 text-secondary-foreground lg:flex lg:flex-col lg:gap-6">
-        <p className="text-h2">{translateAuthLayout("tagline")}</p>
-        <ul className="flex flex-col gap-3">
-          {infoPointKeys.map((infoPointKey) => (
-            <li key={infoPointKey} className="flex items-center gap-3 text-body">
-              <Check aria-hidden="true" className="size-5 shrink-0 text-primary" />
-              {translateAuthLayout(infoPointKey)}
+    // The root layout gives 24px (32px from 1024px) above and below; the
+    // frame adds the rest: 40px above the card from 768px, 56px from
+    // 1024px, and 32px below on small screens (S-03 spec.md §3.1).
+    <div className="flex flex-col gap-5 pb-2 md:pt-4 lg:pt-6 lg:pb-0">
+      {/* One floating card, 400px wide below 1024px, 760px from 1024px
+          and 800px from 1280px. */}
+      <Card
+        variant="floating"
+        className="mx-auto w-full max-w-100 gap-0 py-0 lg:max-w-190 lg:flex-row xl:max-w-200"
+      >
+        {/* Info panel: a band above the form below 1024px, a 320px column
+            from 1024px and a 360px column from 1280px. The card clips the
+            corners, so the panel has none of its own. */}
+        <MidnightPanel className="min-h-0 gap-0 rounded-none px-6 py-5 lg:w-80 lg:flex-none lg:px-8 lg:py-10 xl:w-90">
+          {/* 17px has no type token: text-lead is 17/27px and 18/29px. */}
+          <p className="text-[17px] leading-6.5 font-semibold lg:text-2xl lg:leading-9">
+            {translateAuthLayout("tagline")}
+          </p>
+          {/* The numbers 01 to 03 replace the check icons. Below 1024px the
+              points share one wrapping row; numbers and texts stay at
+              14px, because content text is never smaller
+              (DESIGN_HANDOFF §4). */}
+          <ol className="flex flex-wrap gap-x-3.5 gap-y-1.5 lg:mt-4.5 lg:flex-col lg:gap-3">
+            {infoPointKeys.map((infoPointKey, infoPointIndex) => (
+              <li
+                key={infoPointKey}
+                className="flex items-baseline gap-1.5 lg:gap-3.5"
+              >
+                <span className="text-small font-semibold text-glow tabular-nums lg:text-xl lg:leading-6.5">
+                  {String(infoPointIndex + 1).padStart(2, "0")}
+                </span>
+                <span className="text-small text-midnight-muted lg:text-body lg:text-midnight-foreground">
+                  {translateAuthLayout(infoPointKey)}
+                </span>
+              </li>
+            ))}
+          </ol>
+        </MidnightPanel>
+
+        {/* Form column: the page content, for example the login form. */}
+        <div className="flex-1 p-6 md:p-8 lg:p-10">{children}</div>
+      </Card>
+
+      {/* The legal links, centred under the card. */}
+      <nav aria-label={translateAuthLayout("footerNavigationLabel")}>
+        <ul className="flex flex-wrap justify-center gap-4 text-small">
+          {legalPageLinks.map(({ href, labelKey }) => (
+            <li key={href}>
+              <Link
+                href={href}
+                className="text-muted-foreground underline underline-offset-2 hover:text-foreground"
+              >
+                {translateAuthLayout(labelKey)}
+              </Link>
             </li>
           ))}
         </ul>
-      </div>
-
-      {/* Form column: at most 440px wide, centered on small screens. */}
-      <div className="mx-auto flex w-full max-w-[440px] flex-col gap-8">
-        {children}
-        <nav aria-label={translateAuthLayout("footerNavigationLabel")}>
-          <ul className="flex flex-wrap gap-4 text-small">
-            {legalPageLinks.map(({ href, labelKey }) => (
-              <li key={href}>
-                <Link
-                  href={href}
-                  className="text-muted-foreground underline underline-offset-4 hover:text-foreground"
-                >
-                  {translateAuthLayout(labelKey)}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </nav>
-      </div>
+      </nav>
     </div>
   );
 }

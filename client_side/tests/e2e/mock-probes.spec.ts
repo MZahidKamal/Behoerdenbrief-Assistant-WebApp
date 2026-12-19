@@ -6,7 +6,11 @@
  */
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
 import { mockGetOwnAccount } from "@/tests/e2e/support/mock-api";
-import { startLoggedIn } from "@/tests/e2e/support/mock-supabase-auth";
+import {
+  holdSupabaseTokenRefresh,
+  startLoggedIn,
+  startWithExpiredSession,
+} from "@/tests/e2e/support/mock-supabase-auth";
 
 test("test_mocked_session_shows_logout_on_dashboard_without_unmocked_calls", async ({
   page,
@@ -21,6 +25,26 @@ test("test_mocked_session_shows_logout_on_dashboard_without_unmocked_calls", asy
   await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Profile" })).toBeVisible();
   await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("test_held_token_refresh_keeps_login_status_loading", async ({ page }) => {
+  await startWithExpiredSession(page);
+  await holdSupabaseTokenRefresh(page);
+  const refreshRequest = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith("/token?grant_type=refresh_token"),
+  );
+
+  await page.goto("/login");
+  await refreshRequest;
+
+  // The refresh never answers, so the login page shows only the loading
+  // text; login-page.spec.ts relies on this for "checking the login".
+  await expect(
+    page.getByRole("status").filter({ hasText: "Checking your login" }),
+  ).toBeVisible();
+  await expect(page.locator("#login-email")).toHaveCount(0);
 });
 
 test.describe("touch context", () => {

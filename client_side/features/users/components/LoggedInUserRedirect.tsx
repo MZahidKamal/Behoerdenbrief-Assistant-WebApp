@@ -63,7 +63,13 @@ export function LoggedInUserRedirect({
   // content stays hidden. A login on the page keeps the first known
   // status `unauthenticated`, so the form stays until its own redirect.
   if (firstKnownStatus !== "unauthenticated") {
-    return <LoadingText text={translateLoggedInUserRedirect("loadingText")} />;
+    // Only the spinner and the text, centred, without the frame (S-03
+    // spec.md §3.2).
+    return (
+      <div className="flex justify-center py-12">
+        <LoadingText text={translateLoggedInUserRedirect("loadingText")} />
+      </div>
+    );
   }
   return children;
 }

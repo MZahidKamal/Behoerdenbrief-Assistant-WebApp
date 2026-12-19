@@ -73,3 +73,36 @@ export async function mockGetOwnAccount(
     },
   );
 }
+
+/**
+ * Answer `GET /api/v1/me` with an API error as Problem Details with a
+ * `code` (lib/api/client.ts reads `code`, `title` and `detail`), for
+ * example 403 `account_deleted`.
+ *
+ * @param page - The Playwright page.
+ * @param status - The HTTP status of the error.
+ * @param code - The API error code.
+ */
+export async function mockGetOwnAccountError(
+  page: Page,
+  status: number,
+  code: string,
+): Promise<void> {
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/me`,
+    async (route) => {
+      const method = route.request().method();
+      if (method === "GET" || method === "OPTIONS") {
+        await fulfillJson(route, status, {
+          type: "about:blank",
+          title: "Invented E2E error",
+          status,
+          detail: "Invented E2E error detail.",
+          code,
+        });
+        return;
+      }
+      await route.fallback();
+    },
+  );
+}

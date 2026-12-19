@@ -117,6 +117,21 @@ describe("LoggedInUserRedirect", () => {
     expect(screen.queryByText(pageText)).toBeNull();
   });
 
+  it("test_logged_in_user_redirect_centres_loading_text", () => {
+    // Act
+    renderLoggedInUserRedirect("loading");
+
+    // Assert: spinner and text sit centred (S-03 spec.md §3.2).
+    const loadingElement = screen.queryByRole("status");
+    expect(loadingElement).not.toBeNull();
+    const wrapperClassNames = Array.from(
+      (loadingElement as HTMLElement).parentElement?.classList ?? [],
+    );
+    expect(wrapperClassNames).toEqual(
+      expect.arrayContaining(["flex", "justify-center", "py-12"]),
+    );
+  });
+
   it("test_logged_in_user_redirect_shows_children_when_logged_out", () => {
     // Act
     renderLoggedInUserRedirect("unauthenticated");
