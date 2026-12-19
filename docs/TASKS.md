@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.21
+**Document Version:** 1.22
 **Status:** Draft
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -32,9 +32,9 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431 (24) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-435 (27) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
-| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402 (49) | Register, verify, log in, profile; manual reference numbers removed |
+| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402, T-432 (50) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
 | M07 Background Worker | T-120 – T-127, T-389 (9) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 431 tasks.
+Total: 435 tasks.
 
 ## 3. Tasks
 
@@ -543,6 +543,25 @@ Total: 431 tasks.
   - Read: DESIGN_HANDOFF §3.5, §5, §7.2, §7.3, §7.5, §9; `docs/design/S-04/v1.0/`; MEMORY D-247, D-248, D-249, D-290
   - Learn: Building a long form into a shared page frame
   - Note: Conflicts with the design, each kept as built (the approved design stays unchanged; MEMORY D-247, D-249, D-290): (1) site header v1.0 as built, not v1.1 (D-290 C2); (2) MidnightPanel keeps its 3 orbit rings, not the 5 of `design.html` (C4); (3) the info panel stays a `div`, not an `aside` (C5); (4) the title and the log-in line stay outside the `<form>` (C6); (5) the point numbers and texts are 14 px below 1024 px, not 13 px (C7); (6) the submit button keeps the Button rule `has-data-[icon=inline-end]:pr-3`, not `px-4` (C8); (7) the points list keeps the built margins, not `mt-2.5 lg:mt-7`, so S-03 stays unchanged; (8) the date of birth field gets no `inputmode="numeric"` and no `autocomplete="bday"`, because a numeric keypad often has no "." key; (9) the privacy link keeps `rel="noopener noreferrer"`, not `noopener`; (10) "Reactivate account" stays a link to `/reactivate`, styled as a secondary button at size sm. After T-431, T-428 and T-429 do not wait for the S-05, S-06 or S-08 designs.
+
+- [ ] **T-433** · Frontend: Design System v2.1: tokens, fonts and theme switch
+  - Done when: `app/globals.css` holds the Design System v2.1 tokens for the light and the dark theme (`docs/design/design-system/v2.1/spec.md` §5.1, §5.2, §5.4, §5.5, §5.6); the retired tokens `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow` are gone and their uses take the replacements of §5.6; the type scale of §5.3 is in place, and no Bengali text style goes below line height 1.6 (MEMORY D-294); `next/font` loads Geist, Geist Mono, Instrument Serif, Noto Sans Bengali and Tiro Bangla with the weights of §5.3 (§6); the theme switch (Light, Dark, System; `spec.md` §3.1) sits in the site header after the language switch, built with next-themes (exact version with the 7-day cooldown, MEMORY D-153), with the theme class on `<html>` before the first paint, and the `themeSwitch.*` keys are in both message files (DESIGN_HANDOFF §7.1). Tests cover the tokens, the line heights and the theme switch. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, DESIGN_HANDOFF §3 describes the v2.1 tokens and fonts as built, and the §6 row "Design System" says "Partly implemented v2.1 (T-433; T-434, T-435 open)"
+  - Depends on: none open
+  - Read: DESIGN_HANDOFF §3, §5, §7.1, §9; `docs/design/design-system/v2.1/`; MEMORY D-153, D-244, D-247, D-248, D-294
+  - Learn: Theme tokens for light and dark, and a theme switch without a flash
+  - Note: The theme is stored per browser (MEMORY D-294 Q3); `spec.md` §3.1 says "stored per user", and storage per account stays open as a later backend and frontend task, not created now. Open item until the design chat fixes the spec: the v2.1 Bengali values below 1.6 (`spec.md` lines 141 – 143 and 146). MidnightPanel uses `--midnight` and `--glow` today; this task plans its look after the retirement.
+
+- [ ] **T-434** · Frontend: Design System v2.1: component looks
+  - Done when: every component in `components/ui/` and the own shared components match their looks and states in `spec.md` §3.4 and `design.html` (sections 7 and 8), in light and dark, in English and Bengali; the focus behaviour follows §3.2; the new Button size `lg` (44 px, the full-width main button on auth pages, §3.5); the Badge variants neutral and deadline; the site header is 64 px (§3.5, §5.5) with the header controls of §3.4. Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5). Tests cover the new variants and sizes. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Partly implemented v2.1 (T-433, T-434; T-435 open)"
+  - Depends on: T-433
+  - Read: DESIGN_HANDOFF §3, §5, §7, §9; `docs/design/design-system/v2.1/`; MEMORY D-247, D-248, D-249, D-294
+  - Learn: Moving a component library to a new design system
+
+- [ ] **T-435** · Frontend: Design System v2.1: form structure changes
+  - Done when: the form changes of `spec.md` §3.5 are built: the hint sits under the input, and the input keeps `aria-describedby` for the error and the hint; fields that share a row use CSS grid with `subgrid`, so the inputs stay on one line; on auth pages the form title is the page `h1` and the tagline a paragraph. The Playwright specs that find headings change with it (`admin-layout`, `two-factor`, `design-system`, `register-page`, `login-page`, `logout`). DESIGN_HANDOFF §7.2, §7.5, §7.9 and §7.11 describe the new structure. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v2.1"
+  - Depends on: T-434
+  - Read: DESIGN_HANDOFF §5, §7, §9; `docs/design/design-system/v2.1/spec.md` §3.4, §3.5; MEMORY D-290, D-291, D-294
+  - Learn: An accessible field structure with subgrid and `aria-describedby`
 
 
 ### M04 Continuous Integration
@@ -2949,3 +2968,4 @@ Total: 431 tasks.
 | 2026-12-19 | 1.19 | T-429 done: forms, loading states, axe and zoom E2E in `form-pages.spec.ts` and `loading-texts.spec.ts`; `openPageAtWidth` moved to `tests/e2e/support/page-helpers.ts` |
 | 2026-12-19 | 1.20 | T-108 done: optional TOTP 2FA for users, built design-independent on Design System v1.1 (MEMORY D-292); new backend task T-432 (`aal2` on user endpoints for 2FA users) |
 | 2026-12-19 | 1.21 | T-117 done: admin layout with access check, built design-independent on Design System v1.1 (MEMORY D-293); K-72, K-73 |
+| 2026-12-20 | 1.22 | New tasks T-433 (Design System v2.1: tokens, fonts and theme switch), T-434 (component looks) and T-435 (form structure changes) in M03 (MEMORY D-294); the milestone table lists T-432 in M05 (50); M03 27; total 435 |
