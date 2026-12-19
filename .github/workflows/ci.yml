@@ -205,6 +205,48 @@ jobs:
           NEXT_TELEMETRY_DISABLED: "1"
         run: npm run build
 
+      # The Playwright version from package-lock.json keys the browser cache,
+      # so a new version downloads a new browser.
+      - name: Read the Playwright version
+        id: playwright-version
+        run: >-
+          node --print
+          "'version=' + require('./package-lock.json')
+          .packages['node_modules/@playwright/test'].version"
+          >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browser
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
+
+      # Only the Chromium headless shell. --with-deps installs the Linux
+      # libraries it needs (apt); they are not cached, so the step also runs
+      # on a cache hit and then only checks the browser.
+      - name: Install the Playwright browser
+        run: npx playwright install --with-deps --only-shell chromium
+
+      # E2E tests against a production build on port 3100. Playwright makes
+      # its own build with invented public values (playwright.config.ts), so
+      # the Build step above still proves a build without them (D-151).
+      - name: Run E2E tests (Playwright)
+        id: end-to-end-tests
+        run: npm run test:e2e
+
+      # Only when the E2E tests failed: the HTML report and the screenshots
+      # and traces of the failed tests. Paths count from the repository root.
+      - name: Upload Playwright report and results
+        if: failure() && steps.end-to-end-tests.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-report
+          path: |
+            client_side/playwright-report
+            client_side/test-results
+          retention-days: 7
+          if-no-files-found: warn
+
       # The OpenAPI export builds the backend app in memory, so it needs uv
       # and Python, with the same versions as server_side/Dockerfile.
       - name: Set up uv and Python

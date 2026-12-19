@@ -1,0 +1,44 @@
+import type { Route } from "@playwright/test";
+
+/**
+ * Give the CORS headers for a mocked answer. The page runs on port 3100
+ * and the invented services on other ports, so every answer is
+ * cross-origin and the browser checks these headers.
+ *
+ * @param route - The intercepted request.
+ * @returns The CORS headers that let the page read the answer.
+ */
+function buildCorsHeaders(route: Route): Record<string, string> {
+  const requestHeaders = route.request().headers();
+  return {
+    "access-control-allow-origin": requestHeaders["origin"] ?? "*",
+    "access-control-allow-credentials": "true",
+    "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    "access-control-allow-headers":
+      requestHeaders["access-control-request-headers"] ?? "*",
+  };
+}
+
+/**
+ * Answer an intercepted request with JSON, or answer its CORS preflight.
+ *
+ * @param route - The intercepted request.
+ * @param status - The HTTP status of the answer.
+ * @param body - The JSON body; none for an empty answer such as 204.
+ */
+export async function fulfillJson(
+  route: Route,
+  status: number,
+  body?: unknown,
+): Promise<void> {
+  if (route.request().method() === "OPTIONS") {
+    await route.fulfill({ status: 204, headers: buildCorsHeaders(route) });
+    return;
+  }
+  await route.fulfill({
+    status,
+    headers: buildCorsHeaders(route),
+    contentType: "application/json",
+    body: body === undefined ? "" : JSON.stringify(body),
+  });
+}

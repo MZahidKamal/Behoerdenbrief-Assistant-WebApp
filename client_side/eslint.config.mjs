@@ -51,6 +51,9 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     // Generated coverage report of Vitest.
     "coverage/**",
+    // Generated Playwright results and HTML report.
+    "test-results/**",
+    "playwright-report/**",
     // Generated API types; never edited by hand (RULES §5, MEMORY D-144).
     "lib/api/schema.d.ts",
   ]),

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.12
+**Document Version:** 1.13
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -32,7 +32,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-426 (19) | Layout, translations, API client, generated types, auth client, PWA shell |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-429 (22) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402 (49) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 426 tasks.
+Total: 429 tasks.
 
 ## 3. Tasks
 
@@ -508,6 +508,25 @@ Total: 426 tasks.
   - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v1.0/`; MEMORY D-246, D-247
   - Learn: Building a page part from an approved design on top of the Design System
   - Note: Done on 2026-12-19. SiteHeader stays a Server Component with the v1.0 sizes (56 px high, app name 15 px and 16 px from 768 px with `lang="de"`, gaps 4 and 12 px); the button order Logout → language switch is kept (DESIGN_HANDOFF §5). A new client LogoutArea shares one `useLogOut` with LogoutButton and shows the logout error as a compact error Alert under the header, aligned right; it clears the error when no user is logged in. The language switch gets the saving look (enabled, `--border`, `--muted-foreground`); the menu keeps 220 px. No `finalFocus` change: the reported focus loss after Esc did not reproduce in the browser. All 776 client tests passed with 100 % coverage; 4 of 4 type 1 mutations killed. No new dependency. Decision in MEMORY D-249.
+
+- [x] **T-427** · Frontend: Playwright E2E setup, site header and logout tests
+  - Done when: `npm run test:e2e` runs Playwright in Chromium against `next build` plus `next start` on port 3100 with invented public values; `page.route` mocks answer Supabase Auth and the API, and a guard fails every unmocked request; the site header and logout hand tests of T-426 pass, logged out and logged in, with axe on the login page; the `frontend` CI job runs them
+  - Depends on: T-426
+  - Read: ARCHITECTURE §9.3, §13.3; RULES §10.2; MEMORY D-158
+  - Learn: Browser tests with mocked services
+  - Note: Done on 2026-12-19. 36 tests, with a guard self-test and two probes (mocked session, pointer coarse); two local runs and one with `CI=1` without a failure; 4 of 4 type 1 mutations killed. New dev packages `@playwright/test` 1.66.0 and `@axe-core/playwright` 4.14.1. Decision in MEMORY D-158.
+
+- [ ] **T-428** · Frontend: E2E of the design tokens and components
+  - Done when: The T-423 and T-424 hand tests run in Playwright with mocked services: page colours, focus ring with offset on buttons and links, favicon and app icon, h1–h3 sizes on phones and from 768 px, Bengali not cut at 375 px; buttons 40 px with 10 px corners and 14 px text, darker when pressed, no shrink with reduced motion, Bengali wrap at 375 px; input focus with 2 px border and halo, a red input stays red on focus; links underlined; checkbox 6 px corners and 2 px red border on error; login error alert 12 px corners, no border, red text; profile cards 16 px corners, no shadow, 14 px description; 44 px touch sizes
+  - Depends on: T-427
+  - Read: UI_DESIGN §3–§5, §9, §12, §13; MEMORY D-158
+  - Learn: Checking a design system in the browser
+
+- [ ] **T-429** · Frontend: E2E of forms, loading states, axe and zoom
+  - Done when: On all 8 forms (login, register, verify code, reset request, new password, complete profile, personal data, password change) the error summary takes the focus and every link moves the focus to its field, also in Bengali at 375 px; the three loading texts show the spinner and muted text with slow mocked answers, and reduced motion stops the spinner; axe finds no WCAG 2.2 AA violation on all 8 pages in English and Bengali; no page scrolls sideways at 320 px CSS width
+  - Depends on: T-427
+  - Read: UI_DESIGN §11, §12; SCREENS; MEMORY D-158
+  - Learn: Testing forms and accessibility on every page
 
 
 ### M04 Continuous Integration
@@ -2612,11 +2631,12 @@ Total: 426 tasks.
   - Read: ARCHITECTURE §9.3
   - Learn: Test setup against real auth
 
-- [ ] **T-358** · Playwright setup
-  - Done when: Playwright runs against the Compose stack and the local Supabase with phone, tablet and desktop viewports; test users created and removed
-  - Depends on: T-357, T-060
-  - Read: ARCHITECTURE §9.3
+- [ ] **T-358** · Playwright against the full stack
+  - Done when: The T-427 Playwright config also runs against the Compose stack and the local Supabase (real auth instead of `page.route` mocks) with phone, tablet and desktop widths; test users are created and removed; the `e2e` job of `deploy.yml` runs it
+  - Depends on: T-357, T-060, T-427
+  - Read: ARCHITECTURE §9.3, §13.3; MEMORY D-158
   - Learn: End-to-end test infrastructure
+  - Note: The Playwright install, the config, the widths and the CI steps of the `frontend` job came with T-427 (MEMORY D-158).
 
 - [ ] **T-359** · Playwright with Allure
   - Done when: `allure-playwright` reporter, labels, steps and screenshots on failure
@@ -2895,3 +2915,4 @@ Total: 426 tasks.
 | 2026-12-18 | 1.10 | New task T-426 (Frontend: Site header v1.0) in M03, from the approved site header v1.0 (DESIGN_HANDOFF 0.6); depends on T-425; milestone range and total 426 |
 | 2026-12-19 | 1.11 | T-425 done (MEMORY D-248) |
 | 2026-12-19 | 1.12 | T-426 done (MEMORY D-249) |
+| 2026-12-19 | 1.13 | New tasks T-427 (done), T-428 and T-429 in M03 (Playwright E2E of the M03 screens); T-358 narrowed to the full stack, the test users and the `deploy.yml` job, on top of T-427; milestone range and total 429 (MEMORY D-158) |

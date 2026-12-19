@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.90
+**Document Version:** 0.91
 **Status:** Draft
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-19
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -133,7 +133,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Payments UI | Stripe Checkout and Customer Portal (hosted by Stripe) | Payment pages handled by Stripe; less security burden |
 | Lint | ESLint 10 with the Next.js configuration (`eslint-config-next`); exact versions, and TypeScript stays on 5.x (MEMORY D-155) | Already set up by create-next-app |
 | Unit / component tests | Vitest + React Testing Library (with `@testing-library/dom`), `jsdom`, `@vitejs/plugin-react`, `@vitest/coverage-v8` | Fast, modern test runner with coverage (RULES §10) |
-| E2E tests | Playwright, `allure-playwright` | Real browser tests including mobile and tablet viewports; results in the Allure report |
+| E2E tests | Playwright (`@playwright/test`), `@axe-core/playwright`, `allure-playwright` (T-359) | Real browser tests in Chromium with phone, tablet and desktop widths and axe checks; services mocked with `page.route` (MEMORY D-158) |
 | Error monitoring | Sentry (Next.js SDK) | Frontend errors in the same place as backend errors |
 
 ### 3.3 Platform
@@ -368,7 +368,8 @@ client_side/
 │   └── service-worker.js       # Push and notification clicks only; no fetch handler, no cache
 ├── tests/
 │   ├── unit/                   # Vitest + RTL
-│   └── e2e/                    # Playwright
+│   └── e2e/                    # Playwright; support/: guard, mocks, helpers
+├── playwright.config.ts        # E2E: build, start on port 3100, invented public values
 ├── Dockerfile                  # Local development container only (§12.2)
 ├── .dockerignore
 └── .env.example
@@ -736,7 +737,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 | Backend API | pytest + httpx | Every endpoint: success, validation errors, auth, permissions | Every push and PR |
 | Celery task | pytest (eager mode) | Tasks run synchronously: status transitions, retries, failure handling | Every push and PR |
 | Frontend unit / component | Vitest + RTL | Components, hooks, form validation | Every push and PR |
-| E2E | Playwright | Full user and admin flows in real browsers | Push to `main`, before deploy |
+| E2E | Playwright | Screens in a real browser with mocked services (MEMORY D-158); later full user and admin flows on the stack (T-358) | Every push and PR (`frontend` job); full stack: push to `main`, before deploy |
 | MCP | pytest + MCP client from the SDK | Tools, resource and prompt over HTTP and stdio; token checks; no personal data | Every push and PR |
 | LLM / RAG evaluation | Separate script | Accuracy and authority recognition on real anonymised letters of all launch authorities | No (run manually) |
 
@@ -818,8 +819,8 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 
 **E2E tests** (`tests/e2e/`)
 
-- Playwright against the Docker Compose stack.
-- **External services in E2E:** Supabase Auth and Storage are **real** (the local Supabase, started with `supabase start`, locally and in CI); Stripe uses **test mode**; LLM, email, push and crawler are **fake**.
+- Two stages. Now (T-427 – T-429): Playwright in Chromium against `next build` plus `next start` on port 3100 with invented public values; `page.route` mocks answer Supabase Auth and the API, typed with the generated API types, and a guard fails every unmocked request (MEMORY D-158). Later (T-358): the same config against the Docker Compose stack.
+- **External services in the full-stack stage:** Supabase Auth and Storage are **real** (the local Supabase, started with `supabase start`, locally and in CI); Stripe uses **test mode**; LLM, email, push and crawler are **fake**.
 - Verification codes are obtained in the test setup through the Supabase Admin API or from the local Mailpit instead of a real mailbox (method confirmed in K-06); test users are created and removed by the test setup.
 - Viewports: mobile phone, tablet (iPad) and desktop.
 - Scenarios:
@@ -1091,6 +1092,7 @@ ci.yml — on every pull request to main and every push to main:
   frontend job (runs in client_side/):
     npm ci → npm audit --audit-level=high → eslint → next typegen → tsc --noEmit
     → vitest with coverage ≥ 70 % → next build (no NEXT_PUBLIC_* values needed)
+    → Playwright E2E (own build with invented public values; Chromium headless shell, cached; report and results uploaded on failure, 7 days)
     → uv sync --locked (server_side/) → regenerate API types from OpenAPI
     → fail if openapi.json or schema.d.ts changed
   docker job (runs in server_side/, in parallel with the other jobs):
@@ -1248,3 +1250,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-18 | 0.88 | Header: pointer to DESIGN_HANDOFF.md (MEMORY D-241) |
 | 2026-12-18 | 0.89 | §11.1: `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` renamed to `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL` (required, Redis form, secret; local databases 1 and 2); the app refuses to start when one of Celery's own URL variables is set; `TEST_REDIS_URL` must not equal them (MEMORY D-270) |
 | 2026-12-18 | 0.90 | §3.2: `cn` is set up with the Design System tokens in `lib/class-name-merge.ts`; an ESLint `no-restricted-syntax` rule allows the package only there (T-424, MEMORY D-246) |
+| 2026-12-19 | 0.91 | §3.2 E2E row with axe; §6 `playwright.config.ts`; §9.1, §9.3 E2E in two stages (mocked services now, full stack in T-358); §13.3 Playwright steps in the `frontend` job (T-427, MEMORY D-158) |

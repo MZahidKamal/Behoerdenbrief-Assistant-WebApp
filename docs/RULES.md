@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.20
+**Document Version:** 0.21
 **Status:** Draft
-**Last updated:** 2026-12-15
+**Last updated:** 2026-12-19
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -91,7 +91,7 @@ Run before every commit and before saying a task is done:
 | `client_side/` | `npx tsc --noEmit` | TypeScript types (strict) |
 | `client_side/` | `npm run test -- --coverage` | Vitest with coverage (70 %) |
 | `client_side/` | `npm run generate:api-types` | Regenerates the API types (§5); `git diff` must show no change unless the API changed on purpose |
-| root | `docker compose up` + `npx playwright test` (in `client_side/`) | E2E tests (needs the running stack, ARCHITECTURE §9.3) |
+| `client_side/` | `npm run test:e2e` | Playwright E2E: builds and starts on port 3100 with mocked services (MEMORY D-158); the full stack comes with T-358 |
 
 Manual MCP check (local only, not in CI, not a project dependency): with the backend running, `npx @modelcontextprotocol/inspector` opens the MCP Inspector, which connects to `http://localhost:8000/mcp` with a development MCP access token, or starts `uv run python -m app.command_line run_mcp_server_local`; use it to list and call the tools, read the resource and get the prompt **(verify the current Inspector usage)**.
 
@@ -341,7 +341,7 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 
 - New behaviour gets tests in the same PR; a bug fix starts with a test that fails without the fix.
 - Test names: **`test_<action>_<result>_when_<condition>`**, e.g. `test_upload_letter_returns_403_when_monthly_limit_reached`, `test_lock_reply_draft_creates_version_two_when_version_one_exists`.
-- Frontend test names (Vitest `it(...)`) follow the same form and have at most 73 characters; in an `it.each` name, the `%s` counts as written.
+- Frontend test names (Vitest `it(...)` and Playwright `test(...)`) follow the same form and have at most 73 characters; in an `it.each` name or a name built in a loop, the variable part counts as written.
 - One behaviour per test; arrange – act – assert, separated by blank lines.
 - Shared test data through fixtures and factory functions in `tests/conftest.py` and `tests/factories/`; invented names and addresses only.
 - No network access in automated tests except E2E (real Supabase Auth and Storage, Stripe test mode, ARCHITECTURE §9.3).
@@ -410,3 +410,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-03 | 0.18 | §11.1: the ruleset `main` enforces green CI (`backend`, `frontend`, `docker`), squash only and no bypass; renaming a CI job needs a ruleset change (T-069, MEMORY D-154) |
 | 2026-12-11 | 0.19 | §4.1: the "Dependency injection" row names `core/dependencies.py` for app-wide dependencies and passing a repository module directly (T-085, MEMORY D-186, D-189) |
 | 2026-12-15 | 0.20 | §10.2: frontend test names at most 73 characters (T-097, confirmed by the developer on 2026-12-15) |
+| 2026-12-19 | 0.21 | §1.5: `npm run test:e2e`; §10.2: Playwright test names (T-427, MEMORY D-158) |

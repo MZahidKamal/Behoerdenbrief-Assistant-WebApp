@@ -1,0 +1,75 @@
+import type { Page } from "@playwright/test";
+
+import type { components } from "@/lib/api/schema";
+import { fulfillJson } from "@/tests/e2e/support/mock-http";
+import {
+  mockUserEmail,
+  mockUserId,
+} from "@/tests/e2e/support/mock-supabase-auth";
+
+// The invented API address of playwright.config.ts; requestApi adds the
+// path (lib/api/client.ts `buildRequestUrl`).
+const apiBaseUrl = "http://127.0.0.1:54398";
+
+/** The body of `GET /api/v1/me` (generated API types). */
+export type OwnAccountResponse = components["schemas"]["OwnAccountResponse"];
+
+/**
+ * Build the own account of the invented E2E user: an active user with a
+ * complete profile, so the user pages show (UserRouteGuard).
+ *
+ * @param changedFields - Fields that differ from the default account.
+ * @returns The account as `GET /api/v1/me` returns it.
+ */
+export function buildOwnAccountResponse(
+  changedFields: Partial<OwnAccountResponse> = {},
+): OwnAccountResponse {
+  return {
+    id: mockUserId,
+    customer_number: "K-100001",
+    email: mockUserEmail,
+    first_name: "Amina",
+    last_name: "Rahman",
+    date_of_birth: "1990-04-12",
+    address: {
+      address_line: "Musterstraße 1",
+      postal_code: "10115",
+      city: "Berlin",
+    },
+    account_status: "active",
+    role: "user",
+    is_profile_complete: true,
+    notification_settings: {
+      reminder_email_enabled: true,
+      reminder_push_enabled: false,
+      reminder_days_before_deadline: [7, 3, 1],
+    },
+    created_at: "2026-11-02T09:15:00Z",
+    ...changedFields,
+  };
+}
+
+/**
+ * Answer `GET /api/v1/me` (useOwnAccount, useLogIn) with the account.
+ * Other methods on the same path fall through to the next handler, and
+ * at the end to the guard.
+ *
+ * @param page - The Playwright page.
+ * @param ownAccount - The account to return.
+ */
+export async function mockGetOwnAccount(
+  page: Page,
+  ownAccount: OwnAccountResponse = buildOwnAccountResponse(),
+): Promise<void> {
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/me`,
+    async (route) => {
+      const method = route.request().method();
+      if (method === "GET" || method === "OPTIONS") {
+        await fulfillJson(route, 200, ownAccount);
+        return;
+      }
+      await route.fallback();
+    },
+  );
+}
