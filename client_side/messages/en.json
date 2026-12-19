@@ -198,6 +198,21 @@
     "errorTitle": "Your account could not be loaded",
     "retryButton": "Try again"
   },
+  "adminRouteGuard": {
+    "loadingText": "Checking your admin access …",
+    "refusedTitle": "No admin access",
+    "errorTitle": "The admin area could not be loaded",
+    "retryButton": "Try again"
+  },
+  "adminNavigation": {
+    "navigationLabel": "Admin navigation",
+    "adminLabel": "Admin",
+    "authoritiesLink": "Authorities",
+    "userAreaLink": "Back to the user area"
+  },
+  "adminAuthorities": {
+    "title": "Authorities"
+  },
   "dashboard": {
     "title": "Home",
     "profileLink": "Profile"

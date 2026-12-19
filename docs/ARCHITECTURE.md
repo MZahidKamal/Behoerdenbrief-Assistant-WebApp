@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.91
+**Document Version:** 0.92
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -321,6 +321,7 @@ client_side/
 │   │   └── layout.tsx          # Route guard for every user page (UserRouteGuard, SCREENS §1.1)
 │   ├── admin/                  # authorities, sources, plans, usage, users, billing, mcp-tokens,
 │   │                           # audit-log (2FA required)
+│   │   └── layout.tsx          # UserRouteGuard, then AdminRouteGuard; admin navigation (SCREENS S-16)
 │   ├── legal/                  # impressum, datenschutz, agb
 │   ├── account-deleted/        # public page after account deletion
 │   ├── manifest.ts             # PWA manifest, served at /manifest.webmanifest
@@ -337,7 +338,7 @@ client_side/
 │   ├── profile/                # profile completion form, profile page cards, their schemas and hook
 │   ├── notifications/          # push permission, subscription to Web Push
 │   ├── billing/                # plan display, Stripe Checkout / Portal redirects, invoices
-│   └── admin/
+│   └── admin/                  # admin paths, route guard and its decision, access check hook, admin navigation
 ├── components/ui/              # Shared Tailwind components (Button, Card, …)
 ├── i18n/
 │   ├── request.ts              # next-intl: UI language from the cookie, loads the messages
@@ -1251,3 +1252,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-18 | 0.89 | §11.1: `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` renamed to `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL` (required, Redis form, secret; local databases 1 and 2); the app refuses to start when one of Celery's own URL variables is set; `TEST_REDIS_URL` must not equal them (MEMORY D-270) |
 | 2026-12-18 | 0.90 | §3.2: `cn` is set up with the Design System tokens in `lib/class-name-merge.ts`; an ESLint `no-restricted-syntax` rule allows the package only there (T-424, MEMORY D-246) |
 | 2026-12-19 | 0.91 | §3.2 E2E row with axe; §6 `playwright.config.ts`; §9.1, §9.3 E2E in two stages (mocked services now, full stack in T-358); §13.3 Playwright steps in the `frontend` job (T-427, MEMORY D-158) |
+| 2026-12-19 | 0.92 | §6: `app/admin/layout.tsx` and the contents of `features/admin/` (T-117, MEMORY D-293) |
