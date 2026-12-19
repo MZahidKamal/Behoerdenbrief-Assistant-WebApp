@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.14
+**Document Version:** 0.15
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -54,9 +54,9 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 
 ### 3.1 Stack
 
-- **Next.js 16.4.6** (App Router) with **React 19.3.1** and **Tailwind CSS 4.3.5** (theme tokens as CSS variables in `app/globals.css`, linked to Tailwind with `@theme inline`).
-- **next-intl 4.16.2** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
-- **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.9.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.85.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
+- **Next.js 16.5.1** (App Router) with **React 19.3.1** and **Tailwind CSS 4.3.5** (theme tokens as CSS variables in `app/globals.css`, linked to Tailwind with `@theme inline`).
+- **next-intl 4.17.2** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
+- **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.9.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.91.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
 - Tailwind breakpoints stay at their defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px. Layout changes happen only at `md`, `lg` and `xl`.
 - **Light mode only.** The code has no dark mode. Do not design a dark mode.
 
@@ -491,3 +491,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-19 | 0.12 | Header: MEMORY D-291 added to the source documents. §6: S-04 Register "Implemented v1.0" (T-431, MEMORY D-291). §7.5: built rules for the checkbox as a native button, the 44 px disclaimer summary on touch screens, the alert spacing and the reactivate padding |
 | 2026-12-19 | 0.13 | Header: MEMORY D-292 added to the source documents. §6: the S-03 2FA step is built design-independent (T-108, MEMORY D-292); its look is still to come |
 | 2026-12-19 | 0.14 | Header: MEMORY D-293 added to the source documents. §6: the S-16 admin layout is built design-independent (T-117, MEMORY D-293); its look is still to come |
+| 2026-12-19 | 0.15 | §3.1: versions of Next.js (16.5.1), next-intl (4.17.2) and lucide-react (1.91.0) after Dependabot PR #169 |
