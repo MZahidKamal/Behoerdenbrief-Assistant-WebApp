@@ -198,6 +198,21 @@
     "errorTitle": "আপনার অ্যাকাউন্ট লোড করা যায়নি",
     "retryButton": "আবার চেষ্টা করুন"
   },
+  "adminRouteGuard": {
+    "loadingText": "আপনার অ্যাডমিন অ্যাক্সেস যাচাই করা হচ্ছে …",
+    "refusedTitle": "অ্যাডমিন অ্যাক্সেস নেই",
+    "errorTitle": "অ্যাডমিন অংশ লোড করা যায়নি",
+    "retryButton": "আবার চেষ্টা করুন"
+  },
+  "adminNavigation": {
+    "navigationLabel": "অ্যাডমিন নেভিগেশন",
+    "adminLabel": "অ্যাডমিন",
+    "authoritiesLink": "কর্তৃপক্ষসমূহ",
+    "userAreaLink": "ব্যবহারকারী অংশে ফিরে যান"
+  },
+  "adminAuthorities": {
+    "title": "কর্তৃপক্ষসমূহ"
+  },
   "dashboard": {
     "title": "হোম",
     "profileLink": "প্রোফাইল"

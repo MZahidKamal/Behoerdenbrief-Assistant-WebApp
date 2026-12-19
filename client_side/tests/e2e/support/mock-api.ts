@@ -134,6 +134,49 @@ export async function mockGetOwnAccountError(
 }
 
 /**
+ * Answer the admin access check `GET /api/v1/admin/authorities`
+ * (AdminRouteGuard, MEMORY D-293): an empty list, or an API error with a
+ * `code`, for example 403 `mfa_required`.
+ *
+ * @param page - The Playwright page.
+ * @param refusal - The status and code of the error; leave out for access.
+ * @returns The number of access checks the page sent so far.
+ */
+export async function mockAdminAccessCheck(
+  page: Page,
+  refusal?: { status: number; code: string },
+): Promise<() => number> {
+  let accessCheckCount = 0;
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/admin/authorities`,
+    async (route) => {
+      const method = route.request().method();
+      if (method === "OPTIONS") {
+        await answerOnlyThePreflight(route);
+        return;
+      }
+      if (method !== "GET") {
+        await route.fallback();
+        return;
+      }
+      accessCheckCount += 1;
+      if (refusal === undefined) {
+        await fulfillJson(route, 200, { items: [] });
+        return;
+      }
+      await fulfillJson(route, refusal.status, {
+        type: "about:blank",
+        title: "Invented E2E error",
+        status: refusal.status,
+        detail: "Invented E2E error detail.",
+        code: refusal.code,
+      });
+    },
+  );
+  return () => accessCheckCount;
+}
+
+/**
  * Hold `GET /api/v1/me`: it never answers, so a user page keeps showing
  * "Loading your account …" (UserRouteGuard).
  *
