@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.12
+**Document Version:** 0.13
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -139,7 +139,7 @@ Type scale (desktop from 768 px / phone; Design System v1.1, MEMORY D-244):
 |---|---|
 | Spacing scale | 4 px base: 4, 8, 12, 16, 24, 32, 48, 64 (Tailwind default scale) |
 | Page padding | 32 px desktop, 24 px tablet, 16 px phone |
-| Content width | App content at most 1280 px; reading text at most 720 px; auth forms at most 440 px |
+| Content width | App content at most 1280 px; reading text at most 720 px; auth card 400 px below 1024 px, 760 px from 1024 px, 800 px from 1280 px |
 | Gaps | 24 px between cards on desktop, 16 px on phone; 8 px between related controls |
 | Radius | Tokens: `--radius-checkbox` 6 px (checkboxes), `--radius-button` 10 px (buttons, language switch), `--radius-input` 10 px (inputs, menus, toasts), `--radius-alert` 12 px (alerts, error summary), `--radius-card` 16 px (cards, auth card, panels), `--radius-pill` full (badges and avatars); utilities `rounded-checkbox`, `rounded-button`, `rounded-input`, `rounded-alert`, `rounded-card`, `rounded-pill`. Menu items inside a dropdown use 8 px |
 | Shadow | Two levels only: `--shadow-menu` `0 8px 24px rgb(14 21 48 / 0.12)` for menus, popovers and toasts; `--shadow-float` `0 12px 32px rgb(14 21 48 / 0.10)` for the floating auth card and dialogs (utilities `shadow-menu`, `shadow-float`). Normal cards use the `border` colour, not a shadow |
@@ -190,7 +190,7 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 ### 7.4 Public and auth pages
 
 - Public pages: top bar (logo, language switch, login link), content up to 1280 px, footer (Impressum · Datenschutz · AGB).
-- Auth pages on desktop: **two columns**: a calm info column on the left (`secondary` background, one sentence, three short points about privacy and help) and the form column on the right (max 440 px). On tablet and phone only the form column, centered.
+- Auth pages: **one floating card** (MEMORY D-290). Below 1024 px the dark info panel (MidnightPanel: one sentence, three numbered points about Bengali help, privacy and EU data) is a band above the form; from 1024 px it is a column on the left. The legal links sit centred under the card.
 
 ## 8. Icons
 
@@ -414,3 +414,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-18 | 0.10 | T-424 (MEMORY D-245, D-247): §9.2 toast is Base UI Toast, built by the first task that needs it, no Sonner; §9.3 `LanguageSwitch` with 10 px corners, no longer pill-shaped; §12 focus: inputs show a border plus the `--focus-halo`, every other element the 2 px ring with offset |
 | 2026-12-19 | 0.11 | T-425 (MEMORY D-248): §9.3 `ErrorSummary`, `LoadingText`, `Badge`, `MidnightPanel`, `Skeleton`; §10 loading state for page checks |
 | 2026-12-19 | 0.12 | T-426 (MEMORY D-249): §9.3 `LanguageSwitch` saving look (enabled, `--border` border, `--muted-foreground` text) |
+| 2026-12-19 | 0.13 | T-430 (MEMORY D-290): content width and auth page layout as built (floating card, MidnightPanel band or column) |

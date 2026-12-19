@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.14
+**Document Version:** 1.15
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -528,12 +528,12 @@ Total: 430 tasks.
   - Read: UI_DESIGN §11, §12; SCREENS; MEMORY D-158
   - Learn: Testing forms and accessibility on every page
 
-- [ ] **T-430** · Frontend: S-03 Login and the auth frame v1.0
+- [x] **T-430** · Frontend: S-03 Login and the auth frame v1.0
   - Done when: `/login` and the auth frame match every state of `docs/design/S-03/v1.0/design.html` at 1440, 1024, 768 and 375 px, in English and Bengali: the card with MidnightPanel (a band below 1024 px, a 320 / 360 px column from 1024 px), the numbered points in place of the check icons, the form, and the legal links under the card. Fields, texts, routes, validation, behaviour and focus do not change (DESIGN_HANDOFF §5). New Playwright tests with mocked services, in the spirit of T-427, cover the S-03 states: form, error summary (focus and field links), wrong login, session ended, password changed, account deleted with the reactivate link, submitting, checking the login, the card width at the four widths, and axe in English and Bengali. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, DESIGN_HANDOFF §6 row "S-03 Login" says "Implemented v1.0", and §3.5 and §7.2 describe the new auth frame
   - Depends on: T-426, T-427
   - Read: DESIGN_HANDOFF §3.5, §5, §7.2, §7.3, §7.4, §9; `docs/design/S-03/v1.0/`; MEMORY D-247, D-248, D-249
   - Learn: Building a shared page frame from an approved design
-  - Note: Conflicts with the design, each handled by an earlier decision (the approved design stays unchanged): (1) the submit spinner sits after the text, not before it as in `spec.md` §3.2 (MEMORY D-247); (2) the header in the design is site header v1.1, whose saving trigger is disabled and whose menu is 200 px wide; the built header stays (trigger enabled while saving, menu at least 220 px; MEMORY D-247, D-249). The auth frame is shared by S-04 to S-06 (`spec.md` §3.1), so their frame changes too; their own page designs come later.
+  - Note: Conflicts with the design, each kept as built (the approved design stays unchanged; MEMORY D-247, D-249, D-290): (1) the submit spinner sits after the text, not before it as in `spec.md` §3.2; (2) the header stays site header v1.0 as built (trigger enabled while saving, menu at least 220 px), not v1.1 with a disabled saving trigger and a 200 px menu; (3) a wrong login does not move the focus, as `spec.md` §3.3 says, although a `design.html` comment says the alert takes it; (4) MidnightPanel keeps its 3 orbit rings, not the 5 of `design.html`; (5) the info panel stays a `div`, not an `aside`; (6) the title and the links stay outside the `<form>`; (7) the point numbers and texts are 14 px below 1024 px, not 13 px (DESIGN_HANDOFF §4); (8) a button with an end icon keeps the Button rule `has-data-[icon=inline-end]:pr-3`, not the design's `px-4`. The auth frame is shared by S-04 to S-06 (`spec.md` §3.1), so their frame changes too; their own page designs come later.
 
 
 ### M04 Continuous Integration
@@ -2924,3 +2924,4 @@ Total: 430 tasks.
 | 2026-12-19 | 1.12 | T-426 done (MEMORY D-249) |
 | 2026-12-19 | 1.13 | New tasks T-427 (done), T-428 and T-429 in M03 (Playwright E2E of the M03 screens); T-358 narrowed to the full stack, the test users and the `deploy.yml` job, on top of T-427; milestone range and total 429 (MEMORY D-158) |
 | 2026-12-19 | 1.14 | New task T-430 (Frontend: S-03 Login and the auth frame v1.0) in M03, from the approved S-03 v1.0 (DESIGN_HANDOFF 0.9); depends on T-426 and T-427; site header v1.1 needs no task (same as the code); T-428 Done-when also checks the language menu end alignment and the app name letter spacing; milestone range and total 430 |
+| 2026-12-19 | 1.15 | T-430 done (S-03 Login and the auth frame v1.0); its Note lists the eight conflicts kept as built (MEMORY D-290) |

@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.20
+**Document Version:** 0.21
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -166,7 +166,7 @@ Phone (< 768 px):
 
 ## 4. Auth Screens
 
-All auth screens on desktop: **two columns** (UI_DESIGN §7.4). Left: calm info column (`secondary` background, one sentence, three short points: Bengali help, privacy, EU data). Right: the form (max 440 px), language switch at the top, footer links. Tablet and phone: only the form column, centered.
+All auth screens: **one floating card** (UI_DESIGN §7.4, MEMORY D-290). Below 1024 px the info panel (MidnightPanel: one sentence, three numbered points: Bengali help, privacy, EU data) is a band above the form; from 1024 px it is a column on the left. Language switch in the site header, legal links centred under the card.
 
 ### S-03 Login — `/login`
 
@@ -762,3 +762,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-18 | 0.18 | S-13: Security card with the password change built (T-392, MEMORY D-242) |
 | 2026-12-18 | 0.19 | Component list: toasts use Base UI Toast, no Sonner (T-424, MEMORY D-245) |
 | 2026-12-19 | 0.20 | Component list: `ErrorSummary`, `LoadingText`, `MidnightPanel` added (T-425, MEMORY D-248) |
+| 2026-12-19 | 0.21 | Auth screens: one floating card with the MidnightPanel info panel (T-430, MEMORY D-290) |
