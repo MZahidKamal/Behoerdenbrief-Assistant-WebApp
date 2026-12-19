@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.32
+**Document Version:** 1.33
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -1131,6 +1131,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q2: copy the old volumes into the new names, or dump and restore with `pg_dump` and `psql`; Q3: copy the old Redis volume; Q4: a task row in TASKS first, with a T-id branch; Q5: a longer healthcheck timeout; Q6: one PR with a healthcheck change; Q1 (revised): the long names `behoerdenbrief_assistant_webapp_supabase_container` and `behoerdenbrief_assistant_webapp_redis_server_client_container`, and the cut name `behoerdenbrief_assistant_webapp_supabase`; Q7: run Alembic on Windows with a different `DATABASE_URL`, or the developer runs migrations and seed by hand.
 - Details: MEMORY D-152, D-196
 
+#### D-158 · 2026-12-19 · Playwright E2E with mocked services
+- Decision: T-427 adds Playwright E2E tests before M20. `@playwright/test` 1.66.0 and `@axe-core/playwright` 4.14.1 are exact dev packages, installed with `--before 2026-12-12` (D-153, D-155); only Chromium runs, and CI installs only its headless shell. The tests live in `client_side/tests/e2e/`; Vitest reads only `tests/unit/`. `playwright.config.ts` runs `next build`, then `next start` on port 3100, with invented public values (`NEXT_PUBLIC_SUPABASE_URL` http://127.0.0.1:54399, `NEXT_PUBLIC_API_BASE_URL` http://127.0.0.1:54398, an invented publishable key), locally and in CI. The CI Build step keeps no `NEXT_PUBLIC_*` values (D-151), so the E2E step makes its own build. Logged-in states come from `page.route` mocks of the Supabase Auth calls and the backend API, built with typed builders from the generated API types; a session is written to `localStorage` before the page loads; no `supabase` command runs. A guard fails every test that sends an unmocked request to the invented addresses; a `test.fail()` self-test proves the guard. Touch sizes use `hasTouch` and `isMobile`; a probe proves that `(pointer: coarse)` matches. No retries and no screenshot baselines: screenshots and traces only on failure, uploaded by CI for 7 days. Allure stays in T-359. The tests are the last steps of the `frontend` job, with a browser cache keyed on the Playwright version; `timeout-minutes` is set from the first measured CI run, at most 15. Three PRs: T-427 (setup, guard, mocks, site header and logout), T-428 (design tokens and components), T-429 (error summaries, loading states, axe and zoom on all pages). T-358 keeps the Compose stack, the local Supabase, the test users and the `deploy.yml` job.
+- Reason: Developer decision on 2026-12-19: the hand tests of T-423 to T-426 are to run automatically. T-358 is blocked by T-357 (K-06). Next.js writes `NEXT_PUBLIC_*` values into the browser code at build time, and every page creates the Supabase auth client, so a build without them throws in the browser. auth-js accepts a stored session with `access_token`, `refresh_token` and `expires_at`. `signOut({ scope: "local" })` throws a storage error again after the logout request, so the logout error can be forced. Locally 36 tests pass in about 10 s; 4 of 4 type 1 mutations killed.
+- Alternatives (all not chosen): pull T-358 forward; run against the Docker client; logged-out pages only; a real test user in the local Supabase; users from the backend test fixtures; invented values on the CI Build step and reuse of its build; a separate e2e job; Chromium plus WebKit; screenshot baselines; Allure now; JSON mock files; colours read from the CSS variables at run time; one PR for all.
+- Details: TASKS T-427, T-428, T-429, T-358, T-359; ARCHITECTURE §9.3, §13.3; RULES §1.5, §10.2
+
 ### 2.7 User Interface (D-130 – D-149, D-230 – D-249)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -1649,3 +1655,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-18 | 1.30 | D-245 (toast: Base UI Toast, no Sonner), D-246 (token-aware `cn` module with an ESLint guard), D-247 (T-424 component choices) |
 | 2026-12-19 | 1.31 | D-248 (T-425: own components ErrorSummary, LoadingText, Badge, MidnightPanel and Skeleton) |
 | 2026-12-19 | 1.32 | D-249 (T-426: site header v1.0; order Logout → language switch kept; LogoutArea with one shared `useLogOut`; reset on logout; `lang="de"`; compact error Alert; menu keeps 220 px; no `finalFocus` change) |
+| 2026-12-19 | 1.33 | D-158 (T-427: Playwright E2E with mocked services; versions, Chromium only; build and start on port 3100 with invented public values; CI Build step unchanged (D-151); guard; typed `page.route` mocks; touch probe; no screenshot baselines; three PRs) |
