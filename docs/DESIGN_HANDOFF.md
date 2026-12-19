@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.8
+**Document Version:** 0.9
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -128,7 +128,7 @@ Font weights: headings 600, labels and buttons 500, text 400. Phone sizes apply 
 
 Radius, shadow and motion are own tokens of Design System v1.1 (MEMORY D-244); spacing uses the Tailwind defaults. The components in `components/ui/` use the tokens since TASKS T-424 (MEMORY D-247); the new components of TASKS T-425 follow.
 
-- Spacing: 4 px base (4, 8, 12, 16, 24, 32, 48, 64). Page padding 16 px phone, 24 px tablet, 32 px desktop. Content at most 1280 px; reading text at most 720 px; auth forms at most 440 px; profile and form cards at most 640 px.
+- Spacing: 4 px base (4, 8, 12, 16, 24, 32, 48, 64). Page padding 16 px phone, 24 px tablet, 32 px desktop. Content at most 1280 px; reading text at most 720 px; auth forms at most 440 px today (S-03 v1.0 `spec.md` §3.1 sets the auth card to 400 px below 1024 px, 760 px from 1024 px and 800 px from 1280 px; built in TASKS T-430); profile and form cards at most 640 px.
 - Radius: `--radius-checkbox` 6 px, `--radius-button` 10 px (buttons and the language switch), `--radius-input` 10 px (inputs, menus, toast), `--radius-alert` 12 px (alerts, error summary), `--radius-card` 16 px (cards, auth card, panels), `--radius-pill` 9999 px (badges and avatars); utilities `rounded-checkbox`, `rounded-button`, `rounded-input`, `rounded-alert`, `rounded-card`, `rounded-pill`. Menu items inside a dropdown use 8 px corners.
 - Shadow: `--shadow-menu` `0 8px 24px rgb(14 21 48 / 0.12)` (menus, popovers, toasts) and `--shadow-float` `0 12px 32px rgb(14 21 48 / 0.10)` (floating auth card, dialogs); utilities `shadow-menu`, `shadow-float`. Normal cards have a 1 px border and no shadow.
 - Motion: `--duration-fast` 150 ms, `--duration-base` 200 ms, `--duration-slow` 300 ms (Tailwind has no duration theme namespace, so classes read them, for example `duration-(--duration-fast)`); `--ease-enter` `cubic-bezier(0, 0, 0.2, 1)` and `--ease-exit` `cubic-bezier(0.4, 0, 1, 1)` (utilities `ease-enter`, `ease-exit`); `--motion-distance` 8 px.
@@ -173,6 +173,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
   - works at 200 % zoom and at 320 px width without horizontal scrolling;
   - motion 150–300 ms, no shaking, bouncing or flashing, and none at all with "reduce motion".
 - **Behaviour:** what a button does, where a link leads, which element takes the focus after an action (for example an alert after a failed login), and when a message shows or hides.
+  - Built rules a design must keep: the language switch trigger stays enabled while saving; a button's loading spinner sits after its text; the language menu is at least 220 px wide (MEMORY D-247, D-249).
 - **Dependencies:** no new font, icon set, component library, animation library or image without the developer's approval.
 - **Privacy:** no real letters, real names or real personal data in the designs; use the example data of §7.
 
@@ -183,8 +184,8 @@ A design that needs other named radius, shadow or spacing values delivers them a
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
 | Design System | — | yes (tokens and 14 components) | Implemented v1.1 | `docs/design/design-system/v1.1/` | First gate (§1.2); v1.0 replaced by v1.1 (denser) |
-| Site header | every page | yes | Implemented v1.0 | `docs/design/site-header/v1.0/` | App name, Logout (logged in), language switch; button order Logout → language switch kept (MEMORY D-249); the next design version shows this order. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1 |
-| S-03 Login | `/login` | yes | Not started | `docs/design/S-03/` | 2FA step planned (T-108) |
+| Site header | every page | yes | Implemented v1.1 (same as v1.0 in code) | `docs/design/site-header/v1.1/` | App name, Logout (logged in), language switch; button order Logout → language switch (MEMORY D-249), shown in v1.1. Where v1.1 differs from the code, the built rules of §5 apply. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1 |
+| S-03 Login | `/login` | yes | Approved v1.0 | `docs/design/S-03/v1.0/` | 2FA step planned (T-108). With the auth frame shared by S-04 to S-06. Built in TASKS T-430. Built on Design System v1.1 and site header v1.1 |
 | S-04 Register | `/register` | yes | Not started | `docs/design/S-04/` | |
 | S-05 Verification code | `/verify-code` | yes | Not started | `docs/design/S-05/` | Reactivation mode planned |
 | S-06 Reset password | `/reset-password` | yes | Not started | `docs/design/S-06/` | Three steps on one route |
@@ -482,3 +483,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-18 | 0.6 | §6: site header v1.0 approved by the developer; status "Approved v1.0", output folder `docs/design/site-header/v1.0/`, built on Design System v1.1 |
 | 2026-12-19 | 0.7 | Header: MEMORY D-248 added to the source documents. §6: Design System "Implemented v1.1" (T-425, MEMORY D-248), tokens and 14 components. §7.4: the login check shows a spinner with its text |
 | 2026-12-19 | 0.8 | Header: MEMORY D-249 added to the source documents. §6: site header "Implemented v1.0" (T-426, MEMORY D-249); button order Logout → language switch kept, the next design version shows it. §7.1: app name with `lang="de"`, Logout with the `log-out` icon, the saving look of the language switch, the logout error as a compact alert under the header |
+| 2026-12-19 | 0.9 | §3.5: auth card widths of S-03 v1.0 (`spec.md` §3.1). §5 Behaviour: built rules a design must keep (MEMORY D-247, D-249). §6: site header "Implemented v1.1 (same as v1.0 in code)", output folder `docs/design/site-header/v1.1/`; S-03 Login "Approved v1.0", output folder `docs/design/S-03/v1.0/`, built in TASKS T-430 |
