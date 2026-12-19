@@ -1,7 +1,9 @@
 import { useTranslations } from "next-intl";
 
 import { LanguageSwitch } from "@/components/ui/LanguageSwitch";
+import { LogoutArea } from "@/features/users/components/LogoutArea";
 import { LogoutButton } from "@/features/users/components/LogoutButton";
+import { cn } from "@/lib/class-name-merge";
 
 /**
  * Top bar with the app name, the Logout button (only while logged in)
@@ -15,16 +17,35 @@ export function SiteHeader() {
 
   // The app name is a plain word mark for now (UI_DESIGN §18.1). The
   // language switch sits on the right (UI_DESIGN §7.4, §14).
+  // Sizes from the site header design (spec.md §3.1): 56px high, content
+  // up to 1280px. The app name is German (lang="de") and may wrap on
+  // phones. LogoutArea is a Client Component; the header stays rendered
+  // on the server and is passed in as children.
   return (
-    <header className="border-b border-border bg-card">
-      <div className="mx-auto flex h-16 w-full max-w-7xl items-center justify-between gap-4 px-4 md:px-6 lg:px-8">
-        <p className="text-h3 text-foreground">{translateLayout("appName")}</p>
-        {/* The Logout button shows only while a user is logged in. */}
-        <div className="flex items-center gap-2">
-          <LogoutButton />
-          <LanguageSwitch />
+    <LogoutArea>
+      <header className="h-14 border-b border-border bg-card">
+        <div
+          className={cn(
+            "mx-auto flex h-full w-full max-w-7xl items-center",
+            "justify-between gap-3 px-4 md:px-6 lg:px-8",
+          )}
+        >
+          <p
+            lang="de"
+            className={cn(
+              "min-w-0 text-[15px] leading-5 font-semibold tracking-[-0.01em]",
+              "text-foreground md:text-base",
+            )}
+          >
+            {translateLayout("appName")}
+          </p>
+          {/* The Logout button shows only while a user is logged in. */}
+          <div className="flex flex-none items-center gap-1 md:gap-3">
+            <LogoutButton />
+            <LanguageSwitch />
+          </div>
         </div>
-      </div>
-    </header>
+      </header>
+    </LogoutArea>
   );
 }

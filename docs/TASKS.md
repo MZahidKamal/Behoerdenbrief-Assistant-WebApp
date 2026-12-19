@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.11
+**Document Version:** 1.12
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -502,12 +502,12 @@ Total: 426 tasks.
   - Learn: Building new shared components from an approved design
   - Note: Done on 2026-12-19. Split from T-424 (MEMORY D-247). `components/ui/` has ErrorSummary, LoadingText, Badge, MidnightPanel and Skeleton, written by hand (no shadcn CLI); the 8 forms use the one shared ErrorSummary with their own focus logic, and the 3 loading texts use LoadingText. Badge, MidnightPanel and Skeleton are not placed on pages yet. No toast (MEMORY D-245). All 763 client tests passed with 100 % coverage; 5 of 5 type 1 mutations killed. No new dependency. Decision in MEMORY D-248.
 
-- [ ] **T-426** · Frontend: Site header v1.0
+- [x] **T-426** · Frontend: Site header v1.0
   - Done when: SiteHeader, LanguageSwitch and the Logout button match every state of `design.html` at 1440, 1024, 768 and 375 px, in English and Bengali. Behaviour, focus and texts do not change (DESIGN_HANDOFF §5). All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Site header" says "Implemented v1.0"
   - Depends on: T-425 (DESIGN_HANDOFF §9: Design System first)
   - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v1.0/`; MEMORY D-246, D-247
   - Learn: Building a page part from an approved design on top of the Design System
-  - Note: The design shows the saving trigger as disabled; the task keeps today's behaviour (MEMORY D-247: the same guard, the trigger keeps its focus) and takes only the look: `--border` border, `--muted-foreground` text, the spinner. The menu is 200 px wide in the design; the component keeps its 220 px minimum from Design System v1.1, for long Bengali text. The logout error becomes the compact alert under the header, aligned right; when it shows and hides does not change. Logout gets the lucide `log-out` icon.
+  - Note: Done on 2026-12-19. SiteHeader stays a Server Component with the v1.0 sizes (56 px high, app name 15 px and 16 px from 768 px with `lang="de"`, gaps 4 and 12 px); the button order Logout → language switch is kept (DESIGN_HANDOFF §5). A new client LogoutArea shares one `useLogOut` with LogoutButton and shows the logout error as a compact error Alert under the header, aligned right; it clears the error when no user is logged in. The language switch gets the saving look (enabled, `--border`, `--muted-foreground`); the menu keeps 220 px. No `finalFocus` change: the reported focus loss after Esc did not reproduce in the browser. All 776 client tests passed with 100 % coverage; 4 of 4 type 1 mutations killed. No new dependency. Decision in MEMORY D-249.
 
 
 ### M04 Continuous Integration
@@ -2894,3 +2894,4 @@ Total: 426 tasks.
 | 2026-12-18 | 1.09 | T-424 done (8 components on the v1.1 tokens; token-aware `cn` in `lib/class-name-merge.ts` with an ESLint guard; `CardAction` and button size `lg` removed; 739 client tests, 100 % coverage; 10 of 10 mutations killed; no new dependency); T-424 Done when and Note updated (no Sonner; §6 "Partly implemented v1.1"); new T-425 (ErrorSummary, Badge, MidnightPanel, Skeleton, LoadingText) in M03; milestone range and total 425; MEMORY 1.30 D-245 – D-247, DESIGN_HANDOFF 0.5, UI_DESIGN 0.10, SCREENS 0.19, ARCHITECTURE 0.90 |
 | 2026-12-18 | 1.10 | New task T-426 (Frontend: Site header v1.0) in M03, from the approved site header v1.0 (DESIGN_HANDOFF 0.6); depends on T-425; milestone range and total 426 |
 | 2026-12-19 | 1.11 | T-425 done (MEMORY D-248) |
+| 2026-12-19 | 1.12 | T-426 done (MEMORY D-249) |

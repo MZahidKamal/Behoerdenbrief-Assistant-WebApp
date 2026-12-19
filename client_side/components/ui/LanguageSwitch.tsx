@@ -97,7 +97,10 @@ export function LanguageSwitch() {
         aria-busy={isSavingLocale || undefined}
         className={cn(
           buttonVariants({ variant: "outline", size: "sm" }),
-          "gap-1.5 pr-2.5 pl-2",
+          "gap-1.5 pr-2 pl-1.5 md:pr-2.5 md:pl-2",
+          // Saving: only the look of the site header design (spec.md
+          // §3.1); the trigger stays enabled and keeps its focus (D-247).
+          isSavingLocale && "border-border text-muted-foreground",
         )}
       >
         <currentChoice.FlagIcon />

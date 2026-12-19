@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.31
+**Document Version:** 1.32
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -1371,6 +1371,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): ErrorSummary owns the focus effect; LoadingText keeps `text-foreground`; Badge and Skeleton from the shadcn CLI; a new 1.6 s skeleton keyframe in `globals.css`; the caller passes the Badge icon; a new LoadingText contrast test, with the token helpers moved to `tests/support/` or with hex values in the test.
 - Details: DESIGN_HANDOFF §6; UI_DESIGN §9.3, §10; `spec.md` §3, §5.6; TASKS T-425
 
+#### D-249 · 2026-12-19 · Site header v1.0 (T-426)
+- Decision: The button order stays Logout, then the language switch; `design.html` and `spec.md` §3.2 show the switch first, and the next design version shows this order. SiteHeader stays a Server Component. A new Client Component `features/users/components/LogoutArea.tsx` calls `useLogOut` once, shares it with LogoutButton by React context (`useLogOutMutation`), renders the server-rendered header as children and, under it, the logout error. LogoutArea calls `reset()` on the mutation when no user is logged in, so an old error does not come back after the next login. The error is the error Alert with only an AlertDescription and compact classes from the caller (18 px CircleAlert, aligned right inside the 1280 px content); `role="alert"` as before, and the focus does not move. The app name has `lang="de"`. The language menu keeps the Design System 220 px minimum and its padding. No `finalFocus` change on the menu.
+- Reason: DESIGN_HANDOFF §5 does not let a design change the focus order. Before T-426 the Logout button unmounted when no user was logged in and lost its error; the reset keeps that. `spec.md` §3.1 asks for `lang="de"`. A reported focus loss after Esc did not reproduce in the developer's browser check (focusin log, also with the focus on a page link before a mouse open); two focus tests stay as a regression guard. Decided in the T-426 review on 2026-12-19; the developer passed the hand test (12 steps) at 1440, 1024, 768 and 375 px.
+- Alternatives (all not chosen): the design order (language switch, then Logout) or the visual order by CSS `order`; SiteHeader as a Client Component with one useLogOut, a React portal into a slot under the header, or an alert absolutely positioned inside the header; no `lang` on the app name; the design menu padding passed by LanguageSwitch or changed in `dropdown-menu.tsx`; own alert markup as in `design.html` or a new compact size in `alert.tsx`; a `finalFocus` function for keyboard closes or `finalFocus` with the trigger ref.
+- Details: DESIGN_HANDOFF §5, §6, §7.1; UI_DESIGN §9.3; `docs/design/site-header/v1.0/spec.md` §3; MEMORY D-234, D-247; TASKS T-426
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1642,3 +1648,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-18 | 1.29 | D-244 (T-423: Design System v1.1 palette and tokens in `app/globals.css`; the brand colours follow the tokens; radius, shadow and ease in a plain `@theme`, the durations in `:root`); D-131 Status line (palette replaced by D-244) |
 | 2026-12-18 | 1.30 | D-245 (toast: Base UI Toast, no Sonner), D-246 (token-aware `cn` module with an ESLint guard), D-247 (T-424 component choices) |
 | 2026-12-19 | 1.31 | D-248 (T-425: own components ErrorSummary, LoadingText, Badge, MidnightPanel and Skeleton) |
+| 2026-12-19 | 1.32 | D-249 (T-426: site header v1.0; order Logout → language switch kept; LogoutArea with one shared `useLogOut`; reset on logout; `lang="de"`; compact error Alert; menu keeps 220 px; no `finalFocus` change) |

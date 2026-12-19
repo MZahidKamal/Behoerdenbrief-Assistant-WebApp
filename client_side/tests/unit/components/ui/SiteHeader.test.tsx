@@ -6,7 +6,7 @@
  */
 import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import type { SupportedLocale } from "@/i18n/locale-settings";
@@ -23,6 +23,23 @@ vi.mock("@/i18n/locale-cookie-action", () => ({
 vi.mock("@/features/users/components/LogoutButton", () => ({
   LogoutButton: () => <button type="button">Logout stub</button>,
 }));
+
+// The real LogoutArea is around the header; it gets a fake logout
+// mutation and a logged-in user. LogoutArea.test.tsx tests it with the
+// real mutation.
+const fakeLogOutState = vi.hoisted(() => ({ isError: false }));
+
+vi.mock("@/features/users/hooks/useLogOut", () => ({
+  useLogOut: () => ({ isError: fakeLogOutState.isError, reset: () => undefined }),
+}));
+
+vi.mock("@/lib/AuthSessionProvider", () => ({
+  useAuthSession: () => ({ status: "authenticated" }),
+}));
+
+beforeEach(() => {
+  fakeLogOutState.isError = false;
+});
 
 // The real message file for each UI language.
 const messagesByLocale = { en: englishMessages, bn: bengaliMessages };
@@ -78,5 +95,43 @@ describe("SiteHeader", () => {
       .getAllByRole("button")
       .map((buttonElement) => buttonElement.textContent);
     expect(buttonNames).toEqual(["Logout stub", "EN"]);
+  });
+
+  it("test_render_site_header_marks_app_name_as_german_in_both_locales", () => {
+    // Act
+    renderSiteHeader("bn");
+
+    // Assert: site header spec.md §3.1, lang="de", 15px (16px from 768px).
+    const appNameElement = screen.getByText("Behördenbrief Assistant");
+    const appNameClassNames = Array.from(appNameElement.classList);
+    expect(appNameElement.getAttribute("lang")).toBe("de");
+    expect(appNameClassNames).toContain("text-[15px]");
+    expect(appNameClassNames).toContain("md:text-base");
+    expect(appNameClassNames).toContain("text-foreground");
+  });
+
+  it("test_render_site_header_is_56px_high_when_rendered", () => {
+    // Act
+    renderSiteHeader("en");
+
+    // Assert: site header spec.md §3.1.
+    const bannerClassNames = Array.from(screen.getByRole("banner").classList);
+    expect(bannerClassNames).toContain("h-14");
+  });
+
+  it("test_render_site_header_shows_logout_error_under_banner_when_failed", () => {
+    // Arrange
+    fakeLogOutState.isError = true;
+
+    // Act
+    renderSiteHeader("en");
+
+    // Assert: after the banner, not inside it, with role="alert".
+    const bannerElement = screen.getByRole("banner");
+    const alertElement = screen.getByRole("alert");
+    const alertPosition = bannerElement.compareDocumentPosition(alertElement);
+    expect(alertPosition & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
+    expect(bannerElement.contains(alertElement)).toBe(false);
+    expect(alertElement.textContent).toBe(englishMessages.logout.errorText);
   });
 });
