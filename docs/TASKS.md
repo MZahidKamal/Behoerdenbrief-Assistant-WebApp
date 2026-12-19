@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.18
+**Document Version:** 1.19
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -523,11 +523,12 @@ Total: 431 tasks.
   - Learn: Checking a design system in the browser
   - Note: Done on 2026-12-19. `design-system.spec.ts`: 21 tests (25 runs) with mocked services; h3 checked as token values through a probe element (no page uses `text-h3`); links underlined and the 44 px header sizes stay in the login-page, register-page and site-header specs; 28 of 30 type 1 mutations killed. Two are equivalent: M18 (remove `aria-invalid:focus-visible:border-destructive` from `input.tsx`), because in the built CSS the `aria-invalid:border-destructive` rule comes after `focus-visible:border-ring` and shares one selector list with the removed class; M21 (`align="start"` in `LanguageSwitch`), because the trigger sits at the right end of the header and a start-aligned 220 px menu would end past the screen (1461 px at 1440, 496 px at 375), so Base UI flips it to `data-align="end"`. Possible later cleanup: `aria-invalid:focus-visible:border-destructive` and `data-invalid:focus-visible:border-destructive` in `input.tsx` look redundant (the CSS order was checked only for the first). No new dependency.
 
-- [ ] **T-429** · Frontend: E2E of forms, loading states, axe and zoom
+- [x] **T-429** · Frontend: E2E of forms, loading states, axe and zoom
   - Done when: On all 8 forms (login, register, verify code, reset request, new password, complete profile, personal data, password change) the error summary takes the focus and every link moves the focus to its field, also in Bengali at 375 px; the three loading texts show the spinner and muted text with slow mocked answers, and reduced motion stops the spinner; axe finds no WCAG 2.2 AA violation on all 8 pages in English and Bengali; no page scrolls sideways at 320 px CSS width
   - Depends on: T-427
   - Read: UI_DESIGN §11, §12; SCREENS; MEMORY D-158
   - Learn: Testing forms and accessibility on every page
+  - Note: Done on 2026-12-19. `form-pages.spec.ts`: 38 tests (summary focus and field links at 375 px, axe with the summary shown, no sideways scroll at 320 px, on the 6 forms without E2E so far in English and Bengali, and on login and register in Bengali); `loading-texts.spec.ts`: 6 tests (spinner, muted text, reduced motion of the three loading texts with held mocked answers); 16 of 16 type 1 mutations killed. No new dependency.
 
 - [x] **T-430** · Frontend: S-03 Login and the auth frame v1.0
   - Done when: `/login` and the auth frame match every state of `docs/design/S-03/v1.0/design.html` at 1440, 1024, 768 and 375 px, in English and Bengali: the card with MidnightPanel (a band below 1024 px, a 320 / 360 px column from 1024 px), the numbered points in place of the check icons, the form, and the legal links under the card. Fields, texts, routes, validation, behaviour and focus do not change (DESIGN_HANDOFF §5). New Playwright tests with mocked services, in the spirit of T-427, cover the S-03 states: form, error summary (focus and field links), wrong login, session ended, password changed, account deleted with the reactivate link, submitting, checking the login, the card width at the four widths, and axe in English and Bengali. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, DESIGN_HANDOFF §6 row "S-03 Login" says "Implemented v1.0", and §3.5 and §7.2 describe the new auth frame
@@ -2936,3 +2937,4 @@ Total: 431 tasks.
 | 2026-12-19 | 1.16 | New task T-431 (Frontend: S-04 Register v1.0) in M03, from the approved S-04 v1.0 (DESIGN_HANDOFF 0.11); depends on T-430 and T-427; comes before T-428 and T-429; milestone range and total 431 |
 | 2026-12-19 | 1.17 | T-431 done: S-04 Register v1.0 built, with the checkbox focus fix and the shared link look also on S-03 (MEMORY D-291) |
 | 2026-12-19 | 1.18 | T-428 done: design system E2E in `design-system.spec.ts`; its Done-when now says 16 px card text under the h2, not 14 px description (the cards use `text-body`); M18 and M21 recorded as equivalent |
+| 2026-12-19 | 1.19 | T-429 done: forms, loading states, axe and zoom E2E in `form-pages.spec.ts` and `loading-texts.spec.ts`; `openPageAtWidth` moved to `tests/e2e/support/page-helpers.ts` |

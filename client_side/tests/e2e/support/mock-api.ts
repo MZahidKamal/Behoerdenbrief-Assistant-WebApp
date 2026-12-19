@@ -111,6 +111,19 @@ export async function mockGetOwnAccountError(
 }
 
 /**
+ * Hold `GET /api/v1/me`: it never answers, so a user page keeps showing
+ * "Loading your account …" (UserRouteGuard).
+ *
+ * @param page - The Playwright page.
+ */
+export async function holdGetOwnAccount(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/me`,
+    answerOnlyThePreflight,
+  );
+}
+
+/**
  * Answer `POST /api/v1/registrations` (useCreateRegistration) with an API
  * error as Problem Details with a `code`, for example 409
  * `possible_existing_account`.

@@ -18,12 +18,10 @@ import {
 } from "@/tests/e2e/support/mock-supabase-auth";
 import {
   openHydratedPage,
+  openPageAtWidth,
   setLocaleCookie,
+  tallViewportHeight,
 } from "@/tests/e2e/support/page-helpers";
-
-// A tall window, so the page never scrolls down and no scrollbar takes
-// width from the layout.
-const tallViewportHeight = 1600;
 
 // Colours as the browser reports them (UI_DESIGN §3.2). They are fixed
 // values, so a changed token fails the test.
@@ -41,22 +39,6 @@ const brandPrimaryPixel = [67, 56, 202, 255];
 // A Bengali button text that is too long for one line at 375px.
 const longBengaliButtonText =
   "আপনার অ্যাকাউন্টে নিরাপদে লগইন করুন এবং আপনার সব সরকারি চিঠি দেখুন";
-
-/**
- * Open a page at a width, in a tall window.
- *
- * @param page - The Playwright page.
- * @param path - The path to open.
- * @param width - The window width in CSS pixels.
- */
-async function openPageAtWidth(
-  page: Page,
-  path: string,
-  width: number,
-): Promise<void> {
-  await page.setViewportSize({ width, height: tallViewportHeight });
-  await openHydratedPage(page, path);
-}
 
 /**
  * Open /profile as the invented, logged-in user with a mocked session

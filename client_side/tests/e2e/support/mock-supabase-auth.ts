@@ -199,6 +199,32 @@ export async function holdSupabaseTokenRefresh(page: Page): Promise<void> {
 }
 
 /**
+ * Accept the reset link check (GoTrueClient `verifyOtp`: POST /verify)
+ * with a new session, so the page shows the new-password form.
+ *
+ * @param page - The Playwright page.
+ */
+export async function mockSupabaseRecoveryLinkCheck(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.href.startsWith(`${supabaseAuthBaseUrl}/verify`),
+    (route) => fulfillJson(route, 200, buildMockSupabaseSession()),
+  );
+}
+
+/**
+ * Hold the reset link check (POST /verify): it never answers, so the page
+ * keeps showing "Checking the link …".
+ *
+ * @param page - The Playwright page.
+ */
+export async function holdSupabaseRecoveryLinkCheck(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.href.startsWith(`${supabaseAuthBaseUrl}/verify`),
+    answerOnlyThePreflight,
+  );
+}
+
+/**
  * Make the first removal of the session from localStorage throw, once per
  * tab. Then `signOut` throws (GoTrueClient `_signOut` keeps the removal
  * error and throws it after the logout request), and the app shows the

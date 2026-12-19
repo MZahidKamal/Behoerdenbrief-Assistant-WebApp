@@ -40,3 +40,23 @@ export async function setLocaleCookie(
     { name: "NEXT_LOCALE", value: locale, domain: "127.0.0.1", path: "/" },
   ]);
 }
+
+// A tall window, so the page never scrolls down and no scrollbar takes
+// width from the layout.
+export const tallViewportHeight = 1600;
+
+/**
+ * Open a page at a width, in a tall window.
+ *
+ * @param page - The Playwright page.
+ * @param path - The path to open.
+ * @param width - The window width in CSS pixels.
+ */
+export async function openPageAtWidth(
+  page: Page,
+  path: string,
+  width: number,
+): Promise<void> {
+  await page.setViewportSize({ width, height: tallViewportHeight });
+  await openHydratedPage(page, path);
+}
