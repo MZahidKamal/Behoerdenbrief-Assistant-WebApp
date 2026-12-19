@@ -62,7 +62,9 @@ export function LoggedInUserRedirect({
   // While the status loads, and while the redirect is pending, the page
   // content stays hidden. A login on the page keeps the first known
   // status `unauthenticated`, so the form stays until its own redirect.
-  if (firstKnownStatus !== "unauthenticated") {
+  // A login that waits for its 2FA code also shows the page, so the login
+  // page can ask for the code (MEMORY D-292).
+  if (firstKnownStatus === "loading" || firstKnownStatus === "authenticated") {
     // Only the spinner and the text, centred, without the frame (S-03
     // spec.md §3.2).
     return (

@@ -17,6 +17,11 @@ import {
 } from "@/lib/AuthSessionProvider";
 import { createQueryClient } from "@/lib/query-client";
 import type { AuthChangeEvent, Session, User } from "@/lib/supabase";
+import {
+  buildAccessTokenWithAssuranceLevel,
+  buildTotpFactor,
+  testTotpFactorId,
+} from "@/tests/support/second-factor";
 
 // The listener type of onAuthStateChange, as the provider passes it.
 type AuthStateChangeListener = (
@@ -91,6 +96,18 @@ function createFakeSession(userId: string, accessToken: string): Session {
   };
 }
 
+// A session of a user with a verified TOTP factor (MEMORY D-292).
+function createSecondFactorSession(accessToken: string): Session {
+  const session = createFakeSession("user-a", accessToken);
+  return {
+    ...session,
+    user: {
+      ...session.user,
+      factors: [buildTotpFactor(testTotpFactorId, "verified")],
+    },
+  };
+}
+
 // Render useAuthSession inside a query client and the provider. The cache
 // holds one sample letter before the first auth event.
 function renderAuthSessionHook() {
@@ -146,6 +163,38 @@ describe("AuthSessionProvider and useAuthSession", () => {
     // Assert
     expect(result.current.status).toBe("authenticated");
     expect(result.current.user?.id).toBe("user-a");
+  });
+
+  it("test_use_auth_session_returns_second_factor_required_for_aal1_login", () => {
+    // Arrange: a user with 2FA after the password, before the code.
+    const { result } = renderAuthSessionHook();
+
+    // Act
+    fireAuthEvent(
+      "SIGNED_IN",
+      createSecondFactorSession(buildAccessTokenWithAssuranceLevel("aal1")),
+    );
+
+    // Assert
+    expect(result.current.status).toBe("second_factor_required");
+  });
+
+  it("test_use_auth_session_returns_authenticated_after_2fa_code", () => {
+    // Arrange
+    const { result } = renderAuthSessionHook();
+    fireAuthEvent(
+      "SIGNED_IN",
+      createSecondFactorSession(buildAccessTokenWithAssuranceLevel("aal1")),
+    );
+
+    // Act: Supabase fires this event after a good code.
+    fireAuthEvent(
+      "MFA_CHALLENGE_VERIFIED",
+      createSecondFactorSession(buildAccessTokenWithAssuranceLevel("aal2")),
+    );
+
+    // Assert
+    expect(result.current.status).toBe("authenticated");
   });
 
   it("test_use_auth_session_gives_no_session_or_token_when_user_is_logged_in", () => {

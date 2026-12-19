@@ -78,6 +78,29 @@ export async function mockGetOwnAccount(
 }
 
 /**
+ * Answer `POST /api/v1/me/password` (useChangeOwnPassword) with 204 and
+ * keep the bearer token of each request, so a test can check which
+ * session sent it.
+ *
+ * @param page - The Playwright page.
+ * @returns The `Authorization` headers of the requests, in order.
+ */
+export async function mockChangeOwnPassword(page: Page): Promise<string[]> {
+  const authorizationHeaders: string[] = [];
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/me/password`,
+    async (route) => {
+      const request = route.request();
+      if (request.method() === "POST") {
+        authorizationHeaders.push(request.headers()["authorization"] ?? "");
+      }
+      await fulfillJson(route, 204);
+    },
+  );
+  return authorizationHeaders;
+}
+
+/**
  * Answer `GET /api/v1/me` with an API error as Problem Details with a
  * `code` (lib/api/client.ts reads `code`, `title` and `detail`), for
  * example 403 `account_deleted`.

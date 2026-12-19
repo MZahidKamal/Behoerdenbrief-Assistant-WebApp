@@ -21,6 +21,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SecurityCard } from "@/features/profile/components/SecurityCard";
+import { ownTotpFactorQueryKey } from "@/features/profile/hooks/useOwnTotpFactor";
 import { ownAccountQueryKey } from "@/features/users/hooks/useOwnAccount";
 import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError } from "@/lib/api/client";
@@ -30,6 +31,12 @@ import type { AuthChangeEvent, Session } from "@/lib/supabase";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
 import { buildOwnAccountWithAddress } from "@/tests/support/own-account";
+import {
+  buildFactorList,
+  buildTotpFactor,
+  testChallengeId,
+  testTotpFactorId,
+} from "@/tests/support/second-factor";
 import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
 // The listener type of onAuthStateChange, as the provider passes it.
@@ -46,6 +53,9 @@ const fakes = vi.hoisted(() => ({
   signInWithPassword: vi.fn(),
   signOut: vi.fn(),
   replaceLocation: vi.fn(),
+  listFactors: vi.fn(),
+  challenge: vi.fn(),
+  verify: vi.fn(),
 }));
 
 vi.mock("@/lib/api/client", async (importOriginal) => ({
@@ -59,7 +69,17 @@ vi.mock("@/lib/supabase", () => ({
     getSession: fakes.getSession,
     signInWithPassword: fakes.signInWithPassword,
     signOut: fakes.signOut,
+    mfa: {
+      listFactors: fakes.listFactors,
+      challenge: fakes.challenge,
+      verify: fakes.verify,
+    },
   }),
+}));
+
+// The 2FA settings have their own test file (TwoFactorSettings.test.tsx).
+vi.mock("@/features/profile/components/TwoFactorSettings", () => ({
+  TwoFactorSettings: () => null,
 }));
 
 vi.mock("@/lib/browser-navigation", () => ({
@@ -90,6 +110,8 @@ const repeatErrorId = "password-change-new-password-repeat-error";
 // The session before the change, and the session of the new login.
 const oldSession = buildSession("old-access-token");
 const newSession = buildSession("new-access-token");
+// The session after a good 2FA code (level `aal2`).
+const secondFactorSession = buildSession("second-factor-access-token");
 
 // The listener the provider registered; set when its effect runs.
 let registeredAuthStateChangeListener: AuthStateChangeListener | undefined;
@@ -297,6 +319,19 @@ beforeEach(() => {
   fakes.replaceLocation.mockReset();
   fakes.requestApi.mockReset();
   answerApiCalls(async () => undefined);
+  // A user without 2FA, unless a test gives a verified factor.
+  fakes.listFactors.mockReset();
+  fakes.listFactors.mockResolvedValue(buildFactorList([]));
+  fakes.challenge.mockReset();
+  fakes.challenge.mockResolvedValue({
+    data: { id: testChallengeId, type: "totp", expires_at: 0 },
+    error: null,
+  });
+  fakes.verify.mockReset();
+  fakes.verify.mockResolvedValue({
+    data: { ...secondFactorSession, user: secondFactorSession.user },
+    error: null,
+  });
 });
 
 afterEach(() => {
@@ -445,6 +480,114 @@ describe("SecurityCard", () => {
     expect(screen.queryByLabelText(profileTexts.currentPasswordLabel)).toBeNull();
     expect(fakes.signOut).not.toHaveBeenCalled();
     expect(fakes.replaceLocation).not.toHaveBeenCalled();
+  });
+
+  it("test_security_card_with_2fa_sends_password_with_aal2_token", async () => {
+    // Arrange: the user has a verified TOTP factor.
+    fakes.listFactors.mockResolvedValue(
+      buildFactorList([buildTotpFactor(testTotpFactorId, "verified")]),
+    );
+    const queryClient = renderSecurityCard();
+    await waitFor(() => {
+      expect(queryClient.getQueryData(ownTotpFactorQueryKey)).toBe(
+        testTotpFactorId,
+      );
+    });
+    openForm();
+    fillForm();
+
+    // Act
+    fireEvent.change(getInput(profileTexts.twoFactorCodeLabel), {
+      target: { value: " 123456 " },
+    });
+    fireEvent.click(getButton(profileTexts.savePasswordButton));
+
+    // Assert
+    await waitFor(() => {
+      expect(getStatusText()).toBe(profileTexts.passwordChangedText);
+    });
+    expect(fakes.challenge).toHaveBeenCalledExactlyOnceWith({
+      factorId: testTotpFactorId,
+    });
+    expect(fakes.verify).toHaveBeenCalledExactlyOnceWith({
+      factorId: testTotpFactorId,
+      challengeId: testChallengeId,
+      code: "123456",
+    });
+    expect(getPostCalls()).toStrictEqual([
+      [
+        "/api/v1/me/password",
+        {
+          method: "POST",
+          accessToken: "second-factor-access-token",
+          body: { password: typedNewPassword },
+        },
+      ],
+    ]);
+  });
+
+  it("test_security_card_with_2fa_shows_wrong_code_at_code_field", async () => {
+    // Arrange: the user has a verified factor; Supabase refuses the code.
+    fakes.listFactors.mockResolvedValue(
+      buildFactorList([buildTotpFactor(testTotpFactorId, "verified")]),
+    );
+    fakes.verify.mockResolvedValue({
+      data: null,
+      error: { status: 422, code: "mfa_verification_failed", message: "x" },
+    });
+    const queryClient = renderSecurityCard();
+    await waitFor(() => {
+      expect(queryClient.getQueryData(ownTotpFactorQueryKey)).toBe(
+        testTotpFactorId,
+      );
+    });
+    openForm();
+    fillForm();
+
+    // Act
+    fireEvent.change(getInput(profileTexts.twoFactorCodeLabel), {
+      target: { value: "654321" },
+    });
+    fireEvent.click(getButton(profileTexts.savePasswordButton));
+
+    // Assert
+    await waitFor(() => {
+      expect(
+        document.getElementById("password-change-second-factor-code-error")
+          ?.textContent,
+      ).toBe(fieldErrorTexts.second_factor_code_wrong);
+    });
+    expect(
+      document.getElementById(currentPasswordErrorId)?.textContent,
+    ).toBeUndefined();
+    expect(getPostCalls()).toStrictEqual([]);
+  });
+
+  it("test_security_card_with_removed_factor_shows_service_text", async () => {
+    // Arrange: the factor is removed in another tab while the form is open.
+    fakes.listFactors.mockResolvedValue(
+      buildFactorList([buildTotpFactor(testTotpFactorId, "verified")]),
+    );
+    const queryClient = renderSecurityCard();
+    await waitFor(() => {
+      expect(queryClient.getQueryData(ownTotpFactorQueryKey)).toBe(
+        testTotpFactorId,
+      );
+    });
+    openForm();
+    fillForm();
+    fakes.listFactors.mockResolvedValue(buildFactorList([]));
+
+    // Act
+    fireEvent.change(getInput(profileTexts.twoFactorCodeLabel), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(getButton(profileTexts.savePasswordButton));
+
+    // Assert
+    expect(await screen.findByText(errorTexts.service_unavailable)).not.toBeNull();
+    expect(fakes.challenge).not.toHaveBeenCalled();
+    expect(getPostCalls()).toStrictEqual([]);
   });
 
   it("test_security_card_keeps_form_and_session_on_auth_events", async () => {

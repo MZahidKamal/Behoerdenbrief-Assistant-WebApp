@@ -17,6 +17,7 @@ import {
   type OwnAccountResponse,
 } from "@/tests/e2e/support/mock-api";
 import {
+  mockSupabaseMfa,
   mockSupabaseRecoveryLinkCheck,
   startLoggedIn,
 } from "@/tests/e2e/support/mock-supabase-auth";
@@ -101,6 +102,8 @@ async function openLoggedInPageAtWidth(
 ): Promise<void> {
   await startLoggedIn(page);
   await mockGetOwnAccount(page, ownAccount);
+  // The security card reads the 2FA state (MEMORY D-292).
+  await mockSupabaseMfa(page);
   await openPageAtWidth(page, path, width);
 }
 

@@ -51,6 +51,13 @@ export function getUserRouteDecision({
   if (status === "loading") {
     return waitDecision;
   }
+  if (status === "second_factor_required" && !hasBeenAuthenticated) {
+    // A login that waits for its 2FA code: the login page asks for it.
+    // A user who was fully logged in on this page keeps the page, because
+    // the password change logs in again and then asks for the code
+    // (MEMORY D-292).
+    return { kind: "login" };
+  }
   if (status === "unauthenticated") {
     // A session that ends while the page is open is led to the login page
     // by ExpiredSessionHandler (MEMORY D-234).

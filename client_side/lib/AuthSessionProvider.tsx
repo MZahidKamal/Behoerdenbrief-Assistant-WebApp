@@ -22,18 +22,29 @@ import {
 import {
   getSupabaseAuthClient,
   type AuthChangeEvent,
+  type Session,
   type User,
 } from "@/lib/supabase";
+import { isSecondFactorRequired } from "@/lib/second-factor-session";
 
 /**
  * Whether the session is known yet, and whether a user is logged in.
  * `loading` lasts until Supabase reports the first session.
+ * `second_factor_required` is a login that still waits for its 2FA code
+ * (MEMORY D-292); user pages treat it as not logged in.
  */
-export type AuthSessionStatus = "loading" | "authenticated" | "unauthenticated";
+export type AuthSessionStatus =
+  | "loading"
+  | "authenticated"
+  | "second_factor_required"
+  | "unauthenticated";
 
 /** What `useAuthSession` gives to a component. */
 export type AuthSessionValue = {
-  /** `loading` first, then `authenticated` or `unauthenticated`. */
+  /**
+   * `loading` first, then `authenticated`, `second_factor_required` or
+   * `unauthenticated`.
+   */
   status: AuthSessionStatus;
   /** The logged-in user without tokens, or null while loading or when logged out. */
   user: User | null;
@@ -79,6 +90,17 @@ const AuthSessionContext = createContext<AuthSessionValue | null>(null);
 async function getCurrentAccessToken(): Promise<string | undefined> {
   const { data } = await getSupabaseAuthClient().getSession();
   return data.session?.access_token;
+}
+
+// The status of a new session: nobody, a login that still waits for its
+// 2FA code, or a finished login (MEMORY D-292).
+function getSessionStatus(nextSession: Session | null): AuthSessionStatus {
+  if (nextSession === null) {
+    return "unauthenticated";
+  }
+  return isSecondFactorRequired(nextSession)
+    ? "second_factor_required"
+    : "authenticated";
 }
 
 // Empty the cache (it can hold letter text) on logout and on every user
@@ -138,7 +160,7 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
         lastKnownUserIdReference.current = nextUserId;
 
         setAuthSessionState({
-          status: nextSession ? "authenticated" : "unauthenticated",
+          status: getSessionStatus(nextSession),
           user: nextSession?.user ?? null,
         });
       },

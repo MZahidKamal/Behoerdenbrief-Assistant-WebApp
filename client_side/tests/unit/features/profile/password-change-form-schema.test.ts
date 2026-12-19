@@ -5,7 +5,10 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { passwordChangeFormSchema } from "@/features/profile/password-change-form-schema";
+import {
+  createPasswordChangeFormSchema,
+  passwordChangeFormSchema,
+} from "@/features/profile/password-change-form-schema";
 
 // A valid form: any current password, and a long enough new password
 // typed twice.
@@ -84,5 +87,37 @@ describe("passwordChangeFormSchema", () => {
     expect(errorCodesByField).toStrictEqual({
       passwordRepeat: ["passwords_do_not_match"],
     });
+  });
+});
+
+describe("createPasswordChangeFormSchema with a 2FA code", () => {
+  // The schema for a user with 2FA (MEMORY D-292).
+  const secondFactorSchema = createPasswordChangeFormSchema(true);
+
+  it.each([undefined, "", "12345", "12345a", "1234567"])(
+    "test_password_change_schema_with_2fa_requires_six_digit_code %s",
+    (secondFactorCode) => {
+      // Act
+      const parseResult = secondFactorSchema.safeParse({
+        ...validFormValues,
+        secondFactorCode,
+      });
+
+      // Assert
+      expect(
+        parseResult.error?.issues.map((issue) => [issue.path, issue.message]),
+      ).toStrictEqual([[["secondFactorCode"], "six_digits_required"]]);
+    },
+  );
+
+  it("test_password_change_schema_with_2fa_accepts_and_trims_code", () => {
+    // Act
+    const parseResult = secondFactorSchema.safeParse({
+      ...validFormValues,
+      secondFactorCode: " 123456 ",
+    });
+
+    // Assert
+    expect(parseResult.data?.secondFactorCode).toBe("123456");
   });
 });

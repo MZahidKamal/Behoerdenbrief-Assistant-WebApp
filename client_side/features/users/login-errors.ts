@@ -54,3 +54,25 @@ export function getLoginErrorKind(status: number | undefined): LoginErrorKind {
   }
   return "service_unavailable";
 }
+
+/**
+ * Supabase Auth refused the 2FA code or could not be reached (MEMORY
+ * D-292). It is not a LoginFailedError, so a wrong code is never shown as
+ * a wrong password. `getLoginErrorKind` gives its kind: `invalid_login`
+ * means a wrong or expired code.
+ */
+export class SecondFactorCodeError extends Error {
+  /** HTTP status of Supabase Auth; 0 or undefined when it was not reached. */
+  readonly status: number | undefined;
+
+  /**
+   * Create a 2FA code error.
+   *
+   * @param status - The HTTP status of the Supabase Auth answer.
+   */
+  constructor(status: number | undefined) {
+    super("The 2FA code was refused.");
+    this.name = "SecondFactorCodeError";
+    this.status = status;
+  }
+}

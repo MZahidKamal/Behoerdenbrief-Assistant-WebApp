@@ -1,0 +1,440 @@
+/**
+ * Component tests for the 2FA settings of the security card (SCREENS
+ * S-13; SECURITY §4.1; MEMORY D-292): the state, the setup with the QR
+ * code, the code checks and turning 2FA off. The Supabase auth client is
+ * a fake, so no network call is made.
+ */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { NextIntlClientProvider } from "next-intl";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { TwoFactorSettings } from "@/features/profile/components/TwoFactorSettings";
+import englishMessages from "@/messages/en.json";
+import {
+  buildFactorList,
+  buildTotpFactor,
+  testChallengeId,
+  testTotpFactorId,
+} from "@/tests/support/second-factor";
+
+// The mocks are created before vi.mock runs, so the factory can use them.
+const fakes = vi.hoisted(() => ({
+  listFactors: vi.fn(),
+  enroll: vi.fn(),
+  unenroll: vi.fn(),
+  challenge: vi.fn(),
+  verify: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase", () => ({
+  getSupabaseAuthClient: () => ({ mfa: fakes }),
+}));
+
+// Short names for the English texts the tests look for.
+const profileTexts = englishMessages.profile;
+const fieldErrorTexts = englishMessages.fieldErrors;
+const errorTexts = englishMessages.errors;
+
+// The new factor of a setup, and an old setup that was left half-way.
+const newFactorId = "invented-new-factor-id";
+const oldSetupFactorId = "invented-old-setup-factor-id";
+
+// An invented QR code with characters that a URL must encode.
+const inventedQrCode = '<svg xmlns="http://www.w3.org/2000/svg"><g id="a#b%c"/></svg>';
+const inventedSecret = "INVENTEDSECRETKEY";
+
+// The prefix of an image `data:` URL of an SVG.
+const qrCodeDataUrlPrefix = "data:image/svg+xml;utf-8,";
+
+/** Render the 2FA settings inside the providers. */
+function renderTwoFactorSettings() {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  render(
+    <NextIntlClientProvider locale="en" messages={englishMessages}>
+      <QueryClientProvider client={queryClient}>
+        <TwoFactorSettings />
+      </QueryClientProvider>
+    </NextIntlClientProvider>,
+  );
+}
+
+/**
+ * Give the button with the given name once it is on the page.
+ *
+ * @param buttonName - The accessible name of the button.
+ * @returns The button.
+ */
+async function findButton(buttonName: string): Promise<HTMLButtonElement> {
+  return screen.findByRole<HTMLButtonElement>("button", { name: buttonName });
+}
+
+/**
+ * Give the button with the given name; a missing button fails the assert.
+ *
+ * @param buttonName - The accessible name of the button.
+ * @returns The button.
+ */
+function getButton(buttonName: string): HTMLButtonElement {
+  return screen.getByRole<HTMLButtonElement>("button", { name: buttonName });
+}
+
+/**
+ * Type a code into the code field and click the given button.
+ *
+ * @param code - The typed code.
+ * @param submitText - The text of the submit button.
+ */
+function submitCode(code: string, submitText: string) {
+  fireEvent.change(screen.getByLabelText(profileTexts.twoFactorCodeLabel), {
+    target: { value: code },
+  });
+  fireEvent.click(getButton(submitText));
+}
+
+/**
+ * Build a Supabase error answer.
+ *
+ * @param status - The HTTP status.
+ * @returns The answer without data.
+ */
+function buildAuthErrorAnswer(status: number) {
+  return {
+    data: null,
+    error: { status, code: "invented_code", message: "Supabase message" },
+  };
+}
+
+/** Let the user have a verified factor. */
+function giveVerifiedFactor() {
+  fakes.listFactors.mockResolvedValue(
+    buildFactorList([buildTotpFactor(testTotpFactorId, "verified")]),
+  );
+}
+
+/** Open the setup from the off state. */
+async function openSetup() {
+  fireEvent.click(await findButton(profileTexts.turnOnTwoFactorButton));
+  await screen.findByAltText(profileTexts.twoFactorQrCodeAlt);
+}
+
+beforeEach(() => {
+  fakes.listFactors.mockReset();
+  fakes.listFactors.mockResolvedValue(buildFactorList([]));
+  fakes.enroll.mockReset();
+  fakes.enroll.mockResolvedValue({
+    data: {
+      id: newFactorId,
+      type: "totp",
+      // Like auth-js: the SVG text with the `data:` prefix, not encoded.
+      totp: {
+        qr_code: `${qrCodeDataUrlPrefix}${inventedQrCode}`,
+        secret: inventedSecret,
+        uri: "otpauth://x",
+      },
+    },
+    error: null,
+  });
+  fakes.unenroll.mockReset();
+  fakes.unenroll.mockResolvedValue({ data: { id: "removed" }, error: null });
+  fakes.challenge.mockReset();
+  fakes.challenge.mockResolvedValue({
+    data: { id: testChallengeId, type: "totp", expires_at: 0 },
+    error: null,
+  });
+  fakes.verify.mockReset();
+  fakes.verify.mockResolvedValue({
+    data: { access_token: "invented-aal2-access-token" },
+    error: null,
+  });
+});
+
+describe("TwoFactorSettings", () => {
+  it("test_two_factor_settings_shows_off_text_and_turn_on_button", async () => {
+    // Act
+    renderTwoFactorSettings();
+
+    // Assert
+    expect(await screen.findByText(profileTexts.twoFactorOffText)).not.toBeNull();
+    expect(getButton(profileTexts.turnOnTwoFactorButton)).not.toBeNull();
+  });
+
+  it("test_two_factor_settings_shows_on_text_and_turn_off_button", async () => {
+    // Arrange
+    giveVerifiedFactor();
+
+    // Act
+    renderTwoFactorSettings();
+
+    // Assert
+    expect(await screen.findByText(profileTexts.twoFactorOnText)).not.toBeNull();
+    expect(getButton(profileTexts.turnOffTwoFactorButton)).not.toBeNull();
+  });
+
+  it("test_two_factor_settings_setup_removes_old_setup_and_shows_qr_code", async () => {
+    // Arrange: a setup that was left half-way is still on the account.
+    fakes.listFactors.mockResolvedValue(
+      buildFactorList([buildTotpFactor(oldSetupFactorId, "unverified")]),
+    );
+    renderTwoFactorSettings();
+
+    // Act
+    await openSetup();
+
+    // Assert
+    expect(fakes.unenroll).toHaveBeenCalledExactlyOnceWith({
+      factorId: oldSetupFactorId,
+    });
+    expect(fakes.enroll).toHaveBeenCalledExactlyOnceWith({ factorType: "totp" });
+    const qrCodeImage = screen.getByAltText(profileTexts.twoFactorQrCodeAlt);
+    expect(qrCodeImage.getAttribute("src")).toBe(
+      `data:image/svg+xml;utf-8,${encodeURIComponent(inventedQrCode)}`,
+    );
+    const secretField = screen.getByLabelText<HTMLInputElement>(
+      profileTexts.twoFactorSecretLabel,
+    );
+    expect(secretField.value).toBe(inventedSecret);
+    expect(secretField.type).toBe("password");
+    expect(document.activeElement?.id).toBe("two-factor-setup-code");
+  });
+
+  it("test_two_factor_settings_encodes_qr_code_without_prefix_too", async () => {
+    // Arrange: a QR code that is only the SVG text.
+    fakes.enroll.mockResolvedValue({
+      data: {
+        id: newFactorId,
+        type: "totp",
+        totp: { qr_code: inventedQrCode, secret: inventedSecret, uri: "x" },
+      },
+      error: null,
+    });
+    renderTwoFactorSettings();
+
+    // Act
+    await openSetup();
+
+    // Assert
+    expect(
+      screen.getByAltText(profileTexts.twoFactorQrCodeAlt).getAttribute("src"),
+    ).toBe(`data:image/svg+xml;utf-8,${encodeURIComponent(inventedQrCode)}`);
+  });
+
+  it("test_two_factor_settings_secret_button_shows_and_hides_key", async () => {
+    // Arrange
+    renderTwoFactorSettings();
+    await openSetup();
+    const secretField = screen.getByLabelText<HTMLInputElement>(
+      profileTexts.twoFactorSecretLabel,
+    );
+
+    // Act and Assert
+    fireEvent.click(getButton(profileTexts.showTwoFactorSecret));
+    expect(secretField.type).toBe("text");
+    fireEvent.click(getButton(profileTexts.hideTwoFactorSecret));
+    expect(secretField.type).toBe("password");
+  });
+
+  it("test_two_factor_settings_good_setup_code_turns_2fa_on", async () => {
+    // Arrange: after the good code, the new factor is verified.
+    renderTwoFactorSettings();
+    await openSetup();
+    giveVerifiedFactor();
+
+    // Act
+    submitCode("123456", profileTexts.confirmTwoFactorButton);
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe(
+        profileTexts.twoFactorTurnedOnText,
+      );
+      expect(screen.queryByText(profileTexts.twoFactorOnText)).not.toBeNull();
+    });
+    expect(fakes.verify).toHaveBeenCalledExactlyOnceWith({
+      factorId: newFactorId,
+      challengeId: testChallengeId,
+      code: "123456",
+    });
+    expect(fakes.unenroll).not.toHaveBeenCalled();
+  });
+
+  it("test_two_factor_settings_cancel_setup_removes_unverified_factor", async () => {
+    // Arrange
+    renderTwoFactorSettings();
+    await openSetup();
+
+    // Act
+    fireEvent.click(getButton(profileTexts.cancelButton));
+
+    // Assert
+    await waitFor(() => {
+      expect(fakes.unenroll).toHaveBeenCalledExactlyOnceWith({
+        factorId: newFactorId,
+      });
+    });
+    expect(screen.queryByAltText(profileTexts.twoFactorQrCodeAlt)).toBeNull();
+    expect(screen.queryByText(profileTexts.twoFactorOffText)).not.toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("test_two_factor_settings_wrong_setup_code_shows_field_error", async () => {
+    // Arrange
+    fakes.verify.mockResolvedValue(buildAuthErrorAnswer(422));
+    renderTwoFactorSettings();
+    await openSetup();
+
+    // Act
+    submitCode("654321", profileTexts.confirmTwoFactorButton);
+
+    // Assert
+    await waitFor(() => {
+      expect(
+        document.getElementById("two-factor-setup-code-error")?.textContent,
+      ).toBe(fieldErrorTexts.second_factor_code_wrong);
+    });
+    expect(screen.queryByText(profileTexts.twoFactorErrorTitle)).toBeNull();
+    expect(screen.getByAltText(profileTexts.twoFactorQrCodeAlt)).not.toBeNull();
+  });
+
+  it("test_two_factor_settings_setup_check_error_shows_service_text", async () => {
+    // Arrange: Supabase Auth fails while it checks the setup code.
+    fakes.verify.mockResolvedValue(buildAuthErrorAnswer(500));
+    renderTwoFactorSettings();
+    await openSetup();
+
+    // Act
+    submitCode("123456", profileTexts.confirmTwoFactorButton);
+
+    // Assert
+    expect(await screen.findByText(errorTexts.service_unavailable)).not.toBeNull();
+    expect(document.getElementById("two-factor-setup-code-error")).toBeNull();
+  });
+
+  it("test_two_factor_settings_turn_off_checks_code_then_removes_factor", async () => {
+    // Arrange
+    giveVerifiedFactor();
+    renderTwoFactorSettings();
+    fireEvent.click(await findButton(profileTexts.turnOffTwoFactorButton));
+    fakes.listFactors.mockResolvedValue(buildFactorList([]));
+
+    // Act
+    submitCode("123456", profileTexts.turnOffTwoFactorButton);
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.getByRole("status").textContent).toBe(
+        profileTexts.twoFactorTurnedOffText,
+      );
+      expect(screen.queryByText(profileTexts.twoFactorOffText)).not.toBeNull();
+    });
+    expect(fakes.verify).toHaveBeenCalledExactlyOnceWith({
+      factorId: testTotpFactorId,
+      challengeId: testChallengeId,
+      code: "123456",
+    });
+    expect(fakes.unenroll).toHaveBeenCalledExactlyOnceWith({
+      factorId: testTotpFactorId,
+    });
+  });
+
+  it("test_two_factor_settings_wrong_turn_off_code_keeps_factor", async () => {
+    // Arrange
+    giveVerifiedFactor();
+    fakes.verify.mockResolvedValue(buildAuthErrorAnswer(422));
+    renderTwoFactorSettings();
+    fireEvent.click(await findButton(profileTexts.turnOffTwoFactorButton));
+
+    // Act
+    submitCode("654321", profileTexts.turnOffTwoFactorButton);
+
+    // Assert
+    await waitFor(() => {
+      expect(
+        document.getElementById("two-factor-turn-off-code-error")?.textContent,
+      ).toBe(fieldErrorTexts.second_factor_code_wrong);
+    });
+    expect(fakes.unenroll).not.toHaveBeenCalled();
+  });
+
+  it("test_two_factor_settings_cancel_turn_off_keeps_factor", async () => {
+    // Arrange
+    giveVerifiedFactor();
+    renderTwoFactorSettings();
+    fireEvent.click(await findButton(profileTexts.turnOffTwoFactorButton));
+
+    // Act
+    fireEvent.click(getButton(profileTexts.cancelButton));
+
+    // Assert
+    expect(screen.queryByText(profileTexts.twoFactorOnText)).not.toBeNull();
+    expect(fakes.verify).not.toHaveBeenCalled();
+    expect(fakes.unenroll).not.toHaveBeenCalled();
+  });
+
+  it("test_two_factor_settings_load_error_shows_service_text", async () => {
+    // Arrange
+    fakes.listFactors.mockResolvedValue(buildAuthErrorAnswer(500));
+
+    // Act
+    renderTwoFactorSettings();
+
+    // Assert
+    expect(await screen.findByText(errorTexts.service_unavailable)).not.toBeNull();
+    expect(screen.queryByText(profileTexts.twoFactorErrorTitle)).not.toBeNull();
+  });
+
+  it("test_two_factor_settings_setup_list_error_shows_service_text", async () => {
+    // Arrange: the list works on load, then fails when the setup starts.
+    renderTwoFactorSettings();
+    const turnOnButton = await findButton(profileTexts.turnOnTwoFactorButton);
+    fakes.listFactors.mockResolvedValue(buildAuthErrorAnswer(500));
+
+    // Act
+    fireEvent.click(turnOnButton);
+
+    // Assert
+    expect(await screen.findByText(errorTexts.service_unavailable)).not.toBeNull();
+    expect(fakes.enroll).not.toHaveBeenCalled();
+  });
+
+  it("test_two_factor_settings_enroll_error_shows_service_text", async () => {
+    // Arrange
+    fakes.enroll.mockResolvedValue(buildAuthErrorAnswer(500));
+    renderTwoFactorSettings();
+
+    // Act
+    fireEvent.click(await findButton(profileTexts.turnOnTwoFactorButton));
+
+    // Assert
+    expect(await screen.findByText(errorTexts.service_unavailable)).not.toBeNull();
+    expect(screen.queryByAltText(profileTexts.twoFactorQrCodeAlt)).toBeNull();
+  });
+
+  it("test_two_factor_settings_remove_error_shows_service_text", async () => {
+    // Arrange: the code is good, but the factor cannot be removed.
+    giveVerifiedFactor();
+    fakes.unenroll.mockResolvedValue(buildAuthErrorAnswer(500));
+    renderTwoFactorSettings();
+    fireEvent.click(await findButton(profileTexts.turnOffTwoFactorButton));
+
+    // Act
+    submitCode("123456", profileTexts.turnOffTwoFactorButton);
+
+    // Assert
+    expect(await screen.findByText(errorTexts.service_unavailable)).not.toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("");
+  });
+
+  it("test_two_factor_settings_unexpected_error_shows_error_title", async () => {
+    // Arrange: the auth client throws instead of giving an error answer.
+    fakes.listFactors.mockRejectedValue(new TypeError("Failed to fetch"));
+
+    // Act
+    renderTwoFactorSettings();
+
+    // Assert
+    expect(await screen.findByText(profileTexts.twoFactorErrorTitle)).not.toBeNull();
+  });
+});

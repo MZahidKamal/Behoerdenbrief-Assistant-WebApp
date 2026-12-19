@@ -2,7 +2,8 @@
 
 /**
  * The security card of the profile page (SCREENS S-13; PRD A-02): the
- * "Change password" button and the password change form behind it.
+ * "Change password" button and the password change form behind it, then
+ * 2FA on and off (PRD A-03, MEMORY D-292).
  */
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -13,7 +14,9 @@ import {
   PasswordChangeForm,
   type PasswordChangeFormCloseResult,
 } from "@/features/profile/components/PasswordChangeForm";
+import { TwoFactorSettings } from "@/features/profile/components/TwoFactorSettings";
 import { useFormCloseStatus } from "@/features/profile/hooks/useFormCloseStatus";
+import { useOwnTotpFactor } from "@/features/profile/hooks/useOwnTotpFactor";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 
 // The status text after the form closed; a Cancel needs no text.
@@ -38,6 +41,8 @@ const statusTextKeys = {
 export function SecurityCard() {
   const translateProfile = useTranslations("profile");
   const ownAccountQuery = useOwnAccount();
+  // A user with 2FA types a code in the password change (MEMORY D-292).
+  const ownTotpFactorQuery = useOwnTotpFactor();
   const changePasswordButtonRef = useRef<HTMLButtonElement>(null);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   // How the form closed last; after each close the focus goes back to the
@@ -78,7 +83,13 @@ export function SecurityCard() {
         </div>
 
         {isChangingPassword ? (
-          <PasswordChangeForm email={ownAccount.email} onClosed={closeForm} />
+          <PasswordChangeForm
+            email={ownAccount.email}
+            isSecondFactorCodeRequired={
+              typeof ownTotpFactorQuery.data === "string"
+            }
+            onClosed={closeForm}
+          />
         ) : (
           <Button
             ref={changePasswordButtonRef}
@@ -96,6 +107,9 @@ export function SecurityCard() {
         <p role="status" className="text-body text-foreground">
           {statusTextKey === undefined ? "" : translateProfile(statusTextKey)}
         </p>
+
+        {/* 2FA on and off (PRD A-03, MEMORY D-292). */}
+        <TwoFactorSettings />
       </CardContent>
     </Card>
   );
