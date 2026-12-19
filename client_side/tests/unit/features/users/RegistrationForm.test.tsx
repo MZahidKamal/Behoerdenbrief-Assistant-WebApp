@@ -16,6 +16,7 @@ import {
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { linkClassName } from "@/components/ui/button";
 import { RegistrationForm } from "@/features/users/components/RegistrationForm";
 import {
   forgetRegistrationEmail,
@@ -778,6 +779,212 @@ describe("RegistrationForm", () => {
       ).toBeDefined();
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  it("test_submit_button_shows_arrow_icon_after_text_when_idle", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: the arrow comes last, after the text (S-04 spec.md §3.2).
+    const lastButtonElement = screen.getByRole("button", {
+      name: registrationTexts.submit,
+    }).lastElementChild;
+    expect(lastButtonElement?.getAttribute("data-icon")).toBe("inline-end");
+    expect(lastButtonElement?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("test_busy_submit_button_hides_arrow_and_shows_spinner_last", async () => {
+    // Arrange: the request never ends.
+    fakeApiClient.requestApi.mockReturnValue(new Promise(() => {}));
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert: only the spinner shows, after the text (MEMORY D-247).
+    const submitButton = screen.getByRole("button", {
+      name: registrationTexts.submit,
+    });
+    await waitFor(() => {
+      expect(submitButton.getAttribute("aria-busy")).toBe("true");
+    });
+    expect(submitButton.querySelector("[data-icon='inline-end']")).toBeNull();
+    expect(
+      submitButton.lastElementChild?.classList.contains("animate-spin"),
+    ).toBe(true);
+  });
+
+  it("test_privacy_link_shows_external_link_icon_after_its_text", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: a 14px icon after the text (S-04 spec.md §3.2).
+    const lastLinkElement = screen.getByRole("link", {
+      name: registrationTexts.privacyTermsLink,
+    }).lastElementChild;
+    expect(lastLinkElement?.tagName.toLowerCase()).toBe("svg");
+    expect(lastLinkElement?.getAttribute("aria-hidden")).toBe("true");
+    expect(lastLinkElement?.classList.contains("size-3.5")).toBe(true);
+  });
+
+  it("test_privacy_link_opens_new_tab_with_noopener_noreferrer", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: the built rel is kept (DESIGN_HANDOFF §7.5).
+    const privacyLink = screen.getByRole("link", {
+      name: registrationTexts.privacyTermsLink,
+    });
+    expect(privacyLink.getAttribute("href")).toBe("/legal/datenschutz");
+    expect(privacyLink.getAttribute("target")).toBe("_blank");
+    expect(privacyLink.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
+  it("test_disclaimer_summary_shows_chevron_before_its_text", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: the chevron comes first and turns when open (spec.md §3.2).
+    const firstSummaryElement = screen.getByText(
+      registrationTexts.disclaimerToggle,
+    ).firstElementChild;
+    expect(firstSummaryElement?.tagName.toLowerCase()).toBe("svg");
+    expect(firstSummaryElement?.getAttribute("aria-hidden")).toBe("true");
+    expect(
+      firstSummaryElement?.classList.contains("group-open:rotate-90"),
+    ).toBe(true);
+  });
+
+  it("test_open_disclaimer_shows_five_paragraphs_in_muted_box", () => {
+    // Arrange
+    renderRegistrationForm();
+
+    // Act
+    fireEvent.click(screen.getByText(registrationTexts.disclaimerToggle));
+
+    // Assert: five paragraphs in a --muted box (S-04 spec.md §3.2).
+    const disclaimerBox = screen.getByText(
+      registrationTexts.disclaimerSupportingTool,
+    ).parentElement;
+    expect(disclaimerBox?.classList.contains("bg-muted")).toBe(true);
+    expect(disclaimerBox?.querySelectorAll(":scope > p")).toHaveLength(5);
+  });
+
+  it("test_consent_labels_use_small_text_with_normal_weight", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: the line is 22px only when cn drops the label's leading-5
+    // (S-04 spec.md §3.2); the weight is normal.
+    for (const consentLabelText of [
+      registrationTexts.disclaimerConsentLabel,
+      registrationTexts.privacyConsentLabel,
+    ]) {
+      const labelClassNames = screen
+        .getByText(consentLabelText)
+        .className.split(" ");
+      expect(labelClassNames).toEqual(
+        expect.arrayContaining(["text-small", "font-normal"]),
+      );
+      expect(labelClassNames).not.toContain("leading-5");
+      expect(labelClassNames).not.toContain("font-medium");
+    }
+  });
+
+  it("test_existing_account_links_use_info_colour", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(409, "possible_existing_account"),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert: 500 weight in the info colour (S-04 spec.md §3.2).
+    const infoAlert = await findInfoAlert(
+      registrationTexts.possibleExistingAccountTitle,
+    );
+    const alertLinks = within(infoAlert).getAllByRole("link");
+    expect(alertLinks).toHaveLength(2);
+    for (const alertLink of alertLinks) {
+      expect(alertLink.classList.contains("text-info")).toBe(true);
+      expect(alertLink.classList.contains("font-medium")).toBe(true);
+    }
+  });
+
+  it("test_reactivate_link_has_secondary_button_look_at_size_sm", async () => {
+    // Arrange
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildRegistrationApiError(409, "reactivation_available"),
+    );
+    renderRegistrationForm();
+    fillValidForm();
+
+    // Act
+    submitForm();
+
+    // Assert: a secondary button at size sm (DESIGN_HANDOFF §7.5).
+    const infoAlert = await findInfoAlert(
+      registrationTexts.reactivationAvailableTitle,
+    );
+    const reactivateLink = within(infoAlert).getByRole("link", {
+      name: registrationTexts.reactivateAccountButton,
+    });
+    expect(reactivateLink.classList.contains("bg-secondary")).toBe(true);
+    expect(reactivateLink.classList.contains("min-h-9")).toBe(true);
+  });
+
+  it("test_date_of_birth_input_has_no_inputmode_or_autocomplete", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: a numeric keypad often has no "." key (DESIGN_HANDOFF §7.5).
+    const dateInput = screen.getByLabelText(registrationTexts.dateOfBirthLabel);
+    expect(dateInput.hasAttribute("inputmode")).toBe(false);
+    expect(dateInput.hasAttribute("autocomplete")).toBe(false);
+  });
+
+  it("test_summary_links_of_consents_point_at_their_checkboxes", async () => {
+    // Arrange
+    renderRegistrationForm();
+
+    // Act
+    submitForm();
+
+    // Assert: each link leads to the visible checkbox, which can take the
+    // focus, not to its label (MEMORY D-291).
+    const errorSummary = await findErrorSummary();
+    for (const consentLabelText of [
+      registrationTexts.disclaimerConsentLabel,
+      registrationTexts.privacyConsentLabel,
+    ]) {
+      const summaryLink = within(errorSummary).getByRole("link", {
+        name: `${consentLabelText}: ${fieldErrorTexts.consent_required}`,
+      });
+      const targetElement = document.getElementById(
+        (summaryLink.getAttribute("href") ?? "").slice(1),
+      );
+      expect(targetElement?.getAttribute("role")).toBe("checkbox");
+      expect(targetElement?.tagName.toLowerCase()).toBe("button");
+    }
+  });
+
+  it("test_plain_links_use_the_shared_link_class", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: the shared link look (MEMORY D-291).
+    for (const linkName of [
+      registrationTexts.privacyTermsLink,
+      registrationTexts.loginLink,
+    ]) {
+      expect(
+        screen.getByRole("link", { name: linkName }).className.split(" "),
+      ).toEqual(expect.arrayContaining(linkClassName.split(" ")));
     }
   });
 });

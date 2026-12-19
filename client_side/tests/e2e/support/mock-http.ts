@@ -42,3 +42,15 @@ export async function fulfillJson(
     body: body === undefined ? "" : JSON.stringify(body),
   });
 }
+
+/**
+ * Answer only the CORS preflight of a request and never the request
+ * itself, so the page stays in its waiting state.
+ *
+ * @param route - The intercepted request.
+ */
+export async function answerOnlyThePreflight(route: Route): Promise<void> {
+  if (route.request().method() === "OPTIONS") {
+    await fulfillJson(route, 204);
+  }
+}

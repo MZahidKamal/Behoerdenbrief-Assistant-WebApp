@@ -1,0 +1,856 @@
+/**
+ * E2E tests of S-04 Register v1.0 inside the auth frame (DESIGN_HANDOFF
+ * §7.3, §7.5; docs/design/S-04/v1.0/spec.md): the spacing of the form,
+ * the name row, the disclaimer block, the consents, the links, every
+ * register state with mocked services, and axe in both UI languages. The
+ * card and the info panel at the four test widths stay in
+ * login-page.spec.ts, because the auth frame is shared.
+ */
+import type { Page } from "@playwright/test";
+
+import { findAxeViolations } from "@/tests/e2e/support/axe-helpers";
+import { expect, test } from "@/tests/e2e/support/end-to-end-test";
+import {
+  expectNoHorizontalScroll,
+  getBox,
+  getLinkLook,
+  getTokenColour,
+} from "@/tests/e2e/support/layout-helpers";
+import {
+  holdCreateRegistration,
+  mockCreateRegistrationError,
+} from "@/tests/e2e/support/mock-api";
+import {
+  holdSupabaseTokenRefresh,
+  startWithExpiredSession,
+} from "@/tests/e2e/support/mock-supabase-auth";
+import {
+  openHydratedPage,
+  setLocaleCookie,
+  type EndToEndLocale,
+} from "@/tests/e2e/support/page-helpers";
+
+// A tall window, so the page never scrolls down and no scrollbar takes
+// width from the layout.
+const tallViewportHeight = 1600;
+
+const endToEndLocales: EndToEndLocale[] = ["en", "bn"];
+
+// The four test widths of DESIGN_HANDOFF §9.
+const testWidths = [375, 768, 1024, 1440];
+
+// From 768px first name and last name share one row (spec.md §3.2).
+const nameRowWidths = [768, 1024, 1440];
+
+// The selectors of the consent rows: the row holds the box and the label.
+const disclaimerRowSelector =
+  "div:has(> #registration-disclaimer-accepted-label)";
+const privacyRowSelector =
+  "div:has(> #registration-privacy-terms-accepted-label)";
+
+// Each field of the register form: its label, the target of its error
+// summary link, and the element that takes the focus.
+const registerFields = [
+  {
+    fieldName: "email",
+    fieldLabel: "Email",
+    targetId: "registration-email",
+    focusSelector: "#registration-email",
+  },
+  {
+    fieldName: "firstName",
+    fieldLabel: "First name",
+    targetId: "registration-first-name",
+    focusSelector: "#registration-first-name",
+  },
+  {
+    fieldName: "lastName",
+    fieldLabel: "Last name",
+    targetId: "registration-last-name",
+    focusSelector: "#registration-last-name",
+  },
+  {
+    fieldName: "dateOfBirth",
+    fieldLabel: "Date of birth",
+    targetId: "registration-date-of-birth",
+    focusSelector: "#registration-date-of-birth",
+  },
+  {
+    fieldName: "password",
+    fieldLabel: "Password",
+    targetId: "registration-password",
+    focusSelector: "#registration-password",
+  },
+  {
+    fieldName: "disclaimerAccepted",
+    fieldLabel: "I accept the disclaimer",
+    targetId: "registration-disclaimer-accepted",
+    focusSelector: "#registration-disclaimer-accepted",
+  },
+  {
+    fieldName: "privacyTermsAccepted",
+    fieldLabel: "I accept the privacy terms",
+    targetId: "registration-privacy-terms-accepted",
+    focusSelector: "#registration-privacy-terms-accepted",
+  },
+];
+
+// The register states for the axe checks.
+const registerStates = [
+  "register_form",
+  "disclaimer_open",
+  "error_summary",
+  "possible_existing_account",
+  "reactivation_available",
+  "general_error",
+] as const;
+
+type RegisterState = (typeof registerStates)[number];
+
+// The API answer that brings each alert state.
+const alertStateAnswers = {
+  possible_existing_account: { status: 409, code: "possible_existing_account" },
+  reactivation_available: { status: 409, code: "reactivation_available" },
+  general_error: { status: 503, code: "service_unavailable" },
+};
+
+/**
+ * Give the space between the bottom of one box and the top of the next,
+ * rounded to whole pixels.
+ *
+ * @param upperBox - The box above.
+ * @param lowerBox - The box below.
+ * @returns The vertical space in CSS pixels.
+ */
+function getVerticalGap(
+  upperBox: { y: number; height: number },
+  lowerBox: { y: number },
+): number {
+  return Math.round(lowerBox.y - (upperBox.y + upperBox.height));
+}
+
+/**
+ * Open the register page at a width, in a tall window.
+ *
+ * @param page - The Playwright page.
+ * @param width - The window width in CSS pixels.
+ */
+async function openRegisterPageAtWidth(
+  page: Page,
+  width: number,
+): Promise<void> {
+  await page.setViewportSize({ width, height: tallViewportHeight });
+  await openHydratedPage(page, "/register");
+}
+
+/**
+ * Fill every field with valid invented data and give both consents.
+ *
+ * @param page - The Playwright page.
+ */
+async function fillValidRegisterForm(page: Page): Promise<void> {
+  await page.locator("#registration-email").fill("rahim@example.test");
+  await page.locator("#registration-first-name").fill("Rahim");
+  await page.locator("#registration-last-name").fill("Uddin");
+  await page.locator("#registration-date-of-birth").fill("14.05.1990");
+  await page.locator("#registration-password").fill("a-long-passphrase-2026");
+  await page.locator(registerFields[5].focusSelector).click();
+  await page.locator(registerFields[6].focusSelector).click();
+}
+
+/**
+ * Give the alert that holds the text.
+ *
+ * @param page - The Playwright page.
+ * @param text - A text inside the alert.
+ * @returns The alert locator.
+ */
+function getAlertWithText(page: Page, text: string) {
+  return page.locator("[data-slot='alert']").filter({ hasText: text });
+}
+
+/** The error summary of the register form. */
+function getErrorSummary(page: Page) {
+  return page
+    .getByRole("alert")
+    .filter({ hasText: "Please fix the following:" });
+}
+
+/**
+ * Bring the register page into a state, in any UI language.
+ *
+ * @param page - The Playwright page.
+ * @param registerState - The state to show.
+ */
+async function showRegisterState(
+  page: Page,
+  registerState: RegisterState,
+): Promise<void> {
+  if (
+    registerState === "possible_existing_account" ||
+    registerState === "reactivation_available" ||
+    registerState === "general_error"
+  ) {
+    const { status, code } = alertStateAnswers[registerState];
+    await mockCreateRegistrationError(page, status, code);
+  }
+  await openHydratedPage(page, "/register");
+  if (registerState === "disclaimer_open") {
+    await page.locator("summary").click();
+    await expect(page.locator("details")).toHaveAttribute("open", "");
+  } else if (registerState === "error_summary") {
+    await page.locator("button[type='submit']").click();
+    await expect(page.locator("[data-slot='alert']")).toBeVisible();
+  } else if (registerState !== "register_form") {
+    await fillValidRegisterForm(page);
+    await page.locator("button[type='submit']").click();
+    await expect(page.locator("[data-slot='alert']")).toBeVisible();
+  }
+}
+
+for (const locale of endToEndLocales) {
+  for (const width of testWidths) {
+    test(`test_register_blocks_are_16px_apart_at_${width}px_in_${locale}`, async ({
+      page,
+    }) => {
+      await setLocaleCookie(page, locale);
+      await openRegisterPageAtWidth(page, width);
+
+      const headingBox = await getBox(page, "h1");
+      const emailLabelBox = await getBox(page, "#registration-email-label");
+      const emailBox = await getBox(page, "#registration-email");
+      const lastNameBox = await getBox(page, "#registration-last-name");
+      const firstNameLabelBox = await getBox(
+        page,
+        "#registration-first-name-label",
+      );
+      const dateLabelBox = await getBox(
+        page,
+        "#registration-date-of-birth-label",
+      );
+      const dateBox = await getBox(page, "#registration-date-of-birth");
+      const passwordLabelBox = await getBox(
+        page,
+        "#registration-password-label",
+      );
+      const passwordBox = await getBox(page, "#registration-password");
+      const disclaimerRowBox = await getBox(page, disclaimerRowSelector);
+      const privacyLinkBox = await getBox(page, "a[target='_blank']");
+      const submitBox = await getBox(page, "button[type='submit']");
+      const loginLineBox = await getBox(page, "form + p");
+
+      // 16px between the blocks of the page and of the form (spec.md
+      // §3.2); the last name ends the name row on every width.
+      expect([
+        getVerticalGap(headingBox, emailLabelBox),
+        getVerticalGap(emailBox, firstNameLabelBox),
+        getVerticalGap(lastNameBox, dateLabelBox),
+        getVerticalGap(dateBox, passwordLabelBox),
+        getVerticalGap(passwordBox, disclaimerRowBox),
+        getVerticalGap(privacyLinkBox, submitBox),
+        getVerticalGap(submitBox, loginLineBox),
+      ]).toEqual(Array(7).fill(16));
+    });
+  }
+}
+
+test("test_labels_sit_6px_above_their_text_fields", async ({ page }) => {
+  await openRegisterPageAtWidth(page, 1440);
+
+  // A label is followed by its input, or by its hint (spec.md §3.2).
+  const labelAndNextSelectors = [
+    ["#registration-email-label", "#registration-email"],
+    ["#registration-first-name-label", "#registration-first-name"],
+    ["#registration-last-name-label", "#registration-last-name"],
+    ["#registration-date-of-birth-label", "#registration-date-of-birth-hint"],
+    ["#registration-password-label", "#registration-password-hint"],
+  ];
+  const labelGaps: number[] = [];
+  for (const [labelSelector, nextSelector] of labelAndNextSelectors) {
+    labelGaps.push(
+      getVerticalGap(
+        await getBox(page, labelSelector),
+        await getBox(page, nextSelector),
+      ),
+    );
+  }
+
+  expect(labelGaps).toEqual(Array(5).fill(6));
+});
+
+test("test_date_of_birth_hint_is_20px_high_and_6px_from_label_and_input", async ({
+  page,
+}) => {
+  await openRegisterPageAtWidth(page, 1440);
+
+  const labelBox = await getBox(page, "#registration-date-of-birth-label");
+  const hintBox = await getBox(page, "#registration-date-of-birth-hint");
+  const inputBox = await getBox(page, "#registration-date-of-birth");
+
+  // Hint 14 / 20px between label and input (spec.md §3.2).
+  expect(Math.round(hintBox.height)).toBe(20);
+  expect(getVerticalGap(labelBox, hintBox)).toBe(6);
+  expect(getVerticalGap(hintBox, inputBox)).toBe(6);
+  await expect(page.locator("#registration-date-of-birth-hint")).toHaveCSS(
+    "font-size",
+    "14px",
+  );
+});
+
+test("test_consent_blocks_are_8px_apart_with_32px_indents", async ({ page }) => {
+  await openRegisterPageAtWidth(page, 1440);
+
+  const disclaimerRowBox = await getBox(page, disclaimerRowSelector);
+  const detailsBox = await getBox(page, "details");
+  const privacyRowBox = await getBox(page, privacyRowSelector);
+  const privacyLinkBox = await getBox(page, "a[target='_blank']");
+
+  // Each consent is a group with 4px inside; the two groups are 8px apart;
+  // the disclaimer block and the link are indented 32px (spec.md §3.2).
+  expect(getVerticalGap(disclaimerRowBox, detailsBox)).toBe(4);
+  expect(getVerticalGap(detailsBox, privacyRowBox)).toBe(8);
+  expect(getVerticalGap(privacyRowBox, privacyLinkBox)).toBe(4);
+  expect(Math.round(detailsBox.x - disclaimerRowBox.x)).toBe(32);
+  expect(Math.round(privacyLinkBox.x - privacyRowBox.x)).toBe(32);
+});
+
+for (const width of nameRowWidths) {
+  test(`test_name_fields_share_one_row_16px_apart_at_${width}px`, async ({
+    page,
+  }) => {
+    await openRegisterPageAtWidth(page, width);
+
+    const firstNameBox = await getBox(page, "#registration-first-name");
+    const lastNameBox = await getBox(page, "#registration-last-name");
+
+    // Two equal columns with a 16px gap (spec.md §3.2).
+    expect(Math.round(lastNameBox.y)).toBe(Math.round(firstNameBox.y));
+    expect(
+      Math.round(lastNameBox.x - (firstNameBox.x + firstNameBox.width)),
+    ).toBe(16);
+    expect(Math.round(lastNameBox.width)).toBe(Math.round(firstNameBox.width));
+  });
+}
+
+test("test_name_fields_stack_16px_apart_at_375px", async ({ page }) => {
+  await openRegisterPageAtWidth(page, 375);
+
+  const firstNameBox = await getBox(page, "#registration-first-name");
+  const lastNameLabelBox = await getBox(page, "#registration-last-name-label");
+
+  // On phones every field has its own row (DESIGN_HANDOFF §5).
+  expect(Math.round(lastNameLabelBox.x)).toBe(Math.round(firstNameBox.x));
+  expect(getVerticalGap(firstNameBox, lastNameLabelBox)).toBe(16);
+});
+
+test("test_register_name_inputs_fit_at_768px_in_bengali", async ({ page }) => {
+  await setLocaleCookie(page, "bn");
+  await page.setViewportSize({ width: 768, height: tallViewportHeight });
+  await openHydratedPage(page, "/register");
+
+  // The two name fields share a row from 768px in the 400px card
+  // (MEMORY D-290); each stays at least 150px wide. A guard of built
+  // layout, moved from login-page.spec.ts.
+  for (const inputId of ["registration-first-name", "registration-last-name"]) {
+    const inputBox = await getBox(page, `#${inputId}`);
+    expect(inputBox.width).toBeGreaterThanOrEqual(150);
+  }
+  await expectNoHorizontalScroll(page);
+});
+
+test("test_disclaimer_opens_with_turned_chevron_and_muted_paragraphs", async ({
+  page,
+}) => {
+  await openRegisterPageAtWidth(page, 1440);
+  const chevron = page.locator("summary > svg");
+  await expect(chevron).toHaveCount(1);
+  await expect(chevron).toHaveCSS("rotate", "none");
+  await expect(chevron).toHaveCSS("transition-duration", "0.2s");
+
+  await page.locator("summary").click();
+
+  // The chevron turns by 90°; the text sits in a --muted box as five
+  // 14 / 22px paragraphs (spec.md §3.2).
+  await expect(page.locator("details")).toHaveAttribute("open", "");
+  await expect(chevron).toHaveCSS("rotate", "90deg");
+  const disclaimerBox = page.locator("details > div");
+  await expect(disclaimerBox).toHaveCSS(
+    "background-color",
+    await getTokenColour(page, "--muted"),
+  );
+  const disclaimerParagraphs = disclaimerBox.locator("p");
+  await expect(disclaimerParagraphs).toHaveCount(5);
+  await expect(disclaimerParagraphs.first()).toHaveCSS("font-size", "14px");
+  await expect(disclaimerParagraphs.first()).toHaveCSS("line-height", "22px");
+});
+
+test("test_disclaimer_closes_again_and_keeps_focus_on_summary", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+  const disclaimerSummary = page.locator("summary");
+  await disclaimerSummary.focus();
+
+  await page.keyboard.press("Enter");
+  await expect(page.locator("details > :not(summary)")).toBeVisible();
+  await page.keyboard.press("Enter");
+
+  // Opening and closing keep the focus on the summary (spec.md §3.3).
+  await expect(page.locator("details")).not.toHaveAttribute("open");
+  await expect(page.locator("details > :not(summary)")).toBeHidden();
+  await expect(disclaimerSummary).toBeFocused();
+});
+
+test("test_disclaimer_chevron_has_no_transition_with_reduced_motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHydratedPage(page, "/register");
+
+  const chevron = page.locator("summary > svg");
+
+  // No motion with "reduce motion" (UI_DESIGN §13).
+  await expect(chevron).toHaveCount(1);
+  await expect(chevron).toHaveCSS("transition-property", "none");
+});
+
+test("test_empty_submit_moves_focus_to_register_error_summary", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+
+  await page.locator("button[type='submit']").click();
+
+  const errorSummary = getErrorSummary(page);
+  await expect(errorSummary).toBeFocused();
+  await expect(errorSummary.getByRole("link")).toHaveCount(
+    registerFields.length,
+  );
+});
+
+for (const { fieldName, fieldLabel, targetId, focusSelector } of registerFields) {
+  test(`test_register_summary_link_moves_focus_to_${fieldName}`, async ({
+    page,
+  }) => {
+    await openHydratedPage(page, "/register");
+    await page.locator("button[type='submit']").click();
+    const summaryLink = getErrorSummary(page)
+      .getByRole("link")
+      .filter({ hasText: `${fieldLabel}` });
+    await expect(summaryLink).toHaveAttribute("href", `#${targetId}`);
+
+    await summaryLink.press("Enter");
+
+    await expect(page.locator(focusSelector)).toBeFocused();
+  });
+}
+
+test("test_unchecked_consents_show_errors_indented_under_labels", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+
+  await page.locator("button[type='submit']").click();
+
+  // The error text starts 32px right of the box, under the label
+  // (spec.md §3.2). A guard of built layout: T-431 keeps this indent.
+  for (const consentId of [
+    "registration-disclaimer-accepted",
+    "registration-privacy-terms-accepted",
+  ]) {
+    const errorText = page.locator(`#${consentId}-error`);
+    await expect(errorText).toHaveText("Please accept this to continue.");
+    const rowBox = await getBox(page, `div:has(> #${consentId}-label)`);
+    const textLeft = await errorText.evaluate((errorElement) => {
+      const textRange = document.createRange();
+      textRange.selectNodeContents(errorElement);
+      return textRange.getBoundingClientRect().x;
+    });
+    expect(Math.round(textLeft - rowBox.x)).toBe(32);
+  }
+});
+
+test("test_submit_arrow_gives_way_to_spinner_after_text_while_busy", async ({
+  page,
+}) => {
+  await holdCreateRegistration(page);
+  await openHydratedPage(page, "/register");
+  const submitButton = page.locator("button[type='submit']");
+
+  // Idle: the arrow after the text (spec.md §3.2).
+  await expect(submitButton.locator("svg")).toHaveCount(1);
+  await expect(submitButton.locator("svg").last()).toHaveAttribute(
+    "data-icon",
+    "inline-end",
+  );
+
+  await fillValidRegisterForm(page);
+  await submitButton.click();
+
+  // Busy: only the spinner, after the text (MEMORY D-247).
+  await expect(submitButton).toHaveAttribute("aria-busy", "true");
+  await expect(submitButton).toHaveText("Create account");
+  await expect(submitButton.locator("svg")).toHaveCount(1);
+  await expect(submitButton.locator("svg").last()).toHaveClass(/animate-spin/);
+});
+
+test("test_reduced_motion_stops_the_register_submit_spinner", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await holdCreateRegistration(page);
+  await openHydratedPage(page, "/register");
+  await fillValidRegisterForm(page);
+
+  await page.locator("button[type='submit']").click();
+
+  // button.tsx gives the spinner motion-reduce:animate-none (UI_DESIGN §13).
+  const spinner = page.locator("button[type='submit'] svg.animate-spin");
+  await expect(spinner).toBeVisible();
+  await expect(spinner).toHaveCSS("animation-name", "none");
+});
+
+test("test_checking_login_on_register_shows_only_loading_text", async ({
+  page,
+}) => {
+  await startWithExpiredSession(page);
+  await holdSupabaseTokenRefresh(page);
+  const refreshRequest = page.waitForRequest(
+    (request) =>
+      request.method() === "POST" &&
+      request.url().endsWith("/token?grant_type=refresh_token"),
+  );
+
+  await page.goto("/register");
+  await refreshRequest;
+
+  // Only the loading text, without the card (spec.md §3.2).
+  await expect(
+    page.getByRole("status").filter({ hasText: "Checking your login" }),
+  ).toBeVisible();
+  await expect(page.locator("[data-slot='card']")).toHaveCount(0);
+  await expect(page.locator("form")).toHaveCount(0);
+});
+
+test("test_possible_existing_account_alert_takes_focus_with_two_links", async ({
+  page,
+}) => {
+  await showRegisterState(page, "possible_existing_account");
+
+  const infoAlert = getAlertWithText(page, "You may already have an account");
+  await expect(infoAlert).toBeFocused();
+  await expect(
+    infoAlert.getByRole("link", { name: "Log in" }),
+  ).toHaveAttribute("href", "/login");
+  await expect(
+    infoAlert.getByRole("link", { name: "Reset password" }),
+  ).toHaveAttribute("href", "/reset-password");
+});
+
+test("test_existing_account_links_are_info_coloured_and_medium_weight", async ({
+  page,
+}) => {
+  await showRegisterState(page, "possible_existing_account");
+  const infoColour = await getTokenColour(page, "--info");
+  const alertLinks = getAlertWithText(
+    page,
+    "You may already have an account",
+  ).getByRole("link");
+  await expect(alertLinks).toHaveCount(2);
+
+  // 14px, 500, --info, underlined (spec.md §3.2).
+  for (const alertLink of await alertLinks.all()) {
+    await expect(alertLink).toHaveCSS("color", infoColour);
+    await expect(alertLink).toHaveCSS("font-weight", "500");
+    await expect(alertLink).toHaveCSS("font-size", "14px");
+    await expect(alertLink).toHaveCSS("text-decoration-line", "underline");
+  }
+});
+
+test("test_deleted_account_alert_takes_focus_with_36px_reactivate_link", async ({
+  page,
+}) => {
+  await showRegisterState(page, "reactivation_available");
+
+  const infoAlert = getAlertWithText(page, "A deleted account exists");
+  await expect(infoAlert).toBeFocused();
+  const reactivateLink = infoAlert.getByRole("link", {
+    name: "Reactivate account",
+  });
+  await expect(reactivateLink).toHaveAttribute("href", "/reactivate");
+  // A secondary button at size sm: 36px with a mouse (spec.md §3.2).
+  const reactivateBox = await reactivateLink.boundingBox();
+  expect(reactivateBox).not.toBeNull();
+  expect(
+    Math.round((reactivateBox as NonNullable<typeof reactivateBox>).height),
+  ).toBe(36);
+  await expect(reactivateLink).toHaveCSS(
+    "background-color",
+    await getTokenColour(page, "--secondary"),
+  );
+});
+
+test("test_general_api_error_shows_error_alert_without_moving_focus", async ({
+  page,
+}) => {
+  await showRegisterState(page, "general_error");
+
+  const errorAlert = page
+    .getByRole("alert")
+    .filter({ hasText: "Registration failed" });
+  await expect(errorAlert).toContainText(
+    "The service is not available right now. Please try again later.",
+  );
+  // The focus stays on the button, as today (spec.md §3.3).
+  await expect(page.locator("button[type='submit']")).toBeFocused();
+});
+
+test("test_privacy_link_opens_new_tab_with_external_link_icon", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+
+  const privacyLink = page.getByRole("link", {
+    name: "Read the privacy terms (opens in a new tab)",
+  });
+
+  await expect(privacyLink).toHaveAttribute("href", "/legal/datenschutz");
+  await expect(privacyLink).toHaveAttribute("target", "_blank");
+  await expect(privacyLink).toHaveAttribute("rel", "noopener noreferrer");
+  // The external-link icon, 14px, after the text (spec.md §3.2).
+  const linkIcon = privacyLink.locator("svg");
+  await expect(linkIcon).toHaveCount(1);
+  await expect(linkIcon).toHaveAttribute("aria-hidden", "true");
+  await expect(linkIcon).toHaveCSS("width", "14px");
+  const iconIsLast = await privacyLink.evaluate(
+    (linkElement) => linkElement.lastElementChild?.tagName === "svg",
+  );
+  expect(iconIsLast).toBe(true);
+});
+
+test("test_consent_label_is_14px_with_22px_line_height_and_weight_400", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+
+  // Label 14 / 22px (spec.md §3.2), normal weight (design.html).
+  for (const labelId of [
+    "registration-disclaimer-accepted-label",
+    "registration-privacy-terms-accepted-label",
+  ]) {
+    const consentLabel = page.locator(`#${labelId}`);
+    await expect(consentLabel).toHaveCSS("font-size", "14px");
+    await expect(consentLabel).toHaveCSS("line-height", "22px");
+    await expect(consentLabel).toHaveCSS("font-weight", "400");
+  }
+});
+
+test("test_consent_checkbox_is_20px_with_44px_click_area_beside_label", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+  const checkbox = page.locator(registerFields[5].focusSelector);
+  const checkboxBox = await getBox(page, registerFields[5].focusSelector);
+  const labelBox = await getBox(page, "#registration-disclaimer-accepted-label");
+
+  // A 20px box, 1px below the top of the 22px label line, 12px left of
+  // the label (spec.md §3.2, design.html `mt-px`).
+  expect(Math.round(checkboxBox.width)).toBe(20);
+  expect(Math.round(checkboxBox.height)).toBe(20);
+  expect(Math.round(checkboxBox.y - labelBox.y)).toBe(1);
+  expect(Math.round(labelBox.x - (checkboxBox.x + checkboxBox.width))).toBe(12);
+
+  // The click area reaches 12px around the box (44px in all).
+  await page.mouse.click(
+    checkboxBox.x - 10,
+    checkboxBox.y + checkboxBox.height / 2,
+  );
+  await expect(checkbox).toHaveAttribute("aria-checked", "true");
+});
+
+test("test_consent_checkbox_is_a_button_that_toggles_without_submitting", async ({
+  page,
+}) => {
+  const registrationRequestMethods: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().endsWith("/api/v1/registrations")) {
+      registrationRequestMethods.push(request.method());
+    }
+  });
+  await openHydratedPage(page, "/register");
+  const checkbox = page.locator(registerFields[5].focusSelector);
+
+  // A native button of type "button" carries the id, so it never sends
+  // the form (MEMORY D-291).
+  await expect(checkbox).toHaveJSProperty("tagName", "BUTTON");
+  await expect(checkbox).toHaveAttribute("type", "button");
+
+  await checkbox.click();
+  await expect(checkbox).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Space");
+  await expect(checkbox).toHaveAttribute("aria-checked", "false");
+  await page.locator("#registration-disclaimer-accepted-label").click();
+  await expect(checkbox).toHaveAttribute("aria-checked", "true");
+
+  expect(registrationRequestMethods).toEqual([]);
+});
+
+test("test_register_plain_links_are_primary_with_2px_underline_offset", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+  const primaryColour = await getTokenColour(page, "--primary");
+
+  const plainLinkLooks = [
+    await getLinkLook(page.locator("a[target='_blank']")),
+    await getLinkLook(page.locator("form + p a")),
+  ];
+
+  // The shared link look of the plain links (MEMORY D-291).
+  expect(plainLinkLooks).toEqual(
+    Array(2).fill({
+      colour: primaryColour,
+      textDecorationLine: "underline",
+      underlineOffset: "2px",
+    }),
+  );
+});
+
+for (const locale of endToEndLocales) {
+  for (const registerState of registerStates) {
+    test(`test_${registerState}_state_has_no_axe_violations_in_${locale}`, async ({
+      page,
+    }) => {
+      await setLocaleCookie(page, locale);
+      await showRegisterState(page, registerState);
+
+      const axeViolations = await findAxeViolations(page);
+
+      expect(axeViolations).toEqual([]);
+    });
+  }
+
+  test(`test_register_page_at_375px_has_no_axe_violations_in_${locale}`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, locale);
+    await openRegisterPageAtWidth(page, 375);
+
+    const axeViolations = await findAxeViolations(page);
+
+    expect(axeViolations).toEqual([]);
+  });
+
+  // The two scroll tests are guards of built layout (DESIGN_HANDOFF §5).
+  test(`test_open_register_form_has_no_sideways_scroll_at_320px_in_${locale}`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, locale);
+    await openRegisterPageAtWidth(page, 320);
+    await page.locator("summary").click();
+    await page.locator("button[type='submit']").click();
+    await expect(page.locator("[data-slot='alert']")).toBeVisible();
+
+    await expectNoHorizontalScroll(page);
+  });
+
+  // 1280px at 200 % zoom leaves 640 CSS pixels (DESIGN_HANDOFF §5).
+  test(`test_register_page_has_no_sideways_scroll_at_200_percent_zoom_in_${locale}`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, locale);
+    await openRegisterPageAtWidth(page, 640);
+    await page.locator("summary").click();
+
+    await expectNoHorizontalScroll(page);
+  });
+}
+
+/**
+ * Give a short name of the focused element: its label id, its
+ * aria-label, its id, or its text.
+ *
+ * @param page - The Playwright page.
+ * @returns The name of the focused element.
+ */
+async function getFocusedElementName(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const focusedElement = document.activeElement as HTMLElement;
+    return (
+      focusedElement.getAttribute("aria-labelledby") ??
+      focusedElement.getAttribute("aria-label") ??
+      (focusedElement.id || (focusedElement.textContent ?? ""))
+    );
+  });
+}
+
+// The focus order of the form after the email field (spec.md §3.3).
+const formFocusNamesAfterEmail = [
+  "registration-first-name",
+  "registration-last-name",
+  "registration-date-of-birth",
+  "registration-password",
+  "Show password",
+  "registration-disclaimer-accepted-label",
+  "Read the disclaimer",
+  "registration-privacy-terms-accepted-label",
+  "Read the privacy terms (opens in a new tab)",
+  "Create account",
+  "Log in",
+  "Impressum",
+  "Datenschutz",
+  "AGB",
+];
+
+test("test_tab_order_runs_through_register_form_to_legal_links", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+  await page.locator("#registration-email").focus();
+
+  const focusedNames: string[] = [];
+  for (
+    let tabPressCount = 0;
+    tabPressCount < formFocusNamesAfterEmail.length;
+    tabPressCount += 1
+  ) {
+    await page.keyboard.press("Tab");
+    focusedNames.push(await getFocusedElementName(page));
+  }
+
+  expect(focusedNames).toEqual(formFocusNamesAfterEmail);
+});
+
+test("test_register_focus_rings_are_visible_from_header_to_legal_links", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+  const expectedFocusNames = [
+    "Language: EN",
+    "registration-email",
+    ...formFocusNamesAfterEmail,
+  ];
+
+  const focusRings: { focusName: string; isRingVisible: boolean }[] = [];
+  for (
+    let tabPressCount = 0;
+    tabPressCount < expectedFocusNames.length;
+    tabPressCount += 1
+  ) {
+    await page.keyboard.press("Tab");
+    const focusName = await getFocusedElementName(page);
+    const isRingVisible = await page.evaluate(() => {
+      const focusStyle = getComputedStyle(document.activeElement as Element);
+      // Inputs show a border and the halo (box-shadow), every other
+      // element a 2px outline (DESIGN_HANDOFF §5).
+      const hasOutline =
+        focusStyle.outlineStyle !== "none" && focusStyle.outlineWidth !== "0px";
+      return hasOutline || focusStyle.boxShadow !== "none";
+    });
+    focusRings.push({ focusName, isRingVisible });
+  }
+
+  expect(focusRings).toEqual(
+    expectedFocusNames.map((focusName) => ({ focusName, isRingVisible: true })),
+  );
+});

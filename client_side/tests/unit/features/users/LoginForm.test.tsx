@@ -11,6 +11,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { linkClassName } from "@/components/ui/button";
 import { LoginForm } from "@/features/users/components/LoginForm";
 import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError } from "@/lib/api/client";
@@ -722,5 +723,21 @@ describe("LoginForm", () => {
       "/reactivate",
     );
     expect(document.activeElement).toBe(accountDeletedAlert);
+  });
+
+  it("test_help_links_use_the_shared_link_class", () => {
+    // Act
+    renderLoginForm();
+
+    // Assert: the shared link look (MEMORY D-291).
+    for (const linkName of [
+      loginTexts.forgotPasswordLink,
+      loginTexts.registerLink,
+      loginTexts.verifyEmailLink,
+    ]) {
+      expect(
+        screen.getByRole("link", { name: linkName }).className.split(" "),
+      ).toEqual(expect.arrayContaining(linkClassName.split(" ")));
+    }
   });
 });

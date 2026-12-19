@@ -148,4 +148,15 @@ function Button({
   );
 }
 
-export { Button, buttonVariants };
+/**
+ * Tailwind classes of a plain text link (S-03 and S-04 design.html): the
+ * primary colour, underlined with a 2px offset, darker on hover and when
+ * pressed. Without them a link only inherits the text colour (Tailwind
+ * preflight). The global focus ring of app/globals.css stays.
+ */
+const linkClassName = [
+  "text-primary underline underline-offset-2 hover:text-primary-hover",
+  "hover:decoration-2 active:text-primary-pressed",
+].join(" ");
+
+export { Button, buttonVariants, linkClassName };
