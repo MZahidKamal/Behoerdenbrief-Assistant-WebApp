@@ -29,6 +29,8 @@ build/
 coverage/
 *.tsbuildinfo
 npm-debug.log*
+client_side/test-results/
+client_side/playwright-report/
 
 # ---------- IDE / OS ----------
 .idea/

@@ -1,0 +1,470 @@
+/**
+ * E2E tests of the site header, logged out on /login and logged in on
+ * /dashboard with mocked services: sizes, colours, keyboard
+ * order, the language menu, the saving look, the widths of UI_DESIGN
+ * principle 6, reduced motion and the Bengali UI (UI_DESIGN §12–§14).
+ */
+import type { Locator, Page } from "@playwright/test";
+
+import { expect, test } from "@/tests/e2e/support/end-to-end-test";
+
+import {
+  openHydratedPage,
+  setLocaleCookie,
+} from "@/tests/e2e/support/page-helpers";
+import { mockGetOwnAccount } from "@/tests/e2e/support/mock-api";
+import { startLoggedIn } from "@/tests/e2e/support/mock-supabase-auth";
+
+// The widths of UI_DESIGN principle 6 and the side padding of the header
+// content at each width (px-4, md:px-6, lg:px-8).
+const headerWidths = [
+  { width: 375, sidePadding: "16px" },
+  { width: 768, sidePadding: "24px" },
+  { width: 1024, sidePadding: "32px" },
+  { width: 1440, sidePadding: "32px" },
+];
+
+/** The language switch trigger while the UI is English. */
+function getEnglishTrigger(page: Page) {
+  return page.getByRole("button", { name: "Language: EN" });
+}
+
+/**
+ * Hold the Server Action request that saves the language until the test
+ * lets it go, so the saving look stays on the page long enough to check.
+ *
+ * @param page - The Playwright page.
+ * @returns A function that lets the held request go on.
+ */
+async function holdLanguageSaveRequest(page: Page): Promise<() => void> {
+  let releaseRequest: () => void = () => undefined;
+  const requestReleased = new Promise<void>((resolve) => {
+    releaseRequest = resolve;
+  });
+  await page.route("**/login", async (route) => {
+    const request = route.request();
+    if (request.method() === "POST" && request.headers()["next-action"]) {
+      await requestReleased;
+    }
+    await route.continue();
+  });
+  return releaseRequest;
+}
+
+/**
+ * Open the language menu with the mouse and choose Bengali.
+ *
+ * @param page - The Playwright page.
+ */
+async function chooseBengaliWithMouse(page: Page): Promise<void> {
+  await getEnglishTrigger(page).click();
+  await page.getByRole("menuitemradio", { name: "বাংলা" }).click();
+}
+
+test("test_tab_order_starts_at_language_switch_then_login_fields", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const expectedTabOrder = [
+    getEnglishTrigger(page),
+    page.getByLabel("Email", { exact: true }),
+    page.getByLabel("Password", { exact: true }),
+    page.getByRole("button", { name: "Show password" }),
+    page.getByRole("button", { name: "Log in" }),
+    page.getByRole("link", { name: "Forgot password?" }),
+    page.getByRole("link", { name: "Create an account" }),
+    page.getByRole("link", { name: "Confirm your email with a code" }),
+  ];
+
+  for (const expectedFocusedElement of expectedTabOrder) {
+    await page.keyboard.press("Tab");
+    await expect(expectedFocusedElement).toBeFocused();
+  }
+});
+
+test("test_trigger_shows_focus_ring_when_reached_by_keyboard", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const trigger = getEnglishTrigger(page);
+
+  await page.keyboard.press("Tab");
+
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveCSS("outline-style", "solid");
+  await expect(trigger).toHaveCSS("outline-width", "2px");
+});
+
+test("test_escape_closes_menu_and_refocuses_trigger_after_keyboard_open", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const trigger = getEnglishTrigger(page);
+  const menu = page.getByRole("menu");
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Enter");
+  await expect(menu).toBeVisible();
+  await expect(trigger).not.toBeFocused();
+
+  await page.keyboard.press("Escape");
+
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("test_escape_closes_menu_and_refocuses_trigger_after_mouse_open", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const trigger = getEnglishTrigger(page);
+  const menu = page.getByRole("menu");
+  await trigger.click();
+  await expect(menu).toBeVisible();
+
+  await page.keyboard.press("Escape");
+
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("test_trigger_shows_saving_look_while_language_choice_is_saved", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const releaseRequest = await holdLanguageSaveRequest(page);
+  const trigger = getEnglishTrigger(page);
+
+  await chooseBengaliWithMouse(page);
+
+  // Saving: busy, still enabled and focused, muted text, spinner instead
+  // of the chevron (MEMORY D-247).
+  await expect(trigger).toHaveAttribute("aria-busy", "true");
+  await expect(trigger).toBeEnabled();
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveClass(/\btext-muted-foreground\b/);
+  await expect(trigger.locator("svg.animate-spin")).toBeVisible();
+  releaseRequest();
+  const bengaliTrigger = page.getByRole("button", { name: "ভাষা: বাং" });
+  await expect(bengaliTrigger).toBeVisible();
+  await expect(bengaliTrigger).not.toHaveAttribute("aria-busy");
+  await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+});
+
+for (const { width, sidePadding } of headerWidths) {
+  test(`test_header_is_56px_high_without_horizontal_scroll_at_${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+
+    await openHydratedPage(page, "/login");
+
+    const header = page.getByRole("banner");
+    const headerBox = await header.boundingBox();
+    expect(headerBox?.height).toBe(56);
+    await expect(header.locator(":scope > div")).toHaveCSS(
+      "padding-left",
+      sidePadding,
+    );
+    const pageScrollWidth = await page.evaluate(
+      () => document.documentElement.scrollWidth,
+    );
+    expect(pageScrollWidth).toBeLessThanOrEqual(width);
+    const triggerBox = await getEnglishTrigger(page).boundingBox();
+    expect((triggerBox?.x ?? width) + (triggerBox?.width ?? 0)).toBeLessThanOrEqual(
+      width,
+    );
+  });
+}
+
+test("test_chevron_turns_with_transition_when_motion_is_allowed", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openHydratedPage(page, "/login");
+  const trigger = getEnglishTrigger(page);
+  const chevron = trigger.locator("svg").last();
+
+  await trigger.click();
+
+  await expect(chevron).toHaveCSS("rotate", "180deg");
+  await expect(chevron).not.toHaveCSS("transition-property", "none");
+});
+
+test("test_chevron_turns_without_transition_when_reduced_motion_is_set", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHydratedPage(page, "/login");
+  const trigger = getEnglishTrigger(page);
+  const chevron = trigger.locator("svg").last();
+
+  await trigger.click();
+
+  await expect(chevron).toHaveCSS("rotate", "180deg");
+  await expect(chevron).toHaveCSS("transition-property", "none");
+});
+
+test("test_spinner_spins_while_saving_when_motion_is_allowed", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openHydratedPage(page, "/login");
+  const releaseRequest = await holdLanguageSaveRequest(page);
+
+  await chooseBengaliWithMouse(page);
+
+  const spinner = getEnglishTrigger(page).locator("svg.animate-spin");
+  await expect(spinner).toBeVisible();
+  await expect(spinner).toHaveCSS("animation-name", "spin");
+  releaseRequest();
+});
+
+test("test_spinner_does_not_spin_when_reduced_motion_is_set", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHydratedPage(page, "/login");
+  const releaseRequest = await holdLanguageSaveRequest(page);
+
+  await chooseBengaliWithMouse(page);
+
+  const spinner = getEnglishTrigger(page).locator("svg.animate-spin");
+  await expect(spinner).toBeVisible();
+  await expect(spinner).toHaveCSS("animation-name", "none");
+  releaseRequest();
+});
+
+test("test_header_shows_bengali_labels_when_locale_cookie_is_bn", async ({
+  page,
+}) => {
+  await setLocaleCookie(page, "bn");
+
+  await openHydratedPage(page, "/login");
+
+  await expect(page.locator("html")).toHaveAttribute("lang", "bn");
+  const trigger = page.getByRole("button", { name: "ভাষা: বাং" });
+  await expect(trigger).toHaveText("বাং");
+  await expect(page.getByRole("banner").locator('p[lang="de"]')).toHaveText(
+    "Behördenbrief Assistant",
+  );
+  await trigger.click();
+  const bengaliItem = page.getByRole("menuitemradio", { name: "বাংলা" });
+  await expect(bengaliItem).toBeChecked();
+  await expect(bengaliItem).toHaveAttribute("lang", "bn");
+});
+
+// Colours as the browser reports them: `--accent` #ECEBFD and `--card`
+// #FFFFFF of UI_DESIGN §3.2, and no background at all.
+const accentBackgroundColour = "rgb(236, 235, 253)";
+const cardBackgroundColour = "rgb(255, 255, 255)";
+const transparentBackgroundColour = "rgba(0, 0, 0, 0)";
+
+/**
+ * Wait until every animation in an element has ended. The menu scales
+ * in when it opens, so its size is final only after that.
+ *
+ * @param element - The element, for example the open menu.
+ */
+async function waitForAnimationsToEnd(element: Locator): Promise<void> {
+  await element.evaluate((domElement) =>
+    Promise.all(
+      domElement
+        .getAnimations({ subtree: true })
+        .map((animation) => animation.finished),
+    ).then(() => undefined),
+  );
+}
+
+/** The Logout button of the site header. */
+function getLogoutButton(page: Page) {
+  return page.getByRole("button", { name: "Log out" });
+}
+
+/**
+ * Open /dashboard as the invented, logged-in user with a mocked session
+ * and a mocked `GET /api/v1/me`, and wait for the Logout button.
+ *
+ * @param page - The Playwright page.
+ */
+async function openLoggedInDashboard(page: Page): Promise<void> {
+  await startLoggedIn(page);
+  await mockGetOwnAccount(page);
+  await openHydratedPage(page, "/dashboard");
+  await expect(getLogoutButton(page)).toBeVisible();
+}
+
+test("test_language_switch_is_36px_high_with_10px_corners", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+
+  const trigger = getEnglishTrigger(page);
+
+  const triggerBox = await trigger.boundingBox();
+  expect(triggerBox?.height).toBe(36);
+  await expect(trigger).toHaveCSS("border-top-left-radius", "10px");
+});
+
+test("test_language_menu_is_at_least_220px_wide_with_40px_items", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+
+  await getEnglishTrigger(page).click();
+
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await waitForAnimationsToEnd(menu);
+  const menuBox = await menu.boundingBox();
+  expect(menuBox?.width ?? 0).toBeGreaterThanOrEqual(220);
+  for (const itemName of ["English", "বাংলা"]) {
+    const item = page.getByRole("menuitemradio", { name: itemName });
+    const itemBox = await item.boundingBox();
+    expect(itemBox?.height).toBe(40);
+  }
+});
+
+test("test_chosen_language_item_is_tinted_and_checked", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+
+  await getEnglishTrigger(page).click();
+
+  const englishItem = page.getByRole("menuitemradio", { name: "English" });
+  const bengaliItem = page.getByRole("menuitemradio", { name: "বাংলা" });
+  await expect(englishItem).toBeChecked();
+  await expect(englishItem).toHaveCSS(
+    "background-color",
+    accentBackgroundColour,
+  );
+  await expect(bengaliItem).not.toBeChecked();
+  await expect(bengaliItem).toHaveCSS(
+    "background-color",
+    transparentBackgroundColour,
+  );
+});
+
+test("test_app_name_is_15px_on_phone_and_16px_from_768px", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openHydratedPage(page, "/login");
+  const appName = page.getByRole("banner").locator('p[lang="de"]');
+
+  await expect(appName).toHaveCSS("font-size", "15px");
+  await page.setViewportSize({ width: 768, height: 800 });
+
+  await expect(appName).toHaveCSS("font-size", "16px");
+});
+
+test("test_app_name_wraps_at_375px_and_has_lang_de", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+
+  await openLoggedInDashboard(page);
+
+  const header = page.getByRole("banner");
+  const appName = header.getByText("Behördenbrief Assistant");
+  await expect(appName).toHaveAttribute("lang", "de");
+  // Wrapped to a second line (line height 20px), not cut, and left of
+  // the Logout button; the header keeps its 56px.
+  const appNameBox = await appName.boundingBox();
+  expect(appNameBox?.height ?? 0).toBeGreaterThan(20);
+  const isAppNameCut = await appName.evaluate(
+    (element) => element.scrollWidth > element.clientWidth,
+  );
+  expect(isAppNameCut).toBe(false);
+  const logoutBox = await getLogoutButton(page).boundingBox();
+  expect(
+    (appNameBox?.x ?? 0) + (appNameBox?.width ?? 0),
+  ).toBeLessThanOrEqual(logoutBox?.x ?? 0);
+  const headerBox = await header.boundingBox();
+  expect(headerBox?.height).toBe(56);
+});
+
+test("test_logout_button_comes_before_language_switch", async ({ page }) => {
+  await openLoggedInDashboard(page);
+
+  const logoutBox = await getLogoutButton(page).boundingBox();
+  const triggerBox = await getEnglishTrigger(page).boundingBox();
+
+  expect(logoutBox?.x ?? 0).toBeLessThan(triggerBox?.x ?? 0);
+});
+
+test("test_header_controls_change_colour_on_hover", async ({ page }) => {
+  await openLoggedInDashboard(page);
+  const logoutButton = getLogoutButton(page);
+  const trigger = getEnglishTrigger(page);
+  await expect(logoutButton).toHaveCSS(
+    "background-color",
+    transparentBackgroundColour,
+  );
+  await expect(trigger).toHaveCSS("background-color", cardBackgroundColour);
+
+  await logoutButton.hover();
+
+  await expect(logoutButton).toHaveCSS(
+    "background-color",
+    accentBackgroundColour,
+  );
+  await trigger.hover();
+  await expect(trigger).toHaveCSS("background-color", accentBackgroundColour);
+});
+
+test("test_tab_order_reaches_logout_then_language_switch_when_logged_in", async ({
+  page,
+}) => {
+  await openLoggedInDashboard(page);
+  const expectedTabOrder = [
+    getLogoutButton(page),
+    getEnglishTrigger(page),
+    page.getByRole("link", { name: "Profile" }),
+  ];
+
+  for (const expectedFocusedElement of expectedTabOrder) {
+    await page.keyboard.press("Tab");
+    await expect(expectedFocusedElement).toBeFocused();
+  }
+});
+
+test("test_escape_refocuses_trigger_after_profile_link_had_focus", async ({
+  page,
+}) => {
+  await openLoggedInDashboard(page);
+  const profileLink = page.getByRole("link", { name: "Profile" });
+  const trigger = getEnglishTrigger(page);
+  const menu = page.getByRole("menu");
+  await profileLink.focus();
+  await expect(profileLink).toBeFocused();
+  await trigger.click();
+  await expect(menu).toBeVisible();
+
+  await page.keyboard.press("Escape");
+
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test.describe("touch mode", () => {
+  // A touch screen: the CSS query (pointer: coarse) matches (proved in
+  // mock-probes.spec.ts), so the pointer-coarse: sizes apply.
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("test_header_controls_are_44px_high_in_touch_mode", async ({
+    page,
+  }) => {
+    await openLoggedInDashboard(page);
+    const trigger = getEnglishTrigger(page);
+
+    await trigger.click();
+    await waitForAnimationsToEnd(page.getByRole("menu"));
+
+    const logoutBox = await getLogoutButton(page).boundingBox();
+    const triggerBox = await trigger.boundingBox();
+    expect(logoutBox?.height).toBe(44);
+    expect(triggerBox?.height).toBe(44);
+    for (const itemName of ["English", "বাংলা"]) {
+      const item = page.getByRole("menuitemradio", { name: itemName });
+      const itemBox = await item.boundingBox();
+      expect(itemBox?.height).toBe(44);
+    }
+  });
+});

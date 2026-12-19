@@ -8,6 +8,7 @@
     "start": "next start",
     "lint": "eslint",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "generate:api-types": "uv run --directory ../server_side python -m app.command_line export_openapi_schema && openapi-typescript lib/api/openapi.json --output lib/api/schema.d.ts"
   },
   "dependencies": {
@@ -26,6 +27,8 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.0",
     "@tailwindcss/turbopack": "4.3.5",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",

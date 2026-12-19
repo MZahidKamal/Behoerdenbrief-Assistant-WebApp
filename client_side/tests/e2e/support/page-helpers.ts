@@ -1,0 +1,42 @@
+import type { Page } from "@playwright/test";
+
+/** A UI language of the app, as the language cookie stores it. */
+export type EndToEndLocale = "en" | "bn";
+
+/**
+ * Open a page and wait until React has hydrated every button on it.
+ * Before hydration a click or a key press reaches only the server HTML
+ * and does nothing, so a test that acts too early would be flaky.
+ * React marks each hydrated element with a `__reactProps$...` property.
+ *
+ * @param page - The Playwright page.
+ * @param path - The path to open, for example "/login".
+ */
+export async function openHydratedPage(page: Page, path: string): Promise<void> {
+  await page.goto(path);
+  await page.waitForFunction(() => {
+    const buttons = Array.from(document.querySelectorAll("button"));
+    return (
+      buttons.length > 0 &&
+      buttons.every((button) =>
+        Object.keys(button).some((key) => key.startsWith("__reactProps$")),
+      )
+    );
+  });
+}
+
+/**
+ * Set the language cookie NEXT_LOCALE before a page opens, as the
+ * language switch would (MEMORY D-136).
+ *
+ * @param page - The Playwright page.
+ * @param locale - The UI language to set.
+ */
+export async function setLocaleCookie(
+  page: Page,
+  locale: EndToEndLocale,
+): Promise<void> {
+  await page.context().addCookies([
+    { name: "NEXT_LOCALE", value: locale, domain: "127.0.0.1", path: "/" },
+  ]);
+}

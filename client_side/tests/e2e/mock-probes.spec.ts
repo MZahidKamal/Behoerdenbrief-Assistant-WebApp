@@ -1,0 +1,40 @@
+/**
+ * Probes of the E2E setup that other tests rely on: a mocked Supabase
+ * session logs the user in without any real service, and a touch context
+ * makes the CSS query (pointer: coarse) match, which the Tailwind
+ * `pointer-coarse:` variant uses for the touch sizes.
+ */
+import { expect, test } from "@/tests/e2e/support/end-to-end-test";
+import { mockGetOwnAccount } from "@/tests/e2e/support/mock-api";
+import { startLoggedIn } from "@/tests/e2e/support/mock-supabase-auth";
+
+test("test_mocked_session_shows_logout_on_dashboard_without_unmocked_calls", async ({
+  page,
+}) => {
+  await startLoggedIn(page);
+  await mockGetOwnAccount(page);
+
+  await page.goto("/dashboard");
+
+  // The guard fixture fails the test at its end if any request to the
+  // invented services was not mocked.
+  await expect(page.getByRole("button", { name: "Log out" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Profile" })).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test.describe("touch context", () => {
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("test_touch_context_matches_pointer_coarse_media_query", async ({
+    page,
+  }) => {
+    await page.goto("/login");
+
+    const isPointerCoarse = await page.evaluate(
+      () => window.matchMedia("(pointer: coarse)").matches,
+    );
+
+    expect(isPointerCoarse).toBe(true);
+  });
+});
