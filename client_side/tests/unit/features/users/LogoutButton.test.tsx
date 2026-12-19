@@ -9,6 +9,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
+import { LogoutArea } from "@/features/users/components/LogoutArea";
 import { LogoutButton } from "@/features/users/components/LogoutButton";
 import type { SupportedLocale } from "@/i18n/locale-settings";
 import type { AuthSessionStatus } from "@/lib/AuthSessionProvider";
@@ -54,7 +55,9 @@ function renderLogoutButton(
   render(
     <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]}>
       <QueryClientProvider client={new QueryClient()}>
-        <LogoutButton />
+        <LogoutArea>
+          <LogoutButton />
+        </LogoutArea>
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
@@ -107,6 +110,19 @@ describe("LogoutButton", () => {
       expect(getButton(buttonName).type).toBe("button");
     },
   );
+
+  it("test_logout_button_uses_site_header_padding_when_logged_in", () => {
+    // Act
+    renderLogoutButton("authenticated");
+
+    // Assert: site header spec.md §3.1, 10px (12px from 768px) padding.
+    const buttonClassNames = Array.from(
+      getButton(logoutTexts.button).classList,
+    );
+    expect(buttonClassNames).toContain("px-2.5");
+    expect(buttonClassNames).toContain("md:px-3");
+    expect(buttonClassNames).not.toContain("px-4");
+  });
 
   it("test_logout_button_signs_out_this_browser_only_when_clicked", async () => {
     // Arrange

@@ -9,6 +9,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { LanguageSwitch } from "@/components/ui/LanguageSwitch";
+import { LogoutArea } from "@/features/users/components/LogoutArea";
 import type { SupportedLocale } from "@/i18n/locale-settings";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
@@ -20,6 +21,16 @@ const fakeLocaleCookieAction = vi.hoisted(() => ({
 }));
 
 vi.mock("@/i18n/locale-cookie-action", () => fakeLocaleCookieAction);
+
+// The focus tests render the switch as SiteHeader does: inside LogoutArea
+// with a logged-in user and a fake logout mutation.
+vi.mock("@/features/users/hooks/useLogOut", () => ({
+  useLogOut: () => ({ isError: false, reset: () => undefined }),
+}));
+
+vi.mock("@/lib/AuthSessionProvider", () => ({
+  useAuthSession: () => ({ status: "authenticated" }),
+}));
 
 // The real message file for each UI language.
 const messagesByLocale = { en: englishMessages, bn: bengaliMessages };
@@ -153,6 +164,32 @@ describe("LanguageSwitch", () => {
     expect(triggerClassNames).not.toContain("rounded-full");
   });
 
+  it("test_choose_language_shows_muted_trigger_look_only_while_saving", async () => {
+    // Arrange: saving never ends, so the switch stays busy.
+    fakeLocaleCookieAction.saveLocaleChoiceInCookie.mockReturnValue(
+      new Promise<void>(() => undefined),
+    );
+    renderOpenEnglishLanguageSwitch();
+    const triggerElement = screen.getByRole("button", { name: "Language: EN" });
+    const idleClassNames = Array.from(triggerElement.classList);
+
+    // Act
+    fireEvent.click(screen.getByRole("menuitemradio", { name: "বাংলা" }));
+
+    // Assert: site header spec.md §3.1, --border border and
+    // --muted-foreground text; the trigger stays enabled (MEMORY D-247).
+    await waitFor(() => {
+      expect(triggerElement.getAttribute("aria-busy")).toBe("true");
+    });
+    const savingClassNames = Array.from(triggerElement.classList);
+    expect(savingClassNames).toContain("border-border");
+    expect(savingClassNames).toContain("text-muted-foreground");
+    expect(savingClassNames).not.toContain("border-input");
+    expect(idleClassNames).toContain("border-input");
+    expect(idleClassNames).not.toContain("border-border");
+    expect(triggerElement.hasAttribute("disabled")).toBe(false);
+  });
+
   it("test_choose_language_shows_spinner_instead_of_chevron_while_saving", async () => {
     // Arrange: saving never ends, so the switch stays busy.
     fakeLocaleCookieAction.saveLocaleChoiceInCookie.mockReturnValue(
@@ -170,5 +207,83 @@ describe("LanguageSwitch", () => {
     });
     expect(triggerElement.querySelector(".animate-spin")).not.toBeNull();
     expect(triggerElement.querySelector(".lucide-chevron-down")).toBeNull();
+  });
+
+  /**
+   * Render the switch as SiteHeader does, with a page link after the
+   * header (the dashboard has a Profile link).
+   *
+   * @returns The trigger button.
+   */
+  function renderLanguageSwitchInHeader(): HTMLElement {
+    render(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <LogoutArea>
+          <header>
+            <LanguageSwitch />
+          </header>
+        </LogoutArea>
+        <main>
+          <a href="/profile">Profile</a>
+        </main>
+      </NextIntlClientProvider>,
+    );
+    return screen.getByRole("button", { name: "Language: EN" });
+  }
+
+  /**
+   * Click like a mouse in a browser: a button takes the focus on
+   * mousedown unless the default is prevented (jsdom does not do this).
+   *
+   * @param element - The element to click.
+   */
+  function clickLikeBrowserMouse(element: HTMLElement) {
+    fireEvent.pointerDown(element, { pointerType: "mouse", button: 0 });
+    if (fireEvent.mouseDown(element, { button: 0, detail: 1 })) {
+      element.focus();
+    }
+    fireEvent.pointerUp(element, { pointerType: "mouse", button: 0 });
+    fireEvent.mouseUp(element, { button: 0, detail: 1 });
+    fireEvent.click(element, { button: 0, detail: 1 });
+  }
+
+  /**
+   * Press Esc in the open menu and wait until it is closed.
+   */
+  async function closeMenuWithEscape() {
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeNull());
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    });
+    await waitFor(() => expect(screen.queryByRole("menu")).toBeNull());
+  }
+
+  it("test_escape_returns_focus_to_trigger_when_menu_opened_by_keyboard", async () => {
+    // Arrange: a keyboard user focuses the trigger and presses Enter; a
+    // browser turns Enter on a button into a click with detail 0.
+    const triggerElement = renderLanguageSwitchInHeader();
+    triggerElement.focus();
+    fireEvent.keyDown(triggerElement, { key: "Enter" });
+    fireEvent.click(triggerElement, { detail: 0 });
+
+    // Act
+    await closeMenuWithEscape();
+
+    // Assert: site header spec.md §3.2.
+    await waitFor(() => expect(document.activeElement).toBe(triggerElement));
+  });
+
+  it("test_escape_returns_focus_to_trigger_when_menu_opened_by_pointer", async () => {
+    // Arrange
+    const triggerElement = renderLanguageSwitchInHeader();
+    // The focus was on a page link before the click, as in the hand test.
+    screen.getByRole("link", { name: "Profile" }).focus();
+    clickLikeBrowserMouse(triggerElement);
+
+    // Act
+    await closeMenuWithEscape();
+
+    // Assert: site header spec.md §3.2.
+    await waitFor(() => expect(document.activeElement).toBe(triggerElement));
   });
 });

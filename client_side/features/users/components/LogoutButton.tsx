@@ -8,7 +8,7 @@ import { LogOut } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
-import { useLogOut } from "@/features/users/hooks/useLogOut";
+import { useLogOutMutation } from "@/features/users/components/LogoutArea";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
 
 /**
@@ -20,30 +20,24 @@ import { useAuthSession } from "@/lib/AuthSessionProvider";
 export function LogoutButton() {
   const translateLogout = useTranslations("logout");
   const { status } = useAuthSession();
-  const logOut = useLogOut();
+  const logOut = useLogOutMutation();
 
   if (status !== "authenticated") {
     return null;
   }
 
   return (
-    <div className="flex items-center gap-2">
-      {/* Only a thrown logout error shows; the header has no room for an
-          Alert box. */}
-      {logOut.isError && (
-        <p role="alert" className="text-small text-destructive">
-          {translateLogout("errorText")}
-        </p>
-      )}
-      <Button
-        type="button"
-        variant="ghost"
-        isLoading={logOut.isPending}
-        onClick={() => logOut.mutate()}
-      >
-        <LogOut aria-hidden="true" />
-        {translateLogout("button")}
-      </Button>
-    </div>
+    // The error of a failed logout shows under the header (LogoutArea).
+    // The padding and the gap follow the site header design (spec.md §3.1).
+    <Button
+      type="button"
+      variant="ghost"
+      className="gap-1.5 px-2.5 md:gap-2 md:px-3"
+      isLoading={logOut.isPending}
+      onClick={() => logOut.mutate()}
+    >
+      <LogOut aria-hidden="true" />
+      {translateLogout("button")}
+    </Button>
   );
 }
