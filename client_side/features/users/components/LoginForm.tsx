@@ -6,6 +6,7 @@
  * login (SECURITY §4.1), and the links to the other auth pages.
  */
 import { zodResolver } from "@hookform/resolvers/zod";
+import { cn } from "@/lib/class-name-merge";
 import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -14,7 +15,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useForm } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, linkClassName } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -377,18 +378,21 @@ export function LoginForm() {
       </form>
 
       {/* The links keep the width of their text, so the focus ring fits
-          the text (S-03 design.html). */}
+          the text (S-03 design.html), and have the shared link look
+          (MEMORY D-291). */}
       <div className="flex flex-col gap-1 text-small">
-        <Link href="/reset-password" className="self-start">
+        <Link href="/reset-password" className={cn("self-start", linkClassName)}>
           {translateLogin("forgotPasswordLink")}
         </Link>
         <p>
           {translateLogin("registerPrompt")}{" "}
-          <Link href="/register">{translateLogin("registerLink")}</Link>
+          <Link href="/register" className={linkClassName}>
+            {translateLogin("registerLink")}
+          </Link>
         </p>
         {/* Always shown, so an unconfirmed user finds the code page
             without a special error (SCREENS S-03). */}
-        <Link href="/verify-code" className="self-start">
+        <Link href="/verify-code" className={cn("self-start", linkClassName)}>
           {translateLogin("verifyEmailLink")}
         </Link>
       </div>

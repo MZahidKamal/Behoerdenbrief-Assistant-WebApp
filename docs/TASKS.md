@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.16
+**Document Version:** 1.17
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -535,7 +535,7 @@ Total: 431 tasks.
   - Learn: Building a shared page frame from an approved design
   - Note: Conflicts with the design, each kept as built (the approved design stays unchanged; MEMORY D-247, D-249, D-290): (1) the submit spinner sits after the text, not before it as in `spec.md` §3.2; (2) the header stays site header v1.0 as built (trigger enabled while saving, menu at least 220 px), not v1.1 with a disabled saving trigger and a 200 px menu; (3) a wrong login does not move the focus, as `spec.md` §3.3 says, although a `design.html` comment says the alert takes it; (4) MidnightPanel keeps its 3 orbit rings, not the 5 of `design.html`; (5) the info panel stays a `div`, not an `aside`; (6) the title and the links stay outside the `<form>`; (7) the point numbers and texts are 14 px below 1024 px, not 13 px (DESIGN_HANDOFF §4); (8) a button with an end icon keeps the Button rule `has-data-[icon=inline-end]:pr-3`, not the design's `px-4`. The auth frame is shared by S-04 to S-06 (`spec.md` §3.1), so their frame changes too; their own page designs come later.
 
-- [ ] **T-431** · Frontend: S-04 Register v1.0
+- [x] **T-431** · Frontend: S-04 Register v1.0
   - Done when: `/register` matches every state of `docs/design/S-04/v1.0/design.html` at 1440, 1024, 768 and 375 px, in English and Bengali, inside the auth frame built in T-430: 16 px between blocks and 6 px from label to field; the disclaimer as an indented block with `chevron-right` and a `--muted` box with paragraphs; the `external-link` icon after the privacy link; the `arrow-right` icon after the submit text, hidden while loading as on login; the link colour in the existing-account alert; the 14 / 22 px checkbox label. Fields, texts, routes, validation, behaviour and focus do not change (DESIGN_HANDOFF §5). New Playwright tests with mocked services, in the spirit of T-427 and T-430, cover every S-04 state: checking the login, form, disclaimer open and closed, error summary (focus and field links, also for the two checkboxes), submitting, possible existing account (focus, both links), deleted account (focus, reactivate link), general error, the name fields in one row from 768 px and in two rows at 375 px, and axe in English and Bengali. Every hand check is automated in the new spec. All checks pass. After the merge, DESIGN_HANDOFF §6 row "S-04 Register" says "Implemented v1.0"
   - Depends on: T-430, T-427
   - Read: DESIGN_HANDOFF §3.5, §5, §7.2, §7.3, §7.5, §9; `docs/design/S-04/v1.0/`; MEMORY D-247, D-248, D-249, D-290
@@ -2933,3 +2933,4 @@ Total: 431 tasks.
 | 2026-12-19 | 1.14 | New task T-430 (Frontend: S-03 Login and the auth frame v1.0) in M03, from the approved S-03 v1.0 (DESIGN_HANDOFF 0.9); depends on T-426 and T-427; site header v1.1 needs no task (same as the code); T-428 Done-when also checks the language menu end alignment and the app name letter spacing; milestone range and total 430 |
 | 2026-12-19 | 1.15 | T-430 done (S-03 Login and the auth frame v1.0); its Note lists the eight conflicts kept as built (MEMORY D-290) |
 | 2026-12-19 | 1.16 | New task T-431 (Frontend: S-04 Register v1.0) in M03, from the approved S-04 v1.0 (DESIGN_HANDOFF 0.11); depends on T-430 and T-427; comes before T-428 and T-429; milestone range and total 431 |
+| 2026-12-19 | 1.17 | T-431 done: S-04 Register v1.0 built, with the checkbox focus fix and the shared link look also on S-03 (MEMORY D-291) |

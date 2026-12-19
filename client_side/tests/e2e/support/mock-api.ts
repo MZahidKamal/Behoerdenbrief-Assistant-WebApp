@@ -1,7 +1,10 @@
 import type { Page } from "@playwright/test";
 
 import type { components } from "@/lib/api/schema";
-import { fulfillJson } from "@/tests/e2e/support/mock-http";
+import {
+  answerOnlyThePreflight,
+  fulfillJson,
+} from "@/tests/e2e/support/mock-http";
 import {
   mockUserEmail,
   mockUserId,
@@ -104,5 +107,45 @@ export async function mockGetOwnAccountError(
       }
       await route.fallback();
     },
+  );
+}
+
+/**
+ * Answer `POST /api/v1/registrations` (useCreateRegistration) with an API
+ * error as Problem Details with a `code`, for example 409
+ * `possible_existing_account`.
+ *
+ * @param page - The Playwright page.
+ * @param status - The HTTP status of the error.
+ * @param code - The API error code.
+ */
+export async function mockCreateRegistrationError(
+  page: Page,
+  status: number,
+  code: string,
+): Promise<void> {
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/registrations`,
+    (route) =>
+      fulfillJson(route, status, {
+        type: "about:blank",
+        title: "Invented E2E error",
+        status,
+        detail: "Invented E2E error detail.",
+        code,
+      }),
+  );
+}
+
+/**
+ * Hold `POST /api/v1/registrations`: it never answers, so the submit
+ * button stays busy.
+ *
+ * @param page - The Playwright page.
+ */
+export async function holdCreateRegistration(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/registrations`,
+    answerOnlyThePreflight,
   );
 }

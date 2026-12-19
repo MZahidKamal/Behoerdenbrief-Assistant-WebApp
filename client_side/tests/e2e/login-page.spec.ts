@@ -10,6 +10,12 @@ import type { Page } from "@playwright/test";
 
 import { findAxeViolations } from "@/tests/e2e/support/axe-helpers";
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
+import {
+  expectNoHorizontalScroll,
+  getBox,
+  getLinkLook,
+  getTokenColour,
+} from "@/tests/e2e/support/layout-helpers";
 import { mockGetOwnAccountError } from "@/tests/e2e/support/mock-api";
 import {
   holdSupabasePasswordLogin,
@@ -62,35 +68,6 @@ const alertStates = [
 ] as const;
 
 type AlertState = (typeof alertStates)[number];
-
-/**
- * Give the position and size of an element; it fails on its own assert
- * when the element has no box.
- *
- * @param page - The Playwright page.
- * @param selector - The CSS selector of the element.
- * @returns The box of the element.
- */
-async function getBox(page: Page, selector: string) {
-  const box = await page.locator(selector).first().boundingBox();
-  expect(box, `box of ${selector}`).not.toBeNull();
-  return box as NonNullable<typeof box>;
-}
-
-/**
- * Check that the page does not scroll sideways.
- *
- * @param page - The Playwright page.
- */
-async function expectNoHorizontalScroll(page: Page): Promise<void> {
-  const scrollWidths = await page.evaluate(() => ({
-    scrollWidth: document.documentElement.scrollWidth,
-    clientWidth: document.documentElement.clientWidth,
-  }));
-  expect(scrollWidths.scrollWidth).toBeLessThanOrEqual(
-    scrollWidths.clientWidth,
-  );
-}
 
 /**
  * Open the login page at a width, in a tall window.
@@ -475,16 +452,30 @@ test("test_focus_rings_are_visible_on_form_and_legal_links", async ({
   );
 });
 
-test("test_register_name_inputs_fit_at_768px_in_bengali", async ({ page }) => {
-  await setLocaleCookie(page, "bn");
-  await page.setViewportSize({ width: 768, height: tallViewportHeight });
-  await openHydratedPage(page, "/register");
+test("test_login_help_links_are_primary_with_2px_underline_offset", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const primaryColour = await getTokenColour(page, "--primary");
+  const helpLinkNames = [
+    "Forgot password?",
+    "Create an account",
+    "Confirm your email with a code",
+  ];
 
-  // The two name fields share a row from 768px in the 400px card
-  // (MEMORY D-290); each stays at least 150px wide.
-  for (const inputId of ["registration-first-name", "registration-last-name"]) {
-    const inputBox = await getBox(page, `#${inputId}`);
-    expect(inputBox.width).toBeGreaterThanOrEqual(150);
+  const helpLinkLooks = [];
+  for (const helpLinkName of helpLinkNames) {
+    helpLinkLooks.push(
+      await getLinkLook(page.getByRole("link", { name: helpLinkName })),
+    );
   }
-  await expectNoHorizontalScroll(page);
+
+  // The shared link look of the plain links (MEMORY D-291).
+  expect(helpLinkLooks).toEqual(
+    helpLinkNames.map(() => ({
+      colour: primaryColour,
+      textDecorationLine: "underline",
+      underlineOffset: "2px",
+    })),
+  );
 });

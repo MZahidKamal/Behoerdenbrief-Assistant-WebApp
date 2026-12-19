@@ -8,7 +8,13 @@
  */
 import { zodResolver } from "@hookform/resolvers/zod";
 import { cn } from "@/lib/class-name-merge";
-import { Eye, EyeOff } from "lucide-react";
+import {
+  ArrowRight,
+  ChevronRight,
+  ExternalLink,
+  Eye,
+  EyeOff,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMessages, useTranslations, type Messages } from "next-intl";
@@ -16,7 +22,11 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Controller, useForm, type Resolver } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  Button,
+  buttonVariants,
+  linkClassName,
+} from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Input } from "@/components/ui/input";
@@ -59,7 +69,8 @@ const registrationFieldNames: RegistrationFieldName[] = [
   "privacyTermsAccepted",
 ];
 
-// The id of each field's input; labels, hints and errors refer to it.
+// The id of each field's input or visible checkbox; labels, hints, errors
+// and the error summary links refer to it.
 const fieldIds: Record<RegistrationFieldName, string> = {
   email: "registration-email",
   firstName: "registration-first-name",
@@ -119,17 +130,6 @@ function getErrorId(fieldName: RegistrationFieldName): string {
   return `${fieldIds[fieldName]}-error`;
 }
 
-/**
- * Give the target of a field's link in the error summary: the input, or
- * for a checkbox its label, because the checkbox's real input is hidden.
- */
-function getSummaryLinkTargetId(fieldName: RegistrationFieldName): string {
-  return fieldName === "disclaimerAccepted" ||
-    fieldName === "privacyTermsAccepted"
-    ? getLabelId(fieldName)
-    : fieldIds[fieldName];
-}
-
 /** Give the current time of the device. */
 function getSystemTime(): Date {
   return new Date();
@@ -173,12 +173,17 @@ function FieldFrame({
   children,
 }: FieldFrameProps) {
   return (
-    <div className="flex flex-col gap-2">
+    // 6px from label to hint to input (S-04 spec.md §3.2); min-w-0 keeps
+    // a long Bengali label from widening its grid column.
+    <div className="flex min-w-0 flex-col gap-1.5">
       <Label id={getLabelId(fieldName)} htmlFor={fieldIds[fieldName]}>
         {labelText}
       </Label>
       {hintText !== undefined && (
-        <p id={getHintId(fieldName)} className="text-small text-muted-foreground">
+        <p
+          id={getHintId(fieldName)}
+          className="text-small leading-5 text-muted-foreground"
+        >
           {hintText}
         </p>
       )}
@@ -313,23 +318,35 @@ export function RegistrationForm({
     };
   }
 
-  /** Render one consent checkbox with its label and its error text. */
-  function renderConsentField(fieldName: ConsentFieldName) {
+  /**
+   * Render one consent checkbox with its label, its error text and the
+   * content under it (the disclaimer block or the privacy link).
+   */
+  function renderConsentField(
+    fieldName: ConsentFieldName,
+    belowLabelContent: ReactNode,
+  ) {
     const errorText = getFieldErrorText(fieldName);
     return (
-      <div className="flex flex-col gap-2">
-        <div className="flex items-start gap-3">
+      // 4px between the parts of one consent (S-04 design.html).
+      <div className="flex flex-col gap-1">
+        <div className="flex items-start gap-3 py-0.5">
           <Controller
             control={control}
             name={fieldName}
             render={({ field }) => (
+              // A native button carries the id, so the error summary link
+              // moves the focus to the visible checkbox; by default Base UI
+              // puts the id on its hidden input (CheckboxRoot `rootId`).
               <Checkbox
                 id={fieldIds[fieldName]}
+                nativeButton
+                render={<button type="button" />}
                 name={field.name}
                 checked={field.value}
                 onCheckedChange={(isChecked) => field.onChange(isChecked)}
                 onBlur={field.onBlur}
-                className="mt-0.5"
+                className="mt-px"
                 aria-labelledby={getLabelId(fieldName)}
                 aria-invalid={errorText !== undefined ? true : undefined}
                 aria-describedby={
@@ -338,7 +355,13 @@ export function RegistrationForm({
               />
             )}
           />
-          <Label id={getLabelId(fieldName)} htmlFor={fieldIds[fieldName]}>
+          {/* Label 14 / 22px with normal weight (S-04 spec.md §3.2); the
+              later text-small replaces the label's leading-5. */}
+          <Label
+            id={getLabelId(fieldName)}
+            htmlFor={fieldIds[fieldName]}
+            className="text-small font-normal"
+          >
             {translateRegistration(fieldLabelKeys[fieldName])}
           </Label>
         </div>
@@ -350,6 +373,7 @@ export function RegistrationForm({
             {errorText}
           </p>
         )}
+        {belowLabelContent}
       </div>
     );
   }
@@ -391,7 +415,8 @@ export function RegistrationForm({
   });
 
   return (
-    <div className="flex flex-col gap-6">
+    // 16px between the blocks of the page (S-04 spec.md §3.2).
+    <div className="flex flex-col gap-4">
       <h1 className="text-h1 text-foreground">
         {translateRegistration("title")}
       </h1>
@@ -403,7 +428,7 @@ export function RegistrationForm({
           ref={errorSummaryRef}
           title={translateRegistration("errorSummaryTitle")}
           items={errorSummaryItems.map(({ fieldName, errorText }) => ({
-            targetId: getSummaryLinkTargetId(fieldName),
+            targetId: fieldIds[fieldName],
             text: translateRegistration("errorSummaryItem", {
               fieldLabel: translateRegistration(fieldLabelKeys[fieldName]),
               errorText,
@@ -421,9 +446,12 @@ export function RegistrationForm({
           </AlertTitle>
           <AlertDescription>
             <p>{translateRegistration("possibleExistingAccountText")}</p>
-            <p className="flex flex-wrap gap-x-4 gap-y-2">
-              <Link href="/login">{translateRegistration("loginLink")}</Link>
-              <Link href="/reset-password">
+            {/* 14px, 500, in the info colour (S-04 spec.md §3.2). */}
+            <p className="flex flex-wrap gap-x-4 gap-y-1">
+              <Link href="/login" className="font-medium text-info">
+                {translateRegistration("loginLink")}
+              </Link>
+              <Link href="/reset-password" className="font-medium text-info">
                 {translateRegistration("resetPasswordLink")}
               </Link>
             </p>
@@ -443,7 +471,7 @@ export function RegistrationForm({
             <Link
               href="/reactivate"
               className={cn(
-                buttonVariants({ variant: "secondary" }),
+                buttonVariants({ variant: "secondary", size: "sm" }),
                 "no-underline",
               )}
             >
@@ -469,7 +497,7 @@ export function RegistrationForm({
       <form
         noValidate
         onSubmit={handleSubmit(sendRegistration, showErrorSummary)}
-        className="flex flex-col gap-5"
+        className="flex flex-col gap-4"
       >
         <FieldFrame
           fieldName="email"
@@ -485,7 +513,7 @@ export function RegistrationForm({
 
         {/* First name and last name share one row on desktop
             (SCREENS S-04). */}
-        <div className="grid gap-5 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2">
           <FieldFrame
             fieldName="firstName"
             labelText={translateRegistration("firstNameLabel")}
@@ -556,53 +584,67 @@ export function RegistrationForm({
           </div>
         </FieldFrame>
 
-        <div className="flex flex-col gap-3">
-          {renderConsentField("disclaimerAccepted")}
-          {/* The full disclaimer, opened on request (PRD §10). */}
-          <details className="rounded-lg border border-border bg-card px-4 py-3">
-            <summary className="cursor-pointer text-small font-medium text-primary">
-              {translateRegistration("disclaimerToggle")}
-            </summary>
-            <ul className="mt-3 list-disc space-y-2 pl-5 text-small text-foreground">
-              {disclaimerTextKeys.map((disclaimerTextKey) => (
-                <li key={disclaimerTextKey}>
-                  {translateRegistration(disclaimerTextKey)}
-                </li>
-              ))}
-            </ul>
-          </details>
-        </div>
-
+        {/* The two consents, 8px apart (S-04 spec.md §3.2). */}
         <div className="flex flex-col gap-2">
-          {renderConsentField("privacyTermsAccepted")}
-          {/* A new tab keeps the typed values of this form. */}
-          <Link
-            href="/legal/datenschutz"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="self-start pl-8 text-small text-primary underline underline-offset-4"
-          >
-            {translateRegistration("privacyTermsLink")}
-          </Link>
+          {renderConsentField(
+            "disclaimerAccepted",
+            // The full disclaimer, opened on request (PRD §10), indented
+            // under the label. The summary keeps the global focus ring and
+            // is 44px high on touch screens (DESIGN_HANDOFF §5).
+            <details className="group ml-8">
+              <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-[4px] text-small font-medium text-primary hover:text-primary-hover pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+                <ChevronRight
+                  aria-hidden="true"
+                  className="size-4 shrink-0 transition-transform duration-(--duration-base) ease-enter group-open:rotate-90 motion-reduce:transition-none"
+                />
+                {translateRegistration("disclaimerToggle")}
+              </summary>
+              <div className="mt-1.5 flex flex-col gap-1.5 rounded-alert bg-muted px-3.5 py-3 text-small text-foreground">
+                {disclaimerTextKeys.map((disclaimerTextKey) => (
+                  <p key={disclaimerTextKey}>
+                    {translateRegistration(disclaimerTextKey)}
+                  </p>
+                ))}
+              </div>
+            </details>,
+          )}
+          {renderConsentField(
+            "privacyTermsAccepted",
+            // A new tab keeps the typed values of this form.
+            <Link
+              href="/legal/datenschutz"
+              target="_blank"
+              rel="noopener noreferrer"
+              className={cn(
+                "ml-8 inline-flex items-center gap-1.5 self-start text-small",
+                linkClassName,
+              )}
+            >
+              {translateRegistration("privacyTermsLink")}
+              <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+            </Link>,
+          )}
         </div>
 
         {/* While the request runs, the button shows a spinner and blocks
-            a second submit (UI_DESIGN §11). */}
+            a second submit (UI_DESIGN §11). The arrow after the text (S-04
+            spec.md §3.2) gives way to the spinner, which stays after the
+            text (MEMORY D-247). */}
         <Button
           type="submit"
           className="w-full"
           isLoading={createRegistration.isPending}
         >
           {translateRegistration("submit")}
+          {!createRegistration.isPending && (
+            <ArrowRight aria-hidden="true" data-icon="inline-end" />
+          )}
         </Button>
       </form>
 
       <p className="text-small text-foreground">
         {translateRegistration("loginPrompt")}{" "}
-        <Link
-          href="/login"
-          className="text-primary underline underline-offset-4"
-        >
+        <Link href="/login" className={linkClassName}>
           {translateRegistration("loginLink")}
         </Link>
       </p>

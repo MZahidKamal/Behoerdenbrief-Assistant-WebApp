@@ -1,6 +1,9 @@
-import type { Page, Route } from "@playwright/test";
+import type { Page } from "@playwright/test";
 
-import { fulfillJson } from "@/tests/e2e/support/mock-http";
+import {
+  answerOnlyThePreflight,
+  fulfillJson,
+} from "@/tests/e2e/support/mock-http";
 
 // The invented Supabase address of playwright.config.ts; supabase-js adds
 // "auth/v1" (supabase-js index.mjs, `new URL("auth/v1", baseUrl)`).
@@ -139,18 +142,6 @@ export async function mockSupabasePasswordLoginRefusal(
         msg: "Invalid login credentials",
       }),
   );
-}
-
-/**
- * Answer only the CORS preflight of a request and never the request
- * itself, so the page stays in its waiting state.
- *
- * @param route - The intercepted request.
- */
-async function answerOnlyThePreflight(route: Route): Promise<void> {
-  if (route.request().method() === "OPTIONS") {
-    await fulfillJson(route, 204);
-  }
 }
 
 /**
