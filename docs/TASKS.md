@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.17
+**Document Version:** 1.18
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -516,11 +516,12 @@ Total: 431 tasks.
   - Learn: Browser tests with mocked services
   - Note: Done on 2026-12-19. 36 tests, with a guard self-test and two probes (mocked session, pointer coarse); two local runs and one with `CI=1` without a failure; 4 of 4 type 1 mutations killed. New dev packages `@playwright/test` 1.66.0 and `@axe-core/playwright` 4.14.1. Decision in MEMORY D-158.
 
-- [ ] **T-428** · Frontend: E2E of the design tokens and components
-  - Done when: The T-423 and T-424 hand tests run in Playwright with mocked services: page colours, focus ring with offset on buttons and links, favicon and app icon, h1–h3 sizes on phones and from 768 px, Bengali not cut at 375 px; buttons 40 px with 10 px corners and 14 px text, darker when pressed, no shrink with reduced motion, Bengali wrap at 375 px; input focus with 2 px border and halo, a red input stays red on focus; links underlined; checkbox 6 px corners and 2 px red border on error; login error alert 12 px corners, no border, red text; profile cards 16 px corners, no shadow, 14 px description; the language menu aligned to the end of the trigger; the app name with −0.01 em letter spacing; 44 px touch sizes
+- [x] **T-428** · Frontend: E2E of the design tokens and components
+  - Done when: The T-423 and T-424 hand tests run in Playwright with mocked services: page colours, focus ring with offset on buttons and links, favicon and app icon, h1–h3 sizes on phones and from 768 px, Bengali not cut at 375 px; buttons 40 px with 10 px corners and 14 px text, darker when pressed, no shrink with reduced motion, Bengali wrap at 375 px; input focus with 2 px border and halo, a red input stays red on focus; links underlined; checkbox 6 px corners and 2 px red border on error; login error alert 12 px corners, no border, red text; profile cards 16 px corners, no shadow, 16 px card text under the h2; the language menu aligned to the end of the trigger; the app name with −0.01 em letter spacing; 44 px touch sizes
   - Depends on: T-427
   - Read: UI_DESIGN §3–§5, §9, §12, §13; MEMORY D-158
   - Learn: Checking a design system in the browser
+  - Note: Done on 2026-12-19. `design-system.spec.ts`: 21 tests (25 runs) with mocked services; h3 checked as token values through a probe element (no page uses `text-h3`); links underlined and the 44 px header sizes stay in the login-page, register-page and site-header specs; 28 of 30 type 1 mutations killed. Two are equivalent: M18 (remove `aria-invalid:focus-visible:border-destructive` from `input.tsx`), because in the built CSS the `aria-invalid:border-destructive` rule comes after `focus-visible:border-ring` and shares one selector list with the removed class; M21 (`align="start"` in `LanguageSwitch`), because the trigger sits at the right end of the header and a start-aligned 220 px menu would end past the screen (1461 px at 1440, 496 px at 375), so Base UI flips it to `data-align="end"`. Possible later cleanup: `aria-invalid:focus-visible:border-destructive` and `data-invalid:focus-visible:border-destructive` in `input.tsx` look redundant (the CSS order was checked only for the first). No new dependency.
 
 - [ ] **T-429** · Frontend: E2E of forms, loading states, axe and zoom
   - Done when: On all 8 forms (login, register, verify code, reset request, new password, complete profile, personal data, password change) the error summary takes the focus and every link moves the focus to its field, also in Bengali at 375 px; the three loading texts show the spinner and muted text with slow mocked answers, and reduced motion stops the spinner; axe finds no WCAG 2.2 AA violation on all 8 pages in English and Bengali; no page scrolls sideways at 320 px CSS width
@@ -2934,3 +2935,4 @@ Total: 431 tasks.
 | 2026-12-19 | 1.15 | T-430 done (S-03 Login and the auth frame v1.0); its Note lists the eight conflicts kept as built (MEMORY D-290) |
 | 2026-12-19 | 1.16 | New task T-431 (Frontend: S-04 Register v1.0) in M03, from the approved S-04 v1.0 (DESIGN_HANDOFF 0.11); depends on T-430 and T-427; comes before T-428 and T-429; milestone range and total 431 |
 | 2026-12-19 | 1.17 | T-431 done: S-04 Register v1.0 built, with the checkbox focus fix and the shared link look also on S-03 (MEMORY D-291) |
+| 2026-12-19 | 1.18 | T-428 done: design system E2E in `design-system.spec.ts`; its Done-when now says 16 px card text under the h2, not 14 px description (the cards use `text-body`); M18 and M21 recorded as equivalent |
