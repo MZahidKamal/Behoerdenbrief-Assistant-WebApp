@@ -1,13 +1,13 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.7
+**Document Version:** 0.8
 **Status:** Draft
 **Last updated:** 2026-12-19
 
 > This document is the only source the **design chat** reads. It says what the design may change, what it must keep, which pages exist, and which files the design chat must deliver.
 > The design chat cannot see the code or the other documents. Everything it needs is in this file.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-248.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249.
 
 ---
 
@@ -183,7 +183,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
 | Design System | — | yes (tokens and 14 components) | Implemented v1.1 | `docs/design/design-system/v1.1/` | First gate (§1.2); v1.0 replaced by v1.1 (denser) |
-| Site header | every page | yes | Approved v1.0 | `docs/design/site-header/v1.0/` | App name, Logout (logged in), language switch. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1 |
+| Site header | every page | yes | Implemented v1.0 | `docs/design/site-header/v1.0/` | App name, Logout (logged in), language switch; button order Logout → language switch kept (MEMORY D-249); the next design version shows this order. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1 |
 | S-03 Login | `/login` | yes | Not started | `docs/design/S-03/` | 2FA step planned (T-108) |
 | S-04 Register | `/register` | yes | Not started | `docs/design/S-04/` | |
 | S-05 Verification code | `/verify-code` | yes | Not started | `docs/design/S-05/` | Reactivation mode planned |
@@ -220,8 +220,8 @@ Example data for designs: Rahim Uddin, born 14.05.1990, rahim@example.com, custo
 
 ### 7.1 Every page: site header
 
-- **Components:** app name (word mark), Logout button (ghost, only while logged in), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron, a spinner in place of the chevron while saving; a menu with flag, language name in its own language and a check mark).
-- **States:** logged out (no Logout) · logged in · menu open · language saving (busy) · logout failed (`logout.errorText`).
+- **Components:** app name (word mark, `lang="de"`), Logout button (ghost with the `log-out` icon, only while logged in), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron; while saving it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; a menu with flag, language name in its own language and a check mark).
+- **States:** logged out (no Logout) · logged in · menu open · language saving (busy, enabled, muted look) · logout failed (`logout.errorText` in a compact error alert under the header, aligned right inside the 1280 px content; `role="alert"`, the focus does not move).
 - **Texts:**
   - `layout.appName`: Behördenbrief Assistant / Behördenbrief Assistant
   - `logout.button`: Log out / লগআউট করুন
@@ -481,3 +481,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-18 | 0.5 | Header: MEMORY D-245 – D-247 added to the source documents. §3.5: the components use the tokens since T-424. §5: focus rule: inputs show a 2 px `--ring` border plus the `--focus-halo` and no offset ring; every other focusable element keeps the 2 px ring with a 2 px offset (spec.md §3). §6: Design System row "Partly implemented v1.1 (T-424; T-425 open)"; new status value "Partly implemented vX.Y". §7.1: the language switch is an outline button with 10 px corners, no longer pill-shaped (T-424, MEMORY D-247) |
 | 2026-12-18 | 0.6 | §6: site header v1.0 approved by the developer; status "Approved v1.0", output folder `docs/design/site-header/v1.0/`, built on Design System v1.1 |
 | 2026-12-19 | 0.7 | Header: MEMORY D-248 added to the source documents. §6: Design System "Implemented v1.1" (T-425, MEMORY D-248), tokens and 14 components. §7.4: the login check shows a spinner with its text |
+| 2026-12-19 | 0.8 | Header: MEMORY D-249 added to the source documents. §6: site header "Implemented v1.0" (T-426, MEMORY D-249); button order Logout → language switch kept, the next design version shows it. §7.1: app name with `lang="de"`, Logout with the `log-out` icon, the saving look of the language switch, the logout error as a compact alert under the header |
