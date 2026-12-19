@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.15
+**Document Version:** 1.16
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -32,7 +32,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-430 (23) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431 (24) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402 (49) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 430 tasks.
+Total: 431 tasks.
 
 ## 3. Tasks
 
@@ -534,6 +534,13 @@ Total: 430 tasks.
   - Read: DESIGN_HANDOFF §3.5, §5, §7.2, §7.3, §7.4, §9; `docs/design/S-03/v1.0/`; MEMORY D-247, D-248, D-249
   - Learn: Building a shared page frame from an approved design
   - Note: Conflicts with the design, each kept as built (the approved design stays unchanged; MEMORY D-247, D-249, D-290): (1) the submit spinner sits after the text, not before it as in `spec.md` §3.2; (2) the header stays site header v1.0 as built (trigger enabled while saving, menu at least 220 px), not v1.1 with a disabled saving trigger and a 200 px menu; (3) a wrong login does not move the focus, as `spec.md` §3.3 says, although a `design.html` comment says the alert takes it; (4) MidnightPanel keeps its 3 orbit rings, not the 5 of `design.html`; (5) the info panel stays a `div`, not an `aside`; (6) the title and the links stay outside the `<form>`; (7) the point numbers and texts are 14 px below 1024 px, not 13 px (DESIGN_HANDOFF §4); (8) a button with an end icon keeps the Button rule `has-data-[icon=inline-end]:pr-3`, not the design's `px-4`. The auth frame is shared by S-04 to S-06 (`spec.md` §3.1), so their frame changes too; their own page designs come later.
+
+- [ ] **T-431** · Frontend: S-04 Register v1.0
+  - Done when: `/register` matches every state of `docs/design/S-04/v1.0/design.html` at 1440, 1024, 768 and 375 px, in English and Bengali, inside the auth frame built in T-430: 16 px between blocks and 6 px from label to field; the disclaimer as an indented block with `chevron-right` and a `--muted` box with paragraphs; the `external-link` icon after the privacy link; the `arrow-right` icon after the submit text, hidden while loading as on login; the link colour in the existing-account alert; the 14 / 22 px checkbox label. Fields, texts, routes, validation, behaviour and focus do not change (DESIGN_HANDOFF §5). New Playwright tests with mocked services, in the spirit of T-427 and T-430, cover every S-04 state: checking the login, form, disclaimer open and closed, error summary (focus and field links, also for the two checkboxes), submitting, possible existing account (focus, both links), deleted account (focus, reactivate link), general error, the name fields in one row from 768 px and in two rows at 375 px, and axe in English and Bengali. Every hand check is automated in the new spec. All checks pass. After the merge, DESIGN_HANDOFF §6 row "S-04 Register" says "Implemented v1.0"
+  - Depends on: T-430, T-427
+  - Read: DESIGN_HANDOFF §3.5, §5, §7.2, §7.3, §7.5, §9; `docs/design/S-04/v1.0/`; MEMORY D-247, D-248, D-249, D-290
+  - Learn: Building a long form into a shared page frame
+  - Note: Conflicts with the design, each kept as built (the approved design stays unchanged; MEMORY D-247, D-249, D-290): (1) site header v1.0 as built, not v1.1 (D-290 C2); (2) MidnightPanel keeps its 3 orbit rings, not the 5 of `design.html` (C4); (3) the info panel stays a `div`, not an `aside` (C5); (4) the title and the log-in line stay outside the `<form>` (C6); (5) the point numbers and texts are 14 px below 1024 px, not 13 px (C7); (6) the submit button keeps the Button rule `has-data-[icon=inline-end]:pr-3`, not `px-4` (C8); (7) the points list keeps the built margins, not `mt-2.5 lg:mt-7`, so S-03 stays unchanged; (8) the date of birth field gets no `inputmode="numeric"` and no `autocomplete="bday"`, because a numeric keypad often has no "." key; (9) the privacy link keeps `rel="noopener noreferrer"`, not `noopener`; (10) "Reactivate account" stays a link to `/reactivate`, styled as a secondary button at size sm. After T-431, T-428 and T-429 do not wait for the S-05, S-06 or S-08 designs.
 
 
 ### M04 Continuous Integration
@@ -2925,3 +2932,4 @@ Total: 430 tasks.
 | 2026-12-19 | 1.13 | New tasks T-427 (done), T-428 and T-429 in M03 (Playwright E2E of the M03 screens); T-358 narrowed to the full stack, the test users and the `deploy.yml` job, on top of T-427; milestone range and total 429 (MEMORY D-158) |
 | 2026-12-19 | 1.14 | New task T-430 (Frontend: S-03 Login and the auth frame v1.0) in M03, from the approved S-03 v1.0 (DESIGN_HANDOFF 0.9); depends on T-426 and T-427; site header v1.1 needs no task (same as the code); T-428 Done-when also checks the language menu end alignment and the app name letter spacing; milestone range and total 430 |
 | 2026-12-19 | 1.15 | T-430 done (S-03 Login and the auth frame v1.0); its Note lists the eight conflicts kept as built (MEMORY D-290) |
+| 2026-12-19 | 1.16 | New task T-431 (Frontend: S-04 Register v1.0) in M03, from the approved S-04 v1.0 (DESIGN_HANDOFF 0.11); depends on T-430 and T-427; comes before T-428 and T-429; milestone range and total 431 |

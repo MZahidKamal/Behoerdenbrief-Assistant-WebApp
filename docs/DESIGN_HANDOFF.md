@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.10
+**Document Version:** 0.11
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -186,7 +186,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
 | Design System | — | yes (tokens and 14 components) | Implemented v1.1 | `docs/design/design-system/v1.1/` | First gate (§1.2); v1.0 replaced by v1.1 (denser) |
 | Site header | every page | yes | Implemented v1.1 (same as v1.0 in code) | `docs/design/site-header/v1.1/` | App name, Logout (logged in), language switch; button order Logout → language switch (MEMORY D-249), shown in v1.1. Where v1.1 differs from the code, the built rules of §5 apply. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1 |
 | S-03 Login | `/login` | yes | Implemented v1.0 | `docs/design/S-03/v1.0/` | 2FA step planned (T-108). With the auth frame shared by S-04 to S-06. Built in TASKS T-430 (MEMORY D-290). Built on Design System v1.1 and site header v1.1 |
-| S-04 Register | `/register` | yes | Not started | `docs/design/S-04/` | |
+| S-04 Register | `/register` | yes | Approved v1.0 | `docs/design/S-04/v1.0/` | With the auth frame of S-03 v1.0. Built in TASKS T-431. Built on Design System v1.1 and site header v1.1 |
 | S-05 Verification code | `/verify-code` | yes | Not started | `docs/design/S-05/` | Reactivation mode planned |
 | S-06 Reset password | `/reset-password` | yes | Not started | `docs/design/S-06/` | Three steps on one route |
 | S-08 Complete profile | `/complete-profile` | yes | Not started | `docs/design/S-08/` | Trial message planned (K-66) |
@@ -302,6 +302,7 @@ Every form below has these states: empty · filled · field error (red border, m
   - `registration.dateOfBirthHint`: Format DD.MM.YYYY, for example 14.05.1990 / ফরম্যাট DD.MM.YYYY, ইংরেজি অঙ্কে, যেমন 14.05.1990
   - `registration.passwordLabel`: Password / পাসওয়ার্ড
   - `registration.passwordHint`: At least 12 characters / কমপক্ষে ১২টি অক্ষর
+  - `registration.showPassword`, `hidePassword`: Show password, Hide password / পাসওয়ার্ড দেখান, পাসওয়ার্ড লুকান
   - `registration.disclaimerConsentLabel`: I accept the disclaimer / আমি দায়মুক্তি বিবৃতি মেনে নিচ্ছি
   - `registration.disclaimerToggle`: Read the disclaimer / দায়মুক্তি বিবৃতি পড়ুন
   - `registration.disclaimerSupportingTool`, `disclaimerNotLegalAdvice`, `disclaimerCheckInformation`, `disclaimerUserDecides`, `disclaimerContactHelp`: five sentences of the full disclaimer (the longest texts of the page; see the message files)
@@ -315,6 +316,7 @@ Every form below has these states: empty · filled · field error (red border, m
   - `registration.reactivationAvailableTitle`: A deleted account exists / একটি মুছে ফেলা অ্যাকাউন্ট আছে
   - `registration.reactivationAvailableText`: You can reactivate it. There is no new free trial. / আপনি এটি আবার চালু করতে পারেন। নতুন করে বিনামূল্যে ট্রায়াল পাওয়া যাবে না।
   - `registration.reactivateAccountButton`: Reactivate account / অ্যাকাউন্ট আবার চালু করুন
+- **Built rules:** the date of birth field has no `inputmode` and no `autocomplete` (a numeric keypad often has no "." key); the privacy link keeps `rel="noopener noreferrer"`; "Reactivate account" is a link to `/reactivate`, styled as a secondary button at size sm.
 
 ### 7.6 S-05 Verification code — `/verify-code`
 
@@ -485,3 +487,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-19 | 0.8 | Header: MEMORY D-249 added to the source documents. §6: site header "Implemented v1.0" (T-426, MEMORY D-249); button order Logout → language switch kept, the next design version shows it. §7.1: app name with `lang="de"`, Logout with the `log-out` icon, the saving look of the language switch, the logout error as a compact alert under the header |
 | 2026-12-19 | 0.9 | §3.5: auth card widths of S-03 v1.0 (`spec.md` §3.1). §5 Behaviour: built rules a design must keep (MEMORY D-247, D-249). §6: site header "Implemented v1.1 (same as v1.0 in code)", output folder `docs/design/site-header/v1.1/`; S-03 Login "Approved v1.0", output folder `docs/design/S-03/v1.0/`, built in TASKS T-430 |
 | 2026-12-19 | 0.10 | Header: MEMORY D-290 added to the source documents. §3.5: auth card widths as built. §6: S-03 Login "Implemented v1.0" (T-430, MEMORY D-290). §7.2: the auth frame as built (floating card, MidnightPanel band or column, numbered points, legal links under the card) |
+| 2026-12-19 | 0.11 | §6: S-04 Register "Approved v1.0", output folder `docs/design/S-04/v1.0/`, built in TASKS T-431. §7.5: the show/hide password keys; built rules for the date of birth field, the privacy link and the reactivate link |
