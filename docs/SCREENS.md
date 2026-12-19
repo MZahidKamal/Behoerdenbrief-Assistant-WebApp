@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.22
+**Document Version:** 0.23
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -638,6 +638,8 @@ Create and edit forms open in a **Sheet** from the right on desktop and tablet, 
 | `403 mfa_required` | Page "Admin access needs 2FA" with a button to set up or enter 2FA (Supabase MFA) **(verify the flow)** (AD-12) |
 | `403 admin_session_expired` | "8 hours have passed; please log in again" → `/login?next=/admin` |
 
+Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. Until T-118, `403 mfa_required` and `403 admin_session_expired` show an alert with the error text; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The admin navigation (UI_DESIGN §7.3) is a plain link list with a visible "Admin" label, the Authorities link and a link back to `/dashboard`; the sidebar comes with the app shell (§2.1).
+
 ### S-17 Authorities — `/admin/authorities`
 
 **PRD:** AD-01. **API:** `GET/POST/PATCH /admin/authorities`.
@@ -765,3 +767,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-19 | 0.20 | Component list: `ErrorSummary`, `LoadingText`, `MidnightPanel` added (T-425, MEMORY D-248) |
 | 2026-12-19 | 0.21 | Auth screens: one floating card with the MidnightPanel info panel (T-430, MEMORY D-290) |
 | 2026-12-19 | 0.22 | S-03: 2FA code step built; S-13: 2FA on and off in the Security card, password change with a code; "verify" marks removed (T-108, MEMORY D-292) |
+| 2026-12-19 | 0.23 | S-16: admin layout with access check and admin navigation built design-independent (T-117, MEMORY D-293) |

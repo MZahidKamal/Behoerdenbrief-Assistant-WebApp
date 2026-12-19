@@ -1,13 +1,13 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.13
+**Document Version:** 0.14
 **Status:** Draft
 **Last updated:** 2026-12-19
 
 > This document is the only source the **design chat** reads. It says what the design may change, what it must keep, which pages exist, and which files the design chat must deliver.
 > The design chat cannot see the code or the other documents. Everything it needs is in this file.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-292.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-293.
 
 ---
 
@@ -201,7 +201,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
 | S-12 Letter detail | `/letters/[id]` | planned | planned: design only when the developer asks | `docs/design/S-12/` | Tabs; S-12a header box, translation, letter chat; S-12b reply; S-12c original pages |
 | S-14 Reminder settings | `/notifications` | planned | planned: design only when the developer asks | `docs/design/S-14/` | |
 | S-15 Subscription | `/subscription` | planned | planned: design only when the developer asks | `docs/design/S-15/` | |
-| S-16 Admin access gate | `/admin` | planned | planned: design only when the developer asks | `docs/design/S-16/` | |
+| S-16 Admin access gate | `/admin` | planned | planned: design only when the developer asks | `docs/design/S-16/` | Admin layout, access check and admin navigation built design-independent from Design System v1.1 parts (T-117, MEMORY D-293); its look is still to come |
 | S-17 Authorities | `/admin/authorities` | planned | planned: design only when the developer asks | `docs/design/S-17/` | |
 | S-18 Knowledge sources | `/admin/sources` | planned | planned: design only when the developer asks | `docs/design/S-18/` | |
 | S-19 Plans | `/admin/plans` | planned | planned: design only when the developer asks | `docs/design/S-19/` | |
@@ -490,3 +490,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-19 | 0.11 | §6: S-04 Register "Approved v1.0", output folder `docs/design/S-04/v1.0/`, built in TASKS T-431. §7.5: the show/hide password keys; built rules for the date of birth field, the privacy link and the reactivate link |
 | 2026-12-19 | 0.12 | Header: MEMORY D-291 added to the source documents. §6: S-04 Register "Implemented v1.0" (T-431, MEMORY D-291). §7.5: built rules for the checkbox as a native button, the 44 px disclaimer summary on touch screens, the alert spacing and the reactivate padding |
 | 2026-12-19 | 0.13 | Header: MEMORY D-292 added to the source documents. §6: the S-03 2FA step is built design-independent (T-108, MEMORY D-292); its look is still to come |
+| 2026-12-19 | 0.14 | Header: MEMORY D-293 added to the source documents. §6: the S-16 admin layout is built design-independent (T-117, MEMORY D-293); its look is still to come |

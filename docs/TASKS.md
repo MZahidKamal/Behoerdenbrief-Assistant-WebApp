@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.20
+**Document Version:** 1.21
 **Status:** Draft
 **Last updated:** 2026-12-19
 
@@ -1022,11 +1022,12 @@ Total: 431 tasks.
   - Learn: Idempotent seed data
   - Note: Done on 2026-12-15. Command `seed_initial_data` (option `--seed-file`) in `app/command_line.py`; new `app/initial_data_seed.py` with `InitialAuthority` (`AuthorityCreateRequest` with `extra="forbid"`), `InitialData`, `load_initial_data`, `insert_missing_authorities` and `seed_initial_data_into_database`; new `server_side/seed/initial_data.toml` (TOML read with `tomllib`, so no new dependency) with the six launch authorities of RAG §3.1 and no description. The repository function `create_authority` skips an existing name, case ignored; existing rows are never changed; no admin audit entry; the Dockerfile copies `seed/`. New tests: 6 in `tests/integration/test_seed_initial_data_command.py` and 8 (9 cases) in `tests/unit/test_command_line.py`; all 1697 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 12 of 12 failure variants failed their target test; their extras were recorded before the runs. No new dependency. Decisions in MEMORY D-210.
 
-- [ ] **T-117** · Frontend: admin layout
+- [x] **T-117** · Frontend: admin layout
   - Done when: `/admin` layout with navigation; only for admins; component tests
   - Depends on: T-104, T-110
   - Read: ARCHITECTURE §6; PRD AD-12; SCREENS S-16
   - Learn: Role-based layouts
+  - Note: Done on 2026-12-19, design-independent: only Design System v1.1 parts, no new visual pattern; S-16 gets its look later (MEMORY D-293). `app/admin/layout.tsx` wraps each admin page in UserRouteGuard, then AdminRouteGuard: the role comes from `GET /me`, so a user goes to `/dashboard` without an admin request; for an admin, `GET /api/v1/admin/authorities` is the access check, and `403 mfa_required` and `403 admin_session_expired` show an alert until T-118. The admin navigation has a visible "Admin" label, the Authorities link and a link back to `/dashboard`; `/admin` redirects to `/admin/authorities`. 882 Vitest tests with 100% coverage (31 new); 20 new E2E tests in en and bn (axe, 320 px, 200 % zoom, keyboard; no hand checks); 9 of 9 mutations failed their target test on its own assert. No new dependency. Open: K-72 (toast), K-73 (user-area "Admin" link).
 
 - [ ] **T-118** · Frontend: admin 2FA gate
   - Done when: Without 2FA the admin sees a page to set it up; `admin_session_expired` asks to log in again; component tests
@@ -2947,3 +2948,4 @@ Total: 431 tasks.
 | 2026-12-19 | 1.18 | T-428 done: design system E2E in `design-system.spec.ts`; its Done-when now says 16 px card text under the h2, not 14 px description (the cards use `text-body`); M18 and M21 recorded as equivalent |
 | 2026-12-19 | 1.19 | T-429 done: forms, loading states, axe and zoom E2E in `form-pages.spec.ts` and `loading-texts.spec.ts`; `openPageAtWidth` moved to `tests/e2e/support/page-helpers.ts` |
 | 2026-12-19 | 1.20 | T-108 done: optional TOTP 2FA for users, built design-independent on Design System v1.1 (MEMORY D-292); new backend task T-432 (`aal2` on user endpoints for 2FA users) |
+| 2026-12-19 | 1.21 | T-117 done: admin layout with access check, built design-independent on Design System v1.1 (MEMORY D-293); K-72, K-73 |
