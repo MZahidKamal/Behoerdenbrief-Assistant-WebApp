@@ -1,9 +1,9 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.13
+**Document Version:** 0.14
 **Status:** Draft
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 
 > This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
 > Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a · Design handoff to the design chat: DESIGN_HANDOFF.md
@@ -37,11 +37,13 @@ Note: research on the psychological effect of colours is mixed. Blue is often re
 | 7 | **Trust and privacy visible** | Disclaimer on every explanation and reply (PRD §10); no personal data in notifications or file names (SECURITY §14a) |
 | 8 | **Quiet by default** | One primary action per view; few colours; whitespace instead of lines and boxes |
 
-Style direction: minimal and clean. No purple or pink "AI" gradients, no glassmorphism, no emoji as icons, no stock photos of people.
+Style direction: minimal and clean. No purple or pink "AI" gradients, no glassmorphism, no emoji as icons, no stock photos of people. *(Superseded by Design System v2.1, MEMORY D-294; built today until TASKS T-433 – T-435.)*
 
 ## 3. Colour
 
 ### 3.1 Palette: Design System v1.1 and the 60-30-10 rule
+
+> Superseded by Design System v2.1 (MEMORY D-294): the palette, the tokens and "light theme only" in §3.1 and §3.2 are built today until TASKS T-433; v2.1 retires `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow`.
 
 The palette follows the **60-30-10 rule**, adapted for an app:
 
@@ -110,6 +112,8 @@ Every text pair below was computed against WCAG 2.2 AA (text at least 4.5:1, UI 
 
 ## 4. Typography
 
+> Superseded by Design System v2.1 (MEMORY D-294): the fonts, the 16 px base size, the weights and the type scale below are built today until TASKS T-433. Bengali line height stays at least 1.6.
+
 | Item | Value |
 |---|---|
 | Fonts | **Noto Sans** (Latin, German umlauts) and **Noto Sans Bengali**, loaded with `next/font/google` (§16); the Bengali subset is `bengali` (checked in Next.js 16.4.6) |
@@ -134,6 +138,8 @@ Type scale (desktop from 768 px / phone; Design System v1.1, MEMORY D-244):
 | `text-caption` | 12 / 18 px | 12 / 18 px | Only badges and tiny labels; never for content |
 
 ## 5. Spacing, Radius, Shadow
+
+> Superseded by Design System v2.1 (MEMORY D-294): page padding, content width, radius and shadow below are built today until TASKS T-433 and T-434.
 
 | Item | Value |
 |---|---|
@@ -190,7 +196,7 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 ### 7.4 Public and auth pages
 
 - Public pages: top bar (logo, language switch, login link), content up to 1280 px, footer (Impressum · Datenschutz · AGB).
-- Auth pages: **one floating card** (MEMORY D-290). Below 1024 px the dark info panel (MidnightPanel: one sentence, three numbered points about Bengali help, privacy and EU data) is a band above the form; from 1024 px it is a column on the left. The legal links sit centred under the card.
+- Auth pages: **one floating card** (MEMORY D-290). Below 1024 px the dark info panel (MidnightPanel: one sentence, three numbered points about Bengali help, privacy and EU data) is a band above the form; from 1024 px it is a column on the left. The legal links sit centred under the card. *(Built today; superseded by Design System v2.1, MEMORY D-294: the info panel is gone, and the form title becomes the page `h1` in TASKS T-435.)*
 
 ## 8. Icons
 
@@ -257,8 +263,8 @@ Built from the components above, in `components/ui/`:
 | `LanguageSwitch` | Outline dropdown trigger with 10 px corners (`--radius-button`), a round flag, a short code ("EN", "বাং") and a chevron; while the choice is saved it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; menu with flag and language name in its own language and a check mark for the current one; saves the choice with a Server Action (MEMORY D-139, D-140, D-247, D-249) |
 | `ErrorSummary` | The error Alert with a 2 px `--destructive` border and `rounded-alert`: title with icon, then one underlined link per field in the form order; `role="alert"` and `tabIndex` -1; takes the focus after a failed submit and shows the 2 px `--ring` ring; the form decides when it shows (§11, MEMORY D-248) |
 | `LoadingText` | Spinner (`--primary`) and text in `--muted-foreground`, `role="status"`; the spinner is hidden from screen readers and stands still with reduce motion (§13) |
-| `Badge` | Pill (`rounded-pill`, 14 px text) with the fixed icon of its variant and the text: deadline (amber, calendar clock), success, info, destructive; the icon is hidden from screen readers; the text wraps |
-| `MidnightPanel` | Panel in `--midnight` with `rounded-card`; orbit rings in `--glow` in the lower right corner, hidden from screen readers; the content sits above the rings |
+| `Badge` | Pill (`rounded-pill`, 14 px text) with the fixed icon of its variant and the text: deadline (amber, calendar clock), success, info, destructive; the icon is hidden from screen readers; the text wraps. Built today; superseded by Design System v2.1 (MEMORY D-294): no pill shape, variants incl. neutral and deadline in TASKS T-434 |
+| `MidnightPanel` | Panel in `--midnight` with `rounded-card`; orbit rings in `--glow` in the lower right corner, hidden from screen readers; the content sits above the rings. Built today; Design System v2.1 retires `--midnight` and `--glow` (MEMORY D-294; TASKS T-433) |
 | `Skeleton` | Block in `--muted` with 8 px corners, hidden from screen readers; pulses and stands still with reduce motion (§10, §13) |
 | `PageHeader` | Title, optional breadcrumb, optional main action on the right |
 | `DeadlineBadge` | Amber badge: icon, "12 দিন বাকি", date `DD.MM.YYYY`; past deadline shown with a warning text (RAG §8.1) |
@@ -303,7 +309,7 @@ Every data area has these states. Texts come from the message files.
 |---|---|
 | Contrast | Text at least 4.5:1, large text and UI parts at least 3:1 (all tokens in §3.2 pass) |
 | Touch targets | At least **44 × 44 px** on touch screens, 8 px gap between targets; at least 24 × 24 px with a mouse (WCAG 2.5.8) |
-| Focus | Visible focus on every focusable element, never removed: inputs show a 2 px `--ring` border plus the 4 px `--focus-halo` and no outline; every other element shows a 2 px `--ring` outline with 2 px offset; focused elements are never hidden under sticky bars (WCAG 2.4.11) |
+| Focus | Visible focus on every focusable element, never removed (the look below is built today; Design System v2.1 `spec.md` §3.2 supersedes it in TASKS T-434, MEMORY D-294): inputs show a 2 px `--ring` border plus the 4 px `--focus-halo` and no outline; every other element shows a 2 px `--ring` outline with 2 px offset; focused elements are never hidden under sticky bars (WCAG 2.4.11) |
 | Keyboard | Everything usable by keyboard; logical tab order; a "skip to content" link; dialogs trap focus and return it on close |
 | Screen readers | Semantic HTML first; `aria-live="polite"` for background job progress and new chat answers; `role="alert"` for errors |
 | Language | `<html lang="bn">` or `lang="en"` by the chosen language; German text inside a page (authority names, quotes from the letter, file references) gets `lang="de"` |
@@ -316,7 +322,7 @@ Every data area has these states. Texts come from the message files.
 ## 13. Motion
 
 - Durations: 150 ms (hover, press, colour change), 200 ms (fade, alert, toast, small move), 300 ms (dialog, sheet, drawer, tab change); tokens `--duration-fast`, `--duration-base` and `--duration-slow` in `:root` of `app/globals.css`, used as `duration-(--duration-fast)`, because Tailwind has no duration theme namespace.
-- Easing: `--ease-enter` `cubic-bezier(0, 0, 0.2, 1)` for entering, `--ease-exit` `cubic-bezier(0.4, 0, 1, 1)` for leaving (utilities `ease-enter`, `ease-exit`).
+- Easing (built today; Design System v2.1 changes `--ease-enter` to `cubic-bezier(.2,.7,.2,1)` in TASKS T-433, MEMORY D-294): `--ease-enter` `cubic-bezier(0, 0, 0.2, 1)` for entering, `--ease-exit` `cubic-bezier(0.4, 0, 1, 1)` for leaving (utilities `ease-enter`, `ease-exit`).
 - Allowed: fade, short slide (at most 8 px, `--motion-distance`), progress bar growth, the shadcn/ui open and close animations.
 - Not allowed: shaking on error, bouncing, flashing, auto-playing carousels, parallax.
 
@@ -345,7 +351,7 @@ Every data area has these states. Texts come from the message files.
 | Topic | Rule |
 |---|---|
 | Font loading | `next/font/google` downloads the fonts at build time and serves them from our own domain, so the browser never calls Google and the frontend CSP needs no font host (SECURITY §12, TASKS T-370) |
-| Font subsets and weights | Only the `latin`, `latin-ext` (umlauts, ß) and Bengali subsets, only the weights 400, 500 and 600 |
+| Font subsets and weights | Only the `latin`, `latin-ext` (umlauts, ß) and Bengali subsets, only the weights 400, 500 and 600 (built today; Design System v2.1 adds weight 300 and the families of `spec.md` §5.3 in TASKS T-433, MEMORY D-294) |
 | Font display | `display: swap`, so text is visible at once with the fallback font |
 | Images | Letter page thumbnails are made in the browser from the selected files; no large images on public pages; icons are SVG |
 | Code | Components are added only when needed (§9.1); heavy parts (the crop tool, the PDF preview frame) load only on the screens that use them |
@@ -378,7 +384,7 @@ Every data area has these states. Texts come from the message files.
 |---|---|
 | UI-O1 | Numbers in Bengali UI text: Bengali digits (১২) or Latin digits (12)? Dates and amounts taken from German letters are proposed to stay in Latin digits |
 | UI-O2 | App name and logo for the PWA icon and splash screen (PRD P-02) |
-| UI-O3 | Dark theme later (the tokens are prepared) |
+| UI-O3 | Dark theme later (the tokens are prepared). **Decided 2026-12-19:** light, dark and system theme with Design System v2.1 and next-themes, stored per browser (MEMORY D-294; TASKS T-433) |
 | UI-O4 | Default UI language for new visitors: Bengali (proposal) or the browser language. **Decided 2026-12-01:** English; the browser language is not used (MEMORY D-137) |
 
 ## 20. Changes Needed in Other Documents
@@ -415,3 +421,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-19 | 0.11 | T-425 (MEMORY D-248): §9.3 `ErrorSummary`, `LoadingText`, `Badge`, `MidnightPanel`, `Skeleton`; §10 loading state for page checks |
 | 2026-12-19 | 0.12 | T-426 (MEMORY D-249): §9.3 `LanguageSwitch` saving look (enabled, `--border` border, `--muted-foreground` text) |
 | 2026-12-19 | 0.13 | T-430 (MEMORY D-290): content width and auth page layout as built (floating card, MidnightPanel band or column) |
+| 2026-12-20 | 0.14 | MEMORY D-294: notes "superseded by Design System v2.1, built today" in §2 (style direction), §3.1 – §3.2, §4, §5, §7.4, §9.3 (`Badge`, `MidnightPanel`), §12 (focus), §13 (easing), §16 (weights); §19 UI-O3 decided (light, dark and system theme) |

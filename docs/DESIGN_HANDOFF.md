@@ -1,13 +1,14 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.15
+**Document Version:** 0.16
 **Status:** Draft
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 
 > This document is the only source the **design chat** reads. It says what the design may change, what it must keep, which pages exist, and which files the design chat must deliver.
 > The design chat cannot see the code or the other documents. Everything it needs is in this file.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-293.
+> **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design chat. The approved look is Design System v2.1 (`docs/design/design-system/v2.1/`). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-294.
 
 ---
 
@@ -18,7 +19,7 @@
 | Role | Does |
 |---|---|
 | Developer | Owns every decision. Reviews and approves each design. Saves the output files under `docs/design/<page-id>/v<major>.<minor>/` and tells the repository side; a docs change in the repository then updates §6 and the version and change log of this file. After every merged change of this file, the developer's review chat updates the copy in the claude.ai Project docs (§1.4) |
-| Design chat | Makes the Design System (tokens and components) and the page designs as artboards at desktop, tablet and phone size. Follows §4 and §5. Delivers the files of §8 for every approved page |
+| Design chat | Makes the Design System (tokens and components) and the page designs as artboards at desktop, tablet and phone size. Decides the look with the developer (§4, MEMORY D-294) and keeps the binding technical facts of §5. Delivers the files of §8 for every approved page |
 | Implementation task (in the repository, later) | Builds an approved design into the web app, with all tests passing (§9) |
 
 ### 1.2 Gates
@@ -48,7 +49,7 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 - **Languages:** the whole UI is in **English** (default) or **Bengali**, switched by the user. The explanation, the reply preview and the AI chat are always in Bengali. German text from letters (authority names, reference numbers) stays German.
 - **Devices:** **desktop first**, responsive for tablet and phone, with no feature missing on a small screen. The upload screen must also work well with the phone camera (UI_DESIGN §2 principle 6).
 - **Design principles (UI_DESIGN §2):** reassurance first, details after · a deadline is never red (amber with icon and text) · soft, slow motion · honest about uncertainty (calm info style, not error) · never colour alone (colour + icon + text) · trust and privacy visible (disclaimer) · quiet: one primary action per view, few colours, whitespace instead of lines.
-- **Style direction:** minimal and clean. No purple or pink "AI" gradients, no glassmorphism, no emoji as icons, no stock photos of people, no generated pictures.
+- **Look (current state, MEMORY D-294):** decided by the developer and the design chat. Approved: Design System v2.1 (bold compact, glass cards on an aurora field, serif titles, light and dark theme). Built today: Design System v1.1 (minimal and clean, light only) until TASKS T-433 – T-435.
 
 ## 3. The Tech the Design Must Fit
 
@@ -58,11 +59,11 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 - **next-intl 4.17.2** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
 - **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.9.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.91.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
 - Tailwind breakpoints stay at their defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px. Layout changes happen only at `md`, `lg` and `xl`.
-- **Light mode only.** The code has no dark mode. Do not design a dark mode.
+- **Theme:** built today: light mode only. Approved with Design System v2.1 (MEMORY D-294): light, dark and system theme, with a theme switch in the site header. The switch uses **next-themes** (approved new dependency, exact version pinned in TASKS T-433). The choice is stored per browser, with no API change; storing it per account is still open (MEMORY D-294).
 
 ### 3.2 Colour tokens that exist today
 
-Names follow shadcn/ui; "own" marks a project token. The values are those of Design System v1.1 (MEMORY D-244). All text pairs pass WCAG 2.2 AA today (UI_DESIGN §3.2).
+Names follow shadcn/ui; "own" marks a project token. The values are those of Design System v1.1 (MEMORY D-244), as built today. The approved look is Design System v2.1 (`spec.md` §5.1, §5.6; MEMORY D-294): light and dark values, and the retired tokens `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow` with their replacements; they go into the app in TASKS T-433. All text pairs pass WCAG 2.2 AA today (UI_DESIGN §3.2).
 
 | Token | Value | Use |
 |---|---|---|
@@ -106,6 +107,8 @@ Names follow shadcn/ui; "own" marks a project token. The values are those of Des
 
 ### 3.3 Type tokens that exist today
 
+Built today (Design System v1.1). The approved type scale is Design System v2.1 `spec.md` §5.3 (MEMORY D-294; TASKS T-433); Bengali line height stays at least 1.6 (§5).
+
 Font weights: headings 600, labels and buttons 500, text 400. Phone sizes apply below 768 px, desktop sizes from 768 px.
 
 | Token | Phone size / line height | From 768 px |
@@ -122,11 +125,12 @@ Font weights: headings 600, labels and buttons 500, text 400. Phone sizes apply 
 
 - **Noto Sans** (subsets `latin`, `latin-ext`) and **Noto Sans Bengali** (subset `bengali`), weights 400, 500 and 600 only, `display: swap`, served from our own domain.
 - Font stack: Noto Sans, Noto Sans Bengali, `system-ui`, `sans-serif`.
-- A new font family is a new dependency (§5).
+- The fonts above are built today. Approved with Design System v2.1 (MEMORY D-294): Geist, Geist Mono, Instrument Serif, Noto Sans Bengali and Tiro Bangla with the weights of `spec.md` §5.3 (weight 300 included), loaded with `next/font/google`, no npm package (TASKS T-433).
+- Any other new font family is a new dependency (§5).
 
 ### 3.5 Spacing, radius, shadow and motion today
 
-Radius, shadow and motion are own tokens of Design System v1.1 (MEMORY D-244); spacing uses the Tailwind defaults. The components in `components/ui/` use the tokens since TASKS T-424 (MEMORY D-247); the new components of TASKS T-425 follow.
+Built today; the approved values are Design System v2.1 `spec.md` §5.4 – §5.6 (MEMORY D-294; TASKS T-433). Radius, shadow and motion are own tokens of Design System v1.1 (MEMORY D-244); spacing uses the Tailwind defaults. The components in `components/ui/` use the tokens since TASKS T-424 (MEMORY D-247); the new components of TASKS T-425 follow.
 
 - Spacing: 4 px base (4, 8, 12, 16, 24, 32, 48, 64). Page padding 16 px phone, 24 px tablet, 32 px desktop. Content at most 1280 px; reading text at most 720 px; the auth card 400 px wide below 1024 px, 760 px from 1024 px and 800 px from 1280 px (S-03 v1.0, MEMORY D-290); profile and form cards at most 640 px.
 - Radius: `--radius-checkbox` 6 px, `--radius-button` 10 px (buttons and the language switch), `--radius-input` 10 px (inputs, menus, toast), `--radius-alert` 12 px (alerts, error summary), `--radius-card` 16 px (cards, auth card, panels), `--radius-pill` 9999 px (badges and avatars); utilities `rounded-checkbox`, `rounded-button`, `rounded-input`, `rounded-alert`, `rounded-card`, `rounded-pill`. Menu items inside a dropdown use 8 px corners.
@@ -146,8 +150,11 @@ A design that needs other named radius, shadow or spacing values delivers them a
 
 ## 4. What the Design May Change
 
+The look is free: the developer and the design chat decide it (MEMORY D-294). The list below names what the look covers; each point keeps the binding facts of §5.
+
 - **Colours:** the values of every token in §3.2, and new tokens, as long as every text pair keeps the contrast of §5 and the meaning of each token stays (for example `--deadline` stays a calm amber, never red).
-- **Type scale:** the sizes, line heights and weights of §3.3 (only weights 400, 500, 600 are loaded; another weight needs the developer's approval (it loads more font files)). Body text never below 16 px; content text never below 14 px.
+- **Type scale and fonts:** sizes, line heights, weights and font families (a new font family or weight needs the developer's approval, §5). Bengali line height stays at least 1.6 (§5).
+- **Theme:** the light and the dark values (MEMORY D-294).
 - **Spacing:** page padding, gaps, inner space of cards and forms.
 - **Radius and shadows:** all values of §3.5, as new named tokens.
 - **Component look:** colours, borders, radius, sizes, icon placement and the variants of buttons, inputs, alerts, cards, checkboxes, menus and the language switch, as long as all states of UI_DESIGN §9.2 stay (default, hover, focus, pressed, disabled, loading, error).
@@ -157,6 +164,8 @@ A design that needs other named radius, shadow or spacing values delivers them a
 
 ## 5. What the Design Must Not Change
 
+These technical facts are binding (MEMORY D-294): the stack and versions of §3.1 (a new library needs the developer's approval), §6 page status, §8 output format, §9 flow, and the points below. Look details marked "built today" describe the current app; they are not binding.
+
 - **Routes:** every page keeps its route (§6). No new page, no merged pages, no route in another language.
 - **Form fields:** the same fields, the same required and optional fields, and the same **order of meaning** (for example email before password, street before postal code before city). Two short fields may share a row from 768 px (today: first name and last name, postal code and city); on phones every field has its own row.
 - **Validation rules:** limits and formats stay (date `DD.MM.YYYY`, postal code 5 digits, password at least 12 characters, code 6 digits). The design shows the rules; it never changes them.
@@ -164,17 +173,18 @@ A design that needs other named radius, shadow or spacing values delivers them a
 - **Data shown:** the same data in each state; nothing added that the API does not give, nothing left out. The customer number shows only on the profile page.
 - **Accessibility (WCAG 2.2 AA):**
   - contrast at least 4.5:1 for text and 3:1 for large text and UI parts (input borders, focus ring, icons that carry meaning);
-  - a visible focus indicator on every focusable element, never removed or hidden under a sticky bar: inputs show a 2 px `--ring` border plus the 4 px `--focus-halo` and no offset ring; every other focusable element shows a 2 px `--ring` ring with a 2 px offset;
+  - a visible focus indicator on every focusable element, never removed or hidden under a sticky bar (built today: inputs show a 2 px `--ring` border plus the 4 px `--focus-halo` and no offset ring; every other focusable element shows a 2 px `--ring` ring with a 2 px offset; Design System v2.1 `spec.md` §3.2 changes it in TASKS T-434);
   - a visible label above every field, no placeholder-only labels;
   - field errors under the field they belong to, plus the error summary at the top of the form after a failed submit;
   - everything usable by keyboard, in a logical order; dialogs and menus keep the focus inside;
   - touch targets at least 44 × 44 px on touch screens, 24 × 24 px with a mouse;
   - status never by colour alone (colour, icon and text);
   - works at 200 % zoom and at 320 px width without horizontal scrolling;
-  - motion 150–300 ms, no shaking, bouncing or flashing, and none at all with "reduce motion".
+  - Bengali text never below line height 1.6 (§3.6); this wins over a design value (MEMORY D-294);
+  - no shaking, bouncing or flashing, and no motion at all with "reduce motion" (built today: motion 150–300 ms).
 - **Behaviour:** what a button does, where a link leads, which element takes the focus after an action (for example an alert after a failed login), and when a message shows or hides.
   - Built rules a design must keep: the language switch trigger stays enabled while saving; a button's loading spinner sits after its text; the language menu is at least 220 px wide (MEMORY D-247, D-249).
-- **Dependencies:** no new font, icon set, component library, animation library or image without the developer's approval.
+- **Dependencies:** no new font, icon set, component library, animation library or image without the developer's approval. Approved: next-themes and the fonts of Design System v2.1 (§3.1, §3.4; MEMORY D-294).
 - **Privacy:** no real letters, real names or real personal data in the designs; use the example data of §7.
 
 ## 6. Page Status
@@ -183,10 +193,10 @@ A design that needs other named radius, shadow or spacing values delivers them a
 
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
-| Design System | — | yes (tokens and 14 components) | Implemented v1.1 | `docs/design/design-system/v1.1/` | First gate (§1.2); v1.0 replaced by v1.1 (denser) |
-| Site header | every page | yes | Implemented v1.1 (same as v1.0 in code) | `docs/design/site-header/v1.1/` | App name, Logout (logged in), language switch; button order Logout → language switch (MEMORY D-249), shown in v1.1. Where v1.1 differs from the code, the built rules of §5 apply. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1 |
-| S-03 Login | `/login` | yes | Implemented v1.0 | `docs/design/S-03/v1.0/` | 2FA step built design-independent from Design System v1.1 parts (T-108, MEMORY D-292); its look is still to come. With the auth frame shared by S-04 to S-06. Built in TASKS T-430 (MEMORY D-290). Built on Design System v1.1 and site header v1.1 |
-| S-04 Register | `/register` | yes | Implemented v1.0 | `docs/design/S-04/v1.0/` | With the auth frame of S-03 v1.0. Built in TASKS T-431 (MEMORY D-291). Built on Design System v1.1 and site header v1.1 |
+| Design System | — | yes (tokens and 14 components) | Approved v2.1 | `docs/design/design-system/v2.1/` | First gate (§1.2). Built today: Implemented v1.1 (`docs/design/design-system/v1.1/`, TASKS T-423 – T-425; v1.0 replaced by v1.1). v2.0 (`docs/design/design-system/v2.0/`) is the earlier draft that v2.1 supersedes. v2.1 goes into the app in TASKS T-433 (tokens, fonts, theme switch), T-434 (component looks) and T-435 (form structure) (MEMORY D-294) |
+| Site header | every page | yes | Implemented v1.1 (same as v1.0 in code) | `docs/design/site-header/v1.1/` | App name, Logout (logged in), language switch; button order Logout → language switch (MEMORY D-249), shown in v1.1. Where v1.1 differs from the code, the built rules of §5 apply. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1. Needs a new design on Design System v2.1 (`spec.md` §7); the theme switch comes in TASKS T-433, the 64 px header in T-434 |
+| S-03 Login | `/login` | yes | Implemented v1.0 | `docs/design/S-03/v1.0/` | 2FA step built design-independent from Design System v1.1 parts (T-108, MEMORY D-292); its look is still to come. With the auth frame shared by S-04 to S-06. Built in TASKS T-430 (MEMORY D-290). Built on Design System v1.1 and site header v1.1. Needs a new design on Design System v2.1, the 2FA step included (`spec.md` §7) |
+| S-04 Register | `/register` | yes | Implemented v1.0 | `docs/design/S-04/v1.0/` | With the auth frame of S-03 v1.0. Built in TASKS T-431 (MEMORY D-291). Built on Design System v1.1 and site header v1.1. Needs a new design on Design System v2.1 (`spec.md` §7) |
 | S-05 Verification code | `/verify-code` | yes | Not started | `docs/design/S-05/` | Reactivation mode planned |
 | S-06 Reset password | `/reset-password` | yes | Not started | `docs/design/S-06/` | Three steps on one route |
 | S-08 Complete profile | `/complete-profile` | yes | Not started | `docs/design/S-08/` | Trial message planned (K-66) |
@@ -201,7 +211,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
 | S-12 Letter detail | `/letters/[id]` | planned | planned: design only when the developer asks | `docs/design/S-12/` | Tabs; S-12a header box, translation, letter chat; S-12b reply; S-12c original pages |
 | S-14 Reminder settings | `/notifications` | planned | planned: design only when the developer asks | `docs/design/S-14/` | |
 | S-15 Subscription | `/subscription` | planned | planned: design only when the developer asks | `docs/design/S-15/` | |
-| S-16 Admin access gate | `/admin` | planned | planned: design only when the developer asks | `docs/design/S-16/` | Admin layout, access check and admin navigation built design-independent from Design System v1.1 parts (T-117, MEMORY D-293); its look is still to come |
+| S-16 Admin access gate | `/admin` | planned | planned: design only when the developer asks | `docs/design/S-16/` | Admin layout, access check and admin navigation built design-independent from Design System v1.1 parts (T-117, MEMORY D-293); its look is still to come and needs a design on Design System v2.1 |
 | S-17 Authorities | `/admin/authorities` | planned | planned: design only when the developer asks | `docs/design/S-17/` | |
 | S-18 Knowledge sources | `/admin/sources` | planned | planned: design only when the developer asks | `docs/design/S-18/` | |
 | S-19 Plans | `/admin/plans` | planned | planned: design only when the developer asks | `docs/design/S-19/` | |
@@ -214,6 +224,8 @@ A design that needs other named radius, shadow or spacing values delivers them a
 
 Design status values: Not started · In design · Approved vX.Y · Partly implemented vX.Y (task ids) · Implemented vX.Y.
 
+All page designs of v1.x need a new version on Design System v2.1 (`spec.md` §7, MEMORY D-294). Until then, the built pages keep their v1.x look.
+
 ## 7. Built Screens: States, Components and Texts
 
 Texts are given as `key`: English / Bengali. `{name}` is a value the app fills in. Error texts come from the group `errors.<code>`; the codes each page can show are named.
@@ -221,7 +233,7 @@ Example data for designs: Rahim Uddin, born 14.05.1990, rahim@example.com, custo
 
 ### 7.1 Every page: site header
 
-- **Components:** app name (word mark, `lang="de"`), Logout button (ghost with the `log-out` icon, only while logged in), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron; while saving it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; a menu with flag, language name in its own language and a check mark).
+- **Components:** app name (word mark, `lang="de"`), Logout button (ghost with the `log-out` icon, only while logged in), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron; while saving it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; a menu with flag, language name in its own language and a check mark). Built today; Design System v2.1 changes it: the theme switch after the language switch in TASKS T-433, the 64 px header and the ghost header controls in TASKS T-434.
 - **States:** logged out (no Logout) · logged in · menu open · language saving (busy, enabled, muted look) · logout failed (`logout.errorText` in a compact error alert under the header, aligned right inside the 1280 px content; `role="alert"`, the focus does not move).
 - **Texts:**
   - `layout.appName`: Behördenbrief Assistant / Behördenbrief Assistant
@@ -231,10 +243,16 @@ Example data for designs: Rahim Uddin, born 14.05.1990, rahim@example.com, custo
   - `languageSwitch.menuLabel`: Language / ভাষা
   - `languageSwitch.englishOption`, `bengaliOption`: English, বাংলা (same in both)
   - `languageSwitch.englishShortCode`, `bengaliShortCode`: EN, বাং (same in both)
+  - New, built in TASKS T-433 (Design System v2.1 `spec.md` §4, MEMORY D-294):
+    - `themeSwitch.triggerLabel` (screen reader name): Theme: {name} / থিম: {name}
+    - `themeSwitch.menuLabel`: Theme / থিম
+    - `themeSwitch.light`: Light / লাইট
+    - `themeSwitch.dark`: Dark / ডার্ক
+    - `themeSwitch.system`: System / সিস্টেম
 
 ### 7.2 Auth frame (S-03 to S-06)
 
-- **Layout:** one floating card (`--shadow-float`), the legal links centred under it. Below 1024 px the card is at most 400 px wide, with the MidnightPanel info panel as a band above the form (tagline 17 px, the three points numbered 01–03 in one wrapping row, 14 px). From 1024 px the card is 760 px wide (800 px from 1280 px), with the panel as a 320 px (360 px) column on the left (tagline 24 / 36 px, points 16 px with 20 px numbers). Form padding 24 / 32 / 40 px. While the login is checked, only the centred loading text shows (MEMORY D-290).
+- **Layout:** one floating card (`--shadow-float`), the legal links centred under it. Below 1024 px the card is at most 400 px wide, with the MidnightPanel info panel as a band above the form (tagline 17 px, the three points numbered 01–03 in one wrapping row, 14 px). From 1024 px the card is 760 px wide (800 px from 1280 px), with the panel as a 320 px (360 px) column on the left (tagline 24 / 36 px, points 16 px with 20 px numbers). Form padding 24 / 32 / 40 px. While the login is checked, only the centred loading text shows (MEMORY D-290). Built today; Design System v2.1 changes it in TASKS T-435: the form title becomes the page `h1` and the tagline a paragraph (`spec.md` §3.5). The v2.1 auth layout without the info panel (`spec.md` §3.3, §5.6) comes with the S-03 design on v2.1.
 - **Texts:**
   - `authLayout.tagline`: Help with official letters, in Bengali. / সরকারি চিঠি বুঝতে সাহায্য, বাংলায়।
   - `authLayout.pointBengaliHelp`: Explanation in Bengali / বাংলায় ব্যাখ্যা
@@ -290,7 +308,7 @@ Every form below has these states: empty · filled · field error (red border, m
 ### 7.5 S-04 Register — `/register`
 
 - **Components:** Input, Label, Checkbox (20 px box, 44 px click area), a native expandable block for the full disclaimer, Button, Alert, links.
-- **Fields (order, checked in the code):** email; first name and last name (one row from 768 px); date of birth with hint; password with hint and show/hide; consent "disclaimer" with the expandable full text below it; consent "privacy" with a link below it (new tab). A hint sits between the label and the input.
+- **Fields (order, checked in the code):** email; first name and last name (one row from 768 px); date of birth with hint; password with hint and show/hide; consent "disclaimer" with the expandable full text below it; consent "privacy" with a link below it (new tab). A hint sits between the label and the input (built today; Design System v2.1 changes it in TASKS T-435: the hint moves under the input, `aria-describedby` stays, and the shared row uses CSS subgrid).
 - **States:** checking the login · form · disclaimer open or closed · shared form states (§7.3) · "you may already have an account" (info with two links, takes the focus) · "a deleted account exists" (info with a secondary button, takes the focus).
 - **Texts:**
   - `registration.title`: Create an account / অ্যাকাউন্ট তৈরি করুন
@@ -375,7 +393,7 @@ Every user page first shows the account check: loading (`userRouteGuard.loadingT
 ### 7.9 S-08 Complete profile — `/complete-profile`
 
 - **Components:** Card (max 640 px), Input (`lang="de"`), Label, Button, Alert.
-- **Fields (order):** name and date of birth as read-only text; street and number; postal code (with hint) and city (one row from 768 px, widths 1 : 2).
+- **Fields (order):** name and date of birth as read-only text; street and number; postal code (with hint) and city (one row from 768 px, widths 1 : 2). Built today; Design System v2.1 changes it in TASKS T-435: the hint moves under the input and the shared row uses CSS subgrid.
 - **States:** account check (§7.8) · form · shared form states (§7.3). After saving, the app opens Home; there is no success view.
 - **Texts:**
   - `completeProfile.title`: Complete your profile / আপনার প্রোফাইল সম্পূর্ণ করুন
@@ -399,7 +417,7 @@ Every user page first shows the account check: loading (`userRouteGuard.loadingT
 - **Components:** two Cards in one column (max 640 px), each with an h2; Input, Label, Button (outline "Edit personal data", primary "Save changes", outline "Cancel"), Alert, status text.
 - **Account card:** a list of label and value: customer number with hint; email (read-only) with hint.
 - **Personal data card, read view:** the title and one sentence, then a list of label and value: name, date of birth (DD.MM.YYYY), address in one line (`lang="de"`); button "Edit personal data".
-- **Personal data card, edit form (order, checked in the code):** first name; last name; date of birth with the registration hint; street and number; postal code (with hint) and city (one row from 768 px, widths 1 : 2). The fields start with the saved values; the address fields have `lang="de"`. Save and Cancel are stacked on phones and side by side from 768 px. When the form opens, the focus goes to first name.
+- **Personal data card, edit form (order, checked in the code):** first name; last name; date of birth with the registration hint; street and number; postal code (with hint) and city (one row from 768 px, widths 1 : 2; built today, Design System v2.1 changes the hints and the shared row in TASKS T-435). The fields start with the saved values; the address fields have `lang="de"`. Save and Cancel are stacked on phones and side by side from 768 px. When the form opens, the focus goes to first name.
 - **States:** account check (§7.8) · read view · edit form · shared form states (§7.3; Cancel is disabled while saving) · saved (status text after the Edit button, gone after 5 s) · nothing changed (status text) · details match another account (error alert with the title `profile.apiErrorTitle` and the text `profile.possibleExistingAccountText`). After Save or Cancel the form goes away and the focus goes back to the Edit button.
 - **Texts:**
   - `profile.title`: Profile / প্রোফাইল
@@ -470,7 +488,7 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 2. **Inputs:** the approved folder only. The task reads `design.html` and `spec.md`.
 3. **Limits:** the task follows §5. Anything in the design that breaks §5 stops the task and goes back to the developer.
 4. **Checks:** all repository checks pass (lint, type check, tests with full coverage, build), and every changed text exists in both message files.
-5. **Hand QA** at four widths: 1440, 1024, 768 and 375 px (UI_DESIGN §7.1), in English and in Bengali, with the keyboard, at 200 % zoom, and with "reduce motion" on. The developer compares the app with `design.html` in the browser at each of the four widths.
+5. **Hand QA** at four widths: 1440, 1024, 768 and 375 px (UI_DESIGN §7.1), in English and in Bengali, in the light and the dark theme, with the keyboard, at 200 % zoom, and with "reduce motion" on. The developer compares the app with `design.html` in the browser at each of the four widths.
 6. **Status:** after the merge, the row in §6 changes to "Implemented vX.Y".
 
 ## 10. Change Log
@@ -492,3 +510,4 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 | 2026-12-19 | 0.13 | Header: MEMORY D-292 added to the source documents. §6: the S-03 2FA step is built design-independent (T-108, MEMORY D-292); its look is still to come |
 | 2026-12-19 | 0.14 | Header: MEMORY D-293 added to the source documents. §6: the S-16 admin layout is built design-independent (T-117, MEMORY D-293); its look is still to come |
 | 2026-12-19 | 0.15 | §3.1: versions of Next.js (16.5.1), next-intl (4.17.2) and lucide-react (1.91.0) after Dependabot PR #169 |
+| 2026-12-20 | 0.16 | Header: principle of MEMORY D-294 (the look is free; this file binds the technical facts only) and D-294 added to the source documents. §1.1, §2, §3.1 – §3.5: look parts as built today, approved look Design System v2.1; next-themes and the v2.1 fonts approved. §4: the look is free. §5: binding technical facts; accessibility baseline with Bengali line height at least 1.6. §6: Design System "Approved v2.1", output folder `docs/design/design-system/v2.1/`, v2.0 the superseded draft; site header, S-03 (with the 2FA step), S-04 and S-16 need v2.1 designs. §7.1: `themeSwitch.*` keys; §7.1, §7.2, §7.5, §7.9, §7.11: marks for TASKS T-433 – T-435. §9: hand QA in the light and the dark theme |

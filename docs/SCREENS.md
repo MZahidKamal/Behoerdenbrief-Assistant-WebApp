@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.23
+**Document Version:** 0.24
 **Status:** Draft
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -85,6 +85,8 @@ Desktop (≥ 1024 px):
  sidebar 256 px, secondary background; ▌= active item (secondary-strong + primary mark)
 ```
 
+The sidebar colours in the wireframe are the Design System v1.1 names; superseded by Design System v2.1 (navigation link look, `spec.md` §3.4; MEMORY D-294).
+
 Tablet (768–1023 px): the sidebar becomes an 80 px icon rail with short labels under the icons.
 Phone (< 768 px):
 
@@ -101,7 +103,7 @@ Phone (< 768 px):
 
 ### 2.2 Shared components (UI_DESIGN §9.3)
 
-`PageHeader`, `ReadOnlyBanner`, `DeadlineBadge`, `ReassuranceBlock`, `DisclaimerNote`, `SourceList`, `UncertaintyNote`, `ProcessingSteps`, `EmptyState`, `ErrorState`, `ConfirmDialog`, `ErrorSummary`, `LoadingText`, `MidnightPanel`, toasts (Base UI Toast, MEMORY D-245).
+`PageHeader`, `ReadOnlyBanner`, `DeadlineBadge`, `ReassuranceBlock`, `DisclaimerNote`, `SourceList`, `UncertaintyNote`, `ProcessingSteps`, `EmptyState`, `ErrorState`, `ConfirmDialog`, `ErrorSummary`, `LoadingText`, `MidnightPanel` (built today; Design System v2.1 retires its tokens, MEMORY D-294), toasts (Base UI Toast, MEMORY D-245).
 
 ### 2.3 Error handling on every screen
 
@@ -166,7 +168,7 @@ Phone (< 768 px):
 
 ## 4. Auth Screens
 
-All auth screens: **one floating card** (UI_DESIGN §7.4, MEMORY D-290). Below 1024 px the info panel (MidnightPanel: one sentence, three numbered points: Bengali help, privacy, EU data) is a band above the form; from 1024 px it is a column on the left. Language switch in the site header, legal links centred under the card.
+All auth screens: **one floating card** (UI_DESIGN §7.4, MEMORY D-290). Below 1024 px the info panel (MidnightPanel: one sentence, three numbered points: Bengali help, privacy, EU data) is a band above the form; from 1024 px it is a column on the left. Language switch in the site header, legal links centred under the card. This look is built today; superseded by Design System v2.1 (MEMORY D-294): the form title becomes the page `h1` and the tagline a paragraph in TASKS T-435; the new auth layout comes with the S-03 design on v2.1.
 
 ### S-03 Login — `/login`
 
@@ -768,3 +770,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-19 | 0.21 | Auth screens: one floating card with the MidnightPanel info panel (T-430, MEMORY D-290) |
 | 2026-12-19 | 0.22 | S-03: 2FA code step built; S-13: 2FA on and off in the Security card, password change with a code; "verify" marks removed (T-108, MEMORY D-292) |
 | 2026-12-19 | 0.23 | S-16: admin layout with access check and admin navigation built design-independent (T-117, MEMORY D-293) |
+| 2026-12-20 | 0.24 | MEMORY D-294: notes "superseded by Design System v2.1, built today" for the sidebar colours (§2.1), `MidnightPanel` (§2.2) and the auth layout (§4) |
