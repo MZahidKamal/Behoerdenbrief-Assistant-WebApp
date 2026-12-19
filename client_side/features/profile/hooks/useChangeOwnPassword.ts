@@ -6,8 +6,15 @@
  */
 import { useMutation } from "@tanstack/react-query";
 
-import { LoginFailedError } from "@/features/users/login-errors";
+import {
+  LoginFailedError,
+  SecondFactorCodeError,
+} from "@/features/users/login-errors";
 import type { PasswordChangeRequest } from "@/features/users/password-reset-form-schemas";
+import {
+  getVerifiedTotpFactorId,
+  verifyTotpCode,
+} from "@/features/users/totp-verification";
 import { requestApi } from "@/lib/api";
 import { getSupabaseAuthClient } from "@/lib/supabase";
 
@@ -19,6 +26,11 @@ export type OwnPasswordChange = {
   currentPassword: string;
   /** The new password. */
   newPassword: string;
+  /**
+   * The code from the authenticator app; only for a user with 2FA, whose
+   * new login must pass the second factor again (MEMORY D-292).
+   */
+  secondFactorCode?: string;
 };
 
 /**
@@ -28,11 +40,14 @@ export type OwnPasswordChange = {
  * The new login gives the `password` entry under 5 minutes old that the
  * API asks for (API_DESIGN §2.4). The API sets the password and ends all
  * other sessions; this new session stays, so the user stays logged in
- * (MEMORY D-194).
+ * (MEMORY D-194). For a user with 2FA the new login is at level `aal1`,
+ * so it passes the code check first and the API gets the `aal2` token
+ * (MEMORY D-292).
  *
  * @returns The TanStack Query mutation. Its `error` is a LoginFailedError
- *   when Supabase Auth refused the current password, or an ApiError when
- *   the API refused the change.
+ *   when Supabase Auth refused the current password, a
+ *   SecondFactorCodeError when it refused the 2FA code, or an ApiError
+ *   when the API refused the change.
  */
 export function useChangeOwnPassword() {
   return useMutation({
@@ -40,12 +55,28 @@ export function useChangeOwnPassword() {
       email,
       currentPassword,
       newPassword,
+      secondFactorCode,
     }: OwnPasswordChange): Promise<void> => {
-      const { data, error } = await getSupabaseAuthClient().signInWithPassword(
-        { email, password: currentPassword },
-      );
+      const supabaseAuthClient = getSupabaseAuthClient();
+      const { data, error } = await supabaseAuthClient.signInWithPassword({
+        email,
+        password: currentPassword,
+      });
       if (error) {
         throw new LoginFailedError(error.status);
+      }
+
+      let accessToken = data.session.access_token;
+      if (secondFactorCode !== undefined) {
+        const factorId = await getVerifiedTotpFactorId(supabaseAuthClient);
+        if (factorId === null) {
+          throw new SecondFactorCodeError(undefined);
+        }
+        accessToken = await verifyTotpCode(
+          supabaseAuthClient,
+          factorId,
+          secondFactorCode,
+        );
       }
 
       const passwordChangeRequest: PasswordChangeRequest = {
@@ -53,7 +84,7 @@ export function useChangeOwnPassword() {
       };
       await requestApi("/api/v1/me/password", {
         method: "POST",
-        accessToken: data.session.access_token,
+        accessToken,
         body: passwordChangeRequest,
       });
     },

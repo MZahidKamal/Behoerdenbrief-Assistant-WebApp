@@ -21,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useChangeOwnPassword } from "@/features/profile/hooks/useChangeOwnPassword";
 import {
-  passwordChangeFormSchema,
+  createPasswordChangeFormSchema,
   type PasswordChangeFieldName,
   type PasswordChangeFormInput,
   type PasswordChangeFormValues,
@@ -29,6 +29,7 @@ import {
 import {
   getLoginErrorKind,
   LoginFailedError,
+  SecondFactorCodeError,
 } from "@/features/users/login-errors";
 import { ApiError, useApiErrorText } from "@/lib/api";
 import {
@@ -59,8 +60,12 @@ const passwordRejectedErrorCode = "password_rejected";
 // §2.4); the user enters the current password again.
 const recentLoginRequiredErrorCode = "recent_login_required";
 
-// Fields in the order of the form; the error summary keeps this order.
-const passwordChangeFieldNames: PasswordChangeFieldName[] = [
+// A password field: every field except the 2FA code.
+type PasswordFieldName = Exclude<PasswordChangeFieldName, "secondFactorCode">;
+
+// Password fields in the order of the form; the error summary keeps this
+// order, and the 2FA code comes last (MEMORY D-292).
+const passwordFieldNames: PasswordFieldName[] = [
   "currentPassword",
   "password",
   "passwordRepeat",
@@ -71,14 +76,23 @@ const fieldIds: Record<PasswordChangeFieldName, string> = {
   currentPassword: "password-change-current-password",
   password: "password-change-new-password",
   passwordRepeat: "password-change-new-password-repeat",
+  secondFactorCode: "password-change-second-factor-code",
 };
 
 // Password managers fill the current password and offer a new one.
-const fieldAutoCompleteValues: Record<PasswordChangeFieldName, string> = {
+const fieldAutoCompleteValues: Record<PasswordFieldName, string> = {
   currentPassword: "current-password",
   password: "new-password",
   passwordRepeat: "new-password",
 };
+
+// The label of each field, also for the error summary.
+const fieldLabelKeys = {
+  currentPassword: "currentPasswordLabel",
+  password: "newPasswordLabel",
+  passwordRepeat: "passwordRepeatLabel",
+  secondFactorCode: "twoFactorCodeLabel",
+} as const satisfies Record<PasswordChangeFieldName, ProfileMessageKey>;
 
 // The texts of each field: its label and the names of the show and hide
 // button.
@@ -99,7 +113,7 @@ const fieldTextKeys = {
     hide: "hideRepeatedPassword",
   },
 } as const satisfies Record<
-  PasswordChangeFieldName,
+  PasswordFieldName,
   Record<"label" | "show" | "hide", ProfileMessageKey>
 >;
 
@@ -133,6 +147,12 @@ function getServerFieldError(error: Error): ServerFieldError | undefined {
   ) {
     return { fieldName: "currentPassword", code: "current_password_wrong" };
   }
+  if (
+    error instanceof SecondFactorCodeError &&
+    getLoginErrorKind(error.status) === "invalid_login"
+  ) {
+    return { fieldName: "secondFactorCode", code: "second_factor_code_wrong" };
+  }
   if (error instanceof ApiError && error.code === passwordRejectedErrorCode) {
     return { fieldName: "password", code: passwordRejectedErrorCode };
   }
@@ -143,17 +163,27 @@ function getServerFieldError(error: Error): ServerFieldError | undefined {
 type PasswordChangeFormProps = {
   /** The email of the own account, for the new login. */
   email: string;
+  /**
+   * True for a user with 2FA: the form then asks for the code from the
+   * authenticator app, because the new login must pass it (MEMORY D-292).
+   */
+  isSecondFactorCodeRequired?: boolean;
   /** Called once when the form is done: saved or cancelled. */
   onClosed: (closeResult: PasswordChangeFormCloseResult) => void;
 };
 
 /**
- * The password change form with its three fields, the field checks, the
- * new login, the save with `POST /me/password` and the Cancel button.
+ * The password change form with its three fields (four with 2FA), the
+ * field checks, the new login, the save with `POST /me/password` and the
+ * Cancel button.
  *
  * @returns The form with its error summary and error alert.
  */
-export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps) {
+export function PasswordChangeForm({
+  email,
+  isSecondFactorCodeRequired = false,
+  onClosed,
+}: PasswordChangeFormProps) {
   const translateProfile = useTranslations("profile");
   const translateCompleteProfile = useTranslations("completeProfile");
   const translateFieldError = useTranslations("fieldErrors");
@@ -165,8 +195,16 @@ export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps)
   const focusedFailedSubmitCountRef = useRef(0);
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [visibleFieldNames, setVisibleFieldNames] = useState<
-    ReadonlySet<PasswordChangeFieldName>
+    ReadonlySet<PasswordFieldName>
   >(new Set());
+  // The schema is built once, when the form opens.
+  const [passwordChangeFormSchema] = useState(() =>
+    createPasswordChangeFormSchema(isSecondFactorCodeRequired),
+  );
+  // The fields in the order of the form, for the error summary.
+  const formFieldNames: PasswordChangeFieldName[] = isSecondFactorCodeRequired
+    ? [...passwordFieldNames, "secondFactorCode"]
+    : passwordFieldNames;
 
   // Fields are checked when they lose focus and on submit (UI_DESIGN §11).
   // After a failed submit the focus goes to the error summary.
@@ -222,7 +260,7 @@ export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps)
   }
 
   // Show or hide the typed password of one field.
-  function toggleFieldVisibility(fieldName: PasswordChangeFieldName) {
+  function toggleFieldVisibility(fieldName: PasswordFieldName) {
     setVisibleFieldNames((previousFieldNames) => {
       const nextFieldNames = new Set(previousFieldNames);
       if (!nextFieldNames.delete(fieldName)) {
@@ -241,6 +279,9 @@ export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps)
         email,
         currentPassword: formValues.currentPassword,
         newPassword: formValues.password,
+        secondFactorCode: isSecondFactorCodeRequired
+          ? formValues.secondFactorCode
+          : undefined,
       },
       {
         onSuccess: () => {
@@ -275,9 +316,12 @@ export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps)
     ) {
       return undefined;
     }
-    if (error instanceof LoginFailedError) {
+    if (
+      error instanceof LoginFailedError ||
+      error instanceof SecondFactorCodeError
+    ) {
       const loginErrorKind = getLoginErrorKind(error.status);
-      // A wrong current password is shown at its field instead.
+      // A wrong current password or 2FA code is shown at its field instead.
       return loginErrorKind === "invalid_login"
         ? undefined
         : translateError(loginErrorKind);
@@ -297,7 +341,7 @@ export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps)
 
   /** Render one password field with its label, hint, button and error. */
   function renderPasswordField(
-    fieldName: PasswordChangeFieldName,
+    fieldName: PasswordFieldName,
     hintText?: string,
   ) {
     const errorText = getFieldErrorText(fieldName);
@@ -351,8 +395,47 @@ export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps)
     );
   }
 
+  /** Render the 2FA code field with its label, hint and error. */
+  function renderSecondFactorCodeField() {
+    const errorText = getFieldErrorText("secondFactorCode");
+    return (
+      <div className="flex flex-col gap-2">
+        <Label htmlFor={fieldIds.secondFactorCode}>
+          {translateProfile(fieldLabelKeys.secondFactorCode)}
+        </Label>
+        <p
+          id={getHintId("secondFactorCode")}
+          className="text-small text-muted-foreground"
+        >
+          {translateProfile("twoFactorCodeHint")}
+        </p>
+        <Input
+          id={fieldIds.secondFactorCode}
+          type="text"
+          inputMode="numeric"
+          autoComplete="one-time-code"
+          maxLength={6}
+          aria-invalid={errorText !== undefined ? true : undefined}
+          aria-describedby={joinDescriptionIds([
+            getHintId("secondFactorCode"),
+            errorText !== undefined && getErrorId("secondFactorCode"),
+          ])}
+          {...register("secondFactorCode")}
+        />
+        {errorText !== undefined && (
+          <p
+            id={getErrorId("secondFactorCode")}
+            className="text-small text-destructive"
+          >
+            {errorText}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   // The errors for the summary, in the order of the form.
-  const errorSummaryItems = passwordChangeFieldNames.flatMap((fieldName) => {
+  const errorSummaryItems = formFieldNames.flatMap((fieldName) => {
     const errorText = getFieldErrorText(fieldName);
     return errorText === undefined ? [] : [{ fieldName, errorText }];
   });
@@ -369,7 +452,7 @@ export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps)
           items={errorSummaryItems.map(({ fieldName, errorText }) => ({
             targetId: fieldIds[fieldName],
             text: translateCompleteProfile("errorSummaryItem", {
-              fieldLabel: translateProfile(fieldTextKeys[fieldName].label),
+              fieldLabel: translateProfile(fieldLabelKeys[fieldName]),
               errorText,
             }),
           }))}
@@ -392,6 +475,7 @@ export function PasswordChangeForm({ email, onClosed }: PasswordChangeFormProps)
         {renderPasswordField("currentPassword")}
         {renderPasswordField("password", translateProfile("passwordHint"))}
         {renderPasswordField("passwordRepeat")}
+        {isSecondFactorCodeRequired && renderSecondFactorCodeField()}
 
         {/* While the request runs, Save shows a spinner and both buttons
             block (UI_DESIGN §11). */}

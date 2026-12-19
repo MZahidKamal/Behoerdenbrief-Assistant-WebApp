@@ -19,6 +19,7 @@ import { Button, linkClassName } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SecondFactorStep } from "@/features/users/components/SecondFactorStep";
 import { useLogIn } from "@/features/users/hooks/useLogIn";
 import {
   getLoginErrorKind,
@@ -33,8 +34,10 @@ import {
 import {
   getPathAfterLogin,
   getSafeNextPath,
+  type OwnAccount,
 } from "@/features/users/login-redirect";
 import { ApiError, useApiErrorText } from "@/lib/api";
+import { useAuthSession } from "@/lib/AuthSessionProvider";
 import {
   accountDeletedReason,
   passwordChangedReason,
@@ -117,6 +120,17 @@ export function LoginForm() {
   const isPasswordChanged = loginReason === passwordChangedReason;
   const [failedSubmitCount, setFailedSubmitCount] = useState(0);
   const [isPasswordVisible, setIsPasswordVisible] = useState(false);
+  const { status } = useAuthSession();
+  // Set during render when a login waits for its 2FA code, also after a
+  // reload (React's pattern for storing information from earlier renders).
+  // It stays until Cancel, so after a good code the password form does not
+  // show again before the redirect (MEMORY D-292).
+  const [isSecondFactorStepShown, setIsSecondFactorStepShown] = useState(
+    status === "second_factor_required",
+  );
+  if (status === "second_factor_required" && !isSecondFactorStepShown) {
+    setIsSecondFactorStepShown(true);
+  }
 
   // Fields are checked when they lose focus and on submit (UI_DESIGN §11).
   const {
@@ -204,20 +218,26 @@ export function LoginForm() {
     setFailedSubmitCount((previousCount) => previousCount + 1);
   }
 
-  // Log in. After the login, the next page replaces the login page in
-  // the history, so "Back" does not open the form again.
+  // After the login, the next page replaces the login page in the
+  // history, so "Back" does not open the form again.
+  function goToPageAfterLogin(ownAccount: OwnAccount) {
+    const nextValue = new URLSearchParams(window.location.search).get("next");
+    router.replace(
+      getPathAfterLogin(
+        ownAccount,
+        getSafeNextPath(nextValue, window.location.origin),
+      ),
+    );
+  }
+
+  // Log in. A login that waits for its 2FA code gives no account; the new
+  // session status then shows the code step.
   function sendLogin(formValues: LoginFormValues) {
     logIn.mutate(formValues, {
       onSuccess: (ownAccount) => {
-        const nextValue = new URLSearchParams(window.location.search).get(
-          "next",
-        );
-        router.replace(
-          getPathAfterLogin(
-            ownAccount,
-            getSafeNextPath(nextValue, window.location.origin),
-          ),
-        );
+        if (ownAccount !== null) {
+          goToPageAfterLogin(ownAccount);
+        }
       },
     });
   }
@@ -229,6 +249,17 @@ export function LoginForm() {
   });
   const emailErrorText = getFieldErrorText("email");
   const passwordErrorText = getFieldErrorText("password");
+
+  if (isSecondFactorStepShown) {
+    return (
+      <SecondFactorStep
+        onLoggedIn={goToPageAfterLogin}
+        onCancelled={() => {
+          setIsSecondFactorStepShown(false);
+        }}
+      />
+    );
+  }
 
   return (
     // 16px between the blocks of the page (S-03 spec.md §3.2).

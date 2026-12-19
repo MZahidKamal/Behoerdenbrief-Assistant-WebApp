@@ -82,6 +82,15 @@ describe("LoggedInUserRedirect", () => {
     expect(fakeRouter.replace).not.toHaveBeenCalled();
   });
 
+  it("test_logged_in_user_redirect_shows_page_when_2fa_code_is_missing", () => {
+    // Act: a reload during the 2FA code step (MEMORY D-292).
+    renderLoggedInUserRedirect("second_factor_required");
+
+    // Assert: the login page asks for the code.
+    expect(fakeRouter.replace).not.toHaveBeenCalled();
+    expect(screen.queryByText(pageText)).not.toBeNull();
+  });
+
   it("test_logged_in_user_redirect_stays_when_user_logs_in_on_the_page", () => {
     // Arrange: a visitor opens the login page.
     const { changeStatus } = renderLoggedInUserRedirect("unauthenticated");

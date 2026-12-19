@@ -12,6 +12,7 @@ import { expect, test } from "@/tests/e2e/support/end-to-end-test";
 import { expectNoHorizontalScroll } from "@/tests/e2e/support/layout-helpers";
 import { mockGetOwnAccount } from "@/tests/e2e/support/mock-api";
 import {
+  mockSupabaseMfa,
   mockSupabasePasswordLoginRefusal,
   mockUserEmail,
   startLoggedIn,
@@ -50,6 +51,8 @@ const longBengaliButtonText =
 async function openLoggedInProfile(page: Page, width: number): Promise<void> {
   await startLoggedIn(page);
   await mockGetOwnAccount(page);
+  // The security card reads the 2FA state (MEMORY D-292).
+  await mockSupabaseMfa(page);
   await openPageAtWidth(page, "/profile", width);
   await expect(page.getByRole("heading", { level: 2 }).first()).toBeVisible();
 }

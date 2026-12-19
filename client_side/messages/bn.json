@@ -150,7 +150,13 @@
     "sessionEndedTitle": "অনুগ্রহ করে আবার লগইন করুন",
     "sessionEndedText": "আপনার সেশন শেষ হয়ে গেছে। চালিয়ে যেতে আবার লগইন করুন।",
     "passwordChangedTitle": "পাসওয়ার্ড পরিবর্তন হয়েছে",
-    "passwordChangedText": "আপনার নতুন পাসওয়ার্ড দিয়ে লগইন করুন।"
+    "passwordChangedText": "আপনার নতুন পাসওয়ার্ড দিয়ে লগইন করুন।",
+    "secondFactorTitle": "আপনার 2FA কোড লিখুন",
+    "secondFactorText": "আপনার অ্যাকাউন্টে টু-ফ্যাক্টর অথেনটিকেশন (2FA) চালু আছে। আপনার অথেনটিকেটর অ্যাপ খুলুন এবং এই অ্যাকাউন্টের কোডটি লিখুন।",
+    "secondFactorCodeLabel": "অথেনটিকেটর অ্যাপের কোড",
+    "secondFactorCodeHint": "৬টি সংখ্যা। কোডটি প্রতি ৩০ সেকেন্ডে বদলে যায়।",
+    "secondFactorSubmit": "যাচাই করুন",
+    "secondFactorCancel": "বাতিল করুন"
   },
   "passwordReset": {
     "title": "পাসওয়ার্ড রিসেট করুন",
@@ -230,7 +236,26 @@
     "savePasswordButton": "নতুন পাসওয়ার্ড সংরক্ষণ করুন",
     "passwordChangedText": "আপনার পাসওয়ার্ড পরিবর্তন হয়েছে। আপনার অন্য ডিভাইসগুলো থেকে লগআউট করা হয়েছে।",
     "passwordErrorTitle": "পাসওয়ার্ড পরিবর্তন হয়নি",
-    "recentLoginRequiredText": "অনেক সময় লেগেছে। অনুগ্রহ করে বর্তমান পাসওয়ার্ডটি আবার লিখে সংরক্ষণ করুন।"
+    "recentLoginRequiredText": "অনেক সময় লেগেছে। অনুগ্রহ করে বর্তমান পাসওয়ার্ডটি আবার লিখে সংরক্ষণ করুন।",
+    "twoFactorTitle": "টু-ফ্যাক্টর অথেনটিকেশন (2FA)",
+    "twoFactorLoadingText": "2FA দেখা হচ্ছে …",
+    "twoFactorOffText": "2FA বন্ধ আছে। 2FA চালু থাকলে প্রতিটি লগইনে আপনার ফোনের অথেনটিকেটর অ্যাপের একটি কোডও লাগে।",
+    "twoFactorOnText": "2FA চালু আছে। প্রতিটি লগইনে আপনার অথেনটিকেটর অ্যাপের একটি কোড লাগে।",
+    "turnOnTwoFactorButton": "2FA চালু করুন",
+    "turnOffTwoFactorButton": "2FA বন্ধ করুন",
+    "twoFactorSetupText": "আপনার অথেনটিকেটর অ্যাপ দিয়ে QR কোডটি স্ক্যান করুন। তারপর অ্যাপে দেখানো কোডটি লিখুন।",
+    "twoFactorQrCodeAlt": "আপনার অথেনটিকেটর অ্যাপের জন্য QR কোড",
+    "twoFactorSecretLabel": "সেটআপ কী",
+    "twoFactorSecretHint": "আপনার অ্যাপ QR কোড স্ক্যান করতে না পারলে এই কী-টি অ্যাপে লিখুন।",
+    "showTwoFactorSecret": "সেটআপ কী দেখান",
+    "hideTwoFactorSecret": "সেটআপ কী লুকান",
+    "twoFactorCodeLabel": "অথেনটিকেটর অ্যাপের কোড",
+    "twoFactorCodeHint": "৬টি সংখ্যা। কোডটি প্রতি ৩০ সেকেন্ডে বদলে যায়।",
+    "confirmTwoFactorButton": "কোড নিশ্চিত করুন",
+    "twoFactorTurnOffText": "2FA বন্ধ করতে আপনার অথেনটিকেটর অ্যাপের বর্তমান কোডটি লিখুন।",
+    "twoFactorTurnedOnText": "2FA এখন চালু।",
+    "twoFactorTurnedOffText": "2FA এখন বন্ধ।",
+    "twoFactorErrorTitle": "2FA পরিবর্তন হয়নি"
   },
   "completeProfile": {
     "title": "আপনার প্রোফাইল সম্পূর্ণ করুন",
@@ -260,6 +285,7 @@
     "consent_required": "এগিয়ে যেতে অনুগ্রহ করে এটি মেনে নিন।",
     "six_digits_required": "৬টি সংখ্যা লিখুন।",
     "passwords_do_not_match": "দুটি পাসওয়ার্ড এক নয়।",
-    "current_password_wrong": "বর্তমান পাসওয়ার্ডটি ভুল।"
+    "current_password_wrong": "বর্তমান পাসওয়ার্ডটি ভুল।",
+    "second_factor_code_wrong": "কোডটি ভুল বা মেয়াদ শেষ। আপনার অ্যাপের সবচেয়ে নতুন কোডটি লিখুন।"
   }
 }

@@ -15,6 +15,7 @@ import { linkClassName } from "@/components/ui/button";
 import { LoginForm } from "@/features/users/components/LoginForm";
 import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError } from "@/lib/api/client";
+import type { AuthSessionStatus } from "@/lib/AuthSessionProvider";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
 import { buildOwnAccount } from "@/tests/support/own-account";
@@ -23,12 +24,16 @@ import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 // The mocks are created before vi.mock runs, so the factories can use them.
 const {
   fakeApiClient,
+  fakeLoginState,
   fakeRouter,
+  getAuthenticatorAssuranceLevelMock,
   signInWithPasswordMock,
   signOutMock,
 } = vi.hoisted(() => ({
   fakeApiClient: { requestApi: vi.fn() },
+  fakeLoginState: { status: "unauthenticated" as AuthSessionStatus },
   fakeRouter: { replace: vi.fn(), push: vi.fn() },
+  getAuthenticatorAssuranceLevelMock: vi.fn(),
   signInWithPasswordMock: vi.fn(),
   signOutMock: vi.fn(),
 }));
@@ -42,7 +47,15 @@ vi.mock("@/lib/supabase", () => ({
   getSupabaseAuthClient: () => ({
     signInWithPassword: signInWithPasswordMock,
     signOut: signOutMock,
+    mfa: {
+      getAuthenticatorAssuranceLevel: getAuthenticatorAssuranceLevelMock,
+    },
   }),
+}));
+
+// The login status; the 2FA code step has its own test file.
+vi.mock("@/lib/AuthSessionProvider", () => ({
+  useAuthSession: () => fakeLoginState,
 }));
 
 vi.mock("next/navigation", () => ({
@@ -97,15 +110,26 @@ function buildOwnAccountError(status: number, code: string): ApiError {
  * Render the login form.
  *
  * @param locale - The UI language; English by default.
+ * @returns A function that changes the login status and renders again.
  */
 function renderLoginForm(locale: SupportedLocale = "en") {
-  render(
+  const queryClient = new QueryClient();
+  const buildElement = () => (
     <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]}>
-      <QueryClientProvider client={new QueryClient()}>
+      <QueryClientProvider client={queryClient}>
         <LoginForm />
       </QueryClientProvider>
-    </NextIntlClientProvider>,
+    </NextIntlClientProvider>
   );
+  const { rerender } = render(buildElement());
+
+  function changeLoginStatus(nextStatus: AuthSessionStatus) {
+    fakeLoginState.status = nextStatus;
+    // A new element, so React renders again with the changed status.
+    rerender(buildElement());
+  }
+
+  return { changeLoginStatus };
 }
 
 /**
@@ -196,6 +220,13 @@ beforeEach(() => {
   signInWithPasswordMock.mockReset();
   signOutMock.mockReset();
   signOutMock.mockResolvedValue({ error: null });
+  fakeLoginState.status = "unauthenticated";
+  // A user without 2FA: the login is finished at level `aal1`.
+  getAuthenticatorAssuranceLevelMock.mockReset();
+  getAuthenticatorAssuranceLevelMock.mockResolvedValue({
+    data: { currentLevel: "aal1", nextLevel: "aal1" },
+    error: null,
+  });
   signInWithPasswordMock.mockResolvedValue({
     data: { user: { id: "user-id" }, session: { access_token: testAccessToken } },
     error: null,
@@ -437,6 +468,95 @@ describe("LoginForm", () => {
       }),
     );
     expect(signOutMock).not.toHaveBeenCalled();
+  });
+
+  it("test_login_with_2fa_waits_for_code_without_reading_own_account", async () => {
+    // Arrange: the user has 2FA, so the password gives level aal1 only.
+    getAuthenticatorAssuranceLevelMock.mockResolvedValue({
+      data: { currentLevel: "aal1", nextLevel: "aal2" },
+      error: null,
+    });
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert: the code step, not this form, finishes the login.
+    await waitFor(() => {
+      expect(getAuthenticatorAssuranceLevelMock).toHaveBeenCalledTimes(1);
+      expect(getButton(loginTexts.submit).getAttribute("aria-busy")).toBeNull();
+    });
+    expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+    expect(fakeRouter.replace).not.toHaveBeenCalled();
+    expect(signOutMock).not.toHaveBeenCalled();
+  });
+
+  it("test_login_form_shows_2fa_code_step_when_code_is_missing", () => {
+    // Arrange: for example a reload during the code step.
+    fakeLoginState.status = "second_factor_required";
+
+    // Act
+    renderLoginForm();
+
+    // Assert
+    expect(
+      screen.getByRole("heading", { name: loginTexts.secondFactorTitle }),
+    ).not.toBeNull();
+    expect(screen.queryByLabelText(loginTexts.emailLabel)).toBeNull();
+  });
+
+  it("test_login_form_shows_2fa_code_step_when_password_was_right", () => {
+    // Arrange
+    const { changeLoginStatus } = renderLoginForm();
+
+    // Act: the login of a user with 2FA fires its auth event.
+    changeLoginStatus("second_factor_required");
+
+    // Assert
+    expect(
+      screen.getByRole("heading", { name: loginTexts.secondFactorTitle }),
+    ).not.toBeNull();
+  });
+
+  it("test_login_form_cancel_in_2fa_code_step_shows_password_form", async () => {
+    // Arrange: like Supabase, the sign-out ends the waiting login.
+    fakeLoginState.status = "second_factor_required";
+    signOutMock.mockImplementation(async () => {
+      fakeLoginState.status = "unauthenticated";
+      return { error: null };
+    });
+    renderLoginForm();
+
+    // Act
+    fireEvent.click(getButton(loginTexts.secondFactorCancel));
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.queryByLabelText(loginTexts.emailLabel)).not.toBeNull();
+    });
+    expect(signOutMock).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
+    expect(
+      screen.queryByRole("heading", { name: loginTexts.secondFactorTitle }),
+    ).toBeNull();
+  });
+
+  it("test_login_level_check_error_signs_out_and_shows_error_text", async () => {
+    // Arrange
+    getAuthenticatorAssuranceLevelMock.mockResolvedValue({
+      data: null,
+      error: { status: 500, code: "unexpected_failure", message: "x" },
+    });
+    renderLoginForm();
+    fillForm();
+
+    // Act
+    submitForm();
+
+    // Assert
+    await waitForText(errorTexts.service_unavailable);
+    expect(signOutMock).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
+    expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
   });
 
   it("test_login_success_without_next_goes_to_dashboard", async () => {

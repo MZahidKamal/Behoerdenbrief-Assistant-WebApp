@@ -105,6 +105,7 @@ describe("Profile page under UserRouteGuard", () => {
       profileTexts.accountTitle,
       profileTexts.personalDataTitle,
       profileTexts.securityTitle,
+      profileTexts.twoFactorTitle,
     ]);
     expect(fakeRouter.replace).not.toHaveBeenCalled();
   });

@@ -150,7 +150,13 @@
     "sessionEndedTitle": "Please log in again",
     "sessionEndedText": "Your session has ended. Log in again to continue.",
     "passwordChangedTitle": "Password changed",
-    "passwordChangedText": "Log in with your new password."
+    "passwordChangedText": "Log in with your new password.",
+    "secondFactorTitle": "Enter your 2FA code",
+    "secondFactorText": "Your account uses two-factor authentication (2FA). Open your authenticator app and enter the code for this account.",
+    "secondFactorCodeLabel": "Code from your authenticator app",
+    "secondFactorCodeHint": "6 digits. The code changes every 30 seconds.",
+    "secondFactorSubmit": "Verify",
+    "secondFactorCancel": "Cancel"
   },
   "passwordReset": {
     "title": "Reset password",
@@ -230,7 +236,26 @@
     "savePasswordButton": "Save new password",
     "passwordChangedText": "Your password is changed. Your other devices are logged out.",
     "passwordErrorTitle": "Password not changed",
-    "recentLoginRequiredText": "This took too long. Please enter your current password again and save."
+    "recentLoginRequiredText": "This took too long. Please enter your current password again and save.",
+    "twoFactorTitle": "Two-factor authentication (2FA)",
+    "twoFactorLoadingText": "Checking 2FA …",
+    "twoFactorOffText": "2FA is off. With 2FA, every login also asks for a code from an authenticator app on your phone.",
+    "twoFactorOnText": "2FA is on. Every login asks for a code from your authenticator app.",
+    "turnOnTwoFactorButton": "Turn on 2FA",
+    "turnOffTwoFactorButton": "Turn off 2FA",
+    "twoFactorSetupText": "Scan the QR code with your authenticator app. Then enter the code that the app shows.",
+    "twoFactorQrCodeAlt": "QR code for your authenticator app",
+    "twoFactorSecretLabel": "Setup key",
+    "twoFactorSecretHint": "If your app cannot scan the QR code, type this key into the app.",
+    "showTwoFactorSecret": "Show setup key",
+    "hideTwoFactorSecret": "Hide setup key",
+    "twoFactorCodeLabel": "Code from your authenticator app",
+    "twoFactorCodeHint": "6 digits. The code changes every 30 seconds.",
+    "confirmTwoFactorButton": "Confirm code",
+    "twoFactorTurnOffText": "To turn off 2FA, enter the current code from your authenticator app.",
+    "twoFactorTurnedOnText": "2FA is now on.",
+    "twoFactorTurnedOffText": "2FA is now off.",
+    "twoFactorErrorTitle": "2FA not changed"
   },
   "completeProfile": {
     "title": "Complete your profile",
@@ -260,6 +285,7 @@
     "consent_required": "Please accept this to continue.",
     "six_digits_required": "Enter the 6 digits.",
     "passwords_do_not_match": "The two passwords are not the same.",
-    "current_password_wrong": "The current password is wrong."
+    "current_password_wrong": "The current password is wrong.",
+    "second_factor_code_wrong": "The code is wrong or has expired. Enter the newest code from your app."
   }
 }

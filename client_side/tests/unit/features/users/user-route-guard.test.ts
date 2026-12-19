@@ -47,6 +47,32 @@ describe("getUserRouteDecision", () => {
     expect(userRouteDecision).toEqual({ kind: "wait" });
   });
 
+  it("test_get_user_route_decision_sends_new_2fa_login_to_login", () => {
+    // Act: a login that still waits for its 2FA code (MEMORY D-292).
+    const userRouteDecision = getUserRouteDecision({
+      status: "second_factor_required",
+      hasBeenAuthenticated: false,
+      ownAccount: buildOwnAccount("active", true),
+      pathname: "/dashboard",
+    });
+
+    // Assert
+    expect(userRouteDecision).toEqual({ kind: "login" });
+  });
+
+  it("test_get_user_route_decision_keeps_page_in_2fa_password_change", () => {
+    // Act: the password change logged in again and waits for the code.
+    const userRouteDecision = getUserRouteDecision({
+      status: "second_factor_required",
+      hasBeenAuthenticated: true,
+      ownAccount: buildOwnAccount("active", true),
+      pathname: "/profile",
+    });
+
+    // Assert
+    expect(userRouteDecision).toEqual({ kind: "show" });
+  });
+
   it("test_get_user_route_decision_waits_while_own_account_is_loading", () => {
     // Act
     const userRouteDecision = getUserRouteDecision({

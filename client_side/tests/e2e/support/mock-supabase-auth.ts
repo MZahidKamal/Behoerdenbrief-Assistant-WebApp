@@ -23,6 +23,15 @@ const sessionRemovalFailedMarkerKey = "e2e-supabase-session-removal-failed";
 export const mockUserId = "6f1c2a8e-3b4d-4c5e-9f60-7a8b9c0d1e2f";
 export const mockUserEmail = "amina.rahman@example.test";
 
+/** A TOTP factor of the user, as Supabase Auth returns it. */
+export type MockSupabaseFactor = {
+  id: string;
+  factor_type: "totp";
+  status: "verified" | "unverified";
+  created_at: string;
+  updated_at: string;
+};
+
 /** A session as auth-js stores it and as its token endpoint returns it. */
 export type MockSupabaseSession = {
   access_token: string;
@@ -38,8 +47,39 @@ export type MockSupabaseSession = {
     app_metadata: Record<string, unknown>;
     user_metadata: Record<string, unknown>;
     created_at: string;
+    factors?: MockSupabaseFactor[];
   };
 };
+
+/** The options of an invented session (MEMORY D-292). */
+export type MockSupabaseSessionOptions = {
+  /** The `aal` claim of the token; `aal1` by default (password only). */
+  assuranceLevel?: "aal1" | "aal2";
+  /** The factors of the user; none by default. */
+  factors?: MockSupabaseFactor[];
+};
+
+// Encode a JSON value as one Base64url part of a JWT.
+function encodeTokenPart(value: object): string {
+  return Buffer.from(JSON.stringify(value)).toString("base64url");
+}
+
+/**
+ * Build an invented access token in the JWT form. auth-js reads its
+ * payload in the browser (GoTrueClient `getAuthenticatorAssuranceLevel`
+ * calls `decodeJWT`, which needs three Base64url parts); nothing checks
+ * the signature, because the API is mocked too.
+ *
+ * @param assuranceLevel - The `aal` claim.
+ * @returns The token.
+ */
+function buildMockAccessToken(assuranceLevel: "aal1" | "aal2"): string {
+  return [
+    encodeTokenPart({ alg: "HS256", typ: "JWT" }),
+    encodeTokenPart({ sub: mockUserId, role: "authenticated", aal: assuranceLevel }),
+    "invented-e2e-signature",
+  ].join(".");
+}
 
 /**
  * Build a session that is valid for one hour. auth-js accepts a stored
@@ -47,12 +87,15 @@ export type MockSupabaseSession = {
  * (GoTrueClient `_isValidSession`); one hour is far from the refresh
  * margin, so autoRefreshToken sends no refresh request.
  *
+ * @param options - The `aal` level and the factors; see the type.
  * @returns The invented session.
  */
-export function buildMockSupabaseSession(): MockSupabaseSession {
+export function buildMockSupabaseSession(
+  options: MockSupabaseSessionOptions = {},
+): MockSupabaseSession {
   const sessionLifetimeInSeconds = 3600;
   return {
-    access_token: "invented-e2e-access-token",
+    access_token: buildMockAccessToken(options.assuranceLevel ?? "aal1"),
     token_type: "bearer",
     expires_in: sessionLifetimeInSeconds,
     expires_at: Math.floor(Date.now() / 1000) + sessionLifetimeInSeconds,
@@ -65,6 +108,7 @@ export function buildMockSupabaseSession(): MockSupabaseSession {
       app_metadata: {},
       user_metadata: {},
       created_at: "2026-11-02T09:15:00Z",
+      factors: options.factors,
     },
   };
 }
@@ -75,8 +119,12 @@ export function buildMockSupabaseSession(): MockSupabaseSession {
  * load of the tab writes it, so a logout stays a logout.
  *
  * @param page - The Playwright page.
+ * @param options - The `aal` level and the factors of the session.
  */
-export async function startLoggedIn(page: Page): Promise<void> {
+export async function startLoggedIn(
+  page: Page,
+  options: MockSupabaseSessionOptions = {},
+): Promise<void> {
   await page.addInitScript(
     ({ storageKey, storedSession, markerKey }) => {
       if (window.sessionStorage.getItem(markerKey) !== null) {
@@ -87,7 +135,7 @@ export async function startLoggedIn(page: Page): Promise<void> {
     },
     {
       storageKey: supabaseSessionStorageKey,
-      storedSession: buildMockSupabaseSession(),
+      storedSession: buildMockSupabaseSession(options),
       markerKey: sessionSeededMarkerKey,
     },
   );
@@ -111,12 +159,16 @@ export async function mockSupabaseLogout(page: Page): Promise<void> {
  * POST /token?grant_type=password) with a new session.
  *
  * @param page - The Playwright page.
+ * @param options - The `aal` level and the factors of the new session.
  */
-export async function mockSupabasePasswordLogin(page: Page): Promise<void> {
+export async function mockSupabasePasswordLogin(
+  page: Page,
+  options: MockSupabaseSessionOptions = {},
+): Promise<void> {
   await page.route(
     (url) =>
       url.href === `${supabaseAuthBaseUrl}/token?grant_type=password`,
-    (route) => fulfillJson(route, 200, buildMockSupabaseSession()),
+    (route) => fulfillJson(route, 200, buildMockSupabaseSession(options)),
   );
 }
 
@@ -256,4 +308,146 @@ export async function failFirstSessionRemoval(page: Page): Promise<void> {
       markerKey: sessionRemovalFailedMarkerKey,
     },
   );
+}
+
+/** The id of the invented TOTP factor. */
+export const mockTotpFactorId = "0b7d4e2a-9c1f-4a3b-8e6d-5f2c1a0b9e8d";
+
+/** The only code the mocked Supabase Auth accepts. */
+export const mockTotpCode = "123456";
+
+/** The invented secret of a TOTP setup. */
+export const mockTotpSecret = "INVENTEDE2ETOTPSECRET";
+
+// A small SVG with a `#`: a QR code image source that does not encode the
+// SVG text would be cut at the `#` and show no image.
+const mockQrCodeSvg =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="192" height="192" ' +
+  'viewBox="0 0 4 4"><rect width="4" height="4" fill="#ffffff"/>' +
+  '<rect width="2" height="2" fill="#000000"/></svg>';
+
+/**
+ * Build the invented TOTP factor.
+ *
+ * @param status - Verified after a good code, unverified during setup.
+ * @returns The factor.
+ */
+export function buildMockTotpFactor(
+  status: "verified" | "unverified",
+): MockSupabaseFactor {
+  return {
+    id: mockTotpFactorId,
+    factor_type: "totp",
+    status,
+    created_at: "2026-12-19T09:00:00Z",
+    updated_at: "2026-12-19T09:00:00Z",
+  };
+}
+
+/** What the MFA mock saw: the factors now, and the checked codes. */
+export type MockSupabaseMfaState = {
+  factors: MockSupabaseFactor[];
+  checkedCodes: string[];
+};
+
+/**
+ * Mock the MFA endpoints of Supabase Auth with a small state, so a setup,
+ * a code check and a removal change what the next request returns
+ * (GoTrueClient: `getUser` GET /user, `_enroll` POST /factors,
+ * `_challenge` POST /factors/{id}/challenge, `_verify`
+ * POST /factors/{id}/verify, `_unenroll` DELETE /factors/{id}). A good
+ * code answers with a session at level `aal2`; any other code with 422.
+ *
+ * @param page - The Playwright page.
+ * @param initialFactors - The factors of the user at the start.
+ * @returns The state, which the test can read.
+ */
+export async function mockSupabaseMfa(
+  page: Page,
+  initialFactors: MockSupabaseFactor[] = [],
+): Promise<MockSupabaseMfaState> {
+  const mfaState: MockSupabaseMfaState = {
+    factors: [...initialFactors],
+    checkedCodes: [],
+  };
+
+  await page.route(
+    (url) => url.href === `${supabaseAuthBaseUrl}/user`,
+    async (route) => {
+      const method = route.request().method();
+      if (method !== "GET" && method !== "OPTIONS") {
+        await route.fallback();
+        return;
+      }
+      const session = buildMockSupabaseSession({ factors: mfaState.factors });
+      await fulfillJson(route, 200, session.user);
+    },
+  );
+
+  await page.route(
+    (url) => url.href.startsWith(`${supabaseAuthBaseUrl}/factors`),
+    async (route) => {
+      const request = route.request();
+      if (request.method() === "OPTIONS") {
+        await fulfillJson(route, 204);
+        return;
+      }
+      const pathParts = new URL(request.url()).pathname.split("/");
+      // "/auth/v1/factors" or "/auth/v1/factors/{id}" or ".../{id}/verify".
+      const factorId = pathParts[4];
+      const action = pathParts[5];
+
+      if (factorId === undefined) {
+        mfaState.factors = [buildMockTotpFactor("unverified")];
+        await fulfillJson(route, 200, {
+          id: mockTotpFactorId,
+          type: "totp",
+          friendly_name: "",
+          totp: {
+            qr_code: mockQrCodeSvg,
+            secret: mockTotpSecret,
+            uri: "otpauth://totp/invented",
+          },
+        });
+        return;
+      }
+      if (action === "challenge") {
+        await fulfillJson(route, 200, {
+          id: "invented-e2e-challenge-id",
+          type: "totp",
+          expires_at: Math.floor(Date.now() / 1000) + 300,
+        });
+        return;
+      }
+      if (action === "verify") {
+        const { code } = request.postDataJSON() as { code: string };
+        mfaState.checkedCodes.push(code);
+        if (code !== mockTotpCode) {
+          await fulfillJson(route, 422, {
+            code: 422,
+            error_code: "mfa_verification_failed",
+            msg: "Invalid TOTP code entered",
+          });
+          return;
+        }
+        mfaState.factors = [buildMockTotpFactor("verified")];
+        await fulfillJson(
+          route,
+          200,
+          buildMockSupabaseSession({
+            assuranceLevel: "aal2",
+            factors: mfaState.factors,
+          }),
+        );
+        return;
+      }
+      // DELETE /factors/{id}
+      mfaState.factors = mfaState.factors.filter(
+        (factor) => factor.id !== factorId,
+      );
+      await fulfillJson(route, 200, { id: factorId });
+    },
+  );
+
+  return mfaState;
 }
