@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.17
+**Document Version:** 0.18
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -43,7 +43,7 @@ Style direction: minimal and clean. No purple or pink "AI" gradients, no glassmo
 
 ### 3.1 Palette: Design System v1.1 and the 60-30-10 rule
 
-> Superseded by Design System v2.1 (MEMORY D-294, D-297): TASKS T-433 built the v2.1 light and dark colour values; the values in §3.1 and §3.2 are the old v1.1 values, and DESIGN_HANDOFF §3.2 holds the built ones. `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow` are gone. The pages stay light until the theme switch of TASKS T-437; TASKS T-436 built the v2.1 type and fonts (§4, MEMORY D-298).
+> Superseded by Design System v2.1 (MEMORY D-294, D-297): TASKS T-433 built the v2.1 light and dark colour values; the values in §3.1 and §3.2 are the old v1.1 values, and DESIGN_HANDOFF §3.2 holds the built ones. `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow` are gone. TASKS T-437 built the theme switch (Light, Dark, System; MEMORY D-299); TASKS T-436 built the v2.1 type and fonts (§4, MEMORY D-298).
 
 The palette follows the **60-30-10 rule**, adapted for an app:
 
@@ -389,7 +389,7 @@ Every data area has these states. Texts come from the message files.
 |---|---|
 | UI-O1 | Numbers in Bengali UI text: Bengali digits (১২) or Latin digits (12)? Dates and amounts taken from German letters are proposed to stay in Latin digits |
 | UI-O2 | App name and logo for the PWA icon and splash screen (PRD P-02) |
-| UI-O3 | Dark theme later (the tokens are prepared). **Decided 2026-12-19:** light, dark and system theme with Design System v2.1 and next-themes, stored per browser (MEMORY D-294; TASKS T-433) |
+| UI-O3 | Dark theme later (the tokens are prepared). **Decided 2026-12-19:** light, dark and system theme with Design System v2.1 and next-themes, stored per browser (MEMORY D-294; TASKS T-433). **Built 2026-12-20:** with an own script instead of next-themes (TASKS T-437, MEMORY D-299) |
 | UI-O4 | Default UI language for new visitors: Bengali (proposal) or the browser language. **Decided 2026-12-01:** English; the browser language is not used (MEMORY D-137) |
 
 ## 20. Changes Needed in Other Documents
@@ -430,3 +430,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-20 | 0.15 | Header and row 0.8: "design team"; §14 content rule: "the chat answers (letter chat and reply chat)" (MEMORY D-296) |
 | 2026-12-20 | 0.16 | Notes in §3.1 – §3.2 and §5: the v2.1 colour, radius and shadow values are built in TASKS T-433; type and fonts follow in TASKS T-436 (MEMORY D-297) |
 | 2026-12-20 | 0.17 | §4 the v2.1 fonts and type scale as built in TASKS T-436, English and Bengali, the v1.1 "never below 14 px" rule dropped, the 24 px target size for links in small text; §16 the subsets, weights and preload of the five fonts; notes in §3 and §5: T-436 built the type and fonts (MEMORY D-298) |
+| 2026-12-20 | 0.18 | Note in §3.1: T-437 built the theme switch; §19 UI-O3 built with an own script instead of next-themes (MEMORY D-299) |
