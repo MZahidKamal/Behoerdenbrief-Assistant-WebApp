@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.28
+**Document Version:** 1.29
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -2760,18 +2760,19 @@ Total: 437 tasks.
   - Read: SECURITY §15
   - Learn: Error monitoring with privacy
 
-- [ ] **T-369** · Sentry for the frontend
-  - Done when: Sentry Next.js SDK with scrubbing; a test error appears
+- [x] **T-369** · Sentry for the frontend
+  - Done when: Sentry `@sentry/react` SDK in the browser with scrubbing; a test error appears
   - Depends on: T-047
   - Read: SECURITY §15
   - Learn: Frontend error monitoring
+  - Note: Done on 2026-12-20, browser only (MEMORY D-302). `instrumentation-client.ts` calls `initializeSentry` (`lib/sentry/`), which calls `Sentry.init` only when `NEXT_PUBLIC_SENTRY_DSN` is set; the options (`dataCollection` off, scrubbing `beforeSend` and `beforeBreadcrumb`, no session integration, no tracing, `environment` from `NODE_ENV`) are in `sentry-options.ts`. `useOwnAccount` sets the account id after `GET /me`; `AuthSessionProvider` clears it with the query cache. No `withSentryConfig`, no `instrumentation.ts`, no source maps, no release name (T-377). The developer's hand test on the local dev server passed, and the developer set the Sentry project's IP, scrubber and `$user.geo.**` settings by hand. After a `package.json` change the client container needs `docker compose up -d --build -V --no-deps client`. 1059 Vitest tests with 100% coverage; 357 E2E tests passed; 16 of 16 mutations failed their target test on its own assert. New dependency `@sentry/react` 11.27.0 (9 packages, 0 vulnerabilities).
 
 - [ ] **T-370** · Frontend security headers and CSP
   - Done when: The headers of SECURITY §12 on the frontend, including a Content-Security-Policy that allows only needed sources and the API origin as a frame source; the app still works
   - Depends on: T-278, T-313
   - Read: SECURITY §12
   - Learn: Content Security Policy
-  - Note: `connect-src` must allow `NEXT_PUBLIC_SUPABASE_URL`: the browser calls Supabase Auth for login, logout and token refresh (MEMORY D-145).
+  - Note: `connect-src` must allow `NEXT_PUBLIC_SUPABASE_URL`: the browser calls Supabase Auth for login, logout and token refresh (MEMORY D-145). It must also allow `https://*.ingest.de.sentry.io`: the browser sends Sentry errors there when `NEXT_PUBLIC_SENTRY_DSN` is set (MEMORY D-302).
 
 - [ ] **T-371** · Security tests
   - Done when: The security tests of SECURITY §17 exist and pass; findings become tasks (with approval)
@@ -2993,3 +2994,4 @@ Total: 437 tasks.
 | 2026-12-20 | 1.26 | T-437 done: theme switch with an own script, next-themes not used (MEMORY D-299); Done when and Note; keyboard menu focus stays on the first item (MEMORY K-75); T-434 Read: D-299, K-75 |
 | 2026-12-20 | 1.27 | T-118 done: admin 2FA gate built design-independent on Design System v1.1, with the differences from the plan in the Note (MEMORY D-300) |
 | 2026-12-20 | 1.28 | T-119 done: admin authorities page built design-independent on Design System v1.1, path parameters from fcc0cf4, with the differences from the plan in the Note (MEMORY D-301) |
+| 2026-12-20 | 1.29 | T-369 done: browser error reporting with `@sentry/react`, browser only; Done when names `@sentry/react`; Note; T-370 Note: `connect-src` for `https://*.ingest.de.sentry.io` (MEMORY D-302) |

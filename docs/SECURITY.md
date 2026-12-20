@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.36
+**Document Version:** 0.37
 **Status:** Draft
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-20
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -356,7 +356,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 |---|---|
 | Content | Logs contain ids, status, error codes, durations and token counts; **never** letter content, chat, tool input or tool results, MCP search queries, names, addresses, dates of birth, reference numbers, phone numbers, email addresses, tokens or keys; the token part of `/api/v1/downloads/{download_token}` is removed from access logs |
 | Tool-call log | `llm_tool_calls`: tool name, round, success, error code, duration (§10a); kept **1 year**, then deleted by `purge_old_tool_calls` |
-| Sentry | `send_default_pii` off; a scrubbing hook removes request bodies, headers and user fields; only the user id is attached |
+| Sentry | `send_default_pii` off; a scrubbing hook removes request bodies, headers and user fields; only the user id is attached. Browser (`@sentry/react`, MEMORY D-302): off while `NEXT_PUBLIC_SENTRY_DSN` is empty; `dataCollection` collects no user info, cookies, headers, bodies or query strings; `beforeSend` keeps only the request method and the URL without query and fragment, and only `user.id` (the account id from `GET /me`, cleared on logout and on a user change); `beforeBreadcrumb` drops console breadcrumbs and removes query and fragment from breadcrumb URLs; no session pings, no tracing, no Replay or feedback. Sentry project settings: Prevent Storing of IP Addresses, Require Data Scrubber and Default Scrubbers on, and the Advanced Data Scrubbing rule [Remove] [Anything] from [$user.geo.**], because Sentry derives the place from the IP address otherwise |
 | Retention | Application logs and Sentry events: **30 days** |
 | Admin audit log | Every admin action (DATA_MODEL `admin_audit_logs`); kept **2 years**, then deleted by a scheduled job |
 | Alerts | Sentry alerts on new errors; repeated authentication failures, failed MCP token checks and 429 spikes are visible in logs |
@@ -488,3 +488,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-12 | 0.34 | §4.2: a new password ends all other sessions and keeps the current one; the 5-minute rule also for a new password, where an `otp` entry also counts; §11: the new password endpoint is in the authentication limit (T-391, MEMORY D-194) |
 | 2026-12-13 | 0.35 | §5.5 (new): reactivation code hash with `REACTIVATION_CODE_HASH_KEY`, bound to the user id; the key can be replaced at any time; §13: the key is among the most sensitive secrets (T-399, MEMORY D-196) |
 | 2026-12-18 | 0.36 | §2: reference numbers and staff contacts come from letter headers; §5.6 (new): case reference hash with `CASE_REFERENCE_HASH_KEY`; §9.1: translation and letter chat, placeholders without a reference number; §13: the new key; §15: no phone numbers in logs; §16: legal basis of staff contacts (K-69), export, rectification and retention of headers and cases (MEMORY D-250–D-256) |
+| 2026-12-20 | 0.37 | §15: browser Sentry with `@sentry/react`: off without a DSN, `dataCollection` off, the scrub list, no session pings or tracing; Sentry project settings for IP addresses, scrubbers and `$user.geo.**` (T-369, MEMORY D-302) |

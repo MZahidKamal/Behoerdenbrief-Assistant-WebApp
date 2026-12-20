@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.92
+**Document Version:** 0.93
 **Status:** Draft
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-20
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -134,7 +134,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Lint | ESLint 10 with the Next.js configuration (`eslint-config-next`); exact versions, and TypeScript stays on 5.x (MEMORY D-155) | Already set up by create-next-app |
 | Unit / component tests | Vitest + React Testing Library (with `@testing-library/dom`), `jsdom`, `@vitejs/plugin-react`, `@vitest/coverage-v8` | Fast, modern test runner with coverage (RULES §10) |
 | E2E tests | Playwright (`@playwright/test`), `@axe-core/playwright`, `allure-playwright` (T-359) | Real browser tests in Chromium with phone, tablet and desktop widths and axe checks; services mocked with `page.route` (MEMORY D-158) |
-| Error monitoring | Sentry (Next.js SDK) | Frontend errors in the same place as backend errors |
+| Error monitoring | Sentry (`@sentry/react`, browser only) | Browser errors in the same place as backend errors; off while `NEXT_PUBLIC_SENTRY_DSN` is empty (MEMORY D-302) |
 
 ### 3.3 Platform
 
@@ -1253,3 +1253,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-18 | 0.90 | §3.2: `cn` is set up with the Design System tokens in `lib/class-name-merge.ts`; an ESLint `no-restricted-syntax` rule allows the package only there (T-424, MEMORY D-246) |
 | 2026-12-19 | 0.91 | §3.2 E2E row with axe; §6 `playwright.config.ts`; §9.1, §9.3 E2E in two stages (mocked services now, full stack in T-358); §13.3 Playwright steps in the `frontend` job (T-427, MEMORY D-158) |
 | 2026-12-19 | 0.92 | §6: `app/admin/layout.tsx` and the contents of `features/admin/` (T-117, MEMORY D-293) |
+| 2026-12-20 | 0.93 | §3.2: error monitoring with `@sentry/react`, browser only, off while `NEXT_PUBLIC_SENTRY_DSN` is empty (T-369, MEMORY D-302) |
