@@ -26,6 +26,7 @@ import {
   type User,
 } from "@/lib/supabase";
 import { isSecondFactorRequired } from "@/lib/second-factor-session";
+import { clearSentryUser } from "@/lib/sentry/sentry-user";
 
 /**
  * Whether the session is known yet, and whether a user is logged in.
@@ -147,7 +148,8 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
         const nextUserId = nextSession?.user.id ?? null;
 
         // Empty the cache before the new state shows, so no component
-        // renders the old user's data for the new user.
+        // renders the old user's data for the new user. Sentry forgets
+        // the old account id at the same moment (SECURITY §15).
         if (
           shouldClearQueryCache(
             authChangeEvent,
@@ -156,6 +158,7 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
           )
         ) {
           queryClient.clear();
+          clearSentryUser();
         }
         lastKnownUserIdReference.current = nextUserId;
 

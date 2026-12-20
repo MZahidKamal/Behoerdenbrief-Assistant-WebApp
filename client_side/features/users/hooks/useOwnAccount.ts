@@ -7,6 +7,7 @@ import { useQuery } from "@tanstack/react-query";
 import type { OwnAccount } from "@/features/users/login-redirect";
 import { requestApi } from "@/lib/api";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
+import { setSentryUserId } from "@/lib/sentry/sentry-user";
 
 /** The query key of `GET /api/v1/me`; it never holds the token (D-146). */
 export const ownAccountQueryKey = ["users", "me"] as const;
@@ -22,12 +23,16 @@ export function useOwnAccount() {
   const { status, getAccessToken } = useAuthSession();
   return useQuery({
     queryKey: ownAccountQueryKey,
-    queryFn: async ({ signal }): Promise<OwnAccount> =>
-      requestApi("/api/v1/me", {
+    queryFn: async ({ signal }): Promise<OwnAccount> => {
+      const ownAccount: OwnAccount = await requestApi("/api/v1/me", {
         method: "GET",
         accessToken: await getAccessToken(),
         signal,
-      }),
+      });
+      // Sentry gets the account id only (SECURITY §15).
+      setSentryUserId(ownAccount.id);
+      return ownAccount;
+    },
     enabled: status === "authenticated",
   });
 }

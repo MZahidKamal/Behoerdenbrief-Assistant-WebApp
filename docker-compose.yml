@@ -3,8 +3,10 @@
 # (database, Auth, Storage and Mailpit; see the README).
 # Start all:     docker compose up --build  (API on http://127.0.0.1:8000,
 #                web app on http://localhost:3000)
-# After a change in client_side/package.json: docker compose up --build -V
-#                (-V gives the client a new node_modules volume)
+# After a change in client_side/package.json:
+#                docker compose up -d --build -V --no-deps client
+#                (-V gives the client a new node_modules volume;
+#                --no-deps leaves the other services running)
 # Only Redis:    docker compose up -d redis
 # Stop all:      docker compose down        (keeps the data volume)
 # A later task adds the service `worker`.
