@@ -24,6 +24,7 @@ const adminAccount: OwnAccount = { ...buildOwnAccount(), role: "admin" };
  */
 function buildFailedAccessCheckState(accessCheckError: unknown): AdminRouteState {
   return {
+    authSessionStatus: "authenticated",
     ownAccount: adminAccount,
     accessCheckStatus: "error",
     accessCheckError,
@@ -34,6 +35,7 @@ describe("getAdminRouteDecision", () => {
   it("test_get_admin_route_decision_waits_without_own_account", () => {
     // Act
     const adminRouteDecision = getAdminRouteDecision({
+      authSessionStatus: "authenticated",
       ownAccount: undefined,
       accessCheckStatus: "pending",
       accessCheckError: null,
@@ -46,6 +48,7 @@ describe("getAdminRouteDecision", () => {
   it("test_get_admin_route_decision_sends_user_to_dashboard", () => {
     // Act: the access check of a user never runs, so it stays pending.
     const adminRouteDecision = getAdminRouteDecision({
+      authSessionStatus: "authenticated",
       ownAccount: buildOwnAccount(),
       accessCheckStatus: "pending",
       accessCheckError: null,
@@ -58,6 +61,7 @@ describe("getAdminRouteDecision", () => {
   it("test_get_admin_route_decision_waits_for_pending_access_check", () => {
     // Act
     const adminRouteDecision = getAdminRouteDecision({
+      authSessionStatus: "authenticated",
       ownAccount: adminAccount,
       accessCheckStatus: "pending",
       accessCheckError: null,
@@ -70,6 +74,7 @@ describe("getAdminRouteDecision", () => {
   it("test_get_admin_route_decision_shows_page_after_access_check", () => {
     // Act
     const adminRouteDecision = getAdminRouteDecision({
+      authSessionStatus: "authenticated",
       ownAccount: adminAccount,
       accessCheckStatus: "success",
       accessCheckError: null,
@@ -92,21 +97,45 @@ describe("getAdminRouteDecision", () => {
     expect(adminRouteDecision).toEqual({ kind: "redirect", path: "/dashboard" });
   });
 
-  it.each(["mfa_required", "admin_session_expired"])(
-    "test_get_admin_route_decision_refuses_admin_access_code [%s]",
-    (errorCode) => {
-      // Arrange
-      const refusedError = buildApiError(403, errorCode);
+  it("test_get_admin_route_decision_asks_setup_for_mfa_required", () => {
+    // Arrange
+    const twoFactorRequiredError = buildApiError(403, "mfa_required");
 
-      // Act
-      const adminRouteDecision = getAdminRouteDecision(
-        buildFailedAccessCheckState(refusedError),
-      );
+    // Act
+    const adminRouteDecision = getAdminRouteDecision(
+      buildFailedAccessCheckState(twoFactorRequiredError),
+    );
 
-      // Assert
-      expect(adminRouteDecision).toEqual({ kind: "refused", error: refusedError });
-    },
-  );
+    // Assert
+    expect(adminRouteDecision).toEqual({ kind: "setUpTwoFactor" });
+  });
+
+  it("test_get_admin_route_decision_asks_new_login_for_expired_session", () => {
+    // Arrange
+    const sessionExpiredError = buildApiError(403, "admin_session_expired");
+
+    // Act
+    const adminRouteDecision = getAdminRouteDecision(
+      buildFailedAccessCheckState(sessionExpiredError),
+    );
+
+    // Assert
+    expect(adminRouteDecision).toEqual({ kind: "logInAgain" });
+  });
+
+  it("test_get_admin_route_decision_sends_second_factor_status_to_login", () => {
+    // Act: the access check does not run for this status, so it stays
+    // pending, which alone would mean "wait".
+    const adminRouteDecision = getAdminRouteDecision({
+      authSessionStatus: "second_factor_required",
+      ownAccount: adminAccount,
+      accessCheckStatus: "pending",
+      accessCheckError: null,
+    });
+
+    // Assert
+    expect(adminRouteDecision).toEqual({ kind: "login" });
+  });
 
   it.each([
     [401, "session_expired"],

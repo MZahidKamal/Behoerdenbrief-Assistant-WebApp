@@ -2,9 +2,9 @@
  * E2E tests of the admin layout (T-117; SCREENS S-16; UI_DESIGN §7.3;
  * MEMORY D-293): the admin navigation for an admin with access, the
  * redirects of a user and a logged-out visitor, the code step for an admin
- * with a factor, the alerts of `403 mfa_required` and
- * `403 admin_session_expired`, axe, narrow widths, 200 % zoom and the
- * keyboard, each in both UI languages. Supabase Auth and the API are mocked.
+ * with a factor, axe, narrow widths, 200 % zoom and the keyboard, each in
+ * both UI languages. `403 mfa_required` and `403 admin_session_expired` are
+ * in admin-two-factor-gate.spec.ts. Supabase Auth and the API are mocked.
  */
 import type { Page } from "@playwright/test";
 
@@ -70,7 +70,6 @@ async function expectNoAxeViolations(page: Page): Promise<void> {
 for (const locale of endToEndLocales) {
   const messages = messagesByLocale[locale];
   const adminNavigationTexts = messages.adminNavigation;
-  const adminRouteGuardTexts = messages.adminRouteGuard;
 
   test(`test_admin_layout_shows_navigation_for_admin_in_${locale}`, async ({
     page,
@@ -166,37 +165,6 @@ for (const locale of endToEndLocales) {
       }),
     ).toBeVisible();
   });
-
-  for (const refusal of [
-    { errorCode: "mfa_required", assuranceLevel: "aal1", factorCount: 0 },
-    { errorCode: "admin_session_expired", assuranceLevel: "aal2", factorCount: 1 },
-  ] as const) {
-    test(`test_admin_layout_shows_${refusal.errorCode}_alert_in_${locale}`, async ({
-      page,
-    }) => {
-      const factors =
-        refusal.factorCount === 0 ? [] : [buildMockTotpFactor("verified")];
-      await startLoggedIn(page, { assuranceLevel: refusal.assuranceLevel, factors });
-      await mockGetOwnAccount(page, buildOwnAccountResponse({ role: "admin" }));
-      await mockAdminAccessCheck(page, { status: 403, code: refusal.errorCode });
-      await setLocaleCookie(page, locale);
-
-      await openHydratedPage(page, adminAuthoritiesPath);
-
-      // Next.js has its own empty route announcer with role "alert".
-      const refusedAlert = page
-        .getByRole("alert")
-        .filter({ hasText: adminRouteGuardTexts.refusedTitle });
-      await expect(refusedAlert).toContainText(adminRouteGuardTexts.refusedTitle);
-      await expect(refusedAlert).toContainText(messages.errors[refusal.errorCode]);
-      await expect(
-        page.getByRole("navigation", {
-          name: adminNavigationTexts.navigationLabel,
-        }),
-      ).toHaveCount(0);
-      await expectNoAxeViolations(page);
-    });
-  }
 
   // 1280px at 200 % zoom leaves 640 CSS pixels (DESIGN_HANDOFF §5).
   for (const width of [320, 640]) {

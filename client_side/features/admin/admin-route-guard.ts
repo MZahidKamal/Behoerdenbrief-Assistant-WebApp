@@ -6,18 +6,23 @@
  */
 import { dashboardPath, type OwnAccount } from "@/features/users/login-redirect";
 import { ApiError } from "@/lib/api/client";
+import type { AuthSessionStatus } from "@/lib/AuthSessionProvider";
 import { isAccountDeletedError, isEndedSessionError } from "@/lib/session-end";
 
 /** What the admin guard does with an admin page. */
 export type AdminRouteDecision =
   | { kind: "wait" }
   | { kind: "show" }
+  | { kind: "login" }
   | { kind: "redirect"; path: string }
-  | { kind: "refused"; error: ApiError }
+  | { kind: "setUpTwoFactor" }
+  | { kind: "logInAgain" }
   | { kind: "error"; error: unknown };
 
 /** Everything the decision depends on. */
 export type AdminRouteState = {
+  /** The login status of the browser. */
+  authSessionStatus: AuthSessionStatus;
   /** The answer of `GET /api/v1/me`, or undefined while it is not known. */
   ownAccount: OwnAccount | undefined;
   /** The TanStack Query status of the admin access check. */
@@ -26,10 +31,14 @@ export type AdminRouteState = {
   accessCheckError: unknown;
 };
 
-// The API refuses an admin request with these codes when the admin has no
-// 2FA step or an admin session of 8 hours or more (API_DESIGN §2.2). Until
-// T-118 the guard shows them as an alert (MEMORY D-293).
-const refusedAdminAccessCodes = new Set(["mfa_required", "admin_session_expired"]);
+// The API refuses an admin request with this code when the session has no
+// 2FA step (API_DESIGN §2.2); the admin sets up 2FA in the admin area.
+const twoFactorRequiredCode = "mfa_required";
+
+// The API refuses an admin request with this code when the admin session
+// started 8 hours ago or earlier (API_DESIGN §2.2, SECURITY §4.2); only a
+// new login helps, because a refresh keeps the session start.
+const adminSessionExpiredCode = "admin_session_expired";
 
 // Nothing to do yet: the account or the access check is not known.
 const waitDecision: AdminRouteDecision = { kind: "wait" };
@@ -43,18 +52,28 @@ const dashboardRedirectDecision: AdminRouteDecision = {
 /**
  * Decide what an admin page does (SCREENS S-16).
  *
- * @param adminRouteState - The own account and the admin access check.
- * @returns `wait` while something is not known, also after a 401 or a
- *   deleted account (ExpiredSessionHandler leads away); a redirect to
- *   `/dashboard` for a user who is not an admin or a `403 forbidden`;
- *   `refused` for `403 mfa_required` and `403 admin_session_expired`;
- *   `error` for any other error; else `show`.
+ * @param adminRouteState - The login status, the own account and the admin
+ *   access check.
+ * @returns `login` for a session that waits for its 2FA code (the login
+ *   page asks for it); `wait` while something is not known, also after a
+ *   401 or a deleted account (ExpiredSessionHandler leads away); a
+ *   redirect to `/dashboard` for a user who is not an admin or a
+ *   `403 forbidden`; `setUpTwoFactor` for `403 mfa_required`;
+ *   `logInAgain` for `403 admin_session_expired`; `error` for any other
+ *   error; else `show`.
  */
 export function getAdminRouteDecision({
+  authSessionStatus,
   ownAccount,
   accessCheckStatus,
   accessCheckError,
 }: AdminRouteState): AdminRouteDecision {
+  if (authSessionStatus === "second_factor_required") {
+    // The session fell back to `aal1` while the page was open, for example
+    // after a new password login in another tab. UserRouteGuard keeps the
+    // page then (MEMORY D-292), and the access check never runs.
+    return { kind: "login" };
+  }
   if (ownAccount === undefined) {
     return waitDecision;
   }
@@ -79,9 +98,15 @@ export function getAdminRouteDecision({
     }
     if (
       accessCheckError.status === 403 &&
-      refusedAdminAccessCodes.has(accessCheckError.code)
+      accessCheckError.code === twoFactorRequiredCode
     ) {
-      return { kind: "refused", error: accessCheckError };
+      return { kind: "setUpTwoFactor" };
+    }
+    if (
+      accessCheckError.status === 403 &&
+      accessCheckError.code === adminSessionExpiredCode
+    ) {
+      return { kind: "logInAgain" };
     }
   }
   return { kind: "error", error: accessCheckError };

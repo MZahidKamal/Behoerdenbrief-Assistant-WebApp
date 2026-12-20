@@ -176,6 +176,61 @@ export async function mockAdminAccessCheck(
   return () => accessCheckCount;
 }
 
+// Read the `aal` claim from the bearer token of a request, or undefined.
+// The invented tokens are unsigned JWTs (mock-supabase-auth.ts).
+function readRequestAssuranceLevel(authorizationHeader: string | undefined): unknown {
+  const payloadPart = authorizationHeader?.split(" ")[1]?.split(".")[1];
+  if (payloadPart === undefined) {
+    return undefined;
+  }
+  const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString()) as {
+    aal?: unknown;
+  };
+  return payload.aal;
+}
+
+/**
+ * Answer the admin access check like `require_admin_role` for an admin
+ * (API_DESIGN §2.2, MEMORY D-293): 403 `mfa_required` while the bearer
+ * token is not at level `aal2`, then an empty list. A 2FA setup in the
+ * page changes the answer.
+ *
+ * @param page - The Playwright page.
+ * @returns The number of access checks the page sent so far.
+ */
+export async function mockAdminAccessCheckByAssuranceLevel(
+  page: Page,
+): Promise<() => number> {
+  let accessCheckCount = 0;
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/admin/authorities`,
+    async (route) => {
+      const request = route.request();
+      if (request.method() === "OPTIONS") {
+        await answerOnlyThePreflight(route);
+        return;
+      }
+      if (request.method() !== "GET") {
+        await route.fallback();
+        return;
+      }
+      accessCheckCount += 1;
+      if (readRequestAssuranceLevel(request.headers().authorization) === "aal2") {
+        await fulfillJson(route, 200, { items: [] });
+        return;
+      }
+      await fulfillJson(route, 403, {
+        type: "about:blank",
+        title: "Invented E2E error",
+        status: 403,
+        detail: "Invented E2E error detail.",
+        code: "mfa_required",
+      });
+    },
+  );
+  return () => accessCheckCount;
+}
+
 /**
  * Hold `GET /api/v1/me`: it never answers, so a user page keeps showing
  * "Loading your account …" (UserRouteGuard).
