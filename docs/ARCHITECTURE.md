@@ -361,6 +361,7 @@ client_side/
 │   ├── german-date.ts          # An ISO date shown as DD.MM.YYYY
 │   ├── AuthSessionProvider.tsx # Login state, user and access token for the app (root layout)
 │   ├── ServiceWorkerRegistration.tsx # Registers public/service-worker.js on every page (root layout)
+│   ├── sentry/                 # Browser Sentry: start only with a DSN, options and scrubbing, account id (MEMORY D-302)
 │   └── development-file-watch.ts # File polling interval of the development server in Docker (§12.3)
 ├── messages/
 │   ├── en.json
@@ -371,6 +372,7 @@ client_side/
 │   ├── unit/                   # Vitest + RTL
 │   └── e2e/                    # Playwright; support/: guard, mocks, helpers
 ├── playwright.config.ts        # E2E: build, start on port 3100, invented public values
+├── instrumentation-client.ts   # Runs before the app is interactive: starts Sentry when NEXT_PUBLIC_SENTRY_DSN is set
 ├── Dockerfile                  # Local development container only (§12.2)
 ├── .dockerignore
 └── .env.example
@@ -1253,4 +1255,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-18 | 0.90 | §3.2: `cn` is set up with the Design System tokens in `lib/class-name-merge.ts`; an ESLint `no-restricted-syntax` rule allows the package only there (T-424, MEMORY D-246) |
 | 2026-12-19 | 0.91 | §3.2 E2E row with axe; §6 `playwright.config.ts`; §9.1, §9.3 E2E in two stages (mocked services now, full stack in T-358); §13.3 Playwright steps in the `frontend` job (T-427, MEMORY D-158) |
 | 2026-12-19 | 0.92 | §6: `app/admin/layout.tsx` and the contents of `features/admin/` (T-117, MEMORY D-293) |
-| 2026-12-20 | 0.93 | §3.2: error monitoring with `@sentry/react`, browser only, off while `NEXT_PUBLIC_SENTRY_DSN` is empty (T-369, MEMORY D-302) |
+| 2026-12-20 | 0.93 | §3.2: error monitoring with `@sentry/react`, browser only, off while `NEXT_PUBLIC_SENTRY_DSN` is empty; §6: `instrumentation-client.ts` and `lib/sentry/` (T-369, MEMORY D-302) |
