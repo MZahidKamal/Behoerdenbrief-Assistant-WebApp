@@ -1,14 +1,14 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.19
+**Document Version:** 0.20
 **Status:** Draft
 **Last updated:** 2026-12-20
 
 > This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
 > The design team cannot see the code or the other documents. Everything it needs is in this file.
 > **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design team. The approved look is Design System v2.1 (`docs/design/design-system/v2.1/`). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-296.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-298.
 
 ---
 
@@ -49,7 +49,7 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 - **Languages:** the whole UI is in **English** (default) or **Bengali**, switched by the user. The explanation, the reply preview and the letter chat are always in Bengali. German text from letters (authority names, reference numbers) stays German.
 - **Devices:** **desktop first**, responsive for tablet and phone, with no feature missing on a small screen. The upload screen must also work well with the phone camera (UI_DESIGN §2 principle 6).
 - **Design principles (UI_DESIGN §2):** reassurance first, details after · a deadline is never red (amber with icon and text) · soft, slow motion · honest about uncertainty (calm info style, not error) · never colour alone (colour + icon + text) · trust and privacy visible (disclaimer) · quiet: one primary action per view, few colours, whitespace instead of lines.
-- **Look (current state, MEMORY D-294):** decided by the developer and the design team. Approved: Design System v2.1 (bold compact, glass cards on an aurora field, serif titles, light and dark theme). Built today: Design System v1.1 (minimal and clean, light only) until TASKS T-433 – T-435.
+- **Look (current state, MEMORY D-294):** decided by the developer and the design team. Approved: Design System v2.1 (bold compact, glass cards on an aurora field, serif titles, light and dark theme). Built today: Design System v1.1 (minimal and clean, light only) until TASKS T-433, T-436, T-437, T-434 and T-435.
 
 ## 3. The Tech the Design Must Fit
 
@@ -59,7 +59,7 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 - **next-intl 4.17.2** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
 - **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.9.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.91.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
 - Tailwind breakpoints stay at their defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px. Layout changes happen only at `md`, `lg` and `xl`.
-- **Theme:** built today: light mode only. Approved with Design System v2.1 (MEMORY D-294): light, dark and system theme, with a theme switch in the site header. The switch uses **next-themes** (approved new dependency, exact version pinned in TASKS T-433). The choice is stored per browser, with no API change; storing it per account is still open (MEMORY D-294).
+- **Theme:** built today: light mode only. Approved with Design System v2.1 (MEMORY D-294): light, dark and system theme, with a theme switch in the site header. The switch uses **next-themes** (approved new dependency, exact version pinned in TASKS T-437). The choice is stored per browser, with no API change; storing it per account is still open (MEMORY D-294).
 
 ### 3.2 Colour tokens that exist today
 
@@ -110,25 +110,30 @@ Names follow shadcn/ui; "own" marks a project token. Built today: the light and 
 
 ### 3.3 Type tokens that exist today
 
-Built today (Design System v1.1). The approved type scale is Design System v2.1 `spec.md` §5.3 (MEMORY D-294; TASKS T-433); Bengali line height stays at least 1.6 (§5).
+Built today: the type scale of Design System v2.1 `spec.md` §5.3 (TASKS T-436; MEMORY D-294, D-298). The Bengali values of `spec.md` below line height 1.6 are raised to the next whole pixel at or above 1.6 (MEMORY D-297 Q3); no Bengali text style goes below 1.6 (§5).
 
-Font weights: headings 600, labels and buttons 500, text 400. Phone sizes apply below 768 px, desktop sizes from 768 px.
+Titles (`text-display`, `text-h1`, `text-h2`) use Instrument Serif 400 with −0.02 em letter spacing in English, and Noto Sans Bengali 300 with normal letter spacing in Bengali. Text (`text-lead`, `text-body`, `text-small`) is weight 300; the body text of every page is `text-body`. Phone sizes apply below 768 px; from 768 px only the titles grow. The eyebrow is uppercase only in English.
 
-| Token | Phone size / line height | From 768 px |
+| Token | English: phone / from 768 px | Bengali: phone / from 768 px |
 |---|---|---|
-| `text-h1` | 24 / 32 px | 28 / 36 px |
-| `text-h2` | 20 / 28 px | 22 / 30 px |
-| `text-h3` | 18 / 26 px | 18 / 26 px |
-| `text-lead` | 17 / 27 px | 18 / 29 px |
-| `text-body` | 16 / 26 px | 16 / 26 px |
-| `text-small` | 14 / 22 px | 14 / 22 px |
-| `text-caption` | 12 / 18 px | 12 / 18 px |
+| `text-display` | 40 / 44 px · 60 / 63 px | 32 / 52 px · 46 / 74 px |
+| `text-h1` | 32 / 36 px · 40 / 44 px | 26 / 42 px · 32 / 52 px |
+| `text-h2` | 22 / 26 px · 26 / 30 px | 20 / 32 px · 22 / 36 px |
+| `text-h3` | 16 / 22 px, weight 500 | 16 / 26 px, weight 400 |
+| `text-lead` | 16 / 24 px | 16 / 26 px |
+| `text-body` | 14 / 20 px | 14 / 23 px |
+| `text-small` | 13 / 18 px | 13 / 21 px |
+| `text-caption` | 12 / 16 px, weight 400 | 12 / 20 px, weight 300 |
+| `text-button` | 15 / 20 px, weight 400 | 15 / 24 px, weight 400 |
+| `text-eyebrow` | 11 / 16 px, 0.12 em, uppercase; Geist Mono with `font-mono` where it is used | 12 / 20 px, no uppercase |
+
+Built rule: a link in the error summary is one 24 px line (`inline-block leading-6`), so its target is 24 px high although `text-small` has an 18 px line; the 24 px target size of §5 wins (MEMORY D-298). `text-button` is not used yet: buttons keep their 14 px text, and the components keep their own v1.1 weights (for example `font-medium` labels, `font-semibold` in Bengali text) until TASKS T-434.
 
 ### 3.4 Fonts
 
-- **Noto Sans** (subsets `latin`, `latin-ext`) and **Noto Sans Bengali** (subset `bengali`), weights 400, 500 and 600 only, `display: swap`, served from our own domain.
-- Font stack: Noto Sans, Noto Sans Bengali, `system-ui`, `sans-serif`.
-- The fonts above are built today. Approved with Design System v2.1 (MEMORY D-294): Geist, Geist Mono, Instrument Serif, Noto Sans Bengali and Tiro Bangla with the weights of `spec.md` §5.3 (weight 300 included), loaded with `next/font/google`, no npm package (TASKS T-433).
+- Built today (TASKS T-436; MEMORY D-294, D-298): **Geist** (300, 400, 500, 600; subsets `latin`, `latin-ext`), **Geist Mono** (400, 500; `latin`, `latin-ext`), **Instrument Serif** (400, normal and italic; `latin`, `latin-ext`), **Noto Sans Bengali** (300, 400, 500; `bengali`) and **Tiro Bangla** (400 italic; `bengali`). They load with `next/font/google`, no npm package, `display: swap`, served from our own domain. Geist Mono and Tiro Bangla are not preloaded, because few texts use them. Noto Sans (Latin) is removed.
+- Font stacks: text Geist, Noto Sans Bengali, `system-ui`, `sans-serif`; English titles Instrument Serif, Noto Sans Bengali, `serif`; Bengali titles use the text stack; mono (`font-mono`) Geist Mono, `ui-monospace`, `monospace`.
+- In a Bengali title (`text-display`, `text-h1`, `text-h2`), the accent word in `<em>` uses Tiro Bangla Italic (`spec.md` §5.3).
 - Any other new font family is a new dependency (§5).
 
 ### 3.5 Spacing, radius, shadow and motion today
@@ -196,8 +201,8 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
-| Design System | — | yes (tokens and 14 components) | Partly implemented v2.1 (T-433; T-436, T-437, T-434, T-435 open) | `docs/design/design-system/v2.1/` | First gate (§1.2). v1.1 (`docs/design/design-system/v1.1/`, TASKS T-423 – T-425; v1.0 replaced by v1.1) is still built for the type scale, the fonts and the component looks. v2.0 (`docs/design/design-system/v2.0/`) is the earlier draft that v2.1 supersedes. v2.1 goes into the app in this order: TASKS T-433 (tokens, done), T-436 (fonts and type scale), T-437 (theme switch), T-434 (component looks) and T-435 (form structure) (MEMORY D-294, D-297) |
-| Site header | every page | yes | Implemented v1.1 (same as v1.0 in code) | `docs/design/site-header/v1.1/` | App name, Logout (logged in), language switch; button order Logout → language switch (MEMORY D-249), shown in v1.1. Where v1.1 differs from the code, the built rules of §5 apply. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1. Needs a new design on Design System v2.1 (`spec.md` §7); the theme switch comes in TASKS T-433, the 64 px header in T-434 |
+| Design System | — | yes (tokens and 14 components) | Partly implemented v2.1 (T-433, T-436; T-437, T-434, T-435 open) | `docs/design/design-system/v2.1/` | First gate (§1.2). v1.1 (`docs/design/design-system/v1.1/`, TASKS T-423 – T-425; v1.0 replaced by v1.1) is still built for the component looks. v2.0 (`docs/design/design-system/v2.0/`) is the earlier draft that v2.1 supersedes. v2.1 goes into the app in this order: TASKS T-433 (tokens, done), T-436 (fonts and type scale, done), T-437 (theme switch), T-434 (component looks) and T-435 (form structure) (MEMORY D-294, D-297, D-298) |
+| Site header | every page | yes | Implemented v1.1 (same as v1.0 in code) | `docs/design/site-header/v1.1/` | App name, Logout (logged in), language switch; button order Logout → language switch (MEMORY D-249), shown in v1.1. Where v1.1 differs from the code, the built rules of §5 apply. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1. Needs a new design on Design System v2.1 (`spec.md` §7); the theme switch comes in TASKS T-437, the 64 px header in T-434 |
 | S-03 Login | `/login` | yes | Implemented v1.0 | `docs/design/S-03/v1.0/` | 2FA step built design-independent from Design System v1.1 parts (T-108, MEMORY D-292); its look is still to come. With the auth frame shared by S-04 to S-06. Built in TASKS T-430 (MEMORY D-290). Built on Design System v1.1 and site header v1.1. Needs a new design on Design System v2.1, the 2FA step included (`spec.md` §7) |
 | S-04 Register | `/register` | yes | Implemented v1.0 | `docs/design/S-04/v1.0/` | With the auth frame of S-03 v1.0. Built in TASKS T-431 (MEMORY D-291). Built on Design System v1.1 and site header v1.1. Needs a new design on Design System v2.1 (`spec.md` §7) |
 | S-05 Verification code | `/verify-code` | yes | Not started | `docs/design/S-05/` | Reactivation mode planned |
@@ -236,7 +241,7 @@ Example data for designs: Rahim Uddin, born 14.05.1990, rahim@example.com, custo
 
 ### 7.1 Every page: site header
 
-- **Components:** app name (word mark, `lang="de"`), Logout button (ghost with the `log-out` icon, only while logged in), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron; while saving it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; a menu with flag, language name in its own language and a check mark). Built today; Design System v2.1 changes it: the theme switch after the language switch in TASKS T-433, the 64 px header and the ghost header controls in TASKS T-434.
+- **Components:** app name (word mark, `lang="de"`), Logout button (ghost with the `log-out` icon, only while logged in), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron; while saving it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; a menu with flag, language name in its own language and a check mark). Built today; Design System v2.1 changes it: the theme switch after the language switch in TASKS T-437, the 64 px header and the ghost header controls in TASKS T-434.
 - **States:** logged out (no Logout) · logged in · menu open · language saving (busy, enabled, muted look) · logout failed (`logout.errorText` in a compact error alert under the header, aligned right inside the 1280 px content; `role="alert"`, the focus does not move).
 - **Texts:**
   - `layout.appName`: Behördenbrief Assistant / Behördenbrief Assistant
@@ -246,7 +251,7 @@ Example data for designs: Rahim Uddin, born 14.05.1990, rahim@example.com, custo
   - `languageSwitch.menuLabel`: Language / ভাষা
   - `languageSwitch.englishOption`, `bengaliOption`: English, বাংলা (same in both)
   - `languageSwitch.englishShortCode`, `bengaliShortCode`: EN, বাং (same in both)
-  - New, built in TASKS T-433 (Design System v2.1 `spec.md` §4, MEMORY D-294):
+  - New, built in TASKS T-437 (Design System v2.1 `spec.md` §4, MEMORY D-294):
     - `themeSwitch.triggerLabel` (screen reader name): Theme: {name} / থিম: {name}
     - `themeSwitch.menuLabel`: Theme / থিম
     - `themeSwitch.light`: Light / লাইট
@@ -522,3 +527,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-20 | 0.17 | Header source list (MEMORY D-295). §8 output format (MEMORY D-295): §8.1 page designs use Tailwind classes with one `<style type="text/tailwindcss">` block (v2.1 tokens in `@theme`, named `@utility` rules) that the implementation copies into `app/globals.css`; §8.2 item 6 also names the Google Fonts link; §8.3 the approved v2.1 fonts, external requests only the Tailwind browser script 4.3.5 and one Google Fonts link for the preview; §8.4 Design System v2.1 is the approved exception with plain CSS classes and the same token names |
 | 2026-12-20 | 0.18 | No build-tool names (MEMORY D-296): header and §1 – §8 "design team", "the reviewer", "shared project docs" and "layouts"; §2 "the letter chat"; §8.2 item 2: `design.html` is the source; header source list; row 0.2 reworded. The approved `spec.md` files of the site header v1.0 and v1.1, S-03, S-04 and the Design System v1.0, v1.1, v2.0 and v2.1 changed in place (source line, link and tool words only), no new spec version |
 | 2026-12-20 | 0.19 | Design System v2.1 tokens built (TASKS T-433, MEMORY D-297): §3.2 holds the light and dark values as built, the retired tokens gone; §3.5 radius, shadow per theme and ease as built; §6 row "Design System" "Partly implemented v2.1 (T-433; T-436, T-437, T-434, T-435 open)"; §7.2 the info panel is always dark navy until the S-03 design on v2.1 |
+| 2026-12-20 | 0.20 | Design System v2.1 fonts and type scale built (TASKS T-436, MEMORY D-298): §3.3 the type scale in English and Bengali as built, Bengali line height at least 1.6, error summary links on a 24 px line; §3.4 the five fonts as built, Noto Sans (Latin) removed; §6 row "Design System" "Partly implemented v2.1 (T-433, T-436; T-437, T-434, T-435 open)"; header source list up to D-298; task numbers after the split (MEMORY D-297): §2 the full task order, §3.1 next-themes, §6 site header row, §7.1 theme switch and `themeSwitch.*` keys in T-437 |
