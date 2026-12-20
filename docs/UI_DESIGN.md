@@ -1,12 +1,12 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.14
+**Document Version:** 0.15
 **Status:** Draft
 **Last updated:** 2026-12-20
 
 > This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
-> Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a · Design handoff to the design chat: DESIGN_HANDOFF.md
+> Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a · Design handoff to the design team: DESIGN_HANDOFF.md
 > Items marked **(verify)** must be confirmed in the library or browser documentation during implementation.
 > Where this document needs a change in another document, it is listed in §20 and is not yet approved there.
 
@@ -330,7 +330,7 @@ Every data area has these states. Texts come from the message files.
 
 - UI in **Bengali and English** with a language switch (PRD §4, MEMORY D-004). All texts in `messages/bn.json` and `messages/en.json`; no text in components (RULES §5). Without a language cookie the UI is in **English**; the browser language is not used (MEMORY D-137).
 - Language switch: in the public top bar, in the sidebar and in Profile; a dropdown with a round flag, a short code ("EN", "বাং") and the language names in their own language ("English", "বাংলা"), the same in both message files (MEMORY D-140). The choice is saved by a Server Action in the cookie `NEXT_LOCALE` (`HttpOnly`, `SameSite=Lax`, 1 year, `Secure` in production), which the server reads; the language is not part of the URL (MEMORY D-136, D-139).
-- The explanation, the reply preview and the AI chat are always in Bengali, whatever the UI language (MEMORY D-138).
+- The explanation, the reply preview and the chat answers (letter chat and reply chat) are always in Bengali, whatever the UI language (MEMORY D-138).
 - Tone: polite form "আপনি", short sentences, simple words, no blaming ("ফাইলটি পড়া যায়নি" instead of "আপনি ভুল ফাইল দিয়েছেন").
 - German terms the user will see on paper stay German with a short Bengali explanation the first time, for example "Frist (শেষ তারিখ)", "Aktenzeichen (ফাইল নম্বর)".
 - Buttons start with a verb and say what happens ("চিঠি আপলোড করুন", not "ঠিক আছে").
@@ -415,10 +415,11 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-01 | 0.5 | §14: language cookie `NEXT_LOCALE` read on the server, no language in the URL (verify note done, T-049); default UI language English (UI-O4 decided); AI content always Bengali (MEMORY D-136 – D-138) |
 | 2026-12-01 | 0.6 | §8: own flag SVGs in the language switch as the exception to lucide; §9.2: language switch is a Dropdown Menu with radio items, not a Toggle Group; §9.3: `LanguageSwitch`; §14: dropdown with flags, short codes and language names, cookie attributes (T-050, MEMORY D-139, D-140) |
 | 2026-12-02 | 0.7 | §18.1: icons and manifest built in T-058, all icons drawn in code from one mark (MEMORY D-148); the iOS splash screen check stays open and points to T-324 |
-| 2026-12-18 | 0.8 | Header: pointer to DESIGN_HANDOFF.md, the handoff to the design chat (MEMORY D-241) |
+| 2026-12-18 | 0.8 | Header: pointer to DESIGN_HANDOFF.md, the handoff to the design team (MEMORY D-241) |
 | 2026-12-18 | 0.9 | Design System v1.1 (T-423, MEMORY D-244): §3.1, §3.2 palette and colour tokens with the new contrast values, new own tokens `--primary-pressed`, `--secondary-pressed`, `--destructive-pressed`, `--midnight`, `--midnight-foreground`, `--midnight-muted`, `--glow`, `--focus-halo`; §3.3 primary indigo; §4 h1–h3 from 768 px; §5 radius and shadow tokens; §13 motion tokens; §18.1 manifest and icon colours |
 | 2026-12-18 | 0.10 | T-424 (MEMORY D-245, D-247): §9.2 toast is Base UI Toast, built by the first task that needs it, no Sonner; §9.3 `LanguageSwitch` with 10 px corners, no longer pill-shaped; §12 focus: inputs show a border plus the `--focus-halo`, every other element the 2 px ring with offset |
 | 2026-12-19 | 0.11 | T-425 (MEMORY D-248): §9.3 `ErrorSummary`, `LoadingText`, `Badge`, `MidnightPanel`, `Skeleton`; §10 loading state for page checks |
 | 2026-12-19 | 0.12 | T-426 (MEMORY D-249): §9.3 `LanguageSwitch` saving look (enabled, `--border` border, `--muted-foreground` text) |
 | 2026-12-19 | 0.13 | T-430 (MEMORY D-290): content width and auth page layout as built (floating card, MidnightPanel band or column) |
 | 2026-12-20 | 0.14 | MEMORY D-294: notes "superseded by Design System v2.1, built today" in §2 (style direction), §3.1 – §3.2, §4, §5, §7.4, §9.3 (`Badge`, `MidnightPanel`), §12 (focus), §13 (easing), §16 (weights); §19 UI-O3 decided (light, dark and system theme) |
+| 2026-12-20 | 0.15 | Header and row 0.8: "design team"; §14 content rule: "the chat answers (letter chat and reply chat)" (MEMORY D-296) |

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.22
+**Document Version:** 1.23
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -549,7 +549,7 @@ Total: 435 tasks.
   - Depends on: none open
   - Read: DESIGN_HANDOFF §3, §5, §7.1, §9; `docs/design/design-system/v2.1/`; MEMORY D-153, D-244, D-247, D-248, D-294
   - Learn: Theme tokens for light and dark, and a theme switch without a flash
-  - Note: The theme is stored per browser (MEMORY D-294 Q3); `spec.md` §3.1 says "stored per user", and storage per account stays open as a later backend and frontend task, not created now. Open item until the design chat fixes the spec: the v2.1 Bengali values below 1.6 (`spec.md` lines 141 – 143 and 146). MidnightPanel uses `--midnight` and `--glow` today; this task plans its look after the retirement.
+  - Note: The theme is stored per browser (MEMORY D-294 Q3); `spec.md` §3.1 says "stored per user", and storage per account stays open as a later backend and frontend task, not created now. Open item until the design team fixes the spec: the v2.1 Bengali values below 1.6 (`spec.md` lines 141 – 143 and 146). MidnightPanel uses `--midnight` and `--glow` today; this task plans its look after the retirement.
 
 - [ ] **T-434** · Frontend: Design System v2.1: component looks
   - Done when: every component in `components/ui/` and the own shared components match their looks and states in `spec.md` §3.4 and `design.html` (sections 7 and 8), in light and dark, in English and Bengali; the focus behaviour follows §3.2; the new Button size `lg` (44 px, the full-width main button on auth pages, §3.5); the Badge variants neutral and deadline; the site header is 64 px (§3.5, §5.5) with the header controls of §3.4. Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5). Tests cover the new variants and sizes. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Partly implemented v2.1 (T-433, T-434; T-435 open)"
@@ -2969,3 +2969,4 @@ Total: 435 tasks.
 | 2026-12-19 | 1.20 | T-108 done: optional TOTP 2FA for users, built design-independent on Design System v1.1 (MEMORY D-292); new backend task T-432 (`aal2` on user endpoints for 2FA users) |
 | 2026-12-19 | 1.21 | T-117 done: admin layout with access check, built design-independent on Design System v1.1 (MEMORY D-293); K-72, K-73 |
 | 2026-12-20 | 1.22 | New tasks T-433 (Design System v2.1: tokens, fonts and theme switch), T-434 (component looks) and T-435 (form structure changes) in M03 (MEMORY D-294); the milestone table lists T-432 in M05 (50); M03 27; total 435 |
+| 2026-12-20 | 1.23 | T-433 Note: "design team" (MEMORY D-296) |

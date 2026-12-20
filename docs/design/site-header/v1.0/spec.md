@@ -10,10 +10,10 @@
 | Based on | DESIGN_HANDOFF.md 0.4, §7.1 |
 | Date | 18.12.2026 (approved by the developer) |
 
-## 2. Source artifact
+## 2. Source
 
-- Canvas: "Behördenbrief Assistant – Visual directions", https://claude.ai/artifact/RhUSxnLaaJ8JKq2ibJXcfg
-- Page "Site header": artboards *Site header · 1440 px*, *1024 px*, *768 px* and *375 px*.
+- Canvas: "Behördenbrief Assistant – Visual directions" (not in the repository); this `design.html` is the source.
+- Page "Site header": layouts *Site header · 1440 px*, *1024 px*, *768 px* and *375 px*.
 
 ## 3. Layout and focus behaviour
 

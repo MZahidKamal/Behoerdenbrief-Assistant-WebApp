@@ -10,11 +10,11 @@
 | Based on | DESIGN_HANDOFF.md 0.2 |
 | Date | 18.12.2026 (approved by the developer) |
 
-## 2. Source artifact
+## 2. Source
 
-- Canvas: "Behördenbrief Assistant – Visual directions", https://claude.ai/artifact/RhUSxnLaaJ8JKq2ibJXcfg
-- Page "Design System v1": artboards *Foundations*, *Components* and *Motion*.
-- Page "Directions": the approved look is the artboard *Direction B · Chosen: Orbit with Preview buttons*.
+- Canvas: "Behördenbrief Assistant – Visual directions" (not in the repository); this `design.html` is the source.
+- Page "Design System v1": layouts *Foundations*, *Components* and *Motion*.
+- Page "Directions": the approved look is the layout *Direction B · Chosen: Orbit with Preview buttons*.
 
 ## 3. Focus behaviour
 

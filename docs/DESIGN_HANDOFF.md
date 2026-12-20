@@ -1,14 +1,14 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.17
+**Document Version:** 0.18
 **Status:** Draft
 **Last updated:** 2026-12-20
 
-> This document is the only source the **design chat** reads. It says what the design may change, what it must keep, which pages exist, and which files the design chat must deliver.
-> The design chat cannot see the code or the other documents. Everything it needs is in this file.
-> **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design chat. The approved look is Design System v2.1 (`docs/design/design-system/v2.1/`). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-295.
+> This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
+> The design team cannot see the code or the other documents. Everything it needs is in this file.
+> **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design team. The approved look is Design System v2.1 (`docs/design/design-system/v2.1/`). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-296.
 
 ---
 
@@ -18,16 +18,16 @@
 
 | Role | Does |
 |---|---|
-| Developer | Owns every decision. Reviews and approves each design. Saves the output files under `docs/design/<page-id>/v<major>.<minor>/` and tells the repository side; a docs change in the repository then updates §6 and the version and change log of this file. After every merged change of this file, the developer's review chat updates the copy in the claude.ai Project docs (§1.4) |
-| Design chat | Makes the Design System (tokens and components) and the page designs as artboards at desktop, tablet and phone size. Decides the look with the developer (§4, MEMORY D-294) and keeps the binding technical facts of §5. Delivers the files of §8 for every approved page |
+| Developer | Owns every decision. Reviews and approves each design. Saves the output files under `docs/design/<page-id>/v<major>.<minor>/` and tells the repository side; a docs change in the repository then updates §6 and the version and change log of this file. After every merged change of this file, the reviewer updates the copy in the shared project docs (§1.4) |
+| Design team | Makes the Design System (tokens and components) and the page designs as layouts at desktop, tablet and phone size. Decides the look with the developer (§4, MEMORY D-294) and keeps the binding technical facts of §5. Delivers the files of §8 for every approved page |
 | Implementation task (in the repository, later) | Builds an approved design into the web app, with all tests passing (§9) |
 
 ### 1.2 Gates
 
 1. **Design System first.** No page design is approved before the Design System has an approved version.
-2. **One page at a time.** The developer names the page (screen id from §6). The design chat designs it for desktop, tablet and phone and shows every state of §7.
+2. **One page at a time.** The developer names the page (screen id from §6). The design team designs it for desktop, tablet and phone and shows every state of §7.
 3. **Approval.** Only the developer approves. The approval names the version, for example "S-13 v1.0 approved".
-4. **Output.** After approval the design chat delivers the files of §8. The developer saves them under `docs/design/<page-id>/v<major>.<minor>/` (for example `docs/design/S-13/v1.0/`) and tells the repository side. A docs change in the repository (not the developer by hand) then updates the status in §6, and the version and change log of this file.
+4. **Output.** After approval the design team delivers the files of §8. The developer saves them under `docs/design/<page-id>/v<major>.<minor>/` (for example `docs/design/S-13/v1.0/`) and tells the repository side. A docs change in the repository (not the developer by hand) then updates the status in §6, and the version and change log of this file.
 5. **Implementation.** A separate task builds the design into the app (§9). Until then the app keeps its plain UI (MEMORY D-239).
 
 ### 1.3 Versions
@@ -40,16 +40,16 @@
 
 ### 1.4 Keeping this file current
 
-When this file changes, its version goes up (line 4), the date changes (line 6), and the change log at the end gets a row. The file in the repository (`docs/DESIGN_HANDOFF.md`) is the source. A copy lives in the claude.ai Project docs as `claude/DESIGN_HANDOFF.md`, and the design chat reads that copy, so no upload is needed. After every merged change, the developer's review chat updates the Project copy. The design chat always follows the newest version in the Project docs.
+When this file changes, its version goes up (line 4), the date changes (line 6), and the change log at the end gets a row. The file in the repository (`docs/DESIGN_HANDOFF.md`) is the source. A copy of this file lives in the shared project docs, and the design team reads that copy, so no upload is needed. After every merged change, the reviewer updates that copy. The design team always follows the newest version in the shared project docs.
 
 ## 2. The Product in Short
 
 - **Users:** Bengali-speaking people in Germany who got a letter from a German authority (for example Techniker Krankenkasse, Jobcenter). They often do not understand the German text, fear a fine or a missed deadline, and feel time pressure. The design must **calm first, then guide** (UI_DESIGN §1).
 - **What the app does:** the user uploads a photo of the letter; the app explains it in Bengali, shows the deadline, and helps to write a correct German reply.
-- **Languages:** the whole UI is in **English** (default) or **Bengali**, switched by the user. The explanation, the reply preview and the AI chat are always in Bengali. German text from letters (authority names, reference numbers) stays German.
+- **Languages:** the whole UI is in **English** (default) or **Bengali**, switched by the user. The explanation, the reply preview and the letter chat are always in Bengali. German text from letters (authority names, reference numbers) stays German.
 - **Devices:** **desktop first**, responsive for tablet and phone, with no feature missing on a small screen. The upload screen must also work well with the phone camera (UI_DESIGN §2 principle 6).
 - **Design principles (UI_DESIGN §2):** reassurance first, details after · a deadline is never red (amber with icon and text) · soft, slow motion · honest about uncertainty (calm info style, not error) · never colour alone (colour + icon + text) · trust and privacy visible (disclaimer) · quiet: one primary action per view, few colours, whitespace instead of lines.
-- **Look (current state, MEMORY D-294):** decided by the developer and the design chat. Approved: Design System v2.1 (bold compact, glass cards on an aurora field, serif titles, light and dark theme). Built today: Design System v1.1 (minimal and clean, light only) until TASKS T-433 – T-435.
+- **Look (current state, MEMORY D-294):** decided by the developer and the design team. Approved: Design System v2.1 (bold compact, glass cards on an aurora field, serif titles, light and dark theme). Built today: Design System v1.1 (minimal and clean, light only) until TASKS T-433 – T-435.
 
 ## 3. The Tech the Design Must Fit
 
@@ -150,7 +150,7 @@ A design that needs other named radius, shadow or spacing values delivers them a
 
 ## 4. What the Design May Change
 
-The look is free: the developer and the design chat decide it (MEMORY D-294). The list below names what the look covers; each point keeps the binding facts of §5.
+The look is free: the developer and the design team decide it (MEMORY D-294). The list below names what the look covers; each point keeps the binding facts of §5.
 
 - **Colours:** the values of every token in §3.2, and new tokens, as long as every text pair keeps the contrast of §5 and the meaning of each token stays (for example `--deadline` stays a calm amber, never red).
 - **Type scale and fonts:** sizes, line heights, weights and font families (a new font family or weight needs the developer's approval, §5). Bengali line height stays at least 1.6 (§5).
@@ -449,7 +449,7 @@ Every user page first shows the account check: loading (`userRouteGuard.loadingT
 
 ## 8. Output Format for Every Approved Design
 
-For every approved page (and for the Design System) the design chat delivers these two files, ready to save in `docs/design/<page-id>/v<major>.<minor>/`:
+For every approved page (and for the Design System) the design team delivers these two files, ready to save in `docs/design/<page-id>/v<major>.<minor>/`:
 
 ### 8.1 `design.html`
 
@@ -465,7 +465,7 @@ For every approved page (and for the Design System) the design chat delivers the
 A short file next to `design.html`:
 
 1. Title, version, Design System version and date.
-2. The source artifact: its title and link, so the design can be found again.
+2. Source: this design.html is the source of the design.
 3. Focus behaviour: the focus order, and which element takes the focus after each action.
 4. New text keys, each with its English and Bengali text.
 5. Changed or new tokens: name, value (and the previous value of a changed token), and the contrast ratio of every colour pair that carries text (for example `6.70 on --card`). A page lists only tokens that differ from the Design System version it is built on.
@@ -501,7 +501,7 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | Date | Version | Change |
 |---|---|---|
 | 2026-12-18 | 0.1 | First draft: workflow, product, tech, rules for changes, page status, built screens with states and texts, output format, implementation |
-| 2026-12-18 | 0.2 | §8: the output is one self-contained `design.html` and a short `spec.md`, with rules for `design.html`; `design-tokens.json` and the PNG screenshots removed. §9: the task reads both files, and the hand QA compares the app with `design.html`. §1.1, §1.4: the design chat reads the copy in the claude.ai Project docs, no upload. §3.5: pointer to §8.1, §8.2 (MEMORY D-243) |
+| 2026-12-18 | 0.2 | §8: the output is one self-contained `design.html` and a short `spec.md`, with rules for `design.html`; `design-tokens.json` and the PNG screenshots removed. §9: the task reads both files, and the hand QA compares the app with `design.html`. §1.1, §1.4: the design team reads the copy in the shared project docs, no upload. §3.5: pointer to §8.1, §8.2 (MEMORY D-243) |
 | 2026-12-18 | 0.3 | §6: Design System v1.0 approved by the developer; status "Approved v1.0", output folder `docs/design/design-system/v1.0/` |
 | 2026-12-18 | 0.4 | Header: MEMORY D-244 added to the source documents. §3.2, §3.3, §3.5: the tokens that exist today are those of Design System v1.1 (T-423, MEMORY D-244): changed and new colours, h1–h3 from 768 px, radius, shadow and motion tokens. §6: Design System v1.1 approved by the developer; status "Approved v1.1", output folder `docs/design/design-system/v1.1/`, v1.0 replaced by v1.1 (denser) |
 | 2026-12-18 | 0.5 | Header: MEMORY D-245 – D-247 added to the source documents. §3.5: the components use the tokens since T-424. §5: focus rule: inputs show a 2 px `--ring` border plus the `--focus-halo` and no offset ring; every other focusable element keeps the 2 px ring with a 2 px offset (spec.md §3). §6: Design System row "Partly implemented v1.1 (T-424; T-425 open)"; new status value "Partly implemented vX.Y". §7.1: the language switch is an outline button with 10 px corners, no longer pill-shaped (T-424, MEMORY D-247) |
@@ -517,3 +517,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-19 | 0.15 | §3.1: versions of Next.js (16.5.1), next-intl (4.17.2) and lucide-react (1.91.0) after Dependabot PR #169 |
 | 2026-12-20 | 0.16 | Header: principle of MEMORY D-294 (the look is free; this file binds the technical facts only) and D-294 added to the source documents. §1.1, §2, §3.1 – §3.5: look parts as built today, approved look Design System v2.1; next-themes and the v2.1 fonts approved. §4: the look is free. §5: binding technical facts; accessibility baseline with Bengali line height at least 1.6. §6: Design System "Approved v2.1", output folder `docs/design/design-system/v2.1/`, v2.0 the superseded draft; site header, S-03 (with the 2FA step), S-04 and S-16 need v2.1 designs. §7.1: `themeSwitch.*` keys; §7.1, §7.2, §7.5, §7.9, §7.11: marks for TASKS T-433 – T-435. §9: hand QA in the light and the dark theme |
 | 2026-12-20 | 0.17 | Header source list (MEMORY D-295). §8 output format (MEMORY D-295): §8.1 page designs use Tailwind classes with one `<style type="text/tailwindcss">` block (v2.1 tokens in `@theme`, named `@utility` rules) that the implementation copies into `app/globals.css`; §8.2 item 6 also names the Google Fonts link; §8.3 the approved v2.1 fonts, external requests only the Tailwind browser script 4.3.5 and one Google Fonts link for the preview; §8.4 Design System v2.1 is the approved exception with plain CSS classes and the same token names |
+| 2026-12-20 | 0.18 | No build-tool names (MEMORY D-296): header and §1 – §8 "design team", "the reviewer", "shared project docs" and "layouts"; §2 "the letter chat"; §8.2 item 2: `design.html` is the source; header source list; row 0.2 reworded. The approved `spec.md` files of the site header v1.0 and v1.1, S-03, S-04 and the Design System v1.0, v1.1, v2.0 and v2.1 changed in place (source line, link and tool words only), no new spec version |
