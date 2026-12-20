@@ -8,11 +8,11 @@
 | Version | design-system v2.0 (replaces v1.1) |
 | Date | 19.12.2026, approved by the developer |
 | Direction | Bold compact: compact sizes, glass cards on an aurora field, serif titles with one italic accent word, light and dark theme |
-| Design decisions | Taken by the developer and the design team (19.12.2026). From DESIGN_HANDOFF only the technical parts apply: stack, routes, fields and their order, validation, text keys, data, behaviour, output format |
+| Design decisions | Taken by the developer (19.12.2026). From DESIGN_HANDOFF only the technical parts apply: stack, routes, fields and their order, validation, text keys, data, behaviour, output format |
 
 ## 2. Source
 
-- Built by the design team on 19.12.2026; `design.html` is the source. Earlier drafts: the design team's visual-direction canvas (not in the repo), page "Design System v2.0 (draft)" (superseded by this file).
+- This `design.html` is the source of the design.
 
 ## 3. Themes, layout and focus
 

@@ -12,9 +12,7 @@
 
 ## 2. Source
 
-- Canvas: "Behördenbrief Assistant – Visual directions" (not in the repository); this `design.html` is the source.
-- Page "Design System v1": layouts *Foundations*, *Components* and *Motion*.
-- Page "Directions": the approved look is the layout *Direction B · Chosen: Orbit with Preview buttons*.
+- This `design.html` is the source of the design.
 
 ## 3. Focus behaviour
 

@@ -12,8 +12,7 @@
 
 ## 2. Source
 
-- Canvas: "Behördenbrief Assistant – Visual directions" (not in the repository); this `design.html` is the source.
-- Page "Site header": layouts *Site header v1.1 · 1440 px*, *1024 px*, *768 px* and *375 px*.
+- This `design.html` is the source of the design.
 
 ## 3. Layout and focus behaviour
 
