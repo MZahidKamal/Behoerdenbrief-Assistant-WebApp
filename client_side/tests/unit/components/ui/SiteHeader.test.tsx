@@ -132,13 +132,14 @@ describe("SiteHeader", () => {
     expect(appNameClassNames).toContain("text-foreground");
   });
 
-  it("test_render_site_header_is_56px_high_when_rendered", () => {
+  it("test_render_site_header_is_64px_high_when_rendered", () => {
     // Act
     renderSiteHeader("en");
 
-    // Assert: site header spec.md §3.1.
+    // Assert: site header v2.0 spec.md §2, a 64px bar.
     const bannerClassNames = Array.from(screen.getByRole("banner").classList);
-    expect(bannerClassNames).toContain("h-14");
+    expect(bannerClassNames).toContain("h-16");
+    expect(bannerClassNames).not.toContain("h-14");
   });
 
   it("test_render_site_header_shows_logout_error_under_banner_when_failed", () => {

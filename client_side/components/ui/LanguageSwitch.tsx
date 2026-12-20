@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -114,7 +115,7 @@ export function LanguageSwitch() {
           <ChevronDownIcon
             aria-hidden="true"
             className={cn(
-              "size-4 text-muted-foreground transition-transform",
+              "size-3.5 text-muted-foreground transition-transform",
               "group-data-popup-open/button:rotate-180",
               "motion-reduce:transition-none",
             )}
@@ -126,6 +127,7 @@ export function LanguageSwitch() {
           its own language; the check mark shows the current one. The
           menu closes after a choice. */}
       <DropdownMenuContent align="end">
+        <DropdownMenuLabel>{translateLanguageSwitch("menuLabel")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           aria-label={translateLanguageSwitch("menuLabel")}
           value={currentLocale}

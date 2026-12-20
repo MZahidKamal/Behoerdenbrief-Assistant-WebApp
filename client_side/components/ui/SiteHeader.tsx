@@ -19,13 +19,13 @@ export function SiteHeader() {
   // The app name is a plain word mark for now (UI_DESIGN §18.1). The
   // language switch sits on the right (UI_DESIGN §7.4, §14), the theme
   // switch right after it (DESIGN_HANDOFF §7.1, TASKS T-437).
-  // Sizes from the site header design (spec.md §3.1): 56px high, content
+  // Sizes from the site header design (v2.0 spec.md §2): 64px high, content
   // up to 1280px. The app name is German (lang="de") and may wrap on
   // phones. LogoutArea is a Client Component; the header stays rendered
   // on the server and is passed in as children.
   return (
     <LogoutArea>
-      <header className="h-14 border-b border-border bg-card">
+      <header className="h-16 border-b border-border bg-card">
         <div
           className={cn(
             "mx-auto flex h-full w-full max-w-7xl items-center",

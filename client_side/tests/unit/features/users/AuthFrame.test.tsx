@@ -168,4 +168,20 @@ describe("AuthFrame", () => {
       );
     }
   });
+
+  it("test_render_auth_frame_texts_use_medium_weight_not_semibold", () => {
+    // Act
+    const container = renderAuthFrame();
+
+    // Assert: the tagline and the point numbers use weight 500, not 600,
+    // so Bengali keeps its shapes (the developer's decision).
+    expect(container.querySelectorAll(".font-semibold")).toHaveLength(0);
+    const pointNumbers = getElement(container, "ol").querySelectorAll(
+      "li > span:first-child",
+    );
+    expect(pointNumbers.length).toBe(3);
+    for (const pointNumber of Array.from(pointNumbers)) {
+      expect(Array.from(pointNumber.classList)).toContain("font-medium");
+    }
+  });
 });

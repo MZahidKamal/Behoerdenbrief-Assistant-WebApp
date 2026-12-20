@@ -40,7 +40,7 @@ export function AdminNavigation() {
               <Link
                 href={adminNavigationItem.path}
                 aria-current={isOpenPage ? "page" : undefined}
-                className={cn("text-body", linkClassName, isOpenPage && "font-semibold")}
+                className={cn("text-body", linkClassName, isOpenPage && "font-medium")}
               >
                 {translateAdminNavigation(adminNavigationItem.messageKey)}
               </Link>

@@ -9,6 +9,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -87,23 +88,199 @@ describe("DropdownMenu", () => {
     });
   });
 
-  it("test_open_dropdown_menu_uses_v1_1_radius_and_shadow_when_open", () => {
+  it("test_open_dropdown_menu_uses_card_surface_with_inner_ring", () => {
     // Act
     renderOpenPeriodMenu();
 
-    // Assert: spec.md §5.4 and §5.5, 10px corners and the menu shadow.
+    // Assert: site header design.html `menu-surface`: 10px corners, a 1px
+    // inner --border-strong ring with the menu shadow, and the --card
+    // surface (the developer's look decision) in place of a border.
     const menuClassNames = Array.from(screen.getByRole("menu").classList);
-    expect(menuClassNames).toContain("rounded-input");
-    expect(menuClassNames).toContain("shadow-menu");
+    expect(menuClassNames).toEqual(
+      expect.arrayContaining([
+        "rounded-input",
+        "bg-card",
+        "text-card-foreground",
+        "shadow-[inset_0_0_0_1px_var(--border-strong),var(--theme-shadow-menu)]",
+      ]),
+    );
+    expect(menuClassNames).not.toContain("border");
+    expect(menuClassNames).not.toContain("bg-popover");
   });
 
-  it("test_open_dropdown_menu_gives_chosen_item_accent_when_value_is_day", () => {
+  it("test_open_dropdown_menu_gives_chosen_item_primary_16_percent", () => {
     // Act
     renderOpenPeriodMenu();
 
-    // Assert: design.html, the chosen item has the accent background.
+    // Assert: design.html, the chosen item is --primary at 16 % and keeps
+    // it while highlighted; other highlighted items get --accent.
     const dayItem = screen.getByRole("menuitemradio", { name: "Day" });
     expect(dayItem.hasAttribute("data-checked")).toBe(true);
-    expect(Array.from(dayItem.classList)).toContain("data-checked:bg-accent");
+    const dayItemClassNames = Array.from(dayItem.classList);
+    expect(dayItemClassNames).toEqual(
+      expect.arrayContaining([
+        "data-checked:bg-primary/16",
+        "data-highlighted:not-data-checked:bg-accent",
+      ]),
+    );
+    expect(dayItemClassNames).not.toContain("data-checked:bg-accent");
+  });
+
+  it("test_dropdown_radio_item_is_36px_with_8px_corners_and_inner_focus", () => {
+    // Act
+    renderOpenPeriodMenu();
+
+    // Assert: design.html, 36px items (44px on touch), 8px corners, 14px
+    // text at 400 (text-body gives Bengali its 23px line) and the focus
+    // outline 2px inside the item.
+    const weekItem = screen.getByRole("menuitemradio", { name: "Week" });
+    const weekItemClassNames = Array.from(weekItem.classList);
+    expect(weekItemClassNames).toEqual(
+      expect.arrayContaining([
+        "min-h-9",
+        "pointer-coarse:min-h-11",
+        "rounded-menu-item",
+        "px-2.5",
+        "text-body",
+        "font-normal",
+        "focus-visible:-outline-offset-2",
+      ]),
+    );
+    expect(weekItemClassNames).not.toContain("min-h-10");
+  });
+
+  it("test_dropdown_menu_fades_in_with_a_short_downward_move", () => {
+    // Act
+    renderOpenPeriodMenu();
+
+    // Assert: design.html `animate-menu-in`: it fades in and moves down by
+    // half the motion distance in 150ms; no motion with reduce motion.
+    const menuClassNames = Array.from(screen.getByRole("menu").classList);
+    expect(menuClassNames).toEqual(
+      expect.arrayContaining([
+        "duration-(--duration-fast)",
+        "ease-enter",
+        "data-starting-style:opacity-0",
+        "data-starting-style:translate-y-[calc(var(--motion-distance)*-0.5)]",
+        "motion-reduce:transition-none",
+      ]),
+    );
+    expect(menuClassNames).not.toContain("data-starting-style:scale-95");
+  });
+
+  it("test_dropdown_menu_label_is_an_aria_hidden_eyebrow", () => {
+    // Act
+    render(
+      <DropdownMenu>
+        <DropdownMenuTrigger>Period</DropdownMenuTrigger>
+        <DropdownMenuContent>
+          <DropdownMenuLabel>Periods</DropdownMenuLabel>
+          <DropdownMenuRadioGroup aria-label="Periods" value="day">
+            <DropdownMenuRadioItem value="day">Day</DropdownMenuRadioItem>
+          </DropdownMenuRadioGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Period" }));
+
+    // Assert: design.html `menu-label`, a visible eyebrow hidden from
+    // screen readers (the group keeps its own name); mono 11px upper case
+    // in --subtle-foreground, in Bengali the sans 12/20.
+    expect(screen.getByRole("group", { name: "Periods" })).toBeDefined();
+    const labelElement = screen.getByText("Periods");
+    expect(labelElement.getAttribute("aria-hidden")).toBe("true");
+    expect(labelElement.getAttribute("data-slot")).toBe("dropdown-menu-label");
+    expect(Array.from(labelElement.classList)).toEqual(
+      expect.arrayContaining([
+        "font-mono",
+        "text-[11px]",
+        "leading-4",
+        "uppercase",
+        "tracking-[0.12em]",
+        "text-subtle-foreground",
+        "[&:lang(bn)]:font-sans",
+        "[&:lang(bn)]:text-[12px]",
+        "[&:lang(bn)]:leading-5",
+        "[&:lang(bn)]:normal-case",
+      ]),
+    );
+  });
+
+  it("test_keyboard_open_focuses_the_checked_item_not_the_first", async () => {
+    // Arrange
+    renderPeriodMenuWithWeekChosen();
+    const triggerElement = screen.getByRole("button", { name: "Period" });
+    triggerElement.focus();
+
+    // Act
+    fireEvent.keyDown(triggerElement, { key: "ArrowDown" });
+
+    // Assert: site header spec.md §3, opening moves the focus to the
+    // active item (MEMORY K-75).
+    await waitFor(() => {
+      const weekItem = screen.getByRole("menuitemradio", { name: "Week" });
+      expect(document.activeElement).toBe(weekItem);
+      expect(weekItem.hasAttribute("data-highlighted")).toBe(true);
+    });
+    const dayItem = screen.getByRole("menuitemradio", { name: "Day" });
+    expect(dayItem.hasAttribute("data-highlighted")).toBe(false);
+  });
+
+  it("test_mouse_open_focuses_the_checked_item", async () => {
+    // Arrange
+    renderPeriodMenuWithWeekChosen();
+
+    // Act
+    fireEvent.click(screen.getByRole("button", { name: "Period" }), {
+      detail: 1,
+    });
+
+    // Assert
+    await waitFor(() => {
+      const weekItem = screen.getByRole("menuitemradio", { name: "Week" });
+      expect(document.activeElement).toBe(weekItem);
+    });
+  });
+
+  it("test_arrow_down_after_mouse_open_goes_to_item_after_checked", async () => {
+    // Arrange
+    renderPeriodMenuWithWeekChosen();
+    fireEvent.click(screen.getByRole("button", { name: "Period" }), {
+      detail: 1,
+    });
+    const weekItem = await screen.findByRole("menuitemradio", { name: "Week" });
+    await waitFor(() => {
+      expect(document.activeElement).toBe(weekItem);
+    });
+
+    // Act
+    fireEvent.keyDown(weekItem, { key: "ArrowDown" });
+
+    // Assert: the checked item is also the highlighted one (MEMORY K-75),
+    // so the arrow key moves on from it, not from the first item.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        screen.getByRole("menuitemradio", { name: "Month" }),
+      );
+    });
   });
 });
+
+/**
+ * Render a closed menu with the items "Day", "Week" (chosen) and
+ * "Month", so the chosen item is neither the first nor the last one.
+ */
+function renderPeriodMenuWithWeekChosen() {
+  render(
+    <DropdownMenu>
+      <DropdownMenuTrigger>Period</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuRadioGroup value="week">
+          <DropdownMenuRadioItem value="day">Day</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="week">Week</DropdownMenuRadioItem>
+          <DropdownMenuRadioItem value="month">Month</DropdownMenuRadioItem>
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>,
+  );
+}

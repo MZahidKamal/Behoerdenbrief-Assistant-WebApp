@@ -235,20 +235,38 @@ test("test_theme_menu_works_by_keyboard_and_returns_the_focus", async ({
   await page.keyboard.press("Tab");
   await expect(themeTrigger).toBeFocused();
 
-  // Opening focuses the first item, not the checked one (MEMORY K-75,
-  // spec.md §3.2, for T-434); arrows move between items; a choice closes
-  // the menu and returns the focus.
+  // Opening focuses the checked item, not the first one (MEMORY K-75,
+  // spec.md §3.2); arrows move between items; a choice closes the menu
+  // and returns the focus.
   await page.keyboard.press("Enter");
   await expect(
-    page.getByRole("menuitemradio", { name: "Light" }),
+    page.getByRole("menuitemradio", { name: "System" }),
   ).toBeFocused();
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowUp");
   await expect(page.getByRole("menuitemradio", { name: "Dark" })).toBeFocused();
   await page.keyboard.press("Enter");
 
   await expect(page.getByRole("menu")).toBeHidden();
   await expect(page.getByRole("button", { name: "Theme: Dark" })).toBeFocused();
   await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+});
+
+test("test_arrow_down_after_mouse_open_goes_to_item_after_checked", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  await page.getByRole("button", { name: "Theme: System" }).click();
+  await page.getByRole("menuitemradio", { name: "Dark" }).click();
+  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
+
+  // A mouse open focuses the checked item (MEMORY K-75), so the arrow
+  // key moves on from it, not from the first item.
+  await page.getByRole("button", { name: "Theme: Dark" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Dark" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    page.getByRole("menuitemradio", { name: "System" }),
+  ).toBeFocused();
 });
 
 test("test_theme_menu_has_no_motion_with_reduced_motion", async ({ page }) => {
@@ -295,13 +313,14 @@ test("test_midnight_panel_stays_dark_navy_in_both_themes", async ({
   expect(panelBackgroundInLightTheme).not.toBe(pageBackgroundInLightTheme);
 });
 
-test("test_theme_trigger_is_36px_square_with_a_mouse", async ({ page }) => {
+test("test_theme_trigger_is_32px_square_with_a_mouse", async ({ page }) => {
   await openHydratedPage(page, "/login");
 
+  // Site header v2.0 spec.md §2: a 32px header control.
   const triggerBox = await page
     .getByRole("button", { name: "Theme: System" })
     .boundingBox();
-  expect([triggerBox?.width, triggerBox?.height]).toEqual([36, 36]);
+  expect([triggerBox?.width, triggerBox?.height]).toEqual([32, 32]);
 });
 
 test.describe("touch mode", () => {

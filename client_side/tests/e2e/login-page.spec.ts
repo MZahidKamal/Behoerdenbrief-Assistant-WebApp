@@ -31,6 +31,7 @@ import {
   setLocaleCookie,
   type EndToEndLocale,
 } from "@/tests/e2e/support/page-helpers";
+import bengaliMessages from "@/messages/bn.json";
 
 // A tall window, so the page never scrolls down and no scrollbar takes
 // width from the layout.
@@ -181,6 +182,33 @@ test("test_point_texts_and_numbers_are_13px_at_375px", async ({ page }) => {
   expect(pointFontSizes).toEqual(Array(6).fill("13px"));
   await expect(page.locator("ol li > span").first()).toHaveText("01");
 });
+
+// The tagline is 17px below 1024px and 24px from 1024px; in Bengali its
+// line height is at least 1.6 of the size (DESIGN_HANDOFF §5).
+for (const [width, fontSize] of [
+  [375, 17],
+  [1440, 24],
+] as const) {
+  test(`test_bengali_tagline_line_height_is_at_least_1_6_at_${width}px`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, "bn");
+    await openLoginPageAtWidth(page, width);
+
+    const taglineSizes = await page
+      .getByText(bengaliMessages.authLayout.tagline)
+      .evaluate((tagline) => {
+        const taglineStyle = getComputedStyle(tagline);
+        return {
+          fontSize: Number.parseFloat(taglineStyle.fontSize),
+          lineHeight: Number.parseFloat(taglineStyle.lineHeight),
+        };
+      });
+
+    expect(taglineSizes.fontSize).toBe(fontSize);
+    expect(taglineSizes.lineHeight / taglineSizes.fontSize).toBeGreaterThanOrEqual(1.6);
+  });
+}
 
 test("test_legal_links_are_centred_under_the_card", async ({ page }) => {
   await openLoginPageAtWidth(page, 1440);
