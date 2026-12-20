@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.16
+**Document Version:** 0.17
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -43,7 +43,7 @@ Style direction: minimal and clean. No purple or pink "AI" gradients, no glassmo
 
 ### 3.1 Palette: Design System v1.1 and the 60-30-10 rule
 
-> Superseded by Design System v2.1 (MEMORY D-294, D-297): TASKS T-433 built the v2.1 light and dark colour values; the values in §3.1 and §3.2 are the old v1.1 values, and DESIGN_HANDOFF §3.2 holds the built ones. `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow` are gone. The pages stay light until the theme switch of TASKS T-437; type and fonts follow in TASKS T-436.
+> Superseded by Design System v2.1 (MEMORY D-294, D-297): TASKS T-433 built the v2.1 light and dark colour values; the values in §3.1 and §3.2 are the old v1.1 values, and DESIGN_HANDOFF §3.2 holds the built ones. `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow` are gone. The pages stay light until the theme switch of TASKS T-437; TASKS T-436 built the v2.1 type and fonts (§4, MEMORY D-298).
 
 The palette follows the **60-30-10 rule**, adapted for an app:
 
@@ -112,34 +112,39 @@ Every text pair below was computed against WCAG 2.2 AA (text at least 4.5:1, UI 
 
 ## 4. Typography
 
-> Superseded by Design System v2.1 (MEMORY D-294): the fonts, the 16 px base size, the weights and the type scale below are built today until TASKS T-433. Bengali line height stays at least 1.6.
+> Built with Design System v2.1 `spec.md` §5.3 in TASKS T-436 (MEMORY D-294, D-298). Bengali line height is at least 1.6 for every text style.
 
 | Item | Value |
 |---|---|
-| Fonts | **Noto Sans** (Latin, German umlauts) and **Noto Sans Bengali**, loaded with `next/font/google` (§16); the Bengali subset is `bengali` (checked in Next.js 16.4.6) |
-| Font stack | `"Noto Sans", "Noto Sans Bengali", system-ui, sans-serif` |
-| Base size | **16 px** body text; never below 14 px for content |
-| Line height | 1.6 for body text (Bengali conjuncts and vowel signs need room), 1.3 for headings |
-| Weights | 400 regular, 500 medium (labels, buttons), 600 semibold (headings) |
+| Fonts | **Geist** (Latin text, German umlauts), **Instrument Serif** (English titles), **Noto Sans Bengali** (Bengali text and titles), **Geist Mono** (numbers, codes, dates, reference numbers) and **Tiro Bangla** (the accent word of a Bengali title), loaded with `next/font/google` (§16) |
+| Font stack | Text: `Geist, "Noto Sans Bengali", system-ui, sans-serif`; English titles: `"Instrument Serif", "Noto Sans Bengali", serif` |
+| Base size | **14 px** body text (`text-body`); hints, labels and meta data 13 px (`text-small`). The v1.1 rule "never below 14 px for content" was a look rule; it is no longer binding (MEMORY D-294, D-298) |
+| Line height | English as `spec.md` §5.3; Bengali never below 1.6 (Bengali conjuncts and vowel signs need room), raised to the next whole pixel where `spec.md` is lower (MEMORY D-297 Q3) |
+| Weights | 300 light (text, Bengali titles), 400 regular (English titles, captions, buttons), 500 medium (`text-h3` in English, labels) |
 | Numbers | Tabular numbers (`font-variant-numeric: tabular-nums`) in tables, counters and amounts |
 | Reading width | Long text (explanation, legal pages) at most 720 px wide, about 65–75 characters per line |
 | Long German words | Elements with German text get `lang="de"` and `hyphens: auto`; names and file references may break with `overflow-wrap: anywhere` (§15) |
 
-Type scale (desktop from 768 px / phone; Design System v1.1, MEMORY D-244):
+Type scale (phone / from 768 px; Design System v2.1, MEMORY D-298):
 
-| Token | Desktop size / line height | Phone | Use |
+| Token | English | Bengali | Use |
 |---|---|---|---|
-| `text-h1` | 28 / 36 px | 24 / 32 px | Page title |
-| `text-h2` | 22 / 30 px | 20 / 28 px | Section title |
-| `text-h3` | 18 / 26 px | 18 / 26 px | Card title |
-| `text-lead` | 18 / 29 px | 17 / 27 px | Reassurance block, first line of the summary |
-| `text-body` | 16 / 26 px | 16 / 26 px | Default text |
-| `text-small` | 14 / 22 px | 14 / 22 px | Hints, meta data, table cells |
-| `text-caption` | 12 / 18 px | 12 / 18 px | Only badges and tiny labels; never for content |
+| `text-display` | 40 / 44 px · 60 / 63 px | 32 / 52 px · 46 / 74 px | Auth and landing hero |
+| `text-h1` | 32 / 36 px · 40 / 44 px | 26 / 42 px · 32 / 52 px | Page title |
+| `text-h2` | 22 / 26 px · 26 / 30 px | 20 / 32 px · 22 / 36 px | Section title |
+| `text-h3` | 16 / 22 px | 16 / 26 px | Card title |
+| `text-lead` | 16 / 24 px | 16 / 26 px | Reassurance block, first line of the summary |
+| `text-body` | 14 / 20 px | 14 / 23 px | Default text |
+| `text-small` | 13 / 18 px | 13 / 21 px | Hints, meta data, table cells |
+| `text-caption` | 12 / 16 px | 12 / 20 px | Only badges and tiny labels; never for content |
+| `text-button` | 15 / 20 px | 15 / 24 px | Buttons (used from TASKS T-434) |
+| `text-eyebrow` | 11 / 16 px, uppercase | 12 / 20 px | Small label above a title |
+
+A link or button in small text still needs the 24 px target size (§12): the error summary links are one 24 px line (MEMORY D-298).
 
 ## 5. Spacing, Radius, Shadow
 
-> Superseded by Design System v2.1 (MEMORY D-294, D-297): TASKS T-433 built the v2.1 radius and shadow values (shadows per theme; DESIGN_HANDOFF §3.5), so the radius and shadow values below are the old v1.1 values. Page padding and content width below are built today until TASKS T-434. Type and fonts follow in TASKS T-436.
+> Superseded by Design System v2.1 (MEMORY D-294, D-297): TASKS T-433 built the v2.1 radius and shadow values (shadows per theme; DESIGN_HANDOFF §3.5), so the radius and shadow values below are the old v1.1 values. Page padding and content width below are built today until TASKS T-434. TASKS T-436 built the v2.1 type and fonts (§4, MEMORY D-298).
 
 | Item | Value |
 |---|---|
@@ -351,7 +356,7 @@ Every data area has these states. Texts come from the message files.
 | Topic | Rule |
 |---|---|
 | Font loading | `next/font/google` downloads the fonts at build time and serves them from our own domain, so the browser never calls Google and the frontend CSP needs no font host (SECURITY §12, TASKS T-370) |
-| Font subsets and weights | Only the `latin`, `latin-ext` (umlauts, ß) and Bengali subsets, only the weights 400, 500 and 600 (built today; Design System v2.1 adds weight 300 and the families of `spec.md` §5.3 in TASKS T-433, MEMORY D-294) |
+| Font subsets and weights | Geist, Geist Mono and Instrument Serif load only the `latin` and `latin-ext` (umlauts, ß) subsets; Noto Sans Bengali and Tiro Bangla only the `bengali` subset. Only the weights and styles of Design System v2.1 `spec.md` §5.3 load (TASKS T-436, MEMORY D-298). Geist Mono and Tiro Bangla are not preloaded, because few texts use them |
 | Font display | `display: swap`, so text is visible at once with the fallback font |
 | Images | Letter page thumbnails are made in the browser from the selected files; no large images on public pages; icons are SVG |
 | Code | Components are added only when needed (§9.1); heavy parts (the crop tool, the PDF preview frame) load only on the screens that use them |
@@ -424,3 +429,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-20 | 0.14 | MEMORY D-294: notes "superseded by Design System v2.1, built today" in §2 (style direction), §3.1 – §3.2, §4, §5, §7.4, §9.3 (`Badge`, `MidnightPanel`), §12 (focus), §13 (easing), §16 (weights); §19 UI-O3 decided (light, dark and system theme) |
 | 2026-12-20 | 0.15 | Header and row 0.8: "design team"; §14 content rule: "the chat answers (letter chat and reply chat)" (MEMORY D-296) |
 | 2026-12-20 | 0.16 | Notes in §3.1 – §3.2 and §5: the v2.1 colour, radius and shadow values are built in TASKS T-433; type and fonts follow in TASKS T-436 (MEMORY D-297) |
+| 2026-12-20 | 0.17 | §4 the v2.1 fonts and type scale as built in TASKS T-436, English and Bengali, the v1.1 "never below 14 px" rule dropped, the 24 px target size for links in small text; §16 the subsets, weights and preload of the five fonts; notes in §3 and §5: T-436 built the type and fonts (MEMORY D-298) |

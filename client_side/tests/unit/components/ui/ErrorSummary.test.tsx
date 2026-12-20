@@ -98,4 +98,20 @@ describe("ErrorSummary", () => {
     expect(errorSummaryClassNames).toContain("rounded-alert");
     expect(errorSummaryClassNames).toContain("focus:outline-ring");
   });
+
+  it("test_render_error_summary_links_are_24px_high_blocks", () => {
+    // Act
+    render(
+      <ErrorSummary title="Please fix the following:" items={errorSummaryItems} />,
+    );
+
+    // Assert: every link is an inline block on a 24px line, the target
+    // size of WCAG 2.2 AA (MEMORY D-298).
+    for (const linkElement of screen.queryAllByRole("link")) {
+      const linkClassNames = Array.from(linkElement.classList);
+      expect(linkClassNames).toContain("inline-block");
+      expect(linkClassNames).toContain("leading-6");
+    }
+    expect(screen.queryAllByRole("link")).toHaveLength(2);
+  });
 });

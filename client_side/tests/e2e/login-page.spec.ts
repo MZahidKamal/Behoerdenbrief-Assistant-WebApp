@@ -167,7 +167,7 @@ for (const { width, panelWidth } of columnPanelCases) {
   });
 }
 
-test("test_point_texts_and_numbers_are_14px_at_375px", async ({ page }) => {
+test("test_point_texts_and_numbers_are_13px_at_375px", async ({ page }) => {
   await openLoginPageAtWidth(page, 375);
 
   const pointFontSizes = await page
@@ -176,8 +176,9 @@ test("test_point_texts_and_numbers_are_14px_at_375px", async ({ page }) => {
       pointParts.map((pointPart) => getComputedStyle(pointPart).fontSize),
     );
 
-  // Numbers and texts, three of each; never below 14px (DESIGN_HANDOFF §4).
-  expect(pointFontSizes).toEqual(Array(6).fill("14px"));
+  // Numbers and texts, three of each, in text-small 13px (Design System
+  // v2.1 spec.md §5.3; MEMORY D-298).
+  expect(pointFontSizes).toEqual(Array(6).fill("13px"));
   await expect(page.locator("ol li > span").first()).toHaveText("01");
 });
 

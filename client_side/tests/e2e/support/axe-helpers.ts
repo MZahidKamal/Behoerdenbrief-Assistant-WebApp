@@ -1,5 +1,5 @@
 import AxeBuilder from "@axe-core/playwright";
-import type { Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
 
 // The axe rule tags of WCAG 2.0, 2.1 and 2.2, levels A and AA.
 const wcagLevelAaTags = [
@@ -12,11 +12,14 @@ const wcagLevelAaTags = [
 
 /**
  * Run axe on the page as it is now, against WCAG 2.2 AA (UI_DESIGN §12).
+ * After a client redirect the page title can come a moment later than the
+ * content, so the check waits for a non-empty title first (MEMORY K-74).
  *
  * @param page - The Playwright page.
  * @returns The rules that the page breaks.
  */
 export async function findAxeViolations(page: Page) {
+  await expect(page).toHaveTitle(/\S/);
   const axeResults = await new AxeBuilder({ page })
     .withTags(wcagLevelAaTags)
     .analyze();

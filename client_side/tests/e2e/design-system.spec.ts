@@ -1,7 +1,7 @@
 /**
  * E2E tests of the design system in the browser: colours, radius and
  * focus halo of Design System v2.1 (docs/design/design-system/v2.1/
- * spec.md §5.1, §5.4, §5.6), the v1.1 type sizes until TASKS T-436
+ * spec.md §5.1, §5.4, §5.6), the v2.1 type scale and fonts (§5.3)
  * (UI_DESIGN §3–§5, §9,
  * §12, §13; TASKS T-428): the token colours, focus rings, icons, type
  * sizes, buttons, inputs, checkbox, error alert, profile cards, the
@@ -188,32 +188,35 @@ test("test_favicon_and_app_icons_are_served_in_brand_primary", async ({
   expect(fillPixels).toEqual(Array(3).fill(brandPrimaryPixel));
 });
 
-test("test_h1_is_24px_on_phone_and_28px_from_768px", async ({ page }) => {
+test("test_h1_is_32px_on_phone_and_40px_from_768px", async ({ page }) => {
   await openPageAtWidth(page, "/login", 375);
   const heading = page.locator("h1");
 
-  await expect(heading).toHaveCSS("font-size", "24px");
-  await expect(heading).toHaveCSS("line-height", "32px");
+  // spec.md §5.3: Instrument Serif 400, 32/36px, then 40/44px.
+  await expect(heading).toHaveCSS("font-size", "32px");
+  await expect(heading).toHaveCSS("line-height", "36px");
+  await expect(heading).toHaveCSS("font-weight", "400");
   await page.setViewportSize({ width: 768, height: tallViewportHeight });
 
-  await expect(heading).toHaveCSS("font-size", "28px");
-  await expect(heading).toHaveCSS("line-height", "36px");
+  await expect(heading).toHaveCSS("font-size", "40px");
+  await expect(heading).toHaveCSS("line-height", "44px");
 });
 
-test("test_h2_is_20px_on_phone_and_22px_from_768px", async ({ page }) => {
+test("test_h2_is_22px_on_phone_and_26px_from_768px", async ({ page }) => {
   await openLoggedInProfile(page, 375);
   const heading = page.getByRole("heading", { level: 2 }).first();
 
-  await expect(heading).toHaveCSS("font-size", "20px");
-  await expect(heading).toHaveCSS("line-height", "28px");
+  // spec.md §5.3: 22/26px, then 26/30px.
+  await expect(heading).toHaveCSS("font-size", "22px");
+  await expect(heading).toHaveCSS("line-height", "26px");
   await page.setViewportSize({ width: 768, height: tallViewportHeight });
 
-  await expect(heading).toHaveCSS("font-size", "22px");
+  await expect(heading).toHaveCSS("font-size", "26px");
   await expect(heading).toHaveCSS("line-height", "30px");
 });
 
 for (const width of [375, 768]) {
-  test(`test_h3_token_is_18px_with_26px_line_height_at_${width}px`, async ({
+  test(`test_h3_token_is_16px_with_22px_line_height_at_${width}px`, async ({
     page,
   }) => {
     await openPageAtWidth(page, "/login", width);
@@ -234,7 +237,7 @@ for (const width of [375, 768]) {
       return size;
     });
 
-    expect(headingThreeSize).toEqual({ fontSize: "18px", lineHeight: "26px" });
+    expect(headingThreeSize).toEqual({ fontSize: "16px", lineHeight: "22px" });
   });
 }
 
@@ -249,12 +252,13 @@ for (const { pageName, path } of [
 
     await openPageAtWidth(page, path, 375);
 
-    // One full 32px line of the phone h1, with nothing cut on any side
-    // (UI_DESIGN §4: Bengali vowel signs need the line height).
+    // One full 42px line of the Bengali phone h1 (26/42px, spec.md §5.3,
+    // MEMORY D-297 Q3), with nothing cut on any side (DESIGN_HANDOFF
+    // §3.6: Bengali vowel signs need the line height).
     const heading = page.locator("h1");
     const headingBox = await heading.boundingBox();
-    expect(Math.round(headingBox?.height ?? 0)).toBe(32);
-    await expect(heading).toHaveCSS("line-height", "32px");
+    expect(Math.round(headingBox?.height ?? 0)).toBe(42);
+    await expect(heading).toHaveCSS("line-height", "42px");
     const headingOverflow = await heading.evaluate((headingElement) => ({
       isCutSideways: headingElement.scrollWidth > headingElement.clientWidth,
       isCutBelow: headingElement.scrollHeight > headingElement.clientHeight,
@@ -431,19 +435,128 @@ test("test_profile_cards_have_14px_corners_and_no_shadow", async ({ page }) => {
   }
 });
 
-test("test_profile_card_texts_are_16px_with_26px_line_height", async ({
+test("test_profile_card_texts_are_14px_with_20px_line_height", async ({
   page,
 }) => {
   await openLoggedInProfile(page, 1440);
 
-  // The text under the h2 of the personal data and the security card.
+  // The text under the h2 of the personal data and the security card:
+  // text-body, Geist 300 14/20px (spec.md §5.3).
   const cardTexts = page.locator("[data-slot='card'] h2 + p");
 
   await expect(cardTexts).toHaveCount(2);
   for (const cardText of await cardTexts.all()) {
-    await expect(cardText).toHaveCSS("font-size", "16px");
-    await expect(cardText).toHaveCSS("line-height", "26px");
+    await expect(cardText).toHaveCSS("font-size", "14px");
+    await expect(cardText).toHaveCSS("line-height", "20px");
+    await expect(cardText).toHaveCSS("font-weight", "300");
   }
+});
+
+// Bengali sizes on the built profile page as [size, line height] in px
+// (spec.md §5.3; MEMORY D-297 Q3): h1, the first card h2 and the body
+// text under it.
+for (const { width, headingOne, headingTwo } of [
+  { width: 375, headingOne: [26, 42], headingTwo: [20, 32] },
+  { width: 1440, headingOne: [32, 52], headingTwo: [22, 36] },
+]) {
+  test(`test_bengali_profile_type_has_line_height_of_1_6_at_${width}px`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, "bn");
+    await openLoggedInProfile(page, width);
+
+    const typeSizes = await page.evaluate(() => {
+      const readSizeAndLineHeight = (selector: string) => {
+        const element = document.querySelector(selector);
+        const elementStyle = element ? getComputedStyle(element) : null;
+        return [
+          Number.parseFloat(elementStyle?.fontSize ?? ""),
+          Number.parseFloat(elementStyle?.lineHeight ?? ""),
+        ];
+      };
+      return {
+        headingOne: readSizeAndLineHeight("h1"),
+        headingTwo: readSizeAndLineHeight("[data-slot='card'] h2"),
+        bodyText: readSizeAndLineHeight("[data-slot='card'] h2 + p"),
+      };
+    });
+
+    expect(typeSizes).toEqual({ headingOne, headingTwo, bodyText: [14, 23] });
+    // Bengali text never below line height 1.6 (DESIGN_HANDOFF §5).
+    for (const [size, lineHeight] of Object.values(typeSizes)) {
+      expect(lineHeight / size).toBeGreaterThanOrEqual(1.6);
+    }
+  });
+}
+
+/**
+ * Read the font family of the first element that the locator finds, and
+ * the font family of a probe element that uses only the given value, so
+ * both come in the same form from the browser.
+ *
+ * @param locator - The element to read.
+ * @param fontFamilyValue - A font-family value, for example
+ *   "var(--font-instrument-serif)".
+ * @returns Both font families as the browser computes them.
+ */
+async function readFontFamilies(
+  locator: Locator,
+  fontFamilyValue: string,
+): Promise<{ elementFamily: string; expectedFamily: string }> {
+  return locator.first().evaluate((element, probeFontFamily) => {
+    const probeElement = document.createElement("span");
+    probeElement.style.fontFamily = probeFontFamily;
+    document.body.append(probeElement);
+    const expectedFamily = getComputedStyle(probeElement).fontFamily;
+    probeElement.remove();
+    return { elementFamily: getComputedStyle(element).fontFamily, expectedFamily };
+  }, fontFamilyValue);
+}
+
+test("test_english_title_uses_the_instrument_serif_font", async ({ page }) => {
+  await openPageAtWidth(page, "/login", 1440);
+
+  const { elementFamily, expectedFamily } = await readFontFamilies(
+    page.locator("h1"),
+    "var(--font-instrument-serif)",
+  );
+
+  // The title stack starts with Instrument Serif (spec.md §5.3).
+  expect(elementFamily.slice(0, expectedFamily.length)).toBe(expectedFamily);
+});
+
+test("test_bengali_title_uses_the_noto_sans_bengali_stack", async ({ page }) => {
+  await setLocaleCookie(page, "bn");
+  await openPageAtWidth(page, "/login", 1440);
+
+  const { elementFamily, expectedFamily } = await readFontFamilies(
+    page.locator("h1"),
+    "var(--font-geist), var(--font-noto-sans-bengali)",
+  );
+
+  // Bengali titles use the sans stack, so Noto Sans Bengali draws the
+  // Bengali letters, not a serif (MEMORY D-298).
+  expect(elementFamily.slice(0, expectedFamily.length)).toBe(expectedFamily);
+});
+
+test("test_bengali_title_accent_word_uses_tiro_bangla", async ({ page }) => {
+  await setLocaleCookie(page, "bn");
+  await openPageAtWidth(page, "/login", 375);
+
+  // No title has an accent word yet, so a probe <em> goes into the h1.
+  await page.locator("h1").evaluate((headingElement) => {
+    const accentWord = document.createElement("em");
+    accentWord.id = "accent-word-probe";
+    accentWord.textContent = "চিঠি";
+    headingElement.append(accentWord);
+  });
+  const { elementFamily, expectedFamily } = await readFontFamilies(
+    page.locator("#accent-word-probe"),
+    "var(--font-tiro-bangla)",
+  );
+
+  // spec.md §5.3: in Bengali the accent word uses Tiro Bangla Italic.
+  expect(elementFamily.slice(0, expectedFamily.length)).toBe(expectedFamily);
 });
 
 for (const width of [375, 1440]) {

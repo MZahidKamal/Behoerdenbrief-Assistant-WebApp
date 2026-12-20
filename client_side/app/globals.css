@@ -122,30 +122,99 @@
   --motion-distance: 8px;
 
   /*
-   * Type scale of UI_DESIGN §4, phone sizes first (1rem = 16px).
-   * The media query below switches to the desktop sizes.
+   * Type scale of Design System v2.1 (spec.md §5.3) for English, phone
+   * sizes first (1rem = 16px). The media query below switches to the
+   * sizes from 768px; the :lang(bn) blocks hold the Bengali values.
    */
-  --type-h1-size: 1.5rem; /* 24px */
-  --type-h1-line-height: 2rem; /* 32px */
-  --type-h2-size: 1.25rem; /* 20px */
-  --type-h2-line-height: 1.75rem; /* 28px */
-  --type-h3-size: 1.125rem; /* 18px */
-  --type-h3-line-height: 1.625rem; /* 26px */
-  --type-lead-size: 1.0625rem; /* 17px */
-  --type-lead-line-height: 1.6875rem; /* 27px */
+  --type-title-family:
+    var(--font-instrument-serif), var(--font-noto-sans-bengali), serif;
+  --type-title-weight: 400;
+  --type-title-letter-spacing: -0.02em;
+  --type-display-size: 2.5rem; /* 40px */
+  --type-display-line-height: 2.75rem; /* 44px */
+  --type-h1-size: 2rem; /* 32px */
+  --type-h1-line-height: 2.25rem; /* 36px */
+  --type-h2-size: 1.375rem; /* 22px */
+  --type-h2-line-height: 1.625rem; /* 26px */
+  --type-h3-size: 1rem; /* 16px */
+  --type-h3-line-height: 1.375rem; /* 22px */
+  --type-h3-weight: 500;
+  --type-lead-size: 1rem; /* 16px */
+  --type-lead-line-height: 1.5rem; /* 24px */
+  --type-body-size: 0.875rem; /* 14px */
+  --type-body-line-height: 1.25rem; /* 20px */
+  --type-small-size: 0.8125rem; /* 13px */
+  --type-small-line-height: 1.125rem; /* 18px */
+  --type-caption-size: 0.75rem; /* 12px */
+  --type-caption-line-height: 1rem; /* 16px */
+  --type-caption-weight: 400;
+  --type-button-size: 0.9375rem; /* 15px */
+  --type-button-line-height: 1.25rem; /* 20px */
+  --type-eyebrow-size: 0.6875rem; /* 11px */
+  --type-eyebrow-line-height: 1rem; /* 16px */
+  --type-eyebrow-letter-spacing: 0.12em;
+  --type-eyebrow-transform: uppercase;
 }
 
-/* From the tablet width (768px) the larger sizes apply (UI_DESIGN §4, §7.1). */
+/* From the tablet width (768px) the larger titles apply (spec.md §5.3). */
 @media (min-width: 48rem) {
   :root {
-    --type-h1-size: 1.75rem; /* 28px */
-    --type-h1-line-height: 2.25rem; /* 36px */
-    --type-h2-size: 1.375rem; /* 22px */
+    --type-display-size: 3.75rem; /* 60px */
+    --type-display-line-height: 3.9375rem; /* 63px */
+    --type-h1-size: 2.5rem; /* 40px */
+    --type-h1-line-height: 2.75rem; /* 44px */
+    --type-h2-size: 1.625rem; /* 26px */
     --type-h2-line-height: 1.875rem; /* 30px */
-    --type-h3-size: 1.125rem; /* 18px */
-    --type-h3-line-height: 1.625rem; /* 26px */
-    --type-lead-size: 1.125rem; /* 18px */
-    --type-lead-line-height: 1.8125rem; /* 29px */
+  }
+}
+
+/*
+ * Bengali type values (spec.md §5.3), phone sizes first. Bengali vowel
+ * signs and conjuncts need room, so no line height is below 1.6 of its
+ * size (DESIGN_HANDOFF §3.6, §5); display, h1, h2 and body use the next
+ * whole pixel at or above 1.6. Titles use Noto Sans Bengali 300 with
+ * normal letter spacing, and the eyebrow is not uppercase.
+ */
+:root:lang(bn) {
+  --type-title-family:
+    var(--font-geist), var(--font-noto-sans-bengali), system-ui, sans-serif;
+  --type-title-weight: 300;
+  --type-title-letter-spacing: normal;
+  --type-display-size: 2rem; /* 32px */
+  --type-display-line-height: 3.25rem; /* 52px */
+  --type-h1-size: 1.625rem; /* 26px */
+  --type-h1-line-height: 2.625rem; /* 42px */
+  --type-h2-size: 1.25rem; /* 20px */
+  --type-h2-line-height: 2rem; /* 32px */
+  --type-h3-size: 1rem; /* 16px */
+  --type-h3-line-height: 1.625rem; /* 26px */
+  --type-h3-weight: 400;
+  --type-lead-size: 1rem; /* 16px */
+  --type-lead-line-height: 1.625rem; /* 26px */
+  --type-body-size: 0.875rem; /* 14px */
+  --type-body-line-height: 1.4375rem; /* 23px */
+  --type-small-size: 0.8125rem; /* 13px */
+  --type-small-line-height: 1.3125rem; /* 21px */
+  --type-caption-size: 0.75rem; /* 12px */
+  --type-caption-line-height: 1.25rem; /* 20px */
+  --type-caption-weight: 300;
+  --type-button-size: 0.9375rem; /* 15px */
+  --type-button-line-height: 1.5rem; /* 24px */
+  --type-eyebrow-size: 0.75rem; /* 12px */
+  --type-eyebrow-line-height: 1.25rem; /* 20px */
+  --type-eyebrow-letter-spacing: normal;
+  --type-eyebrow-transform: none;
+}
+
+/* Bengali titles from 768px (spec.md §5.3, line height at least 1.6). */
+@media (min-width: 48rem) {
+  :root:lang(bn) {
+    --type-display-size: 2.875rem; /* 46px */
+    --type-display-line-height: 4.625rem; /* 74px */
+    --type-h1-size: 2rem; /* 32px */
+    --type-h1-line-height: 3.25rem; /* 52px */
+    --type-h2-size: 1.375rem; /* 22px */
+    --type-h2-line-height: 2.25rem; /* 36px */
   }
 }
 
@@ -199,28 +268,51 @@
   --shadow-menu: var(--theme-shadow-menu);
   --shadow-float: var(--theme-shadow-float);
 
-  /* Font stack of UI_DESIGN §4; the font files come from app/layout.tsx. */
+  /* Font stacks of spec.md §5.3; the font files come from app/layout.tsx. */
   --font-sans:
-    var(--font-noto-sans), var(--font-noto-sans-bengali), system-ui, sans-serif;
+    var(--font-geist), var(--font-noto-sans-bengali), system-ui, sans-serif;
+  --font-serif:
+    var(--font-instrument-serif), var(--font-noto-sans-bengali), serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 
-  /* Headings are semibold (600); lead and body are regular (UI_DESIGN §4). */
+  /*
+   * Type tokens of spec.md §5.3, for example text-h1 and text-body. The
+   * :root blocks above hold the values per language and width.
+   */
+  --text-display: var(--type-display-size);
+  --text-display--line-height: var(--type-display-line-height);
+  --text-display--font-weight: var(--type-title-weight);
+  --text-display--letter-spacing: var(--type-title-letter-spacing);
   --text-h1: var(--type-h1-size);
   --text-h1--line-height: var(--type-h1-line-height);
-  --text-h1--font-weight: 600;
+  --text-h1--font-weight: var(--type-title-weight);
+  --text-h1--letter-spacing: var(--type-title-letter-spacing);
   --text-h2: var(--type-h2-size);
   --text-h2--line-height: var(--type-h2-line-height);
-  --text-h2--font-weight: 600;
+  --text-h2--font-weight: var(--type-title-weight);
+  --text-h2--letter-spacing: var(--type-title-letter-spacing);
   --text-h3: var(--type-h3-size);
   --text-h3--line-height: var(--type-h3-line-height);
-  --text-h3--font-weight: 600;
+  --text-h3--font-weight: var(--type-h3-weight);
   --text-lead: var(--type-lead-size);
   --text-lead--line-height: var(--type-lead-line-height);
-  --text-body: 1rem; /* 16px */
-  --text-body--line-height: 1.625rem; /* 26px */
-  --text-small: 0.875rem; /* 14px */
-  --text-small--line-height: 1.375rem; /* 22px */
-  --text-caption: 0.75rem; /* 12px */
-  --text-caption--line-height: 1.125rem; /* 18px */
+  --text-lead--font-weight: 300;
+  --text-body: var(--type-body-size);
+  --text-body--line-height: var(--type-body-line-height);
+  --text-body--font-weight: 300;
+  --text-small: var(--type-small-size);
+  --text-small--line-height: var(--type-small-line-height);
+  --text-small--font-weight: 300;
+  --text-caption: var(--type-caption-size);
+  --text-caption--line-height: var(--type-caption-line-height);
+  --text-caption--font-weight: var(--type-caption-weight);
+  --text-button: var(--type-button-size);
+  --text-button--line-height: var(--type-button-line-height);
+  --text-button--font-weight: 400;
+  --text-eyebrow: var(--type-eyebrow-size);
+  --text-eyebrow--line-height: var(--type-eyebrow-line-height);
+  --text-eyebrow--font-weight: 400;
+  --text-eyebrow--letter-spacing: var(--type-eyebrow-letter-spacing);
 }
 
 /*
@@ -242,13 +334,17 @@
 }
 
 @layer base {
-  /* Page background, main text colour and body text (UI_DESIGN §3.1, §4). */
+  /*
+   * Page background, main text colour and body text: the text-body token
+   * of spec.md §5.3 (14/20px in English, 14/23px in Bengali, weight 300).
+   */
   body {
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
-    font-size: 1rem;
-    line-height: 1.625rem;
+    font-size: var(--type-body-size);
+    font-weight: 300;
+    line-height: var(--type-body-line-height);
   }
 
   /*
@@ -268,6 +364,29 @@
   input[type="password"]::-ms-reveal,
   input[type="password"]::-ms-clear {
     display: none;
+  }
+}
+
+/*
+ * A Tailwind text token cannot set a font family or a letter case, so
+ * these rules add them to the type tokens of spec.md §5.3: the titles use
+ * Instrument Serif in English and Noto Sans Bengali in Bengali, and the
+ * eyebrow is uppercase only in English.
+ */
+@layer utilities {
+  .text-display,
+  .text-h1,
+  .text-h2 {
+    font-family: var(--type-title-family);
+  }
+
+  .text-eyebrow {
+    text-transform: var(--type-eyebrow-transform);
+  }
+
+  /* The accent word of a Bengali title uses Tiro Bangla Italic. */
+  :lang(bn) :is(.text-display, .text-h1, .text-h2) em {
+    font-family: var(--font-tiro-bangla), var(--font-noto-sans-bengali), serif;
   }
 }
 

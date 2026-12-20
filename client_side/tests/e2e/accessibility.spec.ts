@@ -49,3 +49,26 @@ test("test_shown_error_summary_has_no_axe_violations", async ({ page }) => {
 
   expect(axeViolations).toEqual([]);
 });
+
+for (const locale of endToEndLocales) {
+  test(`test_error_summary_links_are_at_least_24px_high_in_${locale}`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, locale);
+    await openHydratedPage(page, "/login");
+    await page.locator("button[type='submit']").click();
+    const summaryLinks = page.locator("[role='alert'] li > a");
+    await expect(summaryLinks).toHaveCount(2);
+
+    const linkHeights = await summaryLinks.evaluateAll((linkElements) =>
+      linkElements.map(
+        (linkElement) => linkElement.getBoundingClientRect().height,
+      ),
+    );
+
+    // The 24px target size of WCAG 2.2 AA for each link (MEMORY D-298).
+    for (const linkHeight of linkHeights) {
+      expect(linkHeight).toBeGreaterThanOrEqual(24);
+    }
+  });
+}

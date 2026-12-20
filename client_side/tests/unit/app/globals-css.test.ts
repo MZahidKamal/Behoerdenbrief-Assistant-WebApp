@@ -22,6 +22,48 @@ const rootBlockPattern = /^:root \{([^}]*)\}/m;
 const desktopRootBlockPattern = /@media \(min-width: 48rem\) \{\s*:root \{([^}]*)\}/;
 const themeBlockPattern = /^@theme \{([^}]*)\}/m;
 const themeInlineBlockPattern = /^@theme inline \{([^}]*)\}/m;
+const bengaliRootBlockPattern = /^:root:lang\(bn\) \{([^}]*)\}/m;
+const bengaliDesktopRootBlockPattern =
+  /@media \(min-width: 48rem\) \{\s*:root:lang\(bn\) \{([^}]*)\}/;
+
+// Type values of Design System v2.1 (spec.md §5.3) as [size, line height]
+// in px, phone first; from 768px only display, h1 and h2 change. The
+// Bengali values below 1.6 in spec.md are raised to the next whole pixel
+// at or above 1.6 (MEMORY D-297 Q3).
+const expectedEnglishPhoneType: Record<string, number[]> = {
+  display: [40, 44],
+  h1: [32, 36],
+  h2: [22, 26],
+  h3: [16, 22],
+  lead: [16, 24],
+  body: [14, 20],
+  small: [13, 18],
+  caption: [12, 16],
+  button: [15, 20],
+  eyebrow: [11, 16],
+};
+const expectedEnglishDesktopType: Record<string, number[]> = {
+  display: [60, 63],
+  h1: [40, 44],
+  h2: [26, 30],
+};
+const expectedBengaliPhoneType: Record<string, number[]> = {
+  display: [32, 52],
+  h1: [26, 42],
+  h2: [20, 32],
+  h3: [16, 26],
+  lead: [16, 26],
+  body: [14, 23],
+  small: [13, 21],
+  caption: [12, 20],
+  button: [15, 24],
+  eyebrow: [12, 20],
+};
+const expectedBengaliDesktopType: Record<string, number[]> = {
+  display: [46, 74],
+  h1: [32, 52],
+  h2: [22, 36],
+};
 
 // A colour value written as "#RRGGBB".
 const hexColourPattern = /^#[0-9A-Fa-f]{6}$/;
@@ -192,6 +234,28 @@ function filterDeclarationsByPrefix(
   );
 }
 
+// Reads the size and line height of every type token of one block in px
+// (1rem = 16px), as a map from token name to [size, line height].
+function readTypeValuesInPixels(blockPattern: RegExp): Record<string, number[]> {
+  const declarations = readBlockDeclarations(blockPattern);
+  const convertRemToPixels = (remValue: string | undefined) =>
+    Number.parseFloat(remValue ?? "") * 16;
+  return Object.fromEntries(
+    Object.keys(declarations)
+      .filter((propertyName) => /^--type-.+-size$/.test(propertyName))
+      .map((propertyName) => {
+        const tokenName = propertyName.slice("--type-".length, -"-size".length);
+        return [
+          tokenName,
+          [
+            convertRemToPixels(declarations[propertyName]),
+            convertRemToPixels(declarations[`--type-${tokenName}-line-height`]),
+          ],
+        ];
+      }),
+  );
+}
+
 // Reads the colour tokens of one theme block; both theme blocks also
 // hold their shadows, which are not colours.
 function readThemeColourTokens(blockPattern: RegExp): Record<string, string> {
@@ -343,53 +407,168 @@ describe("globals.css", () => {
     });
   });
 
-  it("test_globals_css_h1_is_28_on_36_px_from_768_px", () => {
-    // Arrange
-    const desktopDeclarations = readBlockDeclarations(desktopRootBlockPattern);
-
-    // Act
-    const headingOneSizes = {
-      size: desktopDeclarations["--type-h1-size"],
-      lineHeight: desktopDeclarations["--type-h1-line-height"],
-    };
-
-    // Assert: v1.1 spec.md §5.3, 28 px on 36 px (1rem = 16px).
-    expect(headingOneSizes).toEqual({ size: "1.75rem", lineHeight: "2.25rem" });
-  });
-
-  it("test_globals_css_h2_is_22_on_30_and_h3_18_on_26_px_from_768_px", () => {
-    // Arrange
-    const desktopDeclarations = readBlockDeclarations(desktopRootBlockPattern);
-
-    // Act
-    const headingSizes = {
-      headingTwoSize: desktopDeclarations["--type-h2-size"],
-      headingTwoLineHeight: desktopDeclarations["--type-h2-line-height"],
-      headingThreeSize: desktopDeclarations["--type-h3-size"],
-      headingThreeLineHeight: desktopDeclarations["--type-h3-line-height"],
-    };
-
-    // Assert: v1.1 spec.md §5.3, h2 22 px on 30 px, h3 18 px on 26 px.
-    expect(headingSizes).toEqual({
-      headingTwoSize: "1.375rem",
-      headingTwoLineHeight: "1.875rem",
-      headingThreeSize: "1.125rem",
-      headingThreeLineHeight: "1.625rem",
-    });
-  });
-
-  it("test_globals_css_h1_stays_24_on_32_px_below_768_px", () => {
+  it("test_globals_css_english_type_values_match_spec_on_phone", () => {
     // Arrange
     const rootDeclarations = readBlockDeclarations(rootBlockPattern);
 
     // Act
-    const headingOneSizes = {
-      size: rootDeclarations["--type-h1-size"],
-      lineHeight: rootDeclarations["--type-h1-line-height"],
+    const typeValues = readTypeValuesInPixels(rootBlockPattern);
+    const titleAndWeightValues = {
+      titleFamily: rootDeclarations["--type-title-family"],
+      titleWeight: rootDeclarations["--type-title-weight"],
+      titleLetterSpacing: rootDeclarations["--type-title-letter-spacing"],
+      headingThreeWeight: rootDeclarations["--type-h3-weight"],
+      captionWeight: rootDeclarations["--type-caption-weight"],
+      eyebrowLetterSpacing: rootDeclarations["--type-eyebrow-letter-spacing"],
+      eyebrowTransform: rootDeclarations["--type-eyebrow-transform"],
     };
 
-    // Assert: spec.md §5.3, the phone size is unchanged (24 px on 32 px).
-    expect(headingOneSizes).toEqual({ size: "1.5rem", lineHeight: "2rem" });
+    // Assert: spec.md §5.3, English, phone.
+    expect(typeValues).toEqual(expectedEnglishPhoneType);
+    expect(titleAndWeightValues).toEqual({
+      titleFamily:
+        "var(--font-instrument-serif), var(--font-noto-sans-bengali), serif",
+      titleWeight: "400",
+      titleLetterSpacing: "-0.02em",
+      headingThreeWeight: "500",
+      captionWeight: "400",
+      eyebrowLetterSpacing: "0.12em",
+      eyebrowTransform: "uppercase",
+    });
+  });
+
+  it("test_globals_css_english_type_values_match_spec_from_768_px", () => {
+    // Act
+    const typeValues = readTypeValuesInPixels(desktopRootBlockPattern);
+
+    // Assert: spec.md §5.3, English, from 768px.
+    expect(typeValues).toEqual(expectedEnglishDesktopType);
+  });
+
+  it("test_globals_css_bengali_type_values_match_spec_on_phone", () => {
+    // Arrange
+    const bengaliDeclarations = readBlockDeclarations(bengaliRootBlockPattern);
+
+    // Act
+    const typeValues = readTypeValuesInPixels(bengaliRootBlockPattern);
+    const titleAndWeightValues = {
+      titleFamily: bengaliDeclarations["--type-title-family"],
+      titleWeight: bengaliDeclarations["--type-title-weight"],
+      titleLetterSpacing: bengaliDeclarations["--type-title-letter-spacing"],
+      headingThreeWeight: bengaliDeclarations["--type-h3-weight"],
+      captionWeight: bengaliDeclarations["--type-caption-weight"],
+      eyebrowLetterSpacing: bengaliDeclarations["--type-eyebrow-letter-spacing"],
+      eyebrowTransform: bengaliDeclarations["--type-eyebrow-transform"],
+    };
+
+    // Assert: spec.md §5.3, Bengali, phone; Noto Sans Bengali titles with
+    // normal letter spacing and no uppercase eyebrow (MEMORY D-298).
+    expect(typeValues).toEqual(expectedBengaliPhoneType);
+    expect(titleAndWeightValues).toEqual({
+      titleFamily:
+        "var(--font-geist), var(--font-noto-sans-bengali), system-ui, sans-serif",
+      titleWeight: "300",
+      titleLetterSpacing: "normal",
+      headingThreeWeight: "400",
+      captionWeight: "300",
+      eyebrowLetterSpacing: "normal",
+      eyebrowTransform: "none",
+    });
+  });
+
+  it("test_globals_css_bengali_type_values_match_spec_from_768_px", () => {
+    // Act
+    const typeValues = readTypeValuesInPixels(bengaliDesktopRootBlockPattern);
+
+    // Assert: spec.md §5.3, Bengali, from 768px.
+    expect(typeValues).toEqual(expectedBengaliDesktopType);
+  });
+
+  it("test_globals_css_bengali_line_heights_are_at_least_1_6", () => {
+    // Arrange
+    const bengaliTypeValuesByWidth = {
+      phone: readTypeValuesInPixels(bengaliRootBlockPattern),
+      fromTablet: readTypeValuesInPixels(bengaliDesktopRootBlockPattern),
+    };
+
+    // Act: every token whose line height is not at least 1.6 times its
+    // size; a missing value counts as too tight.
+    const tooTightTokens = Object.entries(bengaliTypeValuesByWidth).flatMap(
+      ([widthName, typeValues]) =>
+        Object.entries(typeValues)
+          .filter(([, [size, lineHeight]]) => !(lineHeight / size >= 1.6))
+          .map(([tokenName]) => `${widthName} ${tokenName}`),
+    );
+
+    // Assert: all ten tokens on the phone, the three titles from 768px,
+    // and none below 1.6 (DESIGN_HANDOFF §3.6, §5; MEMORY D-294).
+    expect(Object.keys(bengaliTypeValuesByWidth.phone)).toHaveLength(10);
+    expect(Object.keys(bengaliTypeValuesByWidth.fromTablet)).toHaveLength(3);
+    expect(tooTightTokens).toEqual([]);
+  });
+
+  it("test_globals_css_font_stacks_read_the_v2_1_font_variables", () => {
+    // Arrange
+    const themeInlineDeclarations = readBlockDeclarations(themeInlineBlockPattern);
+
+    // Act
+    const fontStacks = {
+      sans: themeInlineDeclarations["--font-sans"],
+      serif: themeInlineDeclarations["--font-serif"],
+      mono: themeInlineDeclarations["--font-mono"],
+    };
+
+    // Assert: spec.md §5.3, the variables that app/layout.tsx sets.
+    expect(fontStacks).toEqual({
+      sans: "var(--font-geist), var(--font-noto-sans-bengali), system-ui, sans-serif",
+      serif: "var(--font-instrument-serif), var(--font-noto-sans-bengali), serif",
+      mono: "var(--font-geist-mono), ui-monospace, monospace",
+    });
+  });
+
+  it("test_globals_css_text_tokens_read_the_type_values", () => {
+    // Arrange
+    const themeInlineDeclarations = readBlockDeclarations(themeInlineBlockPattern);
+    const tokenNames = Object.keys(expectedEnglishPhoneType);
+
+    // Act
+    const textTokens = Object.fromEntries(
+      tokenNames.map((tokenName) => [
+        tokenName,
+        [
+          themeInlineDeclarations[`--text-${tokenName}`],
+          themeInlineDeclarations[`--text-${tokenName}--line-height`],
+          themeInlineDeclarations[`--text-${tokenName}--font-weight`],
+        ],
+      ]),
+    );
+
+    // Assert: size and line height come from the :root blocks; the
+    // weights are those of spec.md §5.3.
+    const expectedWeights: Record<string, string> = {
+      display: "var(--type-title-weight)",
+      h1: "var(--type-title-weight)",
+      h2: "var(--type-title-weight)",
+      h3: "var(--type-h3-weight)",
+      lead: "300",
+      body: "300",
+      small: "300",
+      caption: "var(--type-caption-weight)",
+      button: "400",
+      eyebrow: "400",
+    };
+    expect(textTokens).toEqual(
+      Object.fromEntries(
+        tokenNames.map((tokenName) => [
+          tokenName,
+          [
+            `var(--type-${tokenName}-size)`,
+            `var(--type-${tokenName}-line-height)`,
+            expectedWeights[tokenName],
+          ],
+        ]),
+      ),
+    );
   });
 
   it.each(themeColourBlocks)(

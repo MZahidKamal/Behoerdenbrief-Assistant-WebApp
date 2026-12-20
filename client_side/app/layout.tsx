@@ -1,5 +1,11 @@
 import type { Metadata } from "next";
-import { Noto_Sans, Noto_Sans_Bengali } from "next/font/google";
+import {
+  Geist,
+  Geist_Mono,
+  Instrument_Serif,
+  Noto_Sans_Bengali,
+  Tiro_Bangla,
+} from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 
@@ -10,22 +16,68 @@ import { QueryProvider } from "@/lib/QueryProvider";
 import { ServiceWorkerRegistration } from "@/lib/ServiceWorkerRegistration";
 import "./globals.css";
 
-// Noto Sans covers Latin text with German umlauts and ß. Only the
-// subsets and weights we use are loaded (UI_DESIGN §4, §16).
-const notoSans = Noto_Sans({
+// The fonts of Design System v2.1 (spec.md §5.3). next/font downloads
+// them at build time and serves them from our own domain (UI_DESIGN §16).
+// Only the subsets, weights and styles we use are loaded.
+
+// Geist is the Latin text font; latin-ext covers German umlauts and ß.
+const geist = Geist({
   subsets: ["latin", "latin-ext"],
-  weight: ["400", "500", "600"],
+  weight: ["300", "400", "500", "600"],
   display: "swap",
-  variable: "--font-noto-sans",
+  variable: "--font-geist",
 });
 
-// Noto Sans Bengali covers Bengali text (UI_DESIGN §4, §16).
+// Geist Mono shows numbers, codes, dates and reference numbers. Few
+// texts use it, so the browser does not preload it.
+const geistMono = Geist_Mono({
+  subsets: ["latin", "latin-ext"],
+  weight: ["400", "500"],
+  display: "swap",
+  preload: false,
+  variable: "--font-geist-mono",
+});
+
+// Instrument Serif is the font of the English titles, with an italic
+// accent word.
+const instrumentSerif = Instrument_Serif({
+  subsets: ["latin", "latin-ext"],
+  weight: "400",
+  style: ["normal", "italic"],
+  display: "swap",
+  variable: "--font-instrument-serif",
+});
+
+// Noto Sans Bengali covers all Bengali text, the titles included.
 const notoSansBengali = Noto_Sans_Bengali({
   subsets: ["bengali"],
-  weight: ["400", "500", "600"],
+  weight: ["300", "400", "500"],
   display: "swap",
   variable: "--font-noto-sans-bengali",
 });
+
+// Tiro Bangla Italic is only for the accent word of a Bengali title. Few
+// texts use it, so the browser does not preload it.
+const tiroBangla = Tiro_Bangla({
+  subsets: ["bengali"],
+  weight: "400",
+  style: "italic",
+  display: "swap",
+  preload: false,
+  variable: "--font-tiro-bangla",
+});
+
+// The CSS variable class of every font; app/globals.css reads the
+// variables in its font stacks.
+const fontVariableClassNames = [
+  geist,
+  geistMono,
+  instrumentSerif,
+  notoSansBengali,
+  tiroBangla,
+]
+  .map((font) => font.variable)
+  .join(" ");
 
 /**
  * Lets the root layout wait for the request. The UI language comes from
@@ -73,7 +125,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang={locale}
-      className={`${notoSans.variable} ${notoSansBengali.variable} h-full antialiased`}
+      className={`${fontVariableClassNames} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         <ServiceWorkerRegistration />
