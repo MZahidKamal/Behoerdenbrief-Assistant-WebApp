@@ -1,5 +1,8 @@
 /**
- * E2E tests of Design System v1.1 in the browser (UI_DESIGN §3–§5, §9,
+ * E2E tests of the design system in the browser: colours, radius and
+ * focus halo of Design System v2.1 (docs/design/design-system/v2.1/
+ * spec.md §5.1, §5.4, §5.6), the v1.1 type sizes until TASKS T-436
+ * (UI_DESIGN §3–§5, §9,
  * §12, §13; TASKS T-428): the token colours, focus rings, icons, type
  * sizes, buttons, inputs, checkbox, error alert, profile cards, the
  * language menu, the app name and the touch sizes, on real pages with
@@ -24,16 +27,17 @@ import {
   tallViewportHeight,
 } from "@/tests/e2e/support/page-helpers";
 
-// Colours as the browser reports them (UI_DESIGN §3.2). They are fixed
+// Colours as the browser reports them (Design System v2.1 spec.md §5.1,
+// §5.6). They are fixed
 // values, so a changed token fails the test.
-const backgroundColour = "rgb(246, 247, 251)"; // --background #F6F7FB
+const backgroundColour = "rgb(245, 246, 250)"; // --background #F5F6FA
 const foregroundColour = "rgb(11, 18, 32)"; // --foreground #0B1220
 const ringColour = "rgb(67, 56, 202)"; // --ring and --primary #4338CA
 const primaryPressedColour = "rgb(49, 46, 129)"; // --primary-pressed #312E81
 const destructiveColour = "rgb(180, 35, 24)"; // --destructive #B42318
-// The 4px --focus-halo #E0E7FF around a focused input: the last layer of
+// The 4px --focus-halo #CECCEF around a focused input: the last layer of
 // the box-shadow list that Tailwind writes.
-const focusHaloShadow = /, rgb\(224, 231, 255\) 0px 0px 0px 4px$/;
+const focusHaloShadow = /, rgb\(206, 204, 239\) 0px 0px 0px 4px$/;
 // The brand primary #4338CA as a canvas pixel (red, green, blue, alpha).
 const brandPrimaryPixel = [67, 56, 202, 255];
 
@@ -395,7 +399,7 @@ test("test_checkbox_has_6px_corners_and_2px_red_border_on_error", async ({
   await expect(checkbox).toHaveCSS("border-top-color", destructiveColour);
 });
 
-test("test_login_error_alert_has_12px_corners_no_border_and_red_text", async ({
+test("test_login_error_alert_has_10px_corners_no_border_and_red_text", async ({
   page,
 }) => {
   await mockSupabasePasswordLoginRefusal(page, 400);
@@ -409,12 +413,12 @@ test("test_login_error_alert_has_12px_corners_no_border_and_red_text", async ({
     .locator("[data-slot='alert']")
     .filter({ hasText: "Login failed" });
   await expect(loginErrorAlert).toBeVisible();
-  await expect(loginErrorAlert).toHaveCSS("border-top-left-radius", "12px");
+  await expect(loginErrorAlert).toHaveCSS("border-top-left-radius", "10px");
   await expect(loginErrorAlert).toHaveCSS("border-top-width", "0px");
   await expect(loginErrorAlert).toHaveCSS("color", destructiveColour);
 });
 
-test("test_profile_cards_have_16px_corners_and_no_shadow", async ({ page }) => {
+test("test_profile_cards_have_14px_corners_and_no_shadow", async ({ page }) => {
   await openLoggedInProfile(page, 1440);
 
   const profileCards = page.locator("[data-slot='card']");
@@ -422,7 +426,7 @@ test("test_profile_cards_have_16px_corners_and_no_shadow", async ({ page }) => {
   // Normal cards use the border colour, not a shadow (UI_DESIGN §5).
   await expect(profileCards).toHaveCount(3);
   for (const profileCard of await profileCards.all()) {
-    await expect(profileCard).toHaveCSS("border-top-left-radius", "16px");
+    await expect(profileCard).toHaveCSS("border-top-left-radius", "14px");
     await expect(profileCard).toHaveCSS("box-shadow", "none");
   }
 });

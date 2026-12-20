@@ -1,50 +1,117 @@
 @import "tailwindcss";
 
+/* dark: classes follow the "dark" theme class, not the system setting. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /*
- * Design tokens of UI_DESIGN §3.2 (Design System v1.1, MEMORY D-244).
- * Light theme only for now. The names follow shadcn/ui, so its
- * components use our colours without changes (UI_DESIGN §9.1).
+ * Colour tokens of Design System v2.1 (docs/design/design-system/v2.1/
+ * spec.md §5.1, §5.6; MEMORY D-294). The light theme is also on :root,
+ * so a page without a theme class is light. The names follow shadcn/ui,
+ * so its components use our colours without changes (UI_DESIGN §9.1).
  * Tokens marked "own" are not part of shadcn/ui.
  */
-:root {
-  --background: #F6F7FB;
+:root,
+.light {
+  color-scheme: light;
+  --background: #F5F6FA;
   --foreground: #0B1220;
   --card: #FFFFFF;
   --card-foreground: #0B1220;
+  --card-glass: rgb(255 255 255 / 0.75); /* own */
+  --glass: rgb(255 255 255 / 0.72); /* own */
   --popover: #FFFFFF;
   --popover-foreground: #0B1220;
   --primary: #4338CA;
   --primary-foreground: #FFFFFF;
+  --primary-highlight: #3730A3; /* own */
   --primary-hover: #3730A3; /* own */
   --primary-pressed: #312E81; /* own */
-  --secondary: #ECEBFD;
-  --secondary-strong: #DDDBFB; /* own */
-  --secondary-pressed: #D0CDF9; /* own */
+  --secondary: #DCDBF3;
+  --secondary-strong: #CECCEF; /* own */
+  --secondary-pressed: #C0BDEC; /* own */
   --secondary-foreground: #312E81;
-  --muted: #F1F2F7;
+  --muted: #ECEEF5;
   --muted-foreground: #4A5368;
-  --accent: #ECEBFD;
-  --accent-foreground: #312E81;
-  --border: #DDE1EC;
-  --input: #5B6478;
+  --subtle-foreground: #5B6478; /* own */
+  --accent: #E7E8ED;
+  --accent-foreground: #0B1220;
+  --accent-text: #4338CA; /* own */
+  --border: rgb(11 18 32 / 0.08);
+  --border-strong: rgb(11 18 32 / 0.14); /* own */
+  --input: #737B90;
+  --input-background: #FFFFFF; /* own */
   --ring: #4338CA;
   --destructive: #B42318;
   --destructive-hover: #912018; /* own */
   --destructive-pressed: #7A1A12; /* own */
-  --danger-background: #FEF3F2; /* own */
+  --danger-background: #EEE1E3; /* own */
   --deadline: #92400E; /* own */
-  --deadline-background: #FEF3C7; /* own */
+  --deadline-background: #EBE4E2; /* own */
   --success: #067647; /* own */
-  --success-background: #ECFDF3; /* own */
+  --success-background: #DDE9E8; /* own */
   --info: #3730A3; /* own */
-  --info-background: #EEF0FF; /* own */
-  --disabled-foreground: #94A3B8; /* own */
-  --midnight: #0E1530; /* own */
-  --midnight-foreground: #FFFFFF; /* own */
-  --midnight-muted: #C7CCE0; /* own */
-  --glow: #A5B4FC; /* own */
-  --focus-halo: #E0E7FF; /* own */
+  --info-background: #E2E2F1; /* own */
+  --disabled-foreground: #8A92A6; /* own */
+  --focus-halo: #CECCEF; /* own */
 
+  /* Shadows of spec.md §5.6, linked to shadow-menu and shadow-float. */
+  --theme-shadow-menu: 0 16px 40px -16px rgb(11 18 32 / 0.25); /* own */
+  --theme-shadow-float: 0 30px 80px -30px rgb(11 18 32 / 0.35); /* own */
+}
+
+/*
+ * Dark theme of spec.md §5.1 and §5.6. A part of a light page can use
+ * it with the class "dark", for example MidnightPanel (TASKS T-433).
+ */
+.dark {
+  color-scheme: dark;
+  --background: #0E1530;
+  --foreground: #ECEEF6;
+  --card: #121A36;
+  --card-foreground: #ECEEF6;
+  --card-glass: rgb(255 255 255 / 0.04);
+  --glass: rgb(18 26 54 / 0.66);
+  --popover: #141C3A;
+  --popover-foreground: #ECEEF6;
+  --primary: #8E95FF;
+  --primary-foreground: #0E1530;
+  --primary-highlight: #B9BDFF;
+  --primary-hover: #A5ABFF;
+  --primary-pressed: #7C84F5;
+  --secondary: #20274D;
+  --secondary-strong: #2A315E;
+  --secondary-pressed: #343B6E;
+  --secondary-foreground: #E2E4FF;
+  --muted: #131B3A;
+  --muted-foreground: #A7AEC4;
+  --subtle-foreground: #8A93AD;
+  --accent: #1B223C;
+  --accent-foreground: #ECEEF6;
+  --accent-text: #A5B4FC;
+  --border: rgb(255 255 255 / 0.08);
+  --border-strong: rgb(255 255 255 / 0.14);
+  --input: #6B7598;
+  --input-background: rgb(255 255 255 / 0.04);
+  --ring: #A5B4FC;
+  --destructive: #FF8A80;
+  --destructive-hover: #FFA39B;
+  --destructive-pressed: #FFB8B2;
+  --danger-background: #262138;
+  --deadline: #F5B94A;
+  --deadline-background: #252533;
+  --success: #5BD08A;
+  --success-background: #162839;
+  --info: #AAB4FF;
+  --info-background: #1E2545;
+  --disabled-foreground: #5C6584;
+  --focus-halo: #2F385D;
+
+  /* Shadows of spec.md §5.6, linked to shadow-menu and shadow-float. */
+  --theme-shadow-menu: 0 16px 40px -16px rgb(0 0 0 / 0.55);
+  --theme-shadow-float: 0 30px 80px -30px rgb(0 0 0 / 0.55);
+}
+
+:root {
   /*
    * Motion of UI_DESIGN §13. Tailwind has no duration theme namespace,
    * so classes read these values, for example duration-(--duration-fast).
@@ -91,10 +158,13 @@
   --color-foreground: var(--foreground);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
+  --color-card-glass: var(--card-glass);
+  --color-glass: var(--glass);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-highlight: var(--primary-highlight);
   --color-primary-hover: var(--primary-hover);
   --color-primary-pressed: var(--primary-pressed);
   --color-secondary: var(--secondary);
@@ -103,10 +173,14 @@
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
+  --color-subtle-foreground: var(--subtle-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
+  --color-accent-text: var(--accent-text);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
+  --color-input-background: var(--input-background);
   --color-ring: var(--ring);
   --color-destructive: var(--destructive);
   --color-destructive-hover: var(--destructive-hover);
@@ -119,11 +193,11 @@
   --color-info: var(--info);
   --color-info-background: var(--info-background);
   --color-disabled-foreground: var(--disabled-foreground);
-  --color-midnight: var(--midnight);
-  --color-midnight-foreground: var(--midnight-foreground);
-  --color-midnight-muted: var(--midnight-muted);
-  --color-glow: var(--glow);
   --color-focus-halo: var(--focus-halo);
+
+  /* shadow-menu and shadow-float read the shadow of the current theme. */
+  --shadow-menu: var(--theme-shadow-menu);
+  --shadow-float: var(--theme-shadow-float);
 
   /* Font stack of UI_DESIGN §4; the font files come from app/layout.tsx. */
   --font-sans:
@@ -150,20 +224,20 @@
 }
 
 /*
- * Radius, shadow and easing of UI_DESIGN §5 and §13, for example
- * rounded-card, shadow-menu and ease-enter. A plain @theme block, so the
+ * Radius and easing of spec.md §5.4 and §5.6, for example rounded-card
+ * and ease-enter. A plain @theme block, so the
  * values also exist as CSS variables.
  */
 @theme {
   --radius-checkbox: 6px;
   --radius-button: 10px;
   --radius-input: 10px;
-  --radius-alert: 12px;
-  --radius-card: 16px;
+  --radius-menu-item: 8px;
+  --radius-chip: 8px;
+  --radius-alert: 10px;
+  --radius-card: 14px;
   --radius-pill: 9999px;
-  --shadow-menu: 0 8px 24px rgb(14 21 48 / 0.12);
-  --shadow-float: 0 12px 32px rgb(14 21 48 / 0.10);
-  --ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ease-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
 }
 

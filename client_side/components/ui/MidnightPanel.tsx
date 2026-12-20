@@ -6,9 +6,10 @@ import { cn } from "@/lib/class-name-merge";
 export type MidnightPanelProps = React.ComponentProps<"div">;
 
 /**
- * A dark panel in `--midnight` with orbit rings in the lower right corner
- * (Design System v1.1, design.html "Midnight panel"), for example the
- * auth info panel. Its content sits above the rings.
+ * A dark navy panel with orbit rings in the lower right corner, for
+ * example the auth info panel. Its content sits above the rings. The
+ * class "dark" gives it the dark tokens of Design System v2.1 in both
+ * themes, until the S-03 v2.1 design replaces it (TASKS T-433).
  *
  * @param props - See {@link MidnightPanelProps}.
  * @returns The panel element.
@@ -23,7 +24,7 @@ export function MidnightPanel({
       data-slot="midnight-panel"
       className={cn(
         "relative flex min-h-[150px] flex-col gap-2.5 overflow-hidden",
-        "rounded-card bg-midnight p-6 text-midnight-foreground",
+        "dark rounded-card bg-background p-6 text-foreground",
         className,
       )}
       {...props}
@@ -41,7 +42,7 @@ export function MidnightPanel({
           cy="160"
           r="60"
           fill="none"
-          stroke="var(--glow)"
+          stroke="var(--accent-text)"
           strokeOpacity="0.5"
         />
         <circle
@@ -49,7 +50,7 @@ export function MidnightPanel({
           cy="160"
           r="110"
           fill="none"
-          stroke="var(--glow)"
+          stroke="var(--accent-text)"
           strokeOpacity="0.3"
         />
         <circle
@@ -57,7 +58,7 @@ export function MidnightPanel({
           cy="160"
           r="160"
           fill="none"
-          stroke="var(--glow)"
+          stroke="var(--accent-text)"
           strokeOpacity="0.15"
         />
       </svg>

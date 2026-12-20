@@ -39,14 +39,19 @@ describe("MidnightPanel", () => {
     expect(screen.queryByText("Explanation in Bengali")).not.toBeNull();
   });
 
-  it("test_render_midnight_panel_uses_midnight_colours_and_card_radius", () => {
+  it("test_render_midnight_panel_uses_dark_tokens_and_card_radius", () => {
     // Act
     const { container } = render(<MidnightPanel>Explanation</MidnightPanel>);
 
-    // Assert: spec.md §5.2, text on midnight passes WCAG 2.2 AA.
+    // Assert: the class "dark" gives the panel the dark tokens of v2.1
+    // spec.md §5.1 in both themes (TASKS T-433).
     const panelClassNames = Array.from(getMidnightPanel(container).classList);
-    expect(panelClassNames).toContain("bg-midnight");
-    expect(panelClassNames).toContain("text-midnight-foreground");
-    expect(panelClassNames).toContain("rounded-card");
+    expect(panelClassNames).toEqual(
+      expect.arrayContaining(["dark", "bg-background", "text-foreground", "rounded-card"]),
+    );
+    const ringStrokes = Array.from(container.querySelectorAll("circle")).map(
+      (circleElement) => circleElement.getAttribute("stroke"),
+    );
+    expect(ringStrokes).toEqual(Array(3).fill("var(--accent-text)"));
   });
 });

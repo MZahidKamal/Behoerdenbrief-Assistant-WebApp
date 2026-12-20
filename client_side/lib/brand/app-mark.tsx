@@ -12,7 +12,7 @@ export const BRAND_PRIMARY_COLOUR = "#4338CA";
  * same value as `--background` in app/globals.css. The manifest
  * background colour, shown on the splash screen (UI_DESIGN §18.1).
  */
-export const BRAND_BACKGROUND_COLOUR = "#F6F7FB";
+export const BRAND_BACKGROUND_COLOUR = "#F5F6FA";
 
 /** Colour of the mark itself: white on the brand colour (UI_DESIGN §18.1). */
 export const APP_MARK_COLOUR = "#FFFFFF";
