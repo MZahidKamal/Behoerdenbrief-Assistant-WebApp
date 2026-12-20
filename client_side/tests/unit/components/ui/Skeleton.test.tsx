@@ -19,14 +19,22 @@ function getSkeleton(container: HTMLElement): HTMLElement {
 }
 
 describe("Skeleton", () => {
-  it("test_render_skeleton_stands_still_when_motion_is_reduced", () => {
+  it("test_render_skeleton_shimmers_and_stops_with_reduced_motion", () => {
     // Act
     const { container } = render(<Skeleton />);
 
-    // Assert: spec.md §5.6, skeletons stand still with reduce motion.
+    // Assert: design.html `.skel`, a light band moves over --muted; it
+    // stands still with reduce motion (animation none).
     const skeletonClassNames = Array.from(getSkeleton(container).classList);
-    expect(skeletonClassNames).toContain("animate-pulse");
-    expect(skeletonClassNames).toContain("motion-reduce:animate-none");
+    expect(skeletonClassNames).toEqual(
+      expect.arrayContaining([
+        "animate-shimmer",
+        "motion-reduce:animate-none",
+        "bg-[linear-gradient(90deg,var(--muted)_0%,color-mix(in_srgb,var(--foreground)_8%,var(--muted))_50%,var(--muted)_100%)]",
+        "bg-size-[200%_100%]",
+      ]),
+    );
+    expect(skeletonClassNames).not.toContain("animate-pulse");
   });
 
   it("test_render_skeleton_is_hidden_from_screen_readers", () => {

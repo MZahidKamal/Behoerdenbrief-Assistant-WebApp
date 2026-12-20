@@ -57,4 +57,24 @@ describe("LoadingText", () => {
     expect(loadingTextClassNames).toContain("text-muted-foreground");
     expect(loadingTextClassNames).not.toContain("text-foreground");
   });
+
+  it("test_render_loading_text_shows_text_first_then_16px_accent_spinner", () => {
+    // Act
+    render(<LoadingText text="Checking your login …" />);
+
+    // Assert: design.html, loading text: the text, then a 16px spinner in
+    // --accent-text, 10px apart.
+    const loadingTextElement = getLoadingText();
+    expect(loadingTextElement.firstChild?.nodeType).toBe(Node.TEXT_NODE);
+    const spinnerElement = loadingTextElement.lastElementChild;
+    expect(spinnerElement?.tagName.toLowerCase()).toBe("svg");
+    const spinnerClassNames = (spinnerElement?.getAttribute("class") ?? "").split(
+      " ",
+    );
+    expect(spinnerClassNames).toEqual(
+      expect.arrayContaining(["size-4", "text-accent-text"]),
+    );
+    expect(spinnerClassNames).not.toContain("text-primary");
+    expect(Array.from(loadingTextElement.classList)).toContain("gap-2.5");
+  });
 });

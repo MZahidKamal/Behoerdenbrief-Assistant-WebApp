@@ -83,20 +83,49 @@ describe("ErrorSummary", () => {
     expect(document.activeElement).toBe(getErrorSummary());
   });
 
-  it("test_render_error_summary_uses_v1_1_border_and_focus_ring", () => {
+  it("test_render_error_summary_uses_tinted_fill_and_45_percent_ring", () => {
     // Act
     render(
       <ErrorSummary title="Please fix the following:" items={errorSummaryItems} />,
     );
 
-    // Assert: design.html, error summary; the ring shows also after a
-    // focus by script (UI_DESIGN §12).
+    // Assert: design.html, error summary: the red 10 % fill with a 1px
+    // inner ring at 45 % in place of the 2px border; the focus ring shows
+    // also after a focus by script (UI_DESIGN §12).
     const errorSummaryClassNames = Array.from(getErrorSummary().classList);
-    expect(errorSummaryClassNames).toContain("border-2");
-    expect(errorSummaryClassNames).toContain("border-destructive");
-    expect(errorSummaryClassNames).toContain("bg-danger-background");
-    expect(errorSummaryClassNames).toContain("rounded-alert");
-    expect(errorSummaryClassNames).toContain("focus:outline-ring");
+    expect(errorSummaryClassNames).toEqual(
+      expect.arrayContaining([
+        "bg-destructive/10",
+        "shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--destructive)_45%,transparent)]",
+        "rounded-alert",
+        "focus:outline-ring",
+      ]),
+    );
+    expect(errorSummaryClassNames).not.toContain("border-2");
+    expect(errorSummaryClassNames).not.toContain(
+      "shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--destructive)_28%,transparent)]",
+    );
+  });
+
+  it("test_render_error_summary_links_are_red_with_45_percent_underline", () => {
+    // Act
+    render(
+      <ErrorSummary title="Please fix the following:" items={errorSummaryItems} />,
+    );
+
+    // Assert: design.html, each link in --destructive, underlined at 45 %
+    // with the 3px offset of a link.
+    for (const linkElement of screen.queryAllByRole("link")) {
+      expect(Array.from(linkElement.classList)).toEqual(
+        expect.arrayContaining([
+          "text-destructive",
+          "underline",
+          "decoration-destructive/45",
+          "underline-offset-3",
+        ]),
+      );
+    }
+    expect(screen.queryAllByRole("link")).toHaveLength(2);
   });
 
   it("test_render_error_summary_links_are_24px_high_blocks", () => {

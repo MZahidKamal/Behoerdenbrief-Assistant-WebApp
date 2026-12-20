@@ -112,20 +112,25 @@ describe("LogoutArea", () => {
     },
   );
 
-  it("test_logout_area_shows_compact_alert_with_icon_when_logout_throws", async () => {
+  it("test_logout_area_error_text_is_the_alert_title", async () => {
     // Arrange
     render(buildLogoutArea(new QueryClient()));
 
     // Act
     fireEvent.click(screen.getByRole("button"));
 
-    // Assert: site header spec.md §3.1, circle-alert and compact padding.
+    // Assert: design.html, the logout error is an error alert with a title
+    // only (the developer's look decision), the circle-alert icon and the
+    // padding of every alert.
     const alertElement = await waitForAlert();
     const alertClassNames = Array.from(alertElement.classList);
     expect(alertElement.querySelector(".lucide-circle-alert")).not.toBeNull();
-    expect(alertClassNames).toContain("px-3");
-    expect(alertClassNames).toContain("py-2");
-    expect(alertClassNames).not.toContain("px-4");
+    expect(
+      alertElement.querySelector("[data-slot='alert-title']")?.textContent,
+    ).toBe(messagesByLocale.en.logout.errorText);
+    expect(alertElement.querySelector("[data-slot='alert-description']")).toBeNull();
+    expect(alertClassNames).not.toContain("px-3");
+    expect(alertClassNames).not.toContain("py-2");
   });
 
   it("test_logout_area_shows_no_alert_when_logout_did_not_fail", async () => {

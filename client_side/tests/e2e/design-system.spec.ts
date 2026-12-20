@@ -543,9 +543,13 @@ test("test_checked_checkbox_shows_gradient_with_primary_border", async ({
   await expect(checkbox).toHaveCSS("border-top-color", ringColour);
 });
 
-test("test_login_error_alert_has_10px_corners_no_border_and_red_text", async ({
-  page,
-}) => {
+/**
+ * Send a wrong password on /login, so the login error alert shows.
+ *
+ * @param page - The Playwright page.
+ * @returns The login error alert.
+ */
+async function showLoginErrorAlert(page: Page): Promise<Locator> {
   await mockSupabasePasswordLoginRefusal(page, 400);
   await openHydratedPage(page, "/login");
   await page.locator("#login-email").fill(mockUserEmail);
@@ -555,11 +559,98 @@ test("test_login_error_alert_has_10px_corners_no_border_and_red_text", async ({
 
   const loginErrorAlert = page
     .locator("[data-slot='alert']")
-    .filter({ hasText: "Login failed" });
+    .filter({ has: page.locator("[data-slot='alert-description']") });
   await expect(loginErrorAlert).toBeVisible();
+  return loginErrorAlert;
+}
+
+/**
+ * Expect every text line of an alert (title, text, list items and links)
+ * to be at least 1.6 times its font size (DESIGN_HANDOFF §5, Bengali).
+ *
+ * @param alertElement - The alert.
+ */
+async function expectLineHeightsAtLeast16(alertElement: Locator): Promise<void> {
+  const lineHeightRatios = await alertElement.evaluate((element) =>
+    Array.from(
+      element.querySelectorAll(
+        "[data-slot='alert-title'], [data-slot='alert-description'], li, a",
+      ),
+    ).map((textElement) => {
+      const textStyle = getComputedStyle(textElement);
+      return parseFloat(textStyle.lineHeight) / parseFloat(textStyle.fontSize);
+    }),
+  );
+  expect(lineHeightRatios.length).toBeGreaterThan(0);
+  for (const lineHeightRatio of lineHeightRatios) {
+    expect(lineHeightRatio).toBeGreaterThanOrEqual(1.6);
+  }
+}
+
+test("test_login_error_alert_has_tinted_fill_ring_and_muted_text", async ({
+  page,
+}) => {
+  const loginErrorAlert = await showLoginErrorAlert(page);
+
+  // design.html `.alert`: 10px corners, no border, the red 10 % fill and a
+  // 1px inner ring at 28 %; a 13px title at 500 in red, muted text.
   await expect(loginErrorAlert).toHaveCSS("border-top-left-radius", "10px");
   await expect(loginErrorAlert).toHaveCSS("border-top-width", "0px");
   await expect(loginErrorAlert).toHaveCSS("color", destructiveColour);
+  await expect(loginErrorAlert).toHaveCSS("background-color", /\/ 0\.1\)$/);
+  await expect(loginErrorAlert).toHaveCSS(
+    "box-shadow",
+    /\/ 0\.28\) 0px 0px 0px 1px inset$/,
+  );
+  const alertTitle = loginErrorAlert.locator("[data-slot='alert-title']");
+  await expect(alertTitle).toHaveCSS("font-size", "13px");
+  await expect(alertTitle).toHaveCSS("font-weight", "500");
+  await expect(alertTitle).toHaveCSS("color", destructiveColour);
+  await expect(
+    loginErrorAlert.locator("[data-slot='alert-description']"),
+  ).toHaveCSS("color", "rgb(74, 83, 104)"); // --muted-foreground #4A5368
+});
+
+test("test_bengali_alert_and_error_summary_lines_are_at_least_1_6", async ({
+  page,
+}) => {
+  await setLocaleCookie(page, "bn");
+
+  const loginErrorAlert = await showLoginErrorAlert(page);
+  await expectLineHeightsAtLeast16(loginErrorAlert);
+  await page.locator("#login-email").fill("");
+  await page.locator("#login-password").fill("");
+  await page.locator("button[type='submit']").click();
+
+  const errorSummary = page.locator("[data-slot='alert'][tabindex='-1']");
+  await expect(errorSummary).toBeFocused();
+  await expectLineHeightsAtLeast16(errorSummary);
+});
+
+test("test_error_summary_has_45_percent_ring_and_red_underlined_links", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+
+  await page.locator("button[type='submit']").click();
+
+  // design.html, error summary: no border, a 1px inner ring at 45 %; red
+  // links underlined at 45 % with a 3px offset.
+  const errorSummary = page.locator("[data-slot='alert'][tabindex='-1']");
+  await expect(errorSummary).toBeFocused();
+  await expect(errorSummary).toHaveCSS("border-top-width", "0px");
+  await expect(errorSummary).toHaveCSS(
+    "box-shadow",
+    /\/ 0\.45\) 0px 0px 0px 1px inset$/,
+  );
+  const summaryLinks = errorSummary.getByRole("link");
+  await expect(summaryLinks).toHaveCount(2);
+  for (const summaryLink of await summaryLinks.all()) {
+    await expect(summaryLink).toHaveCSS("color", destructiveColour);
+    await expect(summaryLink).toHaveCSS("text-decoration-line", "underline");
+    await expect(summaryLink).toHaveCSS("text-decoration-color", /\/ 0\.45\)$/);
+    await expect(summaryLink).toHaveCSS("text-underline-offset", "3px");
+  }
 });
 
 test("test_profile_cards_have_14px_corners_and_no_shadow", async ({ page }) => {

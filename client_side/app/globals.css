@@ -331,6 +331,38 @@
   --radius-pill: 9999px;
   --ease-enter: cubic-bezier(0.2, 0.7, 0.2, 1);
   --ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --animate-shimmer: shimmer 1.4s linear infinite;
+}
+
+/* The skeleton shimmer of design.html `.skel`: a light band moves once
+   over the placeholder; the Skeleton stops it with reduce motion. */
+@keyframes shimmer {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+/* The 1px gradient hairline of a glass card (design.html `.ghair`,
+   spec.md §5.2): indigo, clear, amber; the mask cuts out the inside. */
+@utility glass-hairline {
+  position: relative;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    padding: 1px;
+    background: linear-gradient(140deg, rgb(67 56 202 / 0.45), rgb(11 18 32 / 0.06) 35%, rgb(11 18 32 / 0.05) 65%, rgb(146 64 14 / 0.35));
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask-composite: exclude;
+    pointer-events: none;
+  }
+
+  &:where(.dark, .dark *)::before {
+    background: linear-gradient(140deg, rgb(165 180 252 / 0.55), rgb(255 255 255 / 0.06) 35%, rgb(255 255 255 / 0.04) 65%, rgb(245 185 74 / 0.45));
+  }
 }
 
 @layer base {

@@ -407,6 +407,48 @@ describe("globals.css", () => {
     });
   });
 
+  it("test_globals_css_skeleton_shimmer_matches_design_system_v2_1", () => {
+    // Arrange
+    const globalsCss = readFileSync(path.join(clientSideFolder, "app/globals.css"), "utf8");
+    const themeDeclarations = readBlockDeclarations(themeBlockPattern);
+
+    // Act
+    const shimmerKeyframesMatch = globalsCss.match(
+      /@keyframes shimmer \{\s*to \{\s*background-position: -200% 0;\s*\}\s*\}/,
+    );
+
+    // Assert: design.html `.skel`, the band moves once in 1.4s, linear.
+    expect(themeDeclarations["--animate-shimmer"]).toBe("shimmer 1.4s linear infinite");
+    expect(shimmerKeyframesMatch).not.toBeNull();
+  });
+
+  it("test_globals_css_glass_hairline_matches_design_html", () => {
+    // Arrange
+    const globalsCss = readFileSync(path.join(clientSideFolder, "app/globals.css"), "utf8");
+
+    // Act
+    const glassHairlineStart = globalsCss.indexOf("@utility glass-hairline {");
+    const glassHairlineRule = globalsCss.slice(glassHairlineStart);
+
+    // Assert: design.html `.ghair`, a 1px gradient ring (indigo, clear,
+    // amber) cut out of the inside, one gradient for each theme.
+    expect(glassHairlineStart).toBeGreaterThan(-1);
+    for (const expectedDeclaration of [
+      "padding: 1px;",
+      "border-radius: inherit;",
+      "pointer-events: none;",
+      "mask-composite: exclude;",
+      "background: linear-gradient(140deg, rgb(67 56 202 / 0.45), " +
+        "rgb(11 18 32 / 0.06) 35%, rgb(11 18 32 / 0.05) 65%, " +
+        "rgb(146 64 14 / 0.35));",
+      "background: linear-gradient(140deg, rgb(165 180 252 / 0.55), " +
+        "rgb(255 255 255 / 0.06) 35%, rgb(255 255 255 / 0.04) 65%, " +
+        "rgb(245 185 74 / 0.45));",
+    ]) {
+      expect(glassHairlineRule).toContain(expectedDeclaration);
+    }
+  });
+
   it("test_globals_css_english_type_values_match_spec_on_phone", () => {
     // Arrange
     const rootDeclarations = readBlockDeclarations(rootBlockPattern);

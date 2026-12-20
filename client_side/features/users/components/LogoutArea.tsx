@@ -8,7 +8,7 @@
 import { useTranslations } from "next-intl";
 import { createContext, useContext, useEffect, type ReactNode } from "react";
 
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertTitle } from "@/components/ui/alert";
 import { useLogOut } from "@/features/users/hooks/useLogOut";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
 import { cn } from "@/lib/class-name-merge";
@@ -76,14 +76,13 @@ export function LogoutArea({ children }: LogoutAreaProps) {
             "md:px-6 lg:px-8",
           )}
         >
+          {/* design.html: an error alert with a title only (the
+              developer's look decision). */}
           <Alert
             variant="error"
-            className={cn(
-              "flex w-auto items-center gap-x-2.5 gap-y-0 px-3 py-2",
-              "*:[svg]:mt-0 *:[svg]:size-[18px]",
-            )}
+            className="flex w-auto items-center gap-x-2.5 gap-y-0 *:[svg]:mt-0"
           >
-            <AlertDescription>{translateLogout("errorText")}</AlertDescription>
+            <AlertTitle>{translateLogout("errorText")}</AlertTitle>
           </Alert>
         </div>
       )}

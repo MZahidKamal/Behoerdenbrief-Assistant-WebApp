@@ -20,13 +20,14 @@ export function LoadingText({ text }: LoadingTextProps) {
       role="status"
       className="flex items-center gap-2.5 text-body text-muted-foreground"
     >
-      {/* The spinner is decoration; it stands still with reduce motion
+      {text}
+      {/* design.html: the 16px spinner in --accent-text comes after the
+          text. It is decoration; it stands still with reduce motion
           (spec.md §5.6). */}
       <LoaderCircle
         aria-hidden="true"
-        className="size-5 shrink-0 animate-spin text-primary motion-reduce:animate-none"
+        className="size-4 shrink-0 animate-spin text-accent-text motion-reduce:animate-none"
       />
-      {text}
     </p>
   );
 }

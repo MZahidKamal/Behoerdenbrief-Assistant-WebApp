@@ -1,43 +1,47 @@
 import { cva } from "class-variance-authority";
-import {
-  CalendarClock,
-  CircleAlert,
-  CircleCheck,
-  Loader,
-  type LucideIcon,
-} from "lucide-react";
+import { CalendarClock, CircleAlert, Info, type LucideIcon } from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "@/lib/class-name-merge";
 
 /** The status kinds of a badge (UI_DESIGN §9.2, design.html "Badge"). */
-export type BadgeVariant = "deadline" | "success" | "info" | "destructive";
+export type BadgeVariant =
+  | "deadline"
+  | "success"
+  | "info"
+  | "destructive"
+  | "neutral";
 
-/** Tailwind classes for each badge variant (Design System v1.1). */
+/** Tailwind classes for each badge variant (design.html `.chip`). */
 const badgeVariants = cva(
-  // Shared look: a pill with icon and text; the text may wrap, so there
-  // is no fixed width (design.html).
-  "inline-flex items-center gap-1.5 rounded-pill px-3 py-1 text-small font-medium",
+  // Shared look: no fill, a 1px inner --border-strong ring, 8px corners
+  // and 12px text at 400. At least 24px high; the text may wrap, so there
+  // is no fixed width. text-caption gives Bengali its 20px line.
+  [
+    "inline-flex min-h-6 items-center gap-1.5 rounded-chip px-2.5 py-1",
+    "text-caption font-normal shadow-[inset_0_0_0_1px_var(--border-strong)]",
+  ],
   {
     variants: {
-      // Each text colour passes WCAG 2.2 AA on its background (spec.md §5).
-      // A deadline is always amber, never red (UI_DESIGN §3.3).
+      // The text is in the status colour. A deadline is always amber,
+      // never red (UI_DESIGN §3.3).
       variant: {
-        deadline: "bg-deadline-background text-deadline",
-        success: "bg-success-background text-success",
-        info: "bg-info-background text-info",
-        destructive: "bg-danger-background text-destructive",
+        deadline: "text-deadline",
+        success: "text-success",
+        info: "text-info",
+        destructive: "text-destructive",
+        neutral: "text-muted-foreground",
       },
     },
   },
 );
 
-// The fixed icon of each variant, so the status is never colour alone.
-const badgeIcons: Record<BadgeVariant, LucideIcon> = {
+// The fixed 12px icon of a variant with an icon. Success and info show a
+// glowing dot instead (design.html; the developer's look decision).
+const badgeIcons: Partial<Record<BadgeVariant, LucideIcon>> = {
   deadline: CalendarClock,
-  success: CircleCheck,
-  info: Loader,
   destructive: CircleAlert,
+  neutral: Info,
 };
 
 /** Props of {@link Badge}: all `span` props, the variant and the text. */
@@ -49,7 +53,8 @@ export type BadgeProps = Omit<React.ComponentProps<"span">, "children"> & {
 };
 
 /**
- * A small status mark with icon and text (UI_DESIGN §9.2, §9.3).
+ * A small status mark with a dot or an icon, and text (UI_DESIGN §9.2,
+ * §9.3).
  *
  * @param props - See {@link BadgeProps}.
  * @returns The badge element.
@@ -64,8 +69,17 @@ export function Badge({ variant, className, children, ...props }: BadgeProps) {
       className={cn(badgeVariants({ variant }), className)}
       {...props}
     >
-      {/* The icon is decoration; the text says the status in words. */}
-      <BadgeIcon aria-hidden="true" className="size-4 shrink-0" />
+      {/* The dot or the icon is decoration; the text says the status in
+          words, so the status is never colour alone. */}
+      {BadgeIcon === undefined ? (
+        <span
+          data-slot="badge-dot"
+          aria-hidden="true"
+          className="size-1.5 shrink-0 rounded-full bg-current shadow-[0_0_10px_currentColor]"
+        />
+      ) : (
+        <BadgeIcon aria-hidden="true" className="size-3 shrink-0" />
+      )}
       {children}
     </span>
   );
