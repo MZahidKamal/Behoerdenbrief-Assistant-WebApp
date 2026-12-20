@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.24
+**Document Version:** 0.25
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -637,10 +637,10 @@ Create and edit forms open in a **Sheet** from the right on desktop and tablet, 
 | Response | UI |
 |---|---|
 | `403 forbidden` | `/dashboard` with a toast "No permission" |
-| `403 mfa_required` | Page "Admin access needs 2FA" with a button to set up or enter 2FA (Supabase MFA) **(verify the flow)** (AD-12) |
-| `403 admin_session_expired` | "8 hours have passed; please log in again" → `/login?next=/admin` |
+| `403 mfa_required` | Page "Admin access needs 2FA" with the 2FA setup of S-13 (QR code, setup key, code); after a good code the admin page shows, and its title takes the focus (AD-12). A session that still waits for its 2FA code goes to the code step of S-03 instead |
+| `403 admin_session_expired` | Alert "Admin session ended" ("8 hours have passed since your login …") with a "Log in again" button → `/login?next=<admin page>&reason=session_ended` |
 
-Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. Until T-118, `403 mfa_required` and `403 admin_session_expired` show an alert with the error text; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The admin navigation (UI_DESIGN §7.3) is a plain link list with a visible "Admin" label, the Authorities link and a link back to `/dashboard`; the sidebar comes with the app shell (§2.1).
+Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. The 2FA page and the new login of the table above are built in T-118 (MEMORY D-300), also design-independent from Design System v1.1 parts; a session that falls back to `second_factor_required` on an open admin page goes to `/login?next=<page>` for its code; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The admin navigation (UI_DESIGN §7.3) is a plain link list with a visible "Admin" label, the Authorities link and a link back to `/dashboard`; the sidebar comes with the app shell (§2.1).
 
 ### S-17 Authorities — `/admin/authorities`
 
@@ -771,3 +771,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-19 | 0.22 | S-03: 2FA code step built; S-13: 2FA on and off in the Security card, password change with a code; "verify" marks removed (T-108, MEMORY D-292) |
 | 2026-12-19 | 0.23 | S-16: admin layout with access check and admin navigation built design-independent (T-117, MEMORY D-293) |
 | 2026-12-20 | 0.24 | MEMORY D-294: notes "superseded by Design System v2.1, built today" for the sidebar colours (§2.1), `MidnightPanel` (§2.2) and the auth layout (§4) |
+| 2026-12-20 | 0.25 | S-16: admin 2FA page and new login after 8 hours built design-independent; the `mfa_required` and `admin_session_expired` rows follow the build (T-118, MEMORY D-300) |

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.26
+**Document Version:** 1.27
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -1064,11 +1064,12 @@ Total: 437 tasks.
   - Learn: Role-based layouts
   - Note: Done on 2026-12-19, design-independent: only Design System v1.1 parts, no new visual pattern; S-16 gets its look later (MEMORY D-293). `app/admin/layout.tsx` wraps each admin page in UserRouteGuard, then AdminRouteGuard: the role comes from `GET /me`, so a user goes to `/dashboard` without an admin request; for an admin, `GET /api/v1/admin/authorities` is the access check, and `403 mfa_required` and `403 admin_session_expired` show an alert until T-118. The admin navigation has a visible "Admin" label, the Authorities link and a link back to `/dashboard`; `/admin` redirects to `/admin/authorities`. 882 Vitest tests with 100% coverage (31 new); 20 new E2E tests in en and bn (axe, 320 px, 200 % zoom, keyboard; no hand checks); 9 of 9 mutations failed their target test on its own assert. No new dependency. Open: K-72 (toast), K-73 (user-area "Admin" link).
 
-- [ ] **T-118** · Frontend: admin 2FA gate
+- [x] **T-118** · Frontend: admin 2FA gate
   - Done when: Without 2FA the admin sees a page to set it up; `admin_session_expired` asks to log in again; component tests
   - Depends on: T-117, T-108
   - Read: API_DESIGN §2.2; SECURITY §4.2; SCREENS S-16
   - Learn: Step-up authentication
+  - Note: Done on 2026-12-20, design-independent: only Design System v1.1 parts, no new visual pattern; S-16 gets its look later (MEMORY D-300). AdminRouteGuard also reads the login status. `403 mfa_required` shows the admin 2FA page (title, text and the T-108 TwoFactorSettings with an h2 title); after a good code the access check runs again with the `aal2` token, and the title of the admin page takes the focus. `403 admin_session_expired` shows an alert with "Log in again", which only signs out locally (`signOutForNewAdminLogin`, without the deliberate-logout mark), so ExpiredSessionHandler leads to `/login?next=<admin page>&reason=session_ended`. A session that falls back to `second_factor_required` on an open admin page goes to the login code step. Differences from the plan: `403 mfa_required` always shows the setup (a session with a verified factor already has the status `second_factor_required`); the shown admin page is wrapped in a `<div>` for the title focus; the TwoFactorSettings title keeps the `text-h3` look at level `h2`. 928 Vitest tests with 100% coverage (10 more); 30 new E2E tests in en and bn replace the two alert tests of `admin-layout.spec.ts` (setup up to the admin page, wrong code, new login, axe light and dark, 320, 375 and 640 px, logged-out visitor at 375 px, keyboard; no hand checks); 11 of 11 mutations failed their target test on its own assert. No new dependency.
 
 - [ ] **T-119** · Frontend: admin authorities page
   - Done when: List, add, edit (including other names), activate and deactivate authorities; component tests
@@ -2989,3 +2990,4 @@ Total: 437 tasks.
 | 2026-12-20 | 1.24 | T-433 done: Design System v2.1 light and dark tokens, retired tokens removed, theme shadows linked; MidnightPanel always dark navy until the S-03 v2.1 design; brand background `#F5F6FA`; the dark tokens have no switch until T-437. New tasks T-436 (Design System v2.1: fonts and type scale) and T-437 (Design System v2.1: theme switch) in M03, split from T-433; order T-433, T-436, T-437; T-434 depends on T-437; M03 29; total 437 (MEMORY D-297) |
 | 2026-12-20 | 1.25 | T-436 done: Design System v2.1 fonts and type scale, Bengali line heights at least 1.6, error summary links on a 24 px line, axe waits for the document title (MEMORY D-298, K-74); T-434 note: replace font-semibold in Bengali text with the v2.1 weights; T-434 Done when: the §6 text "Partly implemented v2.1 (T-433, T-436, T-437, T-434; T-435 open)" |
 | 2026-12-20 | 1.26 | T-437 done: theme switch with an own script, next-themes not used (MEMORY D-299); Done when and Note; keyboard menu focus stays on the first item (MEMORY K-75); T-434 Read: D-299, K-75 |
+| 2026-12-20 | 1.27 | T-118 done: admin 2FA gate built design-independent on Design System v1.1, with the differences from the plan in the Note (MEMORY D-300) |
