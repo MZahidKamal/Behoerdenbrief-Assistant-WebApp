@@ -593,7 +593,7 @@ Total: 447 tasks.
   - Learn: Building a shared layout part from an approved design
 
 - [ ] **T-440** · Frontend: S-03 Login v2.0
-  - Done when: `/login` and the auth page shared by S-04 to S-06 match `docs/design/S-03/v2.0/` in light and dark, in English and Bengali, at the four widths; the MidnightPanel look of the S-03 v2.0 design replaces the always dark navy panel (MEMORY D-297). Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.2 – §7.4). The 2FA step keeps its design-independent look (not in S-03 v2.0; MEMORY D-292). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-03 Login" says "Implemented v2.0"
+  - Done when: `/login` and the auth page shared by S-04 to S-06 match `docs/design/S-03/v2.0/` in light and dark, in English and Bengali, at the four widths; the MidnightPanel goes away, and the tagline and the points sit in the left column from 1024 px and above the card below 1024 px (S-03 v2.0 `spec.md` §8; MEMORY D-297). Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.2 – §7.4). The 2FA step keeps its design-independent look (not in S-03 v2.0; MEMORY D-292). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-03 Login" says "Implemented v2.0"
   - Depends on: T-439
   - Read: DESIGN_HANDOFF §5, §7.2 – §7.4, §9; `docs/design/S-03/v2.0/`; MEMORY D-290, D-292, D-303
   - Learn: Turning an approved page design into components
@@ -639,7 +639,7 @@ Total: 447 tasks.
   - Learn: A field grid whose inputs stay on one line
 
 - [ ] **T-447** · Frontend: S-25 Not found v2.0
-  - Done when: the 404 page matches `docs/design/S-25/v2.0/` in light and dark, in English and Bengali, at the four widths. Texts, links and behaviour do not change (DESIGN_HANDOFF §5, §7.12); the split of `notFound.title` for the accent word (`spec.md` §2) is proposed to the developer in the plan. The general error page and the offline banner are not built. Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-25 Not found" says "Implemented v2.0"
+  - Done when: the 404 page matches `docs/design/S-25/v2.0/` in light and dark, in English and Bengali, at the four widths. Texts, links and behaviour do not change (DESIGN_HANDOFF §5, §7.12); the split of `notFound.title` for the accent word (`spec.md` §4) is proposed to the developer in the plan. The general error page and the offline banner are not built. Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-25 Not found" says "Implemented v2.0"
   - Depends on: T-439
   - Read: DESIGN_HANDOFF §5, §7.12, §9; `docs/design/S-25/v2.0/`; MEMORY D-303
   - Learn: An accent word in a translated title
