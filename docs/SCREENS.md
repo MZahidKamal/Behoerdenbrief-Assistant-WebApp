@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.25
+**Document Version:** 0.26
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -647,6 +647,8 @@ Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows 
 **PRD:** AD-01. **API:** `GET/POST/PATCH /admin/authorities`.
 Table: display name, active (Switch), indexed sources of total, updated. "+ New authority" → Sheet: display name, description, other names (tag input, at most 20), active. Errors: `409 authority_name_exists`, field limits API_DESIGN §1.12. No delete (deactivate only; a short text says why).
 
+Built in T-119 (MEMORY D-301), design-independent from Design System v1.1 parts: a card list in place of the table (one card per authority with the status as plain text, other names, sources indexed of total and the updated date; Edit and Activate or Deactivate buttons on each card), a form on the page in place of the Sheet, a Checkbox for "Active" in place of the Switch, and one Input per other name with Remove and Add buttons in place of the tag input. Switch, Sheet, tag input and table come with the S-17 design.
+
 ### S-18 Knowledge sources — `/admin/sources`
 
 **PRD:** AD-02–AD-05. **API:** `GET /admin/knowledge-sources?authority_id=&indexing_status=`, single `GET` (poll while `pending` or `processing`), `POST` (text or URL), `POST …/pdf-uploads`, `PATCH`, `POST …/pdf-file`, `POST …/reindex`, `DELETE`; settings `GET/PATCH /admin/settings`.
@@ -772,3 +774,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-19 | 0.23 | S-16: admin layout with access check and admin navigation built design-independent (T-117, MEMORY D-293) |
 | 2026-12-20 | 0.24 | MEMORY D-294: notes "superseded by Design System v2.1, built today" for the sidebar colours (§2.1), `MidnightPanel` (§2.2) and the auth layout (§4) |
 | 2026-12-20 | 0.25 | S-16: admin 2FA page and new login after 8 hours built design-independent; the `mfa_required` and `admin_session_expired` rows follow the build (T-118, MEMORY D-300) |
+| 2026-12-20 | 0.26 | S-17: authorities page built design-independent from Design System v1.1 parts; Switch, Sheet, tag input and table come with the S-17 design (T-119, MEMORY D-301) |
