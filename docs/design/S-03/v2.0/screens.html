@@ -1,0 +1,32 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S-03 Login v2.0 · screens</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;padding:28px 24px 48px;background:#080C1C;color:#ECEEF6;font:300 14px/22px system-ui,sans-serif}
+header{max-width:1600px;margin:0 auto 20px;display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px}
+h1{margin:0;font:500 20px/28px system-ui,sans-serif}
+p{margin:4px 0 0;color:#A7AEC4;max-width:760px}
+.controls{display:flex;gap:6px;align-items:center;color:#A7AEC4;font-size:13px}
+.controls button{height:32px;padding:0 12px;border:0;border-radius:10px;background:rgb(142 149 255 / .14);color:#ECEEF6;font:inherit;cursor:pointer}
+.controls button[aria-pressed=true]{background:rgb(142 149 255 / .34)}
+.controls button:focus-visible{outline:2px solid #A5B4FC;outline-offset:2px}
+main{max-width:1600px;margin:0 auto;display:grid;grid-template-columns:1.4fr 1fr;gap:28px 20px;align-items:start}
+.cell{margin:0;min-width:0}
+figcaption{display:flex;gap:10px;align-items:baseline;margin:0 2px 8px;font-size:13px}
+figcaption span{color:#8A93AD}
+.stage{position:relative;overflow:hidden;border-radius:14px;box-shadow:0 0 0 1px rgb(255 255 255 / .12),0 24px 60px -30px rgb(0 0 0 / .8);background:#0E1530}
+.stage iframe{display:block;border:0;transform-origin:0 0;background:#0E1530}
+@media (max-width:1000px){main{grid-template-columns:1fr}}
+</style></head><body>
+<header><div><h1>S-03 Login v2.0 · screens</h1>
+<p>The same <code>design.html</code> at the four test widths, each in its own frame, shown smaller to fit. Scroll inside a frame to see every state. Touch sizes (44 px controls) appear only on a touch screen, not in these frames.</p></div>
+<div class="controls" role="group" aria-label="Frame height"><span>Frame height</span>
+<button type="button" data-h="700" aria-pressed="false">700</button><button type="button" data-h="900" aria-pressed="true">900</button><button type="button" data-h="1400" aria-pressed="false">1400</button></div></header>
+<main><figure class="cell" data-w="1440"><figcaption><strong>1440 px</strong><span>Desktop large</span></figcaption><div class="stage"><iframe src="design.html" width="1440" height="900" title="S-03 Login v2.0 at 1440 px" loading="lazy"></iframe></div></figure><figure class="cell" data-w="1024"><figcaption><strong>1024 px</strong><span>Desktop</span></figcaption><div class="stage"><iframe src="design.html" width="1024" height="900" title="S-03 Login v2.0 at 1024 px" loading="lazy"></iframe></div></figure><figure class="cell" data-w="768"><figcaption><strong>768 px</strong><span>Tablet</span></figcaption><div class="stage"><iframe src="design.html" width="768" height="900" title="S-03 Login v2.0 at 768 px" loading="lazy"></iframe></div></figure><figure class="cell" data-w="375"><figcaption><strong>375 px</strong><span>Phone</span></figcaption><div class="stage"><iframe src="design.html" width="375" height="900" title="S-03 Login v2.0 at 375 px" loading="lazy"></iframe></div></figure></main>
+<script>
+let H=900;
+function fit(){document.querySelectorAll('.cell').forEach(c=>{const w=+c.dataset.w,st=c.querySelector('.stage'),f=st.querySelector('iframe');
+  const avail=c.clientWidth;const s=Math.min(1,avail/w);f.style.transform='scale('+s+')';f.height=H;st.style.width=(w*s)+'px';st.style.height=(H*s)+'px';})}
+addEventListener('resize',fit);fit();
+document.querySelectorAll('[data-h]').forEach(b=>b.addEventListener('click',()=>{H=+b.dataset.h;document.querySelectorAll('[data-h]').forEach(x=>x.setAttribute('aria-pressed',x===b));fit()}));
+</script></body></html>

@@ -13,8 +13,7 @@
 
 ## 2. Source
 
-- Canvas: "Behördenbrief Assistant – Visual directions" (not in the repository); this `design.html` is the source.
-- Page "S-03 Login": layouts *S-03 Login · 1440 px*, *1024 px*, *768 px*, *375 px* and *S-03 Login · all states*.
+- This `design.html` is the source of the design.
 
 ## 3. Layout and focus behaviour
 
