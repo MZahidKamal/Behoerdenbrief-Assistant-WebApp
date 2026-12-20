@@ -15,7 +15,7 @@ import {
   type PasswordChangeFormCloseResult,
 } from "@/features/profile/components/PasswordChangeForm";
 import { TwoFactorSettings } from "@/features/profile/components/TwoFactorSettings";
-import { useFormCloseStatus } from "@/features/profile/hooks/useFormCloseStatus";
+import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
 import { useOwnTotpFactor } from "@/features/profile/hooks/useOwnTotpFactor";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 

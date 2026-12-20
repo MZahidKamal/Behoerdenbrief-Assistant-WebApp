@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.27
+**Document Version:** 1.28
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -1071,11 +1071,12 @@ Total: 437 tasks.
   - Learn: Step-up authentication
   - Note: Done on 2026-12-20, design-independent: only Design System v1.1 parts, no new visual pattern; S-16 gets its look later (MEMORY D-300). AdminRouteGuard also reads the login status. `403 mfa_required` shows the admin 2FA page (title, text and the T-108 TwoFactorSettings with an h2 title); after a good code the access check runs again with the `aal2` token, and the title of the admin page takes the focus. `403 admin_session_expired` shows an alert with "Log in again", which only signs out locally (`signOutForNewAdminLogin`, without the deliberate-logout mark), so ExpiredSessionHandler leads to `/login?next=<admin page>&reason=session_ended`. A session that falls back to `second_factor_required` on an open admin page goes to the login code step. Differences from the plan: `403 mfa_required` always shows the setup (a session with a verified factor already has the status `second_factor_required`); the shown admin page is wrapped in a `<div>` for the title focus; the TwoFactorSettings title keeps the `text-h3` look at level `h2`. 928 Vitest tests with 100% coverage (10 more); 30 new E2E tests in en and bn replace the two alert tests of `admin-layout.spec.ts` (setup up to the admin page, wrong code, new login, axe light and dark, 320, 375 and 640 px, logged-out visitor at 375 px, keyboard; no hand checks); 11 of 11 mutations failed their target test on its own assert. No new dependency.
 
-- [ ] **T-119** · Frontend: admin authorities page
+- [x] **T-119** · Frontend: admin authorities page
   - Done when: List, add, edit (including other names), activate and deactivate authorities; component tests
   - Depends on: T-118, T-115
   - Read: PRD AD-01; API_DESIGN §5.2; SCREENS S-17
   - Learn: Admin tables and forms
+  - Note: Done on 2026-12-20, design-independent: only Design System v1.1 parts, no new visual pattern; Switch, Sheet, tag input and table come with the S-17 design (MEMORY D-301). `/admin/authorities` shows the list the guard loaded as a card list (status as plain text, other names, sources indexed of total, updated date in Berlin time), with an Edit and an Activate or Deactivate button per card; the form opens in place of the list (name, description, one Input per other name up to 20, Active checkbox; a new authority starts inactive), sends only changed fields, and shows `409 authority_name_exists` and the field errors at their fields and in the error summary; a `403` during a save checks the admin access again. `requestApi` now takes `pathParameters` (from fcc0cf4, as MEMORY D-258 asks): encoded values, and a missing value throws before any request. `useFormCloseStatus` moved to `lib/`. 1029 Vitest tests with 100% coverage (101 more); 54 new E2E runs in en and bn (every state, axe light and dark, 320, 375 and 640 px with a card width check, keyboard; no hand checks); 23 of 23 mutations failed their target test on its own assert (M22 at 320 and 375 px; the name fits at 640 px). No new dependency.
 
 
 ### M07 Background Worker
@@ -2991,3 +2992,4 @@ Total: 437 tasks.
 | 2026-12-20 | 1.25 | T-436 done: Design System v2.1 fonts and type scale, Bengali line heights at least 1.6, error summary links on a 24 px line, axe waits for the document title (MEMORY D-298, K-74); T-434 note: replace font-semibold in Bengali text with the v2.1 weights; T-434 Done when: the §6 text "Partly implemented v2.1 (T-433, T-436, T-437, T-434; T-435 open)" |
 | 2026-12-20 | 1.26 | T-437 done: theme switch with an own script, next-themes not used (MEMORY D-299); Done when and Note; keyboard menu focus stays on the first item (MEMORY K-75); T-434 Read: D-299, K-75 |
 | 2026-12-20 | 1.27 | T-118 done: admin 2FA gate built design-independent on Design System v1.1, with the differences from the plan in the Note (MEMORY D-300) |
+| 2026-12-20 | 1.28 | T-119 done: admin authorities page built design-independent on Design System v1.1, path parameters from fcc0cf4, with the differences from the plan in the Note (MEMORY D-301) |

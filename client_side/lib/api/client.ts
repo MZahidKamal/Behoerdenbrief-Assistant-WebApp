@@ -47,14 +47,13 @@ type ApiOperation<
     ? NonNullable<paths[Path][Lowercase<Method>]>
     : never;
 
-// The methods of a path that the client can call. Operations with path or
-// query parameters are left out until a task needs them (MEMORY D-144).
+// The methods of a path that the client can call. Operations with query
+// parameters are left out until a task needs them (MEMORY D-144). Path
+// parameters are filled from the `pathParameters` option (TASKS T-119).
 type CallableMethodOfPath<Path extends keyof paths> = {
   [Method in ApiRequestMethod]: [ApiOperation<Path, Method>] extends [never]
     ? never
-    : ApiOperation<Path, Method> extends {
-          parameters: { path?: never; query?: never };
-        }
+    : ApiOperation<Path, Method> extends { parameters: { query?: never } }
       ? Method
       : never;
 }[ApiRequestMethod];
@@ -106,6 +105,25 @@ export type ApiSuccessResponseBodyOf<Operation> = Operation extends {
       | (Responses extends { 204: unknown } ? undefined : never)
   : never;
 
+// The path parameters of one generated operation, or never when its path
+// has none (the generated type then says `path?: never`).
+type ApiPathParametersOf<Operation> = Operation extends {
+  parameters: { path: infer PathParameters };
+}
+  ? PathParameters
+  : never;
+
+/**
+ * The `pathParameters` option of one generated operation: required when
+ * its path has parameters, and not allowed otherwise (MEMORY D-144).
+ * Exported for the type tests only; not part of `lib/api/index.ts`.
+ */
+export type ApiPathParametersOption<Operation> = [
+  ApiPathParametersOf<Operation>,
+] extends [never]
+  ? { pathParameters?: never }
+  : { pathParameters: ApiPathParametersOf<Operation> };
+
 // Options of one typed API request. `method` is required and must exist
 // for the path; the token and the cancel signal work as in sendApiRequest.
 type TypedApiRequestOptions<
@@ -115,7 +133,8 @@ type TypedApiRequestOptions<
   method: Method;
   accessToken?: string;
   signal?: AbortSignal;
-} & ApiRequestBodyOption<ApiOperation<Path, Method>>;
+} & ApiRequestBodyOption<ApiOperation<Path, Method>> &
+  ApiPathParametersOption<ApiOperation<Path, Method>>;
 
 // The success answer of one API path and method.
 type ApiSuccessResponseBody<
@@ -371,17 +390,51 @@ export async function sendApiRequest(
   return responseBody;
 }
 
+// One `{name}` part of an API path from the generated schema.
+const pathParameterPattern = /\{([^{}]+)\}/g;
+
+/**
+ * Fill each `{name}` part of an API path with its value. Each value is
+ * encoded with `encodeURIComponent`, so a value can never add a path part
+ * or a query (MEMORY D-144).
+ *
+ * @param path - The API path from the generated schema.
+ * @param pathParameters - The value of each path part; empty for a path
+ *   without parameters.
+ * @returns The path with every part filled in.
+ * @throws Error when a part has no value; this is a bug in our own code.
+ */
+function fillPathParameters(
+  path: string,
+  pathParameters: Readonly<Record<string, string>>,
+): string {
+  return path.replace(
+    pathParameterPattern,
+    (_pathPart, parameterName: string) => {
+      // Only own keys count, so a name like "constructor" never reads a
+      // built-in property of the object.
+      if (!Object.hasOwn(pathParameters, parameterName)) {
+        throw new Error(`The path parameter "${parameterName}" has no value.`);
+      }
+      return encodeURIComponent(pathParameters[parameterName]);
+    },
+  );
+}
+
 /**
  * Send one typed request to the backend API. Path, method and body must
  * match the OpenAPI document; the answer has the generated type
  * (RULES §5, MEMORY D-144).
  *
- * @param path - API path from the generated schema, for example `/health`.
- * @param options - Method, body, access token and cancel signal.
+ * @param path - API path from the generated schema, for example `/health`
+ *   or `/api/v1/admin/authorities/{authority_id}`.
+ * @param options - Method, body, path parameters, access token and cancel
+ *   signal.
  * @returns The success answer; `undefined` for `204 No Content` and for
  *   a `202` without a body.
  * @throws ApiError when the API answers with an error, the answer is
  *   not valid, or the API cannot be reached.
+ * @throws Error when a path parameter has no value.
  */
 export async function requestApi<
   Path extends ApiPath,
@@ -390,8 +443,11 @@ export async function requestApi<
   path: Path,
   options: TypedApiRequestOptions<Path, Method>,
 ): Promise<ApiSuccessResponseBody<Path, Method>> {
-  // The types check path, method and body at compile time. The answer is
-  // not checked at run time: it comes from our own API (MEMORY D-144).
-  const responseBody = await sendApiRequest(path, options);
+  // The types check path, method, path parameters and body at compile
+  // time. The answer is not checked at run time: it comes from our own
+  // API (MEMORY D-144).
+  const { pathParameters, ...requestOptions } = options;
+  const filledPath = fillPathParameters(path, pathParameters ?? {});
+  const responseBody = await sendApiRequest(filledPath, requestOptions);
   return responseBody as ApiSuccessResponseBody<Path, Method>;
 }

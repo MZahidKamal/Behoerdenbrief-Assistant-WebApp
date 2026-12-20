@@ -1,8 +1,9 @@
 /**
- * Admin page `/admin/authorities` (SCREENS S-17). For now only the title;
- * the authority list and its forms come with T-119.
+ * Admin page `/admin/authorities` (SCREENS S-17): the list of authorities,
+ * with the forms to add and edit them, and the buttons to activate and
+ * deactivate them (PRD AD-01).
  */
-import { useTranslations } from "next-intl";
+import { AdminAuthoritiesView } from "@/features/admin/components/AdminAuthoritiesView";
 
 // The guards in app/admin/layout.tsx show this page only after the browser
 // knows the account and the admin access, so a navigation here cannot be
@@ -15,10 +16,5 @@ export const instant = false;
  * @returns The page content.
  */
 export default function AdminAuthoritiesPage() {
-  const translateAdminAuthorities = useTranslations("adminAuthorities");
-  return (
-    <h1 className="text-h1 text-foreground">
-      {translateAdminAuthorities("title")}
-    </h1>
-  );
+  return <AdminAuthoritiesView />;
 }

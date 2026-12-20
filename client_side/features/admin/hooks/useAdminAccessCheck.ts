@@ -25,11 +25,14 @@ export const adminAuthorityListQueryKey = ["admin", "authorities"] as const;
  * admin, so a user never sends an admin request.
  *
  * @param isAdmin - True when `GET /api/v1/me` gives the role `admin`.
+ * @param refetchOnMount - False for a second reader of the same query (the
+ *   authorities page), so showing the page does not load the list again.
  * @returns The TanStack Query result; its data is the authority list.
  */
-export function useAdminAccessCheck(isAdmin: boolean) {
+export function useAdminAccessCheck(isAdmin: boolean, refetchOnMount = true) {
   const { status, getAccessToken } = useAuthSession();
   return useQuery({
+    refetchOnMount,
     queryKey: adminAuthorityListQueryKey,
     queryFn: async ({ signal }): Promise<AdminAuthorityList> =>
       requestApi("/api/v1/admin/authorities", {

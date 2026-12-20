@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadingText } from "@/components/ui/LoadingText";
 import { TotpCodeForm } from "@/features/profile/components/TotpCodeForm";
-import { useFormCloseStatus } from "@/features/profile/hooks/useFormCloseStatus";
+import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
 import { useOwnTotpFactor } from "@/features/profile/hooks/useOwnTotpFactor";
 import {
   useCancelTotpSetup,

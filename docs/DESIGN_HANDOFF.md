@@ -1,14 +1,14 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.23
+**Document Version:** 0.24
 **Status:** Draft
 **Last updated:** 2026-12-20
 
 > This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
 > The design team cannot see the code or the other documents. Everything it needs is in this file.
 > **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design team. The approved look is Design System v2.1 (`docs/design/design-system/v2.1/`). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-299.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-301.
 
 ---
 
@@ -220,7 +220,7 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 | S-14 Reminder settings | `/notifications` | planned | planned: design only when the developer asks | `docs/design/S-14/` | |
 | S-15 Subscription | `/subscription` | planned | planned: design only when the developer asks | `docs/design/S-15/` | |
 | S-16 Admin access gate | `/admin` | partly | planned: design only when the developer asks | `docs/design/S-16/` | Admin layout, access check and admin navigation built design-independent from Design System v1.1 parts (T-117, MEMORY D-293); the 2FA gate (2FA setup page with the S-13 2FA settings, "Log in again" after 8 hours) built the same way (T-118, MEMORY D-300); its look is still to come and needs a design on Design System v2.1 |
-| S-17 Authorities | `/admin/authorities` | planned | planned: design only when the developer asks | `docs/design/S-17/` | |
+| S-17 Authorities | `/admin/authorities` | yes | planned: design only when the developer asks | `docs/design/S-17/` | Built design-independent from Design System v1.1 parts (T-119, MEMORY D-301): a card list in place of the table, a form on the page in place of the Sheet, a Checkbox in place of the Switch, and one input per other name in place of the tag input; Switch, Sheet, tag input and table come with the S-17 design on Design System v2.1 |
 | S-18 Knowledge sources | `/admin/sources` | planned | planned: design only when the developer asks | `docs/design/S-18/` | |
 | S-19 Plans | `/admin/plans` | planned | planned: design only when the developer asks | `docs/design/S-19/` | |
 | S-20 Usage | `/admin/usage` | planned | planned: design only when the developer asks | `docs/design/S-20/` | |
@@ -531,3 +531,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-20 | 0.21 | Theme switch built (TASKS T-437, MEMORY D-299): §3.1 light, dark and system theme with the own script `public/theme-preference.js`, next-themes not used; §5 approved dependencies: next-themes not used; §6 row "Design System" "Partly implemented v2.1 (T-433, T-436, T-437; T-434, T-435 open)", site header row with the theme switch after the language switch; header source list up to D-299 |
 | 2026-12-20 | 0.22 | §7.1 Logout button: below 640 px only the icon in a square button (36 px, 44 px on touch), the label stays the accessible name, so the app name is never cut (TASKS T-437, MEMORY D-299) |
 | 2026-12-20 | 0.23 | §6 row S-16: the 2FA gate built design-independent (TASKS T-118, MEMORY D-300), and "Built in app" partly, because the `/admin` layout exists since TASKS T-117; §3.2 and the §7.1 Components item no longer name the built theme switch (TASKS T-437) as still to come |
+| 2026-12-20 | 0.24 | §6 row S-17: "Built in app" yes, built design-independent from Design System v1.1 parts (TASKS T-119, MEMORY D-301); header source list up to D-301 |

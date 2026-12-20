@@ -1,21 +1,41 @@
 /**
  * Component tests for the admin page `/admin/authorities` (SCREENS S-17).
- * The page reads its title with useTranslations, so the test renders it
- * inside NextIntlClientProvider with the real English messages.
+ * The page shows the authorities view, which reads its texts with
+ * useTranslations and its list with TanStack Query, so the test renders it
+ * inside both providers with the real English messages and a list that is
+ * already known, as under AdminRouteGuard. The login status is a fake.
  */
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import AdminAuthoritiesPage, { instant } from "@/app/admin/authorities/page";
+import { adminAuthorityListQueryKey } from "@/features/admin/hooks/useAdminAccessCheck";
 import englishMessages from "@/messages/en.json";
+
+vi.mock("@/lib/AuthSessionProvider", () => ({
+  useAuthSession: () => ({
+    status: "authenticated",
+    user: null,
+    getAccessToken: async () => "invented-access-token",
+  }),
+}));
 
 describe("AdminAuthoritiesPage", () => {
   it("test_render_admin_authorities_page_shows_title", () => {
+    // Arrange
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { staleTime: Infinity } },
+    });
+    queryClient.setQueryData(adminAuthorityListQueryKey, { items: [] });
+
     // Act
     render(
       <NextIntlClientProvider locale="en" messages={englishMessages}>
-        <AdminAuthoritiesPage />
+        <QueryClientProvider client={queryClient}>
+          <AdminAuthoritiesPage />
+        </QueryClientProvider>
       </NextIntlClientProvider>,
     );
 
