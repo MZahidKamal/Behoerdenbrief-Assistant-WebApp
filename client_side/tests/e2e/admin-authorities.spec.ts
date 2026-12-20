@@ -572,6 +572,9 @@ for (const locale of endToEndLocales) {
   }) => {
     const mock = await prepareAdmin(page, locale, [techniker]);
     await openHydratedPage(page, adminAuthoritiesPath);
+    // openHydratedPage does not wait for the list: refuse only after it is
+    // shown, or a slow runner gets the refusal as the first list answer.
+    await expect(getCardHeading(page, techniker.display_name)).toBeVisible();
     mock.refuseEveryRequest({ status: 403, code: "admin_session_expired" });
 
     await getToggleButton(
