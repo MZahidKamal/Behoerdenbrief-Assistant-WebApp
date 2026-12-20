@@ -10,6 +10,13 @@
     "englishShortCode": "EN",
     "bengaliShortCode": "বাং"
   },
+  "themeSwitch": {
+    "triggerLabel": "Theme: {name}",
+    "menuLabel": "Theme",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System"
+  },
   "errors": {
     "malformed_request": "Your request could not be read. Please try again.",
     "authentication_required": "Please log in to continue.",

@@ -14,6 +14,7 @@ import { AuthSessionProvider } from "@/lib/AuthSessionProvider";
 import { ExpiredSessionHandler } from "@/lib/ExpiredSessionHandler";
 import { QueryProvider } from "@/lib/QueryProvider";
 import { ServiceWorkerRegistration } from "@/lib/ServiceWorkerRegistration";
+import { ThemePreferenceProvider } from "@/lib/ThemePreferenceProvider";
 import "./globals.css";
 
 // The fonts of Design System v2.1 (spec.md §5.3). next/font downloads
@@ -122,27 +123,35 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // login page when the session ends; it shows nothing (MEMORY D-234).
   // ServiceWorkerRegistration registers the push service worker on every
   // page; it needs no provider and shows nothing (MEMORY D-149).
+  // ThemePreferenceProvider gives the theme choice to the header and loads
+  // public/theme-preference.js, which sets the theme class on <html> before
+  // the first paint (TASKS T-437). The script changes the class and the
+  // style of <html> before hydration, so <html> has suppressHydrationWarning;
+  // it covers only the attributes of <html>, not its children.
   return (
     <html
       lang={locale}
       className={`${fontVariableClassNames} h-full antialiased`}
+      suppressHydrationWarning
     >
       <body className="flex min-h-full flex-col">
-        <ServiceWorkerRegistration />
-        <NextIntlClientProvider>
-          <QueryProvider>
-            <AuthSessionProvider>
-              <ExpiredSessionHandler />
-              <SiteHeader />
-              <main
-                id="main-content"
-                className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8"
-              >
-                {children}
-              </main>
-            </AuthSessionProvider>
-          </QueryProvider>
-        </NextIntlClientProvider>
+        <ThemePreferenceProvider>
+          <ServiceWorkerRegistration />
+          <NextIntlClientProvider>
+            <QueryProvider>
+              <AuthSessionProvider>
+                <ExpiredSessionHandler />
+                <SiteHeader />
+                <main
+                  id="main-content"
+                  className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8"
+                >
+                  {children}
+                </main>
+              </AuthSessionProvider>
+            </QueryProvider>
+          </NextIntlClientProvider>
+        </ThemePreferenceProvider>
       </body>
     </html>
   );

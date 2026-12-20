@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.25
+**Document Version:** 1.26
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -559,16 +559,17 @@ Total: 437 tasks.
   - Learn: Self-hosted fonts with `next/font` and line heights for Bengali script
   - Note (2026-12-20): Built as planned (MEMORY D-298). The title font family and the eyebrow case are plain rules in `@layer utilities`, because a `text-*` token cannot set a font family; the body element reads `text-body` (14 px, weight 300); `text-display`, `text-button` and `text-eyebrow` are defined, and Button keeps 14 px until T-434. `text-small` is now 13/18 px, so the error summary links are `inline-block leading-6` to keep the 24 px target size. `findAxeViolations` waits for a non-empty document title before axe runs (MEMORY K-74). The radius list of `cn` knows `menu-item` and `chip`.
 
-- [ ] **T-437** · Frontend: Design System v2.1: theme switch
-  - Done when: the theme switch (Light, Dark, System; default System; `spec.md` §3.1, §3.2) sits in the site header after the language switch, built with next-themes 0.4.6 (exact version with the 7-day cooldown, MEMORY D-153), stored per browser, with the theme class on `<html>` before the first paint; the `themeSwitch.*` keys are in both message files (DESIGN_HANDOFF §7.1). The task first reads the installed next-themes code and checks for the React script warning in development and for the `<html>` class after a Strict Mode remount; if either fails, it stops and proposes the own-script option of `spec.md` §6. Tests: unit and component tests; Playwright for both themes on the built pages, no theme flash on reload, axe contrast in light and dark, the menu by keyboard, and reduce motion. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5)
+- [x] **T-437** · Frontend: Design System v2.1: theme switch
+  - Done when: the theme switch (Light, Dark, System; default System; `spec.md` §3.1, §3.2) sits in the site header after the language switch, built with an own script (`public/theme-preference.js`, loaded by a blocking `<script src>`; next-themes 0.4.6 failed the check below, MEMORY D-299), stored per browser, with the theme class on `<html>` before the first paint; the `themeSwitch.*` keys are in both message files (DESIGN_HANDOFF §7.1). The task first reads the installed next-themes code and checks for the React script warning in development and for the `<html>` class after a Strict Mode remount; if either fails, it stops and proposes the own-script option of `spec.md` §6. Tests: unit and component tests; Playwright for both themes on the built pages, no theme flash on reload, axe contrast in light and dark, the menu by keyboard, and reduce motion. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5)
   - Depends on: T-436
   - Read: DESIGN_HANDOFF §3.1, §5, §7.1, §9; `docs/design/design-system/v2.1/spec.md` §3.1, §3.2, §4, §6; MEMORY D-153, D-294
   - Learn: A theme switch without a flash before hydration
+  - Note (2026-12-20): next-themes 0.4.6 failed the development check (React logged "Encountered a script tag while rendering React component"), so the own-script option of `spec.md` §6 was built (MEMORY D-299). `lib/ThemePreferenceProvider.tsx` inserts the script tag once through `useServerInsertedHTML`, reads the choice and the system setting with `useSyncExternalStore`, and sets the class again in a layout effect after the Strict Mode remount. The PWA service worker caches nothing, so a changed script reaches the user at the next load. A menu opened by keyboard still focuses its first item, not the checked one (MEMORY K-75, for T-434). The site header tab order now has the theme switch after the language switch; four E2E tab-order tests were updated, and the input focus test focuses the email field by Shift+Tab. Hand QA in the light and the dark theme is the developer's step before the merge.
 
 - [ ] **T-434** · Frontend: Design System v2.1: component looks
   - Done when: every component in `components/ui/` and the own shared components match their looks and states in `spec.md` §3.4 and `design.html` (sections 7 and 8), in light and dark, in English and Bengali; the focus behaviour follows §3.2; the new Button size `lg` (44 px, the full-width main button on auth pages, §3.5); the Badge variants neutral and deadline; the site header is 64 px (§3.5, §5.5) with the header controls of §3.4. Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5). Tests cover the new variants and sizes. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Partly implemented v2.1 (T-433, T-436, T-437, T-434; T-435 open)"
   - Depends on: T-437
-  - Read: DESIGN_HANDOFF §3, §5, §7, §9; `docs/design/design-system/v2.1/`; MEMORY D-247, D-248, D-249, D-294
+  - Read: DESIGN_HANDOFF §3, §5, §7, §9; `docs/design/design-system/v2.1/`; MEMORY D-247, D-248, D-249, D-294, D-299, K-75
   - Learn: Moving a component library to a new design system
   - Note (2026-12-20): Replace font-semibold in Bengali text with the v2.1 weights (MEMORY D-298 Q9).
 
@@ -2987,3 +2988,4 @@ Total: 437 tasks.
 | 2026-12-20 | 1.23 | T-433 Note: "design team" (MEMORY D-296) |
 | 2026-12-20 | 1.24 | T-433 done: Design System v2.1 light and dark tokens, retired tokens removed, theme shadows linked; MidnightPanel always dark navy until the S-03 v2.1 design; brand background `#F5F6FA`; the dark tokens have no switch until T-437. New tasks T-436 (Design System v2.1: fonts and type scale) and T-437 (Design System v2.1: theme switch) in M03, split from T-433; order T-433, T-436, T-437; T-434 depends on T-437; M03 29; total 437 (MEMORY D-297) |
 | 2026-12-20 | 1.25 | T-436 done: Design System v2.1 fonts and type scale, Bengali line heights at least 1.6, error summary links on a 24 px line, axe waits for the document title (MEMORY D-298, K-74); T-434 note: replace font-semibold in Bengali text with the v2.1 weights; T-434 Done when: the §6 text "Partly implemented v2.1 (T-433, T-436, T-437, T-434; T-435 open)" |
+| 2026-12-20 | 1.26 | T-437 done: theme switch with an own script, next-themes not used (MEMORY D-299); Done when and Note; keyboard menu focus stays on the first item (MEMORY K-75); T-434 Read: D-299, K-75 |

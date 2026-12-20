@@ -10,6 +10,13 @@
     "englishShortCode": "EN",
     "bengaliShortCode": "বাং"
   },
+  "themeSwitch": {
+    "triggerLabel": "থিম: {name}",
+    "menuLabel": "থিম",
+    "light": "লাইট",
+    "dark": "ডার্ক",
+    "system": "সিস্টেম"
+  },
   "errors": {
     "malformed_request": "আপনার অনুরোধটি পড়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
     "authentication_required": "চালিয়ে যেতে অনুগ্রহ করে লগইন করুন।",

@@ -1,14 +1,14 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.20
+**Document Version:** 0.22
 **Status:** Draft
 **Last updated:** 2026-12-20
 
 > This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
 > The design team cannot see the code or the other documents. Everything it needs is in this file.
 > **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design team. The approved look is Design System v2.1 (`docs/design/design-system/v2.1/`). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-298.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-299.
 
 ---
 
@@ -59,7 +59,7 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 - **next-intl 4.17.2** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
 - **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.9.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.91.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
 - Tailwind breakpoints stay at their defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px. Layout changes happen only at `md`, `lg` and `xl`.
-- **Theme:** built today: light mode only. Approved with Design System v2.1 (MEMORY D-294): light, dark and system theme, with a theme switch in the site header. The switch uses **next-themes** (approved new dependency, exact version pinned in TASKS T-437). The choice is stored per browser, with no API change; storing it per account is still open (MEMORY D-294).
+- **Theme:** built today: light, dark and system theme (default System), with a theme switch in the site header after the language switch (TASKS T-437; MEMORY D-294, D-299). A static file `public/theme-preference.js`, loaded by a blocking `<script src>` in the first HTML of every page, sets the theme class on `<html>` before the first paint; it uses no inline script and no `dangerouslySetInnerHTML` (SECURITY §12). next-themes is not used: it failed the development check of TASKS T-437 (MEMORY D-299). The choice is stored per browser (key `theme`), with no API change; storing it per account is still open (MEMORY D-294).
 
 ### 3.2 Colour tokens that exist today
 
@@ -192,7 +192,7 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
   - no shaking, bouncing or flashing, and no motion at all with "reduce motion" (built today: motion 150–300 ms).
 - **Behaviour:** what a button does, where a link leads, which element takes the focus after an action (for example an alert after a failed login), and when a message shows or hides.
   - Built rules a design must keep: the language switch trigger stays enabled while saving; a button's loading spinner sits after its text; the language menu is at least 220 px wide (MEMORY D-247, D-249).
-- **Dependencies:** no new font, icon set, component library, animation library or image without the developer's approval. Approved: next-themes and the fonts of Design System v2.1 (§3.1, §3.4; MEMORY D-294).
+- **Dependencies:** no new font, icon set, component library, animation library or image without the developer's approval. Approved: the fonts of Design System v2.1 (§3.4; MEMORY D-294). next-themes was approved too but is not used; the theme switch has its own script and adds no dependency (§3.1; MEMORY D-299).
 - **Privacy:** no real letters, real names or real personal data in the designs; use the example data of §7.
 
 ## 6. Page Status
@@ -201,8 +201,8 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
-| Design System | — | yes (tokens and 14 components) | Partly implemented v2.1 (T-433, T-436; T-437, T-434, T-435 open) | `docs/design/design-system/v2.1/` | First gate (§1.2). v1.1 (`docs/design/design-system/v1.1/`, TASKS T-423 – T-425; v1.0 replaced by v1.1) is still built for the component looks. v2.0 (`docs/design/design-system/v2.0/`) is the earlier draft that v2.1 supersedes. v2.1 goes into the app in this order: TASKS T-433 (tokens, done), T-436 (fonts and type scale, done), T-437 (theme switch), T-434 (component looks) and T-435 (form structure) (MEMORY D-294, D-297, D-298) |
-| Site header | every page | yes | Implemented v1.1 (same as v1.0 in code) | `docs/design/site-header/v1.1/` | App name, Logout (logged in), language switch; button order Logout → language switch (MEMORY D-249), shown in v1.1. Where v1.1 differs from the code, the built rules of §5 apply. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1. Needs a new design on Design System v2.1 (`spec.md` §7); the theme switch comes in TASKS T-437, the 64 px header in T-434 |
+| Design System | — | yes (tokens and 14 components) | Partly implemented v2.1 (T-433, T-436, T-437; T-434, T-435 open) | `docs/design/design-system/v2.1/` | First gate (§1.2). v1.1 (`docs/design/design-system/v1.1/`, TASKS T-423 – T-425; v1.0 replaced by v1.1) is still built for the component looks. v2.0 (`docs/design/design-system/v2.0/`) is the earlier draft that v2.1 supersedes. v2.1 goes into the app in this order: TASKS T-433 (tokens, done), T-436 (fonts and type scale, done), T-437 (theme switch, done), T-434 (component looks) and T-435 (form structure) (MEMORY D-294, D-297, D-298, D-299) |
+| Site header | every page | yes | Implemented v1.1 (same as v1.0 in code) | `docs/design/site-header/v1.1/` | App name, Logout (logged in), language switch, theme switch; button order Logout → language switch (MEMORY D-249) → theme switch (TASKS T-437, MEMORY D-299), shown in v1.1. Where v1.1 differs from the code, the built rules of §5 apply. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1. Needs a new design on Design System v2.1 (`spec.md` §7); the theme switch is built (TASKS T-437, outline sm until T-434), the 64 px header comes in T-434 |
 | S-03 Login | `/login` | yes | Implemented v1.0 | `docs/design/S-03/v1.0/` | 2FA step built design-independent from Design System v1.1 parts (T-108, MEMORY D-292); its look is still to come. With the auth frame shared by S-04 to S-06. Built in TASKS T-430 (MEMORY D-290). Built on Design System v1.1 and site header v1.1. Needs a new design on Design System v2.1, the 2FA step included (`spec.md` §7) |
 | S-04 Register | `/register` | yes | Implemented v1.0 | `docs/design/S-04/v1.0/` | With the auth frame of S-03 v1.0. Built in TASKS T-431 (MEMORY D-291). Built on Design System v1.1 and site header v1.1. Needs a new design on Design System v2.1 (`spec.md` §7) |
 | S-05 Verification code | `/verify-code` | yes | Not started | `docs/design/S-05/` | Reactivation mode planned |
@@ -241,7 +241,7 @@ Example data for designs: Rahim Uddin, born 14.05.1990, rahim@example.com, custo
 
 ### 7.1 Every page: site header
 
-- **Components:** app name (word mark, `lang="de"`), Logout button (ghost with the `log-out` icon, only while logged in), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron; while saving it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; a menu with flag, language name in its own language and a check mark). Built today; Design System v2.1 changes it: the theme switch after the language switch in TASKS T-437, the 64 px header and the ghost header controls in TASKS T-434.
+- **Components:** app name (word mark, `lang="de"`), Logout button (ghost with the `log-out` icon, only while logged in; below 640 px only the icon in a square button, 36 px with a mouse and 44 px on touch, with the label as its accessible name, so the app name is never cut (TASKS T-437, MEMORY D-299)), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron; while saving it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; a menu with flag, language name in its own language and a check mark). Built today; Design System v2.1 changes it: the theme switch after the language switch in TASKS T-437, the 64 px header and the ghost header controls in TASKS T-434.
 - **States:** logged out (no Logout) · logged in · menu open · language saving (busy, enabled, muted look) · logout failed (`logout.errorText` in a compact error alert under the header, aligned right inside the 1280 px content; `role="alert"`, the focus does not move).
 - **Texts:**
   - `layout.appName`: Behördenbrief Assistant / Behördenbrief Assistant
@@ -528,3 +528,5 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-20 | 0.18 | No build-tool names (MEMORY D-296): header and §1 – §8 "design team", "the reviewer", "shared project docs" and "layouts"; §2 "the letter chat"; §8.2 item 2: `design.html` is the source; header source list; row 0.2 reworded. The approved `spec.md` files of the site header v1.0 and v1.1, S-03, S-04 and the Design System v1.0, v1.1, v2.0 and v2.1 changed in place (source line, link and tool words only), no new spec version |
 | 2026-12-20 | 0.19 | Design System v2.1 tokens built (TASKS T-433, MEMORY D-297): §3.2 holds the light and dark values as built, the retired tokens gone; §3.5 radius, shadow per theme and ease as built; §6 row "Design System" "Partly implemented v2.1 (T-433; T-436, T-437, T-434, T-435 open)"; §7.2 the info panel is always dark navy until the S-03 design on v2.1 |
 | 2026-12-20 | 0.20 | Design System v2.1 fonts and type scale built (TASKS T-436, MEMORY D-298): §3.3 the type scale in English and Bengali as built, Bengali line height at least 1.6, error summary links on a 24 px line; §3.4 the five fonts as built, Noto Sans (Latin) removed; §6 row "Design System" "Partly implemented v2.1 (T-433, T-436; T-437, T-434, T-435 open)"; header source list up to D-298; task numbers after the split (MEMORY D-297): §2 the full task order, §3.1 next-themes, §6 site header row, §7.1 theme switch and `themeSwitch.*` keys in T-437 |
+| 2026-12-20 | 0.21 | Theme switch built (TASKS T-437, MEMORY D-299): §3.1 light, dark and system theme with the own script `public/theme-preference.js`, next-themes not used; §5 approved dependencies: next-themes not used; §6 row "Design System" "Partly implemented v2.1 (T-433, T-436, T-437; T-434, T-435 open)", site header row with the theme switch after the language switch; header source list up to D-299 |
+| 2026-12-20 | 0.22 | §7.1 Logout button: below 640 px only the icon in a square button (36 px, 44 px on touch), the label stays the accessible name, so the app name is never cut (TASKS T-437, MEMORY D-299) |

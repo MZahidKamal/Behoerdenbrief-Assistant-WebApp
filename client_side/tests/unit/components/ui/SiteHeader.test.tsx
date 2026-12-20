@@ -3,15 +3,19 @@
  * The header reads its texts with useTranslations, so each test renders
  * it inside NextIntlClientProvider with a real message file. The
  * language switch inside calls a Server Action, which is a mock here.
+ * The theme switch reads the real ThemePreferenceProvider; jsdom has no
+ * matchMedia, so a fake one is installed before each test.
  */
 import { render, screen, within } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { SiteHeader } from "@/components/ui/SiteHeader";
 import type { SupportedLocale } from "@/i18n/locale-settings";
+import { ThemePreferenceProvider } from "@/lib/ThemePreferenceProvider";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { installFakeMatchMedia } from "@/tests/support/fake-match-media";
 
 vi.mock("@/i18n/locale-cookie-action", () => ({
   saveLocaleChoiceInCookie: vi.fn(),
@@ -39,6 +43,14 @@ vi.mock("@/lib/AuthSessionProvider", () => ({
 
 beforeEach(() => {
   fakeLogOutState.isError = false;
+  installFakeMatchMedia(false);
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  localStorage.clear();
+  document.documentElement.className = "";
+  document.documentElement.removeAttribute("style");
 });
 
 // The real message file for each UI language.
@@ -51,9 +63,11 @@ const messagesByLocale = { en: englishMessages, bn: bengaliMessages };
  */
 function renderSiteHeader(locale: SupportedLocale) {
   render(
-    <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]}>
-      <SiteHeader />
-    </NextIntlClientProvider>,
+    <ThemePreferenceProvider>
+      <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]}>
+        <SiteHeader />
+      </NextIntlClientProvider>
+    </ThemePreferenceProvider>,
   );
 }
 
@@ -85,16 +99,24 @@ describe("SiteHeader", () => {
     },
   );
 
-  it("test_render_site_header_shows_logout_button_before_language_switch", () => {
+  it("test_render_site_header_shows_logout_then_language_then_theme_switch", () => {
     // Act
     renderSiteHeader("en");
 
-    // Assert
+    // Assert: the switches are named by their aria-label, the Logout
+    // stub by its text (DESIGN_HANDOFF §7.1: theme after language).
     const bannerElement = screen.getByRole("banner");
     const buttonNames = within(bannerElement)
       .getAllByRole("button")
-      .map((buttonElement) => buttonElement.textContent);
-    expect(buttonNames).toEqual(["Logout stub", "EN"]);
+      .map(
+        (buttonElement) =>
+          buttonElement.getAttribute("aria-label") ?? buttonElement.textContent,
+      );
+    expect(buttonNames).toEqual([
+      "Logout stub",
+      "Language: EN",
+      "Theme: System",
+    ]);
   });
 
   it("test_render_site_header_marks_app_name_as_german_in_both_locales", () => {

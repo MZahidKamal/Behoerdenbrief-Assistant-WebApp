@@ -67,6 +67,7 @@ test("test_tab_order_starts_at_language_switch_then_login_fields", async ({
   await openHydratedPage(page, "/login");
   const expectedTabOrder = [
     getEnglishTrigger(page),
+    page.getByRole("button", { name: "Theme: System" }),
     page.getByLabel("Email", { exact: true }),
     page.getByLabel("Password", { exact: true }),
     page.getByRole("button", { name: "Show password" }),
@@ -356,28 +357,96 @@ test("test_app_name_is_15px_on_phone_and_16px_from_768px", async ({
   await expect(appName).toHaveCSS("font-size", "16px");
 });
 
-test("test_app_name_wraps_at_375px_and_has_lang_de", async ({ page }) => {
+// The Logout label in each UI language (key logout.button).
+const logoutLabels = { en: "Log out", bn: "লগআউট করুন" } as const;
+
+/**
+ * Open the page of the given login state at 375px in the given UI
+ * language; logged in, wait for the Logout button.
+ *
+ * @param page - The Playwright page.
+ * @param locale - The UI language.
+ * @param isLoggedIn - Whether a user is logged in.
+ */
+async function openPhoneHeader(
+  page: Page,
+  locale: "en" | "bn",
+  isLoggedIn: boolean,
+): Promise<void> {
   await page.setViewportSize({ width: 375, height: 800 });
+  await setLocaleCookie(page, locale);
+  if (!isLoggedIn) {
+    await openHydratedPage(page, "/login");
+    return;
+  }
+  await startLoggedIn(page);
+  await mockGetOwnAccount(page);
+  await openHydratedPage(page, "/dashboard");
+  await expect(
+    page.getByRole("button", { name: logoutLabels[locale] }),
+  ).toBeVisible();
+}
+
+for (const locale of ["en", "bn"] as const) {
+  for (const isLoggedIn of [false, true]) {
+    const loginState = isLoggedIn ? "logged_in" : "logged_out";
+    test(`test_app_name_is_not_cut_at_375px_when_${locale}_and_${loginState}`, async ({
+      page,
+    }) => {
+      await openPhoneHeader(page, locale, isLoggedIn);
+
+      // The German name may wrap but is never cut, ends left of the
+      // controls, and the header keeps its 56px (MEMORY D-299).
+      const header = page.getByRole("banner");
+      const appName = header.locator('p[lang="de"]');
+      await expect(appName).toHaveText("Behördenbrief Assistant");
+      const isAppNameCut = await appName.evaluate(
+        (element) => element.scrollWidth > element.clientWidth,
+      );
+      expect(isAppNameCut).toBe(false);
+      const appNameBox = await appName.boundingBox();
+      const controlsBox = await appName
+        .locator("xpath=following-sibling::div")
+        .boundingBox();
+      expect(
+        (appNameBox?.x ?? 0) + (appNameBox?.width ?? 0),
+      ).toBeLessThanOrEqual(controlsBox?.x ?? 0);
+      const headerBox = await header.boundingBox();
+      expect(headerBox?.height).toBe(56);
+    });
+  }
+
+  test(`test_logout_button_is_36px_icon_square_below_640px_when_${locale}`, async ({
+    page,
+  }) => {
+    await openPhoneHeader(page, locale, true);
+
+    // Only the icon shows; the label is screen-reader text (sr-only) and
+    // stays the accessible name (MEMORY D-299).
+    const logoutButton = page.getByRole("button", {
+      name: logoutLabels[locale],
+    });
+    const logoutBox = await logoutButton.boundingBox();
+    expect(logoutBox?.width).toBe(36);
+    expect(logoutBox?.height).toBe(36);
+    await expect(logoutButton.locator("svg")).toBeVisible();
+    await expect(logoutButton.locator("span")).toHaveCSS(
+      "position",
+      "absolute",
+    );
+  });
+}
+
+test("test_logout_label_is_shown_again_from_640px", async ({ page }) => {
+  await page.setViewportSize({ width: 640, height: 800 });
 
   await openLoggedInDashboard(page);
 
-  const header = page.getByRole("banner");
-  const appName = header.getByText("Behördenbrief Assistant");
-  await expect(appName).toHaveAttribute("lang", "de");
-  // Wrapped to a second line (line height 20px), not cut, and left of
-  // the Logout button; the header keeps its 56px.
-  const appNameBox = await appName.boundingBox();
-  expect(appNameBox?.height ?? 0).toBeGreaterThan(20);
-  const isAppNameCut = await appName.evaluate(
-    (element) => element.scrollWidth > element.clientWidth,
-  );
-  expect(isAppNameCut).toBe(false);
-  const logoutBox = await getLogoutButton(page).boundingBox();
-  expect(
-    (appNameBox?.x ?? 0) + (appNameBox?.width ?? 0),
-  ).toBeLessThanOrEqual(logoutBox?.x ?? 0);
-  const headerBox = await header.boundingBox();
-  expect(headerBox?.height).toBe(56);
+  const logoutButton = getLogoutButton(page);
+  await expect(logoutButton.locator("span")).toHaveCSS("position", "static");
+  await expect(logoutButton.locator("span")).toHaveText("Log out");
+  const logoutBox = await logoutButton.boundingBox();
+  expect(logoutBox?.width ?? 0).toBeGreaterThan(36);
 });
 
 test("test_logout_button_comes_before_language_switch", async ({ page }) => {
@@ -416,6 +485,7 @@ test("test_tab_order_reaches_logout_then_language_switch_when_logged_in", async 
   const expectedTabOrder = [
     getLogoutButton(page),
     getEnglishTrigger(page),
+    page.getByRole("button", { name: "Theme: System" }),
     page.getByRole("link", { name: "Profile" }),
   ];
 
@@ -466,5 +536,15 @@ test.describe("touch mode", () => {
       const itemBox = await item.boundingBox();
       expect(itemBox?.height).toBe(44);
     }
+  });
+
+  test("test_logout_button_is_44px_square_below_640px_in_touch_mode", async ({
+    page,
+  }) => {
+    await openPhoneHeader(page, "en", true);
+
+    const logoutBox = await getLogoutButton(page).boundingBox();
+    expect(logoutBox?.width).toBe(44);
+    expect(logoutBox?.height).toBe(44);
   });
 });

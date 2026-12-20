@@ -37,3 +37,4 @@ export type { MidnightPanelProps } from "./MidnightPanel";
 export { SiteHeader } from "./SiteHeader";
 export { Skeleton } from "./Skeleton";
 export type { SkeletonProps } from "./Skeleton";
+export { ThemeSwitch } from "./ThemeSwitch";
