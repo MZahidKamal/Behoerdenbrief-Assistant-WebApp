@@ -287,13 +287,14 @@ test("test_date_of_birth_hint_is_20px_high_and_6px_from_label_and_input", async 
   const hintBox = await getBox(page, "#registration-date-of-birth-hint");
   const inputBox = await getBox(page, "#registration-date-of-birth");
 
-  // Hint 14 / 20px between label and input (spec.md §3.2).
+  // Hint between label and input: text-small 13px (Design System v2.1
+  // spec.md §5.3) on the 20px line of leading-5 (S-04 spec.md §3.2).
   expect(Math.round(hintBox.height)).toBe(20);
   expect(getVerticalGap(labelBox, hintBox)).toBe(6);
   expect(getVerticalGap(hintBox, inputBox)).toBe(6);
   await expect(page.locator("#registration-date-of-birth-hint")).toHaveCSS(
     "font-size",
-    "14px",
+    "13px",
   );
 });
 
@@ -380,8 +381,9 @@ test("test_disclaimer_opens_with_turned_chevron_and_muted_paragraphs", async ({
   );
   const disclaimerParagraphs = disclaimerBox.locator("p");
   await expect(disclaimerParagraphs).toHaveCount(5);
-  await expect(disclaimerParagraphs.first()).toHaveCSS("font-size", "14px");
-  await expect(disclaimerParagraphs.first()).toHaveCSS("line-height", "22px");
+  // text-small 13/18px (Design System v2.1 spec.md §5.3).
+  await expect(disclaimerParagraphs.first()).toHaveCSS("font-size", "13px");
+  await expect(disclaimerParagraphs.first()).toHaveCSS("line-height", "18px");
 });
 
 test("test_disclaimer_closes_again_and_keeps_focus_on_summary", async ({
@@ -558,11 +560,12 @@ test("test_existing_account_links_are_info_coloured_and_medium_weight", async ({
   ).getByRole("link");
   await expect(alertLinks).toHaveCount(2);
 
-  // 14px, 500, --info, underlined (spec.md §3.2).
+  // 500, --info, underlined (S-04 spec.md §3.2), in the 13px text-small
+  // of the alert (Design System v2.1 spec.md §5.3).
   for (const alertLink of await alertLinks.all()) {
     await expect(alertLink).toHaveCSS("color", infoColour);
     await expect(alertLink).toHaveCSS("font-weight", "500");
-    await expect(alertLink).toHaveCSS("font-size", "14px");
+    await expect(alertLink).toHaveCSS("font-size", "13px");
     await expect(alertLink).toHaveCSS("text-decoration-line", "underline");
   }
 });
@@ -633,14 +636,15 @@ test("test_consent_label_is_14px_with_22px_line_height_and_weight_400", async ({
 }) => {
   await openHydratedPage(page, "/register");
 
-  // Label 14 / 22px (spec.md §3.2), normal weight (design.html).
+  // Label in text-small 13/18px (Design System v2.1 spec.md §5.3),
+  // normal weight (design.html).
   for (const labelId of [
     "registration-disclaimer-accepted-label",
     "registration-privacy-terms-accepted-label",
   ]) {
     const consentLabel = page.locator(`#${labelId}`);
-    await expect(consentLabel).toHaveCSS("font-size", "14px");
-    await expect(consentLabel).toHaveCSS("line-height", "22px");
+    await expect(consentLabel).toHaveCSS("font-size", "13px");
+    await expect(consentLabel).toHaveCSS("line-height", "18px");
     await expect(consentLabel).toHaveCSS("font-weight", "400");
   }
 });

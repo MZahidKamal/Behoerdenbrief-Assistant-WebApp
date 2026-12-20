@@ -45,9 +45,12 @@ export function ErrorSummary({ title, items, ref }: ErrorSummaryProps) {
         <ul className="flex list-disc flex-col gap-0.5 pl-0">
           {items.map(({ targetId, text }) => (
             <li key={targetId}>
+              {/* The 13px text-small line is 18px; inline-block with a
+                  24px line gives each link the 24px target size of
+                  WCAG 2.2 AA (MEMORY D-298). */}
               <a
                 href={`#${targetId}`}
-                className="text-destructive underline underline-offset-2"
+                className="inline-block leading-6 text-destructive underline underline-offset-2"
               >
                 {text}
               </a>

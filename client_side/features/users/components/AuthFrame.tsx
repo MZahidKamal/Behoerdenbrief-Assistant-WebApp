@@ -60,7 +60,7 @@ export function AuthFrame({ children }: AuthFrameProps) {
             from 1024px and a 360px column from 1280px. The card clips the
             corners, so the panel has none of its own. */}
         <MidnightPanel className="min-h-0 gap-0 rounded-none px-6 py-5 lg:w-80 lg:flex-none lg:px-8 lg:py-10 xl:w-90">
-          {/* 17px has no type token: text-lead is 17/27px and 18/29px. */}
+          {/* 17px has no type token: text-lead is 16/24px (spec.md §5.3). */}
           <p className="text-[17px] leading-6.5 font-semibold lg:text-2xl lg:leading-9">
             {translateAuthLayout("tagline")}
           </p>

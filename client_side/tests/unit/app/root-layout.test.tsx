@@ -33,11 +33,35 @@ vi.mock("@/lib/ExpiredSessionHandler", () => ({
   ExpiredSessionHandler: expiredSessionHandlerSpy,
 }));
 
-// Each fake font gives only the CSS variable class that the layout uses.
-vi.mock("next/font/google", () => ({
-  Noto_Sans: () => ({ variable: "noto-sans-variable" }),
-  Noto_Sans_Bengali: () => ({ variable: "noto-sans-bengali-variable" }),
-}));
+// The calls of the fake font loaders, as loader name and options. The
+// layout calls each loader once, when its module loads, before any test
+// runs; a plain list keeps the calls, whatever happens to mock state.
+const fontLoaderCalls = vi.hoisted(
+  () => [] as { loaderName: string; options: object }[],
+);
+
+// Fake font loaders. Each gives only the CSS variable class that the
+// layout uses, and records the options the layout passed.
+vi.mock("next/font/google", () => {
+  const buildFakeFontLoader =
+    (loaderName: string, variable: string) => (options: object) => {
+      fontLoaderCalls.push({ loaderName, options });
+      return { variable };
+    };
+  return {
+    Geist: buildFakeFontLoader("Geist", "geist-variable"),
+    Geist_Mono: buildFakeFontLoader("Geist_Mono", "geist-mono-variable"),
+    Instrument_Serif: buildFakeFontLoader(
+      "Instrument_Serif",
+      "instrument-serif-variable",
+    ),
+    Noto_Sans_Bengali: buildFakeFontLoader(
+      "Noto_Sans_Bengali",
+      "noto-sans-bengali-variable",
+    ),
+    Tiro_Bangla: buildFakeFontLoader("Tiro_Bangla", "tiro-bangla-variable"),
+  };
+});
 
 // getLocale gives the test's language. getTranslations uses the real
 // translator with the message file of that language.
@@ -129,8 +153,16 @@ describe("RootLayout", () => {
     // Assert
     const htmlElement = renderedDocument.documentElement;
     expect(htmlElement.lang).toBe("en");
-    expect(htmlElement.classList).toContain("noto-sans-variable");
-    expect(htmlElement.classList).toContain("noto-sans-bengali-variable");
+    // The five v2.1 fonts and nothing else, so no Noto Sans (Latin).
+    expect(Array.from(htmlElement.classList)).toEqual([
+      "geist-variable",
+      "geist-mono-variable",
+      "instrument-serif-variable",
+      "noto-sans-bengali-variable",
+      "tiro-bangla-variable",
+      "h-full",
+      "antialiased",
+    ]);
   });
 
   it("test_render_root_layout_sets_bengali_language_when_locale_is_bn", async () => {
@@ -178,4 +210,75 @@ describe("generateMetadata", () => {
     // Assert
     expect(metadata.title).toBe("Behördenbrief Assistant");
   });
+});
+
+// The options of each font of Design System v2.1 (spec.md §5.3; MEMORY
+// D-294, D-298): only the weights, styles and subsets the app uses.
+const expectedFontOptions: {
+  loaderName: string;
+  options: object;
+}[] = [
+  {
+    loaderName: "Geist",
+    options: {
+      subsets: ["latin", "latin-ext"],
+      weight: ["300", "400", "500", "600"],
+      display: "swap",
+      variable: "--font-geist",
+    },
+  },
+  {
+    loaderName: "Geist_Mono",
+    options: {
+      subsets: ["latin", "latin-ext"],
+      weight: ["400", "500"],
+      display: "swap",
+      preload: false,
+      variable: "--font-geist-mono",
+    },
+  },
+  {
+    loaderName: "Instrument_Serif",
+    options: {
+      subsets: ["latin", "latin-ext"],
+      weight: "400",
+      style: ["normal", "italic"],
+      display: "swap",
+      variable: "--font-instrument-serif",
+    },
+  },
+  {
+    loaderName: "Noto_Sans_Bengali",
+    options: {
+      subsets: ["bengali"],
+      weight: ["300", "400", "500"],
+      display: "swap",
+      variable: "--font-noto-sans-bengali",
+    },
+  },
+  {
+    loaderName: "Tiro_Bangla",
+    options: {
+      subsets: ["bengali"],
+      weight: "400",
+      style: "italic",
+      display: "swap",
+      preload: false,
+      variable: "--font-tiro-bangla",
+    },
+  },
+];
+
+describe("font loaders", () => {
+  for (const { loaderName, options } of expectedFontOptions) {
+    it(`test_root_layout_loads_${loaderName}_with_v2_1_options`, () => {
+      // Act
+      const optionsOfLoader = fontLoaderCalls
+        .filter((fontLoaderCall) => fontLoaderCall.loaderName === loaderName)
+        .map((fontLoaderCall) => fontLoaderCall.options);
+
+      // Assert: one call with exactly these options.
+      expect(optionsOfLoader).toEqual([options]);
+    });
+  }
 });

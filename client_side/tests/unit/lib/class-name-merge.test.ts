@@ -34,7 +34,16 @@ describe("cn", () => {
 
   it("test_merge_class_names_treats_every_radius_token_as_radius", () => {
     // Arrange: every radius token of spec.md §5.4.
-    const radiusTokens = ["checkbox", "button", "input", "alert", "card", "pill"];
+    const radiusTokens = [
+      "checkbox",
+      "button",
+      "input",
+      "menu-item",
+      "chip",
+      "alert",
+      "card",
+      "pill",
+    ];
 
     for (const radiusToken of radiusTokens) {
       // Act
@@ -63,8 +72,19 @@ describe("cn", () => {
   });
 
   it("test_merge_class_names_treats_every_text_token_as_font_size", () => {
-    // Arrange: every font-size token of UI_DESIGN §4.
-    const fontSizeTokens = ["h1", "h2", "h3", "lead", "body", "small", "caption"];
+    // Arrange: every type token of Design System v2.1 spec.md §5.3.
+    const fontSizeTokens = [
+      "display",
+      "h1",
+      "h2",
+      "h3",
+      "lead",
+      "body",
+      "small",
+      "caption",
+      "button",
+      "eyebrow",
+    ];
 
     for (const fontSizeToken of fontSizeTokens) {
       // Act
