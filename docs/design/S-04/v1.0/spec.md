@@ -12,10 +12,10 @@
 | Based on | DESIGN_HANDOFF.md 0.9, §5, §7.2, §7.3, §7.5 |
 | Date | 19.12.2026 (approved by the developer) |
 
-## 2. Source artifact
+## 2. Source
 
-- Canvas: "Behördenbrief Assistant – Visual directions", https://claude.ai/artifact/RhUSxnLaaJ8JKq2ibJXcfg
-- Page "S-04 Register": artboards *S-04 Register · 1440 px*, *1024 px*, *768 px*, *375 px* and *S-04 Register · all states*.
+- Canvas: "Behördenbrief Assistant – Visual directions" (not in the repository); this `design.html` is the source.
+- Page "S-04 Register": layouts *S-04 Register · 1440 px*, *1024 px*, *768 px*, *375 px* and *S-04 Register · all states*.
 
 ## 3. Layout and focus behaviour
 
