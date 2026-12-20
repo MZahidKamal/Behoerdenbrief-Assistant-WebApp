@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.30
+**Document Version:** 1.31
 **Status:** Draft
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-21
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -566,7 +566,7 @@ Total: 447 tasks.
   - Learn: A theme switch without a flash before hydration
   - Note (2026-12-20): next-themes 0.4.6 failed the development check (React logged "Encountered a script tag while rendering React component"), so the own-script option of `spec.md` §6 was built (MEMORY D-299). `lib/ThemePreferenceProvider.tsx` inserts the script tag once through `useServerInsertedHTML`, reads the choice and the system setting with `useSyncExternalStore`, and sets the class again in a layout effect after the Strict Mode remount. The PWA service worker caches nothing, so a changed script reaches the user at the next load. A menu opened by keyboard still focuses its first item, not the checked one (MEMORY K-75, for T-434). The site header tab order now has the theme switch after the language switch; four E2E tab-order tests were updated, and the input focus test focuses the email field by Shift+Tab. Hand QA in the light and the dark theme is the developer's step before the merge.
 
-- [ ] **T-434** · Frontend: Design System v2.1: component looks
+- [x] **T-434** · Frontend: Design System v2.1: component looks
   - Done when: every component in `components/ui/` and the own shared components match their looks and states in `spec.md` §3.4 and `design.html` (sections 7 and 8), in light and dark, in English and Bengali; the focus behaviour follows §3.2; the new Button size `lg` (44 px, the full-width main button on auth pages, §3.5); the Badge variants neutral and deadline; the site header is 64 px (§3.5, §5.5) with the header controls of §3.4. Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5). Tests cover the new variants and sizes. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Partly implemented v2.1 (T-433, T-436, T-437, T-434; T-435 open)"
   - Depends on: T-437
   - Read: DESIGN_HANDOFF §3, §5, §7, §9; `docs/design/design-system/v2.1/`; MEMORY D-247, D-248, D-249, D-294, D-299, K-75
@@ -3061,3 +3061,4 @@ Total: 447 tasks.
 | 2026-12-20 | 1.28 | T-119 done: admin authorities page built design-independent on Design System v1.1, path parameters from fcc0cf4, with the differences from the plan in the Note (MEMORY D-301) |
 | 2026-12-20 | 1.29 | T-369 done: browser error reporting with `@sentry/react`, browser only; Done when names `@sentry/react`; Note; T-370 Note: `connect-src` for `https://*.ingest.de.sentry.io` (MEMORY D-302) |
 | 2026-12-20 | 1.30 | New tasks T-438 (logo v1.0 as favicon and app icons), T-439 (site header v2.0) and T-440 – T-447 (S-03 v2.0, S-04 v2.0, S-05 v1.0, S-06 v1.0, S-08 v1.0, S-09 v2.0, S-13 v2.1, S-25 v2.0) in M03, with a Q6 Note on the Bengali 13 px texts in T-440 – T-443; T-434 Note: site header v2.0 is T-439; M03 39; total 447 (MEMORY D-303) |
+| 2026-12-21 | 1.31 | T-434 done: Design System v2.1 component looks, the 64 px header with its controls, menu focus on the checked item (MEMORY D-304, K-75) |
