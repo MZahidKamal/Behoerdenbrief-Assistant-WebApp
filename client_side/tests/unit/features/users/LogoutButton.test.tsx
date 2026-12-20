@@ -111,6 +111,29 @@ describe("LogoutButton", () => {
     },
   );
 
+  it.each<[SupportedLocale, string]>([
+    ["en", "Log out"],
+    ["bn", "লগআউট করুন"],
+  ])(
+    "test_logout_label_is_screen_reader_text_below_640px_when_locale_is_%s",
+    (locale, buttonName) => {
+      // Act
+      renderLogoutButton("authenticated", locale);
+
+      // Assert: below 640px the label is only hidden to the eye
+      // (sr-only), so it stays the button's accessible name; the icon is
+      // decoration and the button needs no aria-label (MEMORY D-299).
+      const button = getButton(buttonName);
+      const label = button.querySelector("span");
+      expect(label?.textContent).toBe(buttonName);
+      expect(label?.className).toBe("max-sm:sr-only");
+      expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+        "true",
+      );
+      expect(button.getAttribute("aria-label")).toBeNull();
+    },
+  );
+
   it("test_logout_button_uses_site_header_padding_when_logged_in", () => {
     // Act
     renderLogoutButton("authenticated");
