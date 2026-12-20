@@ -9,7 +9,10 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TwoFactorSettings } from "@/features/profile/components/TwoFactorSettings";
+import {
+  TwoFactorSettings,
+  type TwoFactorSettingsProps,
+} from "@/features/profile/components/TwoFactorSettings";
 import englishMessages from "@/messages/en.json";
 import {
   buildFactorList,
@@ -47,15 +50,21 @@ const inventedSecret = "INVENTEDSECRETKEY";
 // The prefix of an image `data:` URL of an SVG.
 const qrCodeDataUrlPrefix = "data:image/svg+xml;utf-8,";
 
-/** Render the 2FA settings inside the providers. */
-function renderTwoFactorSettings() {
+/**
+ * Render the 2FA settings inside the providers.
+ *
+ * @param twoFactorSettingsProps - The props; none if not given.
+ */
+function renderTwoFactorSettings(
+  twoFactorSettingsProps: TwoFactorSettingsProps = {},
+) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
   render(
     <NextIntlClientProvider locale="en" messages={englishMessages}>
       <QueryClientProvider client={queryClient}>
-        <TwoFactorSettings />
+        <TwoFactorSettings {...twoFactorSettingsProps} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
@@ -258,6 +267,34 @@ describe("TwoFactorSettings", () => {
       code: "123456",
     });
     expect(fakes.unenroll).not.toHaveBeenCalled();
+  });
+
+  it("test_two_factor_settings_uses_given_title_level", async () => {
+    // Act: the admin 2FA page puts the title under its own h1.
+    renderTwoFactorSettings({ titleLevel: "h2" });
+
+    // Assert
+    const title = await screen.findByRole("heading", {
+      name: profileTexts.twoFactorTitle,
+    });
+    expect(title.tagName).toBe("H2");
+  });
+
+  it("test_two_factor_settings_calls_on_turned_on_after_good_code", async () => {
+    // Arrange
+    const onTurnedOn = vi.fn();
+    renderTwoFactorSettings({ onTurnedOn });
+    await openSetup();
+    giveVerifiedFactor();
+    expect(onTurnedOn).not.toHaveBeenCalled();
+
+    // Act
+    submitCode("123456", profileTexts.confirmTwoFactorButton);
+
+    // Assert
+    await waitFor(() => {
+      expect(onTurnedOn).toHaveBeenCalledExactlyOnceWith();
+    });
   });
 
   it("test_two_factor_settings_cancel_setup_removes_unverified_factor", async () => {

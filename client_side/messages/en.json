@@ -207,7 +207,11 @@
   },
   "adminRouteGuard": {
     "loadingText": "Checking your admin access …",
-    "refusedTitle": "No admin access",
+    "twoFactorSetupTitle": "Admin access needs 2FA",
+    "twoFactorSetupText": "The admin area needs two-factor authentication (2FA). Turn on 2FA with your authenticator app to continue.",
+    "sessionExpiredTitle": "Admin session ended",
+    "sessionExpiredText": "8 hours have passed since your login. Please log in again.",
+    "logInAgainButton": "Log in again",
     "errorTitle": "The admin area could not be loaded",
     "retryButton": "Try again"
   },

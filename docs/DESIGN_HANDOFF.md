@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.22
+**Document Version:** 0.23
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -63,7 +63,7 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 
 ### 3.2 Colour tokens that exist today
 
-Names follow shadcn/ui; "own" marks a project token. Built today: the light and dark values of Design System v2.1 (`spec.md` §5.1, §5.6; TASKS T-433; MEMORY D-294, D-297). The light values sit on `:root, .light`, the dark values on `.dark`. The theme switch that sets the dark theme on a page comes in TASKS T-437; until then the pages are light, and only the auth info panel uses the dark values (§7.2). The retired tokens `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow` are gone. All text pairs of `spec.md` §5.1 and §5.6 pass WCAG 2.2 AA in both themes.
+Names follow shadcn/ui; "own" marks a project token. Built today: the light and dark values of Design System v2.1 (`spec.md` §5.1, §5.6; TASKS T-433; MEMORY D-294, D-297). The light values sit on `:root, .light`, the dark values on `.dark`. The theme switch (TASKS T-437, MEMORY D-299) sets the light or the dark theme on every page; the auth info panel always uses the dark values (§7.2). The retired tokens `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow` are gone. All text pairs of `spec.md` §5.1 and §5.6 pass WCAG 2.2 AA in both themes.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
@@ -219,7 +219,7 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 | S-12 Letter detail | `/letters/[id]` | planned | planned: design only when the developer asks | `docs/design/S-12/` | Tabs; S-12a header box, translation, letter chat; S-12b reply; S-12c original pages |
 | S-14 Reminder settings | `/notifications` | planned | planned: design only when the developer asks | `docs/design/S-14/` | |
 | S-15 Subscription | `/subscription` | planned | planned: design only when the developer asks | `docs/design/S-15/` | |
-| S-16 Admin access gate | `/admin` | planned | planned: design only when the developer asks | `docs/design/S-16/` | Admin layout, access check and admin navigation built design-independent from Design System v1.1 parts (T-117, MEMORY D-293); its look is still to come and needs a design on Design System v2.1 |
+| S-16 Admin access gate | `/admin` | partly | planned: design only when the developer asks | `docs/design/S-16/` | Admin layout, access check and admin navigation built design-independent from Design System v1.1 parts (T-117, MEMORY D-293); the 2FA gate (2FA setup page with the S-13 2FA settings, "Log in again" after 8 hours) built the same way (T-118, MEMORY D-300); its look is still to come and needs a design on Design System v2.1 |
 | S-17 Authorities | `/admin/authorities` | planned | planned: design only when the developer asks | `docs/design/S-17/` | |
 | S-18 Knowledge sources | `/admin/sources` | planned | planned: design only when the developer asks | `docs/design/S-18/` | |
 | S-19 Plans | `/admin/plans` | planned | planned: design only when the developer asks | `docs/design/S-19/` | |
@@ -241,7 +241,7 @@ Example data for designs: Rahim Uddin, born 14.05.1990, rahim@example.com, custo
 
 ### 7.1 Every page: site header
 
-- **Components:** app name (word mark, `lang="de"`), Logout button (ghost with the `log-out` icon, only while logged in; below 640 px only the icon in a square button, 36 px with a mouse and 44 px on touch, with the label as its accessible name, so the app name is never cut (TASKS T-437, MEMORY D-299)), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron; while saving it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; a menu with flag, language name in its own language and a check mark). Built today; Design System v2.1 changes it: the theme switch after the language switch in TASKS T-437, the 64 px header and the ghost header controls in TASKS T-434.
+- **Components:** app name (word mark, `lang="de"`), Logout button (ghost with the `log-out` icon, only while logged in; below 640 px only the icon in a square button, 36 px with a mouse and 44 px on touch, with the label as its accessible name, so the app name is never cut (TASKS T-437, MEMORY D-299)), language switch (outline button with 10 px corners (`--radius-button`), a round flag, short code and chevron; while saving it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; a menu with flag, language name in its own language and a check mark). Built today, with the theme switch after the language switch (TASKS T-437, MEMORY D-299); Design System v2.1 still changes it: the 64 px header and the ghost header controls in TASKS T-434.
 - **States:** logged out (no Logout) · logged in · menu open · language saving (busy, enabled, muted look) · logout failed (`logout.errorText` in a compact error alert under the header, aligned right inside the 1280 px content; `role="alert"`, the focus does not move).
 - **Texts:**
   - `layout.appName`: Behördenbrief Assistant / Behördenbrief Assistant
@@ -530,3 +530,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-20 | 0.20 | Design System v2.1 fonts and type scale built (TASKS T-436, MEMORY D-298): §3.3 the type scale in English and Bengali as built, Bengali line height at least 1.6, error summary links on a 24 px line; §3.4 the five fonts as built, Noto Sans (Latin) removed; §6 row "Design System" "Partly implemented v2.1 (T-433, T-436; T-437, T-434, T-435 open)"; header source list up to D-298; task numbers after the split (MEMORY D-297): §2 the full task order, §3.1 next-themes, §6 site header row, §7.1 theme switch and `themeSwitch.*` keys in T-437 |
 | 2026-12-20 | 0.21 | Theme switch built (TASKS T-437, MEMORY D-299): §3.1 light, dark and system theme with the own script `public/theme-preference.js`, next-themes not used; §5 approved dependencies: next-themes not used; §6 row "Design System" "Partly implemented v2.1 (T-433, T-436, T-437; T-434, T-435 open)", site header row with the theme switch after the language switch; header source list up to D-299 |
 | 2026-12-20 | 0.22 | §7.1 Logout button: below 640 px only the icon in a square button (36 px, 44 px on touch), the label stays the accessible name, so the app name is never cut (TASKS T-437, MEMORY D-299) |
+| 2026-12-20 | 0.23 | §6 row S-16: the 2FA gate built design-independent (TASKS T-118, MEMORY D-300), and "Built in app" partly, because the `/admin` layout exists since TASKS T-117; §3.2 and the §7.1 Components item no longer name the built theme switch (TASKS T-437) as still to come |

@@ -56,13 +56,31 @@ function isWrongCodeError(error: Error): boolean {
   );
 }
 
+/** Props of the TwoFactorSettings component. */
+export type TwoFactorSettingsProps = {
+  /**
+   * The heading level of the title: `h3` inside the profile security card,
+   * `h2` on the admin 2FA page (SCREENS S-16). The look stays the same.
+   */
+  titleLevel?: "h2" | "h3";
+  /** Called after a good setup code turned 2FA on. */
+  onTurnedOn?: () => void;
+};
+
 /**
  * The 2FA settings: the state (on or off) with one button, the setup with
  * the QR code, and the code check before turning off.
  *
+ * @param props - The component props.
+ * @param props.titleLevel - The heading level of the title; `h3` if not given.
+ * @param props.onTurnedOn - Called after 2FA was turned on.
  * @returns The 2FA part of the security card.
  */
-export function TwoFactorSettings() {
+export function TwoFactorSettings({
+  titleLevel = "h3",
+  onTurnedOn,
+}: TwoFactorSettingsProps = {}) {
+  const TitleElement = titleLevel;
   const translateProfile = useTranslations("profile");
   const translateError = useTranslations("errors");
   const getApiErrorText = useApiErrorText();
@@ -206,6 +224,7 @@ export function TwoFactorSettings() {
                 {
                   onSuccess: () => {
                     closeChange("turnedOn");
+                    onTurnedOn?.();
                   },
                   onError: (error) => {
                     if (isWrongCodeError(error)) {
@@ -288,9 +307,9 @@ export function TwoFactorSettings() {
       aria-labelledby="two-factor-title"
       className="flex flex-col gap-4"
     >
-      <h3 id="two-factor-title" className="text-h3 text-foreground">
+      <TitleElement id="two-factor-title" className="text-h3 text-foreground">
         {translateProfile("twoFactorTitle")}
-      </h3>
+      </TitleElement>
 
       {/* Every error except a wrong code shows the text of its kind. */}
       {changeErrorText !== undefined && (
