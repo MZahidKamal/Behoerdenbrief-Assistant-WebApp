@@ -418,7 +418,7 @@ test("test_pressed_button_does_not_shrink_with_reduced_motion", async ({
   await page.mouse.up();
 });
 
-test("test_focused_input_shows_2px_ring_border_and_4px_halo", async ({
+test("test_focused_input_shows_1px_accent_border_and_4px_halo", async ({
   page,
 }) => {
   await openHydratedPage(page, "/login");
@@ -430,23 +430,31 @@ test("test_focused_input_shows_2px_ring_border_and_4px_halo", async ({
   await page.locator("#login-password").focus();
   await page.keyboard.press("Shift+Tab");
 
-  // Inputs show a border and the halo instead of the outline (UI_DESIGN
-  // §12, MEMORY D-247).
+  // Inputs show a 1px --accent-text border (#4338CA, the same value as
+  // --ring) and the halo instead of the outline (design.html `.inp.focus`,
+  // MEMORY D-247).
   await expect(emailInput).toBeFocused();
-  await expect(emailInput).toHaveCSS("border-top-width", "2px");
+  await expect(emailInput).toHaveCSS("border-top-width", "1px");
   await expect(emailInput).toHaveCSS("border-top-color", ringColour);
   await expect(emailInput).toHaveCSS("box-shadow", focusHaloShadow);
   await expect(emailInput).toHaveCSS("outline-style", "none");
 });
 
-test("test_invalid_input_keeps_red_border_while_focused", async ({ page }) => {
+test("test_invalid_input_shows_red_border_and_halo_also_while_focused", async ({
+  page,
+}) => {
+  // The 4px halo of --destructive at 14 %, as the browser writes a
+  // color-mix() with transparent (design.html `.inp.err`).
+  const destructiveHaloShadow =
+    /(rgba\(180, 35, 24, 0\.14\)|color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0\.14\)) 0px 0px 0px 4px$/;
   await openHydratedPage(page, "/login");
   await page.getByRole("button", { name: "Log in" }).click();
   const emailInput = page.locator("#login-email");
   await expect(emailInput).toHaveAttribute("aria-invalid", "true");
   await expect(emailInput).not.toBeFocused();
-  await expect(emailInput).toHaveCSS("border-top-width", "2px");
+  await expect(emailInput).toHaveCSS("border-top-width", "1px");
   await expect(emailInput).toHaveCSS("border-top-color", destructiveColour);
+  await expect(emailInput).toHaveCSS("box-shadow", destructiveHaloShadow);
 
   // The error summary link moves the focus to the field.
   await page
@@ -460,8 +468,10 @@ test("test_invalid_input_keeps_red_border_while_focused", async ({ page }) => {
     element.matches(":focus-visible"),
   );
   expect(isFocusVisible).toBe(true);
-  await expect(emailInput).toHaveCSS("border-top-width", "2px");
+  // The look stays the same while focused (the developer's look decision).
+  await expect(emailInput).toHaveCSS("border-top-width", "1px");
   await expect(emailInput).toHaveCSS("border-top-color", destructiveColour);
+  await expect(emailInput).toHaveCSS("box-shadow", destructiveHaloShadow);
 });
 
 test("test_checkbox_has_6px_corners_and_2px_red_border_on_error", async ({
@@ -476,6 +486,61 @@ test("test_checkbox_has_6px_corners_and_2px_red_border_on_error", async ({
   await expect(checkbox).toHaveAttribute("aria-invalid", "true");
   await expect(checkbox).toHaveCSS("border-top-width", "2px");
   await expect(checkbox).toHaveCSS("border-top-color", destructiveColour);
+});
+
+test("test_input_text_is_16px_on_phones_and_14px_light_from_768px", async ({
+  page,
+}) => {
+  const emailInput = page.locator("#login-email");
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openHydratedPage(page, "/login");
+
+  // 16px below 768px, so phones do not zoom in on focus.
+  await expect(emailInput).toHaveCSS("font-size", "16px");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // design.html `.inp`: 14px light text with tabular numbers.
+  await expect(emailInput).toHaveCSS("font-size", "14px");
+  await expect(emailInput).toHaveCSS("font-weight", "300");
+  await expect(emailInput).toHaveCSS("font-variant-numeric", "tabular-nums");
+});
+
+test("test_hovered_input_border_turns_muted_foreground", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  const emailInput = page.locator("#login-email");
+
+  await emailInput.hover();
+
+  // design.html `.inp.hover`: --muted-foreground #4A5368.
+  await expect(emailInput).toHaveCSS("border-top-color", "rgb(74, 83, 104)");
+});
+
+test("test_label_is_13px_muted_with_21px_line_in_bengali", async ({ page }) => {
+  await setLocaleCookie(page, "bn");
+  await openHydratedPage(page, "/login");
+  const emailLabel = page.locator("label[for='login-email']");
+
+  // design.html `.lab`: 13px at weight 400 in --muted-foreground #4A5368;
+  // Bengali keeps the 21px token line, at least 1.6 (DESIGN_HANDOFF §5).
+  await expect(emailLabel).toHaveCSS("font-size", "13px");
+  await expect(emailLabel).toHaveCSS("line-height", "21px");
+  await expect(emailLabel).toHaveCSS("font-weight", "400");
+  await expect(emailLabel).toHaveCSS("color", "rgb(74, 83, 104)");
+});
+
+test("test_checked_checkbox_shows_gradient_with_primary_border", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+  const checkbox = page.locator("#registration-disclaimer-accepted");
+
+  await checkbox.click();
+
+  // design.html `.cb.on`: the primary gradient with a --primary border.
+  await expect(checkbox).toHaveAttribute("aria-checked", "true");
+  await expect(checkbox).toHaveCSS("background-image", primaryGradient);
+  await expect(checkbox).toHaveCSS("border-top-color", ringColour);
 });
 
 test("test_login_error_alert_has_10px_corners_no_border_and_red_text", async ({

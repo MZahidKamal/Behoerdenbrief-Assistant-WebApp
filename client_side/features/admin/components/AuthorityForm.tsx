@@ -556,7 +556,7 @@ export function AuthorityForm({ authority, onClosed }: AuthorityFormProps) {
               <Label
                 id={`${isActiveId}-label`}
                 htmlFor={isActiveId}
-                className="text-small font-normal"
+                className="text-small font-normal text-foreground"
               >
                 {translateAuthorities("activeLabel")}
               </Label>

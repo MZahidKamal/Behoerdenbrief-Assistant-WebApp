@@ -896,7 +896,11 @@ describe("RegistrationForm", () => {
         .getByText(consentLabelText)
         .className.split(" ");
       expect(labelClassNames).toEqual(
-        expect.arrayContaining(["text-small", "font-normal"]),
+        expect.arrayContaining([
+          "text-small",
+          "font-normal",
+          "text-foreground",
+        ]),
       );
       expect(labelClassNames).not.toContain("leading-5");
       expect(labelClassNames).not.toContain("font-medium");

@@ -355,12 +355,13 @@ export function RegistrationForm({
               />
             )}
           />
-          {/* Label 14 / 22px with normal weight (S-04 spec.md §3.2); the
-              later text-small replaces the label's leading-5. */}
+          {/* Label in text-small with normal weight (S-04 spec.md §3.2),
+              in --foreground: design.html gives a checkbox label no
+              colour of its own, so it keeps the text colour. */}
           <Label
             id={getLabelId(fieldName)}
             htmlFor={fieldIds[fieldName]}
-            className="text-small font-normal"
+            className="text-small font-normal text-foreground"
           >
             {translateRegistration(fieldLabelKeys[fieldName])}
           </Label>
