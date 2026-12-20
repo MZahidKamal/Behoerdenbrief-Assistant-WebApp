@@ -8,6 +8,7 @@ import { describe, expectTypeOf, it } from "vitest";
 
 import {
   requestApi,
+  type ApiPathParametersOption,
   type ApiRequestBodyOption,
   type ApiSuccessResponseBodyOf,
 } from "@/lib/api/client";
@@ -37,6 +38,16 @@ type OperationWithOptionalBody = {
 };
 type OperationWithNoContent = {
   parameters: NoParameters;
+  requestBody?: never;
+  responses: { 204: { headers: unknown; content?: never } };
+};
+type OperationWithPathParameter = {
+  parameters: {
+    query?: never;
+    header?: never;
+    path: { authority_id: string };
+    cookie?: never;
+  };
   requestBody?: never;
   responses: { 204: { headers: unknown; content?: never } };
 };
@@ -116,5 +127,59 @@ describe("requestApi types (checked by npx tsc --noEmit)", () => {
     expectTypeOf<
       ApiSuccessResponseBodyOf<OperationWithAcceptedNoContent>
     >().toEqualTypeOf<undefined>();
+  });
+
+  it("test_request_api_types_give_path_parameters_option_from_operation", () => {
+    expectTypeOf<
+      ApiPathParametersOption<OperationWithPathParameter>
+    >().toEqualTypeOf<{ pathParameters: { authority_id: string } }>();
+    expectTypeOf<
+      ApiPathParametersOption<OperationWithNoContent>
+    >().toEqualTypeOf<{ pathParameters?: never }>();
+  });
+
+  it("test_request_api_types_accept_path_parameter_of_a_real_path", () => {
+    const changeAuthority = () =>
+      requestApi("/api/v1/admin/authorities/{authority_id}", {
+        method: "PATCH",
+        pathParameters: { authority_id: "9a1b" },
+        body: { is_active: false },
+      });
+
+    expectTypeOf(changeAuthority).returns.resolves.toHaveProperty("id");
+  });
+
+  it("test_request_api_types_require_path_parameters_of_a_real_path", () => {
+    const changeWithoutPathParameters = () =>
+      // @ts-expect-error The path has the parameter authority_id.
+      requestApi("/api/v1/admin/authorities/{authority_id}", {
+        method: "PATCH",
+        body: { is_active: false },
+      });
+
+    expectTypeOf(changeWithoutPathParameters).toBeFunction();
+  });
+
+  it("test_request_api_types_reject_a_wrong_path_parameter_name", () => {
+    const changeWithWrongPathParameter = () =>
+      requestApi("/api/v1/admin/authorities/{authority_id}", {
+        method: "PATCH",
+        // @ts-expect-error The path parameter is authority_id.
+        pathParameters: { letter_id: "9a1b" },
+        body: { is_active: false },
+      });
+
+    expectTypeOf(changeWithWrongPathParameter).toBeFunction();
+  });
+
+  it("test_request_api_types_reject_path_parameters_on_a_path_without", () => {
+    const listWithPathParameters = () =>
+      requestApi("/health", {
+        method: "GET",
+        // @ts-expect-error GET /health has no path parameters.
+        pathParameters: { authority_id: "9a1b" },
+      });
+
+    expectTypeOf(listWithPathParameters).toBeFunction();
   });
 });

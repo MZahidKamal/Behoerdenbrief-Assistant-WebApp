@@ -1,6 +1,7 @@
 /**
- * Hook for the end of an edit on the profile page (SCREENS S-13; MEMORY
- * D-240): it keeps how the last form closed for a status text, clears
+ * Hook for the end of an edit on the profile page and the admin
+ * authorities page (SCREENS S-13, S-17; MEMORY D-240): it keeps how the
+ * last form closed for a status text, clears
  * that text after a while, and moves the focus to a chosen element once
  * per close.
  */

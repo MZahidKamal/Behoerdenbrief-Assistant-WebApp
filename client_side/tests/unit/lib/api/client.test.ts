@@ -437,4 +437,58 @@ describe("requestApi: typed request", () => {
       `Bearer ${testAccessToken}`,
     );
   });
+
+  it("test_request_api_puts_path_parameter_into_the_path", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+
+    // Act
+    await requestApi("/api/v1/admin/authorities/{authority_id}", {
+      method: "PATCH",
+      pathParameters: { authority_id: "9a1b-0001" },
+      body: { is_active: false },
+    });
+
+    // Assert
+    const { requestUrl, requestInit } = getFirstFetchCall();
+    expect(requestUrl).toBe(
+      "http://localhost:8000/api/v1/admin/authorities/9a1b-0001",
+    );
+    expect(requestInit.method).toBe("PATCH");
+    expect(requestInit.body).toBe(JSON.stringify({ is_active: false }));
+  });
+
+  it("test_request_api_encodes_path_parameter_so_it_cannot_change_path", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+
+    // Act
+    await requestApi("/api/v1/admin/authorities/{authority_id}", {
+      method: "PATCH",
+      pathParameters: { authority_id: "a/b?c#d" },
+      body: {},
+    });
+
+    // Assert
+    expect(getFirstFetchCall().requestUrl).toBe(
+      "http://localhost:8000/api/v1/admin/authorities/a%2Fb%3Fc%23d",
+    );
+  });
+
+  it("test_request_api_refuses_a_missing_path_parameter", async () => {
+    // Arrange: a value can be missing only through a bug; the cast stands
+    // for that bug. fetch would answer, so only the check can refuse.
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+    const missingPathParameters = {} as { authority_id: string };
+
+    // Act and Assert
+    await expect(
+      requestApi("/api/v1/admin/authorities/{authority_id}", {
+        method: "PATCH",
+        pathParameters: missingPathParameters,
+        body: {},
+      }),
+    ).rejects.toThrow('The path parameter "authority_id" has no value.');
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });

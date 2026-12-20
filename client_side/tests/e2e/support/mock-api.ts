@@ -12,7 +12,7 @@ import {
 
 // The invented API address of playwright.config.ts; requestApi adds the
 // path (lib/api/client.ts `buildRequestUrl`).
-const apiBaseUrl = "http://127.0.0.1:54398";
+export const apiBaseUrl = "http://127.0.0.1:54398";
 
 /** The body of `GET /api/v1/me` (generated API types). */
 export type OwnAccountResponse = components["schemas"]["OwnAccountResponse"];

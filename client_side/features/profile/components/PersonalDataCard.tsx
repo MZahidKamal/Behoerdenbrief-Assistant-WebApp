@@ -14,7 +14,7 @@ import {
   PersonalDataForm,
   type PersonalDataFormCloseResult,
 } from "@/features/profile/components/PersonalDataForm";
-import { useFormCloseStatus } from "@/features/profile/hooks/useFormCloseStatus";
+import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
 import { buildPersonalDataFormValues } from "@/features/profile/personal-data-form-schema";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 
