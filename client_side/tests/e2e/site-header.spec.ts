@@ -253,9 +253,9 @@ test("test_header_shows_bengali_labels_when_locale_cookie_is_bn", async ({
   await expect(bengaliItem).toHaveAttribute("lang", "bn");
 });
 
-// Colours as the browser reports them: `--accent` #ECEBFD and `--card`
-// #FFFFFF of UI_DESIGN §3.2, and no background at all.
-const accentBackgroundColour = "rgb(236, 235, 253)";
+// Colours as the browser reports them: `--accent` #E7E8ED and `--card`
+// #FFFFFF of Design System v2.1 spec.md §5.6, and no background at all.
+const accentBackgroundColour = "rgb(231, 232, 237)";
 const cardBackgroundColour = "rgb(255, 255, 255)";
 const transparentBackgroundColour = "rgba(0, 0, 0, 0)";
 

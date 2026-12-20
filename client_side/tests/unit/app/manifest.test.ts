@@ -68,7 +68,7 @@ describe("manifest", () => {
     // Assert
     expect(primaryTokenValue).toBe("#4338CA");
     expect(webAppManifest.theme_color).toBe(primaryTokenValue);
-    expect(backgroundTokenValue).toBe("#F6F7FB");
+    expect(backgroundTokenValue).toBe("#F5F6FA");
     expect(webAppManifest.background_color).toBe(backgroundTokenValue);
   });
 

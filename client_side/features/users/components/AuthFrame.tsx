@@ -74,10 +74,10 @@ export function AuthFrame({ children }: AuthFrameProps) {
                 key={infoPointKey}
                 className="flex items-baseline gap-1.5 lg:gap-3.5"
               >
-                <span className="text-small font-semibold text-glow tabular-nums lg:text-xl lg:leading-6.5">
+                <span className="text-small font-semibold text-accent-text tabular-nums lg:text-xl lg:leading-6.5">
                   {String(infoPointIndex + 1).padStart(2, "0")}
                 </span>
-                <span className="text-small text-midnight-muted lg:text-body lg:text-midnight-foreground">
+                <span className="text-small text-muted-foreground lg:text-body lg:text-foreground">
                   {translateAuthLayout(infoPointKey)}
                 </span>
               </li>

@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.15
+**Document Version:** 0.16
 **Status:** Draft
 **Last updated:** 2026-12-20
 
@@ -43,7 +43,7 @@ Style direction: minimal and clean. No purple or pink "AI" gradients, no glassmo
 
 ### 3.1 Palette: Design System v1.1 and the 60-30-10 rule
 
-> Superseded by Design System v2.1 (MEMORY D-294): the palette, the tokens and "light theme only" in §3.1 and §3.2 are built today until TASKS T-433; v2.1 retires `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow`.
+> Superseded by Design System v2.1 (MEMORY D-294, D-297): TASKS T-433 built the v2.1 light and dark colour values; the values in §3.1 and §3.2 are the old v1.1 values, and DESIGN_HANDOFF §3.2 holds the built ones. `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow` are gone. The pages stay light until the theme switch of TASKS T-437; type and fonts follow in TASKS T-436.
 
 The palette follows the **60-30-10 rule**, adapted for an app:
 
@@ -139,7 +139,7 @@ Type scale (desktop from 768 px / phone; Design System v1.1, MEMORY D-244):
 
 ## 5. Spacing, Radius, Shadow
 
-> Superseded by Design System v2.1 (MEMORY D-294): page padding, content width, radius and shadow below are built today until TASKS T-433 and T-434.
+> Superseded by Design System v2.1 (MEMORY D-294, D-297): TASKS T-433 built the v2.1 radius and shadow values (shadows per theme; DESIGN_HANDOFF §3.5), so the radius and shadow values below are the old v1.1 values. Page padding and content width below are built today until TASKS T-434. Type and fonts follow in TASKS T-436.
 
 | Item | Value |
 |---|---|
@@ -423,3 +423,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-19 | 0.13 | T-430 (MEMORY D-290): content width and auth page layout as built (floating card, MidnightPanel band or column) |
 | 2026-12-20 | 0.14 | MEMORY D-294: notes "superseded by Design System v2.1, built today" in §2 (style direction), §3.1 – §3.2, §4, §5, §7.4, §9.3 (`Badge`, `MidnightPanel`), §12 (focus), §13 (easing), §16 (weights); §19 UI-O3 decided (light, dark and system theme) |
 | 2026-12-20 | 0.15 | Header and row 0.8: "design team"; §14 content rule: "the chat answers (letter chat and reply chat)" (MEMORY D-296) |
+| 2026-12-20 | 0.16 | Notes in §3.1 – §3.2 and §5: the v2.1 colour, radius and shadow values are built in TASKS T-433; type and fonts follow in TASKS T-436 (MEMORY D-297) |

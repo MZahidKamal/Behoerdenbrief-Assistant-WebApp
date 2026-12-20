@@ -150,4 +150,22 @@ describe("AuthFrame", () => {
       expect(Array.from(pointPart.classList)).toContain("text-small");
     }
   });
+
+  it("test_auth_frame_points_use_v2_1_text_tokens", () => {
+    // Act
+    const container = renderAuthFrame();
+
+    // Assert: the retired --glow and --midnight-* uses take their v2.1
+    // replacements (spec.md §5.6): numbers in --accent-text, texts in
+    // --muted-foreground and from 1024px in --foreground.
+    const pointItems = getElement(container, "ol").querySelectorAll("li");
+    expect(pointItems.length).toBe(3);
+    for (const pointItem of Array.from(pointItems)) {
+      const [numberPart, textPart] = Array.from(pointItem.children);
+      expect(Array.from(numberPart.classList)).toContain("text-accent-text");
+      expect(Array.from(textPart.classList)).toEqual(
+        expect.arrayContaining(["text-muted-foreground", "lg:text-foreground"]),
+      );
+    }
+  });
 });
