@@ -46,6 +46,15 @@ vi.mock("@/lib/supabase", () => ({
   getSupabaseAuthClient: getSupabaseAuthClientMock,
 }));
 
+// The Sentry user is a fake, so the tests can see when it is removed.
+const { clearSentryUserMock } = vi.hoisted(() => ({
+  clearSentryUserMock: vi.fn(),
+}));
+
+vi.mock("@/lib/sentry/sentry-user", () => ({
+  clearSentryUser: clearSentryUserMock,
+}));
+
 // A cached query that stands for personal data, such as letter text.
 const sampleQueryKey = ["sample-letter"];
 const sampleLetterText = "Sample letter text";
@@ -67,6 +76,7 @@ beforeEach(() => {
   );
   getSessionMock.mockReset();
   unsubscribeMock.mockReset();
+  clearSentryUserMock.mockReset();
   getSupabaseAuthClientMock.mockReset();
   getSupabaseAuthClientMock.mockReturnValue({
     onAuthStateChange: onAuthStateChangeMock,
@@ -247,6 +257,7 @@ describe("AuthSessionProvider and useAuthSession", () => {
 
     // Assert
     expect(queryClient.getQueryData(sampleQueryKey)).toBe(sampleLetterText);
+    expect(clearSentryUserMock).not.toHaveBeenCalled();
     expect(result.current.status).toBe("authenticated");
     expect(result.current.user?.id).toBe("user-a");
   });
@@ -261,6 +272,7 @@ describe("AuthSessionProvider and useAuthSession", () => {
 
     // Assert
     expect(queryClient.getQueryData(sampleQueryKey)).toBeUndefined();
+    expect(clearSentryUserMock).toHaveBeenCalledTimes(1);
     expect(result.current.status).toBe("unauthenticated");
     expect(result.current.user).toBeNull();
   });
@@ -289,6 +301,7 @@ describe("AuthSessionProvider and useAuthSession", () => {
 
     // Assert
     expect(queryClient.getQueryData(sampleQueryKey)).toBeUndefined();
+    expect(clearSentryUserMock).toHaveBeenCalledTimes(1);
     expect(result.current.user?.id).toBe("user-b");
   });
 
