@@ -1,14 +1,14 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.24
+**Document Version:** 0.25
 **Status:** Draft
 **Last updated:** 2026-12-20
 
 > This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
 > The design team cannot see the code or the other documents. Everything it needs is in this file.
 > **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design team. The approved look is Design System v2.1 (`docs/design/design-system/v2.1/`). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-301.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-301, D-303.
 
 ---
 
@@ -202,15 +202,16 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
 | Design System | — | yes (tokens and 14 components) | Partly implemented v2.1 (T-433, T-436, T-437; T-434, T-435 open) | `docs/design/design-system/v2.1/` | First gate (§1.2). v1.1 (`docs/design/design-system/v1.1/`, TASKS T-423 – T-425; v1.0 replaced by v1.1) is still built for the component looks. v2.0 (`docs/design/design-system/v2.0/`) is the earlier draft that v2.1 supersedes. v2.1 goes into the app in this order: TASKS T-433 (tokens, done), T-436 (fonts and type scale, done), T-437 (theme switch, done), T-434 (component looks) and T-435 (form structure) (MEMORY D-294, D-297, D-298, D-299) |
-| Site header | every page | yes | Implemented v1.1 (same as v1.0 in code) | `docs/design/site-header/v1.1/` | App name, Logout (logged in), language switch, theme switch; button order Logout → language switch (MEMORY D-249) → theme switch (TASKS T-437, MEMORY D-299), shown in v1.1. Where v1.1 differs from the code, the built rules of §5 apply. The sidebar app shell of SCREENS §2.1 is planned. Built on Design System v1.1. Needs a new design on Design System v2.1 (`spec.md` §7); the theme switch is built (TASKS T-437, outline sm until T-434), the 64 px header comes in T-434 |
-| S-03 Login | `/login` | yes | Implemented v1.0 | `docs/design/S-03/v1.0/` | 2FA step built design-independent from Design System v1.1 parts (T-108, MEMORY D-292); its look is still to come. With the auth frame shared by S-04 to S-06. Built in TASKS T-430 (MEMORY D-290). Built on Design System v1.1 and site header v1.1. Needs a new design on Design System v2.1, the 2FA step included (`spec.md` §7) |
-| S-04 Register | `/register` | yes | Implemented v1.0 | `docs/design/S-04/v1.0/` | With the auth frame of S-03 v1.0. Built in TASKS T-431 (MEMORY D-291). Built on Design System v1.1 and site header v1.1. Needs a new design on Design System v2.1 (`spec.md` §7) |
-| S-05 Verification code | `/verify-code` | yes | Not started | `docs/design/S-05/` | Reactivation mode planned |
-| S-06 Reset password | `/reset-password` | yes | Not started | `docs/design/S-06/` | Three steps on one route |
-| S-08 Complete profile | `/complete-profile` | yes | Not started | `docs/design/S-08/` | Trial message planned (K-66) |
-| S-09 Home | `/dashboard` | partly | Not started | `docs/design/S-09/` | Only title and profile link today; cards planned, incl. "My authorities": design only when the developer asks |
-| S-13 Profile | `/profile` | partly | Not started | `docs/design/S-13/` | Account and personal data built; section navigation, security, my data, delete account planned |
-| S-25 Not found | any unknown URL | partly | Not started | `docs/design/S-25/` | 404 built; general error and offline banner planned |
+| Site header | every page | yes | Approved v2.0 | `docs/design/site-header/v2.0/` | App name, Logout (logged in), language switch, theme switch; button order Logout → language switch (MEMORY D-249) → theme switch (TASKS T-437, MEMORY D-299). Built today: v1.1 (same as v1.0 in code, `docs/design/site-header/v1.1/`, on Design System v1.1); where it differs from the code, the built rules of §5 apply. The theme switch is built (TASKS T-437, outline sm until T-434); T-434 builds the 64 px height and the header controls; the v2.0 design with the logo mark comes in TASKS T-439 (MEMORY D-303). The sidebar app shell of SCREENS §2.1 is planned |
+| Logo | every page, app icons | planned | Approved v1.0 | `docs/design/logo/v1.0/` | Mark, app icons and favicon, with the `svg/` and `png/` files of `spec.md` §6 (§8.5). Favicon and app icons in TASKS T-438, the mark in the header in T-439; the app uses generated placeholder icons until then. Its `design.html` uses a smaller Google Fonts link (Geist, Geist Mono, Instrument Serif), named in its `spec.md` §7. `docs/design/logo/concepts/` (explorations) is not in the repository (MEMORY D-303) |
+| S-03 Login | `/login` | yes | Approved v2.0 | `docs/design/S-03/v2.0/` | With the auth page shared by S-04 to S-06. Built today: v1.0 (`docs/design/S-03/v1.0/`, TASKS T-430, MEMORY D-290) on Design System v1.1 and site header v1.1. v2.0 in TASKS T-440. Not in v2.0: the 2FA step, built design-independent from Design System v1.1 parts (T-108, MEMORY D-292); its look needs a later version. Bengali 13 px texts stay at 13/21 px in the app, not 13/18 px as in `design.html` (§5, MEMORY D-303) |
+| S-04 Register | `/register` | yes | Approved v2.0 | `docs/design/S-04/v2.0/` | On the auth page of S-03 v2.0. Built today: v1.0 (`docs/design/S-04/v1.0/`, TASKS T-431, MEMORY D-291) on Design System v1.1 and site header v1.1. v2.0 in TASKS T-441. Bengali 13 px texts stay at 13/21 px (§5, MEMORY D-303) |
+| S-05 Verification code | `/verify-code` | yes | Approved v1.0 | `docs/design/S-05/v1.0/` | On the auth page of S-03 v2.0; in TASKS T-442. Not in v1.0: the reactivation mode (planned). Bengali 13 px texts stay at 13/21 px (§5). `spec.md` §5 gives no contrast number for `--muted-foreground` on the neutral note (MEMORY D-303) |
+| S-06 Reset password | `/reset-password` | yes | Approved v1.0 | `docs/design/S-06/v1.0/` | Three steps on one route, on the auth page of S-03 v2.0; in TASKS T-443. Bengali 13 px texts stay at 13/21 px (§5, MEMORY D-303) |
+| S-08 Complete profile | `/complete-profile` | yes | Approved v1.0 | `docs/design/S-08/v1.0/` | In TASKS T-444. Trial message planned (K-66) |
+| S-09 Home | `/dashboard` | partly | Approved v2.0 | `docs/design/S-09/v2.0/` | Only the built part: title, profile link (as a link card) and the account check; cards planned, incl. "My authorities": design only when the developer asks. In TASKS T-445. v1.0 was a draft on Design System v1.1, never approved, and is not in the repository (MEMORY D-303) |
+| S-13 Profile | `/profile` | partly | Approved v2.1 | `docs/design/S-13/v2.1/` | Account and personal data built; section navigation, security, my data, delete account planned. v2.1 (a fix of v2.0, `docs/design/S-13/v2.0/`) is the version to build, in TASKS T-446. v1.0 was a draft, never approved, and is not in the repository; its `spec.md` (Design System v1.1, Tailwind script only) and its `design.html` (v2.1 Google Fonts link, with `screens.html`) do not match (MEMORY D-303) |
+| S-25 Not found | any unknown URL | partly | Approved v2.0 | `docs/design/S-25/v2.0/` | 404 built; general error and offline banner planned. In TASKS T-447; that task proposes how `notFound.title` is split for the accent word (`spec.md` §2). v1.0 was a draft, never approved, and is not in the repository (MEMORY D-303) |
 | S-01 Landing page | `/` | planned | planned: design only when the developer asks | `docs/design/S-01/` | `/` is an empty placeholder today |
 | S-02 Legal pages | `/legal/impressum`, `/legal/datenschutz`, `/legal/agb` | planned | planned: design only when the developer asks | `docs/design/S-02/` | Language open (SC-O5) |
 | S-07 Reactivate account | `/reactivate` | planned | planned: design only when the developer asks | `docs/design/S-07/` | |
@@ -495,6 +496,12 @@ The Design System goes to `docs/design/design-system/v<major>.<minor>/` with the
 
 Design System v2.1 is the approved exception: its `design.html` uses plain CSS classes, not Tailwind classes, with the same token names as §8.1. It stays as approved (MEMORY D-295). Page designs on v2.1 follow §8.1.
 
+### 8.5 Optional and asset files
+
+- `screens.html` (optional): a viewer that shows `design.html` at the four widths of §8.1, each in its own frame (`<iframe src="design.html">`); no other external requests and no images (MEMORY D-303).
+- Asset files (the logo only): the SVG, PNG and ICO files that the app uses as they are, in `svg/` and `png/` next to `design.html`, each listed in `spec.md`. The rules of §8.3 apply to `design.html`, not to these files (MEMORY D-303).
+- Drafts that were never approved and explorations (for example logo concepts) are not saved in the repository (MEMORY D-303).
+
 ## 9. How the Implementation Task Uses an Output
 
 1. **Order:** the Design System first (tokens into `app/globals.css`, then the components in `components/ui/`), then the pages in the order of §6, one page per task.
@@ -532,3 +539,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-20 | 0.22 | §7.1 Logout button: below 640 px only the icon in a square button (36 px, 44 px on touch), the label stays the accessible name, so the app name is never cut (TASKS T-437, MEMORY D-299) |
 | 2026-12-20 | 0.23 | §6 row S-16: the 2FA gate built design-independent (TASKS T-118, MEMORY D-300), and "Built in app" partly, because the `/admin` layout exists since TASKS T-117; §3.2 and the §7.1 Components item no longer name the built theme switch (TASKS T-437) as still to come |
 | 2026-12-20 | 0.24 | §6 row S-17: "Built in app" yes, built design-independent from Design System v1.1 parts (TASKS T-119, MEMORY D-301); header source list up to D-301 |
+| 2026-12-20 | 0.25 | Approved design batch (MEMORY D-303): §6 site header "Approved v2.0" (TASKS T-439), new row Logo "Approved v1.0" (T-438), S-03 and S-04 "Approved v2.0" (T-440, T-441), S-05, S-06 and S-08 "Approved v1.0" (T-442 – T-444), S-09 "Approved v2.0" (T-445), S-13 "Approved v2.1" (T-446; v2.0 kept, v2.1 is built), S-25 "Approved v2.0" (T-447), with notes on the open parts (S-03 2FA step, S-05 reactivation mode, S-25 title split), the Bengali 13 px texts at 13/21 px, the never-approved v1.0 drafts of S-09, S-13 and S-25, the logo font link and the missing S-05 contrast number. §8.5 optional `screens.html`, asset files, no drafts or explorations. Header source list D-303 |
