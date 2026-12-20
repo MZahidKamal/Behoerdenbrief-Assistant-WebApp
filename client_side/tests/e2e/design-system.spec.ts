@@ -33,7 +33,10 @@ import {
 const backgroundColour = "rgb(245, 246, 250)"; // --background #F5F6FA
 const foregroundColour = "rgb(11, 18, 32)"; // --foreground #0B1220
 const ringColour = "rgb(67, 56, 202)"; // --ring and --primary #4338CA
-const primaryPressedColour = "rgb(49, 46, 129)"; // --primary-pressed #312E81
+// The primary button gradient from --primary-highlight #3730A3 to
+// --primary #4338CA (spec.md §3.4).
+const primaryGradient =
+  /^linear-gradient\(.*rgb\(55, 48, 163\).*rgb\(67, 56, 202\).*\)$/;
 const destructiveColour = "rgb(180, 35, 24)"; // --destructive #B42318
 // The 4px --focus-halo #CECCEF around a focused input: the last layer of
 // the box-shadow list that Tailwind writes.
@@ -267,17 +270,49 @@ for (const { pageName, path } of [
   });
 }
 
-test("test_button_is_40px_high_with_10px_corners_and_14px_text", async ({
+test("test_auth_main_button_is_44px_high_with_10px_corners_and_15px_text", async ({
   page,
 }) => {
   await openPageAtWidth(page, "/login", 1440);
 
   const loginButton = page.locator("button[type='submit']");
 
+  // Size lg, the full-width main button on auth pages (spec.md §3.5), with
+  // the 15px weight 400 button text (spec.md §5.3).
   const buttonBox = await loginButton.boundingBox();
-  expect(buttonBox?.height).toBe(40);
+  expect(buttonBox?.height).toBe(44);
   await expect(loginButton).toHaveCSS("border-top-left-radius", "10px");
-  await expect(loginButton).toHaveCSS("font-size", "14px");
+  await expect(loginButton).toHaveCSS("font-size", "15px");
+  await expect(loginButton).toHaveCSS("font-weight", "400");
+});
+
+test("test_default_button_is_36px_high_with_15px_text", async ({ page }) => {
+  await openLoggedInProfile(page, 1440);
+
+  const editButton = page.getByRole("button", { name: "Edit personal data" });
+
+  // Size default (spec.md §3.4 "Sizes", §5.3).
+  const buttonBox = await editButton.boundingBox();
+  expect(buttonBox?.height).toBe(36);
+  await expect(editButton).toHaveCSS("font-size", "15px");
+});
+
+test("test_show_password_button_is_36px_and_centred_in_the_field", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+
+  const passwordField = page.getByLabel("Password", { exact: true });
+  const showButton = page.getByRole("button", { name: "Show password" });
+
+  // Size icon is 36 × 36px (spec.md §3.4 "Sizes"); the button stays in the
+  // middle of the 40px field.
+  const fieldBox = await passwordField.boundingBox();
+  const buttonBox = await showButton.boundingBox();
+  expect([buttonBox?.width, buttonBox?.height]).toEqual([36, 36]);
+  const fieldMiddle = (fieldBox?.y ?? 0) + (fieldBox?.height ?? 0) / 2;
+  const buttonMiddle = (buttonBox?.y ?? 0) + (buttonBox?.height ?? 0) / 2;
+  expect(buttonMiddle).toBeCloseTo(fieldMiddle, 1);
 });
 
 test("test_bengali_button_text_wraps_without_cut_at_375px", async ({
@@ -301,7 +336,7 @@ test("test_bengali_button_text_wraps_without_cut_at_375px", async ({
   // (DESIGN_HANDOFF §3.6).
   await expect(loginButton).toContainText(longBengaliButtonText);
   const buttonBox = await loginButton.boundingBox();
-  expect(buttonBox?.height ?? 0).toBeGreaterThan(40);
+  expect(buttonBox?.height ?? 0).toBeGreaterThan(44);
   const isTextCut = await loginButton.evaluate(
     (button) => button.scrollWidth > button.clientWidth,
   );
@@ -309,17 +344,55 @@ test("test_bengali_button_text_wraps_without_cut_at_375px", async ({
   await expectNoHorizontalScroll(page);
 });
 
-test("test_primary_button_turns_darker_while_pressed", async ({ page }) => {
+test("test_primary_button_shows_gradient_and_turns_flat_while_pressed", async ({
+  page,
+}) => {
   await openHydratedPage(page, "/login");
   await expect(page.locator("button[type='submit']")).toHaveCSS(
-    "background-color",
-    ringColour,
+    "background-image",
+    primaryGradient,
   );
 
   const loginButton = await pressLoginButtonDown(page);
 
-  await expect(loginButton).toHaveCSS("background-color", primaryPressedColour);
+  // Pressed: flat --primary without the gradient (spec.md §3.4).
+  await expect(loginButton).toHaveCSS("background-image", "none");
+  await expect(loginButton).toHaveCSS("background-color", ringColour);
   await page.mouse.up();
+});
+
+test("test_hovered_primary_button_lifts_1px_when_motion_is_allowed", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openHydratedPage(page, "/login");
+  const loginButton = page.locator("button[type='submit']");
+  const restingTop = (await loginButton.boundingBox())?.y ?? 0;
+
+  await loginButton.hover();
+
+  // Hover lift 1px (spec.md §3.2).
+  await expect
+    .poll(async () => ((await loginButton.boundingBox())?.y ?? 0) - restingTop)
+    .toBe(-1);
+});
+
+test("test_hovered_primary_button_does_not_lift_with_reduced_motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHydratedPage(page, "/login");
+  const loginButton = page.locator("button[type='submit']");
+  const restingTop = (await loginButton.boundingBox())?.y ?? 0;
+
+  await loginButton.hover();
+  await expect
+    .poll(() => loginButton.evaluate((button) => button.matches(":hover")))
+    .toBe(true);
+
+  // No motion at all with "reduce motion" (DESIGN_HANDOFF §5).
+  const hoveredTop = (await loginButton.boundingBox())?.y ?? 0;
+  expect(hoveredTop - restingTop).toBe(0);
 });
 
 test("test_pressed_button_shrinks_when_motion_is_allowed", async ({ page }) => {

@@ -237,6 +237,7 @@ export function SecondFactorStep({
             (UI_DESIGN §11). */}
         <Button
           type="submit"
+          size="lg"
           className="w-full"
           isLoading={verifySecondFactor.isPending}
           onMouseDown={keepFieldFocusOnMouseDown}

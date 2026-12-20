@@ -565,7 +565,7 @@ export function RegistrationForm({
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute top-0 right-0"
+              className="absolute inset-y-0 right-0.5 my-auto"
               aria-label={
                 isPasswordVisible
                   ? translateRegistration("hidePassword")
@@ -632,6 +632,7 @@ export function RegistrationForm({
             text (MEMORY D-247). */}
         <Button
           type="submit"
+          size="lg"
           className="w-full"
           isLoading={createRegistration.isPending}
         >

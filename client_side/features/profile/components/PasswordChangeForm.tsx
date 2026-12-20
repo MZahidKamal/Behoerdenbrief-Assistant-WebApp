@@ -375,7 +375,7 @@ export function PasswordChangeForm({
             type="button"
             variant="ghost"
             size="icon"
-            className="absolute top-0 right-0"
+            className="absolute inset-y-0 right-0.5 my-auto"
             aria-label={translateProfile(
               isVisible ? textKeys.hide : textKeys.show,
             )}

@@ -143,6 +143,16 @@ beforeEach(() => {
 });
 
 describe("NewPasswordForm", () => {
+  it("test_render_new_password_form_uses_44px_lg_submit_button", () => {
+    // Act
+    renderNewPasswordForm();
+
+    // Assert: the full-width main button of an auth page is size lg
+    // (Design System v2.1 spec.md §3.5).
+    const submitButton = document.querySelector("button[type='submit']");
+    expect(Array.from(submitButton?.classList ?? [])).toContain("min-h-11");
+  });
+
   it("test_new_password_form_sends_the_password_with_the_access_token", async () => {
     // Arrange
     renderNewPasswordForm();

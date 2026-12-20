@@ -193,6 +193,7 @@ export function PasswordResetRequestForm() {
             a second submit (UI_DESIGN §11). */}
         <Button
           type="submit"
+          size="lg"
           className="w-full"
           isLoading={requestPasswordReset.isPending}
         >

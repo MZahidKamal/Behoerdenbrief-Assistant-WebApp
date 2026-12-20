@@ -236,6 +236,16 @@ beforeEach(() => {
 });
 
 describe("LoginForm", () => {
+  it("test_render_login_form_uses_44px_lg_submit_button", () => {
+    // Act
+    renderLoginForm();
+
+    // Assert: the full-width main button of an auth page is size lg
+    // (Design System v2.1 spec.md §3.5).
+    const submitButton = document.querySelector("button[type='submit']");
+    expect(Array.from(submitButton?.classList ?? [])).toContain("min-h-11");
+  });
+
   it("test_render_login_form_shows_fields_and_help_links", () => {
     // Act
     renderLoginForm();

@@ -454,11 +454,11 @@ test("test_focus_rings_are_visible_on_form_and_legal_links", async ({
   );
 });
 
-test("test_login_help_links_are_primary_with_2px_underline_offset", async ({
+test("test_login_help_links_are_accent_with_3px_underline_offset", async ({
   page,
 }) => {
   await openHydratedPage(page, "/login");
-  const primaryColour = await getTokenColour(page, "--primary");
+  const accentTextColour = await getTokenColour(page, "--accent-text");
   const helpLinkNames = [
     "Forgot password?",
     "Create an account",
@@ -472,12 +472,13 @@ test("test_login_help_links_are_primary_with_2px_underline_offset", async ({
     );
   }
 
-  // The shared link look of the plain links (MEMORY D-291).
+  // The shared link look of the plain links (Design System v2.1 spec.md
+  // §3.4 "Link").
   expect(helpLinkLooks).toEqual(
     helpLinkNames.map(() => ({
-      colour: primaryColour,
+      colour: accentTextColour,
       textDecorationLine: "underline",
-      underlineOffset: "2px",
+      underlineOffset: "3px",
     })),
   );
 });

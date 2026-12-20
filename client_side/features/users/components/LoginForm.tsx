@@ -371,7 +371,7 @@ export function LoginForm() {
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute top-0 right-0"
+              className="absolute inset-y-0 right-0.5 my-auto"
               aria-label={
                 isPasswordVisible
                   ? translateLogin("hidePassword")
@@ -400,7 +400,12 @@ export function LoginForm() {
             second submit (UI_DESIGN §11). The arrow after the text (S-03
             spec.md §3.2) gives way to the spinner, which stays after the
             text (MEMORY D-247). */}
-        <Button type="submit" className="w-full" isLoading={logIn.isPending}>
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full"
+          isLoading={logIn.isPending}
+        >
           {translateLogin("submit")}
           {!logIn.isPending && (
             <ArrowRight aria-hidden="true" data-icon="inline-end" />

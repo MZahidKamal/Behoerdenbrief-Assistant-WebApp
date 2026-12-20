@@ -4,7 +4,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
-import { Button } from "@/components/ui/button";
+import { Button, linkClassName } from "@/components/ui/button";
 
 describe("Button", () => {
   it("test_click_button_calls_handler_when_enabled", () => {
@@ -71,9 +71,13 @@ describe("Button", () => {
     // Act
     render(<Button variant="destructive">Delete</Button>);
 
-    // Assert
+    // Assert: an outline look with the destructive text and a 40 % border
+    // (Design System v2.1 spec.md §3.4).
     const buttonElement = screen.getByRole("button", { name: "Delete" });
-    expect(buttonElement.className).toContain("bg-destructive");
+    const buttonClassNames = Array.from(buttonElement.classList);
+    expect(buttonClassNames).toContain("text-destructive");
+    expect(buttonClassNames).toContain("border-destructive/40");
+    expect(buttonClassNames).not.toContain("bg-destructive");
   });
 
   it("test_render_button_uses_pressed_colour_when_variant_is_filled", () => {
@@ -82,30 +86,28 @@ describe("Button", () => {
       <>
         <Button>Save</Button>
         <Button variant="secondary">Send</Button>
-        <Button variant="destructive">Delete</Button>
       </>,
     );
 
-    // Assert: each filled variant has its own pressed colour (spec.md §5.2).
+    // Assert: the primary button turns flat --primary, the secondary
+    // button --secondary-pressed (spec.md §3.4, §5.6).
     const saveButton = screen.getByRole("button", { name: "Save" });
     const sendButton = screen.getByRole("button", { name: "Send" });
-    const deleteButton = screen.getByRole("button", { name: "Delete" });
-    expect(Array.from(saveButton.classList)).toContain("active:bg-primary-pressed");
+    expect(Array.from(saveButton.classList)).toEqual(
+      expect.arrayContaining(["active:bg-none", "active:bg-primary"]),
+    );
     expect(Array.from(sendButton.classList)).toContain(
       "active:bg-secondary-pressed",
     );
-    expect(Array.from(deleteButton.classList)).toContain(
-      "active:bg-destructive-pressed",
-    );
   });
 
-  it("test_render_button_uses_own_focus_ring_when_variant_is_destructive", () => {
+  it("test_render_button_uses_shared_focus_ring_when_variant_is_destructive", () => {
     // Act
     render(<Button variant="destructive">Delete</Button>);
 
-    // Assert: spec.md §3, the destructive outline uses its own colour.
+    // Assert: every button gets the 2px --ring outline (spec.md §3.2).
     const buttonElement = screen.getByRole("button", { name: "Delete" });
-    expect(Array.from(buttonElement.classList)).toContain(
+    expect(Array.from(buttonElement.classList)).not.toContain(
       "focus-visible:outline-destructive",
     );
   });
@@ -133,32 +135,134 @@ describe("Button", () => {
       </Button>,
     );
 
-    // Assert: only the border and the text turn grey (design.html).
+    // Assert: only the text turns grey; the border stays (design.html).
     const buttonElement = screen.getByRole("button", { name: "Cancel" });
     const buttonClassNames = Array.from(buttonElement.classList);
     expect(buttonClassNames).not.toContain("data-disabled:not-aria-busy:bg-muted");
-    expect(buttonClassNames).toContain("data-disabled:not-aria-busy:border-border");
+    expect(buttonClassNames).toContain(
+      "data-disabled:not-aria-busy:text-subtle-foreground",
+    );
+    expect(buttonClassNames).toContain("border-border-strong");
   });
 
-  it("test_render_button_uses_v1_1_radius_and_height_when_default", () => {
+  it("test_render_button_greys_out_with_subtle_text_when_primary_is_disabled", () => {
+    // Act
+    render(<Button disabled>Save</Button>);
+
+    // Assert: --muted with --subtle-foreground, no gradient (spec.md §3.4).
+    const buttonElement = screen.getByRole("button", { name: "Save" });
+    expect(Array.from(buttonElement.classList)).toEqual(
+      expect.arrayContaining([
+        "data-disabled:not-aria-busy:bg-none",
+        "data-disabled:not-aria-busy:bg-muted",
+        "data-disabled:not-aria-busy:text-subtle-foreground",
+      ]),
+    );
+  });
+
+  it("test_render_button_shows_gradient_when_variant_is_default", () => {
     // Act
     render(<Button>Save</Button>);
 
-    // Assert: spec.md §5.4 and §5.7; the text may wrap (no nowrap).
+    // Assert: a gradient from --primary-highlight to --primary
+    // (spec.md §3.4); the browser test checks the colours.
+    const buttonElement = screen.getByRole("button", { name: "Save" });
+    expect(Array.from(buttonElement.classList)).toEqual(
+      expect.arrayContaining([
+        "bg-linear-to-b/srgb",
+        "from-primary-highlight",
+        "to-primary",
+      ]),
+    );
+  });
+
+  it("test_render_button_uses_v2_1_radius_height_and_text_when_default", () => {
+    // Act
+    render(<Button>Save</Button>);
+
+    // Assert: 36px, 44px on touch, 10px corners and the button text token
+    // (spec.md §3.5, §5.3); the text may wrap (no nowrap).
     const buttonElement = screen.getByRole("button", { name: "Save" });
     const buttonClassNames = Array.from(buttonElement.classList);
     expect(buttonClassNames).toContain("rounded-button");
-    expect(buttonClassNames).toContain("min-h-10");
+    expect(buttonClassNames).toContain("min-h-9");
     expect(buttonClassNames).toContain("pointer-coarse:min-h-11");
+    expect(buttonClassNames).toContain("text-button");
     expect(buttonClassNames).not.toContain("whitespace-nowrap");
+  });
+
+  it("test_render_button_is_32px_with_13px_text_when_size_is_sm", () => {
+    // Act
+    render(<Button size="sm">Send</Button>);
+
+    // Assert: 32px, 44px on touch, 13px text; a Bengali line is 21px, so
+    // the line height stays at 1.6 or more (DESIGN_HANDOFF §5).
+    const buttonElement = screen.getByRole("button", { name: "Send" });
+    expect(Array.from(buttonElement.classList)).toEqual(
+      expect.arrayContaining([
+        "min-h-8",
+        "pointer-coarse:min-h-11",
+        "text-[13px]",
+        "[&:lang(bn)]:leading-[21px]",
+      ]),
+    );
+  });
+
+  it("test_render_button_is_36px_square_when_size_is_icon", () => {
+    // Act
+    render(
+      <Button size="icon" aria-label="Show password">
+        <span aria-hidden="true">x</span>
+      </Button>,
+    );
+
+    // Assert: 36 × 36px, 44px on touch (spec.md §3.4 "Sizes").
+    const buttonElement = screen.getByRole("button", { name: "Show password" });
+    expect(Array.from(buttonElement.classList)).toEqual(
+      expect.arrayContaining(["size-9", "pointer-coarse:size-11"]),
+    );
+  });
+
+  it("test_render_button_is_44px_high_when_size_is_lg", () => {
+    // Act
+    render(<Button size="lg">Log in</Button>);
+
+    // Assert: the size lg of the full-width main button on auth pages
+    // (spec.md §3.5), also 44px on touch.
+    const buttonElement = screen.getByRole("button", { name: "Log in" });
+    expect(Array.from(buttonElement.classList)).toEqual(
+      expect.arrayContaining(["min-h-11", "px-5"]),
+    );
   });
 
   it("test_render_button_underlines_link_when_variant_is_link", () => {
     // Act
     render(<Button variant="link">Forgot password?</Button>);
 
-    // Assert: a link is always underlined (spec.md §5.7).
+    // Assert: --accent-text, always underlined at 40 % with a 3px offset
+    // (spec.md §3.4).
     const buttonElement = screen.getByRole("button", { name: "Forgot password?" });
-    expect(Array.from(buttonElement.classList)).toContain("underline");
+    expect(Array.from(buttonElement.classList)).toEqual(
+      expect.arrayContaining([
+        "text-accent-text",
+        "underline",
+        "decoration-accent-text/40",
+        "underline-offset-3",
+      ]),
+    );
+  });
+
+  it("test_link_class_name_uses_accent_text_with_3px_underline_offset", () => {
+    // Assert: the plain text link of spec.md §3.4 "Link": --accent-text,
+    // underlined at 40 % with a 3px offset, --primary-highlight when pressed.
+    expect(linkClassName.split(" ")).toEqual(
+      expect.arrayContaining([
+        "text-accent-text",
+        "underline",
+        "decoration-accent-text/40",
+        "underline-offset-3",
+        "active:text-primary-highlight",
+      ]),
+    );
   });
 });

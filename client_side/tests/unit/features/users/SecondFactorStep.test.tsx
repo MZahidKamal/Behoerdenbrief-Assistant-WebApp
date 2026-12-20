@@ -133,6 +133,16 @@ beforeEach(() => {
 });
 
 describe("SecondFactorStep", () => {
+  it("test_render_second_factor_step_uses_44px_lg_submit_button", () => {
+    // Act
+    renderSecondFactorStep();
+
+    // Assert: the full-width main button of an auth page is size lg
+    // (Design System v2.1 spec.md §3.5).
+    const submitButton = document.querySelector("button[type='submit']");
+    expect(Array.from(submitButton?.classList ?? [])).toContain("min-h-11");
+  });
+
   it("test_second_factor_step_focuses_code_field_when_it_opens", () => {
     // Act
     renderSecondFactorStep();

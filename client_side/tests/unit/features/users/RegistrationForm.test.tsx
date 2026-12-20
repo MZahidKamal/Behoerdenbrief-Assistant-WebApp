@@ -163,6 +163,16 @@ async function findInfoAlert(titleText: string): Promise<HTMLElement> {
 }
 
 describe("RegistrationForm", () => {
+  it("test_render_registration_form_uses_44px_lg_submit_button", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: the full-width main button of an auth page is size lg
+    // (Design System v2.1 spec.md §3.5).
+    const submitButton = document.querySelector("button[type='submit']");
+    expect(Array.from(submitButton?.classList ?? [])).toContain("min-h-11");
+  });
+
   beforeEach(() => {
     fakeApiClient.requestApi.mockReset();
     fakeApiClient.requestApi.mockResolvedValue({
@@ -935,7 +945,7 @@ describe("RegistrationForm", () => {
       name: registrationTexts.reactivateAccountButton,
     });
     expect(reactivateLink.classList.contains("bg-secondary")).toBe(true);
-    expect(reactivateLink.classList.contains("min-h-9")).toBe(true);
+    expect(reactivateLink.classList.contains("min-h-8")).toBe(true);
   });
 
   it("test_date_of_birth_input_has_no_inputmode_or_autocomplete", () => {

@@ -184,8 +184,8 @@ describe("LanguageSwitch", () => {
     const savingClassNames = Array.from(triggerElement.classList);
     expect(savingClassNames).toContain("border-border");
     expect(savingClassNames).toContain("text-muted-foreground");
-    expect(savingClassNames).not.toContain("border-input");
-    expect(idleClassNames).toContain("border-input");
+    expect(savingClassNames).not.toContain("border-border-strong");
+    expect(idleClassNames).toContain("border-border-strong");
     expect(idleClassNames).not.toContain("border-border");
     expect(triggerElement.hasAttribute("disabled")).toBe(false);
   });

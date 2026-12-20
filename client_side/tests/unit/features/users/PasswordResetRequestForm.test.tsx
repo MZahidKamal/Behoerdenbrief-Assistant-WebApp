@@ -137,6 +137,16 @@ beforeEach(() => {
 });
 
 describe("PasswordResetRequestForm", () => {
+  it("test_render_request_form_uses_44px_lg_submit_button", () => {
+    // Act
+    renderRequestForm();
+
+    // Assert: the full-width main button of an auth page is size lg
+    // (Design System v2.1 spec.md §3.5).
+    const submitButton = document.querySelector("button[type='submit']");
+    expect(Array.from(submitButton?.classList ?? [])).toContain("min-h-11");
+  });
+
   it("test_request_form_sends_the_trimmed_email_to_post_password_resets", async () => {
     // Arrange
     renderRequestForm();

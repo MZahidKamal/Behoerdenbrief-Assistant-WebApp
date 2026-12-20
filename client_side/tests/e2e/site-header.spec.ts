@@ -254,10 +254,11 @@ test("test_header_shows_bengali_labels_when_locale_cookie_is_bn", async ({
   await expect(bengaliItem).toHaveAttribute("lang", "bn");
 });
 
-// Colours as the browser reports them: `--accent` #E7E8ED and `--card`
-// #FFFFFF of Design System v2.1 spec.md §5.6, and no background at all.
+// Colours as the browser reports them: `--accent` #E7E8ED and the light
+// `--card-glass` (white at 75 %) of Design System v2.1, and no background
+// at all.
 const accentBackgroundColour = "rgb(231, 232, 237)";
-const cardBackgroundColour = "rgb(255, 255, 255)";
+const cardGlassBackgroundColour = "rgba(255, 255, 255, 0.75)";
 const transparentBackgroundColour = "rgba(0, 0, 0, 0)";
 
 /**
@@ -294,15 +295,16 @@ async function openLoggedInDashboard(page: Page): Promise<void> {
   await expect(getLogoutButton(page)).toBeVisible();
 }
 
-test("test_language_switch_is_36px_high_with_10px_corners", async ({
+test("test_language_switch_is_32px_high_with_10px_corners", async ({
   page,
 }) => {
   await openHydratedPage(page, "/login");
 
   const trigger = getEnglishTrigger(page);
 
+  // A 32px header control (Design System v2.1 spec.md §3.4).
   const triggerBox = await trigger.boundingBox();
-  expect(triggerBox?.height).toBe(36);
+  expect(triggerBox?.height).toBe(32);
   await expect(trigger).toHaveCSS("border-top-left-radius", "10px");
 });
 
@@ -466,16 +468,24 @@ test("test_header_controls_change_colour_on_hover", async ({ page }) => {
     "background-color",
     transparentBackgroundColour,
   );
-  await expect(trigger).toHaveCSS("background-color", cardBackgroundColour);
+  await expect(trigger).toHaveCSS(
+    "background-color",
+    transparentBackgroundColour,
+  );
 
   await logoutButton.hover();
 
+  // Ghost hover --accent, outline hover --card-glass (Design System v2.1
+  // spec.md §3.4).
   await expect(logoutButton).toHaveCSS(
     "background-color",
     accentBackgroundColour,
   );
   await trigger.hover();
-  await expect(trigger).toHaveCSS("background-color", accentBackgroundColour);
+  await expect(trigger).toHaveCSS(
+    "background-color",
+    cardGlassBackgroundColour,
+  );
 });
 
 test("test_tab_order_reaches_logout_then_language_switch_when_logged_in", async ({
