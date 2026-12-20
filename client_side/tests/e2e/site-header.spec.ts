@@ -67,6 +67,7 @@ test("test_tab_order_starts_at_language_switch_then_login_fields", async ({
   await openHydratedPage(page, "/login");
   const expectedTabOrder = [
     getEnglishTrigger(page),
+    page.getByRole("button", { name: "Theme: System" }),
     page.getByLabel("Email", { exact: true }),
     page.getByLabel("Password", { exact: true }),
     page.getByRole("button", { name: "Show password" }),
@@ -416,6 +417,7 @@ test("test_tab_order_reaches_logout_then_language_switch_when_logged_in", async 
   const expectedTabOrder = [
     getLogoutButton(page),
     getEnglishTrigger(page),
+    page.getByRole("button", { name: "Theme: System" }),
     page.getByRole("link", { name: "Profile" }),
   ];
 

@@ -351,9 +351,11 @@ test("test_focused_input_shows_2px_ring_border_and_4px_halo", async ({
   await openHydratedPage(page, "/login");
   const emailInput = page.locator("#login-email");
 
-  // Language switch, then the email field.
-  await page.keyboard.press("Tab");
-  await page.keyboard.press("Tab");
+  // The email field gets the focus by keyboard (Shift+Tab from the
+  // password field), so :focus-visible applies; the test no longer
+  // depends on how many header controls come first (TASKS T-437).
+  await page.locator("#login-password").focus();
+  await page.keyboard.press("Shift+Tab");
 
   // Inputs show a border and the halo instead of the outline (UI_DESIGN
   // §12, MEMORY D-247).

@@ -410,6 +410,7 @@ test("test_focus_rings_are_visible_on_form_and_legal_links", async ({
   await openHydratedPage(page, "/login");
   const expectedFocusNames = [
     "Language: EN",
+    "Theme: System",
     "login-email",
     "login-password",
     "Show password",

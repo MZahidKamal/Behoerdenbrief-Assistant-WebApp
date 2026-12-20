@@ -401,3 +401,13 @@
     scroll-behavior: auto !important;
   }
 }
+
+/* No transitions while the theme class on <html> changes
+   (lib/ThemePreferenceProvider.tsx, TASKS T-437): all colours change at
+   once. */
+.theme-changing,
+.theme-changing *,
+.theme-changing *::before,
+.theme-changing *::after {
+  transition: none !important;
+}
