@@ -290,6 +290,8 @@ describe("AdminRouteGuard", () => {
 
     // Assert: the focus moves once the page shows.
     await waitFor(() => {
+      // The tag first: the body alone also has the title as its text.
+      expect(document.activeElement?.tagName).toBe("H1");
       expect(document.activeElement?.textContent).toBe(pageTitleText);
     });
     expect(document.activeElement?.getAttribute("tabindex")).toBe("-1");
