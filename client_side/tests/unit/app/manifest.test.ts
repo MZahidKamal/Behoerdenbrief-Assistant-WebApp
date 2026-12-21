@@ -104,14 +104,14 @@ describe("manifest", () => {
     });
   });
 
-  it("test_manifest_icon_sources_each_have_a_route_file", () => {
+  it("test_manifest_icon_sources_each_have_a_public_file", () => {
     // Act
     const iconSources = (manifest().icons ?? []).map((icon) => icon.src);
 
     // Assert
     expect(iconSources).toHaveLength(3);
     for (const iconSource of iconSources) {
-      expect(existsSync(path.join(clientSideFolder, "app", iconSource, "route.ts"))).toBe(true);
+      expect(existsSync(path.join(clientSideFolder, "public", iconSource))).toBe(true);
     }
   });
 });
