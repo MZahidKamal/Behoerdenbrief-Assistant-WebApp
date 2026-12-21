@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.37
+**Document Version:** 1.38
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -32,7 +32,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-451 (43) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-452 (44) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402, T-432 (50) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 451 tasks.
+Total: 452 tasks.
 
 ## 3. Tasks
 
@@ -595,12 +595,13 @@ Total: 451 tasks.
   - Note (2026-12-21): The site header design wins over MEMORY D-304 Q2 B (reviewer decision, 2026-12-21): the language and theme triggers lose the 1 px `--border-strong` ring and follow site-header v2.1 exactly (logo mark, serif word mark with the italic "Assistant", header background and bottom line, borderless controls). Log out shows only its icon below 768 px, with its label as the accessible name (developer decision, 2026-12-20; site-header v2.1 `spec.md` §2); this replaces the 640 px rule of MEMORY D-299. The menus use `--popover`, as in site-header v2.1 (MEMORY D-305 Q3). The T-439 docs commit records the first two in MEMORY and DESIGN_HANDOFF §7.1.
   - Note: built on the plain `--background`; the aurora field is T-451. The header, the logout alert and the page content share 1180 px with 16 / 24 / 40 px padding. The mark is copied from the inline SVG of `design.html` (the logo files carry a C2PA block). The hairline is its own element with the alpha in its gradient colours, and the round flags are cut by an SVG clip path: both had changed the screenshots from load to load. All baselines were made again; 216 of 224 changed, the 8 focus clips did not (MEMORY D-311)
 
-- [ ] **T-440** · Frontend: S-03 Login v2.1
+- [x] **T-440** · Frontend: S-03 Login v2.1
   - Done when: `/login` and the auth page shared by S-04 to S-06 match `docs/design/S-03/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths; the MidnightPanel goes away, and the tagline and the points sit in the left column from 1024 px and above the card below 1024 px (S-03 v2.1 `spec.md` §2; MEMORY D-297). The page title wraps its last word in `<em>` (DESIGN_HANDOFF §5 "Rules to come"). Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.2 – §7.4). The 2FA step keeps its design-independent look (not in S-03 v2.1; MEMORY D-292). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-03 Login" says "Implemented v2.1"
   - Depends on: T-439
   - Read: DESIGN_HANDOFF §5, §7.2 – §7.4, §9; `docs/design/S-03/v2.1/`; MEMORY D-290, D-292, D-303, D-305
   - Learn: Turning an approved page design into components
   - Note: The contrast on `--glass` is now given (Design System v2.3 `spec.md` §3.8 item 4): `--subtle-foreground` 5.8 (light) and 5.7 (dark), `--destructive` 6.4 and 7.6, so hints, meta texts and field errors may sit on the glass card (MEMORY D-308)
+  - Note: built on the plain `--background`; the aurora field is T-451. Two columns 1.1fr / .9fr from 1024 px, one centred column of at most 480 px below, with the tagline and the points above the card; the orbit rings from 768 px (`aria-hidden`). The MidnightPanel, its test and its theme E2E test are gone. The accent word (`accent-word`, with `line-height: 1`, because the Bengali font of the `<em>` made the Bengali title line 2 px taller) wraps the last title word and the tagline text after its last comma (`lib/accent-text-split.ts`; no accent without a space). The submit button light sweep runs once and stops with reduced motion; the show/hide button is 32 px, 44 px on touch, with `aria-controls` and no `aria-pressed`; the help and legal links are 44 px high on touch. The page unit tests find the frame by `authLayout.pointBengaliHelp`. 120 of 224 baselines changed (the 5 auth pages, 4 states and the 8 focus clips). The hand QA was done by the developer (MEMORY D-312; known issues K-80, K-81, K-82; follow-up T-452)
 
 - [ ] **T-441** · Frontend: S-04 Register v2.1
   - Done when: `/register` matches `docs/design/S-04/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440, with the title rule and the 44 px error summary links on touch of DESIGN_HANDOFF §5 "Rules to come". Fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.5). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-04 Register" says "Implemented v2.1"
@@ -667,6 +668,12 @@ Total: 451 tasks.
   - Depends on: T-439
   - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v2.1/`; `docs/design/design-system/v2.3/`; RULES §10.4; MEMORY D-305, D-311
   - Learn: A decorative background layer that keeps text readable
+
+- [ ] **T-452** · Frontend: stable screenshots of admin_gate and dashboard at 375 px
+  - Done when: the screenshots `admin-gate-dark-bn-375`, `admin-gate-light-en-375`, `dashboard-light-bn-375` and `dashboard-light-en-375` stay the same from load to load: it is proven whether the change already happens on `main`, the cause is found by removing one property at a time on clean copies, and it is fixed in the app markup, never with a higher pixel cap (RULES §10.4). An update with `--update-snapshots=all` changes none of the four files, and several clean full runs pass. All checks pass
+  - Depends on: T-440
+  - Read: RULES §10.4; MEMORY D-311, D-312, K-81
+  - Learn: Finding the source of screenshot noise
 
 
 ### M04 Continuous Integration
@@ -3092,3 +3099,4 @@ Total: 451 tasks.
 | 2026-12-21 | 1.35 | T-450 done: visual regression with screenshot baselines; "Done when" now names only the Design System states that built pages show (MEMORY D-309, K-78) |
 | 2026-12-21 | 1.36 | T-438 done: logo v1.0 favicon (SVG and ICO), Apple touch icon and manifest icons, copied without the C2PA provenance block; brand tokens in light and dark; Note (MEMORY D-310) |
 | 2026-12-21 | 1.37 | T-439 done: site header v2.1 with the logo mark, 1180 px content, stable hairline and flags; Note (MEMORY D-311). New task T-451 (aurora background behind the site header) in M03; M03 43; total 451 |
+| 2026-12-21 | 1.38 | T-440 done: S-03 Login v2.1 with the shared auth frame (intro column, glass card, orbit rings, accent words), MidnightPanel removed, hand QA by the developer; Note (MEMORY D-312, K-80, K-81, K-82). New task T-452 (stable screenshots of admin_gate and dashboard at 375 px) in M03; M03 44; total 452 |

@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.21
+**Document Version:** 0.22
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -204,7 +204,7 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 ### 7.4 Public and auth pages
 
 - Public pages: top bar (logo, language switch, login link), content up to 1180 px, footer (Impressum · Datenschutz · AGB).
-- Auth pages: **one floating card** (MEMORY D-290). Below 1024 px the dark info panel (MidnightPanel: one sentence, three numbered points about Bengali help, privacy and EU data) is a band above the form; from 1024 px it is a column on the left. The legal links sit centred under the card. *(Built today; superseded by Design System v2.1, MEMORY D-294: the info panel is gone, and the form title becomes the page `h1` in TASKS T-435.)*
+- Auth pages (S-03 v2.1, TASKS T-440, MEMORY D-312): **no info panel**. From 1024 px two columns 1.1fr / .9fr: the tagline and the three numbered points (Bengali help, privacy, EU data; 11 px mono numbers) on the left, the glass card on the right. Below 1024 px one centred column of at most 480 px with the tagline and the points (one wrapping row) above the card. Orbit rings behind the tagline from 768 px, decoration only. The legal links sit centred under the card. The last word of the page title and the tagline text after its last comma are in the italic accent (`accent-word`: gradient text, `line-height: 1`, so a Bengali title line keeps its height). The submit button has one light sweep (`btn-sweep`, off when disabled or with reduced motion); the help and legal links are 44 px high on touch (`tap-target`); the show/hide password button is 32 px, 44 px on touch. The form title is the page `h1` (TASKS T-435).
 
 ## 8. Icons
 
@@ -273,7 +273,7 @@ Built from the components above, in `components/ui/`:
 | `LoadingText` | Spinner (`--primary`) and text in `--muted-foreground`, `role="status"`; the spinner is hidden from screen readers and stands still with reduce motion (§13) |
 | `Badge` | Chip (`rounded-chip`, 12 px caption text, a 1 px inner `--border-strong` ring, no fill) with the text in the status colour and the fixed 12 px icon of its status: deadline (amber, clock), success (circle check), info (info), in progress (`--accent-text`, loader circle; it turns 5 times and then stands still, and not at all with reduce motion), destructive (circle alert); neutral (`--muted-foreground`) shows a 6 px dot without glow. The icon and the dot are hidden from screen readers; the text wraps (Design System v2.2, TASKS T-448, MEMORY D-307) |
 | `DisabledLink` | A link that cannot be used now: a `span` with `aria-disabled="true"`, no `href` and not in the Tab order; the text in `--disabled-foreground` with a dotted underline and the "not allowed" cursor (Design System v2.2 `spec.md` §3.6, MEMORY D-307). No page uses it yet |
-| `MidnightPanel` | Panel in `--midnight` with `rounded-card`; orbit rings in `--glow` in the lower right corner, hidden from screen readers; the content sits above the rings. Built today; Design System v2.1 retires `--midnight` and `--glow` (MEMORY D-294; TASKS T-433) |
+| `MidnightPanel` | Removed in TASKS T-440 (MEMORY D-312): the auth pages of S-03 v2.1 have no info panel; the orbit rings are part of the auth frame |
 | `Skeleton` | Block in `--muted` with 8 px corners, hidden from screen readers; pulses and stands still with reduce motion (§10, §13) |
 | `PageHeader` | Title, optional breadcrumb, optional main action on the right |
 | `DeadlineBadge` | Amber badge: icon, "12 দিন বাকি", date `DD.MM.YYYY`; past deadline shown with a warning text (RAG §8.1) |
@@ -440,3 +440,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-21 | 0.19 | §9.3: Badge as built in T-448 (status icons, in progress, neutral dot) and the new DisabledLink; §13: menu close, focus after close, loops stop within 5 s (MEMORY D-307) |
 | 2026-12-21 | 0.20 | §18.1: logo v1.0 favicon and app icons built in T-438 as copies without the C2PA provenance block, colours in `lib/brand/brand-colours.ts`; manifest `background_color` corrected to `#F5F6FA`; the mark comes into the header in T-439; §3.2 the brand tokens `--brand-indigo`, `--brand-sky`, `--brand-amber`; §3.2 the outdated "Light theme only for now" replaced: light, dark and system theme are built (MEMORY D-299); §19 UI-O2 closed by logo v1.0 (MEMORY D-303, D-310) |
 | 2026-12-21 | 0.21 | §5: page padding 40 px desktop and content 1180 px, the built values of site-header v2.1; §7: content up to 1180 px (breakpoint table, `2xl` note, public pages); §18.1: the logo mark is in the site header next to the serif word mark (T-439, MEMORY D-311) |
+| 2026-12-21 | 0.22 | §7: the auth pages of S-03 v2.1 as built in T-440 (two columns from 1024 px, intro above the card below, orbit rings from 768 px, glass card, accent word, one light sweep, 44 px touch links, 32 px show/hide button); §9.3: `MidnightPanel` removed (MEMORY D-312) |

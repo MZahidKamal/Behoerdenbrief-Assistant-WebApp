@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.26
+**Document Version:** 0.27
 **Status:** Draft
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-21
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -103,7 +103,7 @@ Phone (< 768 px):
 
 ### 2.2 Shared components (UI_DESIGN §9.3)
 
-`PageHeader`, `ReadOnlyBanner`, `DeadlineBadge`, `ReassuranceBlock`, `DisclaimerNote`, `SourceList`, `UncertaintyNote`, `ProcessingSteps`, `EmptyState`, `ErrorState`, `ConfirmDialog`, `ErrorSummary`, `LoadingText`, `MidnightPanel` (built today; Design System v2.1 retires its tokens, MEMORY D-294), toasts (Base UI Toast, MEMORY D-245).
+`PageHeader`, `ReadOnlyBanner`, `DeadlineBadge`, `ReassuranceBlock`, `DisclaimerNote`, `SourceList`, `UncertaintyNote`, `ProcessingSteps`, `EmptyState`, `ErrorState`, `ConfirmDialog`, `ErrorSummary`, `LoadingText` (`MidnightPanel` was removed in TASKS T-440, MEMORY D-312), toasts (Base UI Toast, MEMORY D-245).
 
 ### 2.3 Error handling on every screen
 
@@ -168,7 +168,7 @@ Phone (< 768 px):
 
 ## 4. Auth Screens
 
-All auth screens: **one floating card** (UI_DESIGN §7.4, MEMORY D-290). Below 1024 px the info panel (MidnightPanel: one sentence, three numbered points: Bengali help, privacy, EU data) is a band above the form; from 1024 px it is a column on the left. Language switch in the site header, legal links centred under the card. This look is built today; superseded by Design System v2.1 (MEMORY D-294): the form title becomes the page `h1` and the tagline a paragraph in TASKS T-435; the new auth layout comes with the S-03 design on v2.1.
+All auth screens share the auth frame of S-03 v2.1 (TASKS T-440, MEMORY D-312), without an info panel: from 1024 px the tagline (one sentence, the part after its last comma in the italic accent) and three numbered points (Bengali help, privacy, EU data) on the left and the glass card on the right; below 1024 px the tagline and the points above the card in one centred column. Orbit rings behind the tagline from 768 px (decoration). Language switch in the site header, legal links centred under the card. The form title is the page `h1` (TASKS T-435); S-03 puts its last word in the italic accent, S-04 to S-06 get it in their own tasks (T-441 to T-443).
 
 ### S-03 Login — `/login`
 
@@ -184,16 +184,18 @@ All auth screens: **one floating card** (UI_DESIGN §7.4, MEMORY D-290). Below 1
 ┌──────────────────────────────────────────────┬───────────────────────────────────────────────┐
 │ [logo]                                       │                         বাংলা | English        │
 │                                              │                                               │
-│  Help with official letters,                 │   Log in                                      │
-│  in Bengali.                                 │   Email     [                              ]  │
+│  Help with official letters, *in             │   Log *in*                                    │
+│  Bengali.*                                   │   Email     [                              ]  │
 │                                              │   Password  [                          (eye)]  │
-│  [check] Explanation in Bengali              │   [               Log in                   ]  │
-│  [check] Admin never sees your letters       │   Forgot password?                            │
-│  [check] Data stays in the EU                │   No account yet? Create an account           │
-│                                              │   Confirm your email with a code              │
-│                                              │                                               │
-│ (secondary background)                       │   Impressum · Datenschutz · AGB               │
+│  01  Explanation in Bengali                  │   [               Log in ->                ]  │
+│  02  Admin never sees your letters           │   Forgot password?  No account yet? Create    │
+│  03  Data stays in the EU                    │   an account                                  │
+│  (orbit rings behind, from 768 px)           │   Confirm your email with a code              │
+│                                              │   (glass card)                                │
+│ (page background; aurora in T-451)           │                                               │
 └──────────────────────────────────────────────┴───────────────────────────────────────────────┘
+                         Impressum · Datenschutz · AGB (centred under the card)
+Below 1024 px: the tagline and the points above the card, in one centred column.
 2FA step (same column): "Enter the code from your authenticator app"  [_ _ _ _ _ _]  [ Verify ]
 ```
 
@@ -775,3 +777,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-20 | 0.24 | MEMORY D-294: notes "superseded by Design System v2.1, built today" for the sidebar colours (§2.1), `MidnightPanel` (§2.2) and the auth layout (§4) |
 | 2026-12-20 | 0.25 | S-16: admin 2FA page and new login after 8 hours built design-independent; the `mfa_required` and `admin_session_expired` rows follow the build (T-118, MEMORY D-300) |
 | 2026-12-20 | 0.26 | S-17: authorities page built design-independent from Design System v1.1 parts; Switch, Sheet, tag input and table come with the S-17 design (T-119, MEMORY D-301) |
+| 2026-12-21 | 0.27 | §4 auth screens: the auth frame of S-03 v2.1 without the info panel, and the S-03 wireframe with the accent words, numbered points, orbit rings, glass card and the legal links under the card (T-440, MEMORY D-312); §2.2: `MidnightPanel` removed |
