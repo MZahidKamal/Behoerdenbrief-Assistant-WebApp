@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.31
+**Document Version:** 1.32
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -32,7 +32,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-447 (39) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-450 (42) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402, T-432 (50) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -53,7 +53,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 447 tasks.
+Total: 450 tasks.
 
 ## 3. Tasks
 
@@ -575,74 +575,89 @@ Total: 447 tasks.
   - Note (2026-12-20): For the site header, T-434 builds only the 64 px height and the header controls; the site header v2.0 design with the logo mark is T-439 (MEMORY D-303 Q5).
 
 - [ ] **T-435** · Frontend: Design System v2.1: form structure changes
-  - Done when: the form changes of `spec.md` §3.5 are built: the hint sits under the input, and the input keeps `aria-describedby` for the error and the hint; fields that share a row use CSS grid with `subgrid`, so the inputs stay on one line; on auth pages the form title is the page `h1` and the tagline a paragraph. The Playwright specs that find headings change with it (`admin-layout`, `two-factor`, `design-system`, `register-page`, `login-page`, `logout`). DESIGN_HANDOFF §7.2, §7.5, §7.9 and §7.11 describe the new structure. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v2.1"
+  - Done when: the form changes of `spec.md` §3.5 are built: the hint sits under the input, and the input keeps `aria-describedby` for the error and the hint; fields that share a row use CSS grid with `subgrid`, so the inputs stay on one line; on auth pages the form title is the page `h1` and the tagline a paragraph. The Playwright specs that find headings change with it (`admin-layout`, `two-factor`, `design-system`, `register-page`, `login-page`, `logout`). DESIGN_HANDOFF §7.2, §7.5, §7.9 and §7.11 describe the new structure. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the built state in the DESIGN_HANDOFF §6 row "Design System" says "Implemented v2.1"; the Design System v2.2 changes follow in T-448 (MEMORY D-305)
   - Depends on: T-434
   - Read: DESIGN_HANDOFF §5, §7, §9; `docs/design/design-system/v2.1/spec.md` §3.4, §3.5; MEMORY D-290, D-291, D-294
   - Learn: An accessible field structure with subgrid and `aria-describedby`
 
 - [ ] **T-438** · Frontend: logo v1.0 as favicon and app icons
   - Done when: the favicon, the Apple touch icon and the web app manifest icons come from the logo v1.0 files (`spec.md` §6: `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, the app icons 192 and 512 px, the maskable icon with `purpose: "maskable"`), copied from `docs/design/logo/v1.0/` (the design folder stays unchanged); the generated placeholder icons (`app/icon.tsx`, `app/apple-icon.tsx`, `app/icon.svg`) are replaced; the brand tokens of `spec.md` §5 exist in light and dark. Tests check the icon links and the manifest icons. All checks pass. After the merge, the DESIGN_HANDOFF §6 row "Logo" says "Partly implemented v1.0 (T-438; T-439 open)"
-  - Depends on: T-435
-  - Read: DESIGN_HANDOFF §5, §6, §9; `docs/design/logo/v1.0/`; MEMORY D-297, D-303
+  - Depends on: T-450
+  - Read: DESIGN_HANDOFF §5, §6, §9; `docs/design/logo/v1.0/`; `docs/design/design-system/v2.2/spec.md` §3.7; MEMORY D-297, D-303, D-305
   - Learn: App icons, maskable icons and the web app manifest
 
-- [ ] **T-439** · Frontend: site header v2.0
-  - Done when: the site header matches `docs/design/site-header/v2.0/` (`design.html`, `spec.md`) in light and dark, in English and Bengali, at the four widths, with the logo mark of logo v1.0 next to the app name (`aria-hidden="true"`, no loop in the header; logo `spec.md` §4). The buttons, their order, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.1). Tests cover the new parts. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 rows "Site header" and "Logo" say "Implemented v2.0" and "Implemented v1.0"
+- [ ] **T-439** · Frontend: site header v2.1
+  - Done when: the site header matches `docs/design/site-header/v2.1/` (`design.html`, `spec.md`; not v2.0) in light and dark, in English and Bengali, at the four widths, with the logo mark of logo v1.0 next to the app name (`aria-hidden="true"`, no loop in the header; logo `spec.md` §4). The buttons, their order, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.1). Tests cover the new parts. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 rows "Site header" and "Logo" say "Implemented v2.1" and "Implemented v1.0"
   - Depends on: T-438
-  - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v2.0/`; `docs/design/logo/v1.0/spec.md` §4; MEMORY D-249, D-299, D-303
+  - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v2.1/`; `docs/design/logo/v1.0/spec.md` §4; MEMORY D-249, D-299, D-303, D-304, D-305
   - Learn: Building a shared layout part from an approved design
+  - Note (2026-12-21): The site header design wins over MEMORY D-304 Q2 B (reviewer decision, 2026-12-21): the language and theme triggers lose the 1 px `--border-strong` ring and follow site-header v2.1 exactly (logo mark, serif word mark with the italic "Assistant", header background and bottom line, borderless controls). Log out shows only its icon below 768 px, with its label as the accessible name (developer decision, 2026-12-20; site-header v2.1 `spec.md` §2); this replaces the 640 px rule of MEMORY D-299. The menus use `--popover`, as in site-header v2.1 (MEMORY D-305 Q3). The T-439 docs commit records the first two in MEMORY and DESIGN_HANDOFF §7.1.
 
-- [ ] **T-440** · Frontend: S-03 Login v2.0
-  - Done when: `/login` and the auth page shared by S-04 to S-06 match `docs/design/S-03/v2.0/` in light and dark, in English and Bengali, at the four widths; the MidnightPanel goes away, and the tagline and the points sit in the left column from 1024 px and above the card below 1024 px (S-03 v2.0 `spec.md` §8; MEMORY D-297). Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.2 – §7.4). The 2FA step keeps its design-independent look (not in S-03 v2.0; MEMORY D-292). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-03 Login" says "Implemented v2.0"
+- [ ] **T-440** · Frontend: S-03 Login v2.1
+  - Done when: `/login` and the auth page shared by S-04 to S-06 match `docs/design/S-03/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths; the MidnightPanel goes away, and the tagline and the points sit in the left column from 1024 px and above the card below 1024 px (S-03 v2.1 `spec.md` §2; MEMORY D-297). The page title wraps its last word in `<em>` (DESIGN_HANDOFF §5 "Rules to come"). Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.2 – §7.4). The 2FA step keeps its design-independent look (not in S-03 v2.1; MEMORY D-292). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-03 Login" says "Implemented v2.1"
   - Depends on: T-439
-  - Read: DESIGN_HANDOFF §5, §7.2 – §7.4, §9; `docs/design/S-03/v2.0/`; MEMORY D-290, D-292, D-303
+  - Read: DESIGN_HANDOFF §5, §7.2 – §7.4, §9; `docs/design/S-03/v2.1/`; MEMORY D-290, D-292, D-303, D-305
   - Learn: Turning an approved page design into components
-  - Note (2026-12-20): Bengali 13 px texts stay at 13/21 px (`text-small`), not the 13/18 px of `design.html` (DESIGN_HANDOFF §5, MEMORY D-303 Q6).
 
-- [ ] **T-441** · Frontend: S-04 Register v2.0
-  - Done when: `/register` matches `docs/design/S-04/v2.0/` in light and dark, in English and Bengali, at the four widths, on the auth page of T-440. Fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.5). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-04 Register" says "Implemented v2.0"
+- [ ] **T-441** · Frontend: S-04 Register v2.1
+  - Done when: `/register` matches `docs/design/S-04/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440, with the title rule and the 44 px error summary links on touch of DESIGN_HANDOFF §5 "Rules to come". Fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.5). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-04 Register" says "Implemented v2.1"
   - Depends on: T-440
-  - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.5, §9; `docs/design/S-04/v2.0/`; MEMORY D-291, D-303
+  - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.5, §9; `docs/design/S-04/v2.1/`; MEMORY D-291, D-303, D-305
   - Learn: Reusing a page frame across pages
-  - Note (2026-12-20): Bengali 13 px texts stay at 13/21 px (`text-small`), not the 13/18 px of `design.html` (DESIGN_HANDOFF §5, MEMORY D-303 Q6).
 
-- [ ] **T-442** · Frontend: S-05 Verification code v1.0
-  - Done when: `/verify-code` matches `docs/design/S-05/v1.0/` in light and dark, in English and Bengali, at the four widths, on the auth page of T-440. Fields, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.6). The reactivation mode is not in S-05 v1.0 and is not built here. Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-05 Verification code" says "Implemented v1.0"
+- [ ] **T-442** · Frontend: S-05 Verification code v1.1
+  - Done when: `/verify-code` matches `docs/design/S-05/v1.1/` (not v1.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440. After "Send code again" the focus goes to the code field, and the neutral note (`role="status"`) announces the new code (DESIGN_HANDOFF §5 "Rules to come"); the page title follows the title rule there. Otherwise fields, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.6). The reactivation mode is not in S-05 v1.1 and is not built here. Tests and E2E specs follow the new structure, with a test for the new focus. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-05 Verification code" says "Implemented v1.1"
   - Depends on: T-440
-  - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.6, §9; `docs/design/S-05/v1.0/`; MEMORY D-303
+  - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.6, §9; `docs/design/S-05/v1.1/`; MEMORY D-303, D-305
   - Learn: A code input with a resend countdown
-  - Note (2026-12-20): Bengali 13 px texts stay at 13/21 px (`text-small`), not the 13/18 px of `design.html` (DESIGN_HANDOFF §5, MEMORY D-303 Q6). The task measures the contrast of `--muted-foreground` on the neutral note, which `spec.md` §5 does not give (MEMORY D-303).
 
-- [ ] **T-443** · Frontend: S-06 Reset password v1.0
-  - Done when: the three steps of `/reset-password` match `docs/design/S-06/v1.0/` in light and dark, in English and Bengali, at the four widths, on the auth page of T-440. Fields, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.7). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-06 Reset password" says "Implemented v1.0"
+- [ ] **T-443** · Frontend: S-06 Reset password v1.1
+  - Done when: the three steps of `/reset-password` match `docs/design/S-06/v1.1/` (not v1.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440, with the title rule of DESIGN_HANDOFF §5 "Rules to come". Fields, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.7). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-06 Reset password" says "Implemented v1.1"
   - Depends on: T-440
-  - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.7, §9; `docs/design/S-06/v1.0/`; MEMORY D-303
+  - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.7, §9; `docs/design/S-06/v1.1/`; MEMORY D-303, D-305
   - Learn: One route with several steps and their focus
-  - Note (2026-12-20): Bengali 13 px texts stay at 13/21 px (`text-small`), not the 13/18 px of `design.html` (DESIGN_HANDOFF §5, MEMORY D-303 Q6).
 
-- [ ] **T-444** · Frontend: S-08 Complete profile v1.0
-  - Done when: `/complete-profile` and the shared user page states (account check) match `docs/design/S-08/v1.0/` in light and dark, in English and Bengali, at the four widths. Fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.8, §7.9). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-08 Complete profile" says "Implemented v1.0"
+- [ ] **T-444** · Frontend: S-08 Complete profile v1.2
+  - Done when: `/complete-profile` and the shared user page states (account check) match `docs/design/S-08/v1.2/` (not v1.0 or v1.1) in light and dark, in English and Bengali, at the four widths: the wide user page and the page head of S-13 v2.2 (initials avatar, decorative), the identity line before the intro text, and the address sheet. The rules of DESIGN_HANDOFF §5 "Rules to come" are built: the postal code field gets `maxlength="5"` (it already has `inputmode="numeric"`), "Try again" is Button `secondary` size `sm`, the title rule, and `lang="de"` on the German words inside the Bengali labels through a rich-text tag in `bn.json`. Otherwise fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.8, §7.9). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-08 Complete profile" says "Implemented v1.2"
   - Depends on: T-439
-  - Read: DESIGN_HANDOFF §5, §7.3, §7.8, §7.9, §9; `docs/design/S-08/v1.0/`; MEMORY D-303
+  - Read: DESIGN_HANDOFF §5, §7.3, §7.8, §7.9, §9; `docs/design/S-08/v1.2/`; `docs/design/S-13/v2.2/spec.md` §2; MEMORY D-303, D-305
   - Learn: Shared loading and error states for user pages
 
-- [ ] **T-445** · Frontend: S-09 Home v2.0
-  - Done when: `/dashboard` matches `docs/design/S-09/v2.0/` in light and dark, in English and Bengali, at the four widths: the wide user page (shared with S-13 v2.1), the title and the profile link as a link card in the link grid. Only the built part; the planned cards are not built. Texts, routes and behaviour do not change (DESIGN_HANDOFF §5, §7.8, §7.10). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-09 Home" says "Implemented v2.0"
+- [ ] **T-445** · Frontend: S-09 Home v2.1
+  - Done when: `/dashboard` matches `docs/design/S-09/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths: the wide user page of T-444 (shared with S-13 v2.2), the title and the profile link as a link card in the link grid. Only the built part; the planned cards are not built. Texts, routes and behaviour do not change (DESIGN_HANDOFF §5, §7.8, §7.10); the title follows the title rule of §5 "Rules to come". Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-09 Home" says "Implemented v2.1"
   - Depends on: T-444
-  - Read: DESIGN_HANDOFF §5, §7.8, §7.10, §9; `docs/design/S-09/v2.0/`; `docs/design/S-13/v2.1/spec.md` §2; MEMORY D-303
+  - Read: DESIGN_HANDOFF §5, §7.8, §7.10, §9; `docs/design/S-09/v2.1/`; `docs/design/S-13/v2.2/spec.md` §2; MEMORY D-303, D-305
   - Learn: A whole-card link that stays a plain link
 
-- [ ] **T-446** · Frontend: S-13 Profile v2.1
-  - Done when: `/profile` matches `docs/design/S-13/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths, on the wide user page of T-445: the profile head with the initials avatar (decorative, no picture), the account and personal data parts, and the edit form with its field grid. Only the built part; the planned sections are not built. Fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.8, §7.11). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-13 Profile" says "Implemented v2.1"
+- [ ] **T-446** · Frontend: S-13 Profile v2.2
+  - Done when: `/profile` matches `docs/design/S-13/v2.2/` (not v2.1 or v2.0) in light and dark, in English and Bengali, at the four widths, on the wide user page of T-444: the profile head with the initials avatar (decorative, no picture), the account and personal data parts, and the edit form with its field grid. The rules of DESIGN_HANDOFF §5 "Rules to come" are built: first name and last name as two values (`registration.firstNameLabel`, `registration.lastNameLabel`), the email in the head and in Account, the Edit button hidden (not removed) while the form is open, the status text under the Edit button in the status region that is always in the page, the title rule, and `lang="de"` on the German words inside the Bengali labels; `profile.nameLabel` is removed from both message files (MEMORY D-305 Q8). The Security card and the 2FA settings are not in S-13 v2.2: they keep their built look (DESIGN_HANDOFF §7.11). Only the built part; the planned sections are not built. Otherwise fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.8, §7.11). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-13 Profile" says "Implemented v2.2"
   - Depends on: T-445
-  - Read: DESIGN_HANDOFF §5, §7.3, §7.8, §7.11, §9; `docs/design/S-13/v2.1/`; MEMORY D-303
+  - Read: DESIGN_HANDOFF §5, §7.3, §7.8, §7.11, §9; `docs/design/S-13/v2.2/`; MEMORY D-303, D-305
   - Learn: A field grid whose inputs stay on one line
 
-- [ ] **T-447** · Frontend: S-25 Not found v2.0
-  - Done when: the 404 page matches `docs/design/S-25/v2.0/` in light and dark, in English and Bengali, at the four widths. Texts, links and behaviour do not change (DESIGN_HANDOFF §5, §7.12); the split of `notFound.title` for the accent word (`spec.md` §4) is proposed to the developer in the plan. The general error page and the offline banner are not built. Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-25 Not found" says "Implemented v2.0"
+- [ ] **T-447** · Frontend: S-25 Not found v2.1
+  - Done when: the 404 page matches `docs/design/S-25/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths, logged in and logged out. The rules of DESIGN_HANDOFF §5 "Rules to come" are built: "Go to the start page" goes to `/dashboard` when the session is known as logged in, else to `/login`; the title wraps the last word of `notFound.title` in `<em>` (no new key); the decorative "404" and the picture are hidden from screen readers. The motion rule of §5 is built: with "reduce motion" the picture stands still, and its loops stop by themselves after 5 s (MEMORY D-305 Q4). Otherwise texts and behaviour do not change (DESIGN_HANDOFF §5, §7.12). The general error page and the offline banner are not built. Tests and E2E specs follow the new structure, with tests for both link targets. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-25 Not found" says "Implemented v2.1"
   - Depends on: T-439
-  - Read: DESIGN_HANDOFF §5, §7.12, §9; `docs/design/S-25/v2.0/`; MEMORY D-303
+  - Read: DESIGN_HANDOFF §5, §7.12, §9; `docs/design/S-25/v2.1/`; MEMORY D-303, D-305
   - Learn: An accent word in a translated title
+
+- [ ] **T-448** · Frontend: Design System v2.2 changes
+  - Done when: the changes of Design System v2.2 over v2.1 (`docs/design/design-system/v2.2/spec.md` §3.6, §5.6, §7) are built in `components/ui/` and the own shared components, in light and dark, in English and Bengali: the dark `--accent` `#242B44`; 2 px between menu items; the menu close (`menu-out`, 150 ms, `--ease-exit`, opacity 1 → 0 and 4 px up, the focus back on the trigger at once, no animation with "reduce motion"; K-76); Button ghost pressed (`--foreground` 10 %, scale .98); the disabled link (text with `aria-disabled="true"`, not focusable); the checked and disabled checkbox (K-77); the invalid field with focus (2 px `--destructive` border plus the normal focus halo); badges with an icon and the text (success `circle-check`, info `info`, in progress `loader-circle`, error `circle-alert`, deadline `clock`), the turning icon standing still with "reduce motion" (DESIGN_HANDOFF §5); the glass card padding 24 px (32 px from 768 px) and its light shadow. The admin navigation bar and focus ring come in T-449 (MEMORY D-305 Q12). Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5). Tests cover the new states. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v2.2", and MEMORY K-76 and K-77 are done
+  - Depends on: T-435
+  - Read: DESIGN_HANDOFF §5, §6, §9; `docs/design/design-system/v2.2/`; MEMORY D-304, D-305, K-76, K-77
+  - Learn: Closing animations that do not delay the focus
+
+- [ ] **T-449** · Frontend: S-16 Admin access gate v1.1
+  - Done when: the admin frame, the admin check states, the 2FA gate and "Log in again" match `docs/design/S-16/v1.1/` (not v1.0) in light and dark, in English and Bengali, at the four widths: the navigation rail with the Admin badge, the navigation link of Design System v2.2 (the current-page bar, the focus ring inside the item, the icons `building` and `arrow-left`), the 2FA gate with its decorative mark and the 2FA settings in a glass card, and the session ended view. Only the built admin links; links of later admin pages come with those pages. Routes, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.13). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-16 Admin access gate" says "Implemented v1.1"
+  - Depends on: T-444
+  - Read: DESIGN_HANDOFF §5, §7.8, §7.11, §7.13, §9; `docs/design/S-16/v1.1/`; MEMORY D-293, D-300, D-305
+  - Learn: A navigation rail with a current-page mark
+
+- [ ] **T-450** · Frontend: visual regression with Playwright screenshot comparison
+  - Done when: Playwright screenshot tests compare the built pages and the Design System states with stored baselines, in light and dark, in English and Bengali, at the four widths of DESIGN_HANDOFF §8.1; the motion is off for the screenshots ("reduce motion"); the baselines are stored in the repository and checked in CI; a short guide says how a task updates a baseline after an approved design change. All checks pass
+  - Depends on: T-448
+  - Read: DESIGN_HANDOFF §8.1, §9; MEMORY D-304, D-305
+  - Learn: Visual regression tests with screenshot baselines
 
 
 ### M04 Continuous Integration
@@ -3062,3 +3077,4 @@ Total: 447 tasks.
 | 2026-12-20 | 1.29 | T-369 done: browser error reporting with `@sentry/react`, browser only; Done when names `@sentry/react`; Note; T-370 Note: `connect-src` for `https://*.ingest.de.sentry.io` (MEMORY D-302) |
 | 2026-12-20 | 1.30 | New tasks T-438 (logo v1.0 as favicon and app icons), T-439 (site header v2.0) and T-440 – T-447 (S-03 v2.0, S-04 v2.0, S-05 v1.0, S-06 v1.0, S-08 v1.0, S-09 v2.0, S-13 v2.1, S-25 v2.0) in M03, with a Q6 Note on the Bengali 13 px texts in T-440 – T-443; T-434 Note: site header v2.0 is T-439; M03 39; total 447 (MEMORY D-303) |
 | 2026-12-21 | 1.31 | T-434 done: Design System v2.1 component looks, the 64 px header with its controls, menu focus on the checked item (MEMORY D-304, K-75) |
+| 2026-12-21 | 1.32 | Design batch of 2026-12-21 (MEMORY D-305): new tasks T-448 (Design System v2.2 changes), T-449 (S-16 Admin access gate v1.1) and T-450 (visual regression with Playwright screenshot comparison) in M03; order T-435, T-448, T-450, T-438; T-435 Done when names the built state; T-439 – T-447 name site-header v2.1, S-03 v2.1, S-04 v2.1, S-05 v1.1, S-06 v1.1, S-08 v1.2, S-09 v2.1, S-13 v2.2 and S-25 v2.1 with the 21.12 rules; T-439 Note (site header design over D-304 Q2 B, Log out icon below 768 px, `--popover`); the Bengali 13 px Notes of T-440 – T-443 and the contrast Note of T-442 removed; M03 42; total 450 |
