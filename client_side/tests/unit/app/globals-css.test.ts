@@ -457,6 +457,59 @@ describe("globals.css", () => {
     }
   });
 
+  it("test_globals_css_accent_word_matches_design_html", () => {
+    // Arrange
+    const globalsCss = readFileSync(path.join(clientSideFolder, "app/globals.css"), "utf8");
+
+    // Act: the rule up to its closing brace.
+    const accentWordStart = globalsCss.indexOf("@utility accent-word {");
+    const accentWordRule = globalsCss.slice(
+      accentWordStart,
+      globalsCss.indexOf("\n}\n", accentWordStart),
+    );
+
+    // Assert: S-03 v2.1 design.html `accent-word`, italic gradient text.
+    expect(accentWordStart).toBeGreaterThan(-1);
+    for (const expectedDeclaration of [
+      "font-style: italic;",
+      "padding-right: 0.06em;",
+      "line-height: 1;",
+      "background: linear-gradient(100deg, var(--accent-text), var(--deadline) 140%);",
+      "background-clip: text;",
+      "color: transparent;",
+    ]) {
+      expect(accentWordRule).toContain(expectedDeclaration);
+    }
+  });
+
+  it("test_globals_css_button_sweep_runs_once_and_stops_with_reduce_motion", () => {
+    // Arrange
+    const globalsCss = readFileSync(path.join(clientSideFolder, "app/globals.css"), "utf8");
+
+    // Act: the rule up to its closing brace.
+    const buttonSweepStart = globalsCss.indexOf("@utility btn-sweep {");
+    const buttonSweepRule = globalsCss.slice(
+      buttonSweepStart,
+      globalsCss.indexOf("\n}\n", buttonSweepStart),
+    );
+
+    // Assert: one sweep of 3.5s, so it ends before 5s (DESIGN_HANDOFF §5),
+    // and none on a disabled button or with reduce motion.
+    expect(buttonSweepStart).toBeGreaterThan(-1);
+    expect(buttonSweepRule).toContain(
+      "animation: button-sweep 3.5s var(--ease-enter) 1;",
+    );
+    expect(buttonSweepRule).toMatch(
+      /&:is\(:disabled, \[data-disabled\]\)::after \{\s*animation: none;/,
+    );
+    expect(buttonSweepRule).toMatch(
+      /@media \(prefers-reduced-motion: reduce\) \{\s*&::after \{\s*animation: none;/,
+    );
+    expect(globalsCss).toMatch(
+      /@keyframes button-sweep \{\s*60%,\s*100% \{\s*transform: translateX\(100%\);/,
+    );
+  });
+
   it("test_globals_css_english_type_values_match_spec_on_phone", () => {
     // Arrange
     const rootDeclarations = readBlockDeclarations(rootBlockPattern);

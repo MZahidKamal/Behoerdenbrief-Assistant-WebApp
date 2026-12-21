@@ -63,7 +63,7 @@ describe("RegisterPage", () => {
       }),
     ).not.toBeNull();
     expect(
-      screen.queryByText(englishMessages.authLayout.tagline),
+      screen.queryByText(englishMessages.authLayout.pointBengaliHelp),
     ).not.toBeNull();
   });
 
@@ -75,7 +75,7 @@ describe("RegisterPage", () => {
     renderRegisterPage();
 
     // Assert: no part of the frame shows before the redirect.
-    expect(screen.queryByText(englishMessages.authLayout.tagline)).toBeNull();
+    expect(screen.queryByText(englishMessages.authLayout.pointBengaliHelp)).toBeNull();
     expect(
       screen.queryByRole("heading", {
         name: englishMessages.registration.title,

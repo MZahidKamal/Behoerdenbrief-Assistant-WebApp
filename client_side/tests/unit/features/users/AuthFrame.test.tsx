@@ -46,16 +46,12 @@ function getElement(container: HTMLElement, selector: string): HTMLElement {
 describe("AuthFrame", () => {
   it("test_auth_frame_shows_info_points_and_form_column_with_page", () => {
     // Act
-    render(
-      <NextIntlClientProvider locale="en" messages={englishMessages}>
-        <AuthFrame>
-          <p>Form column content</p>
-        </AuthFrame>
-      </NextIntlClientProvider>,
-    );
+    const container = renderAuthFrame();
 
-    // Assert
-    expect(screen.getByText(authLayoutTexts.tagline)).toBeDefined();
+    // Assert: the tagline is one text, also with its accent part.
+    expect(getElement(container, "[data-slot='auth-tagline']").textContent).toBe(
+      authLayoutTexts.tagline,
+    );
     for (const infoPointText of [
       authLayoutTexts.pointBengaliHelp,
       authLayoutTexts.pointPrivacy,
@@ -90,98 +86,96 @@ describe("AuthFrame", () => {
     ]);
   });
 
-  it("test_auth_frame_shows_tagline_and_points_inside_midnight_panel", () => {
+  it("test_auth_frame_shows_tagline_and_points_outside_the_glass_card", () => {
     // Act
     const container = renderAuthFrame();
 
-    // Assert
-    const panelElement = getElement(container, "[data-slot='midnight-panel']");
-    expect(panelElement.textContent).toContain(authLayoutTexts.tagline);
-    expect(panelElement.querySelector("ol")).not.toBeNull();
+    // Assert: the page sits in the glass card; the tagline and the points
+    // are the column next to it (S-03 v2.1 spec.md §2).
+    const cardElement = getElement(container, "[data-slot='card']");
+    expect(cardElement.getAttribute("data-variant")).toBe("glass");
+    expect(cardElement.contains(screen.getByText("Form column content"))).toBe(
+      true,
+    );
+    const introElement = getElement(container, "[data-slot='auth-intro']");
+    expect(cardElement.contains(introElement)).toBe(false);
+    expect(
+      introElement.contains(getElement(container, "[data-slot='auth-points']")),
+    ).toBe(true);
   });
 
-  it("test_auth_frame_puts_legal_links_after_the_card", () => {
+  it("test_auth_frame_wraps_tagline_text_after_last_comma_in_em", () => {
     // Act
     const container = renderAuthFrame();
 
-    // Assert: the page is inside the card, the legal links follow it.
+    // Assert: "in Bengali." is the accent part (spec.md §2).
+    const accentElements = getElement(
+      container,
+      "[data-slot='auth-tagline']",
+    ).querySelectorAll("em");
+    expect(accentElements).toHaveLength(1);
+    expect(accentElements[0].textContent).toBe("in Bengali.");
+    expect(Array.from(accentElements[0].classList)).toContain("accent-word");
+  });
+
+  it("test_auth_frame_orbit_rings_are_hidden_from_screen_readers", () => {
+    // Act
+    const container = renderAuthFrame();
+
+    // Assert: five decorative rings, from 768px only (spec.md §2).
+    const orbitRingsElement = getElement(container, "[data-slot='orbit-rings']");
+    expect(orbitRingsElement.getAttribute("aria-hidden")).toBe("true");
+    expect(orbitRingsElement.querySelectorAll("circle")).toHaveLength(5);
+    expect(Array.from(orbitRingsElement.classList)).toEqual(
+      expect.arrayContaining(["hidden", "md:block"]),
+    );
+  });
+
+  it("test_auth_frame_points_use_11px_mono_numbers_and_body_texts", () => {
+    // Act
+    const container = renderAuthFrame();
+
+    // Assert: numbers 11px Geist Mono in --accent-text, texts in
+    // --muted-foreground (design.html), one wrapping row below 1024px.
+    const pointsElement = getElement(container, "[data-slot='auth-points']");
+    expect(Array.from(pointsElement.classList)).toEqual(
+      expect.arrayContaining(["text-body", "max-lg:flex", "max-lg:flex-wrap"]),
+    );
+    const pointItems = pointsElement.querySelectorAll("li");
+    expect(pointItems.length).toBe(3);
+    for (const pointItem of Array.from(pointItems)) {
+      const [numberPart, textPart] = Array.from(pointItem.children);
+      expect(Array.from(numberPart.classList)).toEqual(
+        expect.arrayContaining(["font-mono", "text-[11px]", "text-accent-text"]),
+      );
+      expect(Array.from(textPart.classList)).toContain("text-muted-foreground");
+    }
+  });
+
+  it("test_auth_frame_legal_links_are_german_caption_links", () => {
+    // Act
+    const container = renderAuthFrame();
+
+    // Assert: 12px German links after the card, 44px on touch screens.
     const cardElement = getElement(container, "[data-slot='card']");
     const legalNavigation = screen.getByRole("navigation", {
       name: authLayoutTexts.footerNavigationLabel,
     });
-    expect(cardElement.contains(screen.getByText("Form column content"))).toBe(
-      true,
-    );
     expect(cardElement.contains(legalNavigation)).toBe(false);
-    expect(cardElement.nextElementSibling).toBe(legalNavigation);
-  });
-
-  it("test_auth_frame_card_is_400_760_and_800px_wide_by_breakpoint", () => {
-    // Act
-    const container = renderAuthFrame();
-
-    // Assert: card 400 / 760 / 800px, panel 320 / 360px (spec.md §3.1).
-    const cardElement = getElement(container, "[data-slot='card']");
-    expect(cardElement.getAttribute("data-variant")).toBe("floating");
-    expect(Array.from(cardElement.classList)).toEqual(
-      expect.arrayContaining([
-        "max-w-100",
-        "lg:max-w-190",
-        "xl:max-w-200",
-        "lg:flex-row",
-      ]),
-    );
-    const panelElement = getElement(container, "[data-slot='midnight-panel']");
-    expect(Array.from(panelElement.classList)).toEqual(
-      expect.arrayContaining(["lg:w-80", "xl:w-90"]),
-    );
-  });
-
-  it("test_auth_frame_point_texts_use_small_text_below_1024px", () => {
-    // Act
-    const container = renderAuthFrame();
-
-    // Assert: numbers and texts stay at 14px (DESIGN_HANDOFF §4).
-    const pointParts = getElement(container, "ol").querySelectorAll(
-      "li > span",
-    );
-    expect(pointParts.length).toBe(6);
-    for (const pointPart of Array.from(pointParts)) {
-      expect(Array.from(pointPart.classList)).toContain("text-small");
-    }
-  });
-
-  it("test_auth_frame_points_use_v2_1_text_tokens", () => {
-    // Act
-    const container = renderAuthFrame();
-
-    // Assert: the retired --glow and --midnight-* uses take their v2.1
-    // replacements (spec.md §5.6): numbers in --accent-text, texts in
-    // --muted-foreground and from 1024px in --foreground.
-    const pointItems = getElement(container, "ol").querySelectorAll("li");
-    expect(pointItems.length).toBe(3);
-    for (const pointItem of Array.from(pointItems)) {
-      const [numberPart, textPart] = Array.from(pointItem.children);
-      expect(Array.from(numberPart.classList)).toContain("text-accent-text");
-      expect(Array.from(textPart.classList)).toEqual(
-        expect.arrayContaining(["text-muted-foreground", "lg:text-foreground"]),
+    expect(
+      cardElement.compareDocumentPosition(legalNavigation) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      Array.from(getElement(container, "nav ul").classList),
+    ).toContain("text-caption");
+    const legalLinks = within(legalNavigation).getAllByRole("link");
+    expect(legalLinks).toHaveLength(3);
+    for (const legalLink of legalLinks) {
+      expect(legalLink.getAttribute("lang")).toBe("de");
+      expect(Array.from(legalLink.classList)).toEqual(
+        expect.arrayContaining(["tap-target", "text-subtle-foreground"]),
       );
-    }
-  });
-
-  it("test_render_auth_frame_texts_use_medium_weight_not_semibold", () => {
-    // Act
-    const container = renderAuthFrame();
-
-    // Assert: the tagline and the point numbers use weight 500, not 600,
-    // so Bengali keeps its shapes (the developer's decision).
-    expect(container.querySelectorAll(".font-semibold")).toHaveLength(0);
-    const pointNumbers = getElement(container, "ol").querySelectorAll(
-      "li > span:first-child",
-    );
-    expect(pointNumbers.length).toBe(3);
-    for (const pointNumber of Array.from(pointNumbers)) {
-      expect(Array.from(pointNumber.classList)).toContain("font-medium");
     }
   });
 });

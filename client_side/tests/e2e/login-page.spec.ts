@@ -1,7 +1,8 @@
 /**
- * E2E tests of S-03 Login v1.0 with the auth frame (DESIGN_HANDOFF §7.2,
- * §7.4; docs/design/S-03/v1.0/spec.md): the card and the info panel at the
- * four test widths, the numbered points, the legal links, every login
+ * E2E tests of S-03 Login v2.1 with the auth frame (DESIGN_HANDOFF §7.2,
+ * §7.4; docs/design/S-03/v2.1/spec.md): the glass card, the tagline and
+ * the points at the four test widths, the accent words, the orbit rings,
+ * the light sweep, touch sizes, the legal links, every login
  * state, and axe in both UI languages. The error summary (focus and field
  * links) and axe on the empty form stay in login-error-summary.spec.ts and
  * accessibility.spec.ts.
@@ -31,7 +32,6 @@ import {
   setLocaleCookie,
   type EndToEndLocale,
 } from "@/tests/e2e/support/page-helpers";
-import bengaliMessages from "@/messages/bn.json";
 
 // A tall window, so the page never scrolls down and no scrollbar takes
 // width from the layout.
@@ -41,24 +41,22 @@ const testPassword = "invented-e2e-passphrase";
 
 const endToEndLocales: EndToEndLocale[] = ["en", "bn"];
 
-// The card width at each test width (spec.md §3.1): full width minus the
-// 16px page padding on phones, at most 400px, 760px from 1024px and 800px
-// from 1280px.
+// The glass card width at each test width (S-03 v2.1 spec.md §2): full
+// width minus the 16px page padding on phones, at most 480px below
+// 1024px, and from 1024px the .9fr column of the 1.1fr .9fr grid with its
+// 56px gap (content up to 1180px, 40px padding).
 const cardWidthCases = [
   { width: 375, cardWidth: 343 },
-  { width: 768, cardWidth: 400 },
-  { width: 1024, cardWidth: 760 },
-  { width: 1440, cardWidth: 800 },
+  { width: 768, cardWidth: 480 },
+  { width: 1024, cardWidth: 399.6 },
+  { width: 1440, cardWidth: 469.8 },
 ];
 
-// Below 1024px the info panel is a band above the form.
-const bandPanelWidths = [375, 768];
+// Below 1024px the tagline and the points sit above the card.
+const stackedIntroWidths = [375, 768];
 
-// From 1024px the info panel is a column on the left.
-const columnPanelCases = [
-  { width: 1024, panelWidth: 320 },
-  { width: 1440, panelWidth: 360 },
-];
+// From 1024px the tagline and the points are the left column.
+const columnIntroWidths = [1024, 1440];
 
 // The login states with an alert, for the axe checks.
 const alertStates = [
@@ -124,70 +122,130 @@ async function showAlertState(
 }
 
 for (const { width, cardWidth } of cardWidthCases) {
-  test(`test_auth_card_is_${cardWidth}px_wide_at_${width}px`, async ({
+  test(`test_auth_card_width_at_${width}px_follows_the_design_grid`, async ({
     page,
   }) => {
     await openLoginPageAtWidth(page, width);
 
     const cardBox = await getBox(page, "[data-slot='card']");
 
-    expect(cardBox.width).toBe(cardWidth);
+    // The fr columns give parts of a pixel.
+    expect(cardBox.width).toBeCloseTo(cardWidth, 0);
     await expectNoHorizontalScroll(page);
   });
 }
 
-for (const width of bandPanelWidths) {
-  test(`test_info_panel_is_a_band_above_the_form_at_${width}px`, async ({
+for (const width of columnIntroWidths) {
+  test(`test_tagline_and_points_sit_left_of_the_card_at_${width}px`, async ({
     page,
   }) => {
     await openLoginPageAtWidth(page, width);
 
     const cardBox = await getBox(page, "[data-slot='card']");
-    const panelBox = await getBox(page, "[data-slot='midnight-panel']");
-    const headingBox = await getBox(page, "h1");
+    const taglineBox = await getBox(page, "[data-slot='auth-tagline']");
+    const pointsBox = await getBox(page, "[data-slot='auth-points']");
 
-    // The panel fills the card inside its 1px border, above the title.
-    expect(panelBox.width).toBe(cardBox.width - 2);
-    expect(panelBox.y + panelBox.height).toBeLessThanOrEqual(headingBox.y);
+    // The left column of the grid, outside the card (spec.md §2).
+    for (const introPartBox of [taglineBox, pointsBox]) {
+      expect(introPartBox.x + introPartBox.width).toBeLessThanOrEqual(cardBox.x);
+    }
+    expect(taglineBox.y + taglineBox.height).toBeLessThanOrEqual(pointsBox.y);
   });
 }
 
-for (const { width, panelWidth } of columnPanelCases) {
-  test(`test_info_panel_is_a_${panelWidth}px_column_at_${width}px`, async ({
+for (const width of stackedIntroWidths) {
+  test(`test_tagline_and_points_sit_above_the_card_at_${width}px`, async ({
     page,
   }) => {
     await openLoginPageAtWidth(page, width);
 
-    const panelBox = await getBox(page, "[data-slot='midnight-panel']");
-    const headingBox = await getBox(page, "h1");
+    const cardBox = await getBox(page, "[data-slot='card']");
+    const pointsBox = await getBox(page, "[data-slot='auth-points']");
 
-    // The panel is on the left of the form, next to the title.
-    expect(panelBox.width).toBe(panelWidth);
-    expect(panelBox.x + panelBox.width).toBeLessThanOrEqual(headingBox.x);
-    expect(panelBox.y).toBeLessThan(headingBox.y);
+    // One column: the tagline and the points first, then the card.
+    expect(pointsBox.y + pointsBox.height).toBeLessThanOrEqual(cardBox.y);
+    expect(pointsBox.x).toBeCloseTo(cardBox.x, 0);
   });
 }
 
-test("test_point_texts_and_numbers_are_13px_at_375px", async ({ page }) => {
-  await openLoginPageAtWidth(page, 375);
+test("test_points_share_one_wrapping_row_at_768px", async ({ page }) => {
+  await openLoginPageAtWidth(page, 768);
 
-  const pointFontSizes = await page
-    .locator("ol li > span")
-    .evaluateAll((pointParts) =>
-      pointParts.map((pointPart) => getComputedStyle(pointPart).fontSize),
+  const pointsList = page.locator("[data-slot='auth-points']");
+  const pointTops = await pointsList
+    .locator("> li")
+    .evaluateAll((pointItems) =>
+      pointItems.map((pointItem) =>
+        Math.round(pointItem.getBoundingClientRect().y),
+      ),
     );
 
-  // Numbers and texts, three of each, in text-small 13px (Design System
-  // v2.1 spec.md §5.3; MEMORY D-298).
-  expect(pointFontSizes).toEqual(Array(6).fill("13px"));
-  await expect(page.locator("ol li > span").first()).toHaveText("01");
+  // Below 1024px the points wrap in one row (spec.md §2): the first two
+  // fit next to each other in the 480px column.
+  await expect(pointsList).toHaveCSS("display", "flex");
+  await expect(pointsList).toHaveCSS("flex-wrap", "wrap");
+  expect(pointTops).toHaveLength(3);
+  expect(pointTops[1]).toBe(pointTops[0]);
 });
 
-// The tagline is 17px below 1024px and 24px from 1024px; in Bengali its
-// line height is at least 1.6 of the size (DESIGN_HANDOFF §5).
+test("test_orbit_rings_are_hidden_at_375px", async ({ page }) => {
+  await openLoginPageAtWidth(page, 375);
+
+  const orbitRings = page.locator("[data-slot='orbit-rings']");
+
+  await expect(orbitRings).toHaveCount(1);
+  await expect(orbitRings).toBeHidden();
+});
+
+test("test_orbit_rings_are_shown_at_768px", async ({ page }) => {
+  await openLoginPageAtWidth(page, 768);
+
+  const orbitRings = page.locator("[data-slot='orbit-rings']");
+
+  // Five rings from 768px, decoration only (spec.md §2).
+  await expect(orbitRings).toBeVisible();
+  await expect(orbitRings.locator("circle")).toHaveCount(5);
+});
+
+test("test_point_numbers_are_11px_mono_and_texts_14px_at_375px", async ({
+  page,
+}) => {
+  await openLoginPageAtWidth(page, 375);
+
+  const pointParts = page.locator("[data-slot='auth-points'] > li > span");
+  const pointLooks = await pointParts.evaluateAll((pointSpans) => {
+    // A probe with the class font-mono gives the Geist Mono family as the
+    // browser writes it.
+    const probeElement = document.createElement("span");
+    probeElement.className = "font-mono";
+    document.body.append(probeElement);
+    const monoFontFamily = getComputedStyle(probeElement).fontFamily;
+    probeElement.remove();
+    return pointSpans.map((pointSpan) => ({
+      fontSize: getComputedStyle(pointSpan).fontSize,
+      isMono: getComputedStyle(pointSpan).fontFamily === monoFontFamily,
+    }));
+  });
+
+  // Numbers in Geist Mono 11px, texts 14px (spec.md §2, design.html).
+  const numberLook = { fontSize: "11px", isMono: true };
+  const textLook = { fontSize: "14px", isMono: false };
+  expect(pointLooks).toEqual([
+    numberLook,
+    textLook,
+    numberLook,
+    textLook,
+    numberLook,
+    textLook,
+  ]);
+  await expect(pointParts.first()).toHaveText("01");
+});
+
+// The tagline is text-display: in Bengali 32/52px below 768px and 46/74px
+// from 768px, so its line height is at least 1.6 (DESIGN_HANDOFF §5).
 for (const [width, fontSize] of [
-  [375, 17],
-  [1440, 24],
+  [375, 32],
+  [1440, 46],
 ] as const) {
   test(`test_bengali_tagline_line_height_is_at_least_1_6_at_${width}px`, async ({
     page,
@@ -196,7 +254,7 @@ for (const [width, fontSize] of [
     await openLoginPageAtWidth(page, width);
 
     const taglineSizes = await page
-      .getByText(bengaliMessages.authLayout.tagline)
+      .locator("[data-slot='auth-tagline']")
       .evaluate((tagline) => {
         const taglineStyle = getComputedStyle(tagline);
         return {
@@ -210,7 +268,50 @@ for (const [width, fontSize] of [
   });
 }
 
-test("test_legal_links_are_centred_under_the_card", async ({ page }) => {
+// The accent words of DESIGN_HANDOFF §7.2 and §7.4: the last word of the
+// title and the text after the comma of the tagline.
+const accentWordCases = [
+  {
+    locale: "en",
+    titleText: "Log in",
+    titleAccentText: "in",
+    taglineAccentText: "in Bengali.",
+  },
+  {
+    locale: "bn",
+    titleText: "লগইন করুন",
+    titleAccentText: "করুন",
+    taglineAccentText: "বাংলায়।",
+  },
+] as const;
+
+for (const {
+  locale,
+  titleText,
+  titleAccentText,
+  taglineAccentText,
+} of accentWordCases) {
+  test(`test_title_and_tagline_accent_words_are_italic_in_${locale}`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, locale);
+    await openLoginPageAtWidth(page, 1440);
+
+    const titleAccent = page.locator("h1 em");
+    const taglineAccent = page.locator("[data-slot='auth-tagline'] em");
+
+    // The title stays one text for screen readers.
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(titleText);
+    await expect(titleAccent).toHaveText(titleAccentText);
+    await expect(taglineAccent).toHaveText(taglineAccentText);
+    await expect(titleAccent).toHaveCSS("font-style", "italic");
+    await expect(taglineAccent).toHaveCSS("font-style", "italic");
+  });
+}
+
+test("test_legal_links_are_centred_on_the_page_under_the_card", async ({
+  page,
+}) => {
   await openLoginPageAtWidth(page, 1440);
 
   const cardBox = await getBox(page, "[data-slot='card']");
@@ -226,9 +327,210 @@ test("test_legal_links_are_centred_under_the_card", async ({ page }) => {
   const linksLeft = (firstLinkBox as NonNullable<typeof firstLinkBox>).x;
   const lastBox = lastLinkBox as NonNullable<typeof lastLinkBox>;
   const linksCentre = (linksLeft + lastBox.x + lastBox.width) / 2;
-  const cardCentre = cardBox.x + cardBox.width / 2;
-  expect(Math.abs(linksCentre - cardCentre)).toBeLessThanOrEqual(1);
+  // Centred under the whole grid, not under the card (design.html).
+  expect(Math.abs(linksCentre - 1440 / 2)).toBeLessThanOrEqual(1);
   expect(lastBox.y).toBeGreaterThan(cardBox.y + cardBox.height);
+});
+
+test("test_legal_links_are_german_caption_links_without_underline", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const subtleForegroundColour = await getTokenColour(
+    page,
+    "--subtle-foreground",
+  );
+
+  const legalLinkLooks = await page
+    .getByRole("navigation", { name: "Legal pages" })
+    .getByRole("link")
+    .evaluateAll((legalLinks) =>
+      legalLinks.map((legalLink) => {
+        const legalLinkStyle = getComputedStyle(legalLink);
+        return {
+          lang: legalLink.getAttribute("lang"),
+          fontSize: legalLinkStyle.fontSize,
+          colour: legalLinkStyle.color,
+          textDecorationLine: legalLinkStyle.textDecorationLine,
+        };
+      }),
+    );
+
+  // 12px --subtle-foreground, underlined only on hover, German in both UI
+  // languages (spec.md §2).
+  expect(legalLinkLooks).toEqual(
+    Array(3).fill({
+      lang: "de",
+      fontSize: "12px",
+      colour: subtleForegroundColour,
+      textDecorationLine: "none",
+    }),
+  );
+});
+
+test("test_auth_card_uses_the_glass_fill_in_light_and_dark_theme", async ({
+  page,
+}) => {
+  const cardFills: string[] = [];
+  const glassColours: string[] = [];
+
+  for (const colorScheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme });
+    await openHydratedPage(page, "/login");
+    cardFills.push(
+      await page
+        .locator("[data-slot='card']")
+        .evaluate((card) => getComputedStyle(card).backgroundColor),
+    );
+    glassColours.push(await getTokenColour(page, "--glass"));
+  }
+
+  // The glass card of spec.md §2 in both themes.
+  expect(cardFills).toEqual(glassColours);
+  expect(glassColours[0]).not.toBe(glassColours[1]);
+});
+
+for (const locale of endToEndLocales) {
+  test(`test_auth_card_has_no_cut_text_at_375px_in_${locale}`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, locale);
+    await openLoginPageAtWidth(page, 375);
+
+    // The card clips what does not fit, so a page scroll check alone would
+    // pass with cut text.
+    const cardWidths = await page
+      .locator("[data-slot='card']")
+      .evaluate((card) => ({
+        scrollWidth: card.scrollWidth,
+        clientWidth: card.clientWidth,
+      }));
+
+    expect(cardWidths.scrollWidth).toBeLessThanOrEqual(cardWidths.clientWidth);
+  });
+}
+
+test("test_forgot_and_register_links_share_the_first_row_at_1440px", async ({
+  page,
+}) => {
+  await openLoginPageAtWidth(page, 1440);
+
+  const helpLinkTops = [];
+  for (const helpLinkName of [
+    "Forgot password?",
+    "Create an account",
+    "Confirm your email with a code",
+  ]) {
+    const helpLinkBox = await page
+      .getByRole("link", { name: helpLinkName })
+      .boundingBox();
+    expect(helpLinkBox, helpLinkName).not.toBeNull();
+    helpLinkTops.push(
+      Math.round((helpLinkBox as NonNullable<typeof helpLinkBox>).y),
+    );
+  }
+
+  // Row 1: forgot password and the register prompt; row 2: the email
+  // code link (spec.md §2).
+  expect(helpLinkTops[1]).toBe(helpLinkTops[0]);
+  expect(helpLinkTops[2]).toBeGreaterThan(helpLinkTops[0]);
+});
+
+test("test_show_password_button_is_32px_with_a_mouse", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+
+  const showPasswordBox = await page
+    .getByRole("button", { name: "Show password" })
+    .boundingBox();
+
+  expect(showPasswordBox).not.toBeNull();
+  const box = showPasswordBox as NonNullable<typeof showPasswordBox>;
+  expect([box.width, box.height]).toEqual([32, 32]);
+});
+
+test("test_submit_button_light_sweep_runs_once", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+
+  const sweepAnimation = await page
+    .locator("button[type='submit']")
+    .evaluate((submitButton) => {
+      const sweepStyle = getComputedStyle(submitButton, "::after");
+      return {
+        name: sweepStyle.animationName,
+        iterationCount: sweepStyle.animationIterationCount,
+      };
+    });
+
+  // One sweep, so the loop ends before 5 s (DESIGN_HANDOFF §5).
+  expect(sweepAnimation).toEqual({
+    name: "button-sweep",
+    iterationCount: "1",
+  });
+});
+
+test("test_reduced_motion_stops_the_submit_light_sweep", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHydratedPage(page, "/login");
+
+  const sweepAnimationName = await page
+    .locator("button[type='submit']")
+    .evaluate(
+      (submitButton) =>
+        getComputedStyle(submitButton, "::after").animationName,
+    );
+
+  expect(sweepAnimationName).toBe("none");
+});
+
+test.describe("touch mode", () => {
+  // A touch screen: (pointer: coarse) matches (mock-probes.spec.ts).
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("test_help_and_legal_links_are_44px_high_in_touch_mode", async ({
+    page,
+  }) => {
+    await openLoginPageAtWidth(page, 375);
+
+    const linkSizes = [];
+    for (const linkName of [
+      "Forgot password?",
+      "Create an account",
+      "Confirm your email with a code",
+      "Impressum",
+      "Datenschutz",
+      "AGB",
+    ]) {
+      const linkBox = await page.getByRole("link", { name: linkName }).boundingBox();
+      expect(linkBox, linkName).not.toBeNull();
+      const box = linkBox as NonNullable<typeof linkBox>;
+      linkSizes.push({
+        linkName,
+        isTallEnough: Math.round(box.height) >= 44,
+        isWideEnough: Math.round(box.width) >= 44,
+      });
+    }
+
+    // At least 44 × 44px on touch screens (DESIGN_HANDOFF §5).
+    expect(linkSizes).toEqual(
+      linkSizes.map(({ linkName }) => ({
+        linkName,
+        isTallEnough: true,
+        isWideEnough: true,
+      })),
+    );
+  });
+
+  test("test_show_password_button_is_44px_in_touch_mode", async ({ page }) => {
+    await openLoginPageAtWidth(page, 375);
+
+    const showPasswordBox = await page
+      .getByRole("button", { name: "Show password" })
+      .boundingBox();
+
+    expect(showPasswordBox).not.toBeNull();
+    const box = showPasswordBox as NonNullable<typeof showPasswordBox>;
+    expect([box.width, box.height]).toEqual([44, 44]);
+  });
 });
 
 test("test_wrong_login_shows_general_error_without_moving_focus", async ({

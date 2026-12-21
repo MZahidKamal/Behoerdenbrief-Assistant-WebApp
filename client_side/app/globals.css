@@ -66,7 +66,7 @@
 
 /*
  * Dark theme of spec.md §5.1 and §5.6. A part of a light page can use
- * it with the class "dark", for example MidnightPanel (TASKS T-433).
+ * it with the class "dark" (TASKS T-433).
  */
 .dark {
   color-scheme: dark;
@@ -413,6 +413,69 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+}
+
+/* The accent word of a title or the auth tagline (S-03 v2.1 design.html
+   `accent-word`): italic, with the gradient of text-accent-gradient. The
+   Bengali font comes from the title rule in the utilities layer below.
+   With the line height of the title, the other font made a Bengali title
+   line 2px (3px from 768px) taller; line-height 1 keeps the line of the
+   title and the baseline (TASKS T-440). */
+@utility accent-word {
+  font-style: italic;
+  padding-right: 0.06em;
+  line-height: 1;
+  background: linear-gradient(100deg, var(--accent-text), var(--deadline) 140%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* A slow light sweep over the main button (S-03 v2.1 design.html
+   `btn-sweep`). It runs once, so it ends before 5 s (DESIGN_HANDOFF §5,
+   MEMORY D-305 Q4); none on a disabled button or with reduce motion. */
+@keyframes button-sweep {
+  60%,
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+@utility btn-sweep {
+  position: relative;
+  overflow: hidden;
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    transform: translateX(-100%);
+    background: linear-gradient(100deg, transparent 30%, rgb(255 255 255 / 0.12) 50%, transparent 70%);
+    animation: button-sweep 3.5s var(--ease-enter) 1;
+  }
+
+  &:is(:disabled, [data-disabled])::after {
+    animation: none;
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &::after {
+      animation: none;
+      opacity: 0;
+    }
+  }
+}
+
+/* A link at least 44px high on touch screens (S-03 v2.1 design.html
+   `tap-target`; DESIGN_HANDOFF §5). */
+@utility tap-target {
+  @media (pointer: coarse) {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+  }
 }
 
 @layer base {

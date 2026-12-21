@@ -328,32 +328,6 @@ test("test_hovered_menu_item_uses_dark_accent_in_dark_theme", async ({
   await expect(lightItem).toHaveCSS("background-color", "rgb(36, 43, 68)");
 });
 
-test("test_midnight_panel_stays_dark_navy_in_both_themes", async ({
-  page,
-}) => {
-  await openHydratedPage(page, "/login");
-  const midnightPanel = page.locator('[data-slot="midnight-panel"]');
-  const readBackground = (element: Element) =>
-    getComputedStyle(element).backgroundColor;
-  const panelBackgroundInLightTheme = await midnightPanel.evaluate(
-    readBackground,
-  );
-  const pageBackgroundInLightTheme = await page
-    .locator("body")
-    .evaluate(readBackground);
-
-  await page.getByRole("button", { name: "Theme: System" }).click();
-  await page.getByRole("menuitemradio", { name: "Dark" }).click();
-  await expect(page.locator("html")).toHaveClass(/\bdark\b/);
-  const panelBackgroundInDarkTheme = await midnightPanel.evaluate(
-    readBackground,
-  );
-
-  // The panel has the class "dark" (MEMORY D-297 Q2 A).
-  expect(panelBackgroundInDarkTheme).toBe(panelBackgroundInLightTheme);
-  expect(panelBackgroundInLightTheme).not.toBe(pageBackgroundInLightTheme);
-});
-
 test("test_theme_trigger_is_32px_square_with_a_mouse", async ({ page }) => {
   await openHydratedPage(page, "/login");
 

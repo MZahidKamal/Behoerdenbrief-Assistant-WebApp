@@ -282,6 +282,73 @@ describe("LoginForm", () => {
     ).not.toBeNull();
   });
 
+  it("test_render_login_form_wraps_last_title_word_in_em", () => {
+    // Act
+    renderLoginForm();
+
+    // Assert: "in" is the accent word; the heading stays one text
+    // (DESIGN_HANDOFF §5 "Rules to come").
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe(loginTexts.title);
+    const accentElements = heading.querySelectorAll("em");
+    expect(accentElements).toHaveLength(1);
+    expect(accentElements[0].textContent).toBe("in");
+    expect(Array.from(accentElements[0].classList)).toContain("accent-word");
+  });
+
+  it("test_render_login_form_show_password_button_controls_the_input", () => {
+    // Act
+    renderLoginForm();
+
+    // Assert: the button names its input; its label says the action, so
+    // there is no aria-pressed (S-03 v2.1 spec.md §2).
+    const showPasswordButton = screen.getByRole("button", {
+      name: loginTexts.showPassword,
+    });
+    expect(showPasswordButton.getAttribute("aria-controls")).toBe(
+      getField(loginTexts.passwordLabel).id,
+    );
+    expect(showPasswordButton.hasAttribute("aria-pressed")).toBe(false);
+  });
+
+  it("test_render_login_form_show_password_button_is_32px_and_44px_on_touch", () => {
+    // Act
+    renderLoginForm();
+
+    // Assert
+    const showPasswordButton = screen.getByRole("button", {
+      name: loginTexts.showPassword,
+    });
+    expect(Array.from(showPasswordButton.classList)).toEqual(
+      expect.arrayContaining(["size-8", "pointer-coarse:size-11"]),
+    );
+  });
+
+  it("test_render_login_form_submit_button_has_the_light_sweep", () => {
+    // Act
+    renderLoginForm();
+
+    // Assert: the sweep of S-03 v2.1 design.html `btn-sweep`.
+    const submitButton = document.querySelector("button[type='submit']");
+    expect(Array.from(submitButton?.classList ?? [])).toContain("btn-sweep");
+  });
+
+  it("test_render_login_form_help_links_are_touch_targets", () => {
+    // Act
+    renderLoginForm();
+
+    // Assert: at least 44px high on touch screens (spec.md §2).
+    for (const helpLinkText of [
+      loginTexts.forgotPasswordLink,
+      loginTexts.registerLink,
+      loginTexts.verifyEmailLink,
+    ]) {
+      expect(Array.from(getLink(helpLinkText).classList)).toContain(
+        "tap-target",
+      );
+    }
+  });
+
   it("test_submit_empty_form_shows_error_summary_with_focus", async () => {
     // Arrange
     renderLoginForm();

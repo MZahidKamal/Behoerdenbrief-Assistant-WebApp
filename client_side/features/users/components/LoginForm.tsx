@@ -37,6 +37,7 @@ import {
   getSafeNextPath,
   type OwnAccount,
 } from "@/features/users/login-redirect";
+import { splitTitleAtLastWord } from "@/lib/accent-text-split";
 import { ApiError, useApiErrorText } from "@/lib/api";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
 import {
@@ -262,68 +263,86 @@ export function LoginForm() {
     );
   }
 
+  // The last word of the title is the accent word; the h1 stays one text
+  // for screen readers (DESIGN_HANDOFF §5 "Rules to come").
+  const titleParts = splitTitleAtLastWord(translateLogin("title"));
+
   return (
-    // 16px between the blocks of the page (S-03 spec.md §3.2).
-    <div className="flex flex-col gap-4">
-      <h1 className="text-h1 text-foreground">{translateLogin("title")}</h1>
+    // 20px between the title, the alerts, the form and the links; 16px
+    // between the alerts (S-03 v2.1 design.html).
+    <div className="flex flex-col gap-5">
+      <h1 className="text-h1 text-foreground">
+        {titleParts.leadText}
+        {titleParts.accentText !== null && (
+          <em className="accent-word">{titleParts.accentText}</em>
+        )}
+      </h1>
 
-      {/* The session ended (an API 401 or a refused token refresh); the
-          browser came here from ExpiredSessionHandler (SCREENS §2.3). */}
-      {isSessionEnded && (
-        <Alert variant="info" ref={sessionEndedAlertRef} tabIndex={-1}>
-          <AlertTitle>{translateLogin("sessionEndedTitle")}</AlertTitle>
-          <AlertDescription>{translateLogin("sessionEndedText")}</AlertDescription>
-        </Alert>
-      )}
+      {/* The alerts and the error summary, when shown; the group takes no
+          space without them. */}
+      <div className="flex flex-col gap-4 empty:hidden">
+        {/* The session ended (an API 401 or a refused token refresh); the
+            browser came here from ExpiredSessionHandler (SCREENS §2.3). */}
+        {isSessionEnded && (
+          <Alert variant="info" ref={sessionEndedAlertRef} tabIndex={-1}>
+            <AlertTitle>{translateLogin("sessionEndedTitle")}</AlertTitle>
+            <AlertDescription>
+              {translateLogin("sessionEndedText")}
+            </AlertDescription>
+          </Alert>
+        )}
 
-      {/* The password was changed with a reset link; the browser came here
-          from ExpiredSessionHandler (SCREENS S-06). */}
-      {isPasswordChanged && (
-        <Alert variant="success" ref={passwordChangedAlertRef} tabIndex={-1}>
-          <AlertTitle>{translateLogin("passwordChangedTitle")}</AlertTitle>
-          <AlertDescription>
-            {translateLogin("passwordChangedText")}
-          </AlertDescription>
-        </Alert>
-      )}
+        {/* The password was changed with a reset link; the browser came
+            here from ExpiredSessionHandler (SCREENS S-06). */}
+        {isPasswordChanged && (
+          <Alert variant="success" ref={passwordChangedAlertRef} tabIndex={-1}>
+            <AlertTitle>{translateLogin("passwordChangedTitle")}</AlertTitle>
+            <AlertDescription>
+              {translateLogin("passwordChangedText")}
+            </AlertDescription>
+          </Alert>
+        )}
 
-      {/* Error summary after a failed submit, with a link to each field
-          (UI_DESIGN §11). It can take the focus, but not by Tab. */}
-      {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
-        <ErrorSummary
-          ref={errorSummaryRef}
-          title={translateLogin("errorSummaryTitle")}
-          items={errorSummaryItems.map(({ fieldName, errorText }) => ({
-            targetId: fieldIds[fieldName],
-            text: translateLogin("errorSummaryItem", {
-              fieldLabel: translateLogin(fieldLabelKeys[fieldName]),
-              errorText,
-            }),
-          }))}
-        />
-      )}
+        {/* Error summary after a failed submit, with a link to each field
+            (UI_DESIGN §11). It can take the focus, but not by Tab. */}
+        {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
+          <ErrorSummary
+            ref={errorSummaryRef}
+            title={translateLogin("errorSummaryTitle")}
+            items={errorSummaryItems.map(({ fieldName, errorText }) => ({
+              targetId: fieldIds[fieldName],
+              text: translateLogin("errorSummaryItem", {
+                fieldLabel: translateLogin(fieldLabelKeys[fieldName]),
+                errorText,
+              }),
+            }))}
+          />
+        )}
 
-      {/* A deleted account: the session is already ended; the message
-          leads to reactivation (SCREENS §1.1). */}
-      {isAccountDeletedInfoShown && (
-        <Alert variant="info" ref={accountDeletedAlertRef} tabIndex={-1}>
-          <AlertTitle>{translateLogin("accountDeletedTitle")}</AlertTitle>
-          <AlertDescription>
-            <p>{translateLogin("accountDeletedText")}</p>
-            <Link href="/reactivate">
-              {translateLogin("reactivateAccountLink")}
-            </Link>
-          </AlertDescription>
-        </Alert>
-      )}
+        {/* A deleted account: the session is already ended; the message
+            leads to reactivation (SCREENS §1.1). */}
+        {isAccountDeletedInfoShown && (
+          <Alert variant="info" ref={accountDeletedAlertRef} tabIndex={-1}>
+            <AlertTitle>{translateLogin("accountDeletedTitle")}</AlertTitle>
+            <AlertDescription>
+              <p>{translateLogin("accountDeletedText")}</p>
+              <Link href="/reactivate">
+                {translateLogin("reactivateAccountLink")}
+              </Link>
+            </AlertDescription>
+          </Alert>
+        )}
 
-      {/* Every other failed login shows one text (SECURITY §4.1). */}
-      {logIn.isError && !isAccountDeleted && (
-        <Alert variant="error">
-          <AlertTitle>{translateLogin("apiErrorTitle")}</AlertTitle>
-          <AlertDescription>{getLoginErrorText(logIn.error)}</AlertDescription>
-        </Alert>
-      )}
+        {/* Every other failed login shows one text (SECURITY §4.1). */}
+        {logIn.isError && !isAccountDeleted && (
+          <Alert variant="error">
+            <AlertTitle>{translateLogin("apiErrorTitle")}</AlertTitle>
+            <AlertDescription>
+              {getLoginErrorText(logIn.error)}
+            </AlertDescription>
+          </Alert>
+        )}
+      </div>
 
       <form
         noValidate
@@ -349,7 +368,10 @@ export function LoginForm() {
           <Label htmlFor={fieldIds.password}>
             {translateLogin("passwordLabel")}
           </Label>
-          {/* The button shows or hides the password (UI_DESIGN §11). */}
+          {/* The button shows or hides the password (UI_DESIGN §11). It is
+              32px, 44px on touch screens, and names the input it controls;
+              its label says what a press does, so it has no aria-pressed
+              (S-03 v2.1 spec.md §2). */}
           <div className="relative">
             <Input
               id={fieldIds.password}
@@ -368,7 +390,8 @@ export function LoginForm() {
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute inset-y-0 right-0.5 my-auto"
+              className="absolute inset-y-0 right-2 my-auto size-8 pointer-coarse:right-0 pointer-coarse:size-11"
+              aria-controls={fieldIds.password}
               aria-label={
                 isPasswordVisible
                   ? translateLogin("hidePassword")
@@ -396,7 +419,7 @@ export function LoginForm() {
         <Button
           type="submit"
           size="lg"
-          className="w-full"
+          className="btn-sweep w-full"
           isLoading={logIn.isPending}
         >
           {translateLogin("submit")}
@@ -407,23 +430,32 @@ export function LoginForm() {
       </form>
 
       {/* The links keep the width of their text, so the focus ring fits
-          the text (S-03 design.html), and have the shared link look
-          (MEMORY D-291). */}
-      <div className="flex flex-col gap-1 text-small">
-        <Link href="/reset-password" className={cn("self-start", linkClassName)}>
-          {translateLogin("forgotPasswordLink")}
-        </Link>
-        <p>
-          {translateLogin("registerPrompt")}{" "}
-          <Link href="/register" className={linkClassName}>
-            {translateLogin("registerLink")}
+          the text, have the shared link look (MEMORY D-291), and are at
+          least 44px high on touch screens. Row 1: forgot password and the
+          register prompt; row 2: the email code link (S-03 v2.1 spec.md
+          §2). */}
+      <div className="flex flex-col gap-2 text-small">
+        <div className="flex flex-wrap justify-between gap-x-4 gap-y-2">
+          <Link
+            href="/reset-password"
+            className={cn("tap-target", linkClassName)}
+          >
+            {translateLogin("forgotPasswordLink")}
           </Link>
-        </p>
+          <p className="text-muted-foreground">
+            {translateLogin("registerPrompt")}{" "}
+            <Link href="/register" className={cn("tap-target", linkClassName)}>
+              {translateLogin("registerLink")}
+            </Link>
+          </p>
+        </div>
         {/* Always shown, so an unconfirmed user finds the code page
             without a special error (SCREENS S-03). */}
-        <Link href="/verify-code" className={cn("self-start", linkClassName)}>
-          {translateLogin("verifyEmailLink")}
-        </Link>
+        <div>
+          <Link href="/verify-code" className={cn("tap-target", linkClassName)}>
+            {translateLogin("verifyEmailLink")}
+          </Link>
+        </div>
       </div>
     </div>
   );
