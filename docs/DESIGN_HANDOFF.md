@@ -1,14 +1,14 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.26
+**Document Version:** 0.27
 **Status:** Draft
 **Last updated:** 2026-12-21
 
 > This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
 > The design team cannot see the code or the other documents. Everything it needs is in this file.
-> **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design team. The approved look is Design System v2.1 (`docs/design/design-system/v2.1/`). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-301, D-303, D-304.
+> **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design team. The approved look is Design System v2.2 (`docs/design/design-system/v2.2/`; MEMORY D-305); the app builds v2.1 today (§6). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-301, D-303 – D-305.
 
 ---
 
@@ -168,7 +168,7 @@ The look is free: the developer and the design team decide it (MEMORY D-294). Th
 - **Component look:** colours, borders, radius, sizes, icon placement and the variants of buttons, inputs, alerts, cards, checkboxes, menus and the language switch, as long as all states of UI_DESIGN §9.2 stay (default, hover, focus, pressed, disabled, loading, error).
 - **Layout inside a page:** the arrangement of cards, columns and sections at each breakpoint, as long as the content, the reading order and the order of meaning (§5) stay.
 - **Icons:** which lucide icon is used where, and its size (16, 20 or 24 px), as long as a status keeps its icon and text.
-- **The app name in the header:** its type and placement. The logo itself is still open (UI_DESIGN §19 UI-O2).
+- **The app name in the header:** its type and placement. The logo is no longer open: logo v1.0 is approved (`docs/design/logo/v1.0/`) and part of Design System v2.2 (`spec.md` §3.7); its files are approved image assets (§5, MEMORY D-303, D-305). A new logo needs the developer's approval.
 
 ## 5. What the Design Must Not Change
 
@@ -181,7 +181,7 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 - **Data shown:** the same data in each state; nothing added that the API does not give, nothing left out. The customer number shows only on the profile page.
 - **Accessibility (WCAG 2.2 AA):**
   - contrast at least 4.5:1 for text and 3:1 for large text and UI parts (input borders, focus ring, icons that carry meaning);
-  - a visible focus indicator on every focusable element, never removed or hidden under a sticky bar (built today: inputs show a 2 px `--ring` border plus the 4 px `--focus-halo` and no offset ring; every other focusable element shows a 2 px `--ring` ring with a 2 px offset; Design System v2.1 `spec.md` §3.2 changes it in TASKS T-434);
+  - a visible focus indicator on every focusable element, never removed or hidden under a sticky bar (built today, Design System v2.1 `spec.md` §3.2 in TASKS T-434: inputs show a 1 px `--accent-text` border plus the 4 px `--focus-halo` and no offset ring; an invalid input shows the `--destructive` border with its 14 % halo, with or without focus (MEMORY D-304 Q4); every other focusable element shows a 2 px `--ring` ring with a 2 px offset. Design System v2.2 `spec.md` §3.6 item 6 changes the invalid input with focus to a 2 px `--destructive` border plus the normal focus halo, in TASKS T-448);
   - a visible label above every field, no placeholder-only labels;
   - field errors under the field they belong to, plus the error summary at the top of the form after a failed submit;
   - everything usable by keyboard, in a logical order; dialogs and menus keep the focus inside;
@@ -189,10 +189,18 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
   - status never by colour alone (colour, icon and text);
   - works at 200 % zoom and at 320 px width without horizontal scrolling;
   - Bengali text never below line height 1.6 (§3.6); this wins over a design value (MEMORY D-294);
-  - no shaking, bouncing or flashing, and no motion at all with "reduce motion" (built today: motion 150–300 ms).
+  - no shaking, bouncing or flashing, and no motion at all with "reduce motion" (built today: motion 150–300 ms); this wins over a design value: a spinner or a turning badge icon stands still with "reduce motion", and a loop that runs longer than 5 s (for example the float and orbits of S-25, the light sweep of the primary button) also stops by itself after 5 s (WCAG 2.2.2; MEMORY D-305 Q4).
 - **Behaviour:** what a button does, where a link leads, which element takes the focus after an action (for example an alert after a failed login), and when a message shows or hides.
   - Built rules a design must keep: the language switch trigger stays enabled while saving; a button's loading spinner sits after its text; the language menu is at least 220 px wide (MEMORY D-247, D-249).
-- **Dependencies:** no new font, icon set, component library, animation library or image without the developer's approval. Approved: the fonts of Design System v2.1 (§3.4; MEMORY D-294). next-themes was approved too but is not used; the theme switch has its own script and adds no dependency (§3.1; MEMORY D-299).
+  - Rules to come, decided on 2026-12-21 (MEMORY D-305), each built in the named task:
+    - S-05 (TASKS T-442): after "Send code again" the focus goes to the code field; the neutral note (`role="status"`, built) announces the new code.
+    - S-08 (TASKS T-444): the postal code field has `inputmode="numeric"` (built) and `maxlength="5"`; "Try again" is Button `secondary`, size `sm`. S-08 v1.2 is the version to build.
+    - S-13 (TASKS T-446): the read view shows first name and last name as two values (`registration.firstNameLabel`, `registration.lastNameLabel`); the avatar shows the initials only; the email shows in the head and in the Account section; the Edit button is hidden, not removed, while the form is open; the status text sits under the Edit button in a status region that is always in the page (built).
+    - S-25 (TASKS T-447): "Go to the start page" goes to `/dashboard` when the session is known as logged in, else to `/login` (built today: `/`); the decorative "404" and the picture stay, hidden from screen readers and still with "reduce motion".
+    - Every page title: the app wraps the last word of the title key (after the last space) in `<em>`; no new key; screen readers read the title as one text.
+    - German words inside Bengali labels (S-08 v1.2, S-13 v2.2): a rich-text tag inside the existing `bn.json` value marks them with `lang="de"`; the words and the key stay.
+    - Error summary links: one 24 px line, 44 px high on touch screens (S-04 v2.1 `spec.md` §2).
+- **Dependencies:** no new font, icon set, component library, animation library or image without the developer's approval. Approved: the fonts of Design System v2.1 and v2.2 (the same five; §3.4; MEMORY D-294); the logo v1.0 files as image assets (MEMORY D-303, D-305). next-themes was approved too but is not used; the theme switch has its own script and adds no dependency (§3.1; MEMORY D-299).
 - **Privacy:** no real letters, real names or real personal data in the designs; use the example data of §7.
 
 ## 6. Page Status
@@ -201,17 +209,17 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 
 | Screen | Route | Built in app | Design status | Output folder | Notes |
 |---|---|---|---|---|---|
-| Design System | — | yes (tokens and 14 components) | Partly implemented v2.1 (T-433, T-436, T-437, T-434; T-435 open) | `docs/design/design-system/v2.1/` | First gate (§1.2). v1.1 (`docs/design/design-system/v1.1/`, TASKS T-423 – T-425; v1.0 replaced by v1.1) was built before; TASKS T-434 replaced its component looks. v2.0 (`docs/design/design-system/v2.0/`) is the earlier draft that v2.1 supersedes. v2.1 goes into the app in this order: TASKS T-433 (tokens, done), T-436 (fonts and type scale, done), T-437 (theme switch, done), T-434 (component looks, done) and T-435 (form structure) (MEMORY D-294, D-297, D-298, D-299, D-304) |
-| Site header | every page | yes | Approved v2.0 | `docs/design/site-header/v2.0/` | App name, Logout (logged in), language switch, theme switch; button order Logout → language switch (MEMORY D-249) → theme switch (TASKS T-437, MEMORY D-299). Built today: v1.1 (same as v1.0 in code, `docs/design/site-header/v1.1/`, on Design System v1.1); where it differs from the code, the built rules of §5 apply. The theme switch is built (TASKS T-437, outline sm until T-434); T-434 builds the 64 px height and the header controls; the v2.0 design with the logo mark comes in TASKS T-439 (MEMORY D-303). The sidebar app shell of SCREENS §2.1 is planned |
+| Design System | — | yes (tokens and 14 components) | Approved v2.2 | `docs/design/design-system/v2.2/` | First gate (§1.2). Built state: Partly implemented v2.1 (T-433, T-436, T-437, T-434; T-435 open), `docs/design/design-system/v2.1/`. v2.2 adds the states and values found while building v2.1 (`spec.md` §3.6, §7) and the logo (§3.7); its changes over v2.1 come in TASKS T-448 after T-435; the admin navigation link comes with S-16 in T-449 (MEMORY D-305). The theme is stored per browser, as built (MEMORY D-294, D-299); the "per user" line of `spec.md` §3.1 does not apply. v1.1 (`docs/design/design-system/v1.1/`, TASKS T-423 – T-425; v1.0 replaced by v1.1) was built before; TASKS T-434 replaced its component looks. v2.0 (`docs/design/design-system/v2.0/`) is the earlier draft that v2.1 supersedes. v2.1 goes into the app in this order: TASKS T-433 (tokens, done), T-436 (fonts and type scale, done), T-437 (theme switch, done), T-434 (component looks, done) and T-435 (form structure) (MEMORY D-294, D-297, D-298, D-299, D-304) |
+| Site header | every page | yes | Approved v2.1 | `docs/design/site-header/v2.1/` | App name, Logout (logged in), language switch, theme switch; button order Logout → language switch (MEMORY D-249) → theme switch (TASKS T-437, MEMORY D-299). Built today: v1.1 (same as v1.0 in code, `docs/design/site-header/v1.1/`, on Design System v1.1) with the 64 px height and the header controls of Design System v2.1 (TASKS T-434); where it differs from the code, the built rules of §5 apply. v2.1 (on Design System v2.2) replaces v2.0 (`docs/design/site-header/v2.0/`) and comes in TASKS T-439, with the logo mark. Where site-header v2.1 and Design System v2.2 differ (the menu surface `--popover`, the borderless header controls), site-header v2.1 wins (MEMORY D-305 Q3). The sidebar app shell of SCREENS §2.1 is planned |
 | Logo | every page, app icons | planned | Approved v1.0 | `docs/design/logo/v1.0/` | Mark, app icons and favicon, with the `svg/` and `png/` files of `spec.md` §6 (§8.5). Favicon and app icons in TASKS T-438, the mark in the header in T-439; the app uses generated placeholder icons until then. Its `design.html` uses a smaller Google Fonts link (Geist, Geist Mono, Instrument Serif), named in its `spec.md` §7. `docs/design/logo/concepts/` (explorations) is not in the repository (MEMORY D-303) |
-| S-03 Login | `/login` | yes | Approved v2.0 | `docs/design/S-03/v2.0/` | With the auth page shared by S-04 to S-06. Built today: v1.0 (`docs/design/S-03/v1.0/`, TASKS T-430, MEMORY D-290) on Design System v1.1 and site header v1.1. v2.0 in TASKS T-440. Not in v2.0: the 2FA step, built design-independent from Design System v1.1 parts (T-108, MEMORY D-292); its look needs a later version. Bengali 13 px texts stay at 13/21 px in the app, not 13/18 px as in `design.html` (§5, MEMORY D-303) |
-| S-04 Register | `/register` | yes | Approved v2.0 | `docs/design/S-04/v2.0/` | On the auth page of S-03 v2.0. Built today: v1.0 (`docs/design/S-04/v1.0/`, TASKS T-431, MEMORY D-291) on Design System v1.1 and site header v1.1. v2.0 in TASKS T-441. Bengali 13 px texts stay at 13/21 px (§5, MEMORY D-303) |
-| S-05 Verification code | `/verify-code` | yes | Approved v1.0 | `docs/design/S-05/v1.0/` | On the auth page of S-03 v2.0; in TASKS T-442. Not in v1.0: the reactivation mode (planned). Bengali 13 px texts stay at 13/21 px (§5). `spec.md` §5 gives no contrast number for `--muted-foreground` on the neutral note (MEMORY D-303) |
-| S-06 Reset password | `/reset-password` | yes | Approved v1.0 | `docs/design/S-06/v1.0/` | Three steps on one route, on the auth page of S-03 v2.0; in TASKS T-443. Bengali 13 px texts stay at 13/21 px (§5, MEMORY D-303) |
-| S-08 Complete profile | `/complete-profile` | yes | Approved v1.0 | `docs/design/S-08/v1.0/` | In TASKS T-444. Trial message planned (K-66) |
-| S-09 Home | `/dashboard` | partly | Approved v2.0 | `docs/design/S-09/v2.0/` | Only the built part: title, profile link (as a link card) and the account check; cards planned, incl. "My authorities": design only when the developer asks. In TASKS T-445. v1.0 was a draft on Design System v1.1, never approved, and is not in the repository (MEMORY D-303) |
-| S-13 Profile | `/profile` | partly | Approved v2.1 | `docs/design/S-13/v2.1/` | Account and personal data built; section navigation, security, my data, delete account planned. v2.1 (a fix of v2.0, `docs/design/S-13/v2.0/`) is the version to build, in TASKS T-446. v1.0 was a draft, never approved, and is not in the repository; its `spec.md` (Design System v1.1, Tailwind script only) and its `design.html` (v2.1 Google Fonts link, with `screens.html`) do not match (MEMORY D-303) |
-| S-25 Not found | any unknown URL | partly | Approved v2.0 | `docs/design/S-25/v2.0/` | 404 built; general error and offline banner planned. In TASKS T-447; that task proposes how `notFound.title` is split for the accent word (`spec.md` §4). v1.0 was a draft, never approved, and is not in the repository (MEMORY D-303) |
+| S-03 Login | `/login` | yes | Approved v2.1 | `docs/design/S-03/v2.1/` | With the auth page shared by S-04 to S-06. Built today: v1.0 (`docs/design/S-03/v1.0/`, TASKS T-430, MEMORY D-290) on Design System v1.1 and site header v1.1. v2.1 (on Design System v2.2 and site-header v2.1) replaces v2.0 (`docs/design/S-03/v2.0/`) and comes in TASKS T-440. Not in v2.1: the 2FA step, built design-independent from Design System v1.1 parts (T-108, MEMORY D-292, §7.4); its look needs a later version. Every Bengali text has line height 1.6 or more (13 px texts 13/21 px, MEMORY D-305) |
+| S-04 Register | `/register` | yes | Approved v2.1 | `docs/design/S-04/v2.1/` | On the auth page of S-03 v2.1. Built today: v1.0 (`docs/design/S-04/v1.0/`, TASKS T-431, MEMORY D-291) on Design System v1.1 and site header v1.1. v2.1 replaces v2.0 (`docs/design/S-04/v2.0/`) and comes in TASKS T-441 |
+| S-05 Verification code | `/verify-code` | yes | Approved v1.1 | `docs/design/S-05/v1.1/` | On the auth page of S-03 v2.1; v1.1 replaces v1.0 (`docs/design/S-05/v1.0/`) and comes in TASKS T-442, with the focus rule of §5 (MEMORY D-305). Not in v1.1: the reactivation mode (planned). The waiting button uses `--subtle-foreground` on `--muted` (`spec.md` §2), not the `--disabled-foreground` of Design System v2.2: the page file wins (MEMORY D-305 Q9) |
+| S-06 Reset password | `/reset-password` | yes | Approved v1.1 | `docs/design/S-06/v1.1/` | Three steps on one route, on the auth page of S-03 v2.1; v1.1 replaces v1.0 (`docs/design/S-06/v1.0/`) and comes in TASKS T-443 |
+| S-08 Complete profile | `/complete-profile` | yes | Approved v1.2 | `docs/design/S-08/v1.2/` | v1.2 (the wide user page and the head of S-13 v2.2) is the version to build, in TASKS T-444, with the postal code rule of §5; it replaces v1.0 (`docs/design/S-08/v1.0/`) and v1.1 (`docs/design/S-08/v1.1/`, the narrow page). The identity line comes before the intro text (approved; the field order does not change, MEMORY D-305 Q7). Trial message planned (K-66) |
+| S-09 Home | `/dashboard` | partly | Approved v2.1 | `docs/design/S-09/v2.1/` | Only the built part: title, profile link (as a link card) and the account check; cards planned, incl. "My authorities": design only when the developer asks. v2.1 (on Design System v2.2, no change to the look) replaces v2.0 (`docs/design/S-09/v2.0/`) and comes in TASKS T-445. v1.0 was a draft on Design System v1.1, never approved, and is not in the repository (MEMORY D-303) |
+| S-13 Profile | `/profile` | partly | Approved v2.2 | `docs/design/S-13/v2.2/` | Account, personal data and the security card (password change, 2FA) built (§7.11); section navigation, my data, delete account planned. v2.2 is the version to build, in TASKS T-446, with the rules of §5 (MEMORY D-305); it replaces v2.1 and v2.0 (`docs/design/S-13/v2.1/`, `v2.0/`). Not in v2.2: the security card and the 2FA settings; until a later S-13 version they keep the built look, and the 2FA settings look of S-16 v1.1 is their model. `spec.md` says "built on S-08 v1.1" and "the narrow user page of S-08 stays for S-08": S-08 v1.2 wins (MEMORY D-305 Q9). `profile.nameLabel` is no longer used. v1.0 was a draft, never approved, and is not in the repository (MEMORY D-303) |
+| S-25 Not found | any unknown URL | partly | Approved v2.1 | `docs/design/S-25/v2.1/` | 404 built; general error and offline banner planned. v2.1 replaces v2.0 (`docs/design/S-25/v2.0/`) and comes in TASKS T-447, with the link target and the title rule of §5 and the motion rule of §5 (MEMORY D-305). `spec.md` §2 says "the site header v2.0": site-header v2.1 wins (MEMORY D-305 Q9). v1.0 was a draft, never approved, and is not in the repository (MEMORY D-303) |
 | S-01 Landing page | `/` | planned | planned: design only when the developer asks | `docs/design/S-01/` | `/` is an empty placeholder today |
 | S-02 Legal pages | `/legal/impressum`, `/legal/datenschutz`, `/legal/agb` | planned | planned: design only when the developer asks | `docs/design/S-02/` | Language open (SC-O5) |
 | S-07 Reactivate account | `/reactivate` | planned | planned: design only when the developer asks | `docs/design/S-07/` | |
@@ -220,7 +228,7 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 | S-12 Letter detail | `/letters/[id]` | planned | planned: design only when the developer asks | `docs/design/S-12/` | Tabs; S-12a header box, translation, letter chat; S-12b reply; S-12c original pages |
 | S-14 Reminder settings | `/notifications` | planned | planned: design only when the developer asks | `docs/design/S-14/` | |
 | S-15 Subscription | `/subscription` | planned | planned: design only when the developer asks | `docs/design/S-15/` | |
-| S-16 Admin access gate | `/admin` | partly | planned: design only when the developer asks | `docs/design/S-16/` | Admin layout, access check and admin navigation built design-independent from Design System v1.1 parts (T-117, MEMORY D-293); the 2FA gate (2FA setup page with the S-13 2FA settings, "Log in again" after 8 hours) built the same way (T-118, MEMORY D-300); its look is still to come and needs a design on Design System v2.1 |
+| S-16 Admin access gate | `/admin` | partly | Approved v1.1 | `docs/design/S-16/v1.1/` | Admin layout, access check and admin navigation built design-independent from Design System v1.1 parts (T-117, MEMORY D-293); the 2FA gate (2FA setup page with the S-13 2FA settings, "Log in again" after 8 hours) built the same way (T-118, MEMORY D-300); as built in §7.13. v1.1 (on Design System v2.2, only the built admin links) replaces v1.0 (`docs/design/S-16/v1.0/`, with proposed links of S-18 to S-24, not approved) and comes in TASKS T-449, with the admin navigation link of Design System v2.2 (MEMORY D-305) |
 | S-17 Authorities | `/admin/authorities` | yes | planned: design only when the developer asks | `docs/design/S-17/` | Built design-independent from Design System v1.1 parts (T-119, MEMORY D-301): a card list in place of the table, a form on the page in place of the Sheet, a Checkbox in place of the Switch, and one input per other name in place of the tag input; Switch, Sheet, tag input and table come with the S-17 design on Design System v2.1 |
 | S-18 Knowledge sources | `/admin/sources` | planned | planned: design only when the developer asks | `docs/design/S-18/` | |
 | S-19 Plans | `/admin/plans` | planned | planned: design only when the developer asks | `docs/design/S-19/` | |
@@ -287,7 +295,10 @@ Every form below has these states: empty · filled · field error (red border, m
 - `fieldErrors.consent_required`: Please accept this to continue. / এগিয়ে যেতে অনুগ্রহ করে এটি মেনে নিন।
 - `fieldErrors.six_digits_required`: Enter the 6 digits. / ৬টি সংখ্যা লিখুন।
 - `fieldErrors.passwords_do_not_match`: The two passwords are not the same. / দুটি পাসওয়ার্ড এক নয়।
-- Often shown error codes: `errors.rate_limited`, `errors.network_error`, `errors.service_unavailable`, `errors.fallback`.
+- `fieldErrors.current_password_wrong`: The current password is wrong. / বর্তমান পাসওয়ার্ডটি ভুল।
+- `fieldErrors.second_factor_code_wrong`: The code is wrong or has expired. Enter the newest code from your app. / কোডটি ভুল বা মেয়াদ শেষ। আপনার অ্যাপের সবচেয়ে নতুন কোডটি লিখুন।
+- Often shown error codes: `errors.rate_limited`, `errors.network_error`, `errors.service_unavailable`, `errors.fallback`. The texts of every `errors.*` key are in §7.14.
+- `*` is the group of the form: `registration`, `verificationCode`, `login` (also the 2FA step), `passwordReset`, and `completeProfile` (S-08, and on S-13 the personal data form, the password change and the 2FA code form).
 
 ### 7.4 S-03 Login — `/login`
 
@@ -313,6 +324,19 @@ Every form below has these states: empty · filled · field error (red border, m
   - `login.sessionEndedText`: Your session has ended. Log in again to continue. / আপনার সেশন শেষ হয়ে গেছে। চালিয়ে যেতে আবার লগইন করুন।
   - `login.passwordChangedTitle`: Password changed / পাসওয়ার্ড পরিবর্তন হয়েছে
   - `login.passwordChangedText`: Log in with your new password. / আপনার নতুন পাসওয়ার্ড দিয়ে লগইন করুন।
+- **2FA step (built design-independent from Design System v1.1 parts, TASKS T-108, MEMORY D-292; not in S-03 v2.1):** after a good password, a user with 2FA sees this step on `/login` in place of the form.
+  - **Order:** the title (page `h1`), one sentence, the error summary or the error alert (when shown), the code field (label, hint, input, error), Verify, Cancel.
+  - **Code field:** `type="text"`, `inputmode="numeric"`, `autocomplete="one-time-code"`, `maxlength="6"`; the hint sits between the label and the input (built today; T-435 moves it under the input). Checked when it loses focus and on submit: `fieldErrors.six_digits_required`; a wrong or expired code: `fieldErrors.second_factor_code_wrong` at the field and in the error summary (`login.errorSummaryTitle`, one link to the field).
+  - **Buttons:** Verify is the primary button at size `lg`, full width, with the spinner after its text while the code is checked; Cancel is an outline button, full width, disabled while the code is checked; Cancel ends the waiting login in this browser (spinner while it runs) and shows the login form again.
+  - **Other errors:** an error alert with `login.apiErrorTitle` and the text of `errors.<code>` (§7.14); the focus stays where it was.
+  - **Focus:** when the step opens, the focus goes to the code field; after a failed submit the error summary takes the focus.
+  - **Texts:**
+    - `login.secondFactorTitle`: Enter your 2FA code / আপনার 2FA কোড লিখুন
+    - `login.secondFactorText`: Your account uses two-factor authentication (2FA). Open your authenticator app and enter the code for this account. / আপনার অ্যাকাউন্টে টু-ফ্যাক্টর অথেনটিকেশন (2FA) চালু আছে। আপনার অথেনটিকেটর অ্যাপ খুলুন এবং এই অ্যাকাউন্টের কোডটি লিখুন।
+    - `login.secondFactorCodeLabel`: Code from your authenticator app / অথেনটিকেটর অ্যাপের কোড
+    - `login.secondFactorCodeHint`: 6 digits. The code changes every 30 seconds. / ৬টি সংখ্যা। কোডটি প্রতি ৩০ সেকেন্ডে বদলে যায়।
+    - `login.secondFactorSubmit`: Verify / যাচাই করুন
+    - `login.secondFactorCancel`: Cancel / বাতিল করুন
 
 ### 7.5 S-04 Register — `/register`
 
@@ -332,7 +356,12 @@ Every form below has these states: empty · filled · field error (red border, m
   - `registration.showPassword`, `hidePassword`: Show password, Hide password / পাসওয়ার্ড দেখান, পাসওয়ার্ড লুকান
   - `registration.disclaimerConsentLabel`: I accept the disclaimer / আমি দায়মুক্তি বিবৃতি মেনে নিচ্ছি
   - `registration.disclaimerToggle`: Read the disclaimer / দায়মুক্তি বিবৃতি পড়ুন
-  - `registration.disclaimerSupportingTool`, `disclaimerNotLegalAdvice`, `disclaimerCheckInformation`, `disclaimerUserDecides`, `disclaimerContactHelp`: five sentences of the full disclaimer (the longest texts of the page; see the message files)
+  - The five sentences of the full disclaimer (the longest texts of the page):
+    - `registration.disclaimerSupportingTool`: This app is a supporting tool that helps you understand official letters and prepare replies. / এই অ্যাপ একটি সহায়ক টুল। এটি আপনাকে সরকারি চিঠি বুঝতে ও উত্তর তৈরি করতে সাহায্য করে।
+    - `registration.disclaimerNotLegalAdvice`: It is not legal advice (no Rechtsberatung) and does not replace a lawyer or a counselling centre. / এটি আইনি পরামর্শ নয় (Rechtsberatung নয়), এবং এটি আইনজীবী বা পরামর্শ কেন্দ্রের বিকল্প নয়।
+    - `registration.disclaimerCheckInformation`: The AI can make mistakes. Check all information, especially deadlines, before you act. / AI ভুল করতে পারে। কিছু করার আগে সব তথ্য, বিশেষ করে সময়সীমা, যাচাই করুন।
+    - `registration.disclaimerUserDecides`: You alone decide whether to send a letter, and you are responsible for its content. / চিঠি পাঠাবেন কি না, তা শুধু আপনিই ঠিক করেন, এবং চিঠির বিষয়বস্তুর দায় আপনার।
+    - `registration.disclaimerContactHelp`: For complex or important matters, contact the authority directly, a counselling centre (e.g., Caritas, Diakonie) or a lawyer. / জটিল বা গুরুত্বপূর্ণ বিষয়ে সরাসরি কর্তৃপক্ষ, কোনো পরামর্শ কেন্দ্র (যেমন Caritas, Diakonie) বা আইনজীবীর সাথে যোগাযোগ করুন।
   - `registration.privacyConsentLabel`: I accept the privacy terms and agree that health and social data in my letters may be processed. / আমি গোপনীয়তা শর্ত মেনে নিচ্ছি, এবং আমার চিঠিতে থাকা স্বাস্থ্য ও সামাজিক তথ্য প্রক্রিয়া করার সম্মতি দিচ্ছি।
   - `registration.privacyTermsLink`: Read the privacy terms (opens in a new tab) / গোপনীয়তা শর্ত পড়ুন (নতুন ট্যাবে খোলে)
   - `registration.submit`: Create account / অ্যাকাউন্ট তৈরি করুন
@@ -369,7 +398,7 @@ Every form below has these states: empty · filled · field error (red border, m
 ### 7.7 S-06 Reset password — `/reset-password`
 
 - **Components:** Input, Button, Alert, link.
-- **States:** start (only the title, a moment) · request form (the `requestText` sentence, the email field, the button, then the "Back to login" link) · request sent (info, replaces the sentence and the form, takes the focus; the "Back to login" link stays below it) · checking the link (text only) · link does not work (error, then the request form) · new password form (the h1 changes to `passwordReset.newPasswordTitle`; new password with the hint `passwordReset.passwordHint`, then the repeat, each with show/hide) · time is up (then the request form) · shared form states (§7.3).
+- **States:** start (only the title, a moment) · request form (the `requestText` sentence, the email field, the button, then the "Back to login" link) · request sent (info, replaces the sentence and the form, takes the focus; the "Back to login" link stays below it) · checking the link (the title, then `passwordReset.checkingLinkText` with a spinner after it, as the login check; the spinner stands still with "reduce motion") · link does not work (error, then the request form) · new password form (the h1 changes to `passwordReset.newPasswordTitle`; new password with the hint `passwordReset.passwordHint`, then the repeat, each with show/hide) · time is up (then the request form) · shared form states (§7.3).
 - **Texts:**
   - `passwordReset.title`: Reset password / পাসওয়ার্ড রিসেট করুন
   - `passwordReset.requestText`: Enter the email of your account. We will send you a link to set a new password. / আপনার অ্যাকাউন্টের ইমেইল ঠিকানা লিখুন। নতুন পাসওয়ার্ড সেট করার জন্য আমরা আপনাকে একটি লিংক পাঠাব।
@@ -386,7 +415,11 @@ Every form below has these states: empty · filled · field error (red border, m
   - `passwordReset.newPasswordLabel`: New password / নতুন পাসওয়ার্ড
   - `passwordReset.passwordHint`: At least 12 characters / কমপক্ষে ১২টি অক্ষর
   - `passwordReset.passwordRepeatLabel`: Repeat new password / নতুন পাসওয়ার্ডটি আবার লিখুন
-  - `passwordReset.showNewPassword`, `hideNewPassword`, `showRepeatedPassword`, `hideRepeatedPassword`: screen reader names of the show/hide buttons
+  - Screen reader names of the show/hide buttons:
+    - `passwordReset.showNewPassword`: Show new password / নতুন পাসওয়ার্ড দেখান
+    - `passwordReset.hideNewPassword`: Hide new password / নতুন পাসওয়ার্ড লুকান
+    - `passwordReset.showRepeatedPassword`: Show repeated password / আবার লেখা পাসওয়ার্ড দেখান
+    - `passwordReset.hideRepeatedPassword`: Hide repeated password / আবার লেখা পাসওয়ার্ড লুকান
   - `passwordReset.newPasswordSubmit`: Save new password / নতুন পাসওয়ার্ড সংরক্ষণ করুন
   - `passwordReset.apiErrorTitle`: That did not work / কাজটি হয়নি
   - `passwordReset.backToLoginLink`: Back to login / লগইনে ফিরে যান
@@ -423,7 +456,7 @@ Every user page first shows the account check: loading (`userRouteGuard.loadingT
 
 ### 7.11 S-13 Profile — `/profile` (partly built)
 
-- **Components:** two Cards in one column (max 640 px), each with an h2; Input, Label, Button (outline "Edit personal data", primary "Save changes", outline "Cancel"), Alert, status text.
+- **Components:** three Cards in one column (max 640 px), each with an h2: Account, Personal data, Security (with the 2FA settings, h3); Input, Label, Button (outline "Edit personal data", primary "Save changes", outline "Cancel"), Alert, status text. S-13 v2.2 draws only Account and Personal data; the Security card keeps its built look until a later S-13 version (§6).
 - **Account card:** a list of label and value: customer number with hint; email (read-only) with hint.
 - **Personal data card, read view:** the title and one sentence, then a list of label and value: name, date of birth (DD.MM.YYYY), address in one line (`lang="de"`); button "Edit personal data".
 - **Personal data card, edit form (order, checked in the code):** first name; last name; date of birth with the registration hint; street and number; postal code (with hint) and city (one row from 768 px, widths 1 : 2; built today, Design System v2.1 changes the hints and the shared row in TASKS T-435). The fields start with the saved values; the address fields have `lang="de"`. Save and Cancel are stacked on phones and side by side from 768 px. When the form opens, the focus goes to first name.
@@ -447,6 +480,52 @@ Every user page first shows the account check: loading (`userRouteGuard.loadingT
   - `profile.apiErrorTitle`: Changes not saved / পরিবর্তন সংরক্ষণ হয়নি
   - `profile.possibleExistingAccountText`: These details match another account, so they were not saved. Please check your name and date of birth. / এই তথ্য অন্য একটি অ্যাকাউন্টের সাথে মিলে যায়, তাই সংরক্ষণ হয়নি। অনুগ্রহ করে আপনার নাম ও জন্ম তারিখ দেখে নিন।
   - The field labels and hints come from the `registration` and `completeProfile` groups (§7.5, §7.9).
+- **Security card (built, PRD A-02, A-03; not in S-13 v2.2):** the title (h2), one sentence, the outline button "Change password", a status line (`role="status"`, always in the page), then the 2FA settings.
+  - **Password change form:** it opens in place of the button, and the focus goes to the current password. Fields in this order: current password; new password with the hint `profile.passwordHint`; repeat; and, only when 2FA is on, the code field of the 2FA settings (label `profile.twoFactorCodeLabel`, hint `profile.twoFactorCodeHint`, `inputmode="numeric"`, `autocomplete="one-time-code"`, `maxlength="6"`). Each password field has a show/hide button. Hints sit between the label and the input (built today; T-435 moves them). Save (primary, spinner after its text) and Cancel (outline, disabled while saving): stacked on phones, side by side from 768 px.
+  - **Errors:** a wrong current password (`fieldErrors.current_password_wrong`), a refused new password (`fieldErrors.password_rejected`) and a wrong code (`fieldErrors.second_factor_code_wrong`) show at their field and in the error summary (`completeProfile.errorSummaryTitle`, takes the focus). "Log in again needed" shows an error alert with `profile.passwordErrorTitle` and `profile.recentLoginRequiredText`; any other error shows `profile.passwordErrorTitle` with the text of `errors.<code>` (§7.14).
+  - **After Save or Cancel:** the form goes away and the focus goes back to "Change password"; after Save the status line shows `profile.passwordChangedText`, which clears itself after a while, as the personal data status.
+- **2FA settings (built design-independent, TASKS T-108, MEMORY D-292; the same part shows on the admin 2FA gate, §7.13):** a `section` labelled by its title (`h3` here), an error alert (when shown), the content, and a status line (`role="status"`, always in the page).
+  - **States:** loading (`profile.twoFactorLoadingText` with a spinner) · load error (error alert `profile.twoFactorErrorTitle` with the text of `errors.<code>`) · 2FA off (`profile.twoFactorOffText`, outline button "Turn on 2FA", with the spinner after its text while the setup starts) · setup (`profile.twoFactorSetupText`; the QR code image of the API, 192 × 192 px, alt `profile.twoFactorQrCodeAlt`; the setup key: a read-only field, hidden like a password, `autocomplete="off"`, with its hint between label and input and a show/hide button; then the code form: label, hint, code field (`inputmode="numeric"`, `autocomplete="one-time-code"`, `maxlength="6"`), "Confirm code" (primary) and Cancel (outline, disabled while the code is checked), stacked on phones, side by side from 768 px) · 2FA on (`profile.twoFactorOnText`, outline button "Turn off 2FA") · turn off (`profile.twoFactorTurnOffText`, then the same code form with "Turn off 2FA" as its submit button).
+  - **Focus:** when the code form opens, the focus goes to the code field; after a failed submit the error summary (`completeProfile.errorSummaryTitle`, one link to the code field) takes the focus; after "Confirm code", "Turn off 2FA" or Cancel the form goes away and the focus goes back to the button "Turn on 2FA" or "Turn off 2FA".
+  - **Messages:** the code is checked when it loses focus and on submit (`fieldErrors.six_digits_required`; a wrong or expired code `fieldErrors.second_factor_code_wrong`); every other error shows the error alert `profile.twoFactorErrorTitle` with the text of `errors.<code>`, and the focus stays where it was; after a change the status line shows `profile.twoFactorTurnedOnText` or `profile.twoFactorTurnedOffText` and clears itself after a while; Cancel shows no text.
+- **Texts of the Security card and the 2FA settings:**
+  - `profile.securityTitle`: Security / নিরাপত্তা
+  - `profile.securityText`: Change the password you use to log in. / লগইনের পাসওয়ার্ড পরিবর্তন করুন।
+  - `profile.changePasswordButton`: Change password / পাসওয়ার্ড পরিবর্তন করুন
+  - `profile.currentPasswordLabel`: Current password / বর্তমান পাসওয়ার্ড
+  - `profile.newPasswordLabel`: New password / নতুন পাসওয়ার্ড
+  - `profile.passwordHint`: At least 12 characters / কমপক্ষে ১২টি অক্ষর
+  - `profile.passwordRepeatLabel`: Repeat new password / নতুন পাসওয়ার্ডটি আবার লিখুন
+  - `profile.showCurrentPassword`: Show current password / বর্তমান পাসওয়ার্ড দেখান
+  - `profile.hideCurrentPassword`: Hide current password / বর্তমান পাসওয়ার্ড লুকান
+  - `profile.showNewPassword`: Show new password / নতুন পাসওয়ার্ড দেখান
+  - `profile.hideNewPassword`: Hide new password / নতুন পাসওয়ার্ড লুকান
+  - `profile.showRepeatedPassword`: Show repeated password / আবার লেখা পাসওয়ার্ড দেখান
+  - `profile.hideRepeatedPassword`: Hide repeated password / আবার লেখা পাসওয়ার্ড লুকান
+  - `profile.savePasswordButton`: Save new password / নতুন পাসওয়ার্ড সংরক্ষণ করুন
+  - `profile.passwordChangedText`: Your password is changed. Your other devices are logged out. / আপনার পাসওয়ার্ড পরিবর্তন হয়েছে। আপনার অন্য ডিভাইসগুলো থেকে লগআউট করা হয়েছে।
+  - `profile.passwordErrorTitle`: Password not changed / পাসওয়ার্ড পরিবর্তন হয়নি
+  - `profile.recentLoginRequiredText`: This took too long. Please enter your current password again and save. / অনেক সময় লেগেছে। অনুগ্রহ করে বর্তমান পাসওয়ার্ডটি আবার লিখে সংরক্ষণ করুন।
+  - `profile.twoFactorTitle`: Two-factor authentication (2FA) / টু-ফ্যাক্টর অথেনটিকেশন (2FA)
+  - `profile.twoFactorLoadingText`: Checking 2FA … / 2FA দেখা হচ্ছে …
+  - `profile.twoFactorOffText`: 2FA is off. With 2FA, every login also asks for a code from an authenticator app on your phone. / 2FA বন্ধ আছে। 2FA চালু থাকলে প্রতিটি লগইনে আপনার ফোনের অথেনটিকেটর অ্যাপের একটি কোডও লাগে।
+  - `profile.twoFactorOnText`: 2FA is on. Every login asks for a code from your authenticator app. / 2FA চালু আছে। প্রতিটি লগইনে আপনার অথেনটিকেটর অ্যাপের একটি কোড লাগে।
+  - `profile.turnOnTwoFactorButton`: Turn on 2FA / 2FA চালু করুন
+  - `profile.turnOffTwoFactorButton`: Turn off 2FA / 2FA বন্ধ করুন
+  - `profile.twoFactorSetupText`: Scan the QR code with your authenticator app. Then enter the code that the app shows. / আপনার অথেনটিকেটর অ্যাপ দিয়ে QR কোডটি স্ক্যান করুন। তারপর অ্যাপে দেখানো কোডটি লিখুন।
+  - `profile.twoFactorQrCodeAlt`: QR code for your authenticator app / আপনার অথেনটিকেটর অ্যাপের জন্য QR কোড
+  - `profile.twoFactorSecretLabel`: Setup key / সেটআপ কী
+  - `profile.twoFactorSecretHint`: If your app cannot scan the QR code, type this key into the app. / আপনার অ্যাপ QR কোড স্ক্যান করতে না পারলে এই কী-টি অ্যাপে লিখুন।
+  - `profile.showTwoFactorSecret`: Show setup key / সেটআপ কী দেখান
+  - `profile.hideTwoFactorSecret`: Hide setup key / সেটআপ কী লুকান
+  - `profile.twoFactorCodeLabel`: Code from your authenticator app / অথেনটিকেটর অ্যাপের কোড
+  - `profile.twoFactorCodeHint`: 6 digits. The code changes every 30 seconds. / ৬টি সংখ্যা। কোডটি প্রতি ৩০ সেকেন্ডে বদলে যায়।
+  - `profile.confirmTwoFactorButton`: Confirm code / কোড নিশ্চিত করুন
+  - `profile.twoFactorTurnOffText`: To turn off 2FA, enter the current code from your authenticator app. / 2FA বন্ধ করতে আপনার অথেনটিকেটর অ্যাপের বর্তমান কোডটি লিখুন।
+  - `profile.twoFactorTurnedOnText`: 2FA is now on. / 2FA এখন চালু।
+  - `profile.twoFactorTurnedOffText`: 2FA is now off. / 2FA এখন বন্ধ।
+  - `profile.twoFactorErrorTitle`: 2FA not changed / 2FA পরিবর্তন হয়নি
+  - The Cancel buttons use `profile.cancelButton`.
 
 ### 7.12 S-25 Not found (404)
 
@@ -455,6 +534,100 @@ Every user page first shows the account check: loading (`userRouteGuard.loadingT
   - `notFound.title`: Page not found / পাতাটি খুঁজে পাওয়া যায়নি
   - `notFound.text`: This page does not exist or was moved. Check the address, or go to the start page. / এই পাতাটি নেই বা সরিয়ে নেওয়া হয়েছে। ঠিকানাটি দেখে নিন, অথবা শুরুর পাতায় যান।
   - `notFound.startPageLink`: Go to the start page / শুরুর পাতায় যান
+
+### 7.13 S-16 Admin access gate — `/admin` (as built)
+
+Built design-independent from Design System v1.1 parts (TASKS T-117, T-118; MEMORY D-293, D-300). The approved look is S-16 v1.1 (§6, TASKS T-449).
+
+- **Routes:** `/admin` has no content of its own; it opens `/admin/authorities` (S-17). Every admin page uses this frame.
+- **Checks, in order:** first the account check of §7.8 (loading text, or the error alert with "Try again"); then the admin check. While a check runs, there is no admin navigation.
+- **Admin check states:**
+  - loading: `adminRouteGuard.loadingText` with a spinner;
+  - not an admin, or the API answers `403 forbidden`: the app opens `/dashboard` and replaces the history entry; no layout;
+  - a login that still waits for its 2FA code: the app opens `/login` with the page as `next`, where the 2FA step of §7.4 asks for the code, then comes back; no layout;
+  - the session ended or the account is deleted: the login page with its own message (§7.4); no layout here;
+  - the API answers `403 mfa_required`: the 2FA gate (below);
+  - the API answers `403 admin_session_expired` (8 hours after the login): "Log in again" (below);
+  - any other error: an error alert with `adminRouteGuard.errorTitle` and the text of `errors.<code>` (§7.14), then the primary button `adminRouteGuard.retryButton`, which runs the check again; the focus does not move.
+- **Admin layout (after both checks):** one column with the navigation above the admin page, 32 px between them; from 768 px the navigation is a 224 px column on the left and the page fills the rest. No menu button and no drawer.
+- **Admin navigation:** a `nav` landmark named `adminNavigation.navigationLabel`; in it, in this order: the badge `adminNavigation.adminLabel` (Badge `info`); a list with one link per built admin page (today only `adminNavigation.authoritiesLink` to `/admin/authorities`); the link `adminNavigation.userAreaLink` to `/dashboard`. The links have the link look (`linkClassName`), body text; the open page has `aria-current="page"` and weight 500. No icons are built.
+- **2FA gate:** the page `h1` `adminRouteGuard.twoFactorSetupTitle`, the text `adminRouteGuard.twoFactorSetupText`, then the 2FA settings of §7.11 with their title as `h2`. After a good code the admin check runs again; the admin page replaces the gate, and its `h1` takes the focus (`tabindex="-1"`).
+- **Log in again:** an error alert with `adminRouteGuard.sessionExpiredTitle` and `adminRouteGuard.sessionExpiredText`, then the primary button `adminRouteGuard.logInAgainButton`. It logs out in this browser (spinner after its text while it runs); the login page then opens with the page as `next` and the "session ended" message of §7.4. If the logout fails, the button works again; no message. The focus does not move.
+- **Texts:**
+  - `adminRouteGuard.loadingText`: Checking your admin access … / আপনার অ্যাডমিন অ্যাক্সেস যাচাই করা হচ্ছে …
+  - `adminRouteGuard.errorTitle`: The admin area could not be loaded / অ্যাডমিন অংশ লোড করা যায়নি
+  - `adminRouteGuard.retryButton`: Try again / আবার চেষ্টা করুন
+  - `adminRouteGuard.twoFactorSetupTitle`: Admin access needs 2FA / অ্যাডমিন অ্যাক্সেসের জন্য 2FA লাগে
+  - `adminRouteGuard.twoFactorSetupText`: The admin area needs two-factor authentication (2FA). Turn on 2FA with your authenticator app to continue. / অ্যাডমিন অংশে টু-ফ্যাক্টর অথেনটিকেশন (2FA) লাগে। চালিয়ে যেতে আপনার অথেনটিকেটর অ্যাপ দিয়ে 2FA চালু করুন।
+  - `adminRouteGuard.sessionExpiredTitle`: Admin session ended / অ্যাডমিন সেশন শেষ হয়ে গেছে
+  - `adminRouteGuard.sessionExpiredText`: 8 hours have passed since your login. Please log in again. / আপনার লগইনের পর ৮ ঘণ্টা পার হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।
+  - `adminRouteGuard.logInAgainButton`: Log in again / আবার লগইন করুন
+  - `adminNavigation.navigationLabel` (screen reader name): Admin navigation / অ্যাডমিন নেভিগেশন
+  - `adminNavigation.adminLabel`: Admin / অ্যাডমিন
+  - `adminNavigation.authoritiesLink`: Authorities / কর্তৃপক্ষসমূহ
+  - `adminNavigation.userAreaLink`: Back to the user area / ব্যবহারকারী অংশে ফিরে যান
+  - The 2FA settings use the texts of §7.11; the account check uses §7.8.
+
+### 7.14 Error texts (`errors.*`)
+
+An error alert shows the text of its error code (`errors.<code>`). Designs show these texts, not the key. Every key of the message files:
+
+- `errors.malformed_request`: Your request could not be read. Please try again. / আপনার অনুরোধটি পড়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।
+- `errors.authentication_required`: Please log in to continue. / চালিয়ে যেতে অনুগ্রহ করে লগইন করুন।
+- `errors.invalid_token`: Your login has expired. Please log in again. / আপনার লগইনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।
+- `errors.session_expired`: Your session has expired. Please log in again. / আপনার সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।
+- `errors.account_deleted`: This account has been deleted. / এই অ্যাকাউন্টটি মুছে ফেলা হয়েছে।
+- `errors.profile_incomplete`: Please complete your profile first. / অনুগ্রহ করে আগে আপনার প্রোফাইল সম্পূর্ণ করুন।
+- `errors.account_read_only`: Your account is read-only. Choose a plan to use this feature. / আপনার অ্যাকাউন্ট এখন শুধু দেখার জন্য। এই সুবিধা ব্যবহার করতে একটি প্ল্যান বেছে নিন।
+- `errors.forbidden`: You are not allowed to do this. / আপনার এটি করার অনুমতি নেই।
+- `errors.mfa_required`: Please complete two-step verification first. / অনুগ্রহ করে আগে দুই ধাপের যাচাই সম্পূর্ণ করুন।
+- `errors.admin_session_expired`: Your admin session has expired. Please log in again. / আপনার অ্যাডমিন সেশনের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে আবার লগইন করুন।
+- `errors.not_found`: This item could not be found. / এটি খুঁজে পাওয়া যায়নি।
+- `errors.invalid_state`: This action is not possible right now. / এই কাজটি এখন করা যাচ্ছে না।
+- `errors.request_too_large`: The upload is too large. All files together may be at most 30 MB. / আপলোডটি খুব বড়। সব ফাইল মিলিয়ে সর্বোচ্চ ৩০ MB হতে পারে।
+- `errors.validation_failed`: Some entries are not correct. Please check the marked fields. / কিছু তথ্য সঠিক নয়। অনুগ্রহ করে চিহ্নিত ঘরগুলো দেখুন।
+- `errors.rate_limited`: Too many requests. Please wait a moment and try again. / অনেক বেশি অনুরোধ এসেছে। অনুগ্রহ করে একটু অপেক্ষা করে আবার চেষ্টা করুন।
+- `errors.internal_error`: Something went wrong on our side. Please try again later. / আমাদের দিকে একটি সমস্যা হয়েছে। অনুগ্রহ করে পরে আবার চেষ্টা করুন।
+- `errors.service_unavailable`: The service is not available right now. Please try again later. / সেবাটি এখন পাওয়া যাচ্ছে না। অনুগ্রহ করে পরে আবার চেষ্টা করুন।
+- `errors.invalid_verification_code`: The code is not correct or has expired. Please request a new code. / কোডটি সঠিক নয় অথবা এর মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে নতুন কোড চেয়ে নিন।
+- `errors.possible_existing_account`: An account with these details may already exist. Please log in or reset your password. / এই তথ্য দিয়ে হয়তো আগে থেকেই একটি অ্যাকাউন্ট আছে। অনুগ্রহ করে লগইন করুন অথবা পাসওয়ার্ড রিসেট করুন।
+- `errors.reactivation_available`: A deleted account with these details exists. You can reactivate it. / এই তথ্য দিয়ে একটি মুছে ফেলা অ্যাকাউন্ট আছে। আপনি এটি আবার চালু করতে পারেন।
+- `errors.password_rejected`: This password is not safe. Please choose another password. / এই পাসওয়ার্ডটি নিরাপদ নয়। অনুগ্রহ করে অন্য একটি পাসওয়ার্ড বেছে নিন।
+- `errors.recent_login_required`: For your safety, please log in again to do this. / আপনার নিরাপত্তার জন্য এই কাজটি করতে অনুগ্রহ করে আবার লগইন করুন।
+- `errors.authority_not_found`: This authority is not available. / এই কর্তৃপক্ষ এখন পাওয়া যাচ্ছে না।
+- `errors.data_export_expired`: This data export has expired. Please create a new export. / এই ডেটা এক্সপোর্টের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে নতুন এক্সপোর্ট তৈরি করুন।
+- `errors.transaction_limit_reached`: Your monthly limit is used up. Choose a bigger plan or wait until next month. / আপনার এই মাসের সীমা শেষ হয়ে গেছে। বড় একটি প্ল্যান বেছে নিন অথবা পরের মাস পর্যন্ত অপেক্ষা করুন।
+- `errors.file_too_large`: A file is too large. Each file may be at most 10 MB. / একটি ফাইল খুব বড়। প্রতিটি ফাইল সর্বোচ্চ ১০ MB হতে পারে।
+- `errors.unsupported_file_type`: This file type is not supported. Please use JPEG, PNG, HEIC or PDF. / এই ধরনের ফাইল সমর্থিত নয়। অনুগ্রহ করে JPEG, PNG, HEIC অথবা PDF ব্যবহার করুন।
+- `errors.too_many_pages`: A letter may have at most 10 pages. / একটি চিঠিতে সর্বোচ্চ ১০টি পাতা থাকতে পারে।
+- `errors.invalid_pdf`: This PDF cannot be used. Please upload a PDF without a password, forms or attachments. / এই PDF ব্যবহার করা যাচ্ছে না। অনুগ্রহ করে পাসওয়ার্ড, ফর্ম বা সংযুক্তি ছাড়া একটি PDF আপলোড করুন।
+- `errors.letter_not_retryable`: This letter cannot be tried again. / এই চিঠির জন্য আবার চেষ্টা করা যাবে না।
+- `errors.authority_change_not_allowed`: The authority cannot be changed now. / এখন কর্তৃপক্ষ পরিবর্তন করা যাবে না।
+- `errors.authority_unchanged`: This authority is already selected. / এই কর্তৃপক্ষ আগে থেকেই বেছে নেওয়া আছে।
+- `errors.chat_message_limit_reached`: You have reached the message limit for this letter. / এই চিঠির জন্য বার্তার সীমা শেষ হয়ে গেছে।
+- `errors.recipient_address_missing`: The recipient address is missing. Please add it first. / প্রাপকের ঠিকানা নেই। অনুগ্রহ করে আগে ঠিকানাটি যোগ করুন।
+- `errors.download_token_invalid`: This link has expired. Please open the page again. / এই লিংকের মেয়াদ শেষ হয়ে গেছে। অনুগ্রহ করে পাতাটি আবার খুলুন।
+- `errors.malware_detected`: The file may be harmful, so it was not accepted. Please upload a different file. / ফাইলটি ক্ষতিকর হতে পারে, তাই নেওয়া হয়নি। অনুগ্রহ করে অন্য একটি ফাইল আপলোড করুন।
+- `errors.letter_unreadable`: The letter could not be read. Please upload clearer pages as a new letter. / চিঠিটি পড়া যায়নি। অনুগ্রহ করে আরও পরিষ্কার পাতা দিয়ে নতুন করে আপলোড করুন।
+- `errors.authority_not_supported`: This authority is not supported yet. If this is wrong, please choose the authority yourself. / এই কর্তৃপক্ষ এখনও সমর্থিত নয়। ভুল মনে হলে অনুগ্রহ করে নিজে কর্তৃপক্ষ বেছে নিন।
+- `errors.invalid_llm_output`: The answer could not be created. Please try again. / উত্তর তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।
+- `errors.llm_unavailable`: The AI is not available right now. Please try again in a few minutes. / AI এখন পাওয়া যাচ্ছে না। অনুগ্রহ করে কয়েক মিনিট পরে আবার চেষ্টা করুন।
+- `errors.pdf_rendering_failed`: The PDF could not be created. Please try again. / PDF তৈরি করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।
+- `errors.subscription_already_active`: You already have an active subscription. / আপনার ইতিমধ্যে একটি চালু সাবস্ক্রিপশন আছে।
+- `errors.plan_not_available`: This plan is not available right now. / এই প্ল্যানটি এখন পাওয়া যাচ্ছে না।
+- `errors.no_billing_account`: You do not have a subscription yet. / আপনার এখনও কোনো সাবস্ক্রিপশন নেই।
+- `errors.authority_name_exists`: An authority with this name already exists. / এই নামে একটি কর্তৃপক্ষ আগে থেকেই আছে।
+- `errors.field_not_allowed_for_source_type`: This field cannot be used for this source type. / এই ধরনের উৎসের জন্য এই ঘরটি ব্যবহার করা যায় না।
+- `errors.active_trial_plan_exists`: Another trial plan is already active. / আরেকটি ট্রায়াল প্ল্যান আগে থেকেই চালু আছে।
+- `errors.price_not_allowed_for_trial_plan`: A trial plan cannot have a price. / ট্রায়াল প্ল্যানের কোনো দাম থাকতে পারে না।
+- `errors.robots_disallowed`: The website does not allow reading this page. / ওয়েবসাইটটি এই পাতা পড়ার অনুমতি দেয় না।
+- `errors.fetch_failed`: The page could not be loaded. / পাতাটি লোড করা যায়নি।
+- `errors.no_text_layer`: The PDF has no text that can be read. / PDF-এ পড়ার মতো কোনো লেখা নেই।
+- `errors.empty_content`: The source has no content. / উৎসে কোনো লেখা নেই।
+- `errors.embedding_failed`: The source could not be indexed. Please try again. / উৎসটি ইনডেক্স করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।
+- `errors.network_error`: No connection to the server. Please check your internet and try again. / সার্ভারের সাথে সংযোগ হয়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।
+- `errors.unexpected_response`: Something went wrong. Please try again later. / একটি সমস্যা হয়েছে। অনুগ্রহ করে পরে আবার চেষ্টা করুন।
+- `errors.fallback`: Something went wrong. Please try again. / একটি সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।
 
 ## 8. Output Format for Every Approved Design
 
@@ -541,3 +714,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-20 | 0.24 | §6 row S-17: "Built in app" yes, built design-independent from Design System v1.1 parts (TASKS T-119, MEMORY D-301); header source list up to D-301 |
 | 2026-12-20 | 0.25 | Approved design batch (MEMORY D-303): §6 site header "Approved v2.0" (TASKS T-439), new row Logo "Approved v1.0" (T-438), S-03 and S-04 "Approved v2.0" (T-440, T-441), S-05, S-06 and S-08 "Approved v1.0" (T-442 – T-444), S-09 "Approved v2.0" (T-445), S-13 "Approved v2.1" (T-446; v2.0 kept, v2.1 is built), S-25 "Approved v2.0" (T-447), with notes on the open parts (S-03 2FA step, S-05 reactivation mode, S-25 title split), the Bengali 13 px texts at 13/21 px, the never-approved v1.0 drafts of S-09, S-13 and S-25, the logo font link and the missing S-05 contrast number. §8.5 optional `screens.html`, asset files, no drafts or explorations. Header source list D-303 |
 | 2026-12-21 | 0.26 | Design System v2.1 component looks built (TASKS T-434, MEMORY D-304): §6 row "Design System" "Partly implemented v2.1 (T-433, T-436, T-437, T-434; T-435 open)"; §3.4 buttons use `text-button`, weight 500 in place of `font-semibold` except the German app name until T-439; §7.1 the 64 px header and the 32 px header controls (44 px on touch), Log out below 640 px a 32 px icon square, menu focus on the checked item; §7.2 Bengali tagline line heights 28 and 39 px; header source list D-304 |
+| 2026-12-21 | 0.27 | Design batch of 2026-12-21 (MEMORY D-305): header: approved look Design System v2.2, source list D-305; §4 the logo is an approved image asset; §5 focus note as built after T-434 and the v2.2 invalid focus, the motion rule (reduce motion, loops stop after 5 s), the 21.12 decisions as rules to come, the logo files as approved assets; §6 Design System "Approved v2.2" with the built state, site header v2.1, S-03 v2.1, S-04 v2.1, S-05 v1.1, S-06 v1.1, S-08 v1.2 (to build), S-09 v2.1, S-13 v2.2, S-16 "Approved v1.1", S-25 v2.1, notes on which file wins, Bengali 13/18 notes removed; §7.3 the summary key groups and two field errors; §7.4 the 2FA step as built; §7.5 the five disclaimer sentences; §7.7 the checking state with a spinner and the four show/hide names; §7.11 the Security card and the 2FA settings as built; new §7.13 S-16 as built; new §7.14 every `errors.*` text |
