@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.35
+**Document Version:** 1.36
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -580,11 +580,12 @@ Total: 450 tasks.
   - Read: DESIGN_HANDOFF §5, §7, §9; `docs/design/design-system/v2.1/spec.md` §3.4, §3.5; MEMORY D-290, D-291, D-294
   - Learn: An accessible field structure with subgrid and `aria-describedby`
 
-- [ ] **T-438** · Frontend: logo v1.0 as favicon and app icons
+- [x] **T-438** · Frontend: logo v1.0 as favicon and app icons
   - Done when: the favicon, the Apple touch icon and the web app manifest icons come from the logo v1.0 files (`spec.md` §6: `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, the app icons 192 and 512 px, the maskable icon with `purpose: "maskable"`), copied from `docs/design/logo/v1.0/` (the design folder stays unchanged); the generated placeholder icons (`app/icon.tsx`, `app/apple-icon.tsx`, `app/icon.svg`) are replaced; the brand tokens of `spec.md` §5 exist in light and dark. Tests check the icon links and the manifest icons. All checks pass. After the merge, the DESIGN_HANDOFF §6 row "Logo" says "Partly implemented v1.0 (T-438; T-439 open)"
   - Depends on: T-450
   - Read: DESIGN_HANDOFF §5, §6, §9; `docs/design/logo/v1.0/`; `docs/design/design-system/v2.2/spec.md` §3.7; MEMORY D-297, D-303, D-305
   - Learn: App icons, maskable icons and the web app manifest
+  - Note: the app files are copies of the approved files without their C2PA provenance block: `app/icon.svg` without the `<metadata>` element and the then-unused `xmlns:c2pa` attribute, the four PNGs without their `caBX` chunk (every other chunk byte for byte); `app/favicon.ico` is a byte copy. The manifest uses the dark tiles at the old `/icons/` addresses. The brand tokens are linked as Tailwind colours now, unused until T-439 (MEMORY D-310)
 
 - [ ] **T-439** · Frontend: site header v2.1
   - Done when: the site header matches `docs/design/site-header/v2.1/` (`design.html`, `spec.md`; not v2.0) in light and dark, in English and Bengali, at the four widths, with the logo mark of logo v1.0 next to the app name (`aria-hidden="true"`, no loop in the header; logo `spec.md` §4). The buttons, their order, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.1). Tests cover the new parts. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 rows "Site header" and "Logo" say "Implemented v2.1" and "Implemented v1.0"
@@ -3082,3 +3083,4 @@ Total: 450 tasks.
 | 2026-12-21 | 1.33 | T-435 done: Design System v2.1 form structure, hints under the inputs with the shared field parts, subgrid field rows, error summary links 44 px on touch (MEMORY D-306) |
 | 2026-12-21 | 1.34 | T-440 Note: the contrast on `--glass` is given by Design System v2.3 (MEMORY D-308) |
 | 2026-12-21 | 1.35 | T-450 done: visual regression with screenshot baselines; "Done when" now names only the Design System states that built pages show (MEMORY D-309, K-78) |
+| 2026-12-21 | 1.36 | T-438 done: logo v1.0 favicon (SVG and ICO), Apple touch icon and manifest icons, copied without the C2PA provenance block; brand tokens in light and dark; Note (MEMORY D-310) |

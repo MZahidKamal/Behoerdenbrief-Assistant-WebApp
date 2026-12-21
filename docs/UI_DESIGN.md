@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.19
+**Document Version:** 0.20
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -57,7 +57,7 @@ The status colours (deadline, danger, success) are **outside** the 60-30-10 shar
 
 ### 3.2 Tokens
 
-All colours are CSS variables in `app/globals.css`, so a dark theme can be added later without changing components (§19 UI-O3). **Light theme only for now.**
+All colours are CSS variables in `app/globals.css`, so the themes change without changing components (§19 UI-O3). Light, dark and system theme are built (TASKS T-437, MEMORY D-299); the dark values are in the `.dark` block of `app/globals.css`.
 
 The token names follow the **shadcn/ui theme variables** (§9), so its components use our palette without changes **(verify the variable names in the shadcn/ui version in use)**. Project tokens that shadcn/ui does not have are marked "own".
 
@@ -100,6 +100,9 @@ Every text pair below was computed against WCAG 2.2 AA (text at least 4.5:1, UI 
 | `--midnight-muted` (own) | `#C7CCE0` | Muted text on midnight | 11.25 on midnight |
 | `--glow` (own) | `#A5B4FC` | Step numbers, icons and orbit rings on midnight | 9.01 on midnight |
 | `--focus-halo` (own) | `#E0E7FF` | 4 px halo around a focused input | decorative |
+| `--brand-indigo` (own) | `#4338CA` (dark `#8E95FF`) | Logo colours, unused in the UI until T-439 (logo v1.0 `spec.md` §5, MEMORY D-310) | logo, not text |
+| `--brand-sky` (own) | `#0284C7` (dark `#38BDF8`) | Logo colours, unused in the UI until T-439 | logo, not text |
+| `--brand-amber` (own) | `#B45309` (dark `#F5B94A`) | Logo colours, unused in the UI until T-439 | logo, not text |
 | `--sidebar` and `--sidebar-*` | as `secondary`, `foreground`, `primary`, `ring` | shadcn/ui sidebar variables mapped to the same values | as above |
 
 ### 3.3 Rules
@@ -376,9 +379,9 @@ Every data area has these states. Texts come from the message files.
 
 ### 18.1 Brand
 
-- App name and logo are still open (§19 UI-O2). Until then the name "Behördenbrief Assistant" is set in the font as a word mark with a simple icon (letter with a check mark) in `primary`.
-- PWA (PRD P-01, P-02, TASKS T-058): icons 192 and 512 px (also maskable) and a 180 px Apple touch icon, `primary` background with a white mark; manifest `theme_color` `#4338CA`, `background_color` `#F6F7FB`, the values of the `primary` and `background` tokens; `app/icon.svg` and `lib/brand/app-mark.tsx` use the same colours (MEMORY D-244). All icons are drawn in code from one mark in `lib/brand/app-mark.tsx`, so a new logo (§19 UI-O2) changes one file (MEMORY D-148). **(Verify the current iOS splash screen requirements: still open, checked on an installed PWA on iPhone in TASKS T-324.)**
-- Favicon: the same mark as SVG and 32 px PNG.
+- The logo is logo v1.0 (`docs/design/logo/v1.0/`, MEMORY D-303); its mark comes into the site header in TASKS T-439. Until then the header shows the name "Behördenbrief Assistant" as a word mark.
+- PWA (PRD P-01, P-02, TASKS T-058, T-438): the manifest icons of 192 and 512 px and the maskable icon of 512 px are the dark tiles of logo v1.0 in `public/icons/` (same addresses as before); the 180 px Apple touch icon is `app/apple-icon.png`. Manifest `theme_color` `#4338CA` and `background_color` `#F5F6FA`, the values of the `primary` and `background` tokens, come from `lib/brand/brand-colours.ts`. The icon files are copies of the approved files without their C2PA provenance block (no `<metadata>` and `xmlns:c2pa` in the SVG, no `caBX` chunk in the PNGs; the ICO as it is), and a later logo version is copied the same way (MEMORY D-310). **(Verify the current iOS splash screen requirements: still open, checked on an installed PWA on iPhone in TASKS T-324.)**
+- Favicon: `favicon.svg` of logo v1.0 as `app/icon.svg` (light and dark colours through `prefers-color-scheme`) and `favicon.ico` (16, 32 and 48 px) as `app/favicon.ico`.
 
 ### 18.2 Disclaimer placement (PRD §10)
 
@@ -391,7 +394,7 @@ Every data area has these states. Texts come from the message files.
 | # | Question |
 |---|---|
 | UI-O1 | Numbers in Bengali UI text: Bengali digits (১২) or Latin digits (12)? Dates and amounts taken from German letters are proposed to stay in Latin digits |
-| UI-O2 | App name and logo for the PWA icon and splash screen (PRD P-02) |
+| UI-O2 | App name and logo for the PWA icon and splash screen (PRD P-02). **Closed 2026-12-20:** by logo v1.0 (MEMORY D-303). **Built 2026-12-21:** favicon and PWA icons (TASKS T-438, MEMORY D-310); the mark in the header comes in T-439 |
 | UI-O3 | Dark theme later (the tokens are prepared). **Decided 2026-12-19:** light, dark and system theme with Design System v2.1 and next-themes, stored per browser (MEMORY D-294; TASKS T-433). **Built 2026-12-20:** with an own script instead of next-themes (TASKS T-437, MEMORY D-299) |
 | UI-O4 | Default UI language for new visitors: Bengali (proposal) or the browser language. **Decided 2026-12-01:** English; the browser language is not used (MEMORY D-137) |
 
@@ -435,3 +438,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-20 | 0.17 | §4 the v2.1 fonts and type scale as built in TASKS T-436, English and Bengali, the v1.1 "never below 14 px" rule dropped, the 24 px target size for links in small text; §16 the subsets, weights and preload of the five fonts; notes in §3 and §5: T-436 built the type and fonts (MEMORY D-298) |
 | 2026-12-20 | 0.18 | Note in §3.1: T-437 built the theme switch; §19 UI-O3 built with an own script instead of next-themes (MEMORY D-299) |
 | 2026-12-21 | 0.19 | §9.3: Badge as built in T-448 (status icons, in progress, neutral dot) and the new DisabledLink; §13: menu close, focus after close, loops stop within 5 s (MEMORY D-307) |
+| 2026-12-21 | 0.20 | §18.1: logo v1.0 favicon and app icons built in T-438 as copies without the C2PA provenance block, colours in `lib/brand/brand-colours.ts`; manifest `background_color` corrected to `#F5F6FA`; the mark comes into the header in T-439; §3.2 the brand tokens `--brand-indigo`, `--brand-sky`, `--brand-amber`; §3.2 the outdated "Light theme only for now" replaced: light, dark and system theme are built (MEMORY D-299); §19 UI-O2 closed by logo v1.0 (MEMORY D-303, D-310) |
