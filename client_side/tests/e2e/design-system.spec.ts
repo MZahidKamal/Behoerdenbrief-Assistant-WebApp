@@ -33,7 +33,10 @@ import {
 const backgroundColour = "rgb(245, 246, 250)"; // --background #F5F6FA
 const foregroundColour = "rgb(11, 18, 32)"; // --foreground #0B1220
 const ringColour = "rgb(67, 56, 202)"; // --ring and --primary #4338CA
-const primaryPressedColour = "rgb(49, 46, 129)"; // --primary-pressed #312E81
+// The primary button gradient from --primary-highlight #3730A3 to
+// --primary #4338CA (spec.md §3.4).
+const primaryGradient =
+  /^linear-gradient\(.*rgb\(55, 48, 163\).*rgb\(67, 56, 202\).*\)$/;
 const destructiveColour = "rgb(180, 35, 24)"; // --destructive #B42318
 // The 4px --focus-halo #CECCEF around a focused input: the last layer of
 // the box-shadow list that Tailwind writes.
@@ -267,17 +270,49 @@ for (const { pageName, path } of [
   });
 }
 
-test("test_button_is_40px_high_with_10px_corners_and_14px_text", async ({
+test("test_auth_main_button_is_44px_high_with_10px_corners_and_15px_text", async ({
   page,
 }) => {
   await openPageAtWidth(page, "/login", 1440);
 
   const loginButton = page.locator("button[type='submit']");
 
+  // Size lg, the full-width main button on auth pages (spec.md §3.5), with
+  // the 15px weight 400 button text (spec.md §5.3).
   const buttonBox = await loginButton.boundingBox();
-  expect(buttonBox?.height).toBe(40);
+  expect(buttonBox?.height).toBe(44);
   await expect(loginButton).toHaveCSS("border-top-left-radius", "10px");
-  await expect(loginButton).toHaveCSS("font-size", "14px");
+  await expect(loginButton).toHaveCSS("font-size", "15px");
+  await expect(loginButton).toHaveCSS("font-weight", "400");
+});
+
+test("test_default_button_is_36px_high_with_15px_text", async ({ page }) => {
+  await openLoggedInProfile(page, 1440);
+
+  const editButton = page.getByRole("button", { name: "Edit personal data" });
+
+  // Size default (spec.md §3.4 "Sizes", §5.3).
+  const buttonBox = await editButton.boundingBox();
+  expect(buttonBox?.height).toBe(36);
+  await expect(editButton).toHaveCSS("font-size", "15px");
+});
+
+test("test_show_password_button_is_36px_and_centred_in_the_field", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+
+  const passwordField = page.getByLabel("Password", { exact: true });
+  const showButton = page.getByRole("button", { name: "Show password" });
+
+  // Size icon is 36 × 36px (spec.md §3.4 "Sizes"); the button stays in the
+  // middle of the 40px field.
+  const fieldBox = await passwordField.boundingBox();
+  const buttonBox = await showButton.boundingBox();
+  expect([buttonBox?.width, buttonBox?.height]).toEqual([36, 36]);
+  const fieldMiddle = (fieldBox?.y ?? 0) + (fieldBox?.height ?? 0) / 2;
+  const buttonMiddle = (buttonBox?.y ?? 0) + (buttonBox?.height ?? 0) / 2;
+  expect(buttonMiddle).toBeCloseTo(fieldMiddle, 1);
 });
 
 test("test_bengali_button_text_wraps_without_cut_at_375px", async ({
@@ -301,7 +336,7 @@ test("test_bengali_button_text_wraps_without_cut_at_375px", async ({
   // (DESIGN_HANDOFF §3.6).
   await expect(loginButton).toContainText(longBengaliButtonText);
   const buttonBox = await loginButton.boundingBox();
-  expect(buttonBox?.height ?? 0).toBeGreaterThan(40);
+  expect(buttonBox?.height ?? 0).toBeGreaterThan(44);
   const isTextCut = await loginButton.evaluate(
     (button) => button.scrollWidth > button.clientWidth,
   );
@@ -309,17 +344,55 @@ test("test_bengali_button_text_wraps_without_cut_at_375px", async ({
   await expectNoHorizontalScroll(page);
 });
 
-test("test_primary_button_turns_darker_while_pressed", async ({ page }) => {
+test("test_primary_button_shows_gradient_and_turns_flat_while_pressed", async ({
+  page,
+}) => {
   await openHydratedPage(page, "/login");
   await expect(page.locator("button[type='submit']")).toHaveCSS(
-    "background-color",
-    ringColour,
+    "background-image",
+    primaryGradient,
   );
 
   const loginButton = await pressLoginButtonDown(page);
 
-  await expect(loginButton).toHaveCSS("background-color", primaryPressedColour);
+  // Pressed: flat --primary without the gradient (spec.md §3.4).
+  await expect(loginButton).toHaveCSS("background-image", "none");
+  await expect(loginButton).toHaveCSS("background-color", ringColour);
   await page.mouse.up();
+});
+
+test("test_hovered_primary_button_lifts_1px_when_motion_is_allowed", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openHydratedPage(page, "/login");
+  const loginButton = page.locator("button[type='submit']");
+  const restingTop = (await loginButton.boundingBox())?.y ?? 0;
+
+  await loginButton.hover();
+
+  // Hover lift 1px (spec.md §3.2).
+  await expect
+    .poll(async () => ((await loginButton.boundingBox())?.y ?? 0) - restingTop)
+    .toBe(-1);
+});
+
+test("test_hovered_primary_button_does_not_lift_with_reduced_motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHydratedPage(page, "/login");
+  const loginButton = page.locator("button[type='submit']");
+  const restingTop = (await loginButton.boundingBox())?.y ?? 0;
+
+  await loginButton.hover();
+  await expect
+    .poll(() => loginButton.evaluate((button) => button.matches(":hover")))
+    .toBe(true);
+
+  // No motion at all with "reduce motion" (DESIGN_HANDOFF §5).
+  const hoveredTop = (await loginButton.boundingBox())?.y ?? 0;
+  expect(hoveredTop - restingTop).toBe(0);
 });
 
 test("test_pressed_button_shrinks_when_motion_is_allowed", async ({ page }) => {
@@ -345,7 +418,7 @@ test("test_pressed_button_does_not_shrink_with_reduced_motion", async ({
   await page.mouse.up();
 });
 
-test("test_focused_input_shows_2px_ring_border_and_4px_halo", async ({
+test("test_focused_input_shows_1px_accent_border_and_4px_halo", async ({
   page,
 }) => {
   await openHydratedPage(page, "/login");
@@ -357,23 +430,31 @@ test("test_focused_input_shows_2px_ring_border_and_4px_halo", async ({
   await page.locator("#login-password").focus();
   await page.keyboard.press("Shift+Tab");
 
-  // Inputs show a border and the halo instead of the outline (UI_DESIGN
-  // §12, MEMORY D-247).
+  // Inputs show a 1px --accent-text border (#4338CA, the same value as
+  // --ring) and the halo instead of the outline (design.html `.inp.focus`,
+  // MEMORY D-247).
   await expect(emailInput).toBeFocused();
-  await expect(emailInput).toHaveCSS("border-top-width", "2px");
+  await expect(emailInput).toHaveCSS("border-top-width", "1px");
   await expect(emailInput).toHaveCSS("border-top-color", ringColour);
   await expect(emailInput).toHaveCSS("box-shadow", focusHaloShadow);
   await expect(emailInput).toHaveCSS("outline-style", "none");
 });
 
-test("test_invalid_input_keeps_red_border_while_focused", async ({ page }) => {
+test("test_invalid_input_shows_red_border_and_halo_also_while_focused", async ({
+  page,
+}) => {
+  // The 4px halo of --destructive at 14 %, as the browser writes a
+  // color-mix() with transparent (design.html `.inp.err`).
+  const destructiveHaloShadow =
+    /(rgba\(180, 35, 24, 0\.14\)|color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0\.14\)) 0px 0px 0px 4px$/;
   await openHydratedPage(page, "/login");
   await page.getByRole("button", { name: "Log in" }).click();
   const emailInput = page.locator("#login-email");
   await expect(emailInput).toHaveAttribute("aria-invalid", "true");
   await expect(emailInput).not.toBeFocused();
-  await expect(emailInput).toHaveCSS("border-top-width", "2px");
+  await expect(emailInput).toHaveCSS("border-top-width", "1px");
   await expect(emailInput).toHaveCSS("border-top-color", destructiveColour);
+  await expect(emailInput).toHaveCSS("box-shadow", destructiveHaloShadow);
 
   // The error summary link moves the focus to the field.
   await page
@@ -387,8 +468,10 @@ test("test_invalid_input_keeps_red_border_while_focused", async ({ page }) => {
     element.matches(":focus-visible"),
   );
   expect(isFocusVisible).toBe(true);
-  await expect(emailInput).toHaveCSS("border-top-width", "2px");
+  // The look stays the same while focused (the developer's look decision).
+  await expect(emailInput).toHaveCSS("border-top-width", "1px");
   await expect(emailInput).toHaveCSS("border-top-color", destructiveColour);
+  await expect(emailInput).toHaveCSS("box-shadow", destructiveHaloShadow);
 });
 
 test("test_checkbox_has_6px_corners_and_2px_red_border_on_error", async ({
@@ -405,9 +488,68 @@ test("test_checkbox_has_6px_corners_and_2px_red_border_on_error", async ({
   await expect(checkbox).toHaveCSS("border-top-color", destructiveColour);
 });
 
-test("test_login_error_alert_has_10px_corners_no_border_and_red_text", async ({
+test("test_input_text_is_16px_on_phones_and_14px_light_from_768px", async ({
   page,
 }) => {
+  const emailInput = page.locator("#login-email");
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openHydratedPage(page, "/login");
+
+  // 16px below 768px, so phones do not zoom in on focus.
+  await expect(emailInput).toHaveCSS("font-size", "16px");
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // design.html `.inp`: 14px light text with tabular numbers.
+  await expect(emailInput).toHaveCSS("font-size", "14px");
+  await expect(emailInput).toHaveCSS("font-weight", "300");
+  await expect(emailInput).toHaveCSS("font-variant-numeric", "tabular-nums");
+});
+
+test("test_hovered_input_border_turns_muted_foreground", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  const emailInput = page.locator("#login-email");
+
+  await emailInput.hover();
+
+  // design.html `.inp.hover`: --muted-foreground #4A5368.
+  await expect(emailInput).toHaveCSS("border-top-color", "rgb(74, 83, 104)");
+});
+
+test("test_label_is_13px_muted_with_21px_line_in_bengali", async ({ page }) => {
+  await setLocaleCookie(page, "bn");
+  await openHydratedPage(page, "/login");
+  const emailLabel = page.locator("label[for='login-email']");
+
+  // design.html `.lab`: 13px at weight 400 in --muted-foreground #4A5368;
+  // Bengali keeps the 21px token line, at least 1.6 (DESIGN_HANDOFF §5).
+  await expect(emailLabel).toHaveCSS("font-size", "13px");
+  await expect(emailLabel).toHaveCSS("line-height", "21px");
+  await expect(emailLabel).toHaveCSS("font-weight", "400");
+  await expect(emailLabel).toHaveCSS("color", "rgb(74, 83, 104)");
+});
+
+test("test_checked_checkbox_shows_gradient_with_primary_border", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+  const checkbox = page.locator("#registration-disclaimer-accepted");
+
+  await checkbox.click();
+
+  // design.html `.cb.on`: the primary gradient with a --primary border.
+  await expect(checkbox).toHaveAttribute("aria-checked", "true");
+  await expect(checkbox).toHaveCSS("background-image", primaryGradient);
+  await expect(checkbox).toHaveCSS("border-top-color", ringColour);
+});
+
+/**
+ * Send a wrong password on /login, so the login error alert shows.
+ *
+ * @param page - The Playwright page.
+ * @returns The login error alert.
+ */
+async function showLoginErrorAlert(page: Page): Promise<Locator> {
   await mockSupabasePasswordLoginRefusal(page, 400);
   await openHydratedPage(page, "/login");
   await page.locator("#login-email").fill(mockUserEmail);
@@ -417,11 +559,98 @@ test("test_login_error_alert_has_10px_corners_no_border_and_red_text", async ({
 
   const loginErrorAlert = page
     .locator("[data-slot='alert']")
-    .filter({ hasText: "Login failed" });
+    .filter({ has: page.locator("[data-slot='alert-description']") });
   await expect(loginErrorAlert).toBeVisible();
+  return loginErrorAlert;
+}
+
+/**
+ * Expect every text line of an alert (title, text, list items and links)
+ * to be at least 1.6 times its font size (DESIGN_HANDOFF §5, Bengali).
+ *
+ * @param alertElement - The alert.
+ */
+async function expectLineHeightsAtLeast16(alertElement: Locator): Promise<void> {
+  const lineHeightRatios = await alertElement.evaluate((element) =>
+    Array.from(
+      element.querySelectorAll(
+        "[data-slot='alert-title'], [data-slot='alert-description'], li, a",
+      ),
+    ).map((textElement) => {
+      const textStyle = getComputedStyle(textElement);
+      return parseFloat(textStyle.lineHeight) / parseFloat(textStyle.fontSize);
+    }),
+  );
+  expect(lineHeightRatios.length).toBeGreaterThan(0);
+  for (const lineHeightRatio of lineHeightRatios) {
+    expect(lineHeightRatio).toBeGreaterThanOrEqual(1.6);
+  }
+}
+
+test("test_login_error_alert_has_tinted_fill_ring_and_muted_text", async ({
+  page,
+}) => {
+  const loginErrorAlert = await showLoginErrorAlert(page);
+
+  // design.html `.alert`: 10px corners, no border, the red 10 % fill and a
+  // 1px inner ring at 28 %; a 13px title at 500 in red, muted text.
   await expect(loginErrorAlert).toHaveCSS("border-top-left-radius", "10px");
   await expect(loginErrorAlert).toHaveCSS("border-top-width", "0px");
   await expect(loginErrorAlert).toHaveCSS("color", destructiveColour);
+  await expect(loginErrorAlert).toHaveCSS("background-color", /\/ 0\.1\)$/);
+  await expect(loginErrorAlert).toHaveCSS(
+    "box-shadow",
+    /\/ 0\.28\) 0px 0px 0px 1px inset$/,
+  );
+  const alertTitle = loginErrorAlert.locator("[data-slot='alert-title']");
+  await expect(alertTitle).toHaveCSS("font-size", "13px");
+  await expect(alertTitle).toHaveCSS("font-weight", "500");
+  await expect(alertTitle).toHaveCSS("color", destructiveColour);
+  await expect(
+    loginErrorAlert.locator("[data-slot='alert-description']"),
+  ).toHaveCSS("color", "rgb(74, 83, 104)"); // --muted-foreground #4A5368
+});
+
+test("test_bengali_alert_and_error_summary_lines_are_at_least_1_6", async ({
+  page,
+}) => {
+  await setLocaleCookie(page, "bn");
+
+  const loginErrorAlert = await showLoginErrorAlert(page);
+  await expectLineHeightsAtLeast16(loginErrorAlert);
+  await page.locator("#login-email").fill("");
+  await page.locator("#login-password").fill("");
+  await page.locator("button[type='submit']").click();
+
+  const errorSummary = page.locator("[data-slot='alert'][tabindex='-1']");
+  await expect(errorSummary).toBeFocused();
+  await expectLineHeightsAtLeast16(errorSummary);
+});
+
+test("test_error_summary_has_45_percent_ring_and_red_underlined_links", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+
+  await page.locator("button[type='submit']").click();
+
+  // design.html, error summary: no border, a 1px inner ring at 45 %; red
+  // links underlined at 45 % with a 3px offset.
+  const errorSummary = page.locator("[data-slot='alert'][tabindex='-1']");
+  await expect(errorSummary).toBeFocused();
+  await expect(errorSummary).toHaveCSS("border-top-width", "0px");
+  await expect(errorSummary).toHaveCSS(
+    "box-shadow",
+    /\/ 0\.45\) 0px 0px 0px 1px inset$/,
+  );
+  const summaryLinks = errorSummary.getByRole("link");
+  await expect(summaryLinks).toHaveCount(2);
+  for (const summaryLink of await summaryLinks.all()) {
+    await expect(summaryLink).toHaveCSS("color", destructiveColour);
+    await expect(summaryLink).toHaveCSS("text-decoration-line", "underline");
+    await expect(summaryLink).toHaveCSS("text-decoration-color", /\/ 0\.45\)$/);
+    await expect(summaryLink).toHaveCSS("text-underline-offset", "3px");
+  }
 });
 
 test("test_profile_cards_have_14px_corners_and_no_shadow", async ({ page }) => {

@@ -104,6 +104,38 @@ for (const locale of endToEndLocales) {
     await expectNoAxeViolations(page);
   });
 
+  test(`test_admin_badge_shows_dot_and_caption_text_in_${locale}`, async ({
+    page,
+  }) => {
+    await prepareAdminWithAccess(page, locale);
+
+    await openHydratedPage(page, "/admin");
+
+    // design.html `.chip`: at least 24px high, 12px text at 400, no fill;
+    // the info badge shows a 6px dot in --info and no icon.
+    const adminBadge = page
+      .getByRole("navigation", { name: adminNavigationTexts.navigationLabel })
+      .getByText(adminNavigationTexts.adminLabel, { exact: true });
+    await expect(adminBadge).toBeVisible();
+    await expect(adminBadge).toHaveCSS("font-size", "12px");
+    await expect(adminBadge).toHaveCSS("font-weight", "400");
+    await expect(adminBadge).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(adminBadge.locator("svg")).toHaveCount(0);
+    const badgeDot = adminBadge.locator("[data-slot='badge-dot']");
+    await expect(badgeDot).toHaveCSS("width", "6px");
+    await expect(badgeDot).toHaveCSS("background-color", "rgb(55, 48, 163)");
+    const badgeBox = await adminBadge.boundingBox();
+    expect(badgeBox?.height ?? 0).toBeGreaterThanOrEqual(24);
+    if (locale === "bn") {
+      // DESIGN_HANDOFF §5: Bengali lines are at least 1.6 times the size.
+      const lineHeightRatio = await adminBadge.evaluate((badgeElement) => {
+        const badgeStyle = getComputedStyle(badgeElement);
+        return parseFloat(badgeStyle.lineHeight) / parseFloat(badgeStyle.fontSize);
+      });
+      expect(lineHeightRatio).toBeGreaterThanOrEqual(1.6);
+    }
+  });
+
   test(`test_admin_layout_sends_user_to_dashboard_in_${locale}`, async ({
     page,
   }) => {

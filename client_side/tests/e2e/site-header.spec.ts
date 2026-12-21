@@ -152,16 +152,17 @@ test("test_trigger_shows_saving_look_while_language_choice_is_saved", async ({
 });
 
 for (const { width, sidePadding } of headerWidths) {
-  test(`test_header_is_56px_high_without_horizontal_scroll_at_${width}px`, async ({
+  test(`test_header_is_64px_high_without_horizontal_scroll_at_${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 800 });
 
     await openHydratedPage(page, "/login");
 
+    // Site header v2.0 spec.md §2: a 64px bar.
     const header = page.getByRole("banner");
     const headerBox = await header.boundingBox();
-    expect(headerBox?.height).toBe(56);
+    expect(headerBox?.height).toBe(64);
     await expect(header.locator(":scope > div")).toHaveCSS(
       "padding-left",
       sidePadding,
@@ -254,10 +255,11 @@ test("test_header_shows_bengali_labels_when_locale_cookie_is_bn", async ({
   await expect(bengaliItem).toHaveAttribute("lang", "bn");
 });
 
-// Colours as the browser reports them: `--accent` #E7E8ED and `--card`
-// #FFFFFF of Design System v2.1 spec.md §5.6, and no background at all.
+// Colours as the browser reports them: `--accent` #E7E8ED and the light
+// `--card-glass` (white at 75 %) of Design System v2.1, and no background
+// at all.
 const accentBackgroundColour = "rgb(231, 232, 237)";
-const cardBackgroundColour = "rgb(255, 255, 255)";
+const cardGlassBackgroundColour = "rgba(255, 255, 255, 0.75)";
 const transparentBackgroundColour = "rgba(0, 0, 0, 0)";
 
 /**
@@ -294,25 +296,27 @@ async function openLoggedInDashboard(page: Page): Promise<void> {
   await expect(getLogoutButton(page)).toBeVisible();
 }
 
-test("test_language_switch_is_36px_high_with_10px_corners", async ({
+test("test_language_switch_is_32px_high_with_10px_corners", async ({
   page,
 }) => {
   await openHydratedPage(page, "/login");
 
   const trigger = getEnglishTrigger(page);
 
+  // A 32px header control (Design System v2.1 spec.md §3.4).
   const triggerBox = await trigger.boundingBox();
-  expect(triggerBox?.height).toBe(36);
+  expect(triggerBox?.height).toBe(32);
   await expect(trigger).toHaveCSS("border-top-left-radius", "10px");
 });
 
-test("test_language_menu_is_at_least_220px_wide_with_40px_items", async ({
+test("test_language_menu_is_at_least_220px_wide_with_36px_items", async ({
   page,
 }) => {
   await openHydratedPage(page, "/login");
 
   await getEnglishTrigger(page).click();
 
+  // Site header design.html: a 220px menu with 36px items.
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
   await waitForAnimationsToEnd(menu);
@@ -321,19 +325,64 @@ test("test_language_menu_is_at_least_220px_wide_with_40px_items", async ({
   for (const itemName of ["English", "বাংলা"]) {
     const item = page.getByRole("menuitemradio", { name: itemName });
     const itemBox = await item.boundingBox();
-    expect(itemBox?.height).toBe(40);
+    expect(itemBox?.height).toBe(36);
   }
 });
 
-test("test_chosen_language_item_is_tinted_and_checked", async ({ page }) => {
+test("test_language_menu_shows_the_eyebrow_label", async ({ page }) => {
   await openHydratedPage(page, "/login");
 
   await getEnglishTrigger(page).click();
 
+  // Site header design.html `menu-label`: mono 11px upper case above the
+  // items, hidden from screen readers.
+  const menuLabel = page
+    .getByRole("menu")
+    .locator('[data-slot="dropdown-menu-label"]');
+  await expect(menuLabel).toHaveText("Language");
+  await expect(menuLabel).toHaveAttribute("aria-hidden", "true");
+  await expect(menuLabel).toHaveCSS("font-size", "11px");
+  await expect(menuLabel).toHaveCSS("text-transform", "uppercase");
+});
+
+test("test_mouse_open_focuses_the_checked_language_item_in_bengali", async ({
+  page,
+}) => {
+  await setLocaleCookie(page, "bn");
+  await openHydratedPage(page, "/login");
+
+  await page.getByRole("button", { name: "ভাষা: বাং" }).click();
+
+  // MEMORY K-75: the checked item (the second one) gets the focus.
+  await expect(page.getByRole("menuitemradio", { name: "বাংলা" })).toBeFocused();
+});
+
+test("test_chosen_language_item_has_primary_16_percent_and_check", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+
+  await getEnglishTrigger(page).click();
+
+  // Site header design.html: the chosen item is --primary at 16 %, also
+  // while it is highlighted.
+  const primarySixteenPercentColour = await page.evaluate(() => {
+    const probeElement = document.createElement("span");
+    probeElement.style.backgroundColor =
+      "color-mix(in oklab, var(--color-primary) 16%, transparent)";
+    document.body.append(probeElement);
+    const probeColour = getComputedStyle(probeElement).backgroundColor;
+    probeElement.remove();
+    return probeColour;
+  });
   const englishItem = page.getByRole("menuitemradio", { name: "English" });
   const bengaliItem = page.getByRole("menuitemradio", { name: "বাংলা" });
   await expect(englishItem).toBeChecked();
   await expect(englishItem).toHaveCSS(
+    "background-color",
+    primarySixteenPercentColour,
+  );
+  await expect(englishItem).not.toHaveCSS(
     "background-color",
     accentBackgroundColour,
   );
@@ -396,7 +445,7 @@ for (const locale of ["en", "bn"] as const) {
       await openPhoneHeader(page, locale, isLoggedIn);
 
       // The German name may wrap but is never cut, ends left of the
-      // controls, and the header keeps its 56px (MEMORY D-299).
+      // controls, and the header keeps its 64px (site header v2.0).
       const header = page.getByRole("banner");
       const appName = header.locator('p[lang="de"]');
       await expect(appName).toHaveText("Behördenbrief Assistant");
@@ -412,23 +461,24 @@ for (const locale of ["en", "bn"] as const) {
         (appNameBox?.x ?? 0) + (appNameBox?.width ?? 0),
       ).toBeLessThanOrEqual(controlsBox?.x ?? 0);
       const headerBox = await header.boundingBox();
-      expect(headerBox?.height).toBe(56);
+      expect(headerBox?.height).toBe(64);
     });
   }
 
-  test(`test_logout_button_is_36px_icon_square_below_640px_when_${locale}`, async ({
+  test(`test_logout_button_is_32px_icon_square_below_640px_when_${locale}`, async ({
     page,
   }) => {
     await openPhoneHeader(page, locale, true);
 
     // Only the icon shows; the label is screen-reader text (sr-only) and
-    // stays the accessible name (MEMORY D-299).
+    // stays the accessible name (MEMORY D-299); a 32px header control
+    // (site header v2.0).
     const logoutButton = page.getByRole("button", {
       name: logoutLabels[locale],
     });
     const logoutBox = await logoutButton.boundingBox();
-    expect(logoutBox?.width).toBe(36);
-    expect(logoutBox?.height).toBe(36);
+    expect(logoutBox?.width).toBe(32);
+    expect(logoutBox?.height).toBe(32);
     await expect(logoutButton.locator("svg")).toBeVisible();
     await expect(logoutButton.locator("span")).toHaveCSS(
       "position",
@@ -466,16 +516,24 @@ test("test_header_controls_change_colour_on_hover", async ({ page }) => {
     "background-color",
     transparentBackgroundColour,
   );
-  await expect(trigger).toHaveCSS("background-color", cardBackgroundColour);
+  await expect(trigger).toHaveCSS(
+    "background-color",
+    transparentBackgroundColour,
+  );
 
   await logoutButton.hover();
 
+  // Ghost hover --accent, outline hover --card-glass (Design System v2.1
+  // spec.md §3.4).
   await expect(logoutButton).toHaveCSS(
     "background-color",
     accentBackgroundColour,
   );
   await trigger.hover();
-  await expect(trigger).toHaveCSS("background-color", accentBackgroundColour);
+  await expect(trigger).toHaveCSS(
+    "background-color",
+    cardGlassBackgroundColour,
+  );
 });
 
 test("test_tab_order_reaches_logout_then_language_switch_when_logged_in", async ({

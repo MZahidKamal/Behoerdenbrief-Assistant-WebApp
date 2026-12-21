@@ -9,9 +9,10 @@ export type CardProps = React.ComponentProps<"div"> & {
   size?: "default" | "sm";
   /**
    * "floating" adds a shadow and more inner space, for the auth form
-   * card and dialogs (Design System v1.1).
+   * card and dialogs (Design System v1.1). "glass" is the see-through
+   * card of spec.md §5.2: --glass fill, blur and a gradient hairline.
    */
-  variant?: "default" | "floating";
+  variant?: "default" | "floating" | "glass";
 };
 
 /**
@@ -46,6 +47,12 @@ function Card({
         "data-[size=sm]:has-data-[slot=card-footer]:pb-0",
         "data-[variant=floating]:[--card-spacing:--spacing(6)]",
         "data-[variant=floating]:shadow-float",
+        // A glass card (spec.md §5.2, design.html `.ghair`): the hairline
+        // takes the place of the border; the shadow is shadow-float.
+        "data-[variant=glass]:border-0 data-[variant=glass]:bg-glass",
+        "data-[variant=glass]:backdrop-blur-[18px]",
+        "data-[variant=glass]:backdrop-saturate-140",
+        "data-[variant=glass]:shadow-float data-[variant=glass]:glass-hairline",
         "*:[img:first-child]:rounded-t-card *:[img:last-child]:rounded-b-card",
         className,
       )}
@@ -86,13 +93,15 @@ function CardHeader({ className, ...props }: React.ComponentProps<"div">) {
  * @returns The title element.
  */
 function CardTitle({ className, ...props }: React.ComponentProps<"div">) {
-  // Small cards use the body size, so the title fits the smaller space.
+  // Small cards use the body size, so the title fits the smaller space;
+  // weight 500, not 600, so Bengali keeps its shapes (the developer's
+  // decision).
   return (
     <div
       data-slot="card-title"
       className={cn(
         "text-h3 group-data-[size=sm]/card:text-body",
-        "group-data-[size=sm]/card:font-semibold",
+        "group-data-[size=sm]/card:font-medium",
         className,
       )}
       {...props}

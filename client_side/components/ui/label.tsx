@@ -11,16 +11,17 @@ import { cn } from "@/lib/class-name-merge";
  * @returns The label element.
  */
 function Label({ className, ...props }: React.ComponentProps<"label">) {
-  // The 14px text token with medium weight; leading-5 sets the 20px line
-  // height of a label (spec.md §5.7). There is no "leading-none", so
-  // Bengali letters keep room and are not cut off. A label next to a
-  // disabled field looks disabled too.
+  // design.html `.lab`: 13px at weight 400 in --muted-foreground. The
+  // text-small token sets the line height (18px, 21px in Bengali, so at
+  // least 1.6, DESIGN_HANDOFF §5). There is no "leading-none", so Bengali
+  // letters keep room and are not cut off. A label next to a disabled
+  // field looks disabled too.
   return (
     <label
       data-slot="label"
       className={cn(
-        "flex items-center gap-2 text-small leading-5 font-medium",
-        "text-foreground",
+        "flex items-center gap-2 text-small font-normal",
+        "text-muted-foreground",
         "select-none group-data-[disabled=true]:pointer-events-none",
         "group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed",
         "peer-disabled:opacity-50",

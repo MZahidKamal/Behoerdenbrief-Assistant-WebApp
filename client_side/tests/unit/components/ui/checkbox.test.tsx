@@ -44,7 +44,7 @@ describe("Checkbox", () => {
     expect(checkboxElement.hasAttribute("data-disabled")).toBe(true);
     const checkboxClassNames = Array.from(checkboxElement.classList);
     expect(checkboxClassNames).toContain("data-disabled:bg-muted");
-    expect(checkboxClassNames).toContain("data-disabled:border-border");
+    expect(checkboxClassNames).toContain("data-disabled:border-border-strong");
     expect(checkboxClassNames).not.toContain("disabled:opacity-50");
   });
 
@@ -55,5 +55,34 @@ describe("Checkbox", () => {
     // Assert: spec.md §5.4, 6px corners.
     const checkboxElement = screen.getByRole("checkbox", { name: "I agree" });
     expect(Array.from(checkboxElement.classList)).toContain("rounded-checkbox");
+  });
+
+  it("test_render_checkbox_uses_input_background_when_unchecked", () => {
+    // Act
+    render(<Checkbox aria-label="I agree" />);
+
+    // Assert: design.html `.cb`, the --input-background fill.
+    const checkboxElement = screen.getByRole("checkbox", { name: "I agree" });
+    const checkboxClassNames = Array.from(checkboxElement.classList);
+    expect(checkboxClassNames).toContain("bg-input-background");
+    expect(checkboxClassNames).not.toContain("bg-card");
+  });
+
+  it("test_render_checkbox_shows_gradient_when_checked", () => {
+    // Act
+    render(<Checkbox aria-label="I agree" defaultChecked />);
+
+    // Assert: design.html `.cb.on`, the primary gradient with a --primary
+    // border.
+    const checkboxElement = screen.getByRole("checkbox", { name: "I agree" });
+    expect(checkboxElement.hasAttribute("data-checked")).toBe(true);
+    expect(Array.from(checkboxElement.classList)).toEqual(
+      expect.arrayContaining([
+        "data-checked:bg-linear-to-b/srgb",
+        "data-checked:from-primary-highlight",
+        "data-checked:to-primary",
+        "data-checked:border-primary",
+      ]),
+    );
   });
 });

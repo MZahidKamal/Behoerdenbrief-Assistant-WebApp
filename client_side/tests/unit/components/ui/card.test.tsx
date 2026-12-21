@@ -64,4 +64,40 @@ describe("Card", () => {
     expect(cardElement?.getAttribute("data-variant")).toBe("default");
     expect(Array.from(cardElement?.classList ?? [])).toContain("rounded-card");
   });
+
+  it("test_render_card_uses_glass_fill_blur_and_hairline_when_glass", () => {
+    // Act
+    const { container } = render(<Card variant="glass">Content</Card>);
+
+    // Assert: spec.md §5.2, glass card: --glass fill, blur 18px with
+    // saturate 140 %, the gradient hairline in place of the border.
+    const cardElement = container.querySelector("[data-slot='card']");
+    expect(cardElement?.getAttribute("data-variant")).toBe("glass");
+    expect(Array.from(cardElement?.classList ?? [])).toEqual(
+      expect.arrayContaining([
+        "data-[variant=glass]:border-0",
+        "data-[variant=glass]:bg-glass",
+        "data-[variant=glass]:backdrop-blur-[18px]",
+        "data-[variant=glass]:backdrop-saturate-140",
+        "data-[variant=glass]:glass-hairline",
+      ]),
+    );
+  });
+
+  it("test_render_card_title_uses_medium_weight_when_size_is_sm", () => {
+    // Act
+    render(
+      <Card size="sm">
+        <CardHeader>
+          <CardTitle>Title</CardTitle>
+        </CardHeader>
+      </Card>,
+    );
+
+    // Assert: the developer's decision, weight 500 in place of 600, so
+    // Bengali text keeps its shapes.
+    const titleClassNames = Array.from(screen.getByText("Title").classList);
+    expect(titleClassNames).toContain("group-data-[size=sm]/card:font-medium");
+    expect(titleClassNames).not.toContain("group-data-[size=sm]/card:font-semibold");
+  });
 });

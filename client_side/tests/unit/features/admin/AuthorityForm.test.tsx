@@ -174,6 +174,18 @@ beforeEach(() => {
 });
 
 describe("AuthorityForm: opening", () => {
+  it("test_active_label_stays_in_foreground_colour", () => {
+    // Act
+    renderAuthorityForm(null);
+
+    // Assert: a checkbox label keeps --foreground (design.html), not the
+    // muted colour of a field label.
+    const labelClassNames = Array.from(
+      screen.getByText(texts.activeLabel).classList,
+    );
+    expect(labelClassNames).toContain("text-foreground");
+  });
+
   it("test_form_for_a_new_authority_opens_empty_with_focus_on_name", () => {
     // Act
     renderAuthorityForm(null);

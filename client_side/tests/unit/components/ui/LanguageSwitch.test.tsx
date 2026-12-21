@@ -164,6 +164,21 @@ describe("LanguageSwitch", () => {
     expect(triggerClassNames).not.toContain("rounded-full");
   });
 
+  it("test_language_trigger_shows_14px_chevron", () => {
+    // Act
+    renderLanguageSwitch("en");
+
+    // Assert: site header design.html, a 14px chevron in the 32px header
+    // control.
+    const triggerElement = screen.getByRole("button", { name: "Language: EN" });
+    const chevronClassNames = (
+      triggerElement.querySelector(".lucide-chevron-down")?.getAttribute("class") ??
+      ""
+    ).split(" ");
+    expect(chevronClassNames).toContain("size-3.5");
+    expect(chevronClassNames).not.toContain("size-4");
+  });
+
   it("test_choose_language_shows_muted_trigger_look_only_while_saving", async () => {
     // Arrange: saving never ends, so the switch stays busy.
     fakeLocaleCookieAction.saveLocaleChoiceInCookie.mockReturnValue(
@@ -184,8 +199,8 @@ describe("LanguageSwitch", () => {
     const savingClassNames = Array.from(triggerElement.classList);
     expect(savingClassNames).toContain("border-border");
     expect(savingClassNames).toContain("text-muted-foreground");
-    expect(savingClassNames).not.toContain("border-input");
-    expect(idleClassNames).toContain("border-input");
+    expect(savingClassNames).not.toContain("border-border-strong");
+    expect(idleClassNames).toContain("border-border-strong");
     expect(idleClassNames).not.toContain("border-border");
     expect(triggerElement.hasAttribute("disabled")).toBe(false);
   });

@@ -72,6 +72,31 @@ describe("ThemeSwitch", () => {
     expect(triggerElement.textContent).toBe("");
   });
 
+  it("test_theme_trigger_is_32px_square_with_15px_icon", () => {
+    // Arrange
+    localStorage.setItem(themePreferenceStorageKey, "dark");
+
+    // Act
+    render(<ThemeSwitchWithProviders locale="en" />);
+
+    // Assert: site header design.html, a 32px square header control (44px
+    // on touch) with the 1px --border-strong border of the outline look
+    // (the developer's look decision) and a 15px icon.
+    const triggerElement = screen.getByRole("button", { name: "Theme: Dark" });
+    expect(Array.from(triggerElement.classList)).toEqual(
+      expect.arrayContaining([
+        "size-8",
+        "pointer-coarse:size-11",
+        "border-border-strong",
+      ]),
+    );
+    expect(Array.from(triggerElement.classList)).not.toContain("size-9");
+    const iconClassNames = (
+      triggerElement.querySelector("svg")?.getAttribute("class") ?? ""
+    ).split(" ");
+    expect(iconClassNames).toContain("size-[15px]");
+  });
+
   it("test_render_theme_switch_names_trigger_in_bengali_when_locale_is_bn", () => {
     // Act
     render(<ThemeSwitchWithProviders locale="bn" />);

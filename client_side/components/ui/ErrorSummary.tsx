@@ -22,10 +22,10 @@ export type ErrorSummaryProps = {
 
 /**
  * The error summary at the top of a form after a failed submit
- * (UI_DESIGN §11; Design System v1.1, spec.md §3). It is the error Alert
- * with a 2px border, and one link per field. The form decides when it shows
- * and moves the focus to it; `tabIndex` -1 lets a script focus it, but not
- * the Tab key.
+ * (UI_DESIGN §11; design.html, error summary). It is the error Alert with
+ * a stronger 1px inner ring at 45 %, and one link per field. The form
+ * decides when it shows and moves the focus to it; `tabIndex` -1 lets a
+ * script focus it, but not the Tab key.
  *
  * @param props - See {@link ErrorSummaryProps}.
  * @returns The error summary element.
@@ -36,13 +36,13 @@ export function ErrorSummary({ title, items, ref }: ErrorSummaryProps) {
       variant="error"
       ref={ref}
       tabIndex={-1}
-      className="gap-x-2.5 gap-y-2 border-2 border-destructive px-[18px] py-4"
+      className="gap-x-2 gap-y-2 shadow-[inset_0_0_0_1px_color-mix(in_srgb,var(--destructive)_45%,transparent)]"
     >
       <AlertTitle>{title}</AlertTitle>
       <AlertDescription>
-        {/* The list starts under the title; the bullets hang into the
-            icon column, as in design.html. */}
-        <ul className="flex list-disc flex-col gap-0.5 pl-0">
+        {/* design.html: the list text starts 42px from the inner edge
+            (16px icon, 8px gap, 18px), with red bullets. */}
+        <ul className="flex list-disc flex-col gap-0.5 pl-[18px] text-destructive">
           {items.map(({ targetId, text }) => (
             <li key={targetId}>
               {/* The 13px text-small line is 18px; inline-block with a
@@ -50,7 +50,7 @@ export function ErrorSummary({ title, items, ref }: ErrorSummaryProps) {
                   WCAG 2.2 AA (MEMORY D-298). */}
               <a
                 href={`#${targetId}`}
-                className="inline-block leading-6 text-destructive underline underline-offset-2"
+                className="inline-block leading-6 text-destructive underline decoration-destructive/45 underline-offset-3"
               >
                 {text}
               </a>

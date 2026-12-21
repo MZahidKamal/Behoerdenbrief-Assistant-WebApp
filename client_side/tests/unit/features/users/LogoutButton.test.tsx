@@ -134,17 +134,32 @@ describe("LogoutButton", () => {
     },
   );
 
-  it("test_logout_button_uses_site_header_padding_when_logged_in", () => {
+  it("test_logout_button_is_32px_ghost_pressed_foreground_10_percent", () => {
     // Act
     renderLogoutButton("authenticated");
 
-    // Assert: site header spec.md §3.1, 10px (12px from 768px) padding.
+    // Assert: site header v2.0 spec.md §2, a 32px ghost header control
+    // (44px on touch) with 13px text, pressed --foreground at 10 %, no
+    // border; below 640px a 32px square (MEMORY D-299, until T-439). The
+    // padding stays 10px (12px from 768px).
     const buttonClassNames = Array.from(
       getButton(logoutTexts.button).classList,
     );
-    expect(buttonClassNames).toContain("px-2.5");
-    expect(buttonClassNames).toContain("md:px-3");
-    expect(buttonClassNames).not.toContain("px-4");
+    expect(buttonClassNames).toEqual(
+      expect.arrayContaining([
+        "min-h-8",
+        "pointer-coarse:min-h-11",
+        "text-[13px]",
+        "active:bg-foreground/10",
+        "max-sm:size-8",
+        "max-sm:min-h-8",
+        "max-sm:pointer-coarse:size-11",
+        "px-2.5",
+        "md:px-3",
+      ]),
+    );
+    expect(buttonClassNames).not.toContain("max-sm:size-9");
+    expect(buttonClassNames).not.toContain("border-border-strong");
   });
 
   it("test_logout_button_signs_out_this_browser_only_when_clicked", async () => {

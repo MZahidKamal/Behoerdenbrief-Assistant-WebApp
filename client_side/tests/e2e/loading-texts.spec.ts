@@ -108,4 +108,38 @@ for (const { loadingName, loadingText, showLoadingText } of loadingCases) {
       "none",
     );
   });
+
+  test(`test_${loadingName}_loading_text_comes_before_16px_accent_spinner`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: tallViewportHeight });
+
+    await showLoadingText(page);
+
+    // design.html, loading text: the words first, then the spinner.
+    const loadingTextElement = getLoadingText(page, loadingText);
+    await expect(loadingTextElement).toBeVisible();
+    const spinnerElement = loadingTextElement.locator("svg");
+    await expect(spinnerElement).toHaveCSS("width", "16px");
+    await expect(spinnerElement).toHaveCSS(
+      "color",
+      await getTokenColour(page, "--accent-text"),
+    );
+    const textEndsBeforeSpinner = await loadingTextElement.evaluate(
+      (statusElement) => {
+        const textRange = document.createRange();
+        textRange.selectNodeContents(statusElement);
+        const spinner = statusElement.querySelector("svg");
+        if (spinner === null || statusElement.firstChild === spinner) {
+          return false;
+        }
+        textRange.setEndBefore(spinner);
+        return (
+          textRange.getBoundingClientRect().right <=
+          spinner.getBoundingClientRect().left
+        );
+      },
+    );
+    expect(textEndsBeforeSpinner).toBe(true);
+  });
 }

@@ -37,9 +37,13 @@ export function LogoutButton() {
     <Button
       type="button"
       variant="ghost"
+      size="sm"
       className={cn(
-        "gap-1.5 px-2.5 md:gap-2 md:px-3",
-        "max-sm:size-9 max-sm:min-h-9 max-sm:px-0",
+        // Site header v2.0 spec.md §2: a 32 px ghost header control
+        // without a border, 13 px text and a 14 px icon; pressed it is
+        // --foreground at 10 %.
+        "gap-1.5 px-2.5 active:bg-foreground/10 md:gap-2 md:px-3",
+        "max-sm:size-8 max-sm:min-h-8 max-sm:px-0",
         "max-sm:pointer-coarse:size-11",
       )}
       isLoading={logOut.isPending}

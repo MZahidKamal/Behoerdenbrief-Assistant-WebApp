@@ -112,4 +112,17 @@ describe("AdminNavigation", () => {
       "/dashboard",
     );
   });
+
+  it("test_render_admin_navigation_open_page_link_is_medium_weight", () => {
+    // Act
+    renderAdminNavigation("/admin/authorities");
+
+    // Assert: weight 500, not 600, so Bengali keeps its shapes (the
+    // developer's decision).
+    const openPageLinkClassNames = Array.from(
+      getLink(adminNavigationTexts.authoritiesLink).classList,
+    );
+    expect(openPageLinkClassNames).toContain("font-medium");
+    expect(openPageLinkClassNames).not.toContain("font-semibold");
+  });
 });

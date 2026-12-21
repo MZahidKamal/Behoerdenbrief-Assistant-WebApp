@@ -570,7 +570,7 @@ test("test_existing_account_links_are_info_coloured_and_medium_weight", async ({
   }
 });
 
-test("test_deleted_account_alert_takes_focus_with_36px_reactivate_link", async ({
+test("test_deleted_account_alert_takes_focus_with_32px_reactivate_link", async ({
   page,
 }) => {
   await showRegisterState(page, "reactivation_available");
@@ -581,12 +581,13 @@ test("test_deleted_account_alert_takes_focus_with_36px_reactivate_link", async (
     name: "Reactivate account",
   });
   await expect(reactivateLink).toHaveAttribute("href", "/reactivate");
-  // A secondary button at size sm: 36px with a mouse (spec.md §3.2).
+  // A secondary button at size sm: 32px with a mouse (Design System v2.1
+  // spec.md §3.4 "Sizes").
   const reactivateBox = await reactivateLink.boundingBox();
   expect(reactivateBox).not.toBeNull();
   expect(
     Math.round((reactivateBox as NonNullable<typeof reactivateBox>).height),
-  ).toBe(36);
+  ).toBe(32);
   await expect(reactivateLink).toHaveCSS(
     "background-color",
     await getTokenColour(page, "--secondary"),
@@ -699,23 +700,24 @@ test("test_consent_checkbox_is_a_button_that_toggles_without_submitting", async 
   expect(registrationRequestMethods).toEqual([]);
 });
 
-test("test_register_plain_links_are_primary_with_2px_underline_offset", async ({
+test("test_register_plain_links_are_accent_with_3px_underline_offset", async ({
   page,
 }) => {
   await openHydratedPage(page, "/register");
-  const primaryColour = await getTokenColour(page, "--primary");
+  const accentTextColour = await getTokenColour(page, "--accent-text");
 
   const plainLinkLooks = [
     await getLinkLook(page.locator("a[target='_blank']")),
     await getLinkLook(page.locator("form + p a")),
   ];
 
-  // The shared link look of the plain links (MEMORY D-291).
+  // The shared link look of the plain links (Design System v2.1 spec.md
+  // §3.4 "Link").
   expect(plainLinkLooks).toEqual(
     Array(2).fill({
-      colour: primaryColour,
+      colour: accentTextColour,
       textDecorationLine: "underline",
-      underlineOffset: "2px",
+      underlineOffset: "3px",
     }),
   );
 });

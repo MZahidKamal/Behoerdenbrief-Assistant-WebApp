@@ -18,19 +18,25 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
   // click and touch area 44px. There is no "outline-none", so the global
   // focus ring stays visible (UI_DESIGN §12). Colours only from tokens.
   // Base UI draws the box as a span, so the disabled look uses its
-  // data-disabled attribute (design.html: grey box, no transparency).
+  // data-disabled attribute (design.html `.cb.dis`: grey box with the
+  // --border-strong border, no transparency). The empty box has the
+  // --input-background fill (`.cb`); a checked box shows the primary
+  // gradient with a --primary border (`.cb.on`).
   return (
     <CheckboxPrimitive.Root
       data-slot="checkbox"
       className={cn(
         "peer relative flex size-5 shrink-0 items-center justify-center",
-        "rounded-checkbox border-[1.5px] border-input bg-card",
+        "rounded-checkbox border-[1.5px] border-input bg-input-background",
         "transition-colors duration-(--duration-fast)",
         "motion-reduce:transition-none after:absolute after:-inset-3",
-        "data-disabled:cursor-not-allowed data-disabled:border-border",
+        "data-disabled:cursor-not-allowed",
+        "data-disabled:border-border-strong",
         "data-disabled:bg-muted aria-invalid:border-2",
         "aria-invalid:border-destructive data-checked:border-primary",
-        "data-checked:bg-primary data-checked:text-primary-foreground",
+        "data-checked:bg-primary data-checked:bg-linear-to-b/srgb",
+        "data-checked:from-primary-highlight data-checked:to-primary",
+        "data-checked:text-primary-foreground",
         className,
       )}
       {...props}

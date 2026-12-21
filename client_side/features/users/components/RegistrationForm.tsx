@@ -355,12 +355,13 @@ export function RegistrationForm({
               />
             )}
           />
-          {/* Label 14 / 22px with normal weight (S-04 spec.md §3.2); the
-              later text-small replaces the label's leading-5. */}
+          {/* Label in text-small with normal weight (S-04 spec.md §3.2),
+              in --foreground: design.html gives a checkbox label no
+              colour of its own, so it keeps the text colour. */}
           <Label
             id={getLabelId(fieldName)}
             htmlFor={fieldIds[fieldName]}
-            className="text-small font-normal"
+            className="text-small font-normal text-foreground"
           >
             {translateRegistration(fieldLabelKeys[fieldName])}
           </Label>
@@ -565,7 +566,7 @@ export function RegistrationForm({
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute top-0 right-0"
+              className="absolute inset-y-0 right-0.5 my-auto"
               aria-label={
                 isPasswordVisible
                   ? translateRegistration("hidePassword")
@@ -632,6 +633,7 @@ export function RegistrationForm({
             text (MEMORY D-247). */}
         <Button
           type="submit"
+          size="lg"
           className="w-full"
           isLoading={createRegistration.isPending}
         >

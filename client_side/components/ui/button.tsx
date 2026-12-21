@@ -3,42 +3,56 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/class-name-merge";
 import { LoaderCircle } from "lucide-react";
 
-// The grey look of a disabled button that is not loading. A loading
-// button keeps its colour (aria-busy), so it does not flash grey.
+// The grey look of a disabled filled button that is not loading:
+// --muted with --subtle-foreground, no gradient and no glow (Design System
+// v2.1 spec.md §3.4). A loading button keeps its colour (aria-busy), so it
+// does not flash grey.
 const greyLookWhenDisabledClasses = [
+  "data-disabled:not-aria-busy:bg-none",
   "data-disabled:not-aria-busy:bg-muted",
-  "data-disabled:not-aria-busy:text-disabled-foreground",
+  "data-disabled:not-aria-busy:text-subtle-foreground",
+  "data-disabled:not-aria-busy:shadow-none",
 ];
 
 /**
  * Tailwind classes for each button variant and size (UI_DESIGN §9.2,
- * Design System v1.1). Also used to style a link (`<a>`) like a button.
+ * Design System v2.1 spec.md §3.4, §3.5). Also used to style a link
+ * (`<a>`) like a button.
  */
 const buttonVariants = cva(
   [
     // Shared look. There is no "outline-none", so the global focus ring
     // from app/globals.css stays visible (UI_DESIGN §12). The text may
     // wrap, so a long Bengali label is never cut (DESIGN_HANDOFF §3.6).
+    // The text is the button token, 15px with weight 400 (spec.md §5.3).
     // A pressed button scales to 0.98, never with "reduce motion"
     // (UI_DESIGN §13).
     "group/button inline-flex max-w-full shrink-0 items-center",
     "justify-center gap-2 rounded-button border border-transparent",
-    "bg-clip-padding text-center text-sm font-medium select-none",
-    "transition-[color,background-color,transform]",
+    "bg-clip-padding text-center text-button select-none",
+    "transition-[color,background-color,box-shadow,translate,scale]",
     "duration-(--duration-fast) ease-enter active:scale-[0.98]",
     "motion-reduce:transition-none motion-reduce:active:scale-100",
     "data-disabled:pointer-events-none [&_svg]:pointer-events-none",
-    "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[18px]",
+    "[&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-[15px]",
   ],
   {
     variants: {
-      // Colours come only from our tokens (UI_DESIGN §3.2). Each variant
-      // has a hover and a pressed colour (Design System v1.1).
+      // Colours come only from our tokens (UI_DESIGN §3.2).
       // At most one "default" (primary) button per view (UI_DESIGN §3.3).
       variant: {
+        // A gradient from --primary-highlight to --primary with a glow;
+        // hover lifts it 1px (not with "reduce motion"), pressed it turns
+        // flat --primary; loading dims it to 85 % (spec.md §3.4,
+        // design.html).
         default: [
-          "bg-primary text-primary-foreground hover:bg-primary-hover",
-          "active:bg-primary-pressed",
+          "bg-primary bg-linear-to-b/srgb from-primary-highlight to-primary",
+          "text-primary-foreground",
+          "shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_6px_20px_-6px_color-mix(in_srgb,var(--primary)_70%,transparent)]",
+          "hover:-translate-y-px",
+          "hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.35),0_10px_28px_-8px_color-mix(in_srgb,var(--primary)_90%,transparent)]",
+          "active:translate-y-0 active:bg-none active:bg-primary",
+          "motion-reduce:hover:translate-y-0 aria-busy:opacity-85",
           ...greyLookWhenDisabledClasses,
         ],
         secondary: [
@@ -46,46 +60,56 @@ const buttonVariants = cva(
           "active:bg-secondary-pressed",
           ...greyLookWhenDisabledClasses,
         ],
-        // Outline and ghost buttons keep their background when disabled;
-        // only the text (and the outline border) turns grey.
+        // Outline, ghost and destructive buttons keep their background and
+        // border when disabled; only the text turns grey (design.html).
         outline: [
-          "border-input bg-card text-foreground hover:bg-accent",
-          "active:bg-secondary-strong aria-expanded:bg-accent",
-          "data-disabled:not-aria-busy:border-border",
-          "data-disabled:not-aria-busy:text-disabled-foreground",
+          "border-border-strong bg-transparent text-foreground",
+          "hover:bg-card-glass active:bg-foreground/10 aria-expanded:bg-accent",
+          "data-disabled:not-aria-busy:text-subtle-foreground",
         ],
         ghost: [
           "text-foreground hover:bg-accent hover:text-accent-foreground",
           "active:bg-secondary-strong active:text-accent-foreground",
           "aria-expanded:bg-accent",
-          "data-disabled:not-aria-busy:text-disabled-foreground",
+          "data-disabled:not-aria-busy:text-subtle-foreground",
         ],
-        // The destructive focus ring uses its own colour (spec.md §3).
+        // The outline look in the destructive colour with a 40 % border;
+        // hover and pressed as the outline button, whose class design.html
+        // uses for it. The focus ring is the shared --ring (spec.md §3.2).
         destructive: [
-          "bg-destructive text-primary-foreground hover:bg-destructive-hover",
-          "active:bg-destructive-pressed focus-visible:outline-destructive",
-          ...greyLookWhenDisabledClasses,
+          "border-destructive/40 bg-transparent text-destructive",
+          "hover:bg-card-glass active:bg-foreground/10",
+          "data-disabled:not-aria-busy:text-subtle-foreground",
         ],
         // A link is always underlined and does not scale when pressed.
         link: [
-          "text-primary underline underline-offset-2 hover:text-primary-hover",
-          "hover:decoration-2 active:scale-100 active:text-primary-pressed",
-          "focus-visible:rounded-[4px]",
+          "text-accent-text underline decoration-accent-text/40",
+          "underline-offset-3 hover:text-primary-hover active:scale-100",
+          "active:text-primary-highlight focus-visible:rounded-[4px]",
           "data-disabled:not-aria-busy:text-disabled-foreground",
         ],
       },
-      // 40px with a mouse, 44px on touch screens (spec.md §5.7,
-      // UI_DESIGN §12). The height is a minimum, so wrapped text fits.
+      // spec.md §3.5: default 36px, sm 32px, icon 36 × 36px, lg 44px (the
+      // full-width main button on auth pages); all 44px on touch screens
+      // (UI_DESIGN §12). The height is a minimum, so wrapped text fits; the
+      // 4px block padding keeps a Bengali line (24px, at sm 21px) inside.
       size: {
         default: [
-          "min-h-10 px-4 py-2 pointer-coarse:min-h-11",
+          "min-h-9 px-4 py-1 pointer-coarse:min-h-11",
           "has-data-[icon=inline-end]:pr-3 has-data-[icon=inline-start]:pl-3",
         ],
+        // 13px text; a Bengali line of 21px keeps the line height at 1.6
+        // or more (DESIGN_HANDOFF §5).
         sm: [
-          "min-h-9 px-3 py-1.5 pointer-coarse:min-h-11",
+          "min-h-8 px-3 py-1 text-[13px] leading-5 font-normal",
+          "[&:lang(bn)]:leading-[21px] pointer-coarse:min-h-11",
+          "[&_svg:not([class*='size-'])]:size-3.5",
+        ],
+        icon: [
+          "size-9 pointer-coarse:size-11",
           "[&_svg:not([class*='size-'])]:size-4",
         ],
-        icon: "size-10 pointer-coarse:size-11",
+        lg: "min-h-11 px-5 py-2",
       },
     },
     defaultVariants: {
@@ -149,14 +173,15 @@ function Button({
 }
 
 /**
- * Tailwind classes of a plain text link (S-03 and S-04 design.html): the
- * primary colour, underlined with a 2px offset, darker on hover and when
- * pressed. Without them a link only inherits the text colour (Tailwind
- * preflight). The global focus ring of app/globals.css stays.
+ * Tailwind classes of a plain text link (Design System v2.1 spec.md §3.4
+ * "Link"): --accent-text, underlined at 40 % with a 3px offset,
+ * --primary-hover on hover and --primary-highlight when pressed. Without
+ * them a link only inherits the text colour (Tailwind preflight). The
+ * global focus ring of app/globals.css stays.
  */
 const linkClassName = [
-  "text-primary underline underline-offset-2 hover:text-primary-hover",
-  "hover:decoration-2 active:text-primary-pressed",
+  "text-accent-text underline decoration-accent-text/40 underline-offset-3",
+  "hover:text-primary-hover active:text-primary-highlight",
 ].join(" ");
 
 export { Button, buttonVariants, linkClassName };

@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -55,19 +56,21 @@ export function ThemeSwitch() {
           name: translateThemeSwitch(themePreference),
         });
 
-  // Trigger: a square outline button (MEMORY D-297 Q7 A), 36 px with a
-  // mouse and 44 px on touch screens (DESIGN_HANDOFF §5).
+  // Trigger: a square outline button (MEMORY D-297 Q7 A) with the 1px
+  // --border-strong border, a 32 px header control with a 15 px icon
+  // (site header v2.0 spec.md §2), 44 px on touch screens
+  // (DESIGN_HANDOFF §5).
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={triggerLabel}
         className={cn(
           buttonVariants({ variant: "outline", size: "sm" }),
-          "size-9 px-0 pointer-coarse:size-11",
+          "size-8 px-0 pointer-coarse:size-11",
         )}
       >
         {CurrentThemeIcon && (
-          <CurrentThemeIcon aria-hidden="true" className="size-4" />
+          <CurrentThemeIcon aria-hidden="true" className="size-[15px]" />
         )}
       </DropdownMenuTrigger>
 
@@ -75,6 +78,7 @@ export function ThemeSwitch() {
           check mark shows the current one. The menu closes after a
           choice. */}
       <DropdownMenuContent align="end">
+        <DropdownMenuLabel>{translateThemeSwitch("menuLabel")}</DropdownMenuLabel>
         <DropdownMenuRadioGroup
           aria-label={translateThemeSwitch("menuLabel")}
           value={themePreference ?? null}

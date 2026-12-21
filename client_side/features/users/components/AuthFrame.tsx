@@ -60,8 +60,10 @@ export function AuthFrame({ children }: AuthFrameProps) {
             from 1024px and a 360px column from 1280px. The card clips the
             corners, so the panel has none of its own. */}
         <MidnightPanel className="min-h-0 gap-0 rounded-none px-6 py-5 lg:w-80 lg:flex-none lg:px-8 lg:py-10 xl:w-90">
-          {/* 17px has no type token: text-lead is 16/24px (spec.md §5.3). */}
-          <p className="text-[17px] leading-6.5 font-semibold lg:text-2xl lg:leading-9">
+          {/* 17px has no type token: text-lead is 16/24px (spec.md §5.3).
+              In Bengali the line height is the next whole pixel at or
+              above 1.6 of the size: 28px and 39px (DESIGN_HANDOFF §5). */}
+          <p className="text-[17px] leading-6.5 font-medium lg:text-2xl lg:leading-9 [&:lang(bn)]:leading-7 lg:[&:lang(bn)]:leading-9.75">
             {translateAuthLayout("tagline")}
           </p>
           {/* The numbers 01 to 03 replace the check icons. Below 1024px the
@@ -74,7 +76,7 @@ export function AuthFrame({ children }: AuthFrameProps) {
                 key={infoPointKey}
                 className="flex items-baseline gap-1.5 lg:gap-3.5"
               >
-                <span className="text-small font-semibold text-accent-text tabular-nums lg:text-xl lg:leading-6.5">
+                <span className="text-small font-medium text-accent-text tabular-nums lg:text-xl lg:leading-6.5">
                   {String(infoPointIndex + 1).padStart(2, "0")}
                 </span>
                 <span className="text-small text-muted-foreground lg:text-body lg:text-foreground">
