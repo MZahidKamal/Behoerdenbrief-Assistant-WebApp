@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.52
+**Document Version:** 1.53
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -1140,6 +1140,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): pull T-358 forward; run against the Docker client; logged-out pages only; a real test user in the local Supabase; users from the backend test fixtures; invented values on the CI Build step and reuse of its build; a separate e2e job; Chromium plus WebKit; screenshot baselines; Allure now; JSON mock files; colours read from the CSS variables at run time; one PR for all.
 - Details: TASKS T-427, T-428, T-429, T-358, T-359; ARCHITECTURE §9.3, §13.3; RULES §1.5, §10.2
 
+#### D-159 · 2026-12-21 · Node 26.15.0 in the image and CI, next-intl 4.17.3
+- Decision: `client_side/Dockerfile` and the `frontend` job in `.github/workflows/ci.yml` move to Node 26.15.0 in one PR, so the image and CI stay on the same version (D-107, D-150). Dependabot PR #191 (image only) is not merged and is not closed by hand; it closes by itself once `main` has 26.15.0. Dependabot PR #194 is merged: `@hookform/resolvers` 7.0.16, `next-intl` 4.17.3, `jsdom` 31.3.0.
+- Reason: Developer decision on 2026-12-21. PR #191 changed only the image, so CI would stay on 26.14.0, and `ci.yml` says CI uses the same version as the Dockerfile; #191 was also behind `main`. PR #194: all three jobs passed, 1643 backend tests passed with 100.00% coverage; a search of `client_side` found no XPath and no typebox use. The image built from `node:26.15.0-trixie-slim`, `npm ci` found 0 vulnerabilities, and the client container became healthy.
+- Alternatives (all not chosen): Q1: merge #191 as it is and change `ci.yml` in a second PR; or ask Dependabot to rebase #191 first; or close #191 by hand.
+- Details: ARCHITECTURE §12.2, change log 0.94; DESIGN_HANDOFF §3.1, change log 0.29; MEMORY D-107, D-150
+
 ### 2.7 User Interface (D-130 – D-149, D-230 – D-249, D-290 – D-309)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -1790,3 +1796,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-21 | 1.50 | D-304 (T-434: Design System v2.1 component looks; Q1 – Q12, C1 – C5, step 3 and step 4 look decisions; menu focus on the checked item with `CheckedItemFocusOnOpen`; Bengali tagline line heights 28 and 39 px); K-75 done; known issues K-76 (menu close animation) and K-77 (checked and disabled checkbox) for the design team |
 | 2026-12-21 | 1.51 | D-305 (design batch of 2026-12-21: Design System v2.2, site-header v2.1, S-03 v2.1, S-04 v2.1, S-05 v1.1, S-06 v1.1, S-08 v1.1 and v1.2, S-09 v2.1, S-13 v2.2, S-16 v1.0 and v1.1, S-25 v2.1; the developer's 21.12 behaviour decisions; reviewer decisions Q1 – Q13; open items for the design team; new tasks T-448 – T-450); K-76 and K-77 answered by Design System v2.2, built in T-448 |
 | 2026-12-21 | 1.52 | D-306 (Design System v2.1 form structure in T-435: Q1 – Q10, the reviewer and developer decisions on the field rows, the Bengali label test, the AuthorityForm group and the stacked rows; open items for the design team: contrast on `--glass`, the 27 px under a field row in the design CSS) |
+| 2026-12-21 | 1.53 | D-159 (Node 26.15.0 in the image and CI, replacing Dependabot PR #191; next-intl 4.17.3 after PR #194) |

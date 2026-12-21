@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.28
+**Document Version:** 0.29
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -56,7 +56,7 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 ### 3.1 Stack
 
 - **Next.js 16.5.1** (App Router) with **React 19.3.1** and **Tailwind CSS 4.3.5** (theme tokens as CSS variables in `app/globals.css`, linked to Tailwind with `@theme inline`).
-- **next-intl 4.17.2** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
+- **next-intl 4.17.3** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
 - **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.9.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.91.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
 - Tailwind breakpoints stay at their defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px. Layout changes happen only at `md`, `lg` and `xl`.
 - **Theme:** built today: light, dark and system theme (default System), with a theme switch in the site header after the language switch (TASKS T-437; MEMORY D-294, D-299). A static file `public/theme-preference.js`, loaded by a blocking `<script src>` in the first HTML of every page, sets the theme class on `<html>` before the first paint; it uses no inline script and no `dangerouslySetInnerHTML` (SECURITY §12). next-themes is not used: it failed the development check of TASKS T-437 (MEMORY D-299). The choice is stored per browser (key `theme`), with no API change; storing it per account is still open (MEMORY D-294).
@@ -716,3 +716,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-21 | 0.26 | Design System v2.1 component looks built (TASKS T-434, MEMORY D-304): §6 row "Design System" "Partly implemented v2.1 (T-433, T-436, T-437, T-434; T-435 open)"; §3.4 buttons use `text-button`, weight 500 in place of `font-semibold` except the German app name until T-439; §7.1 the 64 px header and the 32 px header controls (44 px on touch), Log out below 640 px a 32 px icon square, menu focus on the checked item; §7.2 Bengali tagline line heights 28 and 39 px; header source list D-304 |
 | 2026-12-21 | 0.27 | Design batch of 2026-12-21 (MEMORY D-305): header: approved look Design System v2.2, source list D-305; §4 the logo is an approved image asset; §5 focus note as built after T-434 and the v2.2 invalid focus, the motion rule (reduce motion, loops stop after 5 s), the 21.12 decisions as rules to come, the logo files as approved assets; §6 Design System "Approved v2.2" with the built state, site header v2.1, S-03 v2.1, S-04 v2.1, S-05 v1.1, S-06 v1.1, S-08 v1.2 (to build), S-09 v2.1, S-13 v2.2, S-16 "Approved v1.1", S-25 v2.1, notes on which file wins, Bengali 13/18 notes removed; §7.3 the summary key groups and two field errors; §7.4 the 2FA step as built; §7.5 the five disclaimer sentences; §7.7 the checking state with a spinner and the four show/hide names; §7.11 the Security card and the 2FA settings as built; new §7.13 S-16 as built; new §7.14 every `errors.*` text |
 | 2026-12-21 | 0.28 | Design System v2.1 form structure built (TASKS T-435, MEMORY D-306): header source list up to D-306; §2 approved v2.2, built v2.1; §3.5 the §5.5 sizes built in T-434 and the field spacing in T-435, badges `rounded-chip`; §5 the field structure as built (label, input, error, hint; 12 px hint and error; subgrid rows with margins; the group hint under its legend; error summary links at least 44 px on touch), the error summary line moved from the rules to come; §6 row "Design System" "Implemented v2.1 (T-433, T-436, T-437, T-434, T-435)", v2.2 changes in T-448, the open items for the design team (contrast on `--glass`, the 27 px under a field row in the design CSS); the line under the §6 table; §7.1 the site header v2.1 design in T-439; §7.2 `h1` and tagline as built; §7.4, §7.5, §7.9, §7.11 hints under the inputs |
+| 2026-12-21 | 0.29 | §3.1: next-intl 4.17.3 after Dependabot PR #194 |

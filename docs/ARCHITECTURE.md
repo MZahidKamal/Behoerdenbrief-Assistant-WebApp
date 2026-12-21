@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.93
+**Document Version:** 0.94
 **Status:** Draft
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-21
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -1004,7 +1004,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 
 **`client_side/Dockerfile`** (local development only; Netlify builds the frontend itself)
 
-- Node 26 LTS slim base image (`node:26.14.0-trixie-slim`, MEMORY D-107); only `package.json` and `package-lock.json` are copied, then `npm ci`; the code comes from the Compose mount; runs as the image's non-root user `node`; `npm run dev` on port 3000; no secrets in the image (MEMORY D-126).
+- Node 26 LTS slim base image (`node:26.15.0-trixie-slim`, MEMORY D-107); only `package.json` and `package-lock.json` are copied, then `npm ci`; the code comes from the Compose mount; runs as the image's non-root user `node`; `npm run dev` on port 3000; no secrets in the image (MEMORY D-126).
 
 **`.dockerignore`** in both folders excludes `.venv`, `node_modules`, `.next`, `.env*`, `.idea`, test reports and Git data.
 
@@ -1256,3 +1256,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-19 | 0.91 | §3.2 E2E row with axe; §6 `playwright.config.ts`; §9.1, §9.3 E2E in two stages (mocked services now, full stack in T-358); §13.3 Playwright steps in the `frontend` job (T-427, MEMORY D-158) |
 | 2026-12-19 | 0.92 | §6: `app/admin/layout.tsx` and the contents of `features/admin/` (T-117, MEMORY D-293) |
 | 2026-12-20 | 0.93 | §3.2: error monitoring with `@sentry/react`, browser only, off while `NEXT_PUBLIC_SENTRY_DSN` is empty; §6: `instrumentation-client.ts` and `lib/sentry/` (T-369, MEMORY D-302) |
+| 2026-12-21 | 0.94 | §12.2: client image `node:26.15.0-trixie-slim` (MEMORY D-159) |
