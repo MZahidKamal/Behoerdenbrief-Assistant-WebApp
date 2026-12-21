@@ -30,6 +30,7 @@ import { ExpiredSessionHandler } from "@/lib/ExpiredSessionHandler";
 import type { AuthChangeEvent, Session } from "@/lib/supabase";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { expectFieldStructure } from "@/tests/support/field-structure";
 import { buildOwnAccountWithAddress } from "@/tests/support/own-account";
 import {
   buildFactorList,
@@ -431,6 +432,11 @@ describe("SecurityCard", () => {
       completeProfileTexts.errorSummaryTitle,
     );
     expect(fakes.signInWithPassword).not.toHaveBeenCalled();
+    // The error, then the hint, under the new password input (spec.md §3.4).
+    expectFieldStructure(getInput(profileTexts.newPasswordLabel), {
+      errorId: newPasswordErrorId,
+      hintId: "password-change-new-password-hint",
+    });
   });
 
   it("test_security_card_shows_different_repeat_at_repeat_field", async () => {
@@ -561,6 +567,11 @@ describe("SecurityCard", () => {
       document.getElementById(currentPasswordErrorId)?.textContent,
     ).toBeUndefined();
     expect(getPostCalls()).toStrictEqual([]);
+    // The error, then the hint, under the code input (spec.md §3.4).
+    expectFieldStructure(getInput(profileTexts.twoFactorCodeLabel), {
+      errorId: "password-change-second-factor-code-error",
+      hintId: "password-change-second-factor-code-hint",
+    });
   });
 
   it("test_security_card_with_removed_factor_shows_service_text", async () => {

@@ -10,6 +10,8 @@ import type { Page } from "@playwright/test";
 
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
 import { getBox, getTokenColour } from "@/tests/e2e/support/layout-helpers";
+import { openLoggedInPageAtWidth } from "@/tests/e2e/support/logged-in-page";
+import { buildOwnAccountResponse } from "@/tests/e2e/support/mock-api";
 import { mockSupabaseRecoveryLinkCheck } from "@/tests/e2e/support/mock-supabase-auth";
 import {
   openPageAtWidth,
@@ -257,6 +259,66 @@ test("test_name_row_with_one_error_keeps_inputs_on_one_line_at_768px", async ({
     getVerticalGap(errorBox, dateLabelBox),
   ]).toEqual([6, 0, 16]);
 });
+
+/** One postal code and city row, and the steps that open its form. */
+type AddressRowCase = {
+  formName: string;
+  idPrefix: string;
+  openForm: (page: Page) => Promise<void>;
+};
+
+const addressRowCases: AddressRowCase[] = [
+  {
+    formName: "complete_profile",
+    idPrefix: "profile-completion",
+    openForm: async (page) => {
+      await openLoggedInPageAtWidth(
+        page,
+        "/complete-profile",
+        768,
+        buildOwnAccountResponse({
+          account_status: "verified",
+          is_profile_complete: false,
+          address: null,
+        }),
+      );
+    },
+  },
+  {
+    formName: "personal_data",
+    idPrefix: "personal-data",
+    openForm: async (page) => {
+      await openLoggedInPageAtWidth(page, "/profile", 768);
+      await page.getByRole("button", { name: "Edit personal data" }).click();
+    },
+  },
+];
+
+for (const { formName, idPrefix, openForm } of addressRowCases) {
+  test(`test_${formName}_address_row_keeps_hint_under_input_at_768px`, async ({
+    page,
+  }) => {
+    await openForm(page);
+
+    const postalLabelBox = await getBox(page, `label[for='${idPrefix}-postal-code']`);
+    const cityLabelBox = await getBox(page, `label[for='${idPrefix}-city']`);
+    const postalInputBox = await getBox(page, `#${idPrefix}-postal-code`);
+    const cityInputBox = await getBox(page, `#${idPrefix}-city`);
+    const postalHintBox = await getBox(page, `#${idPrefix}-postal-code-hint`);
+    const submitBox = await getBox(page, "form button[type='submit']");
+
+    // 6px from each label to its input and from the input to the hint;
+    // both inputs on one line; the 20px form gap after the row (the hint
+    // ends the taller field).
+    expect([
+      getVerticalGap(postalLabelBox, postalInputBox),
+      getVerticalGap(cityLabelBox, cityInputBox),
+      Math.round(cityInputBox.y - postalInputBox.y),
+      getVerticalGap(postalInputBox, postalHintBox),
+      getVerticalGap(postalHintBox, submitBox),
+    ]).toEqual([6, 6, 0, 6, 20]);
+  });
+}
 
 test.describe("touch mode", () => {
   // A touch screen: (pointer: coarse) matches (mock-probes.spec.ts).

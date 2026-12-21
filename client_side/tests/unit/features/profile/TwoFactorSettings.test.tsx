@@ -14,6 +14,7 @@ import {
   type TwoFactorSettingsProps,
 } from "@/features/profile/components/TwoFactorSettings";
 import englishMessages from "@/messages/en.json";
+import { expectFieldStructure } from "@/tests/support/field-structure";
 import {
   buildFactorList,
   buildTotpFactor,
@@ -243,6 +244,8 @@ describe("TwoFactorSettings", () => {
     expect(secretField.type).toBe("text");
     fireEvent.click(getButton(profileTexts.hideTwoFactorSecret));
     expect(secretField.type).toBe("password");
+    // The hint sits under the key field (spec.md §3.4).
+    expectFieldStructure(secretField, { hintId: "two-factor-setup-key-hint" });
   });
 
   it("test_two_factor_settings_good_setup_code_turns_2fa_on", async () => {
@@ -333,6 +336,11 @@ describe("TwoFactorSettings", () => {
     });
     expect(screen.queryByText(profileTexts.twoFactorErrorTitle)).toBeNull();
     expect(screen.getByAltText(profileTexts.twoFactorQrCodeAlt)).not.toBeNull();
+    // The error, then the hint, under the code input (spec.md §3.4).
+    expectFieldStructure(
+      screen.getByLabelText<HTMLInputElement>(profileTexts.twoFactorCodeLabel),
+      { errorId: "two-factor-setup-code-error", hintId: "two-factor-setup-code-hint" },
+    );
   });
 
   it("test_two_factor_settings_setup_check_error_shows_service_text", async () => {

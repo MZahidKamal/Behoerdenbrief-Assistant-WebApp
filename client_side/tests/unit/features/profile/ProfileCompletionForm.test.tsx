@@ -17,6 +17,7 @@ import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError, type ApiFieldError } from "@/lib/api/client";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { expectFieldStructure } from "@/tests/support/field-structure";
 import { buildOwnAccount } from "@/tests/support/own-account";
 import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
@@ -299,14 +300,16 @@ describe("ProfileCompletionForm", () => {
     // Act
     fireEvent.click(getSubmitButton());
 
-    // Assert: the postal code is described by its hint and its error.
+    // Assert: the postal code is described by its error, then its hint;
+    // both sit under the input (Design System v2.1 spec.md §3.4).
     const postalCodeInput = getInput(completeProfileTexts.postalCodeLabel);
     await waitFor(() => {
       expect(postalCodeInput.getAttribute("aria-invalid")).toBe("true");
     });
-    expect(postalCodeInput.getAttribute("aria-describedby")).toBe(
-      "profile-completion-postal-code-hint profile-completion-postal-code-error",
-    );
+    expectFieldStructure(postalCodeInput, {
+      errorId: "profile-completion-postal-code-error",
+      hintId: "profile-completion-postal-code-hint",
+    });
     expect(
       document.getElementById("profile-completion-postal-code-error")
         ?.textContent,

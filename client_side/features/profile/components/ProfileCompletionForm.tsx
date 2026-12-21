@@ -15,6 +15,7 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import { Field, FieldMessages, FieldRow } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useChangeOwnAccount } from "@/features/profile/hooks/useChangeOwnAccount";
@@ -186,22 +187,21 @@ export function ProfileCompletionForm() {
     });
   }
 
-  /** Render one address field with its label, hint and error text. */
+  /**
+   * Render one address field: label, input, then its error and hint
+   * (Design System v2.1 spec.md §3.4).
+   */
   function renderAddressField(
     fieldName: ProfileCompletionFieldName,
     hintText?: string,
+    isInFieldRow = false,
   ) {
     const errorText = getFieldErrorText(fieldName);
     return (
-      <div className="flex flex-col gap-2">
+      <Field isInFieldRow={isInFieldRow}>
         <Label htmlFor={fieldIds[fieldName]}>
           {translateCompleteProfile(fieldLabelKeys[fieldName])}
         </Label>
-        {hintText !== undefined && (
-          <p id={getHintId(fieldName)} className="text-small text-muted-foreground">
-            {hintText}
-          </p>
-        )}
         {/* The address is German text (UI_DESIGN §12). */}
         <Input
           id={fieldIds[fieldName]}
@@ -210,18 +210,20 @@ export function ProfileCompletionForm() {
           autoComplete={fieldAutoCompleteValues[fieldName]}
           inputMode={fieldName === "postalCode" ? "numeric" : undefined}
           aria-invalid={errorText !== undefined ? true : undefined}
+          // The error first, then the hint: the order they show in.
           aria-describedby={joinDescriptionIds([
-            hintText !== undefined && getHintId(fieldName),
             errorText !== undefined && getErrorId(fieldName),
+            hintText !== undefined && getHintId(fieldName),
           ])}
           {...register(fieldName)}
         />
-        {errorText !== undefined && (
-          <p id={getErrorId(fieldName)} className="text-small text-destructive">
-            {errorText}
-          </p>
-        )}
-      </div>
+        <FieldMessages
+          errorId={getErrorId(fieldName)}
+          errorText={errorText}
+          hintId={getHintId(fieldName)}
+          hintText={hintText}
+        />
+      </Field>
     );
   }
 
@@ -292,14 +294,15 @@ export function ProfileCompletionForm() {
           {renderAddressField("addressLine")}
 
           {/* Postal code and city share one row from the tablet width
-              (UI_DESIGN §11). */}
-          <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+              (UI_DESIGN §11); stacked, they keep the 20px form gap. */}
+          <FieldRow className="gap-y-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
             {renderAddressField(
               "postalCode",
               translateCompleteProfile("postalCodeHint"),
+              true,
             )}
-            {renderAddressField("city")}
-          </div>
+            {renderAddressField("city", undefined, true)}
+          </FieldRow>
 
           {/* While the request runs, the button shows a spinner and blocks
               a second submit (UI_DESIGN §11). */}

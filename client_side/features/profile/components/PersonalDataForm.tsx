@@ -15,6 +15,7 @@ import { useForm, type Resolver } from "react-hook-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import { Field, FieldMessages, FieldRow } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useChangeOwnAccount } from "@/features/profile/hooks/useChangeOwnAccount";
@@ -243,17 +244,19 @@ export function PersonalDataForm({
     });
   }
 
-  /** Render one field with its label, hint and error text. */
-  function renderField(fieldName: PersonalDataFieldName, hintText?: string) {
+  /**
+   * Render one field: label, input, then its error and hint (Design
+   * System v2.1 spec.md §3.4).
+   */
+  function renderField(
+    fieldName: PersonalDataFieldName,
+    hintText?: string,
+    isInFieldRow = false,
+  ) {
     const errorText = getFieldErrorText(fieldName);
     return (
-      <div className="flex flex-col gap-2">
+      <Field isInFieldRow={isInFieldRow}>
         <Label htmlFor={fieldIds[fieldName]}>{fieldLabelTexts[fieldName]}</Label>
-        {hintText !== undefined && (
-          <p id={getHintId(fieldName)} className="text-small text-muted-foreground">
-            {hintText}
-          </p>
-        )}
         <Input
           id={fieldIds[fieldName]}
           type="text"
@@ -261,18 +264,20 @@ export function PersonalDataForm({
           autoComplete={fieldAutoCompleteValues[fieldName]}
           inputMode={fieldName === "postalCode" ? "numeric" : undefined}
           aria-invalid={errorText !== undefined ? true : undefined}
+          // The error first, then the hint: the order they show in.
           aria-describedby={joinDescriptionIds([
-            hintText !== undefined && getHintId(fieldName),
             errorText !== undefined && getErrorId(fieldName),
+            hintText !== undefined && getHintId(fieldName),
           ])}
           {...register(fieldName)}
         />
-        {errorText !== undefined && (
-          <p id={getErrorId(fieldName)} className="text-small text-destructive">
-            {errorText}
-          </p>
-        )}
-      </div>
+        <FieldMessages
+          errorId={getErrorId(fieldName)}
+          errorText={errorText}
+          hintId={getHintId(fieldName)}
+          hintText={hintText}
+        />
+      </Field>
     );
   }
 
@@ -344,11 +349,15 @@ export function PersonalDataForm({
         {renderField("addressLine")}
 
         {/* Postal code and city share one row from the tablet width
-            (UI_DESIGN §11). */}
-        <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          {renderField("postalCode", translateCompleteProfile("postalCodeHint"))}
-          {renderField("city")}
-        </div>
+            (UI_DESIGN §11); stacked, they keep the 20px form gap. */}
+        <FieldRow className="gap-y-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          {renderField(
+            "postalCode",
+            translateCompleteProfile("postalCodeHint"),
+            true,
+          )}
+          {renderField("city", undefined, true)}
+        </FieldRow>
 
         {/* While the request runs, Save shows a spinner and both buttons
             block (UI_DESIGN §11). */}

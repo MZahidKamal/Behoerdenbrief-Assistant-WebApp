@@ -20,6 +20,7 @@ import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
 import { buildAdminAuthority } from "@/tests/support/admin-authority";
 import { buildApiError } from "@/tests/support/api-error";
+import { expectFieldStructure } from "@/tests/support/field-structure";
 import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
@@ -599,6 +600,18 @@ describe("AuthorityForm: errors of the server", () => {
     expect(getErrorTextById("authority-description-error")).toBe(
       fieldErrorTexts.invalid_format,
     );
+    // The error, then the hint, under each input (spec.md §3.4).
+    expectFieldStructure(getInput(texts.displayNameLabel), {
+      errorId: "authority-display-name-error",
+      hintId: "authority-display-name-hint",
+    });
+    expectFieldStructure(getInput(texts.descriptionLabel), {
+      errorId: "authority-description-error",
+      hintId: "authority-description-hint",
+    });
+    expectFieldStructure(getInput("Other name 1"), {
+      errorId: "authority-alternative-names-0-error",
+    });
   });
 
   it("test_error_of_a_missing_row_goes_to_the_list_error", async () => {

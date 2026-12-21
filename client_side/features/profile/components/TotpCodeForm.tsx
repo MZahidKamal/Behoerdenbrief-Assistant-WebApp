@@ -12,6 +12,7 @@ import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import { Field, FieldMessages } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -155,11 +156,8 @@ export function TotpCodeForm({
         onSubmit={handleSubmit(sendCode, showErrorSummary)}
         className="flex flex-col gap-5"
       >
-        <div className="flex flex-col gap-2">
+        <Field>
           <Label htmlFor={fieldId}>{translateProfile("twoFactorCodeLabel")}</Label>
-          <p id={hintId} className="text-small text-muted-foreground">
-            {translateProfile("twoFactorCodeHint")}
-          </p>
           <Input
             id={fieldId}
             type="text"
@@ -167,18 +165,20 @@ export function TotpCodeForm({
             autoComplete="one-time-code"
             maxLength={6}
             aria-invalid={codeErrorText !== undefined ? true : undefined}
+            // The error first, then the hint: the order they show in.
             aria-describedby={joinDescriptionIds([
-              hintId,
               codeErrorText !== undefined && errorId,
+              hintId,
             ])}
             {...register("code")}
           />
-          {codeErrorText !== undefined && (
-            <p id={errorId} className="text-small text-destructive">
-              {codeErrorText}
-            </p>
-          )}
-        </div>
+          <FieldMessages
+            errorId={errorId}
+            errorText={codeErrorText}
+            hintId={hintId}
+            hintText={translateProfile("twoFactorCodeHint")}
+          />
+        </Field>
 
         {/* While the check runs, the submit button shows a spinner and both
             buttons block (UI_DESIGN §11). */}

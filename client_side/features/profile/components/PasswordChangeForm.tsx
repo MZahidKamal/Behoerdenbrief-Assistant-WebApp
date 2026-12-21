@@ -17,6 +17,7 @@ import { useForm } from "react-hook-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import { Field, FieldMessages } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useChangeOwnPassword } from "@/features/profile/hooks/useChangeOwnPassword";
@@ -348,15 +349,10 @@ export function PasswordChangeForm({
     const isVisible = visibleFieldNames.has(fieldName);
     const textKeys = fieldTextKeys[fieldName];
     return (
-      <div className="flex flex-col gap-2">
+      <Field>
         <Label htmlFor={fieldIds[fieldName]}>
           {translateProfile(textKeys.label)}
         </Label>
-        {hintText !== undefined && (
-          <p id={getHintId(fieldName)} className="text-small text-muted-foreground">
-            {hintText}
-          </p>
-        )}
         {/* The button shows or hides the password (UI_DESIGN §11). */}
         <div className="relative">
           <Input
@@ -365,9 +361,10 @@ export function PasswordChangeForm({
             autoComplete={fieldAutoCompleteValues[fieldName]}
             className="pr-12"
             aria-invalid={errorText !== undefined ? true : undefined}
+            // The error first, then the hint: the order they show in.
             aria-describedby={joinDescriptionIds([
-              hintText !== undefined && getHintId(fieldName),
               errorText !== undefined && getErrorId(fieldName),
+              hintText !== undefined && getHintId(fieldName),
             ])}
             {...register(fieldName)}
           />
@@ -386,12 +383,13 @@ export function PasswordChangeForm({
             {isVisible ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
           </Button>
         </div>
-        {errorText !== undefined && (
-          <p id={getErrorId(fieldName)} className="text-small text-destructive">
-            {errorText}
-          </p>
-        )}
-      </div>
+        <FieldMessages
+          errorId={getErrorId(fieldName)}
+          errorText={errorText}
+          hintId={getHintId(fieldName)}
+          hintText={hintText}
+        />
+      </Field>
     );
   }
 
@@ -399,16 +397,10 @@ export function PasswordChangeForm({
   function renderSecondFactorCodeField() {
     const errorText = getFieldErrorText("secondFactorCode");
     return (
-      <div className="flex flex-col gap-2">
+      <Field>
         <Label htmlFor={fieldIds.secondFactorCode}>
           {translateProfile(fieldLabelKeys.secondFactorCode)}
         </Label>
-        <p
-          id={getHintId("secondFactorCode")}
-          className="text-small text-muted-foreground"
-        >
-          {translateProfile("twoFactorCodeHint")}
-        </p>
         <Input
           id={fieldIds.secondFactorCode}
           type="text"
@@ -416,21 +408,20 @@ export function PasswordChangeForm({
           autoComplete="one-time-code"
           maxLength={6}
           aria-invalid={errorText !== undefined ? true : undefined}
+          // The error first, then the hint: the order they show in.
           aria-describedby={joinDescriptionIds([
-            getHintId("secondFactorCode"),
             errorText !== undefined && getErrorId("secondFactorCode"),
+            getHintId("secondFactorCode"),
           ])}
           {...register("secondFactorCode")}
         />
-        {errorText !== undefined && (
-          <p
-            id={getErrorId("secondFactorCode")}
-            className="text-small text-destructive"
-          >
-            {errorText}
-          </p>
-        )}
-      </div>
+        <FieldMessages
+          errorId={getErrorId("secondFactorCode")}
+          errorText={errorText}
+          hintId={getHintId("secondFactorCode")}
+          hintText={translateProfile("twoFactorCodeHint")}
+        />
+      </Field>
     );
   }
 

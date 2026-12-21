@@ -11,6 +11,7 @@ import { useRef, useState } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Field, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadingText } from "@/components/ui/LoadingText";
@@ -173,13 +174,10 @@ export function TwoFactorSettings({
             height={192}
             className="self-start rounded-md border border-border"
           />
-          <div className="flex flex-col gap-2">
+          <Field>
             <Label htmlFor={secretFieldId}>
               {translateProfile("twoFactorSecretLabel")}
             </Label>
-            <p id={secretHintId} className="text-small text-muted-foreground">
-              {translateProfile("twoFactorSecretHint")}
-            </p>
             {/* The key stays hidden like a password until the user shows
                 it (UI_DESIGN §11). */}
             <div className="relative">
@@ -213,7 +211,10 @@ export function TwoFactorSettings({
                 )}
               </Button>
             </div>
-          </div>
+            <FieldHint id={secretHintId}>
+              {translateProfile("twoFactorSecretHint")}
+            </FieldHint>
+          </Field>
           <TotpCodeForm
             fieldId={setupCodeFieldId}
             submitText={translateProfile("confirmTwoFactorButton")}

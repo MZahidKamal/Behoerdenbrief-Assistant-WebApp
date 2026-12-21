@@ -11,16 +11,9 @@ import type { Page } from "@playwright/test";
 import { findAxeViolations } from "@/tests/e2e/support/axe-helpers";
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
 import { expectNoHorizontalScroll } from "@/tests/e2e/support/layout-helpers";
-import {
-  buildOwnAccountResponse,
-  mockGetOwnAccount,
-  type OwnAccountResponse,
-} from "@/tests/e2e/support/mock-api";
-import {
-  mockSupabaseMfa,
-  mockSupabaseRecoveryLinkCheck,
-  startLoggedIn,
-} from "@/tests/e2e/support/mock-supabase-auth";
+import { openLoggedInPageAtWidth } from "@/tests/e2e/support/logged-in-page";
+import { buildOwnAccountResponse } from "@/tests/e2e/support/mock-api";
+import { mockSupabaseRecoveryLinkCheck } from "@/tests/e2e/support/mock-supabase-auth";
 import {
   openPageAtWidth,
   setLocaleCookie,
@@ -83,28 +76,6 @@ type FormCase = {
  */
 async function submitForm(page: Page): Promise<void> {
   await page.locator("form button[type='submit']").click();
-}
-
-/**
- * Open a user page at a width as the invented, logged-in user with a
- * mocked session and a mocked `GET /api/v1/me`.
- *
- * @param page - The Playwright page.
- * @param path - The path to open.
- * @param width - The window width in CSS pixels.
- * @param ownAccount - The account that `GET /api/v1/me` returns.
- */
-async function openLoggedInPageAtWidth(
-  page: Page,
-  path: string,
-  width: number,
-  ownAccount: OwnAccountResponse = buildOwnAccountResponse(),
-): Promise<void> {
-  await startLoggedIn(page);
-  await mockGetOwnAccount(page, ownAccount);
-  // The security card reads the 2FA state (MEMORY D-292).
-  await mockSupabaseMfa(page);
-  await openPageAtWidth(page, path, width);
 }
 
 const formCases: FormCase[] = [
