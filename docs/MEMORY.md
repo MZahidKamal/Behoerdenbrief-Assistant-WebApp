@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.54
+**Document Version:** 1.55
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -1503,6 +1503,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): old-code E2E run: skip it and rely on mutations, or add type stubs first; P1: no E2E proof, or the fallback from the start; P2: turn without end (only "reduce motion" stops it), or ask the design team first; P3: keep the Info icon for neutral; P4: name `progress` or `pending`; P5: a design-system page, or only a class constant; P6: keep `--subtle-foreground` for secondary (no S-05 class), or change S-05 too; P7: keep the colour change on hover; P8: remove the LogoutButton class; P9: `:focus` only with a keyboard-modality script; P10: rename the tests to `v2_2`; P11: move K-76 and K-77 to §3.1 with status done; P12: keep the comment; P13: always the trigger, also after a click into an input, or the focus goes where the browser puts it and only Escape and a choice return it; P14: both menus non-modal (`modal={false}`), so the field keeps the focus but the page no longer locks scroll while a menu is open, or remove the "control keeps the focus" branch; disabled input: follow the drawn samples (`--subtle-foreground`).
 - Details: `components/ui/dropdown-menu.tsx` (`focusTriggerAfterOutsidePress`), `button.tsx`, `checkbox.tsx`, `input.tsx`, `Badge.tsx`, `card.tsx`, `DisabledLink.tsx`, `app/globals.css`, `features/users/components/VerificationCodeForm.tsx`. DESIGN_HANDOFF header, §2, §3.5, §5, §6, change log 0.30; UI_DESIGN §9.3, §13, change log 0.19; TASKS T-448; MEMORY D-294, D-304, D-305, K-76, K-77
 
+#### D-308 · 2026-12-21 · Design System v2.3 approved, no app change
+- Decision: Design System v2.3 (`docs/design/design-system/v2.3/`) is the approved look; it replaces v2.2 as the base of the page tasks T-439 to T-447. v2.3 (`spec.md` §3.8, §7) answers the four open items of DESIGN_HANDOFF 0.30 §6 and changes no colour, font, radius or size: (1) the menus are modal: a click outside only closes the menu, the focus goes to the trigger at once, and the control under the click gets neither the focus nor the click; (2) in field rows the 6 px between label, input and messages are margins, the subgrid row gap is 0, and a row without messages adds no space; (3) the disabled input text is `--disabled-foreground` on `--muted`, border `--border-strong`; (4) on `--glass`, `--subtle-foreground` has 5.8 (light) and 5.7 (dark) and `--destructive` 6.4 and 7.6, so hints, meta texts and field errors may sit on a glass card (T-440). All four are built today, so there is no code change: the built state stays Implemented v2.2 (D-307). The page files S-04 v2.1, S-08 v1.2 and S-13 v2.2 still draw the old space under a field row without messages; their page tasks T-441, T-444 and T-446 build the v2.3 rule (margins), not the page file spacing.
+- Reason: the developer approved Design System v2.3 on 2026-12-21. The app code matches all four items: `components/ui/dropdown-menu.tsx` uses the Base UI Menu with no `modal` prop (modal by default), and `tests/e2e/site-header.spec.ts` checks that a click outside on the email field leaves the trigger focused; `components/ui/field.tsx` sets `md:gap-y-0 md:[&>*+*]:mt-1.5` and `FieldMessages` returns null without an error or a hint; `components/ui/input.tsx` sets `disabled:border-border-strong disabled:bg-muted` and `disabled:text-disabled-foreground`. The developer chose the DESIGN_HANDOFF §6 note for T-441, T-444 and T-446.
+- Alternatives (all not chosen): page file spacing: follow the drawn space of S-04 v2.1, S-08 v1.2 and S-13 v2.2, or wait for new page file versions before the page tasks.
+- Details: `docs/design/design-system/v2.3/` (`spec.md`, `design.html`, `screens.html`). DESIGN_HANDOFF header, §2, §3.2, §6, change log 0.31; TASKS T-440; MEMORY D-305, D-306, D-307
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1804,3 +1810,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-21 | 1.52 | D-306 (Design System v2.1 form structure in T-435: Q1 – Q10, the reviewer and developer decisions on the field rows, the Bengali label test, the AuthorityForm group and the stacked rows; open items for the design team: contrast on `--glass`, the 27 px under a field row in the design CSS) |
 | 2026-12-21 | 1.53 | D-159 (Node 26.15.0 in the image and CI, replacing Dependabot PR #191; next-intl 4.17.3 after PR #194) |
 | 2026-12-21 | 1.54 | D-307 (Design System v2.2 component states in T-448: P1 – P14, the modal menus and the focus after a click outside; open items for the design team: the disabled input text colour, a click outside a menu on another control); K-76 and K-77 fixed in T-448 |
+| 2026-12-21 | 1.55 | D-308 (Design System v2.3 approved: modal menus, field row margins, disabled input text, contrast on `--glass`; no app change; note for T-441, T-444 and T-446 on the page file row space) |
