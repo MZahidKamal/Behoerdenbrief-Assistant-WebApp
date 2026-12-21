@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.22
+**Document Version:** 0.23
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -366,7 +366,7 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 | What | `client_side/tests/visual/pages.spec.ts` compares the built pages (four widths), the Design System states that built pages show (1440 and 375 px) and the focus states (small clips at 1440 px) with the PNG baselines in `tests/visual/__screenshots__/`, in light and dark, in English and Bengali, with motion off (MEMORY D-309) |
 | Browser | Only the browser runs in the official Playwright image `mcr.microsoft.com/playwright:v1.66.0`, pinned by digest (the start command is in `playwright.visual.config.ts`), with host networking on 127.0.0.1:3200; the app and the tests run on the host. Start it before the run and stop it after. The image version must equal `@playwright/test` in `package.json`: an update changes both, the CI job `visual` and the config comment, and updates all baselines |
 | Run | `npm run test:visual` builds and starts the app on port 3100 like the E2E tests, so the client container is stopped first. CI runs the same in the job `visual` (ARCHITECTURE §13.3) |
-| Compare | Threshold 0 (exact colours) and at most 25 changed pixels per screenshot: from load to load only the header UK flag and theme icon change, by 5 to 17 pixels |
+| Compare | Threshold 0 (exact colours) and at most 25 changed pixels per screenshot. Since T-439 the header flags are cut by an SVG clip path and the hairline glow has no `opacity` group, which had both changed from load to load (MEMORY D-311): 13 full runs on that code had no failure. A small change of the theme icon may remain; it stays under the cap. A new shape that changes from load to load is made stable in the app, not hidden by a higher cap |
 | Update a baseline | Only after an approved design change (DESIGN_HANDOFF §9 step 6): run `npm run test:visual`, check that only the screenshots of the change fail, run `npm run test:visual:update`, compare every changed screenshot with `design.html`, and commit the PNGs in the code commit. A failed screenshot outside the change is a defect, not a new baseline |
 | New screen | A new page or state adds its case to `pages.spec.ts` and its baselines in the same task |
 
@@ -424,3 +424,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-15 | 0.20 | §10.2: frontend test names at most 73 characters (T-097, confirmed by the developer on 2026-12-15) |
 | 2026-12-19 | 0.21 | §1.5: `npm run test:e2e`; §10.2: Playwright test names (T-427, MEMORY D-158) |
 | 2026-12-21 | 0.22 | §1.5: `npm run test:visual`; new §10.4 Visual regression: browser image, run, compare limits, how a task updates a baseline (T-450, MEMORY D-309) |
+| 2026-12-21 | 0.23 | §10.4 Compare: the flag and hairline noise fixed in the app (T-439, MEMORY D-311); what remains; a shape that changes from load to load is made stable in the app, not hidden by a higher cap |

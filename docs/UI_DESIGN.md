@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.20
+**Document Version:** 0.21
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -147,13 +147,13 @@ A link or button in small text still needs the 24 px target size (§12): the err
 
 ## 5. Spacing, Radius, Shadow
 
-> Superseded by Design System v2.1 (MEMORY D-294, D-297): TASKS T-433 built the v2.1 radius and shadow values (shadows per theme; DESIGN_HANDOFF §3.5), so the radius and shadow values below are the old v1.1 values. Page padding and content width below are built today until TASKS T-434. TASKS T-436 built the v2.1 type and fonts (§4, MEMORY D-298).
+> Superseded by Design System v2.1 (MEMORY D-294, D-297): TASKS T-433 built the v2.1 radius and shadow values (shadows per theme; DESIGN_HANDOFF §3.5), so the radius and shadow values below are the old v1.1 values. Page padding and content width below are the built values of site-header v2.1 (TASKS T-439). TASKS T-436 built the v2.1 type and fonts (§4, MEMORY D-298).
 
 | Item | Value |
 |---|---|
 | Spacing scale | 4 px base: 4, 8, 12, 16, 24, 32, 48, 64 (Tailwind default scale) |
-| Page padding | 32 px desktop, 24 px tablet, 16 px phone |
-| Content width | App content at most 1280 px; reading text at most 720 px; auth card 400 px below 1024 px, 760 px from 1024 px, 800 px from 1280 px |
+| Page padding | 40 px desktop (from 1024 px), 24 px tablet, 16 px phone (TASKS T-439, MEMORY D-311) |
+| Content width | App content at most 1180 px, the same for the site header, the logout alert and the page (TASKS T-439, MEMORY D-311); reading text at most 720 px; auth card 400 px below 1024 px, 760 px from 1024 px, 800 px from 1280 px |
 | Gaps | 24 px between cards on desktop, 16 px on phone; 8 px between related controls |
 | Radius | Tokens: `--radius-checkbox` 6 px (checkboxes), `--radius-button` 10 px (buttons, language switch), `--radius-input` 10 px (inputs, menus, toasts), `--radius-alert` 12 px (alerts, error summary), `--radius-card` 16 px (cards, auth card, panels), `--radius-pill` full (badges and avatars); utilities `rounded-checkbox`, `rounded-button`, `rounded-input`, `rounded-alert`, `rounded-card`, `rounded-pill`. Menu items inside a dropdown use 8 px |
 | Shadow | Two levels only: `--shadow-menu` `0 8px 24px rgb(14 21 48 / 0.12)` for menus, popovers and toasts; `--shadow-float` `0 12px 32px rgb(14 21 48 / 0.10)` for the floating auth card and dialogs (utilities `shadow-menu`, `shadow-float`). Normal cards use the `border` colour, not a shadow |
@@ -176,12 +176,12 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 
 | Name | Width | Tailwind | Layout |
 |---|---|---|---|
-| Desktop large | ≥ 1280 px | `xl` | Sidebar 256 px; content up to 1280 px; detail pages may show a right side column |
+| Desktop large | ≥ 1280 px | `xl` | Sidebar 256 px; content up to 1180 px; detail pages may show a right side column |
 | Desktop | 1024–1279 px | `lg` | Sidebar 256 px; one main content column |
 | Tablet | 768–1023 px | `md` | Collapsed sidebar (icon rail with short labels, 80 px); content full width |
 | Phone | < 768 px | default | Top bar and bottom tab bar; one column |
 
-- All Tailwind breakpoints stay at their defaults (`sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px) **(verify in the Tailwind version in use)**. Layout changes happen only at `md`, `lg` and `xl` (the table above). `sm` and `2xl` are used only for small adjustments, for example two short form fields in one row on a large phone (`sm`), or more whitespace around the 1280 px content on very wide screens (`2xl`).
+- All Tailwind breakpoints stay at their defaults (`sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px) **(verify in the Tailwind version in use)**. Layout changes happen only at `md`, `lg` and `xl` (the table above). `sm` and `2xl` are used only for small adjustments, for example two short form fields in one row on a large phone (`sm`), or more whitespace around the 1180 px content on very wide screens (`2xl`).
 - Test widths: **1440** and **1024** (desktop), **768** (tablet, iPad), **375** (phone) (ARCHITECTURE §9.3).
 - The design is drawn **desktop first** (§2 principle 6). Tailwind writes its classes mobile-first (base classes for the phone, `md:`, `lg:`, `xl:` for larger screens); this is only the coding style and does not change the design priority.
 - No feature may be missing on a smaller screen. Tables become stacked cards below 768 px; two-column pages become one column.
@@ -203,7 +203,7 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 
 ### 7.4 Public and auth pages
 
-- Public pages: top bar (logo, language switch, login link), content up to 1280 px, footer (Impressum · Datenschutz · AGB).
+- Public pages: top bar (logo, language switch, login link), content up to 1180 px, footer (Impressum · Datenschutz · AGB).
 - Auth pages: **one floating card** (MEMORY D-290). Below 1024 px the dark info panel (MidnightPanel: one sentence, three numbered points about Bengali help, privacy and EU data) is a band above the form; from 1024 px it is a column on the left. The legal links sit centred under the card. *(Built today; superseded by Design System v2.1, MEMORY D-294: the info panel is gone, and the form title becomes the page `h1` in TASKS T-435.)*
 
 ## 8. Icons
@@ -379,7 +379,7 @@ Every data area has these states. Texts come from the message files.
 
 ### 18.1 Brand
 
-- The logo is logo v1.0 (`docs/design/logo/v1.0/`, MEMORY D-303); its mark comes into the site header in TASKS T-439. Until then the header shows the name "Behördenbrief Assistant" as a word mark.
+- The logo is logo v1.0 (`docs/design/logo/v1.0/`, MEMORY D-303); the site header shows its 32 px mark next to the word mark "Behördenbrief Assistant" in the serif, as site-header v2.1 draws it (TASKS T-439, MEMORY D-311). The header mark is decorative (hidden from screen readers), is copied from the inline SVG of site-header v2.1 `design.html` (no provenance block), plays once, and stays still with "reduce motion".
 - PWA (PRD P-01, P-02, TASKS T-058, T-438): the manifest icons of 192 and 512 px and the maskable icon of 512 px are the dark tiles of logo v1.0 in `public/icons/` (same addresses as before); the 180 px Apple touch icon is `app/apple-icon.png`. Manifest `theme_color` `#4338CA` and `background_color` `#F5F6FA`, the values of the `primary` and `background` tokens, come from `lib/brand/brand-colours.ts`. The icon files are copies of the approved files without their C2PA provenance block (no `<metadata>` and `xmlns:c2pa` in the SVG, no `caBX` chunk in the PNGs; the ICO as it is), and a later logo version is copied the same way (MEMORY D-310). **(Verify the current iOS splash screen requirements: still open, checked on an installed PWA on iPhone in TASKS T-324.)**
 - Favicon: `favicon.svg` of logo v1.0 as `app/icon.svg` (light and dark colours through `prefers-color-scheme`) and `favicon.ico` (16, 32 and 48 px) as `app/favicon.ico`.
 
@@ -439,3 +439,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-20 | 0.18 | Note in §3.1: T-437 built the theme switch; §19 UI-O3 built with an own script instead of next-themes (MEMORY D-299) |
 | 2026-12-21 | 0.19 | §9.3: Badge as built in T-448 (status icons, in progress, neutral dot) and the new DisabledLink; §13: menu close, focus after close, loops stop within 5 s (MEMORY D-307) |
 | 2026-12-21 | 0.20 | §18.1: logo v1.0 favicon and app icons built in T-438 as copies without the C2PA provenance block, colours in `lib/brand/brand-colours.ts`; manifest `background_color` corrected to `#F5F6FA`; the mark comes into the header in T-439; §3.2 the brand tokens `--brand-indigo`, `--brand-sky`, `--brand-amber`; §3.2 the outdated "Light theme only for now" replaced: light, dark and system theme are built (MEMORY D-299); §19 UI-O2 closed by logo v1.0 (MEMORY D-303, D-310) |
+| 2026-12-21 | 0.21 | §5: page padding 40 px desktop and content 1180 px, the built values of site-header v2.1; §7: content up to 1180 px (breakpoint table, `2xl` note, public pages); §18.1: the logo mark is in the site header next to the serif word mark (T-439, MEMORY D-311) |
