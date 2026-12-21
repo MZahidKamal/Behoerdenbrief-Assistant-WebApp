@@ -9,7 +9,7 @@
 
 # Node.js 26, the current LTS: the same major version as on the developer's
 # computer and later in CI (MEMORY D-107). An exact tag, never "latest".
-FROM node:26.14.0-trixie-slim
+FROM node:26.15.0-trixie-slim
 
 # Next.js sends no usage data.
 ENV NEXT_TELEMETRY_DISABLED=1
