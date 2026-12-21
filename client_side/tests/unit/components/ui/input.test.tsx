@@ -65,20 +65,42 @@ describe("Input", () => {
     // Act
     render(<Input aria-label="City" aria-invalid="true" />);
 
-    // Assert: design.html `.inp.err`, a 1px red border with a 14 % red
-    // halo, the same while focused (the developer's look decision).
+    // Assert: design.html `.inp.err`, without focus a 1px red border with
+    // a 14 % red halo.
     const inputClassNames = Array.from(screen.getByLabelText("City").classList);
     expect(inputClassNames).toEqual(
       expect.arrayContaining([
         "aria-invalid:border-destructive",
         `aria-invalid:${destructiveHalo}`,
-        "aria-invalid:focus-visible:border-destructive",
-        `aria-invalid:focus-visible:${destructiveHalo}`,
         "data-invalid:border-destructive",
         `data-invalid:${destructiveHalo}`,
       ]),
     );
     expect(inputClassNames).not.toContain("aria-invalid:border-2");
+  });
+
+  it("test_render_input_shows_red_ring_and_focus_halo_when_invalid_focused", () => {
+    // Arrange: the 1px inner red ring makes the border 2px; the halo is the
+    // normal 4px focus halo.
+    const focusedErrorShadow =
+      "shadow-[inset_0_0_0_1px_var(--destructive),0_0_0_4px_var(--focus-halo)]";
+
+    // Act
+    render(<Input aria-label="City" aria-invalid="true" />);
+
+    // Assert: Design System v2.2 spec.md §3.6 item 6, `.inp.err.focus`.
+    const inputClassNames = Array.from(screen.getByLabelText("City").classList);
+    expect(inputClassNames).toEqual(
+      expect.arrayContaining([
+        "aria-invalid:focus-visible:border-destructive",
+        `aria-invalid:focus-visible:${focusedErrorShadow}`,
+        "data-invalid:focus-visible:border-destructive",
+        `data-invalid:focus-visible:${focusedErrorShadow}`,
+      ]),
+    );
+    expect(inputClassNames).not.toContain(
+      "aria-invalid:focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--destructive)_14%,transparent)]",
+    );
   });
 
   it("test_render_input_uses_v2_1_text_size_and_weight_when_rendered", () => {
@@ -121,14 +143,15 @@ describe("Input", () => {
     // Act
     render(<Input aria-label="City" disabled />);
 
-    // Assert: the disabled field of design.html: --muted fill,
-    // --subtle-foreground text, --border-strong border.
+    // Assert: the disabled field of Design System v2.2 (spec.md §3.4,
+    // design.html `.inp.dis`): --muted fill, --disabled-foreground text,
+    // --border-strong border.
     const inputClassNames = Array.from(screen.getByLabelText("City").classList);
     expect(inputClassNames).toEqual(
       expect.arrayContaining([
         "disabled:bg-muted",
         "disabled:border-border-strong",
-        "disabled:text-subtle-foreground",
+        "disabled:text-disabled-foreground",
       ]),
     );
   });

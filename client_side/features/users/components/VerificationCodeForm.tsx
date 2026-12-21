@@ -362,11 +362,14 @@ export function VerificationCodeForm({
       </form>
 
       <div className="flex flex-col gap-3">
-        {/* After use the button waits and shows the seconds left. */}
+        {/* After use the button waits and shows the seconds left. While it
+            waits, its text keeps --subtle-foreground (S-05 v1.1 spec.md
+            §2), not the --disabled-foreground of a disabled secondary
+            button: the page file wins (MEMORY D-305 Q9). */}
         <Button
           type="button"
           variant="secondary"
-          className="self-start"
+          className="self-start data-disabled:not-aria-busy:text-subtle-foreground"
           disabled={secondsUntilResend > 0}
           isLoading={resendCode.isPending}
           onClick={() => void sendCodeAgain()}

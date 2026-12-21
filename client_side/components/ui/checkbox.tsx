@@ -21,7 +21,11 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
   // data-disabled attribute (design.html `.cb.dis`: grey box with the
   // --border-strong border, no transparency). The empty box has the
   // --input-background fill (`.cb`); a checked box shows the primary
-  // gradient with a --primary border (`.cb.on`).
+  // gradient with a --primary border (`.cb.on`). Checked and disabled
+  // (Design System v2.2 `.cb.on.dis`, MEMORY K-77): the --muted fill
+  // without the gradient, the --border-strong border and the check mark in
+  // --disabled-foreground; the two attributes together win over the
+  // checked look. The caller colours the label with --disabled-foreground.
   return (
     <CheckboxPrimitive.Root
       data-slot="checkbox"
@@ -37,6 +41,10 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
         "data-checked:bg-primary data-checked:bg-linear-to-b/srgb",
         "data-checked:from-primary-highlight data-checked:to-primary",
         "data-checked:text-primary-foreground",
+        "data-checked:data-disabled:bg-none",
+        "data-checked:data-disabled:bg-muted",
+        "data-checked:data-disabled:border-border-strong",
+        "data-checked:data-disabled:text-disabled-foreground",
         className,
       )}
       {...props}

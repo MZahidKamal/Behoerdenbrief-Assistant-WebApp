@@ -84,6 +84,22 @@ describe("Card", () => {
     );
   });
 
+  it("test_render_card_glass_has_24px_padding_and_32px_from_768px", () => {
+    // Act
+    const { container } = render(<Card variant="glass">Content</Card>);
+
+    // Assert: Design System v2.2 spec.md §3.6 item 5, padding 24px and
+    // 32px from 768px, with the --shadow-float of the theme.
+    const cardElement = container.querySelector("[data-slot='card']");
+    expect(Array.from(cardElement?.classList ?? [])).toEqual(
+      expect.arrayContaining([
+        "data-[variant=glass]:[--card-spacing:--spacing(6)]",
+        "md:data-[variant=glass]:[--card-spacing:--spacing(8)]",
+        "data-[variant=glass]:shadow-float",
+      ]),
+    );
+  });
+
   it("test_render_card_title_uses_medium_weight_when_size_is_sm", () => {
     // Act
     render(

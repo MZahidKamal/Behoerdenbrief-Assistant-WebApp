@@ -104,7 +104,7 @@ for (const locale of endToEndLocales) {
     await expectNoAxeViolations(page);
   });
 
-  test(`test_admin_badge_shows_dot_and_caption_text_in_${locale}`, async ({
+  test(`test_admin_badge_shows_info_icon_and_caption_text_in_${locale}`, async ({
     page,
   }) => {
     await prepareAdminWithAccess(page, locale);
@@ -112,7 +112,8 @@ for (const locale of endToEndLocales) {
     await openHydratedPage(page, "/admin");
 
     // design.html `.chip`: at least 24px high, 12px text at 400, no fill;
-    // the info badge shows a 6px dot in --info and no icon.
+    // the info badge shows the 12px `info` icon in --info, hidden from
+    // screen readers, and no dot (Design System v2.2 spec.md §3.6 item 7).
     const adminBadge = page
       .getByRole("navigation", { name: adminNavigationTexts.navigationLabel })
       .getByText(adminNavigationTexts.adminLabel, { exact: true });
@@ -120,10 +121,12 @@ for (const locale of endToEndLocales) {
     await expect(adminBadge).toHaveCSS("font-size", "12px");
     await expect(adminBadge).toHaveCSS("font-weight", "400");
     await expect(adminBadge).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
-    await expect(adminBadge.locator("svg")).toHaveCount(0);
-    const badgeDot = adminBadge.locator("[data-slot='badge-dot']");
-    await expect(badgeDot).toHaveCSS("width", "6px");
-    await expect(badgeDot).toHaveCSS("background-color", "rgb(55, 48, 163)");
+    await expect(adminBadge.locator("svg")).toHaveCount(1);
+    const badgeIcon = adminBadge.locator("svg.lucide-info");
+    await expect(badgeIcon).toHaveAttribute("aria-hidden", "true");
+    await expect(badgeIcon).toHaveCSS("width", "12px");
+    await expect(badgeIcon).toHaveCSS("color", "rgb(55, 48, 163)");
+    await expect(adminBadge.locator("[data-slot='badge-dot']")).toHaveCount(0);
     const badgeBox = await adminBadge.boundingBox();
     expect(badgeBox?.height ?? 0).toBeGreaterThanOrEqual(24);
     if (locale === "bn") {

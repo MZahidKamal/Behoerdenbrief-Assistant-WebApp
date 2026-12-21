@@ -128,6 +128,128 @@ test("test_escape_closes_menu_and_refocuses_trigger_after_mouse_open", async ({
   await expect(trigger).toBeFocused();
 });
 
+// A test-only style that makes the menu transitions 2s long, so a test
+// can look at the menu while it is still closing.
+const slowMenuTransitionStyle =
+  '[data-slot="dropdown-menu-content"] { transition-duration: 2s !important; }';
+
+// The three ways that close a menu (Design System v2.2 spec.md §3.6
+// item 1): Escape, a choice and a click outside.
+const menuCloseWays: {
+  name: string;
+  closeMenu: (page: Page) => Promise<void>;
+}[] = [
+  { name: "escape", closeMenu: (page) => page.keyboard.press("Escape") },
+  {
+    name: "choice",
+    closeMenu: (page) =>
+      page.getByRole("menuitemradio", { name: "English" }).click(),
+  },
+  { name: "outside_click", closeMenu: (page) => page.mouse.click(4, 400) },
+];
+
+for (const menuCloseWay of menuCloseWays) {
+  test(`test_menu_returns_focus_to_trigger_while_closing_by_${menuCloseWay.name}`, async ({
+    page,
+  }) => {
+    await openHydratedPage(page, "/login");
+    await page.addStyleTag({ content: slowMenuTransitionStyle });
+    const trigger = getEnglishTrigger(page);
+    await trigger.click();
+    const menu = page.getByRole("menu");
+    await expect(menu).toBeVisible();
+    await waitForAnimationsToEnd(menu);
+
+    await menuCloseWay.closeMenu(page);
+
+    // spec.md §3.6 item 1: the focus is back on the trigger at once, while
+    // the menu still plays its close animation (data-ending-style).
+    const closeState = await trigger.evaluate((triggerElement) => {
+      const menuElement = document.querySelector(
+        '[data-slot="dropdown-menu-content"]',
+      );
+      return {
+        isMenuClosing: menuElement?.hasAttribute("data-ending-style") ?? false,
+        isTriggerFocused: document.activeElement === triggerElement,
+      };
+    });
+    expect(closeState.isMenuClosing).toBe(true);
+    expect(closeState.isTriggerFocused).toBe(true);
+  });
+}
+
+test("test_outside_click_on_an_input_focuses_the_trigger_not_the_input", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  await page.addStyleTag({ content: slowMenuTransitionStyle });
+  await getEnglishTrigger(page).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await waitForAnimationsToEnd(menu);
+  const emailInput = page.getByLabel("Email", { exact: true });
+
+  // The click outside lands on the email field.
+  const emailInputBox = await emailInput.boundingBox();
+  await page.mouse.click(
+    (emailInputBox?.x ?? 0) + 20,
+    (emailInputBox?.y ?? 0) + (emailInputBox?.height ?? 0) / 2,
+  );
+
+  // MEMORY D-307: the menu is modal (Base UI default), so the click only
+  // closes the menu and does not reach the field; nothing has the focus
+  // after the click, so the trigger takes it.
+  await expect(getEnglishTrigger(page)).toBeFocused();
+  await expect(emailInput).not.toBeFocused();
+});
+
+test("test_closing_menu_moves_up_4px_and_fades_out", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  await page.addStyleTag({ content: slowMenuTransitionStyle });
+  await getEnglishTrigger(page).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await waitForAnimationsToEnd(menu);
+
+  await page.keyboard.press("Escape");
+
+  // design.html `menu-out`: the close ends 4px higher and transparent,
+  // with --ease-exit; the end values come from the running transitions.
+  const closingMenu = page.locator('[data-slot="dropdown-menu-content"]');
+  const closingTransitions = await closingMenu.evaluate((menuElement) => ({
+    timingFunction: getComputedStyle(menuElement).transitionTimingFunction,
+    endValues: menuElement.getAnimations().map((animation) => {
+      const keyframes = (animation.effect as KeyframeEffect).getKeyframes();
+      return keyframes[keyframes.length - 1];
+    }),
+  }));
+  expect(closingTransitions.timingFunction).toBe("cubic-bezier(0.4, 0, 1, 1)");
+  expect(closingTransitions.endValues).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ translate: "0px -4px" }),
+      expect.objectContaining({ opacity: "0" }),
+    ]),
+  );
+});
+
+test("test_language_menu_items_are_2px_apart", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  await getEnglishTrigger(page).click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await waitForAnimationsToEnd(menu);
+
+  // spec.md §7 (v2.2): menu items are 2px apart.
+  const englishItemBox = await page
+    .getByRole("menuitemradio", { name: "English" })
+    .boundingBox();
+  const bengaliItemBox = await page
+    .getByRole("menuitemradio", { name: "বাংলা" })
+    .boundingBox();
+  const englishItemBottom = (englishItemBox?.y ?? 0) + (englishItemBox?.height ?? 0);
+  expect((bengaliItemBox?.y ?? 0) - englishItemBottom).toBe(2);
+});
+
 test("test_trigger_shows_saving_look_while_language_choice_is_saved", async ({
   page,
 }) => {

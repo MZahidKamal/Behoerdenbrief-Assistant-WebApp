@@ -7,6 +7,8 @@ export { Badge } from "./Badge";
 export type { BadgeProps, BadgeVariant } from "./Badge";
 export { Button, buttonVariants } from "./button";
 export type { ButtonProps } from "./button";
+export { DisabledLink } from "./DisabledLink";
+export type { DisabledLinkProps } from "./DisabledLink";
 export {
   Card,
   CardContent,

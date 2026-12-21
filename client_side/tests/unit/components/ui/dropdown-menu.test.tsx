@@ -13,6 +13,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
+  focusTriggerAfterOutsidePress,
 } from "@/components/ui/dropdown-menu";
 
 /**
@@ -168,6 +169,37 @@ describe("DropdownMenu", () => {
     expect(menuClassNames).not.toContain("data-starting-style:scale-95");
   });
 
+  it("test_dropdown_menu_fades_out_and_moves_up_4px_when_it_closes", () => {
+    // Act
+    renderOpenPeriodMenu();
+
+    // Assert: Design System v2.2 spec.md §3.6 item 1, `menu-out`: opacity
+    // 1 → 0 and 4px up (half the motion distance) in 150ms with
+    // --ease-exit; Base UI removes the menu after it.
+    const menuClassNames = Array.from(screen.getByRole("menu").classList);
+    expect(menuClassNames).toEqual(
+      expect.arrayContaining([
+        "duration-(--duration-fast)",
+        "data-ending-style:opacity-0",
+        "data-ending-style:translate-y-[calc(var(--motion-distance)*-0.5)]",
+        "data-ending-style:ease-exit",
+        "motion-reduce:transition-none",
+      ]),
+    );
+  });
+
+  it("test_dropdown_menu_items_are_2px_apart", () => {
+    // Act
+    renderOpenPeriodMenu();
+
+    // Assert: Design System v2.2 spec.md §7, items 2px apart; the last
+    // item has no space under it.
+    const weekItem = screen.getByRole("menuitemradio", { name: "Week" });
+    expect(Array.from(weekItem.classList)).toEqual(
+      expect.arrayContaining(["mb-0.5", "last:mb-0"]),
+    );
+  });
+
   it("test_dropdown_menu_label_is_an_aria_hidden_eyebrow", () => {
     // Act
     render(
@@ -263,6 +295,64 @@ describe("DropdownMenu", () => {
         screen.getByRole("menuitemradio", { name: "Month" }),
       );
     });
+  });
+
+  it("test_click_outside_open_menu_gives_focus_back_to_trigger", async () => {
+    // Arrange
+    renderOpenPeriodMenu();
+    const trigger = screen.getByRole("button", { name: "Period" });
+    expect(screen.getByRole("menu")).toBeDefined();
+
+    // Act: a whole click on the empty page outside the menu.
+    fireEvent.pointerDown(document.body);
+    fireEvent.mouseDown(document.body);
+    fireEvent.pointerUp(document.body);
+    fireEvent.mouseUp(document.body);
+    fireEvent.click(document.body);
+
+    // Assert: spec.md §3.6 item 1, the menu closes and the focus is back
+    // on the trigger.
+    await waitFor(() => {
+      expect(document.activeElement).toBe(trigger);
+    });
+  });
+
+  it("test_outside_press_focuses_trigger_after_pointerup_on_empty_area", async () => {
+    // Arrange
+    render(<button type="button">Period</button>);
+    const trigger = screen.getByRole("button", { name: "Period" });
+    expect(document.activeElement).toBe(document.body);
+
+    // Act: the menu closed on the press; the press ends on the empty page.
+    focusTriggerAfterOutsidePress(trigger, new Event("pointerdown"));
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.pointerUp(window);
+    await Promise.resolve();
+
+    // Assert
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("test_outside_press_leaves_focus_on_a_control_the_click_focused", async () => {
+    // Arrange: the click outside focused an input.
+    render(
+      <>
+        <button type="button">Period</button>
+        <input aria-label="City" />
+      </>,
+    );
+    const cityInput = screen.getByLabelText("City");
+    cityInput.focus();
+
+    // Act: the menu closed on the click itself.
+    focusTriggerAfterOutsidePress(
+      screen.getByRole("button", { name: "Period" }),
+      new Event("click"),
+    );
+    await Promise.resolve();
+
+    // Assert: P13, the control that the click focused keeps the focus.
+    expect(document.activeElement).toBe(cityInput);
   });
 });
 

@@ -19,9 +19,11 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
   // global ring only here. Instead the field shows a 1px --accent-text
   // border and the 4px --focus-halo (design.html `.inp.focus`). Errors: a
   // red border with a 14 % red halo, with aria-invalid now, or
-  // data-invalid from a Base UI Field later; the look stays the same while
-  // the field is focused (design.html `.inp.err`, the developer's look
-  // decision).
+  // data-invalid from a Base UI Field later (design.html `.inp.err`). With
+  // focus, a 1px inner red ring makes the red border 2px and the halo is
+  // the normal focus halo: the colour says "error", the halo "focus"
+  // (Design System v2.2 spec.md §3.6 item 6). Disabled: --muted with
+  // --disabled-foreground text (spec.md §3.4, design.html `.inp.dis`).
   return (
     <InputPrimitive
       type={type}
@@ -38,16 +40,16 @@ function Input({ className, type, ...props }: React.ComponentProps<"input">) {
         "aria-invalid:border-destructive",
         "aria-invalid:shadow-[0_0_0_4px_color-mix(in_srgb,var(--destructive)_14%,transparent)]",
         "aria-invalid:focus-visible:border-destructive",
-        "aria-invalid:focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--destructive)_14%,transparent)]",
+        "aria-invalid:focus-visible:shadow-[inset_0_0_0_1px_var(--destructive),0_0_0_4px_var(--focus-halo)]",
         "data-invalid:border-destructive",
         "data-invalid:shadow-[0_0_0_4px_color-mix(in_srgb,var(--destructive)_14%,transparent)]",
         "data-invalid:focus-visible:border-destructive",
-        "data-invalid:focus-visible:shadow-[0_0_0_4px_color-mix(in_srgb,var(--destructive)_14%,transparent)]",
+        "data-invalid:focus-visible:shadow-[inset_0_0_0_1px_var(--destructive),0_0_0_4px_var(--focus-halo)]",
         "file:inline-flex file:h-7 file:border-0 file:bg-transparent",
         "file:text-small file:font-medium file:text-foreground",
         "placeholder:text-muted-foreground disabled:cursor-not-allowed",
         "disabled:border-border-strong disabled:bg-muted",
-        "disabled:text-subtle-foreground",
+        "disabled:text-disabled-foreground",
         className,
       )}
       {...props}

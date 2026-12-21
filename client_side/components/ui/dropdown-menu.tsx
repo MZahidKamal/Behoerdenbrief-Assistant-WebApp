@@ -8,12 +8,57 @@ import { CheckIcon } from "lucide-react";
 // The checked item of a menu; Base UI sets aria-checked.
 const checkedItemSelector = '[role="menuitemradio"][aria-checked="true"]';
 
-// Given by DropdownMenu to DropdownMenuContent: the ref of the menu popup
-// element and whether the menu is open.
+// The close reasons of Base UI after which the focus goes back to the
+// trigger at once (Design System v2.2 spec.md §3.6 item 1): Escape and a
+// choice. A click outside is handled by focusTriggerAfterOutsidePress.
+// When the focus leaves the menu (Tab), it stays where the user moved it.
+const focusAtOnceCloseReasons = new Set<string>(["escape-key", "item-press"]);
+
+/**
+ * After a click outside closed the menu, give the focus to the trigger,
+ * unless the click focused a control itself (for example an input), which
+ * then keeps it. The browser finishes the click first and nothing stops
+ * its default action, so text selection and clicks work as usual. When
+ * the menu closed on the press, the check waits for the end of that press
+ * (the next pointerup); either way it runs in a microtask after it.
+ *
+ * @param triggerElement - The trigger of the closed menu.
+ * @param closeEvent - The event that closed the menu.
+ */
+export function focusTriggerAfterOutsidePress(
+  triggerElement: HTMLElement | null,
+  closeEvent: Event,
+): void {
+  const focusTriggerWhenNothingHasFocus = () => {
+    const focusedElement = document.activeElement;
+    if (focusedElement === null || focusedElement === document.body) {
+      triggerElement?.focus({ preventScroll: true });
+    }
+  };
+  if (closeEvent.type === "pointerdown" || closeEvent.type === "mousedown") {
+    window.addEventListener(
+      "pointerup",
+      () => {
+        queueMicrotask(focusTriggerWhenNothingHasFocus);
+      },
+      { once: true },
+    );
+    return;
+  }
+  queueMicrotask(focusTriggerWhenNothingHasFocus);
+}
+
+// Given by DropdownMenu to its parts: the refs of the menu popup and of
+// the trigger, and whether the menu is open.
 const DropdownMenuStateContext = React.createContext<{
   popupElementRef: React.RefObject<HTMLDivElement | null>;
+  triggerElementRef: React.RefObject<HTMLButtonElement | null>;
   isOpen: boolean;
-}>({ popupElementRef: { current: null }, isOpen: false });
+}>({
+  popupElementRef: { current: null },
+  triggerElementRef: { current: null },
+  isOpen: false,
+});
 
 /**
  * Renders nothing; it moves the focus to the checked item each time the
@@ -65,11 +110,13 @@ function DropdownMenu({
   ...props
 }: MenuPrimitive.Root.Props) {
   const popupElementRef = React.useRef<HTMLDivElement | null>(null);
+  const triggerElementRef = React.useRef<HTMLButtonElement | null>(null);
   const [isOpen, setIsOpen] = React.useState(false);
 
-  // CheckedItemFocusOnOpen in the popup reads both values.
+  // CheckedItemFocusOnOpen in the popup reads the popup ref and the open
+  // state; DropdownMenuTrigger gives its element to the trigger ref.
   const menuState = React.useMemo(
-    () => ({ popupElementRef, isOpen }),
+    () => ({ popupElementRef, triggerElementRef, isOpen }),
     [isOpen],
   );
 
@@ -79,6 +126,21 @@ function DropdownMenu({
         data-slot="dropdown-menu"
         {...props}
         onOpenChange={(nextIsOpen, eventDetails) => {
+          // Base UI moves the focus back only after the close animation;
+          // the focus goes back to the trigger at once instead (after a
+          // click outside, once the click is done), and the popup does not
+          // move it again (finalFocus in DropdownMenuContent).
+          if (!nextIsOpen && eventDetails.reason === "outside-press") {
+            focusTriggerAfterOutsidePress(
+              triggerElementRef.current,
+              eventDetails.event,
+            );
+          } else if (
+            !nextIsOpen &&
+            focusAtOnceCloseReasons.has(eventDetails.reason)
+          ) {
+            triggerElementRef.current?.focus({ preventScroll: true });
+          }
           setIsOpen(nextIsOpen);
           onOpenChange?.(nextIsOpen, eventDetails);
         }}
@@ -91,12 +153,18 @@ function DropdownMenu({
  * The button that opens the menu. It has no look of its own; the caller
  * styles it. Base UI adds aria-haspopup and aria-expanded.
  *
- * @param props - All Base UI menu trigger props.
+ * @param props - All Base UI menu trigger props except `ref` (the menu
+ *   uses its own, to give the focus back when the menu closes).
  * @returns The trigger button.
  */
-function DropdownMenuTrigger(props: MenuPrimitive.Trigger.Props) {
+function DropdownMenuTrigger(props: Omit<MenuPrimitive.Trigger.Props, "ref">) {
+  const { triggerElementRef } = React.use(DropdownMenuStateContext);
   return (
-    <MenuPrimitive.Trigger data-slot="dropdown-menu-trigger" {...props} />
+    <MenuPrimitive.Trigger
+      data-slot="dropdown-menu-trigger"
+      {...props}
+      ref={triggerElementRef}
+    />
   );
 }
 
@@ -151,16 +219,21 @@ function DropdownMenuContent({
             "rounded-input bg-card p-1.5 text-card-foreground",
             "shadow-[inset_0_0_0_1px_var(--border-strong),var(--theme-shadow-menu)]",
             // design.html `animate-menu-in`: a fade and half the motion
-            // distance down in 150ms; it fades out when it closes; none
-            // with "reduce motion" (UI_DESIGN §13).
+            // distance down in 150ms. Design System v2.2 `menu-out`: it
+            // closes in 150ms with --ease-exit, opacity 1 → 0 and 4px up,
+            // then Base UI removes it. None with "reduce motion"
+            // (UI_DESIGN §13).
             "transition-[opacity,translate] duration-(--duration-fast) ease-enter",
             "data-starting-style:opacity-0",
             "data-starting-style:translate-y-[calc(var(--motion-distance)*-0.5)]",
             "data-ending-style:opacity-0 data-ending-style:ease-exit",
+            "data-ending-style:translate-y-[calc(var(--motion-distance)*-0.5)]",
             "motion-reduce:transition-none",
             className,
           )}
           {...props}
+          // DropdownMenu gives the focus back to the trigger at once.
+          finalFocus={false}
           ref={popupElementRef}
         >
           <CheckedItemFocusOnOpen />
