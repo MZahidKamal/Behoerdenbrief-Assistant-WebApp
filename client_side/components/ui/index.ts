@@ -34,8 +34,6 @@ export { Input } from "./input";
 export { LanguageSwitch } from "./LanguageSwitch";
 export { LoadingText } from "./LoadingText";
 export type { LoadingTextProps } from "./LoadingText";
-export { MidnightPanel } from "./MidnightPanel";
-export type { MidnightPanelProps } from "./MidnightPanel";
 export { SiteHeader } from "./SiteHeader";
 export { Skeleton } from "./Skeleton";
 export type { SkeletonProps } from "./Skeleton";

@@ -19,6 +19,6 @@ describe("AuthLayout", () => {
 
     // Assert
     expect(screen.getByText("Form column content")).toBeDefined();
-    expect(screen.queryByText(englishMessages.authLayout.tagline)).toBeNull();
+    expect(screen.queryByText(englishMessages.authLayout.pointBengaliHelp)).toBeNull();
   });
 });

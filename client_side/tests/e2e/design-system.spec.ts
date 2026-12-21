@@ -296,7 +296,7 @@ test("test_default_button_is_36px_high_with_15px_text", async ({ page }) => {
   await expect(editButton).toHaveCSS("font-size", "15px");
 });
 
-test("test_show_password_button_is_36px_and_centred_in_the_field", async ({
+test("test_show_password_button_is_32px_and_centred_in_the_field", async ({
   page,
 }) => {
   await openHydratedPage(page, "/login");
@@ -304,11 +304,11 @@ test("test_show_password_button_is_36px_and_centred_in_the_field", async ({
   const passwordField = page.getByLabel("Password", { exact: true });
   const showButton = page.getByRole("button", { name: "Show password" });
 
-  // Size icon is 36 × 36px (spec.md §3.4 "Sizes"); the button stays in the
+  // S-03 v2.1 spec.md §2: 32 × 32px with a mouse; the button stays in the
   // middle of the 40px field.
   const fieldBox = await passwordField.boundingBox();
   const buttonBox = await showButton.boundingBox();
-  expect([buttonBox?.width, buttonBox?.height]).toEqual([36, 36]);
+  expect([buttonBox?.width, buttonBox?.height]).toEqual([32, 32]);
   const fieldMiddle = (fieldBox?.y ?? 0) + (fieldBox?.height ?? 0) / 2;
   const buttonMiddle = (buttonBox?.y ?? 0) + (buttonBox?.height ?? 0) / 2;
   expect(buttonMiddle).toBeCloseTo(fieldMiddle, 1);

@@ -72,7 +72,7 @@ describe("ResetPasswordPage", () => {
 
     // Assert: the page is not hidden like /login; frame and steps show.
     expect(
-      screen.queryByText(englishMessages.authLayout.tagline),
+      screen.queryByText(englishMessages.authLayout.pointBengaliHelp),
     ).not.toBeNull();
     expect(
       screen.queryByRole("heading", {

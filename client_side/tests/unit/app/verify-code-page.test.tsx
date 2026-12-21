@@ -34,7 +34,7 @@ describe("VerifyCodePage", () => {
       }),
     ).toBeDefined();
     expect(
-      screen.queryByText(englishMessages.authLayout.tagline),
+      screen.queryByText(englishMessages.authLayout.pointBengaliHelp),
     ).not.toBeNull();
   });
 });

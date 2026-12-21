@@ -58,7 +58,7 @@ describe("LoginPage", () => {
       screen.queryByRole("button", { name: englishMessages.login.submit }),
     ).not.toBeNull();
     expect(
-      screen.queryByText(englishMessages.authLayout.tagline),
+      screen.queryByText(englishMessages.authLayout.pointBengaliHelp),
     ).not.toBeNull();
   });
 
@@ -70,7 +70,7 @@ describe("LoginPage", () => {
     renderLoginPage();
 
     // Assert: no part of the frame shows before the redirect.
-    expect(screen.queryByText(englishMessages.authLayout.tagline)).toBeNull();
+    expect(screen.queryByText(englishMessages.authLayout.pointBengaliHelp)).toBeNull();
     expect(
       screen.queryByRole("heading", { name: englishMessages.login.title }),
     ).toBeNull();
