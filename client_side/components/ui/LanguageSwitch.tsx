@@ -84,11 +84,12 @@ export function LanguageSwitch() {
     });
   }
 
-  // Trigger: an outline button with the button corners (spec.md §5.7),
-  // flag, short code and a chevron that turns while the menu is open.
-  // While the choice is saved, a spinner takes the place of the chevron.
-  // The aria-label "Language: EN" also contains the visible short code,
-  // so speech input still works (WCAG 2.5.3).
+  // Trigger: a borderless ghost button with the button corners
+  // (site-header v2.1 spec.md §2, TASKS T-439), flag, short code and a
+  // chevron that turns while the menu is open. Below 768px only the flag
+  // and the chevron show. While the choice is saved, a spinner takes the
+  // place of the chevron. The aria-label "Language: EN" also contains the
+  // visible short code, so speech input still works (WCAG 2.5.3).
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -97,15 +98,16 @@ export function LanguageSwitch() {
         })}
         aria-busy={isSavingLocale || undefined}
         className={cn(
-          buttonVariants({ variant: "outline", size: "sm" }),
-          "gap-1.5 pr-2 pl-1.5 md:pr-2.5 md:pl-2",
-          // Saving: only the look of the site header design (spec.md
-          // §3.1); the trigger stays enabled and keeps its focus (D-247).
+          buttonVariants({ variant: "ghost", size: "sm" }),
+          "gap-1.5 px-2",
+          // Saving: a 1px --border ring and --muted-foreground text
+          // (site-header v2.1 spec.md §2); the trigger stays enabled and
+          // keeps its focus (D-247).
           isSavingLocale && "border-border text-muted-foreground",
         )}
       >
         <currentChoice.FlagIcon />
-        <span>{currentShortCode}</span>
+        <span className="max-md:hidden">{currentShortCode}</span>
         {isSavingLocale ? (
           <LoaderCircle
             aria-hidden="true"
@@ -115,7 +117,7 @@ export function LanguageSwitch() {
           <ChevronDownIcon
             aria-hidden="true"
             className={cn(
-              "size-3.5 text-muted-foreground transition-transform",
+              "size-3.5 text-subtle-foreground transition-transform",
               "group-data-popup-open/button:rotate-180",
               "motion-reduce:transition-none",
             )}

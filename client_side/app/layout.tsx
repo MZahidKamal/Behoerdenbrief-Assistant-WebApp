@@ -144,7 +144,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
                 <SiteHeader />
                 <main
                   id="main-content"
-                  className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-6 lg:px-8 lg:py-8"
+                  className="mx-auto w-full max-w-[1180px] flex-1 px-4 py-6 md:px-6 lg:px-10 lg:py-8"
                 >
                   {children}
                 </main>

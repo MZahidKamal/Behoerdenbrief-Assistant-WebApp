@@ -35,4 +35,51 @@ describe("FlagIcons", () => {
     expect(flagWrapper?.classList).toContain("size-4");
     expect(flagWrapper?.classList).not.toContain("size-5");
   });
+
+  it.each([
+    ["UnitedKingdomFlagIcon", UnitedKingdomFlagIcon, ["30", "15", "15"]],
+    ["BangladeshFlagIcon", BangladeshFlagIcon, ["10", "6", "6"]],
+  ])(
+    "test_render_flag_icon_clips_flag_inside_svg_to_centred_circle_%s",
+    (_flagName, FlagIcon, [centreX, centreY, radius]) => {
+      // Act
+      const { container } = render(<FlagIcon />);
+
+      // Assert: the flag is cut to a circle by an SVG clip path in the
+      // middle of the visible square, not by a CSS overflow clip, so it
+      // renders the same on every load (TASKS T-439). The ring stays.
+      const flagWrapper = container.firstElementChild;
+      expect(flagWrapper?.classList).not.toContain("overflow-hidden");
+      expect(Array.from(flagWrapper?.classList ?? [])).toEqual(
+        expect.arrayContaining(["rounded-full", "ring-1", "ring-border"]),
+      );
+      const clipCircle = flagWrapper?.querySelector("svg clipPath > circle");
+      expect(clipCircle?.getAttribute("cx")).toBe(centreX);
+      expect(clipCircle?.getAttribute("cy")).toBe(centreY);
+      expect(clipCircle?.getAttribute("r")).toBe(radius);
+      const clipPathId = clipCircle?.parentElement?.getAttribute("id");
+      const clippedGroup = flagWrapper?.querySelector("svg > g");
+      expect(clippedGroup?.getAttribute("clip-path")).toBe(
+        `url(#${clipPathId})`,
+      );
+    },
+  );
+
+  it("test_render_flag_icon_gives_each_flag_its_own_clip_path_id", () => {
+    // Act: the trigger and the open menu can show the same flag twice.
+    const { container } = render(
+      <>
+        <UnitedKingdomFlagIcon />
+        <UnitedKingdomFlagIcon />
+      </>,
+    );
+
+    // Assert
+    const clipPathIds = Array.from(container.querySelectorAll("clipPath")).map(
+      (clipPath) => clipPath.getAttribute("id"),
+    );
+    expect(clipPathIds).toHaveLength(2);
+    expect(clipPathIds[0]).toMatch(/^flag-clip-[A-Za-z0-9_-]+$/);
+    expect(new Set(clipPathIds).size).toBe(2);
+  });
 });

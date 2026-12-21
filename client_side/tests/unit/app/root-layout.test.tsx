@@ -143,7 +143,14 @@ describe("RootLayout", () => {
     const bodyChildNames = Array.from(renderedDocument.body.children).map(
       (childElement) => childElement.tagName,
     );
-    expect(bodyChildNames).toEqual(["HEADER", "MAIN"]);
+    // The decorative header hairline sits between header and main
+    // (site-header v2.1, TASKS T-439).
+    expect(bodyChildNames).toEqual(["HEADER", "DIV", "MAIN"]);
+    const hairlineElement = renderedDocument.body.children[1];
+    expect(hairlineElement.getAttribute("data-slot")).toBe(
+      "site-header-hairline",
+    );
+    expect(hairlineElement.getAttribute("aria-hidden")).toBe("true");
   });
 
   it("test_render_root_layout_adds_english_language_and_font_variables_when_locale_is_en", async () => {
@@ -180,8 +187,9 @@ describe("RootLayout", () => {
     // Act
     const renderedDocument = await renderRootLayoutToDocument();
 
-    // Assert
-    const appNameElement = renderedDocument.querySelector("header p");
+    // Assert: the name screen readers read (site-header v2.1 spec.md §2,
+    // a visually hidden copy; the visible copy is aria-hidden).
+    const appNameElement = renderedDocument.querySelector("header p > .sr-only");
     expect(appNameElement?.textContent).toBe("Behördenbrief Assistant");
   });
 

@@ -56,17 +56,18 @@ export function ThemeSwitch() {
           name: translateThemeSwitch(themePreference),
         });
 
-  // Trigger: a square outline button (MEMORY D-297 Q7 A) with the 1px
-  // --border-strong border, a 32 px header control with a 15 px icon
-  // (site header v2.0 spec.md §2), 44 px on touch screens
+  // Trigger: a square, borderless ghost button (site-header v2.1 spec.md
+  // §2, TASKS T-439), a 32 px header control with a 15 px icon in
+  // --muted-foreground (--foreground on hover), 44 px on touch screens
   // (DESIGN_HANDOFF §5).
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label={triggerLabel}
         className={cn(
-          buttonVariants({ variant: "outline", size: "sm" }),
-          "size-8 px-0 pointer-coarse:size-11",
+          buttonVariants({ variant: "ghost", size: "sm" }),
+          "size-8 px-0 text-muted-foreground hover:text-foreground",
+          "pointer-coarse:size-11",
         )}
       >
         {CurrentThemeIcon && (

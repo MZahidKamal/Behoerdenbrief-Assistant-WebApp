@@ -378,6 +378,43 @@
   }
 }
 
+/* The site header bar (site-header v2.1 design.html `glass-bar`,
+   spec.md §2): --glass with an 18px blur. */
+@utility glass-bar {
+  background: var(--glass);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+}
+
+/* The 1px glowing hairline from --accent-text to --deadline under the
+   site header (site-header v2.1 design.html `glass-bar::after`), as its
+   own element after the header. design.html uses opacity .6 with a 45%
+   glow; here the 60% sits in the gradient stops and the glow is 27%
+   (45% x 0.6), the same look: a box-shadow inside an opacity group
+   rendered differently from load to load (TASKS T-439). */
+@utility header-hairline {
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--accent-text) 60%, transparent) 28%, color-mix(in srgb, var(--deadline) 60%, transparent) 72%, transparent);
+  box-shadow: 0 0 14px 1px color-mix(in srgb, var(--accent-text) 27%, transparent);
+}
+
+/* The soft indigo glow of the logo mark, dark theme only (site-header
+   v2.1 design.html `brand-glow`, logo v1.0 spec.md §2). */
+@utility brand-glow {
+  &:where(.dark *) {
+    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--brand-indigo) 55%, transparent));
+  }
+}
+
+/* The accent word: gradient text from --accent-text to --deadline (site-
+   header v2.1 design.html `text-accent-gradient`). */
+@utility text-accent-gradient {
+  background: linear-gradient(100deg, var(--accent-text), var(--deadline) 140%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
 @layer base {
   /*
    * Page background, main text colour and body text: the text-body token

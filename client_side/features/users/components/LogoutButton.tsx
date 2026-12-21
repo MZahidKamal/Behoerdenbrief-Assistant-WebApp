@@ -29,31 +29,32 @@ export function LogoutButton() {
 
   return (
     // The error of a failed logout shows under the header (LogoutArea).
-    // The padding and the gap follow the site header design (spec.md §3.1).
-    // Below 640px the button is a square with only the icon (36px, 44px
+    // Below 768px the button is a square with only the icon (32px, 44px
     // on touch), so the app name has room; the label stays as the
     // accessible name, and while loading the spinner takes the icon's
-    // place (MEMORY D-299).
+    // place (site-header v2.1 spec.md §2, TASKS T-439).
     <Button
       type="button"
       variant="ghost"
       size="sm"
       className={cn(
-        // Site header v2.0 spec.md §2: a 32 px ghost header control
-        // without a border, 13 px text and a 14 px icon; pressed it is
-        // --foreground at 10 %.
-        "gap-1.5 px-2.5 active:bg-foreground/10 md:gap-2 md:px-3",
-        "max-sm:size-8 max-sm:min-h-8 max-sm:px-0",
-        "max-sm:pointer-coarse:size-11",
+        // Site-header v2.1 spec.md §2 and §5: a 32 px ghost header control
+        // without a border, 13 px text and a 14 px icon, --muted-foreground
+        // at rest and --foreground on hover; pressed it is --foreground at
+        // 10 %.
+        "gap-1.5 px-2.5 text-muted-foreground hover:text-foreground",
+        "active:bg-foreground/10 md:px-3",
+        "max-md:size-8 max-md:min-h-8 max-md:px-0",
+        "max-md:pointer-coarse:size-11",
       )}
       isLoading={logOut.isPending}
       onClick={() => logOut.mutate()}
     >
       <LogOut
         aria-hidden="true"
-        className="max-sm:group-aria-busy/button:hidden"
+        className="max-md:group-aria-busy/button:hidden"
       />
-      <span className="max-sm:sr-only">{translateLogout("button")}</span>
+      <span className="max-md:sr-only">{translateLogout("button")}</span>
     </Button>
   );
 }

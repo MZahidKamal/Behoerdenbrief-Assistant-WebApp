@@ -115,18 +115,19 @@ describe("LogoutButton", () => {
     ["en", "Log out"],
     ["bn", "লগআউট করুন"],
   ])(
-    "test_logout_label_is_screen_reader_text_below_640px_when_locale_is_%s",
+    "test_logout_label_is_screen_reader_text_below_768px_when_locale_is_%s",
     (locale, buttonName) => {
       // Act
       renderLogoutButton("authenticated", locale);
 
-      // Assert: below 640px the label is only hidden to the eye
+      // Assert: below 768px the label is only hidden to the eye
       // (sr-only), so it stays the button's accessible name; the icon is
-      // decoration and the button needs no aria-label (MEMORY D-299).
+      // decoration and the button needs no aria-label (site-header v2.1
+      // spec.md §2).
       const button = getButton(buttonName);
       const label = button.querySelector("span");
       expect(label?.textContent).toBe(buttonName);
-      expect(label?.className).toBe("max-sm:sr-only");
+      expect(label?.className).toBe("max-md:sr-only");
       expect(button.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
         "true",
       );
@@ -138,10 +139,10 @@ describe("LogoutButton", () => {
     // Act
     renderLogoutButton("authenticated");
 
-    // Assert: site header v2.0 spec.md §2, a 32px ghost header control
+    // Assert: site-header v2.1 spec.md §2, a 32px ghost header control
     // (44px on touch) with 13px text, pressed --foreground at 10 %, no
-    // border; below 640px a 32px square (MEMORY D-299, until T-439). The
-    // padding stays 10px (12px from 768px).
+    // border; below 768px a 32px square with only the icon. From 768px
+    // the padding is 12px.
     const buttonClassNames = Array.from(
       getButton(logoutTexts.button).classList,
     );
@@ -151,15 +152,29 @@ describe("LogoutButton", () => {
         "pointer-coarse:min-h-11",
         "text-[13px]",
         "active:bg-foreground/10",
-        "max-sm:size-8",
-        "max-sm:min-h-8",
-        "max-sm:pointer-coarse:size-11",
-        "px-2.5",
+        "max-md:size-8",
+        "max-md:min-h-8",
+        "max-md:pointer-coarse:size-11",
         "md:px-3",
       ]),
     );
-    expect(buttonClassNames).not.toContain("max-sm:size-9");
+    expect(buttonClassNames).not.toContain("max-sm:size-8");
     expect(buttonClassNames).not.toContain("border-border-strong");
+  });
+
+  it("test_logout_button_text_is_muted_until_hovered", () => {
+    // Act
+    renderLogoutButton("authenticated");
+
+    // Assert: site-header v2.1 spec.md §5, Log out at rest is
+    // --muted-foreground on --glass, and --foreground on hover.
+    const buttonClassNames = Array.from(
+      getButton(logoutTexts.button).classList,
+    );
+    expect(buttonClassNames).toEqual(
+      expect.arrayContaining(["text-muted-foreground", "hover:text-foreground"]),
+    );
+    expect(buttonClassNames).not.toContain("text-foreground");
   });
 
   it("test_logout_button_signs_out_this_browser_only_when_clicked", async () => {

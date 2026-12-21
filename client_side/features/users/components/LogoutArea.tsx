@@ -68,12 +68,12 @@ export function LogoutArea({ children }: LogoutAreaProps) {
       {children}
       {/* Only a thrown logout error shows (useLogOut). The error Alert has
           role="alert", so screen readers read it out; the focus does not
-          move. It sits on the right, inside the 1280px content. */}
+          move. It sits on the right, inside the 1180px content. */}
       {logOut.isError && status === "authenticated" && (
         <div
           className={cn(
-            "mx-auto flex w-full max-w-7xl justify-end px-4 pt-3",
-            "md:px-6 lg:px-8",
+            "mx-auto flex w-full max-w-[1180px] justify-end px-4 pt-3",
+            "md:px-6 lg:px-10",
           )}
         >
           {/* design.html: an error alert with a title only (the

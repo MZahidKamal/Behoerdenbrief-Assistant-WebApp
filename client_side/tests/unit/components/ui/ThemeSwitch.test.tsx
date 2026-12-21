@@ -79,22 +79,40 @@ describe("ThemeSwitch", () => {
     // Act
     render(<ThemeSwitchWithProviders locale="en" />);
 
-    // Assert: site header design.html, a 32px square header control (44px
-    // on touch) with the 1px --border-strong border of the outline look
-    // (the developer's look decision) and a 15px icon.
+    // Assert: site-header v2.1 design.html, a 32px square header control
+    // (44px on touch) with a 15px icon.
     const triggerElement = screen.getByRole("button", { name: "Theme: Dark" });
     expect(Array.from(triggerElement.classList)).toEqual(
-      expect.arrayContaining([
-        "size-8",
-        "pointer-coarse:size-11",
-        "border-border-strong",
-      ]),
+      expect.arrayContaining(["size-8", "pointer-coarse:size-11"]),
     );
     expect(Array.from(triggerElement.classList)).not.toContain("size-9");
     const iconClassNames = (
       triggerElement.querySelector("svg")?.getAttribute("class") ?? ""
     ).split(" ");
     expect(iconClassNames).toContain("size-[15px]");
+  });
+
+  it("test_theme_trigger_is_borderless_ghost_with_muted_icon", () => {
+    // Arrange
+    localStorage.setItem(themePreferenceStorageKey, "dark");
+
+    // Act
+    render(<ThemeSwitchWithProviders locale="en" />);
+
+    // Assert: site-header v2.1 spec.md §2 and §5, a ghost header control
+    // without the --border-strong border (TASKS T-439); the icon is
+    // --muted-foreground at rest and --foreground on hover over --accent.
+    const triggerClassNames = Array.from(
+      screen.getByRole("button", { name: "Theme: Dark" }).classList,
+    );
+    expect(triggerClassNames).toEqual(
+      expect.arrayContaining([
+        "text-muted-foreground",
+        "hover:text-foreground",
+        "hover:bg-accent",
+      ]),
+    );
+    expect(triggerClassNames).not.toContain("border-border-strong");
   });
 
   it("test_render_theme_switch_names_trigger_in_bengali_when_locale_is_bn", () => {
