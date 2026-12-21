@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.21
+**Document Version:** 0.22
 **Status:** Draft
-**Last updated:** 2026-12-19
+**Last updated:** 2026-12-21
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -92,6 +92,7 @@ Run before every commit and before saying a task is done:
 | `client_side/` | `npm run test -- --coverage` | Vitest with coverage (70 %) |
 | `client_side/` | `npm run generate:api-types` | Regenerates the API types (§5); `git diff` must show no change unless the API changed on purpose |
 | `client_side/` | `npm run test:e2e` | Playwright E2E: builds and starts on port 3100 with mocked services (MEMORY D-158); the full stack comes with T-358 |
+| `client_side/` | `npm run test:visual` | Visual regression: screenshots compared with the baselines, browser in the pinned Playwright image on port 3200 (§10.4, MEMORY D-309) |
 
 Manual MCP check (local only, not in CI, not a project dependency): with the backend running, `npx @modelcontextprotocol/inspector` opens the MCP Inspector, which connects to `http://localhost:8000/mcp` with a development MCP access token, or starts `uv run python -m app.command_line run_mcp_server_local`; use it to list and call the tools, read the resource and get the prompt **(verify the current Inspector usage)**.
 
@@ -358,6 +359,17 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 | Attachments | Only test data that contains no personal data; Playwright adds a screenshot on failure |
 | CI | Allure results of each run are uploaded as a workflow artifact (ARCHITECTURE §13) |
 
+### 10.4 Visual regression
+
+| Rule | Detail |
+|---|---|
+| What | `client_side/tests/visual/pages.spec.ts` compares the built pages (four widths), the Design System states that built pages show (1440 and 375 px) and the focus states (small clips at 1440 px) with the PNG baselines in `tests/visual/__screenshots__/`, in light and dark, in English and Bengali, with motion off (MEMORY D-309) |
+| Browser | Only the browser runs in the official Playwright image `mcr.microsoft.com/playwright:v1.66.0`, pinned by digest (the start command is in `playwright.visual.config.ts`), with host networking on 127.0.0.1:3200; the app and the tests run on the host. Start it before the run and stop it after. The image version must equal `@playwright/test` in `package.json`: an update changes both, the CI job `visual` and the config comment, and updates all baselines |
+| Run | `npm run test:visual` builds and starts the app on port 3100 like the E2E tests, so the client container is stopped first. CI runs the same in the job `visual` (ARCHITECTURE §13.3) |
+| Compare | Threshold 0 (exact colours) and at most 25 changed pixels per screenshot: from load to load only the header UK flag and theme icon change, by 5 to 17 pixels |
+| Update a baseline | Only after an approved design change (DESIGN_HANDOFF §9 step 6): run `npm run test:visual`, check that only the screenshots of the change fail, run `npm run test:visual:update`, compare every changed screenshot with `design.html`, and commit the PNGs in the code commit. A failed screenshot outside the change is a defect, not a new baseline |
+| New screen | A new page or state adds its case to `pages.spec.ts` and its baselines in the same task |
+
 ## 11. Git
 
 ### 11.1 Branches
@@ -411,3 +423,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-11 | 0.19 | §4.1: the "Dependency injection" row names `core/dependencies.py` for app-wide dependencies and passing a repository module directly (T-085, MEMORY D-186, D-189) |
 | 2026-12-15 | 0.20 | §10.2: frontend test names at most 73 characters (T-097, confirmed by the developer on 2026-12-15) |
 | 2026-12-19 | 0.21 | §1.5: `npm run test:e2e`; §10.2: Playwright test names (T-427, MEMORY D-158) |
+| 2026-12-21 | 0.22 | §1.5: `npm run test:visual`; new §10.4 Visual regression: browser image, run, compare limits, how a task updates a baseline (T-450, MEMORY D-309) |

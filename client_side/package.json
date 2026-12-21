@@ -9,6 +9,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:e2e": "playwright test",
+    "test:visual": "playwright test --config playwright.visual.config.ts",
+    "test:visual:update": "playwright test --config playwright.visual.config.ts --update-snapshots",
     "generate:api-types": "uv run --directory ../server_side python -m app.command_line export_openapi_schema && openapi-typescript lib/api/openapi.json --output lib/api/schema.d.ts"
   },
   "dependencies": {

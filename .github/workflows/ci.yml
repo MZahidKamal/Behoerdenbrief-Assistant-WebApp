@@ -298,6 +298,73 @@ jobs:
             exit 1
           fi
 
+  # Visual regression (TASKS T-450, RULES §10.4): screenshots of the built
+  # pages compared with the baselines in client_side/tests/visual/. Only the
+  # browser runs in the pinned Playwright image, the same image as on the
+  # developer's machine, so the pixels match (MEMORY D-309).
+  visual:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: client_side
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.15.0"
+          cache: npm
+          cache-dependency-path: client_side/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      # The browser server of playwright.visual.config.ts, on 127.0.0.1:3200
+      # with host networking. The image version must match @playwright/test
+      # in package.json: update both together (RULES §10.4).
+      - name: Start the browser server (Playwright image)
+        run: >-
+          docker run -d --rm --init --name visual-browser --network host
+          mcr.microsoft.com/playwright:v1.66.0@sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b
+          /bin/sh -c "npx -y playwright@1.66.0 run-server --port 3200 --host 127.0.0.1"
+
+      - name: Wait for the browser server
+        run: |
+          for attempt in $(seq 1 60); do
+            if (echo > /dev/tcp/127.0.0.1/3200) 2>/dev/null; then
+              exit 0
+            fi
+            sleep 1
+          done
+          docker logs visual-browser
+          exit 1
+
+      # Builds and starts the app on port 3100 (playwright.config.ts) and
+      # compares every screenshot with its baseline.
+      - name: Run visual tests (Playwright)
+        id: visual-tests
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: npm run test:visual
+
+      # Only when the visual tests failed: the HTML report and, for each
+      # changed screenshot, the expected, actual and diff images.
+      - name: Upload visual report and results
+        if: failure() && steps.visual-tests.outcome == 'failure'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-report
+          path: |
+            client_side/playwright-report
+            client_side/test-results
+          retention-days: 7
+          if-no-files-found: warn
+
   # Server image: proves the production image builds and starts
   # (ARCHITECTURE §12.2, §13.3, MEMORY D-152). Nothing is pushed.
   docker:

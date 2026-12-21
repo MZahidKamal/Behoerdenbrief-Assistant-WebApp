@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.55
+**Document Version:** 1.56
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -1146,7 +1146,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q1: merge #191 as it is and change `ci.yml` in a second PR; or ask Dependabot to rebase #191 first; or close #191 by hand.
 - Details: ARCHITECTURE §12.2, change log 0.94; DESIGN_HANDOFF §3.1, change log 0.29; MEMORY D-107, D-150
 
-### 2.7 User Interface (D-130 – D-149, D-230 – D-249, D-290 – D-309)
+### 2.7 User Interface (D-130 – D-149, D-230 – D-249, D-290 – D-309, D-310 – D-329)
 
 #### D-130 · 2026-12-01 · UI components and icons
 - Decision: shadcn/ui components, copied into the repository (`client_side/components/ui/`), with Base UI primitives and lucide icons.
@@ -1509,6 +1509,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): page file spacing: follow the drawn space of S-04 v2.1, S-08 v1.2 and S-13 v2.2, or wait for new page file versions before the page tasks.
 - Details: `docs/design/design-system/v2.3/` (`spec.md`, `design.html`, `screens.html`). DESIGN_HANDOFF header, §2, §3.2, §6, change log 0.31; TASKS T-440; MEMORY D-305, D-306, D-307
 
+#### D-309 · 2026-12-21 · Visual regression with screenshot baselines (T-450)
+- Decision: Playwright screenshot tests (`client_side/tests/visual/pages.spec.ts`, own config `playwright.visual.config.ts`) compare 11 built pages at 1440, 1024, 768 and 375 px and 5 states that built pages show (login error alert, register field errors, language menu, theme menu, profile loading) at 1440 and 375 px, in light and dark, in English and Bengali, plus 4 focus states (button, input, invalid input, link) as clips at 1440 px in light and dark: 66 tests and 224 PNG baselines in `tests/visual/__screenshots__/`, one set for every machine (no OS in the path). Only the browser runs in the official image `mcr.microsoft.com/playwright:v1.66.0@sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b` (index digest, amd64 and arm64), with `playwright run-server` on 127.0.0.1:3200, only during the run, with host networking locally (Docker Desktop setting) and in CI (`--network host`); the app stays on 127.0.0.1:3100 (the E2E web server) and the tests run on the host. The language cookie NEXT_LOCALE gets the domain from the base URL and the path "/", as setLocaleCookie. The browser clock stops at the real start time of each test, because the mocked session uses the real `Date.now()`; no built page shows the date. Motion is off ("reduce motion", animations disabled, caret hidden). Compare: threshold 0 (exact colours) and at most 25 changed pixels per screenshot; the noise is the header UK flag and theme icon, which change by 5 to 17 pixels from load to load, mostly at 375 px. The S-16 shot is the 2FA gate (`/admin` only redirects to `/admin/authorities`); S-17 is the authorities list. CI runs an own job `visual` (15 minutes). The Badge variants, DisabledLink and the disabled input stay unit-tested only (K-78); the T-450 "Done when" names only the Design System states that built pages show. The guide is RULES §10.4, linked from DESIGN_HANDOFF §9 step 6.
+- Reason: the developer's decisions on 2026-12-21 (Q1 A, Q2 B, Q3 A, Q4 A, Q5 A, Q6 A, and the network, cookie, clock, S-16 and compare choices). The probe proved that the remote Linux browser, the mocks and the cookies work and that the screenshots are stable. The 224 baselines measure 12,188,558 bytes, under the 15 MB limit for Q2 B. The default threshold 0.2 hid M2 (the dark `--background` from `#0E1530` to `#1A2140`), so the threshold is 0. Threshold 0 and threshold 0.02, each with a cap of 4 pixels, each failed one run on the flag and icon noise; with the cap of 25, five full runs on clean code passed (66 tests each). Real changes move far more pixels: M1 (S-25 title colour) moved 669 to 1,413 pixels and failed only the 4 not-found tests; M2 changed the whole dark background and failed all 32 dark page and state tests and 18 light tests on the auth pages (the auth panel is always dark, `MidnightPanel`); M3 (Bengali body line height) failed 18 Bengali tests and no English test; M4 (header height 65 px) failed all 64 page and state tests.
+- Alternatives (all not chosen): Q1: baselines made only in CI and downloaded by the developer, or the whole test run inside the image; Q2: the full matrix of 256 screenshots, or pages at four widths in English only with Bengali at 375 and 1440 px (152); Q3: a test-only route, or a component testing package; Q4: `client_side/tests/visual/README.md`, or ARCHITECTURE §9; Q5: new steps in the `frontend` job; Q6: widen the area range later; compare: the default threshold with a cap of 4 pixels, or threshold 0 or 0.02 with a cap of 4 pixels.
+- Details: `client_side/playwright.visual.config.ts`, `tests/visual/pages.spec.ts`, `tests/visual/support/visual-page.ts`, `tests/visual/__screenshots__/pages.spec.ts/`, `package.json` (`test:visual`, `test:visual:update`), `.github/workflows/ci.yml` (job `visual`). RULES §1.5, §10.4, change log 0.22; DESIGN_HANDOFF §9, change log 0.32; ARCHITECTURE §3.2, §6, §9.1, §9.3, §13.3, change log 0.95; TASKS T-450, change log 1.35; MEMORY §2.7 range, K-78
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -1599,6 +1605,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-53 | Local offices (Jobcenter, Wohngeldstelle, Wohnungsamt) can have local rules that the nationwide sources do not cover | Explanations say that local rules can differ (RAG §3, §7.4) |
 | K-76 | Open look question for the design team: the menu (language and theme switch) closes with a fade-out only; the close animation is not decided (T-434) | The fade-out stays; the hand QA and the design team decide (MEMORY D-304). The developer passed the T-434 hand QA in light and dark and accepted the fade-out for now. Answered by Design System v2.2 `spec.md` §3.6 item 1 (`menu-out`: 150 ms, `--ease-exit`, opacity 1 → 0 and 4 px up; no animation with "reduce motion") (MEMORY D-305). Fixed in T-448: the menu closes in `--duration-fast` with `ease-exit`, fades out and moves 4 px up, and with "reduce motion" closes without animation; Escape and a choice give the focus back to the trigger at once (D-307). 2026-12-21 |
 | K-77 | Open look question for the design team: Design System v2.1 `design.html` has no checked and disabled checkbox, and the built classes conflict for that state (`data-disabled:bg-muted` against `data-checked:bg-primary` with the gradient). The app never shows it: no caller passes `disabled` (RegistrationForm consents, AuthorityForm "Active") (T-434) | Code left as is; the design team gives the look when a caller needs it (MEMORY D-304). Answered by Design System v2.2 `spec.md` §3.6 item 2 (`--muted` fill, 1.5 px `--border-strong`, `check` and label in `--disabled-foreground`) (MEMORY D-305). Fixed in T-448: a checked and disabled checkbox shows the `--muted` fill without the gradient, the `--border-strong` border and the check in `--disabled-foreground`; the caller colours the label (D-307). 2026-12-21 |
+| K-78 | Design System states that no built page shows have no screenshot baseline: the Badge variants, `DisabledLink` and the disabled input (T-450) | Unit tests only (MEMORY D-309); the first page task that shows such a state adds its screenshot case and baselines (RULES §10.4) |
 
 ## 4. Models and Evaluation Results
 
@@ -1811,3 +1818,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-21 | 1.53 | D-159 (Node 26.15.0 in the image and CI, replacing Dependabot PR #191; next-intl 4.17.3 after PR #194) |
 | 2026-12-21 | 1.54 | D-307 (Design System v2.2 component states in T-448: P1 – P14, the modal menus and the focus after a click outside; open items for the design team: the disabled input text colour, a click outside a menu on another control); K-76 and K-77 fixed in T-448 |
 | 2026-12-21 | 1.55 | D-308 (Design System v2.3 approved: modal menus, field row margins, disabled input text, contrast on `--glass`; no app change; note for T-441, T-444 and T-446 on the page file row space) |
+| 2026-12-21 | 1.56 | D-309 (visual regression in T-450: browser in the pinned Playwright image, 224 baselines, threshold 0 with a 25-pixel cap for the header flag and icon noise, own CI job); §2.7 range D-310 – D-329; known issue K-78 (states without a built page have no screenshot) |
