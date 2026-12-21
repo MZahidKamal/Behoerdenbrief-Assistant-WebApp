@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.38
+**Document Version:** 1.39
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -603,11 +603,12 @@ Total: 452 tasks.
   - Note: The contrast on `--glass` is now given (Design System v2.3 `spec.md` §3.8 item 4): `--subtle-foreground` 5.8 (light) and 5.7 (dark), `--destructive` 6.4 and 7.6, so hints, meta texts and field errors may sit on the glass card (MEMORY D-308)
   - Note: built on the plain `--background`; the aurora field is T-451. Two columns 1.1fr / .9fr from 1024 px, one centred column of at most 480 px below, with the tagline and the points above the card; the orbit rings from 768 px (`aria-hidden`). The MidnightPanel, its test and its theme E2E test are gone. The accent word (`accent-word`, with `line-height: 1`, because the Bengali font of the `<em>` made the Bengali title line 2 px taller) wraps the last title word and the tagline text after its last comma (`lib/accent-text-split.ts`; no accent without a space). The submit button light sweep runs once and stops with reduced motion; the show/hide button is 32 px, 44 px on touch, with `aria-controls` and no `aria-pressed`; the help and legal links are 44 px high on touch. The page unit tests find the frame by `authLayout.pointBengaliHelp`. 120 of 224 baselines changed (the 5 auth pages, 4 states and the 8 focus clips). The hand QA was done by the developer (MEMORY D-312; known issues K-80, K-81, K-82; follow-up T-452)
 
-- [ ] **T-441** · Frontend: S-04 Register v2.1
+- [x] **T-441** · Frontend: S-04 Register v2.1
   - Done when: `/register` matches `docs/design/S-04/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440, with the title rule and the 44 px error summary links on touch of DESIGN_HANDOFF §5 "Rules to come". Fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.5). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-04 Register" says "Implemented v2.1"
   - Depends on: T-440
   - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.5, §9; `docs/design/S-04/v2.1/`; MEMORY D-291, D-303, D-305
   - Learn: Reusing a page frame across pages
+  - Note: built in `RegistrationForm.tsx` on the T-440 auth frame; fields, order, texts and validation unchanged. The title wraps its last word in `<em>`; the consent labels are 13/20 px (Bengali 21 px) with weight 300; the 409, privacy and login links are 44 px on touch (`pointer-coarse:min-w-11`, not the shared `tap-target`); the error summary keeps its 44 px links; the submit light sweep runs once; the show/hide button is 32 px, 44 px on touch, with `aria-controls`. 24 register baselines changed. The hand QA was done by the developer (MEMORY D-313; known issues K-81, K-83; open design questions G1 and G2 in DESIGN_HANDOFF §6)
 
 - [ ] **T-442** · Frontend: S-05 Verification code v1.1
   - Done when: `/verify-code` matches `docs/design/S-05/v1.1/` (not v1.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440. After "Send code again" the focus goes to the code field, and the neutral note (`role="status"`) announces the new code (DESIGN_HANDOFF §5 "Rules to come"); the page title follows the title rule there. Otherwise fields, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.6). The reactivation mode is not in S-05 v1.1 and is not built here. Tests and E2E specs follow the new structure, with a test for the new focus. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-05 Verification code" says "Implemented v1.1"
@@ -669,10 +670,10 @@ Total: 452 tasks.
   - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v2.1/`; `docs/design/design-system/v2.3/`; RULES §10.4; MEMORY D-305, D-311
   - Learn: A decorative background layer that keeps text readable
 
-- [ ] **T-452** · Frontend: stable screenshots of admin_gate and dashboard at 375 px
-  - Done when: the screenshots `admin-gate-dark-bn-375`, `admin-gate-light-en-375`, `dashboard-light-bn-375` and `dashboard-light-en-375` stay the same from load to load: it is proven whether the change already happens on `main`, the cause is found by removing one property at a time on clean copies, and it is fixed in the app markup, never with a higher pixel cap (RULES §10.4). An update with `--update-snapshots=all` changes none of the four files, and several clean full runs pass. All checks pass
+- [ ] **T-452** · Frontend: stable screenshots of the admin, complete-profile and dashboard pages
+  - Done when: the screenshots `admin-gate-dark-bn-375`, `admin-gate-light-en-375`, `admin-gate-light-bn-768`, `admin-authorities-dark-bn-768`, `complete-profile-dark-bn-768`, `complete-profile-light-en-375`, `dashboard-light-bn-375` and `dashboard-light-en-375` stay the same from load to load: it is proven whether the change already happens on `main`, the cause is found by removing one property at a time on clean copies, and it is fixed in the app markup, never with a higher pixel cap (RULES §10.4). An update with `--update-snapshots=all` changes none of the eight files, and several clean full runs pass. All checks pass
   - Depends on: T-440
-  - Read: RULES §10.4; MEMORY D-311, D-312, K-81
+  - Read: RULES §10.4; MEMORY D-311, D-312, D-313, K-81
   - Learn: Finding the source of screenshot noise
 
 
@@ -3100,3 +3101,4 @@ Total: 452 tasks.
 | 2026-12-21 | 1.36 | T-438 done: logo v1.0 favicon (SVG and ICO), Apple touch icon and manifest icons, copied without the C2PA provenance block; brand tokens in light and dark; Note (MEMORY D-310) |
 | 2026-12-21 | 1.37 | T-439 done: site header v2.1 with the logo mark, 1180 px content, stable hairline and flags; Note (MEMORY D-311). New task T-451 (aurora background behind the site header) in M03; M03 43; total 451 |
 | 2026-12-21 | 1.38 | T-440 done: S-03 Login v2.1 with the shared auth frame (intro column, glass card, orbit rings, accent words), MidnightPanel removed, hand QA by the developer; Note (MEMORY D-312, K-80, K-81, K-82). New task T-452 (stable screenshots of admin_gate and dashboard at 375 px) in M03; M03 44; total 452 |
+| 2026-12-21 | 1.39 | T-441 done: S-04 Register v2.1 on the auth frame, hand QA by the developer; Note (MEMORY D-313, K-81, K-83). T-452 widened to the admin-authorities, admin-gate and complete-profile shots at 768 px and 375 px (K-81) |
