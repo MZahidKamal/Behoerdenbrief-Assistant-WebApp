@@ -13,7 +13,8 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
 import { expectNoHorizontalScroll } from "@/tests/e2e/support/layout-helpers";
-import { mockGetOwnAccount } from "@/tests/e2e/support/mock-api";
+import { apiBaseUrl, mockGetOwnAccount } from "@/tests/e2e/support/mock-api";
+import { fulfillJson } from "@/tests/e2e/support/mock-http";
 import {
   mockSupabaseMfa,
   mockSupabasePasswordLoginRefusal,
@@ -440,13 +441,17 @@ test("test_focused_input_shows_1px_accent_border_and_4px_halo", async ({
   await expect(emailInput).toHaveCSS("outline-style", "none");
 });
 
-test("test_invalid_input_shows_red_border_and_halo_also_while_focused", async ({
+test("test_invalid_input_with_focus_shows_2px_red_border_and_focus_halo", async ({
   page,
 }) => {
   // The 4px halo of --destructive at 14 %, as the browser writes a
   // color-mix() with transparent (design.html `.inp.err`).
   const destructiveHaloShadow =
     /(rgba\(180, 35, 24, 0\.14\)|color\(srgb [\d.]+ [\d.]+ [\d.]+ \/ 0\.14\)) 0px 0px 0px 4px$/;
+  // With focus: a 1px inner --destructive ring on the 1px border (2px in
+  // all) and the normal 4px --focus-halo (design.html `.inp.err.focus`).
+  const focusedErrorShadow =
+    /rgb\(180, 35, 24\) 0px 0px 0px 1px inset, rgb\(206, 204, 239\) 0px 0px 0px 4px$/;
   await openHydratedPage(page, "/login");
   await page.getByRole("button", { name: "Log in" }).click();
   const emailInput = page.locator("#login-email");
@@ -468,10 +473,36 @@ test("test_invalid_input_shows_red_border_and_halo_also_while_focused", async ({
     element.matches(":focus-visible"),
   );
   expect(isFocusVisible).toBe(true);
-  // The look stays the same while focused (the developer's look decision).
+  // Design System v2.2 spec.md §3.6 item 6: the colour still says "error",
+  // the halo says "focus".
   await expect(emailInput).toHaveCSS("border-top-width", "1px");
   await expect(emailInput).toHaveCSS("border-top-color", destructiveColour);
-  await expect(emailInput).toHaveCSS("box-shadow", destructiveHaloShadow);
+  await expect(emailInput).toHaveCSS("box-shadow", focusedErrorShadow);
+});
+
+test("test_resend_countdown_button_text_stays_subtle_foreground", async ({
+  page,
+}) => {
+  // The backend takes the resend request (202), so the countdown starts.
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/registrations/verification-code`,
+    async (route) => {
+      await fulfillJson(route, 202, {});
+    },
+  );
+  await openHydratedPage(page, "/verify-code");
+  await page.getByLabel("Email", { exact: true }).fill("rahim@example.com");
+
+  await page.getByRole("button", { name: "Send code again" }).click();
+
+  // S-05 v1.1 spec.md §2: the waiting button keeps --subtle-foreground
+  // #5B6478 on --muted, not the --disabled-foreground of Design System
+  // v2.2 (MEMORY D-305 Q9).
+  const countdownButton = page.getByRole("button", {
+    name: /^Send code again \(\d+ s\)$/,
+  });
+  await expect(countdownButton).toBeDisabled();
+  await expect(countdownButton).toHaveCSS("color", "rgb(91, 100, 120)");
 });
 
 test("test_checkbox_has_6px_corners_and_2px_red_border_on_error", async ({

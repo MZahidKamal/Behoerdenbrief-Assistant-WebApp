@@ -48,11 +48,15 @@ function Card({
         "data-[variant=floating]:[--card-spacing:--spacing(6)]",
         "data-[variant=floating]:shadow-float",
         // A glass card (spec.md §5.2, design.html `.ghair`): the hairline
-        // takes the place of the border; the shadow is shadow-float.
+        // takes the place of the border; the shadow is shadow-float of the
+        // theme; padding 24px, 32px from 768px (Design System v2.2 spec.md
+        // §3.6 item 5).
         "data-[variant=glass]:border-0 data-[variant=glass]:bg-glass",
         "data-[variant=glass]:backdrop-blur-[18px]",
         "data-[variant=glass]:backdrop-saturate-140",
         "data-[variant=glass]:shadow-float data-[variant=glass]:glass-hairline",
+        "data-[variant=glass]:[--card-spacing:--spacing(6)]",
+        "md:data-[variant=glass]:[--card-spacing:--spacing(8)]",
         "*:[img:first-child]:rounded-t-card *:[img:last-child]:rounded-b-card",
         className,
       )}

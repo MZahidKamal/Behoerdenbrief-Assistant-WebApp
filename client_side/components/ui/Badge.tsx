@@ -1,5 +1,12 @@
 import { cva } from "class-variance-authority";
-import { CalendarClock, CircleAlert, Info, type LucideIcon } from "lucide-react";
+import {
+  CircleAlert,
+  CircleCheck,
+  Clock,
+  Info,
+  LoaderCircle,
+  type LucideIcon,
+} from "lucide-react";
 import type * as React from "react";
 
 import { cn } from "@/lib/class-name-merge";
@@ -9,6 +16,7 @@ export type BadgeVariant =
   | "deadline"
   | "success"
   | "info"
+  | "inProgress"
   | "destructive"
   | "neutral";
 
@@ -29,6 +37,7 @@ const badgeVariants = cva(
         deadline: "text-deadline",
         success: "text-success",
         info: "text-info",
+        inProgress: "text-accent-text",
         destructive: "text-destructive",
         neutral: "text-muted-foreground",
       },
@@ -36,13 +45,21 @@ const badgeVariants = cva(
   },
 );
 
-// The fixed 12px icon of a variant with an icon. Success and info show a
-// glowing dot instead (design.html; the developer's look decision).
+// The fixed 12px icon of each status (Design System v2.2 spec.md §3.4,
+// §3.6 item 7); the neutral badge has no status, so it shows a dot.
 const badgeIcons: Partial<Record<BadgeVariant, LucideIcon>> = {
-  deadline: CalendarClock,
+  deadline: Clock,
+  success: CircleCheck,
+  info: Info,
+  inProgress: LoaderCircle,
   destructive: CircleAlert,
-  neutral: Info,
 };
+
+// The "in progress" icon turns 5 times in 1s each and then stands still,
+// as a loop never runs longer than 5s (DESIGN_HANDOFF §5, WCAG 2.2.2); with
+// "reduce motion" it does not turn (MEMORY D-305 Q4).
+const turningIconClassName =
+  "animate-spin [animation-iteration-count:5] motion-reduce:animate-none";
 
 /** Props of {@link Badge}: all `span` props, the variant and the text. */
 export type BadgeProps = Omit<React.ComponentProps<"span">, "children"> & {
@@ -70,15 +87,22 @@ export function Badge({ variant, className, children, ...props }: BadgeProps) {
       {...props}
     >
       {/* The dot or the icon is decoration; the text says the status in
-          words, so the status is never colour alone. */}
+          words, so the status is never colour alone. The neutral dot has
+          no glow (design.html v2.2). */}
       {BadgeIcon === undefined ? (
         <span
           data-slot="badge-dot"
           aria-hidden="true"
-          className="size-1.5 shrink-0 rounded-full bg-current shadow-[0_0_10px_currentColor]"
+          className="size-1.5 shrink-0 rounded-full bg-current"
         />
       ) : (
-        <BadgeIcon aria-hidden="true" className="size-3 shrink-0" />
+        <BadgeIcon
+          aria-hidden="true"
+          className={cn(
+            "size-3 shrink-0",
+            variant === "inProgress" && turningIconClassName,
+          )}
+        />
       )}
       {children}
     </span>

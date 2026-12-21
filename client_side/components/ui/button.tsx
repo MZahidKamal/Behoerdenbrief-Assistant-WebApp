@@ -3,14 +3,13 @@ import { cva, type VariantProps } from "class-variance-authority";
 import { cn } from "@/lib/class-name-merge";
 import { LoaderCircle } from "lucide-react";
 
-// The grey look of a disabled filled button that is not loading:
-// --muted with --subtle-foreground, no gradient and no glow (Design System
-// v2.1 spec.md §3.4). A loading button keeps its colour (aria-busy), so it
-// does not flash grey.
+// The grey fill of a disabled filled button that is not loading: --muted,
+// no gradient and no glow (Design System v2.2 spec.md §3.4). Each variant
+// adds its text colour. A loading button keeps its colour (aria-busy), so
+// it does not flash grey.
 const greyLookWhenDisabledClasses = [
   "data-disabled:not-aria-busy:bg-none",
   "data-disabled:not-aria-busy:bg-muted",
-  "data-disabled:not-aria-busy:text-subtle-foreground",
   "data-disabled:not-aria-busy:shadow-none",
 ];
 
@@ -54,11 +53,17 @@ const buttonVariants = cva(
           "active:translate-y-0 active:bg-none active:bg-primary",
           "motion-reduce:hover:translate-y-0 aria-busy:opacity-85",
           ...greyLookWhenDisabledClasses,
+          // spec.md §3.4: the disabled primary text is --subtle-foreground.
+          "data-disabled:not-aria-busy:text-subtle-foreground",
         ],
+        // --primary at 14 %, hover 22 %, pressed 30 % (scale .98 from the
+        // shared classes); disabled --muted with --disabled-foreground
+        // (Design System v2.2 spec.md §3.4, §3.6).
         secondary: [
           "bg-secondary text-secondary-foreground hover:bg-secondary-strong",
           "active:bg-secondary-pressed",
           ...greyLookWhenDisabledClasses,
+          "data-disabled:not-aria-busy:text-disabled-foreground",
         ],
         // Outline, ghost and destructive buttons keep their background and
         // border when disabled; only the text turns grey (design.html).
@@ -67,11 +72,14 @@ const buttonVariants = cva(
           "hover:bg-card-glass active:bg-foreground/10 aria-expanded:bg-accent",
           "data-disabled:not-aria-busy:text-subtle-foreground",
         ],
+        // spec.md §3.6 item 3: hover --accent, pressed --foreground at 10 %
+        // (scale .98 from the shared classes), disabled
+        // --disabled-foreground without a fill.
         ghost: [
           "text-foreground hover:bg-accent hover:text-accent-foreground",
-          "active:bg-secondary-strong active:text-accent-foreground",
+          "active:bg-foreground/10 active:text-accent-foreground",
           "aria-expanded:bg-accent",
-          "data-disabled:not-aria-busy:text-subtle-foreground",
+          "data-disabled:not-aria-busy:text-disabled-foreground",
         ],
         // The outline look in the destructive colour with a 40 % border;
         // hover and pressed as the outline button, whose class design.html
@@ -81,10 +89,12 @@ const buttonVariants = cva(
           "hover:bg-card-glass active:bg-foreground/10",
           "data-disabled:not-aria-busy:text-subtle-foreground",
         ],
-        // A link is always underlined and does not scale when pressed.
+        // A link is always underlined and does not scale when pressed; on
+        // hover the underline turns full in the link colour (spec.md §3.6
+        // item 4).
         link: [
           "text-accent-text underline decoration-accent-text/40",
-          "underline-offset-3 hover:text-primary-hover active:scale-100",
+          "underline-offset-3 hover:decoration-current active:scale-100",
           "active:text-primary-highlight focus-visible:rounded-[4px]",
           "data-disabled:not-aria-busy:text-disabled-foreground",
         ],
@@ -173,15 +183,16 @@ function Button({
 }
 
 /**
- * Tailwind classes of a plain text link (Design System v2.1 spec.md §3.4
- * "Link"): --accent-text, underlined at 40 % with a 3px offset,
- * --primary-hover on hover and --primary-highlight when pressed. Without
- * them a link only inherits the text colour (Tailwind preflight). The
- * global focus ring of app/globals.css stays.
+ * Tailwind classes of a plain text link (Design System v2.2 spec.md §3.4,
+ * §3.6 item 4 "Link"): --accent-text, underlined at 40 % with a 3px
+ * offset, the full underline in the link colour on hover and
+ * --primary-highlight when pressed. Without them a link only inherits the
+ * text colour (Tailwind preflight). The global focus ring of
+ * app/globals.css stays.
  */
 const linkClassName = [
   "text-accent-text underline decoration-accent-text/40 underline-offset-3",
-  "hover:text-primary-hover active:text-primary-highlight",
+  "hover:decoration-current active:text-primary-highlight",
 ].join(" ");
 
 export { Button, buttonVariants, linkClassName };

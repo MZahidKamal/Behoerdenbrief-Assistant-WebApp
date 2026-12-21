@@ -472,6 +472,29 @@ describe("VerificationCodeForm", () => {
     expect(getButton("Send code again (60 s)").disabled).toBe(true);
   });
 
+  it("test_resend_countdown_button_keeps_subtle_foreground_text", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+
+    // Act
+    pressResendButton();
+
+    // Assert: the waiting button keeps --subtle-foreground, as S-05 v1.1
+    // spec.md §2 says; the page file wins over the --disabled-foreground
+    // of Design System v2.2 (MEMORY D-305 Q9).
+    await waitForResendNotice();
+    const buttonClassNames = Array.from(
+      getButton("Send code again (60 s)").classList,
+    );
+    expect(buttonClassNames).toContain(
+      "data-disabled:not-aria-busy:text-subtle-foreground",
+    );
+    expect(buttonClassNames).not.toContain(
+      "data-disabled:not-aria-busy:text-disabled-foreground",
+    );
+  });
+
   it("test_resend_code_enables_button_again_when_countdown_ends", async () => {
     // Arrange
     vi.useFakeTimers({ shouldAdvanceTime: true });

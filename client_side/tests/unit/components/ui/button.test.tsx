@@ -265,4 +265,73 @@ describe("Button", () => {
       ]),
     );
   });
+
+  it("test_render_button_uses_foreground_at_10_percent_when_ghost_is_pressed", () => {
+    // Act
+    render(<Button variant="ghost">Show</Button>);
+
+    // Assert: Design System v2.2 spec.md §3.6 item 3, ghost pressed is
+    // --foreground at 10 % (the shared scale .98 stays).
+    const buttonClassNames = Array.from(
+      screen.getByRole("button", { name: "Show" }).classList,
+    );
+    expect(buttonClassNames).toEqual(
+      expect.arrayContaining(["active:bg-foreground/10", "active:scale-[0.98]"]),
+    );
+    expect(buttonClassNames).not.toContain("active:bg-secondary-strong");
+  });
+
+  it("test_render_button_uses_disabled_text_when_ghost_is_disabled", () => {
+    // Act
+    render(
+      <Button variant="ghost" disabled>
+        Show
+      </Button>,
+    );
+
+    // Assert: spec.md §3.6 item 3, a disabled ghost button has
+    // --disabled-foreground text and no fill.
+    const buttonClassNames = Array.from(
+      screen.getByRole("button", { name: "Show" }).classList,
+    );
+    expect(buttonClassNames).toContain(
+      "data-disabled:not-aria-busy:text-disabled-foreground",
+    );
+    expect(buttonClassNames).not.toContain(
+      "data-disabled:not-aria-busy:text-subtle-foreground",
+    );
+    expect(buttonClassNames).not.toContain("data-disabled:not-aria-busy:bg-muted");
+  });
+
+  it("test_render_button_uses_disabled_text_when_secondary_is_disabled", () => {
+    // Act
+    render(
+      <Button variant="secondary" disabled>
+        Send
+      </Button>,
+    );
+
+    // Assert: spec.md §3.4 (v2.2), a disabled secondary button is --muted
+    // with --disabled-foreground text.
+    const buttonClassNames = Array.from(
+      screen.getByRole("button", { name: "Send" }).classList,
+    );
+    expect(buttonClassNames).toEqual(
+      expect.arrayContaining([
+        "data-disabled:not-aria-busy:bg-muted",
+        "data-disabled:not-aria-busy:text-disabled-foreground",
+      ]),
+    );
+    expect(buttonClassNames).not.toContain(
+      "data-disabled:not-aria-busy:text-subtle-foreground",
+    );
+  });
+
+  it("test_link_class_name_shows_full_underline_on_hover", () => {
+    // Assert: spec.md §3.6 item 4, a hovered link shows the full underline
+    // in its own colour; the colour does not change.
+    const linkClassNames = linkClassName.split(" ");
+    expect(linkClassNames).toContain("hover:decoration-current");
+    expect(linkClassNames).not.toContain("hover:text-primary-hover");
+  });
 });

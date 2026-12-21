@@ -510,3 +510,46 @@ test("test_login_help_links_are_accent_with_3px_underline_offset", async ({
     })),
   );
 });
+
+test("test_hovered_link_shows_full_underline_in_its_own_colour", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const registerLink = page.getByRole("link", { name: "Create an account" });
+  const accentTextColour = await getTokenColour(page, "--accent-text");
+
+  await registerLink.hover();
+
+  // Design System v2.2 spec.md §3.6 item 4: hover shows the full underline
+  // in the link colour; the colour stays --accent-text.
+  await expect(registerLink).toHaveCSS("color", accentTextColour);
+  await expect(registerLink).toHaveCSS("text-decoration-color", accentTextColour);
+});
+
+test("test_pressed_show_password_button_uses_foreground_at_10_percent", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const showPasswordButton = page.getByRole("button", { name: "Show password" });
+  // A probe with the class bg-foreground/10 gives the colour as the
+  // browser writes it.
+  const expectedPressedColour = await page.evaluate(() => {
+    const probeElement = document.createElement("div");
+    probeElement.className = "bg-foreground/10";
+    document.body.append(probeElement);
+    const probeColour = getComputedStyle(probeElement).backgroundColor;
+    probeElement.remove();
+    return probeColour;
+  });
+
+  await showPasswordButton.hover();
+  await page.mouse.down();
+
+  // Design System v2.2 spec.md §3.6 item 3: a pressed ghost button is
+  // --foreground at 10 %.
+  await expect(showPasswordButton).toHaveCSS(
+    "background-color",
+    expectedPressedColour,
+  );
+  await page.mouse.up();
+});

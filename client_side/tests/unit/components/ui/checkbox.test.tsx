@@ -85,4 +85,44 @@ describe("Checkbox", () => {
       ]),
     );
   });
+
+  it("test_render_checkbox_uses_muted_look_when_checked_and_disabled", () => {
+    // Act
+    render(<Checkbox aria-label="I agree" defaultChecked disabled />);
+
+    // Assert: Design System v2.2 spec.md §3.6 item 2 (MEMORY K-77): a
+    // --muted fill without the gradient, a --border-strong border and the
+    // check mark in --disabled-foreground.
+    const checkboxElement = screen.getByRole("checkbox", { name: "I agree" });
+    expect(checkboxElement.hasAttribute("data-checked")).toBe(true);
+    expect(checkboxElement.hasAttribute("data-disabled")).toBe(true);
+    expect(Array.from(checkboxElement.classList)).toEqual(
+      expect.arrayContaining([
+        "data-checked:data-disabled:bg-none",
+        "data-checked:data-disabled:bg-muted",
+        "data-checked:data-disabled:border-border-strong",
+        "data-checked:data-disabled:text-disabled-foreground",
+      ]),
+    );
+  });
+
+  it("test_render_checkbox_is_skipped_by_tab_when_disabled", () => {
+    // Act: the native button form that the app uses (AuthorityForm).
+    render(
+      <Checkbox
+        aria-label="I agree"
+        nativeButton
+        render={<button type="button" />}
+        defaultChecked
+        disabled
+      />,
+    );
+    const checkboxElement = screen.getByRole("checkbox", { name: "I agree" });
+    checkboxElement.focus();
+
+    // Assert: spec.md §3.6 item 2, `disabled` on the native button, so the
+    // box is not focusable.
+    expect(checkboxElement.hasAttribute("disabled")).toBe(true);
+    expect(document.activeElement).not.toBe(checkboxElement);
+  });
 });

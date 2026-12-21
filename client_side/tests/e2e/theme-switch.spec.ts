@@ -287,6 +287,47 @@ test("test_theme_menu_has_no_motion_with_reduced_motion", async ({ page }) => {
   expect(Math.max(...menuDurations)).toBeLessThanOrEqual(0.00001);
 });
 
+test("test_theme_menu_closes_without_animation_with_reduced_motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHydratedPage(page, "/login");
+  const themeTrigger = page.getByRole("button", { name: "Theme: System" });
+  await themeTrigger.click();
+  await expect(page.getByRole("menu")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+
+  // Design System v2.2 spec.md §3.6 item 1: with "reduce motion" the menu
+  // closes without animation, so it is gone two frames later.
+  const isMenuGone = await page.evaluate(async () => {
+    await new Promise((resolve) => {
+      requestAnimationFrame(() => requestAnimationFrame(resolve));
+    });
+    return (
+      document.querySelector('[data-slot="dropdown-menu-content"]') === null
+    );
+  });
+  expect(isMenuGone).toBe(true);
+  await expect(themeTrigger).toBeFocused();
+});
+
+test("test_hovered_menu_item_uses_dark_accent_in_dark_theme", async ({
+  page,
+}) => {
+  await storeThemeChoiceBeforeEveryLoad(page, "dark");
+  await openHydratedPage(page, "/login");
+  await page.getByRole("button", { name: "Theme: Dark" }).click();
+  const lightItem = page.getByRole("menuitemradio", { name: "Light" });
+  await expect(lightItem).toBeVisible();
+
+  await lightItem.hover();
+
+  // Design System v2.2 spec.md §5.6: dark --accent #242B44 (--foreground
+  // at 10 %), the hover of menu items.
+  await expect(lightItem).toHaveCSS("background-color", "rgb(36, 43, 68)");
+});
+
 test("test_midnight_panel_stays_dark_navy_in_both_themes", async ({
   page,
 }) => {
