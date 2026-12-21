@@ -89,24 +89,24 @@ describe("DropdownMenu", () => {
     });
   });
 
-  it("test_open_dropdown_menu_uses_card_surface_with_inner_ring", () => {
+  it("test_open_dropdown_menu_uses_popover_surface_with_inner_ring", () => {
     // Act
     renderOpenPeriodMenu();
 
-    // Assert: site header design.html `menu-surface`: 10px corners, a 1px
-    // inner --border-strong ring with the menu shadow, and the --card
-    // surface (the developer's look decision) in place of a border.
+    // Assert: site-header v2.1 spec.md §2 `menu-surface`: 10px corners, a
+    // 1px inner --border-strong ring with the menu shadow, and the
+    // --popover surface (MEMORY D-305 Q3) in place of a border.
     const menuClassNames = Array.from(screen.getByRole("menu").classList);
     expect(menuClassNames).toEqual(
       expect.arrayContaining([
         "rounded-input",
-        "bg-card",
-        "text-card-foreground",
+        "bg-popover",
+        "text-popover-foreground",
         "shadow-[inset_0_0_0_1px_var(--border-strong),var(--theme-shadow-menu)]",
       ]),
     );
     expect(menuClassNames).not.toContain("border");
-    expect(menuClassNames).not.toContain("bg-popover");
+    expect(menuClassNames).not.toContain("bg-card");
   });
 
   it("test_open_dropdown_menu_gives_chosen_item_primary_16_percent", () => {

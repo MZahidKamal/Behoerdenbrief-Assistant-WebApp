@@ -13,15 +13,21 @@ import {
   setLocaleCookie,
 } from "@/tests/e2e/support/page-helpers";
 import { mockGetOwnAccount } from "@/tests/e2e/support/mock-api";
-import { startLoggedIn } from "@/tests/e2e/support/mock-supabase-auth";
+import {
+  failFirstSessionRemoval,
+  mockSupabaseLogout,
+  startLoggedIn,
+} from "@/tests/e2e/support/mock-supabase-auth";
+import { storeThemeChoiceBeforeEveryLoad } from "@/tests/e2e/support/theme-helpers";
 
 // The widths of UI_DESIGN principle 6 and the side padding of the header
-// content at each width (px-4, md:px-6, lg:px-8).
+// content at each width (px-4, md:px-6, lg:px-10; site-header v2.1
+// spec.md §2).
 const headerWidths = [
   { width: 375, sidePadding: "16px" },
   { width: 768, sidePadding: "24px" },
-  { width: 1024, sidePadding: "32px" },
-  { width: 1440, sidePadding: "32px" },
+  { width: 1024, sidePadding: "40px" },
+  { width: 1440, sidePadding: "40px" },
 ];
 
 /** The language switch trigger while the UI is English. */
@@ -368,20 +374,18 @@ test("test_header_shows_bengali_labels_when_locale_cookie_is_bn", async ({
   await expect(page.locator("html")).toHaveAttribute("lang", "bn");
   const trigger = page.getByRole("button", { name: "ভাষা: বাং" });
   await expect(trigger).toHaveText("বাং");
-  await expect(page.getByRole("banner").locator('p[lang="de"]')).toHaveText(
-    "Behördenbrief Assistant",
-  );
+  await expect(
+    page.getByRole("banner").locator('p[lang="de"] > .sr-only'),
+  ).toHaveText("Behördenbrief Assistant");
   await trigger.click();
   const bengaliItem = page.getByRole("menuitemradio", { name: "বাংলা" });
   await expect(bengaliItem).toBeChecked();
   await expect(bengaliItem).toHaveAttribute("lang", "bn");
 });
 
-// Colours as the browser reports them: `--accent` #E7E8ED and the light
-// `--card-glass` (white at 75 %) of Design System v2.1, and no background
-// at all.
+// Colours as the browser reports them: the light `--accent` #E7E8ED, and
+// no colour at all.
 const accentBackgroundColour = "rgb(231, 232, 237)";
-const cardGlassBackgroundColour = "rgba(255, 255, 255, 0.75)";
 const transparentBackgroundColour = "rgba(0, 0, 0, 0)";
 
 /**
@@ -515,17 +519,121 @@ test("test_chosen_language_item_has_primary_16_percent_and_check", async ({
   );
 });
 
-test("test_app_name_is_15px_on_phone_and_16px_from_768px", async ({
+/** The visible copy of the app name (the read copy is sr-only). */
+function getVisibleAppName(page: Page) {
+  return page
+    .getByRole("banner")
+    .locator('p[lang="de"] > [aria-hidden="true"]');
+}
+
+test("test_app_name_is_19px_on_phone_and_23px_from_768px", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 375, height: 800 });
   await openHydratedPage(page, "/login");
-  const appName = page.getByRole("banner").locator('p[lang="de"]');
+  const visibleAppName = getVisibleAppName(page);
 
-  await expect(appName).toHaveCSS("font-size", "15px");
+  // Site-header v2.1 spec.md §2: Instrument Serif 19px, 23px from 768px.
+  await expect(visibleAppName).toHaveCSS("font-size", "19px");
+  await expect(visibleAppName).toHaveCSS(
+    "font-family",
+    /Instrument Serif/,
+  );
   await page.setViewportSize({ width: 768, height: 800 });
 
-  await expect(appName).toHaveCSS("font-size", "16px");
+  await expect(visibleAppName).toHaveCSS("font-size", "23px");
+});
+
+test("test_app_name_stacks_on_two_lines_below_768px", async ({ page }) => {
+  await page.setViewportSize({ width: 767, height: 800 });
+  await openHydratedPage(page, "/login");
+  const visibleAppName = getVisibleAppName(page);
+  const firstWord = visibleAppName.locator("span");
+  const accentWord = visibleAppName.locator("em");
+
+  // Site-header v2.1 spec.md §2: two lines below 768px, one line from
+  // 768px; "Assistant" is the italic accent word.
+  await expect(accentWord).toHaveCSS("font-style", "italic");
+  const stackedFirstBox = await firstWord.boundingBox();
+  const stackedAccentBox = await accentWord.boundingBox();
+  expect(stackedAccentBox?.y ?? 0).toBeGreaterThan(stackedFirstBox?.y ?? 0);
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expect
+    .poll(async () => (await accentWord.boundingBox())?.x ?? 0)
+    .toBeGreaterThan(stackedAccentBox?.x ?? 0);
+  const rowFirstBox = await firstWord.boundingBox();
+  const rowAccentBox = await accentWord.boundingBox();
+  expect(rowAccentBox?.x ?? 0).toBeGreaterThan(
+    (rowFirstBox?.x ?? 0) + (rowFirstBox?.width ?? 0),
+  );
+});
+
+test("test_logo_mark_is_32px_and_hidden_from_screen_readers", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 375, height: 800 });
+  await openHydratedPage(page, "/login");
+  const header = page.getByRole("banner");
+  const visibleLogoMark = header.locator("svg[data-logo-mark]:visible");
+  const appName = header.locator('p[lang="de"]');
+
+  // Logo v1.0 spec.md §4: 32px in the 64px header, decorative, 8px from
+  // the app name (site-header v2.1 design.html: 10px from 768px).
+  await expect(visibleLogoMark).toHaveCount(1);
+  await expect(visibleLogoMark).toHaveAttribute("aria-hidden", "true");
+  for (const { width, logoGap } of [
+    { width: 375, logoGap: 8 },
+    { width: 1440, logoGap: 10 },
+  ]) {
+    await page.setViewportSize({ width, height: 800 });
+    const logoBox = await visibleLogoMark.boundingBox();
+    const appNameBox = await appName.boundingBox();
+    expect(logoBox?.width).toBe(32);
+    expect(logoBox?.height).toBe(32);
+    expect(
+      (appNameBox?.x ?? 0) - (logoBox?.x ?? 0) - (logoBox?.width ?? 0),
+    ).toBe(logoGap);
+  }
+});
+
+test("test_logo_mark_is_still_when_reduced_motion_is_set", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHydratedPage(page, "/login");
+  const header = page.getByRole("banner");
+
+  // Logo v1.0 spec.md §3: SVG animation cannot be stopped by CSS, so the
+  // still mark shows in place of the moving one.
+  await expect(header.locator('svg[data-logo-mark="still"]')).toBeVisible();
+  await expect(header.locator('svg[data-logo-mark="once"]')).toBeHidden();
+});
+
+test("test_logo_mark_plays_once_when_motion_is_allowed", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openHydratedPage(page, "/login");
+  const header = page.getByRole("banner");
+  const onceLogoMark = header.locator('svg[data-logo-mark="once"]');
+
+  // Logo v1.0 spec.md §3 and §4: the header plays the "once" motion and
+  // never the loop; every animation keeps its end state.
+  await expect(onceLogoMark).toBeVisible();
+  await expect(header.locator('svg[data-logo-mark="still"]')).toBeHidden();
+  const animationSettings = await onceLogoMark.evaluate((logoMarkElement) =>
+    [
+      ...Array.from(logoMarkElement.getElementsByTagName("animate")),
+      ...Array.from(logoMarkElement.getElementsByTagName("animateTransform")),
+    ].map((animationElement) => ({
+      fill: animationElement.getAttribute("fill"),
+      repeats:
+        animationElement.hasAttribute("repeatCount") ||
+        animationElement.hasAttribute("repeatDur"),
+    })),
+  );
+  expect(animationSettings.length).toBeGreaterThan(0);
+  for (const animationSetting of animationSettings) {
+    expect(animationSetting).toEqual({ fill: "freeze", repeats: false });
+  }
 });
 
 // The Logout label in each UI language (key logout.button).
@@ -566,18 +674,21 @@ for (const locale of ["en", "bn"] as const) {
     }) => {
       await openPhoneHeader(page, locale, isLoggedIn);
 
-      // The German name may wrap but is never cut, ends left of the
-      // controls, and the header keeps its 64px (site header v2.0).
+      // The German name stacks but is never cut, ends left of the
+      // controls, and the header keeps its 64px (site-header v2.1).
       const header = page.getByRole("banner");
       const appName = header.locator('p[lang="de"]');
-      await expect(appName).toHaveText("Behördenbrief Assistant");
+      await expect(appName.locator(".sr-only")).toHaveText(
+        "Behördenbrief Assistant",
+      );
       const isAppNameCut = await appName.evaluate(
         (element) => element.scrollWidth > element.clientWidth,
       );
       expect(isAppNameCut).toBe(false);
       const appNameBox = await appName.boundingBox();
-      const controlsBox = await appName
-        .locator("xpath=following-sibling::div")
+      const controlsBox = await header
+        .locator(":scope > div > div")
+        .last()
         .boundingBox();
       expect(
         (appNameBox?.x ?? 0) + (appNameBox?.width ?? 0),
@@ -587,14 +698,14 @@ for (const locale of ["en", "bn"] as const) {
     });
   }
 
-  test(`test_logout_button_is_32px_icon_square_below_640px_when_${locale}`, async ({
+  test(`test_logout_button_is_32px_icon_square_below_768px_when_${locale}`, async ({
     page,
   }) => {
     await openPhoneHeader(page, locale, true);
 
     // Only the icon shows; the label is screen-reader text (sr-only) and
-    // stays the accessible name (MEMORY D-299); a 32px header control
-    // (site header v2.0).
+    // stays the accessible name; a 32px header control (site-header v2.1
+    // spec.md §2).
     const logoutButton = page.getByRole("button", {
       name: logoutLabels[locale],
     });
@@ -609,12 +720,16 @@ for (const locale of ["en", "bn"] as const) {
   });
 }
 
-test("test_logout_label_is_shown_again_from_640px", async ({ page }) => {
-  await page.setViewportSize({ width: 640, height: 800 });
+test("test_logout_label_is_shown_again_from_768px", async ({ page }) => {
+  await page.setViewportSize({ width: 767, height: 800 });
 
   await openLoggedInDashboard(page);
 
+  // Site-header v2.1 spec.md §2: icon only below 768px (TASKS T-439
+  // replaces the 640px of MEMORY D-299), the label again from 768px.
   const logoutButton = getLogoutButton(page);
+  await expect(logoutButton.locator("span")).toHaveCSS("position", "absolute");
+  await page.setViewportSize({ width: 768, height: 800 });
   await expect(logoutButton.locator("span")).toHaveCSS("position", "static");
   await expect(logoutButton.locator("span")).toHaveText("Log out");
   const logoutBox = await logoutButton.boundingBox();
@@ -645,18 +760,121 @@ test("test_header_controls_change_colour_on_hover", async ({ page }) => {
 
   await logoutButton.hover();
 
-  // Ghost hover --accent, outline hover --card-glass (Design System v2.1
-  // spec.md §3.4).
+  // Site-header v2.1 spec.md §2: every header control is a ghost button
+  // with the --accent hover.
   await expect(logoutButton).toHaveCSS(
     "background-color",
     accentBackgroundColour,
   );
   await trigger.hover();
-  await expect(trigger).toHaveCSS(
+  await expect(trigger).toHaveCSS("background-color", accentBackgroundColour);
+});
+
+test("test_language_switch_shows_only_flag_below_768px", async ({ page }) => {
+  await page.setViewportSize({ width: 767, height: 800 });
+  await openHydratedPage(page, "/login");
+  const trigger = getEnglishTrigger(page);
+
+  // Site-header v2.1 spec.md §2: below 768px the flag and the chevron;
+  // the short code stays in the accessible name.
+  await expect(trigger.getByText("EN", { exact: true })).toBeHidden();
+  await expect(trigger.locator("svg")).toHaveCount(2);
+  await page.setViewportSize({ width: 768, height: 800 });
+  await expect(trigger.getByText("EN", { exact: true })).toBeVisible();
+});
+
+test("test_header_controls_have_no_border", async ({ page }) => {
+  await openLoggedInDashboard(page);
+
+  // Site-header v2.1 spec.md §2 (TASKS T-439 over MEMORY D-304 Q2 B):
+  // borderless ghost controls; the 1px border stays transparent.
+  for (const headerControl of [
+    getLogoutButton(page),
+    getEnglishTrigger(page),
+    page.getByRole("button", { name: /^Theme/ }),
+  ]) {
+    await expect(headerControl).toHaveCSS(
+      "border-top-color",
+      transparentBackgroundColour,
+    );
+  }
+});
+
+test("test_header_menu_uses_popover_background", async ({ page }) => {
+  await storeThemeChoiceBeforeEveryLoad(page, "dark");
+  await openHydratedPage(page, "/login");
+
+  await getEnglishTrigger(page).click();
+
+  // Site-header v2.1 spec.md §2 (MEMORY D-305 Q3): the dark --popover
+  // #141C3A; light --popover and --card are both white, dark --card is
+  // #121A36.
+  await expect(page.getByRole("menu")).toHaveCSS(
     "background-color",
-    cardGlassBackgroundColour,
+    "rgb(20, 28, 58)",
   );
 });
+
+test("test_header_has_glass_background_and_hairline_element_below", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const header = page.getByRole("banner");
+
+  // Site-header v2.1 spec.md §2: the light --glass bar with a 1px
+  // hairline under it, in place of the --card bar with its border.
+  await expect(header).toHaveCSS(
+    "background-color",
+    "rgba(255, 255, 255, 0.72)",
+  );
+  await expect(header).toHaveCSS("border-bottom-width", "0px");
+  // The hairline is its own element after the header, outside the
+  // blurred bar, so it renders the same on every load (TASKS T-439).
+  const headerAfterContent = await header.evaluate(
+    (headerElement) => getComputedStyle(headerElement, "::after").content,
+  );
+  expect(headerAfterContent).toBe("none");
+  const hairline = page.locator('[data-slot="site-header-hairline"]');
+  await expect(hairline).toHaveAttribute("aria-hidden", "true");
+  const headerBox = await header.boundingBox();
+  const hairlineBox = await hairline.boundingBox();
+  expect(hairlineBox?.y).toBe((headerBox?.y ?? 0) + (headerBox?.height ?? 0));
+  expect(hairlineBox?.height).toBe(1);
+  expect(hairlineBox?.width).toBe(headerBox?.width);
+});
+
+for (const { width, sidePadding } of headerWidths) {
+  test(`test_header_alert_and_main_share_edges_at_${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await failFirstSessionRemoval(page);
+    await startLoggedIn(page);
+    await mockSupabaseLogout(page);
+    await mockGetOwnAccount(page);
+    await openHydratedPage(page, "/dashboard");
+    await getLogoutButton(page).click();
+    const logoutErrorAlert = page
+      .getByRole("alert")
+      .filter({ hasText: "Logout failed. Please try again." });
+    await expect(logoutErrorAlert).toBeVisible();
+
+    // Site-header v2.1 spec.md §2 and TASKS T-439: the header content,
+    // the logout alert row and the main area are one column up to 1180px
+    // with the same side padding.
+    const headerContent = page.getByRole("banner").locator(":scope > div");
+    const alertRow = logoutErrorAlert.locator("xpath=..");
+    const mainArea = page.locator("main#main-content");
+    const headerContentBox = await headerContent.boundingBox();
+    expect(headerContentBox?.width).toBe(Math.min(width, 1180));
+    for (const pageColumn of [alertRow, mainArea]) {
+      const pageColumnBox = await pageColumn.boundingBox();
+      expect(pageColumnBox?.x).toBe(headerContentBox?.x);
+      expect(pageColumnBox?.width).toBe(headerContentBox?.width);
+      await expect(pageColumn).toHaveCSS("padding-left", sidePadding);
+    }
+  });
+}
 
 test("test_tab_order_reaches_logout_then_language_switch_when_logged_in", async ({
   page,
@@ -718,7 +936,7 @@ test.describe("touch mode", () => {
     }
   });
 
-  test("test_logout_button_is_44px_square_below_640px_in_touch_mode", async ({
+  test("test_logout_button_is_44px_square_below_768px_in_touch_mode", async ({
     page,
   }) => {
     await openPhoneHeader(page, "en", true);

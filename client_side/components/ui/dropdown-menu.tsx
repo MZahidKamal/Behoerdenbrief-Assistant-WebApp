@@ -210,13 +210,13 @@ function DropdownMenuContent({
         <MenuPrimitive.Popup
           data-slot="dropdown-menu-content"
           className={cn(
-            // Site header design.html `menu-surface`: the --card surface,
-            // 10px corners, a 1px inner --border-strong ring with the menu
-            // shadow. At least as wide as the trigger and at least 220px;
-            // it scrolls when the screen is too low.
+            // Site-header v2.1 `menu-surface`: the --popover surface
+            // (MEMORY D-305 Q3), 10px corners, a 1px inner --border-strong
+            // ring with the menu shadow. At least as wide as the trigger
+            // and at least 220px; it scrolls when the screen is too low.
             "z-50 max-h-(--available-height) w-(--anchor-width) min-w-55",
             "origin-(--transform-origin) overflow-x-hidden overflow-y-auto",
-            "rounded-input bg-card p-1.5 text-card-foreground",
+            "rounded-input bg-popover p-1.5 text-popover-foreground",
             "shadow-[inset_0_0_0_1px_var(--border-strong),var(--theme-shadow-menu)]",
             // design.html `animate-menu-in`: a fade and half the motion
             // distance down in 150ms. Design System v2.2 `menu-out`: it

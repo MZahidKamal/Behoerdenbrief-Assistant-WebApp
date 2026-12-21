@@ -4,7 +4,13 @@
  * it inside NextIntlClientProvider with a real message file. The Server
  * Action only works inside the Next.js server, so it is a mock.
  */
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -179,6 +185,49 @@ describe("LanguageSwitch", () => {
     expect(chevronClassNames).not.toContain("size-4");
   });
 
+  it("test_language_trigger_is_borderless_ghost_with_8px_padding", () => {
+    // Act
+    renderLanguageSwitch("en");
+
+    // Assert: site-header v2.1 spec.md §2, a ghost header control without
+    // the --border-strong border (TASKS T-439), hover --accent, 8px on
+    // both sides.
+    const triggerClassNames = Array.from(
+      screen.getByRole("button", { name: "Language: EN" }).classList,
+    );
+    expect(triggerClassNames).toEqual(
+      expect.arrayContaining(["hover:bg-accent", "px-2"]),
+    );
+    expect(triggerClassNames).not.toContain("border-border-strong");
+    expect(triggerClassNames).not.toContain("hover:bg-card-glass");
+  });
+
+  it("test_language_short_code_is_hidden_below_768px", () => {
+    // Act
+    renderLanguageSwitch("en");
+
+    // Assert: site-header v2.1 spec.md §2, below 768px only the flag and
+    // the chevron show; the aria-label keeps the short code.
+    const triggerElement = screen.getByRole("button", { name: "Language: EN" });
+    const shortCodeElement = within(triggerElement).getByText("EN");
+    expect(shortCodeElement.className).toBe("max-md:hidden");
+  });
+
+  it("test_language_trigger_chevron_is_subtle_foreground", () => {
+    // Act
+    renderLanguageSwitch("en");
+
+    // Assert: site-header v2.1 spec.md §5, the chevron is
+    // --subtle-foreground on --glass.
+    const triggerElement = screen.getByRole("button", { name: "Language: EN" });
+    const chevronClassNames = (
+      triggerElement.querySelector(".lucide-chevron-down")?.getAttribute("class") ??
+      ""
+    ).split(" ");
+    expect(chevronClassNames).toContain("text-subtle-foreground");
+    expect(chevronClassNames).not.toContain("text-muted-foreground");
+  });
+
   it("test_choose_language_shows_muted_trigger_look_only_while_saving", async () => {
     // Arrange: saving never ends, so the switch stays busy.
     fakeLocaleCookieAction.saveLocaleChoiceInCookie.mockReturnValue(
@@ -200,7 +249,7 @@ describe("LanguageSwitch", () => {
     expect(savingClassNames).toContain("border-border");
     expect(savingClassNames).toContain("text-muted-foreground");
     expect(savingClassNames).not.toContain("border-border-strong");
-    expect(idleClassNames).toContain("border-border-strong");
+    expect(idleClassNames).not.toContain("border-border-strong");
     expect(idleClassNames).not.toContain("border-border");
     expect(triggerElement.hasAttribute("disabled")).toBe(false);
   });

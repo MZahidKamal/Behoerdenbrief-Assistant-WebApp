@@ -847,18 +847,21 @@ for (const width of [375, 1440]) {
 }
 
 for (const { width, letterSpacing } of [
-  { width: 375, letterSpacing: "-0.15px" },
-  { width: 768, letterSpacing: "-0.16px" },
+  { width: 375, letterSpacing: "-0.38px" },
+  { width: 768, letterSpacing: "-0.46px" },
 ]) {
-  test(`test_app_name_letter_spacing_is_minus_0_01em_at_${width}px`, async ({
+  test(`test_app_name_letter_spacing_is_minus_0_02em_at_${width}px`, async ({
     page,
   }) => {
     await openPageAtWidth(page, "/login", width);
 
-    const appName = page.getByRole("banner").locator('p[lang="de"]');
+    const visibleAppName = page
+      .getByRole("banner")
+      .locator('p[lang="de"] > [aria-hidden="true"]');
 
-    // -0.01em of the 15px phone size and of the 16px size from 768px.
-    await expect(appName).toHaveCSS("letter-spacing", letterSpacing);
+    // Site-header v2.1 design.html: -0.02em of the 19px phone size and of
+    // the 23px size from 768px.
+    await expect(visibleAppName).toHaveCSS("letter-spacing", letterSpacing);
   });
 }
 

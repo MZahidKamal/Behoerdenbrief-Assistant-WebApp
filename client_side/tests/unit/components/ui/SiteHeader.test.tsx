@@ -123,13 +123,139 @@ describe("SiteHeader", () => {
     // Act
     renderSiteHeader("bn");
 
-    // Assert: site header spec.md §3.1, lang="de", 15px (16px from 768px).
-    const appNameElement = screen.getByText("Behördenbrief Assistant");
-    const appNameClassNames = Array.from(appNameElement.classList);
-    expect(appNameElement.getAttribute("lang")).toBe("de");
-    expect(appNameClassNames).toContain("text-[15px]");
-    expect(appNameClassNames).toContain("md:text-base");
-    expect(appNameClassNames).toContain("text-foreground");
+    // Assert: site-header v2.1 spec.md §2, the German name (lang="de") is
+    // one text for screen readers (sr-only); the visible copy is split
+    // into two spans and hidden from them.
+    const appNameElement = screen
+      .getByRole("banner")
+      .querySelector('p[lang="de"]');
+    const readNameElement = appNameElement?.querySelector(".sr-only");
+    const visibleNameElement = appNameElement?.querySelector(
+      '[aria-hidden="true"]',
+    );
+    expect(readNameElement?.textContent).toBe("Behördenbrief Assistant");
+    expect(visibleNameElement?.textContent).toBe("BehördenbriefAssistant");
+  });
+
+  it("test_render_site_header_shows_app_name_in_serif_with_accent_word", () => {
+    // Act
+    renderSiteHeader("en");
+
+    // Assert: site-header v2.1 spec.md §2, Instrument Serif 19px (23px
+    // from 768px), stacked on two lines below 768px; the last word is
+    // italic with the --accent-text to --deadline gradient.
+    const visibleNameElement = screen
+      .getByRole("banner")
+      .querySelector('p[lang="de"] > [aria-hidden="true"]');
+    expect(Array.from(visibleNameElement?.classList ?? [])).toEqual(
+      expect.arrayContaining([
+        "font-serif",
+        "text-[19px]",
+        "md:text-[23px]",
+        "flex-col",
+        "md:flex-row",
+      ]),
+    );
+    const accentWordElement = visibleNameElement?.querySelector("em");
+    expect(accentWordElement?.textContent).toBe("Assistant");
+    expect(Array.from(accentWordElement?.classList ?? [])).toEqual(
+      expect.arrayContaining(["italic", "text-accent-gradient"]),
+    );
+  });
+
+  it("test_render_site_header_hides_both_logo_marks_from_screen_readers", () => {
+    // Act
+    renderSiteHeader("en");
+
+    // Assert: logo v1.0 spec.md §4, next to the app name the 32px mark is
+    // decorative.
+    const logoMarkElements = Array.from(
+      screen.getByRole("banner").querySelectorAll("svg[data-logo-mark]"),
+    );
+    expect(logoMarkElements).toHaveLength(2);
+    for (const logoMarkElement of logoMarkElements) {
+      expect(logoMarkElement.getAttribute("aria-hidden")).toBe("true");
+      expect(logoMarkElement.getAttribute("width")).toBe("32");
+      expect(logoMarkElement.getAttribute("height")).toBe("32");
+    }
+  });
+
+  it("test_render_site_header_shows_still_logo_mark_only_with_reduced_motion", () => {
+    // Act
+    renderSiteHeader("en");
+
+    // Assert: logo v1.0 spec.md §3, the header mark plays once and never
+    // loops; CSS cannot stop an SVG animation, so with "reduce motion" the
+    // still copy shows in place of the moving one.
+    const bannerElement = screen.getByRole("banner");
+    const onceMarkElement = bannerElement.querySelector(
+      'svg[data-logo-mark="once"]',
+    );
+    const stillMarkElement = bannerElement.querySelector(
+      'svg[data-logo-mark="still"]',
+    );
+    expect(onceMarkElement?.getAttribute("class")?.split(" ")).toContain(
+      "motion-reduce:hidden",
+    );
+    expect(stillMarkElement?.getAttribute("class")?.split(" ")).toEqual(
+      expect.arrayContaining(["hidden", "motion-reduce:block"]),
+    );
+    const onceAnimationElements = Array.from(
+      onceMarkElement?.querySelectorAll("animate") ?? [],
+    );
+    expect(onceAnimationElements.length).toBeGreaterThan(0);
+    expect(
+      onceAnimationElements.some((animationElement) =>
+        animationElement.hasAttribute("repeatCount"),
+      ),
+    ).toBe(false);
+    expect(stillMarkElement?.querySelectorAll("animate")).toHaveLength(0);
+  });
+
+  it("test_render_site_header_uses_glass_bar_without_card_background", () => {
+    // Act
+    renderSiteHeader("en");
+
+    // Assert: site-header v2.1 spec.md §2, the glass bar with its hairline
+    // in place of the --card surface and the bottom border.
+    const bannerClassNames = Array.from(screen.getByRole("banner").classList);
+    expect(bannerClassNames).toEqual(
+      expect.arrayContaining(["glass-bar", "relative"]),
+    );
+    expect(bannerClassNames).not.toContain("bg-card");
+    expect(bannerClassNames).not.toContain("border-b");
+  });
+
+  it("test_render_site_header_draws_hairline_as_hidden_element_after_banner", () => {
+    // Act
+    renderSiteHeader("en");
+
+    // Assert: site-header v2.1 spec.md §2, the 1px glowing hairline under
+    // the header is its own decorative element right after the header,
+    // outside the blurred glass bar (TASKS T-439).
+    const hairlineElement = screen.getByRole("banner").nextElementSibling;
+    expect(hairlineElement?.getAttribute("data-slot")).toBe(
+      "site-header-hairline",
+    );
+    expect(hairlineElement?.getAttribute("aria-hidden")).toBe("true");
+    expect(Array.from(hairlineElement?.classList ?? [])).toEqual(
+      expect.arrayContaining(["header-hairline", "top-16", "h-px"]),
+    );
+  });
+
+  it("test_render_site_header_content_is_1180px_with_40px_padding", () => {
+    // Act
+    renderSiteHeader("en");
+
+    // Assert: site-header v2.1 spec.md §2, content up to 1180px with the
+    // page padding 16 / 24 / 40px.
+    const contentClassNames = Array.from(
+      screen.getByRole("banner").firstElementChild?.classList ?? [],
+    );
+    expect(contentClassNames).toEqual(
+      expect.arrayContaining(["max-w-[1180px]", "px-4", "md:px-6", "lg:px-10"]),
+    );
+    expect(contentClassNames).not.toContain("max-w-7xl");
   });
 
   it("test_render_site_header_is_64px_high_when_rendered", () => {
