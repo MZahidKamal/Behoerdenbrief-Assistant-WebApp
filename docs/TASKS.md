@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.33
+**Document Version:** 1.34
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -598,6 +598,7 @@ Total: 450 tasks.
   - Depends on: T-439
   - Read: DESIGN_HANDOFF §5, §7.2 – §7.4, §9; `docs/design/S-03/v2.1/`; MEMORY D-290, D-292, D-303, D-305
   - Learn: Turning an approved page design into components
+  - Note: The contrast on `--glass` is now given (Design System v2.3 `spec.md` §3.8 item 4): `--subtle-foreground` 5.8 (light) and 5.7 (dark), `--destructive` 6.4 and 7.6, so hints, meta texts and field errors may sit on the glass card (MEMORY D-308)
 
 - [ ] **T-441** · Frontend: S-04 Register v2.1
   - Done when: `/register` matches `docs/design/S-04/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440, with the title rule and the 44 px error summary links on touch of DESIGN_HANDOFF §5 "Rules to come". Fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.5). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-04 Register" says "Implemented v2.1"
@@ -3079,3 +3080,4 @@ Total: 450 tasks.
 | 2026-12-21 | 1.31 | T-434 done: Design System v2.1 component looks, the 64 px header with its controls, menu focus on the checked item (MEMORY D-304, K-75) |
 | 2026-12-21 | 1.32 | Design batch of 2026-12-21 (MEMORY D-305): new tasks T-448 (Design System v2.2 changes), T-449 (S-16 Admin access gate v1.1) and T-450 (visual regression with Playwright screenshot comparison) in M03; order T-435, T-448, T-450, T-438; T-435 Done when names the built state; T-439 – T-447 name site-header v2.1, S-03 v2.1, S-04 v2.1, S-05 v1.1, S-06 v1.1, S-08 v1.2, S-09 v2.1, S-13 v2.2 and S-25 v2.1 with the 21.12 rules; T-439 Note (site header design over D-304 Q2 B, Log out icon below 768 px, `--popover`); the Bengali 13 px Notes of T-440 – T-443 and the contrast Note of T-442 removed; M03 42; total 450 |
 | 2026-12-21 | 1.33 | T-435 done: Design System v2.1 form structure, hints under the inputs with the shared field parts, subgrid field rows, error summary links 44 px on touch (MEMORY D-306) |
+| 2026-12-21 | 1.34 | T-440 Note: the contrast on `--glass` is given by Design System v2.3 (MEMORY D-308) |
