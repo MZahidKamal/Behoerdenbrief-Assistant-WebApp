@@ -320,6 +320,32 @@ for (const { formName, idPrefix, openForm } of addressRowCases) {
   });
 }
 
+test("test_stacked_postal_code_and_city_are_20px_apart_at_375px", async ({
+  page,
+}) => {
+  await openLoggedInPageAtWidth(
+    page,
+    "/complete-profile",
+    375,
+    buildOwnAccountResponse({
+      account_status: "verified",
+      is_profile_complete: false,
+      address: null,
+    }),
+  );
+
+  const postalInputBox = await getBox(page, "#profile-completion-postal-code");
+  const postalHintBox = await getBox(page, "#profile-completion-postal-code-hint");
+  const cityLabelBox = await getBox(page, "label[for='profile-completion-city']");
+
+  // Below 768px the row stacks: the city starts 20px under the postal
+  // code hint, the gap of the other form fields (UI_DESIGN §11).
+  expect([
+    getVerticalGap(postalInputBox, postalHintBox),
+    getVerticalGap(postalHintBox, cityLabelBox),
+  ]).toEqual([6, 20]);
+});
+
 test.describe("touch mode", () => {
   // A touch screen: (pointer: coarse) matches (mock-probes.spec.ts).
   test.use({ hasTouch: true, isMobile: true });

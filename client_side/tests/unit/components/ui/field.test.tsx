@@ -116,7 +116,7 @@ describe("Field", () => {
     // row, and the label sits at the bottom of its row (spec.md §3.4
     // "Field rows"); 16px between the fields of a row. From 768px the 6px
     // are top margins and both grids have no row gap, so an empty
-    // messages row adds no space (reviewer decision).
+    // messages row adds no space (MEMORY D-306).
     expect(Array.from(screen.getByTestId("address-row").classList)).toEqual(
       expect.arrayContaining(["grid", "gap-4", "md:gap-y-0", "md:grid-cols-2"]),
     );

@@ -430,7 +430,9 @@ export function AuthorityForm({ authority, onClosed }: AuthorityFormProps) {
               {alternativeNamesLegendText}
             </legend>
             {/* A group hint stays under its legend, before the inputs it
-                is about (reviewer decision T-435 Q6). */}
+                is about, so here the hint shows above the error; the
+                group's aria-describedby lists them in the order they show
+                in: the hint, then the error (MEMORY D-306). */}
             <FieldHint id={alternativeNamesHintId}>
               {translateAuthorities("alternativeNamesHint")}
             </FieldHint>

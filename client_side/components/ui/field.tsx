@@ -28,7 +28,7 @@ export function Field({ isInFieldRow = false, className, ...props }: FieldProps)
         "flex min-w-0 flex-col gap-1.5",
         // In a row the 6px are margins, not the subgrid row gap: a row gap
         // would stay above an empty messages row, and a gap that differs
-        // from the row's adds space under the row (reviewer decision).
+        // from the row's adds space under the row (MEMORY D-306).
         isInFieldRow &&
           "md:row-span-3 md:grid md:grid-rows-subgrid md:gap-y-0 md:[&>*+*]:mt-1.5 md:[&>label]:self-end",
         className,
