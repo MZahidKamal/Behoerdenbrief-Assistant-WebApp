@@ -216,6 +216,69 @@ describe("RegistrationForm", () => {
     ).toBeDefined();
   });
 
+  it("test_render_registration_form_wraps_last_title_word_in_em", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: "account" is the accent word; the heading stays one text
+    // (DESIGN_HANDOFF §5 "Rules to come").
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe(registrationTexts.title);
+    const accentElements = heading.querySelectorAll("em");
+    expect(accentElements).toHaveLength(1);
+    expect(accentElements[0].textContent).toBe("account");
+    expect(Array.from(accentElements[0].classList)).toContain("accent-word");
+  });
+
+  it("test_render_registration_form_in_bengali_puts_last_word_in_em", () => {
+    // Act
+    renderRegistrationForm("bn");
+
+    // Assert: the last word after the last space (S-04 v2.1 spec.md §2).
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe(bengaliMessages.registration.title);
+    const accentElements = heading.querySelectorAll("em");
+    expect(accentElements).toHaveLength(1);
+    expect(accentElements[0].textContent).toBe("করুন");
+  });
+
+  it("test_render_registration_form_submit_button_has_the_light_sweep", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: the sweep of S-04 v2.1 design.html `btn-sweep`.
+    const submitButton = document.querySelector("button[type='submit']");
+    expect(Array.from(submitButton?.classList ?? [])).toContain("btn-sweep");
+  });
+
+  it("test_render_registration_form_show_password_button_controls_the_input", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: the button names its input; its label says the action, so
+    // there is no aria-pressed (MEMORY D-312 P3).
+    const showPasswordButton = screen.getByRole("button", {
+      name: registrationTexts.showPassword,
+    });
+    expect(showPasswordButton.getAttribute("aria-controls")).toBe(
+      screen.getByLabelText(registrationTexts.passwordLabel).id,
+    );
+    expect(showPasswordButton.hasAttribute("aria-pressed")).toBe(false);
+  });
+
+  it("test_render_registration_form_password_button_is_32px_and_44px_on_touch", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert
+    const showPasswordButton = screen.getByRole("button", {
+      name: registrationTexts.showPassword,
+    });
+    expect(Array.from(showPasswordButton.classList)).toEqual(
+      expect.arrayContaining(["size-8", "pointer-coarse:size-11"]),
+    );
+  });
+
   it("test_submit_registration_form_shows_error_summary_when_fields_are_empty", async () => {
     // Arrange
     renderRegistrationForm();
@@ -859,13 +922,13 @@ describe("RegistrationForm", () => {
     // Act
     renderRegistrationForm();
 
-    // Assert: a 14px icon after the text (S-04 spec.md §3.2).
+    // Assert: a 13px icon after the text (S-04 v2.1 spec.md §2).
     const lastLinkElement = screen.getByRole("link", {
       name: registrationTexts.privacyTermsLink,
     }).lastElementChild;
     expect(lastLinkElement?.tagName.toLowerCase()).toBe("svg");
     expect(lastLinkElement?.getAttribute("aria-hidden")).toBe("true");
-    expect(lastLinkElement?.classList.contains("size-3.5")).toBe(true);
+    expect(lastLinkElement?.classList.contains("size-[13px]")).toBe(true);
   });
 
   it("test_privacy_link_opens_new_tab_with_noopener_noreferrer", () => {
@@ -896,27 +959,33 @@ describe("RegistrationForm", () => {
     ).toBe(true);
   });
 
-  it("test_open_disclaimer_shows_five_paragraphs_in_muted_box", () => {
+  it("test_open_disclaimer_shows_five_paragraphs_in_tinted_box", () => {
     // Arrange
     renderRegistrationForm();
 
     // Act
     fireEvent.click(screen.getByText(registrationTexts.disclaimerToggle));
 
-    // Assert: five paragraphs in a --muted box (S-04 spec.md §3.2).
+    // Assert: five paragraphs in a box with --foreground at 5 %, in
+    // --muted-foreground (S-04 v2.1 design.html `disc-body`).
     const disclaimerBox = screen.getByText(
       registrationTexts.disclaimerSupportingTool,
     ).parentElement;
-    expect(disclaimerBox?.classList.contains("bg-muted")).toBe(true);
+    expect(Array.from(disclaimerBox?.classList ?? [])).toEqual(
+      expect.arrayContaining([
+        "bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)]",
+        "text-muted-foreground",
+      ]),
+    );
     expect(disclaimerBox?.querySelectorAll(":scope > p")).toHaveLength(5);
   });
 
-  it("test_consent_labels_use_small_text_with_normal_weight", () => {
+  it("test_consent_labels_use_13px_text_on_a_20px_line", () => {
     // Act
     renderRegistrationForm();
 
-    // Assert: the line is 22px only when cn drops the label's leading-5
-    // (S-04 spec.md §3.2); the weight is normal.
+    // Assert: 13 / 20px, Bengali 21px, light, in --foreground (S-04 v2.1
+    // design.html).
     for (const consentLabelText of [
       registrationTexts.disclaimerConsentLabel,
       registrationTexts.privacyConsentLabel,
@@ -927,16 +996,17 @@ describe("RegistrationForm", () => {
       expect(labelClassNames).toEqual(
         expect.arrayContaining([
           "text-small",
-          "font-normal",
+          "leading-5",
+          "[&:lang(bn)]:leading-[21px]",
+          "font-light",
           "text-foreground",
         ]),
       );
-      expect(labelClassNames).not.toContain("leading-5");
-      expect(labelClassNames).not.toContain("font-medium");
+      expect(labelClassNames).not.toContain("font-normal");
     }
   });
 
-  it("test_existing_account_links_use_info_colour", async () => {
+  it("test_existing_account_links_use_the_shared_link_class", async () => {
     // Arrange
     fakeApiClient.requestApi.mockRejectedValue(
       buildRegistrationApiError(409, "possible_existing_account"),
@@ -947,15 +1017,37 @@ describe("RegistrationForm", () => {
     // Act
     submitForm();
 
-    // Assert: 500 weight in the info colour (S-04 spec.md §3.2).
+    // Assert: the shared link look, a touch target (S-04 v2.1
+    // design.html `link-accent tap-target`).
     const infoAlert = await findInfoAlert(
       registrationTexts.possibleExistingAccountTitle,
     );
     const alertLinks = within(infoAlert).getAllByRole("link");
     expect(alertLinks).toHaveLength(2);
     for (const alertLink of alertLinks) {
-      expect(alertLink.classList.contains("text-info")).toBe(true);
-      expect(alertLink.classList.contains("font-medium")).toBe(true);
+      expect(alertLink.className.split(" ")).toEqual(
+        expect.arrayContaining([
+          "tap-target",
+          ...linkClassName.split(" "),
+        ]),
+      );
+    }
+  });
+
+  it("test_render_registration_form_links_are_touch_targets", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: at least 44 × 44px on touch screens (DESIGN_HANDOFF §5).
+    for (const linkName of [
+      registrationTexts.privacyTermsLink,
+      registrationTexts.loginLink,
+    ]) {
+      expect(
+        screen.getByRole("link", { name: linkName }).className.split(" "),
+      ).toEqual(
+        expect.arrayContaining(["tap-target", "pointer-coarse:min-w-11"]),
+      );
     }
   });
 

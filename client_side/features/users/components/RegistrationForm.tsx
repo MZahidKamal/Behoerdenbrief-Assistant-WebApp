@@ -47,6 +47,7 @@ import {
   type RegistrationFormInput,
   type RegistrationFormValues,
 } from "@/features/users/registration-form-schema";
+import { splitTitleAtLastWord } from "@/lib/accent-text-split";
 import { useApiErrorText } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { getTodayInBerlin } from "@/lib/berlin-date";
@@ -328,9 +329,9 @@ export function RegistrationForm({
   ) {
     const errorText = getFieldErrorText(fieldName);
     return (
-      // 4px between the parts of one consent (S-04 design.html).
-      <div className="flex flex-col gap-1">
-        <div className="flex items-start gap-3 py-0.5">
+      // 6px between the parts of one consent (S-04 v2.1 design.html).
+      <div className="flex flex-col gap-1.5">
+        <div className="flex items-start gap-3">
           <Controller
             control={control}
             name={fieldName}
@@ -346,7 +347,6 @@ export function RegistrationForm({
                 checked={field.value}
                 onCheckedChange={(isChecked) => field.onChange(isChecked)}
                 onBlur={field.onBlur}
-                className="mt-px"
                 aria-labelledby={getLabelId(fieldName)}
                 aria-invalid={errorText !== undefined ? true : undefined}
                 aria-describedby={
@@ -355,13 +355,13 @@ export function RegistrationForm({
               />
             )}
           />
-          {/* Label in text-small with normal weight (S-04 spec.md §3.2),
-              in --foreground: design.html gives a checkbox label no
-              colour of its own, so it keeps the text colour. */}
+          {/* S-04 v2.1 design.html: 13 / 20px (Bengali 21px), light, in
+              --foreground; the 1px above the text keeps the box at the top
+              of the label box. */}
           <Label
             id={getLabelId(fieldName)}
             htmlFor={fieldIds[fieldName]}
-            className="text-small font-normal text-foreground"
+            className="pt-px text-small leading-5 font-light text-foreground [&:lang(bn)]:leading-[21px]"
           >
             {translateRegistration(fieldLabelKeys[fieldName])}
           </Label>
@@ -412,85 +412,103 @@ export function RegistrationForm({
     return errorText === undefined ? [] : [{ fieldName, errorText }];
   });
 
+  // The last word of the title is the accent word (DESIGN_HANDOFF §5).
+  const titleParts = splitTitleAtLastWord(translateRegistration("title"));
+
   return (
-    // 16px between the blocks of the page (S-04 spec.md §3.2).
-    <div className="flex flex-col gap-4">
+    // 20px between the title, the alerts, the form and the login line;
+    // 16px between the alerts (S-04 v2.1 design.html).
+    <div className="flex flex-col gap-5">
       <h1 className="text-h1 text-foreground">
-        {translateRegistration("title")}
+        {titleParts.leadText}
+        {titleParts.accentText !== null && (
+          <em className="accent-word">{titleParts.accentText}</em>
+        )}
       </h1>
 
-      {/* Error summary after a failed submit, with a link to each field
-          (UI_DESIGN §11). It can take the focus, but not by Tab. */}
-      {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
-        <ErrorSummary
-          ref={errorSummaryRef}
-          title={translateRegistration("errorSummaryTitle")}
-          items={errorSummaryItems.map(({ fieldName, errorText }) => ({
-            targetId: fieldIds[fieldName],
-            text: translateRegistration("errorSummaryItem", {
-              fieldLabel: translateRegistration(fieldLabelKeys[fieldName]),
-              errorText,
-            }),
-          }))}
-        />
-      )}
+      {/* The alerts and the error summary, when shown; the group takes no
+          space without them. */}
+      <div className="flex flex-col gap-4 empty:hidden">
+        {/* Error summary after a failed submit, with a link to each field
+            (UI_DESIGN §11). It can take the focus, but not by Tab. */}
+        {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
+          <ErrorSummary
+            ref={errorSummaryRef}
+            title={translateRegistration("errorSummaryTitle")}
+            items={errorSummaryItems.map(({ fieldName, errorText }) => ({
+              targetId: fieldIds[fieldName],
+              text: translateRegistration("errorSummaryItem", {
+                fieldLabel: translateRegistration(fieldLabelKeys[fieldName]),
+                errorText,
+              }),
+            }))}
+          />
+        )}
 
-      {/* A possible existing account: a general hint that never shows
-          an email (PRD A-07). It can take the focus, but not by Tab. */}
-      {accountResultCode === "possible_existing_account" && (
-        <Alert variant="info" ref={resultAlertRef} tabIndex={-1}>
-          <AlertTitle>
-            {translateRegistration("possibleExistingAccountTitle")}
-          </AlertTitle>
-          <AlertDescription>
-            <p>{translateRegistration("possibleExistingAccountText")}</p>
-            {/* 14px, 500, in the info colour (S-04 spec.md §3.2). */}
-            <p className="flex flex-wrap gap-x-4 gap-y-1">
-              <Link href="/login" className="font-medium text-info">
-                {translateRegistration("loginLink")}
-              </Link>
-              <Link href="/reset-password" className="font-medium text-info">
-                {translateRegistration("resetPasswordLink")}
-              </Link>
-            </p>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* A deleted account: the offer to reactivate it (PRD A-10). It can
-          take the focus, but not by Tab. */}
-      {accountResultCode === "reactivation_available" && (
-        <Alert variant="info" ref={resultAlertRef} tabIndex={-1}>
-          <AlertTitle>
-            {translateRegistration("reactivationAvailableTitle")}
-          </AlertTitle>
-          <AlertDescription>
-            <p>{translateRegistration("reactivationAvailableText")}</p>
-            <Link
-              href="/reactivate"
-              className={cn(
-                buttonVariants({ variant: "secondary", size: "sm" }),
-                "no-underline",
-              )}
-            >
-              {translateRegistration("reactivateAccountButton")}
-            </Link>
-          </AlertDescription>
-        </Alert>
-      )}
-
-      {/* Every other API error shows the text for its code (RULES §5);
-          field errors from the server are shown at their fields. */}
-      {createRegistration.isError &&
-        accountResultCode === null &&
-        getRegistrationFieldErrors(createRegistration.error).length === 0 && (
-          <Alert variant="error">
-            <AlertTitle>{translateRegistration("apiErrorTitle")}</AlertTitle>
+        {/* A possible existing account: a general hint that never shows
+            an email (PRD A-07). It can take the focus, but not by Tab. */}
+        {accountResultCode === "possible_existing_account" && (
+          <Alert variant="info" ref={resultAlertRef} tabIndex={-1}>
+            <AlertTitle>
+              {translateRegistration("possibleExistingAccountTitle")}
+            </AlertTitle>
             <AlertDescription>
-              {getApiErrorText(createRegistration.error)}
+              <p>{translateRegistration("possibleExistingAccountText")}</p>
+              {/* The shared link look, at least 44 × 44px on touch screens
+                  (S-04 v2.1 design.html `link-accent tap-target`). */}
+              <p className="flex flex-wrap gap-x-4">
+                <Link
+                  href="/login"
+                  className={cn("tap-target pointer-coarse:min-w-11", linkClassName)}
+                >
+                  {translateRegistration("loginLink")}
+                </Link>
+                <Link
+                  href="/reset-password"
+                  className={cn("tap-target pointer-coarse:min-w-11", linkClassName)}
+                >
+                  {translateRegistration("resetPasswordLink")}
+                </Link>
+              </p>
             </AlertDescription>
           </Alert>
         )}
+
+        {/* A deleted account: the offer to reactivate it (PRD A-10). It
+            can take the focus, but not by Tab. */}
+        {accountResultCode === "reactivation_available" && (
+          <Alert variant="info" ref={resultAlertRef} tabIndex={-1}>
+            <AlertTitle>
+              {translateRegistration("reactivationAvailableTitle")}
+            </AlertTitle>
+            <AlertDescription>
+              <p>{translateRegistration("reactivationAvailableText")}</p>
+              <Link
+                href="/reactivate"
+                className={cn(
+                  buttonVariants({ variant: "secondary", size: "sm" }),
+                  "no-underline",
+                )}
+              >
+                {translateRegistration("reactivateAccountButton")}
+              </Link>
+            </AlertDescription>
+          </Alert>
+        )}
+
+        {/* Every other API error shows the text for its code (RULES §5);
+            field errors from the server are shown at their fields. */}
+        {createRegistration.isError &&
+          accountResultCode === null &&
+          getRegistrationFieldErrors(createRegistration.error).length === 0 && (
+            <Alert variant="error">
+              <AlertTitle>{translateRegistration("apiErrorTitle")}</AlertTitle>
+              <AlertDescription>
+                {getApiErrorText(createRegistration.error)}
+              </AlertDescription>
+            </Alert>
+          )}
+      </div>
 
       <form
         noValidate
@@ -565,7 +583,8 @@ export function RegistrationForm({
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute inset-y-0 right-0.5 my-auto"
+              className="absolute inset-y-0 right-2 my-auto size-8 pointer-coarse:right-0 pointer-coarse:size-11"
+              aria-controls={fieldIds.password}
               aria-label={
                 isPasswordVisible
                   ? translateRegistration("hidePassword")
@@ -584,22 +603,26 @@ export function RegistrationForm({
           </div>
         </FieldFrame>
 
-        {/* The two consents, 8px apart (S-04 spec.md §3.2). */}
-        <div className="flex flex-col gap-2">
+        {/* The two consents, 12px apart, 4px more under the password
+            (S-04 v2.1 design.html). */}
+        <div className="flex flex-col gap-3 pt-1">
           {renderConsentField(
             "disclaimerAccepted",
             // The full disclaimer, opened on request (PRD §10), indented
-            // under the label. The summary keeps the global focus ring and
-            // is 44px high on touch screens (DESIGN_HANDOFF §5).
+            // under the label. The summary is 13px in --accent-text,
+            // underlined, keeps the global focus ring, and is 44px high on
+            // touch screens (S-04 v2.1 design.html `disc-summary`).
             <details className="group ml-8">
-              <summary className="inline-flex min-h-8 cursor-pointer list-none items-center gap-1.5 rounded-[4px] text-small font-medium text-primary hover:text-primary-hover pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
+              <summary className="inline-flex min-h-6 cursor-pointer list-none items-center gap-1.5 rounded-[4px] text-small text-accent-text underline decoration-accent-text/40 underline-offset-3 hover:decoration-current pointer-coarse:min-h-11 [&::-webkit-details-marker]:hidden">
                 <ChevronRight
                   aria-hidden="true"
-                  className="size-4 shrink-0 transition-transform duration-(--duration-base) ease-enter group-open:rotate-90 motion-reduce:transition-none"
+                  className="size-3.5 shrink-0 transition-transform duration-(--duration-base) ease-enter group-open:rotate-90 motion-reduce:transition-none"
                 />
                 {translateRegistration("disclaimerToggle")}
               </summary>
-              <div className="mt-1.5 flex flex-col gap-1.5 rounded-alert bg-muted px-3.5 py-3 text-small text-foreground">
+              {/* --foreground at 5 % with a 1px --border ring, 13 / 20px
+                  (Bengali 21px) in --muted-foreground (`disc-body`). */}
+              <div className="mt-2 grid gap-2 rounded-alert bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)] px-3.5 py-3 text-small leading-5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] [&:lang(bn)]:leading-[21px]">
                 {disclaimerTextKeys.map((disclaimerTextKey) => (
                   <p key={disclaimerTextKey}>
                     {translateRegistration(disclaimerTextKey)}
@@ -616,12 +639,14 @@ export function RegistrationForm({
               target="_blank"
               rel="noopener noreferrer"
               className={cn(
-                "ml-8 inline-flex items-center gap-1.5 self-start text-small",
+                // At least 44 × 44px on touch screens; the icon is 13px
+                // (S-04 v2.1 design.html `tap-target`, spec.md §2).
+                "tap-target ml-8 inline-flex items-center gap-1 self-start text-small pointer-coarse:min-w-11",
                 linkClassName,
               )}
             >
               {translateRegistration("privacyTermsLink")}
-              <ExternalLink aria-hidden="true" className="size-3.5 shrink-0" />
+              <ExternalLink aria-hidden="true" className="size-[13px] shrink-0" />
             </Link>,
           )}
         </div>
@@ -633,7 +658,7 @@ export function RegistrationForm({
         <Button
           type="submit"
           size="lg"
-          className="w-full"
+          className="btn-sweep w-full"
           isLoading={createRegistration.isPending}
         >
           {translateRegistration("submit")}
@@ -643,9 +668,14 @@ export function RegistrationForm({
         </Button>
       </form>
 
-      <p className="text-small text-foreground">
+      {/* --muted-foreground; the link is at least 44 × 44px on touch
+          screens (S-04 v2.1 design.html). */}
+      <p className="text-small text-muted-foreground">
         {translateRegistration("loginPrompt")}{" "}
-        <Link href="/login" className={linkClassName}>
+        <Link
+          href="/login"
+          className={cn("tap-target pointer-coarse:min-w-11", linkClassName)}
+        >
           {translateRegistration("loginLink")}
         </Link>
       </p>

@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.27
+**Document Version:** 0.28
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -168,7 +168,7 @@ Phone (< 768 px):
 
 ## 4. Auth Screens
 
-All auth screens share the auth frame of S-03 v2.1 (TASKS T-440, MEMORY D-312), without an info panel: from 1024 px the tagline (one sentence, the part after its last comma in the italic accent) and three numbered points (Bengali help, privacy, EU data) on the left and the glass card on the right; below 1024 px the tagline and the points above the card in one centred column. Orbit rings behind the tagline from 768 px (decoration). Language switch in the site header, legal links centred under the card. The form title is the page `h1` (TASKS T-435); S-03 puts its last word in the italic accent, S-04 to S-06 get it in their own tasks (T-441 to T-443).
+All auth screens share the auth frame of S-03 v2.1 (TASKS T-440, MEMORY D-312), without an info panel: from 1024 px the tagline (one sentence, the part after its last comma in the italic accent) and three numbered points (Bengali help, privacy, EU data) on the left and the glass card on the right; below 1024 px the tagline and the points above the card in one centred column. Orbit rings behind the tagline from 768 px (decoration). Language switch in the site header, legal links centred under the card. The form title is the page `h1` (TASKS T-435); S-03 and S-04 (TASKS T-441, MEMORY D-313) put their last word in the italic accent, S-05 and S-06 get it in their own tasks (T-442, T-443).
 
 ### S-03 Login — `/login`
 
@@ -778,3 +778,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-20 | 0.25 | S-16: admin 2FA page and new login after 8 hours built design-independent; the `mfa_required` and `admin_session_expired` rows follow the build (T-118, MEMORY D-300) |
 | 2026-12-20 | 0.26 | S-17: authorities page built design-independent from Design System v1.1 parts; Switch, Sheet, tag input and table come with the S-17 design (T-119, MEMORY D-301) |
 | 2026-12-21 | 0.27 | §4 auth screens: the auth frame of S-03 v2.1 without the info panel, and the S-03 wireframe with the accent words, numbered points, orbit rings, glass card and the legal links under the card (T-440, MEMORY D-312); §2.2: `MidnightPanel` removed |
+| 2026-12-21 | 0.28 | §4 auth screens: S-04 puts the last word of its title in the italic accent (T-441, MEMORY D-313) |

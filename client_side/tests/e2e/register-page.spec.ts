@@ -1,9 +1,9 @@
 /**
- * E2E tests of S-04 Register v1.0 inside the auth frame (DESIGN_HANDOFF
- * §7.3, §7.5; docs/design/S-04/v1.0/spec.md): the spacing of the form,
- * the name row, the disclaimer block, the consents, the links, every
- * register state with mocked services, and axe in both UI languages. The
- * card and the info panel at the four test widths stay in
+ * E2E tests of S-04 Register v2.1 inside the auth frame (DESIGN_HANDOFF
+ * §7.3, §7.5; docs/design/S-04/v2.1/): the spacing of the card and the
+ * form, the name row, the disclaimer block, the consents, the links, the
+ * touch sizes, every register state with mocked services, and axe in both
+ * UI languages. The card and the tagline at the four test widths stay in
  * login-page.spec.ts, because the auth frame is shared.
  */
 import type { Page } from "@playwright/test";
@@ -210,7 +210,7 @@ async function showRegisterState(
 
 for (const locale of endToEndLocales) {
   for (const width of testWidths) {
-    test(`test_register_blocks_are_16px_apart_at_${width}px_in_${locale}`, async ({
+    test(`test_register_blocks_follow_the_v2_1_gaps_at_${width}px_in_${locale}`, async ({
       page,
     }) => {
       await setLocaleCookie(page, locale);
@@ -241,8 +241,10 @@ for (const locale of endToEndLocales) {
       const submitBox = await getBox(page, "button[type='submit']");
       const loginLineBox = await getBox(page, "form + p");
 
-      // 16px between the blocks of the page and of the form (spec.md
-      // §3.2); the last name ends the name row on every width.
+      // S-04 v2.1 design.html: 20px between the blocks of the card
+      // (title, form, login line), 16px between the blocks of the form,
+      // and 4px more above the consents (`pt-1`); the last name ends the
+      // name row on every width.
       expect([
         getVerticalGap(headingBox, emailLabelBox),
         getVerticalGap(emailBox, firstNameLabelBox),
@@ -251,7 +253,7 @@ for (const locale of endToEndLocales) {
         getVerticalGap(passwordHintBox, disclaimerRowBox),
         getVerticalGap(privacyLinkBox, submitBox),
         getVerticalGap(submitBox, loginLineBox),
-      ]).toEqual(Array(7).fill(16));
+      ]).toEqual([20, 16, 16, 16, 20, 16, 20]);
     });
   }
 }
@@ -299,7 +301,7 @@ test("test_date_of_birth_hint_is_16px_high_and_6px_under_its_input", async ({
   );
 });
 
-test("test_consent_blocks_are_8px_apart_with_32px_indents", async ({ page }) => {
+test("test_consent_blocks_are_12px_apart_with_32px_indents", async ({ page }) => {
   await openRegisterPageAtWidth(page, 1440);
 
   const disclaimerRowBox = await getBox(page, disclaimerRowSelector);
@@ -307,11 +309,12 @@ test("test_consent_blocks_are_8px_apart_with_32px_indents", async ({ page }) => 
   const privacyRowBox = await getBox(page, privacyRowSelector);
   const privacyLinkBox = await getBox(page, "a[target='_blank']");
 
-  // Each consent is a group with 4px inside; the two groups are 8px apart;
-  // the disclaimer block and the link are indented 32px (spec.md §3.2).
-  expect(getVerticalGap(disclaimerRowBox, detailsBox)).toBe(4);
-  expect(getVerticalGap(detailsBox, privacyRowBox)).toBe(8);
-  expect(getVerticalGap(privacyRowBox, privacyLinkBox)).toBe(4);
+  // Each consent is a group with 6px inside; the two groups are 12px
+  // apart; the disclaimer block and the link are indented 32px (S-04 v2.1
+  // design.html `grid gap-3`, `grid gap-1.5`, `pl-8`).
+  expect(getVerticalGap(disclaimerRowBox, detailsBox)).toBe(6);
+  expect(getVerticalGap(detailsBox, privacyRowBox)).toBe(12);
+  expect(getVerticalGap(privacyRowBox, privacyLinkBox)).toBe(6);
   expect(Math.round(detailsBox.x - disclaimerRowBox.x)).toBe(32);
   expect(Math.round(privacyLinkBox.x - privacyRowBox.x)).toBe(32);
 });
@@ -360,7 +363,7 @@ test("test_register_name_inputs_fit_at_768px_in_bengali", async ({ page }) => {
   await expectNoHorizontalScroll(page);
 });
 
-test("test_disclaimer_opens_with_turned_chevron_and_muted_paragraphs", async ({
+test("test_disclaimer_opens_with_turned_chevron_and_tinted_body", async ({
   page,
 }) => {
   await openRegisterPageAtWidth(page, 1440);
@@ -371,20 +374,52 @@ test("test_disclaimer_opens_with_turned_chevron_and_muted_paragraphs", async ({
 
   await page.locator("summary").click();
 
-  // The chevron turns by 90°; the text sits in a --muted box as five
-  // 14 / 22px paragraphs (spec.md §3.2).
+  // The chevron turns by 90°; the five paragraphs sit 8px under the
+  // summary in a body with --foreground at 5 %, 8px apart, 13 / 20px in
+  // --muted-foreground (S-04 v2.1 design.html `disc-body`).
   await expect(page.locator("details")).toHaveAttribute("open", "");
   await expect(chevron).toHaveCSS("rotate", "90deg");
   const disclaimerBox = page.locator("details > div");
-  await expect(disclaimerBox).toHaveCSS(
-    "background-color",
-    await getTokenColour(page, "--muted"),
-  );
+  const tintedBackground = await page.evaluate(() => {
+    const probeElement = document.createElement("div");
+    probeElement.style.background =
+      "color-mix(in srgb, var(--foreground) 5%, transparent)";
+    document.body.append(probeElement);
+    const backgroundColour = getComputedStyle(probeElement).backgroundColor;
+    probeElement.remove();
+    return backgroundColour;
+  });
+  await expect(disclaimerBox).toHaveCSS("background-color", tintedBackground);
+  await expect(disclaimerBox).toHaveCSS("row-gap", "8px");
+  const summaryBox = await getBox(page, "summary");
+  const bodyBox = await getBox(page, "details > div");
+  expect(getVerticalGap(summaryBox, bodyBox)).toBe(8);
   const disclaimerParagraphs = disclaimerBox.locator("p");
   await expect(disclaimerParagraphs).toHaveCount(5);
-  // text-small 13/18px (Design System v2.1 spec.md §5.3).
   await expect(disclaimerParagraphs.first()).toHaveCSS("font-size", "13px");
-  await expect(disclaimerParagraphs.first()).toHaveCSS("line-height", "18px");
+  await expect(disclaimerParagraphs.first()).toHaveCSS("line-height", "20px");
+  await expect(disclaimerParagraphs.first()).toHaveCSS(
+    "color",
+    await getTokenColour(page, "--muted-foreground"),
+  );
+});
+
+test("test_disclaimer_summary_is_accent_and_underlined_with_14px_chevron", async ({
+  page,
+}) => {
+  await openRegisterPageAtWidth(page, 1440);
+  const disclaimerSummary = page.locator("summary");
+
+  // S-04 v2.1 design.html `disc-summary`: 13px in --accent-text,
+  // underlined, at least 24px high with a mouse; the chevron is 14px.
+  await expect(disclaimerSummary).toHaveCSS(
+    "color",
+    await getTokenColour(page, "--accent-text"),
+  );
+  await expect(disclaimerSummary).toHaveCSS("text-decoration-line", "underline");
+  await expect(disclaimerSummary).toHaveCSS("font-size", "13px");
+  await expect(disclaimerSummary).toHaveCSS("min-height", "24px");
+  await expect(page.locator("summary > svg")).toHaveCSS("width", "14px");
 });
 
 test("test_disclaimer_closes_again_and_keeps_focus_on_summary", async ({
@@ -550,24 +585,26 @@ test("test_possible_existing_account_alert_takes_focus_with_two_links", async ({
   ).toHaveAttribute("href", "/reset-password");
 });
 
-test("test_existing_account_links_are_info_coloured_and_medium_weight", async ({
+test("test_existing_account_links_use_the_accent_link_look", async ({
   page,
 }) => {
   await showRegisterState(page, "possible_existing_account");
-  const infoColour = await getTokenColour(page, "--info");
+  const accentTextColour = await getTokenColour(page, "--accent-text");
   const alertLinks = getAlertWithText(
     page,
     "You may already have an account",
   ).getByRole("link");
   await expect(alertLinks).toHaveCount(2);
 
-  // 500, --info, underlined (S-04 spec.md §3.2), in the 13px text-small
-  // of the alert (Design System v2.1 spec.md §5.3).
+  // The shared link look in the 13px text-small of the alert (S-04 v2.1
+  // design.html `link-accent`, `text-small`).
   for (const alertLink of await alertLinks.all()) {
-    await expect(alertLink).toHaveCSS("color", infoColour);
-    await expect(alertLink).toHaveCSS("font-weight", "500");
+    expect(await getLinkLook(alertLink)).toEqual({
+      colour: accentTextColour,
+      textDecorationLine: "underline",
+      underlineOffset: "3px",
+    });
     await expect(alertLink).toHaveCSS("font-size", "13px");
-    await expect(alertLink).toHaveCSS("text-decoration-line", "underline");
   }
 });
 
@@ -622,32 +659,39 @@ test("test_privacy_link_opens_new_tab_with_external_link_icon", async ({
   await expect(privacyLink).toHaveAttribute("href", "/legal/datenschutz");
   await expect(privacyLink).toHaveAttribute("target", "_blank");
   await expect(privacyLink).toHaveAttribute("rel", "noopener noreferrer");
-  // The external-link icon, 14px, after the text (spec.md §3.2).
+  // The external-link icon, 13px, after the text (S-04 v2.1 spec.md §2).
   const linkIcon = privacyLink.locator("svg");
   await expect(linkIcon).toHaveCount(1);
   await expect(linkIcon).toHaveAttribute("aria-hidden", "true");
-  await expect(linkIcon).toHaveCSS("width", "14px");
+  await expect(linkIcon).toHaveCSS("width", "13px");
   const iconIsLast = await privacyLink.evaluate(
     (linkElement) => linkElement.lastElementChild?.tagName === "svg",
   );
   expect(iconIsLast).toBe(true);
 });
 
-test("test_consent_label_is_14px_with_22px_line_height_and_weight_400", async ({
+test("test_consent_label_is_13px_on_a_20px_line_with_weight_300", async ({
   page,
 }) => {
-  await openHydratedPage(page, "/register");
-
-  // Label in text-small 13/18px (Design System v2.1 spec.md §5.3),
-  // normal weight (design.html).
-  for (const labelId of [
+  const consentLabelIds = [
     "registration-disclaimer-accepted-label",
     "registration-privacy-terms-accepted-label",
-  ]) {
+  ];
+  await openHydratedPage(page, "/register");
+
+  // S-04 v2.1 design.html: 13 / 20px, light, in --foreground.
+  for (const labelId of consentLabelIds) {
     const consentLabel = page.locator(`#${labelId}`);
     await expect(consentLabel).toHaveCSS("font-size", "13px");
-    await expect(consentLabel).toHaveCSS("line-height", "18px");
-    await expect(consentLabel).toHaveCSS("font-weight", "400");
+    await expect(consentLabel).toHaveCSS("line-height", "20px");
+    await expect(consentLabel).toHaveCSS("font-weight", "300");
+  }
+
+  // Bengali keeps a 21px line, at least 1.6 (DESIGN_HANDOFF §5).
+  await setLocaleCookie(page, "bn");
+  await openHydratedPage(page, "/register");
+  for (const labelId of consentLabelIds) {
+    await expect(page.locator(`#${labelId}`)).toHaveCSS("line-height", "21px");
   }
 });
 
@@ -659,11 +703,11 @@ test("test_consent_checkbox_is_20px_with_44px_click_area_beside_label", async ({
   const checkboxBox = await getBox(page, registerFields[5].focusSelector);
   const labelBox = await getBox(page, "#registration-disclaimer-accepted-label");
 
-  // A 20px box, 1px below the top of the 22px label line, 12px left of
-  // the label (spec.md §3.2, design.html `mt-px`).
+  // A 20px box at the top of the label box (the label has the 1px, S-04
+  // v2.1 design.html `pt-px`), 12px left of the label.
   expect(Math.round(checkboxBox.width)).toBe(20);
   expect(Math.round(checkboxBox.height)).toBe(20);
-  expect(Math.round(checkboxBox.y - labelBox.y)).toBe(1);
+  expect(Math.round(checkboxBox.y - labelBox.y)).toBe(0);
   expect(Math.round(labelBox.x - (checkboxBox.x + checkboxBox.width))).toBe(12);
 
   // The click area reaches 12px around the box (44px in all).
@@ -721,6 +765,98 @@ test("test_register_plain_links_are_accent_with_3px_underline_offset", async ({
       underlineOffset: "3px",
     }),
   );
+});
+
+test("test_register_login_line_is_muted_with_an_accent_link", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+  const loginLine = page.locator("form + p");
+
+  // S-04 v2.1 design.html: 13px in --muted-foreground, the link in the
+  // shared link look.
+  await expect(loginLine).toHaveCSS(
+    "color",
+    await getTokenColour(page, "--muted-foreground"),
+  );
+  await expect(loginLine).toHaveCSS("font-size", "13px");
+  expect(await getLinkLook(loginLine.locator("a"))).toEqual({
+    colour: await getTokenColour(page, "--accent-text"),
+    textDecorationLine: "underline",
+    underlineOffset: "3px",
+  });
+});
+
+test("test_register_show_password_button_is_32px_with_a_mouse", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/register");
+
+  // As in S-03 v2.1: 32px with a mouse (MEMORY D-312 P5).
+  const showPasswordBox = await getBox(
+    page,
+    "button[aria-controls='registration-password']",
+  );
+  expect(Math.round(showPasswordBox.width)).toBe(32);
+  expect(Math.round(showPasswordBox.height)).toBe(32);
+});
+
+test.describe("touch mode", () => {
+  // A touch screen: (pointer: coarse) matches (mock-probes.spec.ts).
+  test.use({ hasTouch: true, isMobile: true });
+
+  test("test_register_controls_are_44px_in_touch_mode", async ({ page }) => {
+    await openRegisterPageAtWidth(page, 375);
+
+    // At least 44 × 44px on touch screens (DESIGN_HANDOFF §5): the
+    // show/hide button, the disclaimer summary, the privacy link and the
+    // log-in link.
+    const touchSizes = await page
+      .locator(
+        [
+          "button[aria-controls='registration-password']",
+          "summary",
+          "a[target='_blank']",
+          "form + p a",
+        ].join(", "),
+      )
+      .evaluateAll((elements) =>
+        elements.map((element) => {
+          const elementBox = element.getBoundingClientRect();
+          return {
+            width: Math.round(elementBox.width),
+            height: Math.round(elementBox.height),
+          };
+        }),
+      );
+    expect(touchSizes).toHaveLength(4);
+    for (const touchSize of touchSizes) {
+      expect(touchSize.width).toBeGreaterThanOrEqual(44);
+      expect(touchSize.height).toBeGreaterThanOrEqual(44);
+    }
+
+    // The two links of the "you may already have an account" alert.
+    await showRegisterState(page, "possible_existing_account");
+    const alertLinkSizes = await getAlertWithText(
+      page,
+      "You may already have an account",
+    )
+      .getByRole("link")
+      .evaluateAll((links) =>
+        links.map((link) => {
+          const linkBox = link.getBoundingClientRect();
+          return {
+            width: Math.round(linkBox.width),
+            height: Math.round(linkBox.height),
+          };
+        }),
+      );
+    expect(alertLinkSizes).toHaveLength(2);
+    for (const alertLinkSize of alertLinkSizes) {
+      expect(alertLinkSize.width).toBeGreaterThanOrEqual(44);
+      expect(alertLinkSize.height).toBeGreaterThanOrEqual(44);
+    }
+  });
 });
 
 for (const locale of endToEndLocales) {
