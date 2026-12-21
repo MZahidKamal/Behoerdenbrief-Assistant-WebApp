@@ -641,7 +641,7 @@ Total: 450 tasks.
   - Read: DESIGN_HANDOFF §5, §7.12, §9; `docs/design/S-25/v2.1/`; MEMORY D-303, D-305
   - Learn: An accent word in a translated title
 
-- [ ] **T-448** · Frontend: Design System v2.2 changes
+- [x] **T-448** · Frontend: Design System v2.2 changes
   - Done when: the changes of Design System v2.2 over v2.1 (`docs/design/design-system/v2.2/spec.md` §3.6, §5.6, §7) are built in `components/ui/` and the own shared components, in light and dark, in English and Bengali: the dark `--accent` `#242B44`; 2 px between menu items; the menu close (`menu-out`, 150 ms, `--ease-exit`, opacity 1 → 0 and 4 px up, the focus back on the trigger at once, no animation with "reduce motion"; K-76); Button ghost pressed (`--foreground` 10 %, scale .98); the disabled link (text with `aria-disabled="true"`, not focusable); the checked and disabled checkbox (K-77); the invalid field with focus (2 px `--destructive` border plus the normal focus halo); badges with an icon and the text (success `circle-check`, info `info`, in progress `loader-circle`, error `circle-alert`, deadline `clock`), the turning icon standing still with "reduce motion" (DESIGN_HANDOFF §5); the glass card padding 24 px (32 px from 768 px) and its light shadow. The admin navigation bar and focus ring come in T-449 (MEMORY D-305 Q12). Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5). Tests cover the new states. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v2.2", and MEMORY K-76 and K-77 are done
   - Depends on: T-435
   - Read: DESIGN_HANDOFF §5, §6, §9; `docs/design/design-system/v2.2/`; MEMORY D-304, D-305, K-76, K-77

@@ -1,9 +1,9 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.18
+**Document Version:** 0.19
 **Status:** Draft
-**Last updated:** 2026-12-20
+**Last updated:** 2026-12-21
 
 > This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
 > Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a · Design handoff to the design team: DESIGN_HANDOFF.md
@@ -268,7 +268,8 @@ Built from the components above, in `components/ui/`:
 | `LanguageSwitch` | Outline dropdown trigger with 10 px corners (`--radius-button`), a round flag, a short code ("EN", "বাং") and a chevron; while the choice is saved it stays enabled, with a `--border` border, `--muted-foreground` text and a spinner in place of the chevron; menu with flag and language name in its own language and a check mark for the current one; saves the choice with a Server Action (MEMORY D-139, D-140, D-247, D-249) |
 | `ErrorSummary` | The error Alert with a 2 px `--destructive` border and `rounded-alert`: title with icon, then one underlined link per field in the form order; `role="alert"` and `tabIndex` -1; takes the focus after a failed submit and shows the 2 px `--ring` ring; the form decides when it shows (§11, MEMORY D-248) |
 | `LoadingText` | Spinner (`--primary`) and text in `--muted-foreground`, `role="status"`; the spinner is hidden from screen readers and stands still with reduce motion (§13) |
-| `Badge` | Pill (`rounded-pill`, 14 px text) with the fixed icon of its variant and the text: deadline (amber, calendar clock), success, info, destructive; the icon is hidden from screen readers; the text wraps. Built today; superseded by Design System v2.1 (MEMORY D-294): no pill shape, variants incl. neutral and deadline in TASKS T-434 |
+| `Badge` | Chip (`rounded-chip`, 12 px caption text, a 1 px inner `--border-strong` ring, no fill) with the text in the status colour and the fixed 12 px icon of its status: deadline (amber, clock), success (circle check), info (info), in progress (`--accent-text`, loader circle; it turns 5 times and then stands still, and not at all with reduce motion), destructive (circle alert); neutral (`--muted-foreground`) shows a 6 px dot without glow. The icon and the dot are hidden from screen readers; the text wraps (Design System v2.2, TASKS T-448, MEMORY D-307) |
+| `DisabledLink` | A link that cannot be used now: a `span` with `aria-disabled="true"`, no `href` and not in the Tab order; the text in `--disabled-foreground` with a dotted underline and the "not allowed" cursor (Design System v2.2 `spec.md` §3.6, MEMORY D-307). No page uses it yet |
 | `MidnightPanel` | Panel in `--midnight` with `rounded-card`; orbit rings in `--glow` in the lower right corner, hidden from screen readers; the content sits above the rings. Built today; Design System v2.1 retires `--midnight` and `--glow` (MEMORY D-294; TASKS T-433) |
 | `Skeleton` | Block in `--muted` with 8 px corners, hidden from screen readers; pulses and stands still with reduce motion (§10, §13) |
 | `PageHeader` | Title, optional breadcrumb, optional main action on the right |
@@ -329,6 +330,8 @@ Every data area has these states. Texts come from the message files.
 - Durations: 150 ms (hover, press, colour change), 200 ms (fade, alert, toast, small move), 300 ms (dialog, sheet, drawer, tab change); tokens `--duration-fast`, `--duration-base` and `--duration-slow` in `:root` of `app/globals.css`, used as `duration-(--duration-fast)`, because Tailwind has no duration theme namespace.
 - Easing (built today; Design System v2.1 changes `--ease-enter` to `cubic-bezier(.2,.7,.2,1)` in TASKS T-433, MEMORY D-294): `--ease-enter` `cubic-bezier(0, 0, 0.2, 1)` for entering, `--ease-exit` `cubic-bezier(0.4, 0, 1, 1)` for leaving (utilities `ease-enter`, `ease-exit`).
 - Allowed: fade, short slide (at most 8 px, `--motion-distance`), progress bar growth, the shadcn/ui open and close animations.
+- Menus (Design System v2.2, TASKS T-448, MEMORY D-307): a menu closes in `--duration-fast` with `ease-exit`; it fades out and moves 4 px up. Escape and a choice give the focus back to the trigger at once, while the menu still fades out; after a click outside, the trigger takes the focus once the click is done. With reduce motion the menu closes without animation.
+- Loops stop by themselves within 5 s: the "in progress" badge icon turns 5 times (1 s each), then stands still; with reduce motion it does not turn (MEMORY D-305 Q4, D-307).
 - Not allowed: shaking on error, bouncing, flashing, auto-playing carousels, parallax.
 
 ## 14. UI Text and Language
@@ -431,3 +434,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-20 | 0.16 | Notes in §3.1 – §3.2 and §5: the v2.1 colour, radius and shadow values are built in TASKS T-433; type and fonts follow in TASKS T-436 (MEMORY D-297) |
 | 2026-12-20 | 0.17 | §4 the v2.1 fonts and type scale as built in TASKS T-436, English and Bengali, the v1.1 "never below 14 px" rule dropped, the 24 px target size for links in small text; §16 the subsets, weights and preload of the five fonts; notes in §3 and §5: T-436 built the type and fonts (MEMORY D-298) |
 | 2026-12-20 | 0.18 | Note in §3.1: T-437 built the theme switch; §19 UI-O3 built with an own script instead of next-themes (MEMORY D-299) |
+| 2026-12-21 | 0.19 | §9.3: Badge as built in T-448 (status icons, in progress, neutral dot) and the new DisabledLink; §13: menu close, focus after close, loops stop within 5 s (MEMORY D-307) |
