@@ -9,6 +9,9 @@
  * mocked services. The plain link look and the 44px header controls stay
  * in login-page.spec.ts, register-page.spec.ts and site-header.spec.ts.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
@@ -42,8 +45,9 @@ const destructiveColour = "rgb(180, 35, 24)"; // --destructive #B42318
 // The 4px --focus-halo #CECCEF around a focused input: the last layer of
 // the box-shadow list that Tailwind writes.
 const focusHaloShadow = /, rgb\(206, 204, 239\) 0px 0px 0px 4px$/;
-// The brand primary #4338CA as a canvas pixel (red, green, blue, alpha).
-const brandPrimaryPixel = [67, 56, 202, 255];
+// Folder of the client app, so a test can compare a served file with the
+// file in the repository.
+const clientSideFolder = path.resolve(__dirname, "../..");
 
 // A Bengali button text that is too long for one line at 375px.
 const longBengaliButtonText =
@@ -99,34 +103,6 @@ async function expectFocusRingWithOffset(element: Locator): Promise<void> {
   await expect(element).toHaveCSS("outline-offset", "2px");
 }
 
-/**
- * Draw an icon on a canvas and give one pixel of it. The pixel at
- * (width / 8, height / 8) lies in the brand fill, outside the white mark
- * in the centre (proved by a probe in T-428 for all three icons).
- *
- * @param page - The Playwright page.
- * @param iconHref - The address of the icon.
- * @returns The pixel as red, green, blue and alpha.
- */
-async function readIconFillPixel(
-  page: Page,
-  iconHref: string,
-): Promise<number[]> {
-  return page.evaluate(async (href) => {
-    const iconImage = new Image();
-    iconImage.src = href;
-    await iconImage.decode();
-    const canvas = document.createElement("canvas");
-    canvas.width = iconImage.naturalWidth;
-    canvas.height = iconImage.naturalHeight;
-    const context = canvas.getContext("2d") as CanvasRenderingContext2D;
-    context.drawImage(iconImage, 0, 0);
-    const pixelX = Math.floor(canvas.width / 8);
-    const pixelY = Math.floor(canvas.height / 8);
-    return Array.from(context.getImageData(pixelX, pixelY, 1, 1).data);
-  }, iconHref);
-}
-
 test("test_page_uses_background_and_foreground_token_colours", async ({
   page,
 }) => {
@@ -156,9 +132,7 @@ test("test_button_and_link_show_2px_ring_with_2px_offset_on_keyboard_focus", asy
   );
 });
 
-test("test_favicon_and_app_icons_are_served_in_brand_primary", async ({
-  page,
-}) => {
+test("test_favicon_and_app_icons_serve_the_logo_files", async ({ page }) => {
   await openHydratedPage(page, "/login");
 
   const iconLinks = await page.evaluate(() =>
@@ -173,23 +147,47 @@ test("test_favicon_and_app_icons_are_served_in_brand_primary", async ({
     })),
   );
 
-  // The SVG favicon, the 32px PNG favicon and the app icon (UI_DESIGN
-  // §18.1), each served and filled with the brand primary.
+  // The SVG favicon, the ICO favicon and the Apple touch icon of logo
+  // v1.0 (TASKS T-438), each served unchanged from its file in app/.
   const iconLinkKinds = iconLinks
     .map(({ rel, type }) => `${rel} ${type}`)
     .sort();
   expect(iconLinkKinds).toEqual([
     "apple-touch-icon image/png",
-    "icon image/png",
     "icon image/svg+xml",
+    "icon image/x-icon",
   ]);
-  const fillPixels: number[][] = [];
+  const appFileByPathname: Record<string, string> = {
+    "/icon.svg": "app/icon.svg",
+    "/favicon.ico": "app/favicon.ico",
+    "/apple-icon.png": "app/apple-icon.png",
+  };
   for (const { href } of iconLinks) {
     const iconResponse = await page.request.get(href);
     expect(iconResponse.status(), href).toBe(200);
-    fillPixels.push(await readIconFillPixel(page, href));
+    const appFile = appFileByPathname[new URL(href, page.url()).pathname];
+    expect(appFile, href).toBeDefined();
+    const appFileBytes = readFileSync(path.join(clientSideFolder, appFile));
+    expect((await iconResponse.body()).equals(appFileBytes), href).toBe(true);
   }
-  expect(fillPixels).toEqual(Array(3).fill(brandPrimaryPixel));
+
+  // Every manifest icon is served from its file in public/.
+  const manifestHref =
+    (await page.locator("link[rel='manifest']").getAttribute("href")) ?? "";
+  const manifestResponse = await page.request.get(manifestHref);
+  expect(manifestResponse.status()).toBe(200);
+  const manifestIcons: { src: string }[] =
+    (await manifestResponse.json()).icons ?? [];
+  expect(manifestIcons).toHaveLength(3);
+  for (const { src } of manifestIcons) {
+    const iconResponse = await page.request.get(src);
+    expect(iconResponse.status(), src).toBe(200);
+    expect(iconResponse.headers()["content-type"], src).toBe("image/png");
+    const publicFileBytes = readFileSync(
+      path.join(clientSideFolder, "public", src),
+    );
+    expect((await iconResponse.body()).equals(publicFileBytes), src).toBe(true);
+  }
 });
 
 test("test_h1_is_32px_on_phone_and_40px_from_768px", async ({ page }) => {

@@ -54,6 +54,11 @@
   --disabled-foreground: #8A92A6; /* own */
   --focus-halo: #CECCEF; /* own */
 
+  /* Brand tokens of logo v1.0 (docs/design/logo/v1.0/spec.md §5). */
+  --brand-indigo: #4338CA;
+  --brand-sky: #0284C7;
+  --brand-amber: #B45309;
+
   /* Shadows of spec.md §5.6, linked to shadow-menu and shadow-float. */
   --theme-shadow-menu: 0 16px 40px -16px rgb(11 18 32 / 0.25); /* own */
   --theme-shadow-float: 0 30px 80px -30px rgb(11 18 32 / 0.35); /* own */
@@ -105,6 +110,11 @@
   --info-background: #1E2545;
   --disabled-foreground: #5C6584;
   --focus-halo: #2F385D;
+
+  /* Brand tokens of logo v1.0 (docs/design/logo/v1.0/spec.md §5). */
+  --brand-indigo: #8E95FF;
+  --brand-sky: #38BDF8;
+  --brand-amber: #F5B94A;
 
   /* Shadows of spec.md §5.6, linked to shadow-menu and shadow-float. */
   --theme-shadow-menu: 0 16px 40px -16px rgb(0 0 0 / 0.55);
@@ -263,6 +273,9 @@
   --color-info-background: var(--info-background);
   --color-disabled-foreground: var(--disabled-foreground);
   --color-focus-halo: var(--focus-halo);
+  --color-brand-indigo: var(--brand-indigo);
+  --color-brand-sky: var(--brand-sky);
+  --color-brand-amber: var(--brand-amber);
 
   /* shadow-menu and shadow-float read the shadow of the current theme. */
   --shadow-menu: var(--theme-shadow-menu);

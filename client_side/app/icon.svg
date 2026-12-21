@@ -1,9 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <!-- Temporary app mark (UI_DESIGN §18.1): lucide "mail-check" paths (ISC licence), white on primary. Keep in step with lib/brand/app-mark.tsx. -->
-  <rect width="32" height="32" fill="#4338CA"/>
-  <g transform="translate(4 4)" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M22 13V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v12c0 1.1.9 2 2 2h8"/>
-    <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
-    <path d="m16 19 2 2 4-4"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><style>.s{stroke:url(#a)}.d{fill:#B45309}@media (prefers-color-scheme:dark){.s{stroke:url(#b)}.d{fill:#F5B94A}}</style><defs><linearGradient id="a" x1="8" y1="6" x2="25" y2="29.6" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#4338CA"/><stop offset=".55" stop-color="#0284C7"/><stop offset="1" stop-color="#B45309"/></linearGradient><linearGradient id="b" x1="8" y1="6" x2="25" y2="29.6" gradientUnits="userSpaceOnUse"><stop offset="0" stop-color="#8E95FF"/><stop offset=".55" stop-color="#38BDF8"/><stop offset="1" stop-color="#F5B94A"/></linearGradient></defs><path class="s" d="M9 16V8.6A2.6 2.6 0 0 1 11.6 6h5.4a5 5 0 0 1 0 10Z" fill="none" stroke-width="2.6" stroke-linejoin="round"/><path class="s" d="M9 16h10.2a5.5 5.5 0 0 1 0 11H12.4L8 29.6V16Z" fill="none" stroke-width="2.6" stroke-linejoin="round"/><circle class="d" cx="19.6" cy="21.5" r="1.9"/></svg>

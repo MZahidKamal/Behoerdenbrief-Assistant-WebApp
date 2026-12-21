@@ -110,6 +110,10 @@ const expectedLightColourTokens: Record<string, string> = {
   "--info-background": "#E2E2F1",
   "--disabled-foreground": "#8A92A6",
   "--focus-halo": "#CECCEF",
+  // Brand tokens of logo v1.0 (logo spec.md §5).
+  "--brand-indigo": "#4338CA",
+  "--brand-sky": "#0284C7",
+  "--brand-amber": "#B45309",
 };
 
 // Dark colour tokens of Design System v2.1 (spec.md §5.1, §5.6).
@@ -154,6 +158,10 @@ const expectedDarkColourTokens: Record<string, string> = {
   "--info-background": "#1E2545",
   "--disabled-foreground": "#5C6584",
   "--focus-halo": "#2F385D",
+  // Brand tokens of logo v1.0 (logo spec.md §5).
+  "--brand-indigo": "#8E95FF",
+  "--brand-sky": "#38BDF8",
+  "--brand-amber": "#F5B94A",
 };
 
 // Tokens of Design System v1.1 that v2.1 retires (spec.md §5.6).

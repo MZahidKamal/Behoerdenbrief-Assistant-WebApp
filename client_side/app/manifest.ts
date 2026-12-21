@@ -3,7 +3,7 @@ import type { MetadataRoute } from "next";
 import {
   BRAND_BACKGROUND_COLOUR,
   BRAND_PRIMARY_COLOUR,
-} from "@/lib/brand/app-mark";
+} from "@/lib/brand/brand-colours";
 import englishMessages from "@/messages/en.json";
 
 /**
