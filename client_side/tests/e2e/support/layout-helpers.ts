@@ -70,3 +70,36 @@ export async function getLinkLook(link: Locator) {
     };
   });
 }
+
+/**
+ * Give the space between the bottom of one box and the top of the next,
+ * rounded to whole pixels.
+ *
+ * @param upperBox - The box above.
+ * @param lowerBox - The box below.
+ * @returns The vertical space in CSS pixels.
+ */
+export function getVerticalGap(
+  upperBox: { y: number; height: number },
+  lowerBox: { y: number },
+): number {
+  return Math.round(lowerBox.y - (upperBox.y + upperBox.height));
+}
+
+/**
+ * Give the computed font family of the mono font token `--font-mono`, as
+ * getComputedStyle gives it for an element that uses it.
+ *
+ * @param page - The Playwright page.
+ * @returns The computed font family.
+ */
+export async function getMonoFontFamily(page: Page): Promise<string> {
+  return page.evaluate(() => {
+    const probeElement = document.createElement("span");
+    probeElement.style.fontFamily = "var(--font-mono)";
+    document.body.append(probeElement);
+    const monoFontFamily = getComputedStyle(probeElement).fontFamily;
+    probeElement.remove();
+    return monoFontFamily;
+  });
+}

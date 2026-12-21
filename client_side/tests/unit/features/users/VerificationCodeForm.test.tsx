@@ -162,6 +162,18 @@ async function waitForResendNotice(): Promise<void> {
   );
 }
 
+/**
+ * Give the lead text under the title; it fails on its own assert when the
+ * title has no paragraph after it.
+ *
+ * @returns The lead paragraph.
+ */
+function getLeadText(): HTMLElement {
+  const leadText = screen.getByRole("heading", { level: 1 }).nextElementSibling;
+  expect(leadText?.tagName).toBe("P");
+  return leadText as HTMLElement;
+}
+
 describe("VerificationCodeForm", () => {
   it("test_render_verification_form_uses_44px_lg_submit_button", () => {
     // Act
@@ -195,7 +207,8 @@ describe("VerificationCodeForm", () => {
     renderVerificationForm();
 
     // Assert
-    expect(screen.getByText(`We sent a code to ${testEmail}.`)).toBeDefined();
+    // The email sits in its own element, so the lead text is read whole.
+    expect(getLeadText().textContent).toBe(`We sent a code to ${testEmail}.`);
     expect(screen.queryByLabelText(verificationTexts.emailLabel)).toBeNull();
   });
 
@@ -225,6 +238,149 @@ describe("VerificationCodeForm", () => {
         name: bengaliMessages.verificationCode.submit,
       }),
     ).toBeDefined();
+  });
+
+  it("test_render_verification_form_wraps_last_title_word_in_em", () => {
+    // Act
+    renderVerificationForm();
+
+    // Assert: "email" is the accent word; the heading stays one text
+    // (DESIGN_HANDOFF §5 "Rules to come").
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe(verificationTexts.title);
+    const accentElements = heading.querySelectorAll("em");
+    expect(accentElements).toHaveLength(1);
+    expect(accentElements[0].textContent).toBe("email");
+    expect(Array.from(accentElements[0].classList)).toContain("accent-word");
+  });
+
+  it("test_render_verification_form_in_bengali_puts_last_word_in_em", () => {
+    // Act
+    renderVerificationForm("bn");
+
+    // Assert: the last word after the last space (S-05 v1.1 spec.md §2).
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe(bengaliMessages.verificationCode.title);
+    const accentElements = heading.querySelectorAll("em");
+    expect(accentElements).toHaveLength(1);
+    expect(accentElements[0].textContent).toBe("করুন");
+  });
+
+  it("test_render_verification_form_sets_email_apart_in_lead_text", () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+
+    // Act
+    renderVerificationForm();
+
+    // Assert: the lead text is --muted-foreground, the email --foreground
+    // with weight 500 (S-05 v1.1 spec.md §2).
+    const leadText = getLeadText();
+    expect(Array.from(leadText.classList)).toContain("text-muted-foreground");
+    const emailElements = leadText.querySelectorAll("strong");
+    expect(emailElements).toHaveLength(1);
+    expect(emailElements[0].textContent).toBe(testEmail);
+    expect(Array.from(emailElements[0].classList)).toEqual(
+      expect.arrayContaining(["font-medium", "text-foreground"]),
+    );
+  });
+
+  it("test_render_verification_form_lead_reads_full_sentence_with_email", () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+
+    // Act
+    renderVerificationForm("bn");
+
+    // Assert: the rich tag only marks the address; the sentence with the
+    // address stays one text (MEMORY D-314 P2).
+    expect(getLeadText().textContent).toBe(
+      `আমরা ${testEmail} ঠিকানায় একটি কোড পাঠিয়েছি।`,
+    );
+  });
+
+  it("test_render_verification_form_submit_button_has_the_light_sweep", () => {
+    // Act
+    renderVerificationForm();
+
+    // Assert: the sweep of S-05 v1.1 design.html `btn-sweep`.
+    const submitButton = document.querySelector("button[type='submit']");
+    expect(Array.from(submitButton?.classList ?? [])).toContain("btn-sweep");
+  });
+
+  it("test_submit_button_shows_arrow_icon_after_text_when_idle", () => {
+    // Act
+    renderVerificationForm();
+
+    // Assert: the arrow-right icon after the text, hidden from screen
+    // readers (S-05 v1.1 design.html).
+    const submitButton = getButton(verificationTexts.submit);
+    const arrowIcon = submitButton.lastElementChild;
+    expect(arrowIcon?.tagName.toLowerCase()).toBe("svg");
+    expect(arrowIcon?.getAttribute("data-icon")).toBe("inline-end");
+    expect(arrowIcon?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("test_code_input_has_digit_pattern", () => {
+    // Act
+    renderVerificationForm();
+
+    // Assert: digits only on phone keyboards (S-05 v1.1 spec.md §2).
+    const codeInput = screen.getByLabelText(verificationTexts.codeLabel);
+    expect(codeInput.getAttribute("pattern")).toBe("[0-9]*");
+  });
+
+  it("test_success_view_wraps_last_title_word_in_em", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert
+    await findAlert(verificationTexts.successTitle);
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.textContent).toBe(verificationTexts.title);
+    expect(heading.querySelector("em")?.textContent).toBe("email");
+  });
+
+  it("test_success_login_link_uses_accent_link_look", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert: the shared link look, 44px on touch screens (S-05 v1.1
+    // design.html `link-accent tap-target`).
+    await findAlert(verificationTexts.successTitle);
+    const loginLink = screen.getByRole("link", {
+      name: verificationTexts.loginLink,
+    });
+    expect(Array.from(loginLink.classList)).toEqual(
+      expect.arrayContaining(["text-accent-text", "underline", "tap-target"]),
+    );
+  });
+
+  it("test_resend_notice_fills_status_region_present_before_resend", async () => {
+    // Arrange: the empty status region is in the page before the resend,
+    // so a screen reader announces the text set into it (MEMORY D-314 P1 B).
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    const statusRegion = screen.getByRole("status");
+    expect(statusRegion.textContent).toBe("");
+
+    // Act
+    pressResendButton();
+
+    // Assert: the same region now holds the note.
+    await waitForResendNotice();
+    expect(screen.getByRole("status")).toBe(statusRegion);
+    expect(statusRegion.textContent).toBe(verificationTexts.resendNoticeText);
   });
 
   it("test_submit_verification_form_shows_summary_when_code_not_six_digits", async () => {
@@ -470,6 +626,38 @@ describe("VerificationCodeForm", () => {
     // Assert
     await waitForResendNotice();
     expect(getButton("Send code again (60 s)").disabled).toBe(true);
+  });
+
+  it("test_resend_code_moves_focus_to_code_field_after_202", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+
+    // Act
+    pressResendButton();
+
+    // Assert: the waiting button is disabled, so the focus moves to the
+    // code field (DESIGN_HANDOFF §5 "Rules to come"; spec.md §3).
+    await waitForResendNotice();
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(verificationTexts.codeLabel),
+    );
+  });
+
+  it("test_resend_code_focuses_code_field_when_email_missing", async () => {
+    // Arrange
+    renderVerificationForm();
+    typeIntoField(verificationTexts.emailLabel, testEmail);
+
+    // Act
+    pressResendButton();
+
+    // Assert: also with the email field, the code field takes the focus
+    // (MEMORY D-314 P3 A).
+    await waitForResendNotice();
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(verificationTexts.codeLabel),
+    );
   });
 
   it("test_resend_countdown_button_keeps_subtle_foreground_text", async () => {

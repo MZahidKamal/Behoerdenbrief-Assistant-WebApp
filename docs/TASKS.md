@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.39
+**Document Version:** 1.40
 **Status:** Draft
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-22
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -610,11 +610,12 @@ Total: 452 tasks.
   - Learn: Reusing a page frame across pages
   - Note: built in `RegistrationForm.tsx` on the T-440 auth frame; fields, order, texts and validation unchanged. The title wraps its last word in `<em>`; the consent labels are 13/20 px (Bengali 21 px) with weight 300; the 409, privacy and login links are 44 px on touch (`pointer-coarse:min-w-11`, not the shared `tap-target`); the error summary keeps its 44 px links; the submit light sweep runs once; the show/hide button is 32 px, 44 px on touch, with `aria-controls`. 24 register baselines changed. The hand QA was done by the developer (MEMORY D-313; known issues K-81, K-83; open design questions G1 and G2 in DESIGN_HANDOFF §6)
 
-- [ ] **T-442** · Frontend: S-05 Verification code v1.1
+- [x] **T-442** · Frontend: S-05 Verification code v1.1
   - Done when: `/verify-code` matches `docs/design/S-05/v1.1/` (not v1.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440. After "Send code again" the focus goes to the code field, and the neutral note (`role="status"`) announces the new code (DESIGN_HANDOFF §5 "Rules to come"); the page title follows the title rule there. Otherwise fields, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.6). The reactivation mode is not in S-05 v1.1 and is not built here. Tests and E2E specs follow the new structure, with a test for the new focus. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-05 Verification code" says "Implemented v1.1"
   - Depends on: T-440
   - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.6, §9; `docs/design/S-05/v1.1/`; MEMORY D-303, D-305
   - Learn: A code input with a resend countdown
+  - Note: built in `VerificationCodeForm.tsx` on the T-440 auth frame; fields, texts and validation unchanged. The title wraps its last word in `<em>`; the lead text is muted with the email set apart through the `<emailAddress>` tag in the existing `sentToText` values; the summary, the alerts and the note sit above the form, and the status region is always in the page without adding space (margins); the code field is 200 px, mono 18 px; both buttons are in the form, the submit with the sweep and the arrow; after "Send code again" the focus goes to the code field. 16 verify-code baselines changed. The hand QA was done by the developer (MEMORY D-314; known issue K-81; open design questions G1–G4 in DESIGN_HANDOFF §6)
 
 - [ ] **T-443** · Frontend: S-06 Reset password v1.1
   - Done when: the three steps of `/reset-password` match `docs/design/S-06/v1.1/` (not v1.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440, with the title rule of DESIGN_HANDOFF §5 "Rules to come". Fields, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.7). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-06 Reset password" says "Implemented v1.1"
@@ -670,10 +671,10 @@ Total: 452 tasks.
   - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v2.1/`; `docs/design/design-system/v2.3/`; RULES §10.4; MEMORY D-305, D-311
   - Learn: A decorative background layer that keeps text readable
 
-- [ ] **T-452** · Frontend: stable screenshots of the admin, complete-profile and dashboard pages
-  - Done when: the screenshots `admin-gate-dark-bn-375`, `admin-gate-light-en-375`, `admin-gate-light-bn-768`, `admin-authorities-dark-bn-768`, `complete-profile-dark-bn-768`, `complete-profile-light-en-375`, `dashboard-light-bn-375` and `dashboard-light-en-375` stay the same from load to load: it is proven whether the change already happens on `main`, the cause is found by removing one property at a time on clean copies, and it is fixed in the app markup, never with a higher pixel cap (RULES §10.4). An update with `--update-snapshots=all` changes none of the eight files, and several clean full runs pass. All checks pass
+- [ ] **T-452** · Frontend: stable screenshots of the admin, complete-profile, dashboard, profile and reset password pages
+  - Done when: the screenshots `admin-gate-dark-bn-375`, `admin-gate-light-en-375`, `admin-gate-light-bn-375`, `admin-gate-light-bn-768`, `admin-authorities-dark-bn-768`, `complete-profile-dark-bn-768`, `complete-profile-light-en-375`, `dashboard-light-bn-375`, `dashboard-light-en-375`, `profile-light-bn-375`, `profile-light-en-375` and `reset-new-password-light-en-768` stay the same from load to load: it is proven whether the change already happens on `main`, the cause is found by removing one property at a time on clean copies, and it is fixed in the app markup, never with a higher pixel cap (RULES §10.4). An update with `--update-snapshots=all` changes none of the twelve files, and several clean full runs pass. The private `getVerticalGap` copies in `tests/e2e/register-page.spec.ts` and `tests/e2e/field-structure.spec.ts` move to the shared helper in `tests/e2e/support/layout-helpers.ts` (MEMORY D-178, D-314). All checks pass
   - Depends on: T-440
-  - Read: RULES §10.4; MEMORY D-311, D-312, D-313, K-81
+  - Read: RULES §10.4; MEMORY D-311, D-312, D-313, D-314, K-81
   - Learn: Finding the source of screenshot noise
 
 
@@ -3102,3 +3103,4 @@ Total: 452 tasks.
 | 2026-12-21 | 1.37 | T-439 done: site header v2.1 with the logo mark, 1180 px content, stable hairline and flags; Note (MEMORY D-311). New task T-451 (aurora background behind the site header) in M03; M03 43; total 451 |
 | 2026-12-21 | 1.38 | T-440 done: S-03 Login v2.1 with the shared auth frame (intro column, glass card, orbit rings, accent words), MidnightPanel removed, hand QA by the developer; Note (MEMORY D-312, K-80, K-81, K-82). New task T-452 (stable screenshots of admin_gate and dashboard at 375 px) in M03; M03 44; total 452 |
 | 2026-12-21 | 1.39 | T-441 done: S-04 Register v2.1 on the auth frame, hand QA by the developer; Note (MEMORY D-313, K-81, K-83). T-452 widened to the admin-authorities, admin-gate and complete-profile shots at 768 px and 375 px (K-81) |
+| 2026-12-22 | 1.40 | T-442 done: S-05 Verification code v1.1 on the auth frame, focus to the code field after "Send code again", hand QA by the developer; Note (MEMORY D-314, K-81). T-452 widened to the profile, admin-gate (light, Bengali, 375 px) and reset-new-password shots (K-81) and to moving the private `getVerticalGap` copies to the shared helper |

@@ -6,13 +6,14 @@
  * again" with a wait time, and the API answers.
  */
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowRight, Info } from "lucide-react";
 import Link from "next/link";
 import { useMessages, useTranslations, type Messages } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, linkClassName } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Field, FieldMessages } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -30,7 +31,9 @@ import {
   type VerificationCodeFormInput,
   type VerificationCodeFormValues,
 } from "@/features/users/verification-code-form-schema";
+import { splitTitleAtLastWord } from "@/lib/accent-text-split";
 import { useApiErrorText } from "@/lib/api";
+import { cn } from "@/lib/class-name-merge";
 import { joinDescriptionIds } from "@/lib/form-fields";
 
 /** One key of the `fieldErrors` group in the message files. */
@@ -220,25 +223,46 @@ export function VerificationCodeForm({
       {
         onSuccess: () => {
           setSecondsUntilResend(resendWaitSeconds);
+          // The waiting button is disabled and would lose the focus, so
+          // the code field takes it; the status region announces the new
+          // code (DESIGN_HANDOFF §5 "Rules to come"; S-05 v1.1 spec.md §3).
+          setFocus("code");
         },
       },
     );
   }
 
+  // The last word of the title is the accent word (DESIGN_HANDOFF §5).
+  const titleParts = splitTitleAtLastWord(translateVerification("title"));
+  const titleHeading = (
+    <h1 className="text-h1 text-foreground">
+      {titleParts.leadText}
+      {titleParts.accentText !== null && (
+        <em className="accent-word">{titleParts.accentText}</em>
+      )}
+    </h1>
+  );
+
   // After the code is confirmed: only the success message and the link
   // to the login page.
   if (verifyRegistration.isSuccess) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-h1 text-foreground">
-          {translateVerification("title")}
-        </h1>
+      // 20px between the title and the alert (S-05 v1.1 design.html).
+      <div className="flex flex-col gap-5">
+        {titleHeading}
         {/* It can take the focus, but not by Tab. */}
         <Alert variant="success" ref={successAlertRef} tabIndex={-1}>
           <AlertTitle>{translateVerification("successTitle")}</AlertTitle>
           <AlertDescription>
             <p>{translateVerification("successText")}</p>
-            <Link href="/login">{translateVerification("loginLink")}</Link>
+            {/* The shared link look, at least 44 × 44px on touch screens
+                (S-05 v1.1 design.html `link-accent tap-target`). */}
+            <Link
+              href="/login"
+              className={cn("tap-target pointer-coarse:min-w-11", linkClassName)}
+            >
+              {translateVerification("loginLink")}
+            </Link>
           </AlertDescription>
         </Alert>
       </div>
@@ -254,49 +278,91 @@ export function VerificationCodeForm({
   const codeErrorText = getFieldErrorText("code");
 
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-h1 text-foreground">
-        {translateVerification("title")}
-      </h1>
+    // The blocks of the card are 20px apart as margins, not as a gap, so
+    // the empty status region adds no space (S-05 v1.1 design.html;
+    // MEMORY D-314 P1 B).
+    <div className="flex flex-col">
+      {titleHeading}
 
-      {/* Error summary after a failed submit, with a link to each field
-          (UI_DESIGN §11). It can take the focus, but not by Tab. */}
-      {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
-        <ErrorSummary
-          ref={errorSummaryRef}
-          title={translateVerification("errorSummaryTitle")}
-          items={errorSummaryItems.map(({ fieldName, errorText }) => ({
-            targetId: fieldIds[fieldName],
-            text: translateVerification("errorSummaryItem", {
-              fieldLabel: translateVerification(fieldLabelKeys[fieldName]),
-              errorText,
-            }),
-          }))}
-        />
-      )}
+      {/* The email is set apart in --foreground, weight 500 (spec.md §2);
+          the rich tag keeps one text key (MEMORY D-314 P2). */}
+      <p className="mt-5 text-body text-muted-foreground">
+        {isEmailNeeded
+          ? translateVerification("emailNeededText")
+          : translateVerification.rich("sentToText", {
+              email: rememberedEmail,
+              emailAddress: (chunks) => (
+                <strong className="font-medium text-foreground">{chunks}</strong>
+              ),
+            })}
+      </p>
 
-      {/* Every other error of the code check shows the text for its code
-          (RULES §5); field errors are shown at their fields. */}
-      {verifyRegistration.isError &&
-        getVerificationFieldErrors(verifyRegistration.error).length === 0 && (
+      {/* The error summary, the alerts and the note, when shown: 20px under
+          the lead text and 16px apart. Without them the group takes no
+          space, although the status region is always in it. */}
+      <div className="flex flex-col has-[>:not(:empty)]:mt-5 [&>:not(:empty)~:not(:empty)]:mt-4">
+        {/* Error summary after a failed submit, with a link to each field
+            (UI_DESIGN §11). It can take the focus, but not by Tab. */}
+        {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
+          <ErrorSummary
+            ref={errorSummaryRef}
+            title={translateVerification("errorSummaryTitle")}
+            items={errorSummaryItems.map(({ fieldName, errorText }) => ({
+              targetId: fieldIds[fieldName],
+              text: translateVerification("errorSummaryItem", {
+                fieldLabel: translateVerification(fieldLabelKeys[fieldName]),
+                errorText,
+              }),
+            }))}
+          />
+        )}
+
+        {/* Every other error of the code check shows the text for its
+            code (RULES §5); field errors are shown at their fields. */}
+        {verifyRegistration.isError &&
+          getVerificationFieldErrors(verifyRegistration.error).length ===
+            0 && (
+            <Alert variant="error">
+              <AlertTitle>{translateVerification("apiErrorTitle")}</AlertTitle>
+              <AlertDescription>
+                {getApiErrorText(verifyRegistration.error)}
+              </AlertDescription>
+            </Alert>
+          )}
+
+        {resendCode.isError && (
           <Alert variant="error">
             <AlertTitle>{translateVerification("apiErrorTitle")}</AlertTitle>
             <AlertDescription>
-              {getApiErrorText(verifyRegistration.error)}
+              {getApiErrorText(resendCode.error)}
             </AlertDescription>
           </Alert>
         )}
 
-      <p className="text-body text-foreground">
-        {isEmailNeeded
-          ? translateVerification("emailNeededText")
-          : translateVerification("sentToText", { email: rememberedEmail })}
-      </p>
+        {/* A neutral notice: it never shows whether an account exists. The
+            region is always in the page, so a screen reader announces the
+            text when it is set. The note: --foreground at 5 % with a 1px
+            --border ring, an info icon and 13px --muted-foreground text
+            (S-05 v1.1 design.html `note-neutral`). */}
+        <div role="status">
+          {resendCode.isSuccess && (
+            <div className="flex gap-2.5 rounded-alert bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)] px-3.5 py-3 shadow-[inset_0_0_0_1px_var(--border)]">
+              <Info
+                aria-hidden="true"
+                className="mt-px size-4 shrink-0 text-muted-foreground"
+              />
+              <p className="text-small text-muted-foreground">
+                {translateVerification("resendNoticeText")}
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
 
       <form
         noValidate
         onSubmit={handleSubmit(sendVerification, showErrorSummary)}
-        className="flex flex-col gap-5"
+        className="mt-5 flex flex-col gap-4"
       >
         {/* Only after a reload or a direct visit (SCREENS S-05). */}
         {isEmailNeeded && (
@@ -327,12 +393,17 @@ export function VerificationCodeForm({
           <Label htmlFor={fieldIds.code}>
             {translateVerification("codeLabel")}
           </Label>
+          {/* At most 200px wide, Geist Mono 18px at every width (Input
+              sets 14px from 768px), 0.4 em letter spacing (S-05 v1.1
+              design.html `code-field`, `code-input`). */}
           <Input
             id={fieldIds.code}
             type="text"
             inputMode="numeric"
+            pattern="[0-9]*"
             autoComplete="one-time-code"
             maxLength={6}
+            className="max-w-[200px] font-mono text-[18px] tracking-[0.4em] md:text-[18px]"
             aria-invalid={codeErrorText !== undefined ? true : undefined}
             // The error first, then the hint: the order the messages show in.
             aria-describedby={joinDescriptionIds([
@@ -349,56 +420,51 @@ export function VerificationCodeForm({
           />
         </Field>
 
-        {/* While the request runs, the button shows a spinner and blocks
-            a second submit (UI_DESIGN §11). */}
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          isLoading={verifyRegistration.isPending}
-        >
-          {translateVerification("submit")}
-        </Button>
-      </form>
+        {/* The two buttons, stacked, full width and 10px apart, 4px more
+            under the code field (S-05 v1.1 design.html). */}
+        <div className="flex flex-col gap-2.5 pt-1">
+          {/* While the request runs, the button shows a spinner and blocks
+              a second submit (UI_DESIGN §11). The arrow after the text
+              gives way to the spinner, which stays after the text (MEMORY
+              D-247). */}
+          <Button
+            type="submit"
+            size="lg"
+            className="btn-sweep w-full"
+            isLoading={verifyRegistration.isPending}
+          >
+            {translateVerification("submit")}
+            {!verifyRegistration.isPending && (
+              <ArrowRight aria-hidden="true" data-icon="inline-end" />
+            )}
+          </Button>
 
-      <div className="flex flex-col gap-3">
-        {/* After use the button waits and shows the seconds left. While it
-            waits, its text keeps --subtle-foreground (S-05 v1.1 spec.md
-            §2), not the --disabled-foreground of a disabled secondary
-            button: the page file wins (MEMORY D-305 Q9). */}
-        <Button
-          type="button"
-          variant="secondary"
-          className="self-start data-disabled:not-aria-busy:text-subtle-foreground"
-          disabled={secondsUntilResend > 0}
-          isLoading={resendCode.isPending}
-          onClick={() => void sendCodeAgain()}
-        >
-          {secondsUntilResend > 0
-            ? translateVerification("resendCountdown", {
-                seconds: secondsUntilResend,
-              })
-            : translateVerification("resendButton")}
-        </Button>
-
-        {/* A neutral notice: it never shows whether an account exists. */}
-        <div role="status">
-          {resendCode.isSuccess && (
-            <p className="text-small text-foreground">
-              {translateVerification("resendNoticeText")}
-            </p>
-          )}
+          {/* After use the button waits and shows the seconds left. While
+              it waits, its text keeps --subtle-foreground (S-05 v1.1
+              spec.md §2), not the --disabled-foreground of a disabled
+              secondary button: the page file wins (MEMORY D-305 Q9). The
+              seconds are tabular numbers, in English Geist Mono 13px
+              (design.html `countdown`). */}
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full data-disabled:not-aria-busy:text-subtle-foreground"
+            disabled={secondsUntilResend > 0}
+            isLoading={resendCode.isPending}
+            onClick={() => void sendCodeAgain()}
+          >
+            {secondsUntilResend > 0 ? (
+              <span className="tabular-nums [&:lang(en)]:font-mono [&:lang(en)]:text-[13px]">
+                {translateVerification("resendCountdown", {
+                  seconds: secondsUntilResend,
+                })}
+              </span>
+            ) : (
+              translateVerification("resendButton")
+            )}
+          </Button>
         </div>
-
-        {resendCode.isError && (
-          <Alert variant="error">
-            <AlertTitle>{translateVerification("apiErrorTitle")}</AlertTitle>
-            <AlertDescription>
-              {getApiErrorText(resendCode.error)}
-            </AlertDescription>
-          </Alert>
-        )}
-      </div>
+      </form>
     </div>
   );
 }
