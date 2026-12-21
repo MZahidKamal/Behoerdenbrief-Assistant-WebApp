@@ -26,6 +26,7 @@ import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError, type ApiFieldError } from "@/lib/api/client";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { expectFieldStructure } from "@/tests/support/field-structure";
 import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
 // The mocked typed request. vi.hoisted makes it exist before the
@@ -610,8 +611,10 @@ describe("VerificationCodeForm", () => {
     // Assert
     await findAlert(verificationTexts.errorSummaryTitle);
     expect(codeInput.getAttribute("aria-invalid")).toBe("true");
-    expect(codeInput.getAttribute("aria-describedby")).toBe(
-      "verification-code-hint verification-code-error",
-    );
+    // Input, then the error and the hint (Design System v2.1 spec.md §3.4).
+    expectFieldStructure(codeInput, {
+      errorId: "verification-code-error",
+      hintId: "verification-code-hint",
+    });
   });
 });

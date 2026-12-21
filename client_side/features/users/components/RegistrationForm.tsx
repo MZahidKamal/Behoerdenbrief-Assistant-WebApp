@@ -29,6 +29,12 @@ import {
 } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import {
+  Field,
+  FieldError,
+  FieldMessages,
+  FieldRow,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useCreateRegistration } from "@/features/users/hooks/useCreateRegistration";
@@ -152,48 +158,41 @@ type FieldFrameProps = {
   fieldName: RegistrationFieldName;
   /** The visible label text. */
   labelText: string;
-  /** Optional hint below the label, for example a format. */
+  /** Optional hint under the input, for example a format. */
   hintText?: string;
   /** The field's error text, when it has an error. */
   errorText?: string;
+  /** True when the field shares a row with another field. */
+  isInFieldRow?: boolean;
   /** The input element. */
   children: ReactNode;
 };
 
 /**
- * The label, the hint, the input and the error text of one text field
- * (UI_DESIGN §11: label above, hint below the label, error under the
- * field).
+ * The label, the input, then the error and the hint of one text field
+ * (Design System v2.1 spec.md §3.4 "Field structure").
  */
 function FieldFrame({
   fieldName,
   labelText,
   hintText,
   errorText,
+  isInFieldRow = false,
   children,
 }: FieldFrameProps) {
   return (
-    // 6px from label to hint to input (S-04 spec.md §3.2); min-w-0 keeps
-    // a long Bengali label from widening its grid column.
-    <div className="flex min-w-0 flex-col gap-1.5">
+    <Field isInFieldRow={isInFieldRow}>
       <Label id={getLabelId(fieldName)} htmlFor={fieldIds[fieldName]}>
         {labelText}
       </Label>
-      {hintText !== undefined && (
-        <p
-          id={getHintId(fieldName)}
-          className="text-small leading-5 text-muted-foreground"
-        >
-          {hintText}
-        </p>
-      )}
       {children}
-      {errorText !== undefined && (
-        <p id={getErrorId(fieldName)} className="text-small text-destructive">
-          {errorText}
-        </p>
-      )}
-    </div>
+      <FieldMessages
+        errorId={getErrorId(fieldName)}
+        errorText={errorText}
+        hintId={getHintId(fieldName)}
+        hintText={hintText}
+      />
+    </Field>
   );
 }
 
@@ -310,9 +309,10 @@ export function RegistrationForm({
     return {
       id: fieldIds[fieldName],
       "aria-invalid": hasError ? true : undefined,
+      // The error first, then the hint: the order the messages show in.
       "aria-describedby": joinDescriptionIds([
-        hasHint && getHintId(fieldName),
         hasError && getErrorId(fieldName),
+        hasHint && getHintId(fieldName),
       ]),
       ...register(fieldName),
     };
@@ -367,12 +367,9 @@ export function RegistrationForm({
           </Label>
         </div>
         {errorText !== undefined && (
-          <p
-            id={getErrorId(fieldName)}
-            className="pl-8 text-small text-destructive"
-          >
+          <FieldError id={getErrorId(fieldName)} className="pl-8">
             {errorText}
-          </p>
+          </FieldError>
         )}
         {belowLabelContent}
       </div>
@@ -512,13 +509,14 @@ export function RegistrationForm({
           />
         </FieldFrame>
 
-        {/* First name and last name share one row on desktop
-            (SCREENS S-04). */}
-        <div className="grid gap-4 md:grid-cols-2">
+        {/* First name and last name share one row from 768px (SCREENS
+            S-04); their inputs stay on one line when a label wraps. */}
+        <FieldRow className="md:grid-cols-2">
           <FieldFrame
             fieldName="firstName"
             labelText={translateRegistration("firstNameLabel")}
             errorText={getFieldErrorText("firstName")}
+            isInFieldRow
           >
             <Input
               type="text"
@@ -530,6 +528,7 @@ export function RegistrationForm({
             fieldName="lastName"
             labelText={translateRegistration("lastNameLabel")}
             errorText={getFieldErrorText("lastName")}
+            isInFieldRow
           >
             <Input
               type="text"
@@ -537,7 +536,7 @@ export function RegistrationForm({
               {...getTextInputProps("lastName", false)}
             />
           </FieldFrame>
-        </div>
+        </FieldRow>
 
         <FieldFrame
           fieldName="dateOfBirth"

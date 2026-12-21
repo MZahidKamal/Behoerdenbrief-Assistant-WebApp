@@ -47,10 +47,11 @@ export function ErrorSummary({ title, items, ref }: ErrorSummaryProps) {
             <li key={targetId}>
               {/* The 13px text-small line is 18px; inline-block with a
                   24px line gives each link the 24px target size of
-                  WCAG 2.2 AA (MEMORY D-298). */}
+                  WCAG 2.2 AA (MEMORY D-298), and 44px on touch screens
+                  (DESIGN_HANDOFF §5). */}
               <a
                 href={`#${targetId}`}
-                className="inline-block leading-6 text-destructive underline decoration-destructive/45 underline-offset-3"
+                className="inline-block leading-6 text-destructive underline decoration-destructive/45 underline-offset-3 pointer-coarse:min-h-11"
               >
                 {text}
               </a>

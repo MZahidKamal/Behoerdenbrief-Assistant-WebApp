@@ -14,6 +14,7 @@ import { useForm } from "react-hook-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import { Field, FieldMessages } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useVerifySecondFactor } from "@/features/users/hooks/useVerifySecondFactor";
@@ -206,13 +207,10 @@ export function SecondFactorStep({
         onSubmit={handleSubmit(sendCode, showErrorSummary)}
         className="flex flex-col gap-4"
       >
-        <div className="flex flex-col gap-1.5">
+        <Field>
           <Label htmlFor={codeFieldId}>
             {translateLogin("secondFactorCodeLabel")}
           </Label>
-          <p id={codeHintId} className="text-small text-muted-foreground">
-            {translateLogin("secondFactorCodeHint")}
-          </p>
           <Input
             id={codeFieldId}
             type="text"
@@ -220,18 +218,20 @@ export function SecondFactorStep({
             autoComplete="one-time-code"
             maxLength={6}
             aria-invalid={codeErrorText !== undefined ? true : undefined}
+            // The error first, then the hint: the order they show in.
             aria-describedby={joinDescriptionIds([
-              codeHintId,
               codeErrorText !== undefined && codeErrorId,
+              codeHintId,
             ])}
             {...register("code")}
           />
-          {codeErrorText !== undefined && (
-            <p id={codeErrorId} className="text-small text-destructive">
-              {codeErrorText}
-            </p>
-          )}
-        </div>
+          <FieldMessages
+            errorId={codeErrorId}
+            errorText={codeErrorText}
+            hintId={codeHintId}
+            hintText={translateLogin("secondFactorCodeHint")}
+          />
+        </Field>
 
         {/* While the check runs, Verify shows a spinner and Cancel blocks
             (UI_DESIGN §11). */}
