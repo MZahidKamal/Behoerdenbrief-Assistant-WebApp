@@ -120,7 +120,7 @@
   },
   "verificationCode": {
     "title": "আপনার ইমেইল নিশ্চিত করুন",
-    "sentToText": "আমরা {email} ঠিকানায় একটি কোড পাঠিয়েছি।",
+    "sentToText": "আমরা <emailAddress>{email}</emailAddress> ঠিকানায় একটি কোড পাঠিয়েছি।",
     "emailNeededText": "আপনার ইমেইল ঠিকানা আর ইমেইলে পাওয়া কোডটি লিখুন।",
     "emailLabel": "ইমেইল",
     "codeLabel": "কোড",

@@ -283,3 +283,55 @@ export async function holdCreateRegistration(page: Page): Promise<void> {
     answerOnlyThePreflight,
   );
 }
+
+/**
+ * Take `POST /api/v1/registrations/verification-code` with 202, so the
+ * neutral notice shows and the resend wait starts.
+ *
+ * @param page - The Playwright page.
+ */
+export async function mockResendVerificationCode(page: Page): Promise<void> {
+  await page.route(
+    (url) =>
+      url.href === `${apiBaseUrl}/api/v1/registrations/verification-code`,
+    (route) => fulfillJson(route, 202, {}),
+  );
+}
+
+/**
+ * Confirm the code: `POST /api/v1/registrations/verify` answers 200.
+ *
+ * @param page - The Playwright page.
+ */
+export async function mockVerifyRegistration(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/registrations/verify`,
+    (route) => fulfillJson(route, 200, { account_status: "verified" }),
+  );
+}
+
+/**
+ * Let `POST /api/v1/registrations/verify` fail with an API error, for
+ * example 400 `invalid_verification_code`.
+ *
+ * @param page - The Playwright page.
+ * @param status - The HTTP status of the error.
+ * @param code - The API error code.
+ */
+export async function mockVerifyRegistrationError(
+  page: Page,
+  status: number,
+  code: string,
+): Promise<void> {
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/registrations/verify`,
+    (route) =>
+      fulfillJson(route, status, {
+        type: "about:blank",
+        title: "Invented E2E error",
+        status,
+        detail: "Invented E2E error detail.",
+        code,
+      }),
+  );
+}

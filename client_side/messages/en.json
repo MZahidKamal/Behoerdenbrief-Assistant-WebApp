@@ -120,7 +120,7 @@
   },
   "verificationCode": {
     "title": "Confirm your email",
-    "sentToText": "We sent a code to {email}.",
+    "sentToText": "We sent a code to <emailAddress>{email}</emailAddress>.",
     "emailNeededText": "Enter your email and the code from our email.",
     "emailLabel": "Email",
     "codeLabel": "Code",
