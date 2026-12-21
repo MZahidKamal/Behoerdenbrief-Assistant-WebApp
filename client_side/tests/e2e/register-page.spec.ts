@@ -228,12 +228,14 @@ for (const locale of endToEndLocales) {
         page,
         "#registration-date-of-birth-label",
       );
-      const dateBox = await getBox(page, "#registration-date-of-birth");
+      // A field with a hint ends with its hint, under the input (Design
+      // System v2.1 spec.md §3.4 "Field structure").
+      const dateHintBox = await getBox(page, "#registration-date-of-birth-hint");
       const passwordLabelBox = await getBox(
         page,
         "#registration-password-label",
       );
-      const passwordBox = await getBox(page, "#registration-password");
+      const passwordHintBox = await getBox(page, "#registration-password-hint");
       const disclaimerRowBox = await getBox(page, disclaimerRowSelector);
       const privacyLinkBox = await getBox(page, "a[target='_blank']");
       const submitBox = await getBox(page, "button[type='submit']");
@@ -245,8 +247,8 @@ for (const locale of endToEndLocales) {
         getVerticalGap(headingBox, emailLabelBox),
         getVerticalGap(emailBox, firstNameLabelBox),
         getVerticalGap(lastNameBox, dateLabelBox),
-        getVerticalGap(dateBox, passwordLabelBox),
-        getVerticalGap(passwordBox, disclaimerRowBox),
+        getVerticalGap(dateHintBox, passwordLabelBox),
+        getVerticalGap(passwordHintBox, disclaimerRowBox),
         getVerticalGap(privacyLinkBox, submitBox),
         getVerticalGap(submitBox, loginLineBox),
       ]).toEqual(Array(7).fill(16));
@@ -257,13 +259,14 @@ for (const locale of endToEndLocales) {
 test("test_labels_sit_6px_above_their_text_fields", async ({ page }) => {
   await openRegisterPageAtWidth(page, 1440);
 
-  // A label is followed by its input, or by its hint (spec.md §3.2).
+  // A label is always followed by its input; a hint never sits between
+  // them (Design System v2.1 spec.md §3.4 "Field structure").
   const labelAndNextSelectors = [
     ["#registration-email-label", "#registration-email"],
     ["#registration-first-name-label", "#registration-first-name"],
     ["#registration-last-name-label", "#registration-last-name"],
-    ["#registration-date-of-birth-label", "#registration-date-of-birth-hint"],
-    ["#registration-password-label", "#registration-password-hint"],
+    ["#registration-date-of-birth-label", "#registration-date-of-birth"],
+    ["#registration-password-label", "#registration-password"],
   ];
   const labelGaps: number[] = [];
   for (const [labelSelector, nextSelector] of labelAndNextSelectors) {
@@ -278,23 +281,21 @@ test("test_labels_sit_6px_above_their_text_fields", async ({ page }) => {
   expect(labelGaps).toEqual(Array(5).fill(6));
 });
 
-test("test_date_of_birth_hint_is_20px_high_and_6px_from_label_and_input", async ({
+test("test_date_of_birth_hint_is_16px_high_and_6px_under_its_input", async ({
   page,
 }) => {
   await openRegisterPageAtWidth(page, 1440);
 
-  const labelBox = await getBox(page, "#registration-date-of-birth-label");
-  const hintBox = await getBox(page, "#registration-date-of-birth-hint");
   const inputBox = await getBox(page, "#registration-date-of-birth");
+  const hintBox = await getBox(page, "#registration-date-of-birth-hint");
 
-  // Hint between label and input: text-small 13px (Design System v2.1
-  // spec.md §5.3) on the 20px line of leading-5 (S-04 spec.md §3.2).
-  expect(Math.round(hintBox.height)).toBe(20);
-  expect(getVerticalGap(labelBox, hintBox)).toBe(6);
-  expect(getVerticalGap(hintBox, inputBox)).toBe(6);
+  // Hint under the input: 12/16 px (Design System v2.1 spec.md §3.4
+  // "Field structure"), 6px below the input.
+  expect(Math.round(hintBox.height)).toBe(16);
+  expect(getVerticalGap(inputBox, hintBox)).toBe(6);
   await expect(page.locator("#registration-date-of-birth-hint")).toHaveCSS(
     "font-size",
-    "13px",
+    "12px",
   );
 });
 

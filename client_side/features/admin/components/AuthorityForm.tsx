@@ -23,6 +23,12 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import {
+  Field,
+  FieldError,
+  FieldHint,
+  FieldMessages,
+} from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -364,65 +370,53 @@ export function AuthorityForm({ authority, onClosed }: AuthorityFormProps) {
           onSubmit={handleSubmit(sendAuthority, showErrorSummary)}
           className="flex flex-col gap-5"
         >
-          <div className="flex flex-col gap-2">
+          {/* Label, input, then the error and the hint (Design System
+              v2.1 spec.md §3.4). */}
+          <Field>
             <Label htmlFor={displayNameId}>{displayNameLabelText}</Label>
-            <p
-              id={`${displayNameId}-hint`}
-              className="text-small text-muted-foreground"
-            >
-              {translateAuthorities("displayNameHint")}
-            </p>
             <Input
               id={displayNameId}
               type="text"
               lang="de"
               autoComplete="off"
               aria-invalid={displayNameErrorText !== undefined ? true : undefined}
+              // The error first, then the hint: the order they show in.
               aria-describedby={joinDescriptionIds([
-                `${displayNameId}-hint`,
                 displayNameErrorText !== undefined && `${displayNameId}-error`,
+                `${displayNameId}-hint`,
               ])}
               {...register("displayName")}
             />
-            {displayNameErrorText !== undefined && (
-              <p
-                id={`${displayNameId}-error`}
-                className="text-small text-destructive"
-              >
-                {displayNameErrorText}
-              </p>
-            )}
-          </div>
+            <FieldMessages
+              errorId={`${displayNameId}-error`}
+              errorText={displayNameErrorText}
+              hintId={`${displayNameId}-hint`}
+              hintText={translateAuthorities("displayNameHint")}
+            />
+          </Field>
 
-          <div className="flex flex-col gap-2">
+          <Field>
             <Label htmlFor={descriptionId}>{descriptionLabelText}</Label>
-            <p
-              id={`${descriptionId}-hint`}
-              className="text-small text-muted-foreground"
-            >
-              {translateAuthorities("descriptionHint")}
-            </p>
             <Input
               id={descriptionId}
               type="text"
               lang="de"
               autoComplete="off"
               aria-invalid={descriptionErrorText !== undefined ? true : undefined}
+              // The error first, then the hint: the order they show in.
               aria-describedby={joinDescriptionIds([
-                `${descriptionId}-hint`,
                 descriptionErrorText !== undefined && `${descriptionId}-error`,
+                `${descriptionId}-hint`,
               ])}
               {...register("description")}
             />
-            {descriptionErrorText !== undefined && (
-              <p
-                id={`${descriptionId}-error`}
-                className="text-small text-destructive"
-              >
-                {descriptionErrorText}
-              </p>
-            )}
-          </div>
+            <FieldMessages
+              errorId={`${descriptionId}-error`}
+              errorText={descriptionErrorText}
+              hintId={`${descriptionId}-hint`}
+              hintText={translateAuthorities("descriptionHint")}
+            />
+          </Field>
 
           {/* One input for each other name; a Remove button beside it. */}
           <fieldset
@@ -435,26 +429,24 @@ export function AuthorityForm({ authority, onClosed }: AuthorityFormProps) {
             <legend className="text-small leading-5 font-medium text-foreground">
               {alternativeNamesLegendText}
             </legend>
-            <p
-              id={alternativeNamesHintId}
-              className="text-small text-muted-foreground"
-            >
+            {/* A group hint stays under its legend, before the inputs it
+                is about, so here the hint shows above the error; the
+                group's aria-describedby lists them in the order they show
+                in: the hint, then the error (MEMORY D-306). */}
+            <FieldHint id={alternativeNamesHintId}>
               {translateAuthorities("alternativeNamesHint")}
-            </p>
+            </FieldHint>
             {alternativeNamesErrorText !== undefined && (
-              <p
-                id={alternativeNamesErrorId}
-                className="text-small text-destructive"
-              >
+              <FieldError id={alternativeNamesErrorId}>
                 {alternativeNamesErrorText}
-              </p>
+              </FieldError>
             )}
 
             {alternativeNameRows.map((alternativeNameRow, rowIndex) => {
               const rowErrorText = alternativeNameRowErrorTexts[rowIndex];
               const rowNumber = rowIndex + 1;
               return (
-                <div key={alternativeNameRow.id} className="flex flex-col gap-2">
+                <Field key={alternativeNameRow.id}>
                   <Label htmlFor={getAlternativeNameId(rowIndex)}>
                     {translateAuthorities("alternativeNameLabel", {
                       number: rowNumber,
@@ -492,15 +484,11 @@ export function AuthorityForm({ authority, onClosed }: AuthorityFormProps) {
                       {translateAuthorities("removeAlternativeNameButton")}
                     </Button>
                   </div>
-                  {rowErrorText !== undefined && (
-                    <p
-                      id={`${getAlternativeNameId(rowIndex)}-error`}
-                      className="text-small text-destructive"
-                    >
-                      {rowErrorText}
-                    </p>
-                  )}
-                </div>
+                  <FieldMessages
+                    errorId={`${getAlternativeNameId(rowIndex)}-error`}
+                    errorText={rowErrorText}
+                  />
+                </Field>
               );
             })}
 
@@ -561,12 +549,9 @@ export function AuthorityForm({ authority, onClosed }: AuthorityFormProps) {
                 {translateAuthorities("activeLabel")}
               </Label>
             </div>
-            <p
-              id={`${isActiveId}-hint`}
-              className="pl-8 text-small text-muted-foreground"
-            >
+            <FieldHint id={`${isActiveId}-hint`} className="pl-8">
               {translateAuthorities("activeHint")}
-            </p>
+            </FieldHint>
           </div>
 
           {/* While the request runs, Save shows a spinner and both buttons

@@ -17,6 +17,7 @@ import { useForm } from "react-hook-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button, linkClassName } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import { Field, FieldMessages } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SecondFactorStep } from "@/features/users/components/SecondFactorStep";
@@ -329,7 +330,7 @@ export function LoginForm() {
         onSubmit={handleSubmit(sendLogin, showErrorSummary)}
         className="flex flex-col gap-4"
       >
-        <div className="flex flex-col gap-1.5">
+        <Field>
           <Label htmlFor={fieldIds.email}>{translateLogin("emailLabel")}</Label>
           <Input
             id={fieldIds.email}
@@ -341,14 +342,10 @@ export function LoginForm() {
             }
             {...register("email")}
           />
-          {emailErrorText !== undefined && (
-            <p id={getErrorId("email")} className="text-small text-destructive">
-              {emailErrorText}
-            </p>
-          )}
-        </div>
+          <FieldMessages errorId={getErrorId("email")} errorText={emailErrorText} />
+        </Field>
 
-        <div className="flex flex-col gap-1.5">
+        <Field>
           <Label htmlFor={fieldIds.password}>
             {translateLogin("passwordLabel")}
           </Label>
@@ -386,15 +383,11 @@ export function LoginForm() {
               )}
             </Button>
           </div>
-          {passwordErrorText !== undefined && (
-            <p
-              id={getErrorId("password")}
-              className="text-small text-destructive"
-            >
-              {passwordErrorText}
-            </p>
-          )}
-        </div>
+          <FieldMessages
+            errorId={getErrorId("password")}
+            errorText={passwordErrorText}
+          />
+        </Field>
 
         {/* While the login runs, the button shows a spinner and blocks a
             second submit (UI_DESIGN §11). The arrow after the text (S-03

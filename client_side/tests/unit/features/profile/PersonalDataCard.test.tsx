@@ -27,6 +27,7 @@ import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError, type ApiFieldError } from "@/lib/api/client";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { expectFieldStructure } from "@/tests/support/field-structure";
 import { buildOwnAccountWithAddress } from "@/tests/support/own-account";
 import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
@@ -416,6 +417,26 @@ describe("PersonalDataCard", () => {
       document.getElementById("personal-data-postal-code-error")?.textContent,
     ).toBe(fieldErrorTexts.invalid_format);
     expect(getPatchBodies()).toHaveLength(0);
+  });
+
+  it("test_personal_data_card_shows_error_then_hint_under_the_input", async () => {
+    // Arrange
+    renderPersonalDataCard();
+    openForm();
+    typeIntoField(completeProfileTexts.postalCodeLabel, "603111");
+
+    // Act
+    await submitInBrowserOrder(getButton(profileTexts.saveButton));
+
+    // Assert: the error, then the hint, under each input, and the inputs
+    // are described in that order (Design System v2.1 spec.md §3.4).
+    expectFieldStructure(getInput(completeProfileTexts.postalCodeLabel), {
+      errorId: "personal-data-postal-code-error",
+      hintId: "personal-data-postal-code-hint",
+    });
+    expectFieldStructure(getInput(registrationTexts.dateOfBirthLabel), {
+      hintId: "personal-data-date-of-birth-hint",
+    });
   });
 
   it("test_personal_data_card_shows_server_field_errors_at_the_fields", async () => {

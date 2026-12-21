@@ -15,6 +15,7 @@ import { useForm } from "react-hook-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import { Field, FieldMessages } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useSetNewPassword } from "@/features/users/hooks/useSetNewPassword";
@@ -26,6 +27,7 @@ import {
   type NewPasswordFormValues,
 } from "@/features/users/password-reset-form-schemas";
 import { ApiError, useApiErrorText } from "@/lib/api";
+import { joinDescriptionIds } from "@/lib/form-fields";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -224,13 +226,10 @@ export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
         onSubmit={handleSubmit(sendNewPassword, showErrorSummary)}
         className="flex flex-col gap-5"
       >
-        <div className="flex flex-col gap-2">
+        <Field>
           <Label htmlFor={fieldIds.password}>
             {translatePasswordReset("newPasswordLabel")}
           </Label>
-          <p id={passwordHintId} className="text-small text-muted-foreground">
-            {translatePasswordReset("passwordHint")}
-          </p>
           {/* The button shows or hides the password (UI_DESIGN §11). */}
           <div className="relative">
             <Input
@@ -239,11 +238,11 @@ export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
               autoComplete="new-password"
               className="pr-12"
               aria-invalid={passwordErrorText !== undefined ? true : undefined}
-              aria-describedby={
-                passwordErrorText !== undefined
-                  ? `${passwordHintId} ${getErrorId("password")}`
-                  : passwordHintId
-              }
+              // The error first, then the hint: the order they show in.
+              aria-describedby={joinDescriptionIds([
+                passwordErrorText !== undefined && getErrorId("password"),
+                passwordHintId,
+              ])}
               {...register("password")}
             />
             <Button
@@ -265,17 +264,15 @@ export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
               )}
             </Button>
           </div>
-          {passwordErrorText !== undefined && (
-            <p
-              id={getErrorId("password")}
-              className="text-small text-destructive"
-            >
-              {passwordErrorText}
-            </p>
-          )}
-        </div>
+          <FieldMessages
+            errorId={getErrorId("password")}
+            errorText={passwordErrorText}
+            hintId={passwordHintId}
+            hintText={translatePasswordReset("passwordHint")}
+          />
+        </Field>
 
-        <div className="flex flex-col gap-2">
+        <Field>
           <Label htmlFor={fieldIds.passwordRepeat}>
             {translatePasswordReset("passwordRepeatLabel")}
           </Label>
@@ -317,15 +314,11 @@ export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
               )}
             </Button>
           </div>
-          {passwordRepeatErrorText !== undefined && (
-            <p
-              id={getErrorId("passwordRepeat")}
-              className="text-small text-destructive"
-            >
-              {passwordRepeatErrorText}
-            </p>
-          )}
-        </div>
+          <FieldMessages
+            errorId={getErrorId("passwordRepeat")}
+            errorText={passwordRepeatErrorText}
+          />
+        </Field>
 
         {/* While the request runs, the button shows a spinner and blocks a
             second submit (UI_DESIGN §11). */}

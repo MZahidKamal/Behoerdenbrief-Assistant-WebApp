@@ -14,6 +14,7 @@ import { useForm } from "react-hook-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import { Field, FieldMessages } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useResendVerificationCode } from "@/features/users/hooks/useResendVerificationCode";
@@ -30,6 +31,7 @@ import {
   type VerificationCodeFormValues,
 } from "@/features/users/verification-code-form-schema";
 import { useApiErrorText } from "@/lib/api";
+import { joinDescriptionIds } from "@/lib/form-fields";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -298,7 +300,7 @@ export function VerificationCodeForm({
       >
         {/* Only after a reload or a direct visit (SCREENS S-05). */}
         {isEmailNeeded && (
-          <div className="flex flex-col gap-2">
+          <Field>
             <Label htmlFor={fieldIds.email}>
               {translateVerification("emailLabel")}
             </Label>
@@ -312,23 +314,19 @@ export function VerificationCodeForm({
               }
               {...register("email")}
             />
-            {emailErrorText !== undefined && (
-              <p id={getErrorId("email")} className="text-small text-destructive">
-                {emailErrorText}
-              </p>
-            )}
-          </div>
+            <FieldMessages
+              errorId={getErrorId("email")}
+              errorText={emailErrorText}
+            />
+          </Field>
         )}
 
         {/* One field for the whole code: numbers on phones, the code
             from the email can be filled in or pasted at once. */}
-        <div className="flex flex-col gap-2">
+        <Field>
           <Label htmlFor={fieldIds.code}>
             {translateVerification("codeLabel")}
           </Label>
-          <p id={codeHintId} className="text-small text-muted-foreground">
-            {translateVerification("codeHint")}
-          </p>
           <Input
             id={fieldIds.code}
             type="text"
@@ -336,19 +334,20 @@ export function VerificationCodeForm({
             autoComplete="one-time-code"
             maxLength={6}
             aria-invalid={codeErrorText !== undefined ? true : undefined}
-            aria-describedby={
-              codeErrorText !== undefined
-                ? `${codeHintId} ${getErrorId("code")}`
-                : codeHintId
-            }
+            // The error first, then the hint: the order the messages show in.
+            aria-describedby={joinDescriptionIds([
+              codeErrorText !== undefined && getErrorId("code"),
+              codeHintId,
+            ])}
             {...register("code")}
           />
-          {codeErrorText !== undefined && (
-            <p id={getErrorId("code")} className="text-small text-destructive">
-              {codeErrorText}
-            </p>
-          )}
-        </div>
+          <FieldMessages
+            errorId={getErrorId("code")}
+            errorText={codeErrorText}
+            hintId={codeHintId}
+            hintText={translateVerification("codeHint")}
+          />
+        </Field>
 
         {/* While the request runs, the button shows a spinner and blocks
             a second submit (UI_DESIGN §11). */}

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.32
+**Document Version:** 1.33
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -574,7 +574,7 @@ Total: 450 tasks.
   - Note (2026-12-20): Replace font-semibold in Bengali text with the v2.1 weights (MEMORY D-298 Q9).
   - Note (2026-12-20): For the site header, T-434 builds only the 64 px height and the header controls; the site header v2.0 design with the logo mark is T-439 (MEMORY D-303 Q5).
 
-- [ ] **T-435** · Frontend: Design System v2.1: form structure changes
+- [x] **T-435** · Frontend: Design System v2.1: form structure changes
   - Done when: the form changes of `spec.md` §3.5 are built: the hint sits under the input, and the input keeps `aria-describedby` for the error and the hint; fields that share a row use CSS grid with `subgrid`, so the inputs stay on one line; on auth pages the form title is the page `h1` and the tagline a paragraph. The Playwright specs that find headings change with it (`admin-layout`, `two-factor`, `design-system`, `register-page`, `login-page`, `logout`). DESIGN_HANDOFF §7.2, §7.5, §7.9 and §7.11 describe the new structure. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the built state in the DESIGN_HANDOFF §6 row "Design System" says "Implemented v2.1"; the Design System v2.2 changes follow in T-448 (MEMORY D-305)
   - Depends on: T-434
   - Read: DESIGN_HANDOFF §5, §7, §9; `docs/design/design-system/v2.1/spec.md` §3.4, §3.5; MEMORY D-290, D-291, D-294
@@ -3078,3 +3078,4 @@ Total: 450 tasks.
 | 2026-12-20 | 1.30 | New tasks T-438 (logo v1.0 as favicon and app icons), T-439 (site header v2.0) and T-440 – T-447 (S-03 v2.0, S-04 v2.0, S-05 v1.0, S-06 v1.0, S-08 v1.0, S-09 v2.0, S-13 v2.1, S-25 v2.0) in M03, with a Q6 Note on the Bengali 13 px texts in T-440 – T-443; T-434 Note: site header v2.0 is T-439; M03 39; total 447 (MEMORY D-303) |
 | 2026-12-21 | 1.31 | T-434 done: Design System v2.1 component looks, the 64 px header with its controls, menu focus on the checked item (MEMORY D-304, K-75) |
 | 2026-12-21 | 1.32 | Design batch of 2026-12-21 (MEMORY D-305): new tasks T-448 (Design System v2.2 changes), T-449 (S-16 Admin access gate v1.1) and T-450 (visual regression with Playwright screenshot comparison) in M03; order T-435, T-448, T-450, T-438; T-435 Done when names the built state; T-439 – T-447 name site-header v2.1, S-03 v2.1, S-04 v2.1, S-05 v1.1, S-06 v1.1, S-08 v1.2, S-09 v2.1, S-13 v2.2 and S-25 v2.1 with the 21.12 rules; T-439 Note (site header design over D-304 Q2 B, Log out icon below 768 px, `--popover`); the Bengali 13 px Notes of T-440 – T-443 and the contrast Note of T-442 removed; M03 42; total 450 |
+| 2026-12-21 | 1.33 | T-435 done: Design System v2.1 form structure, hints under the inputs with the shared field parts, subgrid field rows, error summary links 44 px on touch (MEMORY D-306) |

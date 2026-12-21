@@ -26,6 +26,7 @@ import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError, type ApiFieldError } from "@/lib/api/client";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { expectFieldStructure } from "@/tests/support/field-structure";
 import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
 // The mocked typed request. vi.hoisted makes it exist before the
@@ -307,6 +308,34 @@ describe("RegistrationForm", () => {
       fieldErrorTexts.invalid_format,
     );
     expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+  });
+
+  it("test_registration_hint_fields_show_error_then_hint_under_the_input", async () => {
+    // Arrange: an age under 18 and a short password, both with a hint.
+    renderRegistrationForm();
+    fillValidForm();
+    typeIntoField(registrationTexts.dateOfBirthLabel, "14.05.2012");
+    typeIntoField(registrationTexts.passwordLabel, "short");
+
+    // Act
+    submitForm();
+
+    // Assert: label, input, then the error and the hint (Design System
+    // v2.1 spec.md §3.4 "Field structure").
+    const dateOfBirthInput = screen.getByLabelText(
+      registrationTexts.dateOfBirthLabel,
+    );
+    await waitFor(() => {
+      expect(dateOfBirthInput.getAttribute("aria-invalid")).toBe("true");
+    });
+    expectFieldStructure(dateOfBirthInput, {
+      errorId: "registration-date-of-birth-error",
+      hintId: "registration-date-of-birth-hint",
+    });
+    expectFieldStructure(screen.getByLabelText(registrationTexts.passwordLabel), {
+      errorId: "registration-password-error",
+      hintId: "registration-password-hint",
+    });
   });
 
   it("test_submit_registration_form_marks_consent_invalid_when_unchecked", async () => {

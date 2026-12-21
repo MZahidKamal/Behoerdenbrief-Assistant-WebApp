@@ -14,6 +14,7 @@ import { useForm } from "react-hook-form";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
+import { Field, FieldMessages } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useRequestPasswordReset } from "@/features/users/hooks/useRequestPasswordReset";
@@ -168,7 +169,7 @@ export function PasswordResetRequestForm() {
         onSubmit={handleSubmit(sendPasswordResetRequest, showErrorSummary)}
         className="flex flex-col gap-5"
       >
-        <div className="flex flex-col gap-2">
+        <Field>
           <Label htmlFor={emailFieldId}>
             {translatePasswordReset("emailLabel")}
           </Label>
@@ -182,12 +183,8 @@ export function PasswordResetRequestForm() {
             }
             {...register("email")}
           />
-          {emailErrorText !== undefined && (
-            <p id={emailErrorId} className="text-small text-destructive">
-              {emailErrorText}
-            </p>
-          )}
-        </div>
+          <FieldMessages errorId={emailErrorId} errorText={emailErrorText} />
+        </Field>
 
         {/* While the request runs, the button shows a spinner and blocks
             a second submit (UI_DESIGN §11). */}

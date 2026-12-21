@@ -13,6 +13,7 @@ import { NewPasswordForm } from "@/features/users/components/NewPasswordForm";
 import { ApiError } from "@/lib/api/client";
 import { takePasswordChangedLogout } from "@/lib/session-end";
 import englishMessages from "@/messages/en.json";
+import { expectFieldStructure } from "@/tests/support/field-structure";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
 const { fakeApiClient, getAccessTokenMock, signOutMock } = vi.hoisted(() => ({
@@ -257,9 +258,11 @@ describe("NewPasswordForm", () => {
     await waitForText(passwordResetTexts.errorSummaryTitle);
     const passwordField = getField(passwordResetTexts.newPasswordLabel);
     expect(passwordField.getAttribute("aria-invalid")).toBe("true");
-    expect(passwordField.getAttribute("aria-describedby")).toBe(
-      "new-password-hint new-password-error",
-    );
+    // Input, then the error and the hint (Design System v2.1 spec.md §3.4).
+    expectFieldStructure(passwordField, {
+      errorId: "new-password-error",
+      hintId: "new-password-hint",
+    });
     expect(screen.queryByText(passwordResetTexts.apiErrorTitle)).toBeNull();
     expect(
       screen.queryByText(

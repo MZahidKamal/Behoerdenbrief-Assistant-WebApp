@@ -13,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { SecondFactorStep } from "@/features/users/components/SecondFactorStep";
 import { ApiError } from "@/lib/api/client";
 import englishMessages from "@/messages/en.json";
+import { expectFieldStructure } from "@/tests/support/field-structure";
 import { buildOwnAccount } from "@/tests/support/own-account";
 import {
   buildFactorList,
@@ -217,6 +218,21 @@ describe("SecondFactorStep", () => {
       loginTexts.errorSummaryTitle,
     );
     expect(fakes.verify).not.toHaveBeenCalled();
+  });
+
+  it("test_second_factor_code_shows_error_then_hint_under_the_input", async () => {
+    // Arrange
+    renderSecondFactorStep();
+
+    // Act
+    await submitInBrowserOrder(getButton(loginTexts.secondFactorSubmit));
+
+    // Assert: input, then the error and the hint (Design System v2.1
+    // spec.md §3.4 "Field structure").
+    expectFieldStructure(
+      screen.getByLabelText(loginTexts.secondFactorCodeLabel),
+      { errorId: codeErrorId, hintId: "login-second-factor-code-hint" },
+    );
   });
 
   it("test_second_factor_step_cancel_ends_login_in_this_browser_only", async () => {
