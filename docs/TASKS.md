@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.34
+**Document Version:** 1.35
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -654,8 +654,8 @@ Total: 450 tasks.
   - Read: DESIGN_HANDOFF §5, §7.8, §7.11, §7.13, §9; `docs/design/S-16/v1.1/`; MEMORY D-293, D-300, D-305
   - Learn: A navigation rail with a current-page mark
 
-- [ ] **T-450** · Frontend: visual regression with Playwright screenshot comparison
-  - Done when: Playwright screenshot tests compare the built pages and the Design System states with stored baselines, in light and dark, in English and Bengali, at the four widths of DESIGN_HANDOFF §8.1; the motion is off for the screenshots ("reduce motion"); the baselines are stored in the repository and checked in CI; a short guide says how a task updates a baseline after an approved design change. All checks pass
+- [x] **T-450** · Frontend: visual regression with Playwright screenshot comparison
+  - Done when: Playwright screenshot tests compare the built pages and the Design System states that built pages show with stored baselines, in light and dark, in English and Bengali, at the four widths of DESIGN_HANDOFF §8.1; the motion is off for the screenshots ("reduce motion"); the baselines are stored in the repository and checked in CI; a short guide says how a task updates a baseline after an approved design change. All checks pass
   - Depends on: T-448
   - Read: DESIGN_HANDOFF §8.1, §9; MEMORY D-304, D-305
   - Learn: Visual regression tests with screenshot baselines
@@ -3081,3 +3081,4 @@ Total: 450 tasks.
 | 2026-12-21 | 1.32 | Design batch of 2026-12-21 (MEMORY D-305): new tasks T-448 (Design System v2.2 changes), T-449 (S-16 Admin access gate v1.1) and T-450 (visual regression with Playwright screenshot comparison) in M03; order T-435, T-448, T-450, T-438; T-435 Done when names the built state; T-439 – T-447 name site-header v2.1, S-03 v2.1, S-04 v2.1, S-05 v1.1, S-06 v1.1, S-08 v1.2, S-09 v2.1, S-13 v2.2 and S-25 v2.1 with the 21.12 rules; T-439 Note (site header design over D-304 Q2 B, Log out icon below 768 px, `--popover`); the Bengali 13 px Notes of T-440 – T-443 and the contrast Note of T-442 removed; M03 42; total 450 |
 | 2026-12-21 | 1.33 | T-435 done: Design System v2.1 form structure, hints under the inputs with the shared field parts, subgrid field rows, error summary links 44 px on touch (MEMORY D-306) |
 | 2026-12-21 | 1.34 | T-440 Note: the contrast on `--glass` is given by Design System v2.3 (MEMORY D-308) |
+| 2026-12-21 | 1.35 | T-450 done: visual regression with screenshot baselines; "Done when" now names only the Design System states that built pages show (MEMORY D-309, K-78) |

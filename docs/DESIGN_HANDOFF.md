@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.31
+**Document Version:** 0.32
 **Status:** Draft
 **Last updated:** 2026-12-21
 
@@ -682,7 +682,8 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 3. **Limits:** the task follows §5. Anything in the design that breaks §5 stops the task and goes back to the developer.
 4. **Checks:** all repository checks pass (lint, type check, tests with full coverage, build), and every changed text exists in both message files.
 5. **Hand QA** at four widths: 1440, 1024, 768 and 375 px (UI_DESIGN §7.1), in English and in Bengali, in the light and the dark theme, with the keyboard, at 200 % zoom, and with "reduce motion" on. The developer compares the app with `design.html` in the browser at each of the four widths.
-6. **Status:** after the merge, the row in §6 changes to "Implemented vX.Y".
+6. **Visual baselines:** the task runs `npm run test:visual` (RULES §10.4). Only the screenshots of the approved design change may fail; the task updates them with `npm run test:visual:update`, compares every new screenshot with `design.html`, and commits them with the code. Any other failed screenshot is a defect to fix, not a baseline to update (MEMORY D-309).
+7. **Status:** after the merge, the row in §6 changes to "Implemented vX.Y".
 
 ## 10. Change Log
 
@@ -719,3 +720,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-21 | 0.29 | §3.1: next-intl 4.17.3 after Dependabot PR #194 |
 | 2026-12-21 | 0.30 | Design System v2.2 built in TASKS T-448 (MEMORY D-307): header, §2, §3.5 (menu close, 2 px menu items, glass card padding), §5 (invalid input with focus), §6 "Design System" row (built state v2.2; two new open items: the disabled input text colour, and a click outside a modal menu on another control) |
 | 2026-12-21 | 0.31 | Design System v2.3 approved (MEMORY D-308): header and §2 approved v2.3, built v2.2, no app change; §3.2 dark `--accent` `#242B44`; §6 "Design System" row (Approved v2.3, output folder v2.3, the four v2.3 rules with the `--glass` contrast numbers, the open items removed, a note for T-441, T-444 and T-446 on the field row space of S-04 v2.1, S-08 v1.2 and S-13 v2.2); the line under the §6 table (v2.2 built, page tasks on v2.3) |
+| 2026-12-21 | 0.32 | Visual regression built in TASKS T-450 (MEMORY D-309): §9 new step 6 "Visual baselines" (run the screenshot compare, update only the screenshots of the approved change, RULES §10.4); "Status" is now step 7 |
