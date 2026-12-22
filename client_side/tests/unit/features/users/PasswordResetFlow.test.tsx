@@ -13,7 +13,9 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PasswordResetFlow } from "@/features/users/components/PasswordResetFlow";
+import type { SupportedLocale } from "@/i18n/locale-settings";
 import { ApiError } from "@/lib/api/client";
+import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
@@ -67,11 +69,15 @@ function refuseLink(status: number) {
 /**
  * Build the page content inside the providers.
  *
+ * @param locale - The UI language; English by default.
  * @returns The element to render.
  */
-function buildFlowElement() {
+function buildFlowElement(locale: SupportedLocale = "en") {
   return (
-    <NextIntlClientProvider locale="en" messages={englishMessages}>
+    <NextIntlClientProvider
+      locale={locale}
+      messages={locale === "bn" ? bengaliMessages : englishMessages}
+    >
       <QueryClientProvider client={new QueryClient()}>
         <PasswordResetFlow />
       </QueryClientProvider>
@@ -86,6 +92,37 @@ function buildFlowElement() {
  */
 async function waitForText(text: string): Promise<void> {
   await waitFor(() => expect(screen.queryByText(text)).not.toBeNull());
+}
+
+/**
+ * Wait until the page title has the given name; it fails on its own
+ * assert. The accent `<em>` splits the title text, so a text match on the
+ * whole title finds nothing.
+ *
+ * @param titleText - The whole title.
+ */
+async function waitForTitle(titleText: string): Promise<void> {
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("heading", { level: 1, name: titleText }),
+    ).not.toBeNull(),
+  );
+}
+
+/**
+ * Assert that the title is one text with its last word in the accent
+ * `<em>` (DESIGN_HANDOFF §5 "Rules to come"; S-06 v1.1 spec.md §2).
+ *
+ * @param titleText - The whole title.
+ * @param accentWord - The last word of the title.
+ */
+function expectAccentTitle(titleText: string, accentWord: string) {
+  const heading = screen.getByRole("heading", { level: 1 });
+  expect(heading.textContent).toBe(titleText);
+  const accentElements = heading.querySelectorAll("em");
+  expect(accentElements).toHaveLength(1);
+  expect(accentElements[0].textContent).toBe(accentWord);
+  expect(Array.from(accentElements[0].classList)).toContain("accent-word");
 }
 
 /** Assert that the request form with its email field is shown. */
@@ -157,7 +194,7 @@ describe("PasswordResetFlow", () => {
     render(<StrictMode>{buildFlowElement()}</StrictMode>);
 
     // Assert
-    await waitForText(passwordResetTexts.newPasswordTitle);
+    await waitForTitle(passwordResetTexts.newPasswordTitle);
     expect(verifyOtpMock).toHaveBeenCalledTimes(1);
   });
 
@@ -166,7 +203,7 @@ describe("PasswordResetFlow", () => {
     render(buildFlowElement());
 
     // Assert
-    await waitForText(passwordResetTexts.newPasswordTitle);
+    await waitForTitle(passwordResetTexts.newPasswordTitle);
     expect(
       screen.queryByLabelText(passwordResetTexts.newPasswordLabel),
     ).not.toBeNull();
@@ -212,7 +249,7 @@ describe("PasswordResetFlow", () => {
       }),
     );
     render(buildFlowElement());
-    await waitForText(passwordResetTexts.newPasswordTitle);
+    await waitForTitle(passwordResetTexts.newPasswordTitle);
 
     // Act
     fireEvent.change(
@@ -249,10 +286,65 @@ describe("PasswordResetFlow", () => {
     // Act: the server cannot read the URL, even when it has a link.
     const serverMarkup = renderToStaticMarkup(buildFlowElement());
 
-    // Assert
-    expect(serverMarkup).toContain(passwordResetTexts.title);
+    // Assert: the start state is the title with its accent word.
+    expect(serverMarkup).toContain(
+      'Reset <em class="accent-word">password</em></h1>',
+    );
     expect(serverMarkup).not.toContain(passwordResetTexts.checkingLinkText);
     expect(serverMarkup).not.toContain(passwordResetTexts.emailLabel);
     expect(verifyOtpMock).not.toHaveBeenCalled();
+  });
+
+  it("test_reset_flow_wraps_last_title_word_in_em", () => {
+    // Arrange
+    window.history.replaceState(null, "", "/reset-password");
+
+    // Act
+    render(buildFlowElement());
+
+    // Assert: "password" is the accent word (S-06 v1.1 spec.md §2).
+    expectAccentTitle(passwordResetTexts.title, "password");
+  });
+
+  it("test_reset_flow_in_bengali_puts_last_word_in_em", () => {
+    // Arrange
+    window.history.replaceState(null, "", "/reset-password");
+
+    // Act
+    render(buildFlowElement("bn"));
+
+    // Assert: the last word after the last space.
+    expectAccentTitle(bengaliMessages.passwordReset.title, "করুন");
+  });
+
+  it("test_reset_flow_new_password_title_wraps_last_word_in_em", async () => {
+    // Act
+    render(buildFlowElement());
+
+    // Assert: the new password step has its own title with the same rule.
+    await waitForTitle(passwordResetTexts.newPasswordTitle);
+    expectAccentTitle(passwordResetTexts.newPasswordTitle, "password");
+  });
+
+  it("test_reset_flow_shows_link_alert_above_the_request_text", async () => {
+    // Arrange
+    refuseLink(403);
+
+    // Act
+    render(buildFlowElement());
+
+    // Assert: title, then the alert, then the request text (spec.md §2).
+    await waitForText(passwordResetTexts.invalidLinkTitle);
+    const linkAlert = screen.getByRole("alert");
+    const requestText = screen.getByText(passwordResetTexts.requestText);
+    expect(
+      linkAlert.compareDocumentPosition(requestText) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(
+      screen
+        .getByRole("heading", { level: 1 })
+        .compareDocumentPosition(linkAlert) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

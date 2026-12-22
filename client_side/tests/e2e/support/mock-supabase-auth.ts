@@ -277,6 +277,29 @@ export async function holdSupabaseRecoveryLinkCheck(page: Page): Promise<void> {
 }
 
 /**
+ * Refuse the reset link check (POST /verify) with a Supabase Auth error
+ * status, for example 403 for a used or expired link. The app keeps only
+ * the status (password-reset-errors.ts `RecoveryLinkFailedError`).
+ *
+ * @param page - The Playwright page.
+ * @param status - The HTTP status of the refusal.
+ */
+export async function refuseSupabaseRecoveryLinkCheck(
+  page: Page,
+  status: number,
+): Promise<void> {
+  await page.route(
+    (url) => url.href.startsWith(`${supabaseAuthBaseUrl}/verify`),
+    (route) =>
+      fulfillJson(route, status, {
+        code: status,
+        error_code: "otp_expired",
+        msg: "Email link is invalid or has expired",
+      }),
+  );
+}
+
+/**
  * Make the first removal of the session from localStorage throw, once per
  * tab. Then `signOut` throws (GoTrueClient `_signOut` keeps the removal
  * error and throws it after the logout request), and the app shows the
