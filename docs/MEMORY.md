@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.71
+**Document Version:** 1.72
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -1086,6 +1086,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: SECURITY §12; ARCHITECTURE §3.1, §13.3; RULES §1.5; TASKS T-064
 
 #### D-150 · 2026-12-03 · CI frontend checks
+- Status: the timeout of the `frontend` job (here and in D-151) is 15 minutes since 2026-12-22 (D-323, addition on the CI time); the rest stands
 - Decision: `ci.yml` gets its own job `frontend` in `client_side/` (`ubuntu-26.04`, timeout 10 minutes), in parallel with `backend`, with the basics of D-127 (checkout with `persist-credentials: false`, actions pinned to full commit SHAs). `actions/setup-node` v7.2.0 (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`), the latest release on 2026-12-03 (GitHub API; published 2026-12-02 as an immutable release), installs Node.js 26.14.0, the version in `client_side/Dockerfile`; the npm cache (`cache: npm`) is keyed on `client_side/package-lock.json`. Steps: `npm ci` → `npm run lint` → `npx next typegen` → `npx tsc --noEmit` → `npm run test -- --coverage`; the 70 % line threshold in `vitest.config.mts` fails the step. `npm ci` runs with install scripts. No coverage artifact.
 - Reason: A separate job matches ARCHITECTURE §13.3 and runs in parallel with the backend job. The same Node version as the Dockerfile gives the same results in CI and in the container. `npm ci` installs exactly `package-lock.json` and fails when it does not match `package.json`; so the version ranges of K-41 do not change what CI runs. Next.js generates route types such as `LayoutProps` into `.next/`, which a clean checkout does not have: in a clean clone, `tsc` failed with TS2304 without `next typegen`. `next typegen` writes only types, with no build; it changes the import paths in `next-env.d.ts`, but only on the runner. `npm run test` is `vitest run`, so it never starts watch mode. Plain `npm ci` is the same as the Dockerfile and the developer's computer; the job has no secrets and only read rights. The coverage table is in the log, and the gate is enough. Two npm warnings are accepted for now and change nothing: npm 11.21.3 says that `@parcel/watcher` and `@swc/core` have install scripts "not yet covered by allowScripts" (only a warning; all checks pass), and npm marks `eslint@9.39.5` as deprecated (K-41). Failure proofs on the throwaway PR #78, one isolated change per run: a restricted Supabase import (lint), a wrong argument type (tsc), a wrong expected value (test) and one test file only (coverage 3.77 %, all tests passing) each turned exactly one step red.
 - Alternatives: Steps inside the `backend` job (rejected: runs one after the other, and mixes two code bases in one job); `node-version: "26"` (rejected: changes without notice); no npm cache (rejected: slower); `npm ci --ignore-scripts` (not chosen: differs from the Dockerfile and the developer's computer, and may break native packages); `tsc` after `next build` (rejected: slower, and `next build` belongs to T-066); a coverage report artifact (not chosen, see reason); only two failure proofs (rejected: every check should be proven to fail).
@@ -1641,6 +1642,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Accepted limits, no task: a pasted postal code with a space in front loses its last digit and shows the format error, as on S-08 (D-322).
 - Alternatives (not chosen): a fix of the API in this package; the whole look of the admin gate now.
 - Hand QA: the developer checked `/profile` in the running app with `design.html` beside it: the look in both themes and in Bengali, turning 2FA on with a real authenticator app, a password change with a real code, a login with the new password and a code, a wrong code, and turning 2FA off. The admin 2FA gate was not part of the hand QA; the tests and a picture comparison during the build cover it. No screen reader was used.
+- Addition 2026-12-22 (CI time): the CI run of `main` after this package was cancelled, because the `frontend` job reached its 10 minutes in the E2E step (646 of 757 tests done after 475 s, none failed). The job now has 15 minutes. 4 Playwright workers in place of the default 2 (half of the 4 cores of the runner) were measured once and not kept: all 757 tests passed, but the E2E step took 563 s, against 376 to 438 s in the last finished runs with 2 workers.
 - Details: `features/profile/components/` (`ProfileSection.tsx`, `ProfileStatusRegion.tsx`, `ProfilePageHead.tsx`, `SecurityCard.tsx`, `PasswordChangeForm.tsx`, `TwoFactorSettings.tsx`, `TotpCodeForm.tsx`), `AdminTwoFactorSetup.tsx`, `components/ui/button.tsx`; `tests/e2e/profile-page.spec.ts`, `profile-security.spec.ts`, `submit-button-press.spec.ts`; 32 changed and 24 new visual baselines (256 in all); MEMORY D-240, D-292, D-300, D-305, D-306, D-316, D-321, D-322, K-71, K-86
 
 ## 3. Open Checks and Known Issues
@@ -1971,3 +1973,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-22 | 1.69 | D-321 (site footer v1.0 and the aurora field, T-454 and T-451); Status line on D-312 |
 | 2026-12-22 | 1.70 | D-322 (S-08 Complete profile v1.3 and S-09 Home v2.2 on the wide user page, T-444 and T-445); Status lines on D-238 and D-306; K-86 new (a press on the submit button can get lost while a field error appears) |
 | 2026-12-22 | 1.71 | D-323 (S-13 Profile v2.3 with its Security section and the shared 2FA settings, T-446 and T-456); Status lines on D-240, D-292, D-300 and D-322, Status line of D-306 updated; K-86 done; K-71: one sentence on the state check of the password form |
+| 2026-12-22 | 1.72 | D-323: addition on the CI time (`frontend` job 15 minutes, 4 Playwright workers measured and not kept); Status line on D-150 |

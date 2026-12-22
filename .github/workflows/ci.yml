@@ -147,7 +147,8 @@ jobs:
   # MEMORY D-150, D-151). Runs in parallel with the backend job.
   frontend:
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    # 15 minutes: the E2E tests alone need more than 7 on a slow runner.
+    timeout-minutes: 15
     defaults:
       run:
         working-directory: client_side

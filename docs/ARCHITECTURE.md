@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.99
+**Document Version:** 1.00
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -1104,7 +1104,7 @@ ci.yml — on every pull request to main and every push to main:
       TEST_REDIS_URL names its database 15
     → pytest: all tests in one run (unit, API, Celery tasks, integration; migrations applied first), coverage ≥ 80 %
     → Allure results uploaded as artifact (also when tests fail; kept 14 days)
-  frontend job (runs in client_side/):
+  frontend job (runs in client_side/; 15 minutes; E2E with the default 2 workers, MEMORY D-323):
     npm ci → npm audit --audit-level=high → eslint → next typegen → tsc --noEmit
     → vitest with coverage ≥ 70 % → next build (no NEXT_PUBLIC_* values needed)
     → Playwright E2E (own build with invented public values; Chromium headless shell, cached; report and results uploaded on failure, 7 days)
@@ -1280,3 +1280,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-22 | 0.97 | §13.3: the `visual` job prints the browser container log after a successful start too (T-455, MEMORY D-319) |
 | 2026-12-22 | 0.98 | §9.3: 70 visual tests with 232 baselines, new state "account error" (T-444, MEMORY D-322) |
 | 2026-12-22 | 0.99 | §9.3: 82 visual tests with 256 baselines, three new states of `/profile` (T-456, MEMORY D-323); the browser clock stands on a fixed day since T-454, it does not stop at the test start |
+| 2026-12-22 | 1.00 | §13.3: the `frontend` job has 15 minutes, its E2E tests run with the default 2 workers (MEMORY D-323) |
