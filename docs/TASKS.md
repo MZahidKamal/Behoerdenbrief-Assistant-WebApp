@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.46
+**Document Version:** 1.47
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -15,7 +15,7 @@
 | Rule | Detail |
 |---|---|
 | Order | Work through the milestones in order and inside a milestone from top to bottom, unless "Depends on" allows otherwise. One task or one package at a time (RULES §1.1) |
-| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The open design tasks are four packages, in this order: **1.** T-454 + T-451 (footer and aurora field; the baselines are renewed once) · **2.** T-444 + T-445 · **3.** T-446 + T-456 · **4.** T-449 + T-447. Then the design work pauses (DESIGN_HANDOFF §1.2) and the work goes on in M07 with T-121; T-089, T-090, T-103 and T-432 stay open |
+| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The open design tasks are four packages, in this order: **1.** T-454 + T-451 (footer and aurora field; the baselines are renewed once) · **2.** T-444 + T-445 · **3.** T-446 + T-456 · **4.** T-449 + T-447. Then the design work pauses (DESIGN_HANDOFF §1.2) and the work goes on in M07 with T-121. T-432 comes after M07 and before T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
 | Basic pages | A frontend task for a page without an approved design builds a basic page, together with its backend, feature by feature (SCREENS §2.4) |
 | Size | One task = **one idea** = one pull request, or a part of the pull request of its package, readable in about 30–60 minutes, usually under ~150 changed lines including tests. If a task turns out bigger, the AI coding assistant proposes to split it (RULES §1.2) |
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
@@ -1126,6 +1126,7 @@ Total: 456 tasks.
   - Depends on: T-108
   - Read: SECURITY §4.1, §4.2; API_DESIGN §2.2; MEMORY D-172, D-292, K-71
   - Learn: Step-up authentication on the server
+  - Note: Order: after the last M07 task and before T-128, because M08 brings new user endpoints; T-128 depends on it (MEMORY D-320). High risk (RULES §10.5)
   - Note: Backend task for PyCharm. How the server knows that a user has a verified factor is open; decide it in the task.
 
 
@@ -1272,7 +1273,7 @@ Total: 456 tasks.
 
 - [ ] **T-128** · Storage buckets
   - Done when: Private buckets `letters`, `replies`, `sources`, `exports` are defined in `supabase/config.toml` and exist in the local Supabase
-  - Depends on: T-388
+  - Depends on: T-388, T-432
   - Read: SECURITY §7
   - Learn: Private object storage
 
@@ -3143,3 +3144,4 @@ Total: 456 tasks.
 | 2026-12-22 | 1.44 | T-452 done: the test browser of the visual tests runs with `--disable-partial-raster` (start script, locally and in CI), 24 new baselines, no app change; "Done when" corrected to the decision; Note (MEMORY D-318, K-81: `login-light-en-1024` and `language-menu-light-en-1440` stay open); T-453 Note corrected |
 | 2026-12-22 | 1.45 | T-455 done: S-03 v2.2, S-04 v2.2 and S-05 v1.2 built, 24 new register baselines, the CI job `visual` prints the browser log; Note (MEMORY D-319). Next: T-454 |
 | 2026-12-22 | 1.46 | Leaner workflow (MEMORY D-320), no new task: §1 packages, basic pages and new findings; the eight open design tasks are four packages (T-454 + T-451, T-444 + T-445, T-446 + T-456, T-449 + T-447). T-451 now comes right after T-454 and before T-444 ("Depends on" and Notes); T-446 and T-456 share one pull request; T-241 waits for the approved S-12 sketch |
+| 2026-12-22 | 1.47 | Open points of MEMORY D-320 settled, no new task: T-432 after M07 and before T-128 (Note, T-128 "Depends on"); T-089 + T-090 + T-103 are one high-risk package directly after T-270 (§1) |

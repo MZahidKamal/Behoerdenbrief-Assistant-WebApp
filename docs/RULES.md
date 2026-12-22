@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.25
+**Document Version:** 0.26
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -48,15 +48,17 @@ The developer is learning FastAPI, Next.js, AI, RAG, system design, CI/CD and Do
 
 ### 1.2 Always ask the developer first
 
+A task prompt from the developer approves its own steps up to its stop point (MEMORY D-320); a step outside the prompt is asked first. Push, pull request, merge, a new dependency and a change of the project instructions (§1.6) always need a sentence in the prompt, or an answer, that says the developer approves them.
+
 | Action | Rule |
 |---|---|
-| Changing any file in `docs/` | Propose the exact change and wait for approval — **every** update, however small. After approval, update the document, its version and change log in the same PR as the code |
+| Changing any file in `docs/` | A docs change that the prompt asks for is approved with it. For every other one, however small, propose the exact change and wait for approval. After approval, update the document, its version and change log in the same PR as the code |
 | New decision | Ask; after approval record it in MEMORY.md (with the reason) |
 | New dependency | Any Python or npm package that is not named in ARCHITECTURE §3: name it, say why, wait for approval |
 | Deleting or renaming public things | Endpoints, tables, columns, configuration names, error codes |
 | Anything touching production | Deploy hooks, production secrets, production database |
 | AI tools and MCP | A new tool, a change of a tool's input or scope, adding a tool to a step's tool list, and any new MCP tool, resource or prompt (SECURITY §10a) |
-| Git and GitHub commands | Ask before **each** command that changes the repository or GitHub, and wait for the permission: creating or switching a branch, commit, push, opening a pull request, squash merge, updating `main`, deleting a branch. `gh pr merge` is never added to the allowed permissions, so it always asks (MEMORY D-115) |
+| Git and GitHub commands | Local steps that the prompt names or needs (branch, commit) are approved with the prompt. Push, opening a pull request and squash merge need the developer's named approval, each for one time. Updating `main` and deleting the merged branch belong to an approved merge. `gh pr merge` is never added to the allowed permissions, so it always asks (MEMORY D-115) |
 
 ### 1.3 Never
 
@@ -378,9 +380,11 @@ The depth of the tests follows the risk of the task (MEMORY D-320):
 
 | Risk | Tasks | Tests |
 |---|---|---|
-| **High** | Login, sessions, 2FA, payment, uploads, encryption, personal data, admin rights, AI tools | Tests for each function, and mutation checks: a small wrong change in the app code must make the target test fail on its own assert |
-| **Normal** | Every other page | Unit and E2E tests for each function; new tests run first on the old code; no mutation checks; one hand QA per package |
+| **High** | Login, sessions, 2FA, payment, uploads, encryption, personal data, admin rights, AI tools; checks of who owns a row or a file; monthly limits and usage counting; deletion and retention; status changes that start or stop costs; the guardrails of AI answers | Tests for each function, and mutation checks: a small wrong change in the app code must make the target test fail on its own assert |
+| **Normal: pages** | Every other page | Unit and E2E tests for each function; new tests run first on the old code; no mutation checks; one hand QA per package |
+| **Normal: backend** | Every other backend work | Tests for every function and every error path; new tests run first on the old code; no mutation checks |
 
+- A task that gives a high-risk page only a new look is high risk only for the parts that touch login, 2FA, passwords, personal data or admin logic.
 - The tests of a basic page check functions, roles, texts and focus, not the look (SCREENS §2.4).
 - No existing test, coverage limit or security check gets weaker (§1.3).
 
@@ -391,7 +395,7 @@ The depth of the tests follows the risk of the task (MEMORY D-320):
 - `main` is always deployable and protected: changes only through pull requests with green CI. GitHub enforces this with the branch ruleset `main`: required checks `backend`, `frontend` and `docker` (GitHub Actions), branch up to date with `main`, squash merge only, no force push, no deletion, no bypass (MEMORY D-154).
 - If a job in `ci.yml` is renamed, removed or added, the developer changes the required checks of the ruleset before that pull request is merged; otherwise the old name waits forever and blocks every merge (MEMORY D-154).
 - One short-lived branch per task or package: **`<type>/<task id>-<short-description>`**, e.g. `feat/T-012-letter-upload` (task ids from TASKS.md). A package names all its task ids, e.g. `feat/T-454-T-451-footer-and-aurora`.
-- The assistant does all Git and GitHub work: creates the branch, commits, pushes, opens the pull request, squash-merges it after the developer's review, checks the merge on GitHub, updates `main` and deletes the branch. **Before each of these commands it asks the developer and waits for the permission** (MEMORY D-115).
+- The assistant does all Git and GitHub work: creates the branch, commits, pushes, opens the pull request, squash-merges it after the developer's review, checks the merge on GitHub, updates `main` and deletes the branch. **Which of these steps the developer approves by name: §1.2** (MEMORY D-115, D-320).
 - Exception: Dependabot opens its own branches (`dependabot/…`) and pull requests; their titles follow §11.2 through the prefixes in `.github/dependabot.yml`. They are reviewed and squash-merged like any other pull request, only with green CI. If a Docker update changes Python, Node.js or uv, the same version in `ci.yml` is changed in the same pull request (MEMORY D-153).
 
 ### 11.2 Commits
@@ -441,3 +445,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-21 | 0.23 | §10.4 Compare: the flag and hairline noise fixed in the app (T-439, MEMORY D-311); what remains; a shape that changes from load to load is made stable in the app, not hidden by a higher cap |
 | 2026-12-22 | 0.24 | §10.4 Browser: the start script with `--disable-partial-raster`, the same locally and in CI, and why; Compare: the noise from a partial redraw is removed in the test browser, noise of the app itself in the app, the cap is never raised (T-452, MEMORY D-318) |
 | 2026-12-22 | 0.25 | Leaner workflow (MEMORY D-320): §1.1 packages, design gaps and new findings; §1.4 test depth, basic pages and packages; §10.4 no baselines for basic pages, when a baseline is renewed; new §10.5 Test depth by risk; §11.1 branch of a package; §11.4 one task or one package per pull request, proof numbers in its text |
+| 2026-12-22 | 0.26 | Open points of MEMORY D-320 settled: §1.2, §11.1 a prompt approves its own steps up to its stop point, and what still needs a named approval; §10.5 longer high-risk list, normal backend work without mutation checks, new look on a high-risk page |
