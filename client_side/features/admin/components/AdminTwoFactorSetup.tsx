@@ -3,12 +3,15 @@
 /**
  * The admin 2FA page (SCREENS S-16; API_DESIGN §2.2; PRD AD-12): the API
  * answered `403 mfa_required`, so the admin turns on 2FA here with the
- * 2FA settings of the profile page (MEMORY D-292), on the glass card of
- * S-16 v1.3. The page head comes later.
+ * 2FA settings of the profile page (MEMORY D-292), under the page head
+ * with the 2FA mark (S-16 v1.3 spec.md §2.4).
  */
+import { ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 
 import { Card } from "@/components/ui/card";
+import { PageHead } from "@/components/ui/PageHead";
+import { UserPage } from "@/components/ui/UserPage";
 import { TwoFactorSettings } from "@/features/profile/components/TwoFactorSettings";
 
 /** Props of the AdminTwoFactorSetup component. */
@@ -29,15 +32,23 @@ export function AdminTwoFactorSetup({
 }: AdminTwoFactorSetupProps) {
   const translateAdminRouteGuard = useTranslations("adminRouteGuard");
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex flex-col gap-2">
-        <h1 className="text-h1 text-foreground">
-          {translateAdminRouteGuard("twoFactorSetupTitle")}
-        </h1>
-        <p className="text-body text-foreground">
+    <UserPage>
+      <PageHead
+        title={translateAdminRouteGuard("twoFactorSetupTitle")}
+        mark={
+          <span
+            aria-hidden="true"
+            className="gate-mark size-[72px] md:size-[104px]"
+          >
+            <ShieldCheck className="size-[34px]" />
+          </span>
+        }
+      >
+        {/* 8px under the title: 4px from the head and 4px here. */}
+        <p className="mt-1 max-w-[720px] text-lead text-muted-foreground">
           {translateAdminRouteGuard("twoFactorSetupText")}
         </p>
-      </div>
+      </PageHead>
       {/* On a card: the 2FA settings use colours that are not allowed on
           the aurora field (MEMORY D-321). */}
       <Card
@@ -46,6 +57,6 @@ export function AdminTwoFactorSetup({
       >
         <TwoFactorSettings titleLevel="h2" onTurnedOn={onTwoFactorTurnedOn} />
       </Card>
-    </div>
+    </UserPage>
   );
 }

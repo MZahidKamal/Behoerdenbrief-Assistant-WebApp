@@ -261,10 +261,26 @@ for (const { pageName, path } of [
     const headingBox = await heading.boundingBox();
     expect(Math.round(headingBox?.height ?? 0)).toBe(42);
     await expect(heading).toHaveCSS("line-height", "42px");
-    const headingOverflow = await heading.evaluate((headingElement) => ({
-      isCutSideways: headingElement.scrollWidth > headingElement.clientWidth,
-      isCutBelow: headingElement.scrollHeight > headingElement.clientHeight,
-    }));
+    // Below, the text itself is measured: the empty padding of the accent
+    // word may reach out of the title (MEMORY D-324).
+    const headingOverflow = await heading.evaluate((headingElement) => {
+      const textRange = document.createRange();
+      const textBottoms: number[] = [];
+      const textWalker = document.createTreeWalker(
+        headingElement,
+        NodeFilter.SHOW_TEXT,
+      );
+      while (textWalker.nextNode()) {
+        textRange.selectNodeContents(textWalker.currentNode);
+        textBottoms.push(textRange.getBoundingClientRect().bottom);
+      }
+      return {
+        isCutSideways: headingElement.scrollWidth > headingElement.clientWidth,
+        isCutBelow:
+          Math.max(...textBottoms) >
+          headingElement.getBoundingClientRect().bottom + 0.5,
+      };
+    });
     expect(headingOverflow).toEqual({ isCutSideways: false, isCutBelow: false });
   });
 }

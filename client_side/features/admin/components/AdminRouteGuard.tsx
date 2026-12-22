@@ -6,6 +6,7 @@
  * admin request succeeds. It runs inside UserRouteGuard. It only leads the
  * user; the API checks every admin request (API_DESIGN §2.2).
  */
+import { RotateCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, type ReactNode } from "react";
@@ -13,6 +14,8 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LoadingText } from "@/components/ui/LoadingText";
+import { StatusSheet } from "@/components/ui/StatusSheet";
+import { UserPage } from "@/components/ui/UserPage";
 import { getAdminRouteDecision } from "@/features/admin/admin-route-guard";
 import { AdminSessionExpired } from "@/features/admin/components/AdminSessionExpired";
 import { AdminTwoFactorSetup } from "@/features/admin/components/AdminTwoFactorSetup";
@@ -21,6 +24,7 @@ import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 import { useApiErrorText } from "@/lib/api";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
 import { buildLoginPathForProtectedPage } from "@/lib/session-end";
+import { useQueryErrorWithRetry } from "@/lib/useQueryErrorWithRetry";
 
 /** Props of the AdminRouteGuard component. */
 export type AdminRouteGuardProps = {
@@ -52,6 +56,13 @@ export function AdminRouteGuard({ children }: AdminRouteGuardProps) {
   const adminPageRef = useRef<HTMLDivElement>(null);
   const isPageTitleFocusPendingRef = useRef(false);
 
+  const {
+    error: shownAccessCheckError,
+    isRequestRunning: isCheckingAccess,
+    errorCount: accessCheckErrorCount,
+    retry: checkAccessAgain,
+  } = useQueryErrorWithRetry(adminAccessCheckQuery);
+
   const adminRouteDecision = getAdminRouteDecision({
     authSessionStatus: status,
     ownAccount: ownAccountQuery.data,
@@ -59,6 +70,18 @@ export function AdminRouteGuard({ children }: AdminRouteGuardProps) {
     accessCheckError: adminAccessCheckQuery.error,
   });
   const decisionKind = adminRouteDecision.kind;
+  // While the check runs again, the last error keeps its alert, if it is
+  // one with an alert. It decides nothing else: the page, the 2FA setup
+  // and the redirects follow only the real answer above.
+  const shownErrorDecision =
+    adminRouteDecision.kind === "wait" && shownAccessCheckError !== null
+      ? getAdminRouteDecision({
+          authSessionStatus: status,
+          ownAccount: ownAccountQuery.data,
+          accessCheckStatus: "error",
+          accessCheckError: shownAccessCheckError,
+        })
+      : adminRouteDecision;
   const redirectPath =
     adminRouteDecision.kind === "redirect" ? adminRouteDecision.path : null;
 
@@ -91,7 +114,7 @@ export function AdminRouteGuard({ children }: AdminRouteGuardProps) {
   // The session is at level `aal2` now, so the access check runs again.
   function showAdminPageAfterTwoFactorSetup() {
     isPageTitleFocusPendingRef.current = true;
-    void adminAccessCheckQuery.refetch();
+    checkAccessAgain();
   }
 
   if (adminRouteDecision.kind === "show") {
@@ -110,24 +133,44 @@ export function AdminRouteGuard({ children }: AdminRouteGuardProps) {
     return <AdminSessionExpired />;
   }
 
-  if (adminRouteDecision.kind === "error") {
-    return (
-      <div className="flex flex-col items-start gap-4">
-        <Alert variant="error">
-          <AlertTitle>{translateAdminRouteGuard("errorTitle")}</AlertTitle>
-          <AlertDescription>
-            {getApiErrorText(adminRouteDecision.error)}
-          </AlertDescription>
-        </Alert>
-        <Button
-          type="button"
-          onClick={() => void adminAccessCheckQuery.refetch()}
-        >
-          {translateAdminRouteGuard("retryButton")}
-        </Button>
-      </div>
-    );
-  }
-
-  return <LoadingText text={translateAdminRouteGuard("loadingText")} />;
+  return (
+    <UserPage>
+      <StatusSheet>
+        {shownErrorDecision.kind === "error" ? (
+          <div className="flex flex-col gap-5">
+            <Alert variant="error">
+              <AlertTitle>{translateAdminRouteGuard("errorTitle")}</AlertTitle>
+              {/* A new element for each error, so a screen reader also
+                  reads the same error a second time. */}
+              <AlertDescription key={accessCheckErrorCount}>
+                {getApiErrorText(shownErrorDecision.error)}
+              </AlertDescription>
+            </Alert>
+            {/* A busy button starts no second check. It still takes the
+                mouse, or a second click would land behind it and remove
+                the focus (MEMORY D-322). */}
+            <Button
+              type="button"
+              size="lg"
+              className="btn-sweep w-full data-disabled:pointer-events-auto md:w-auto md:self-start"
+              isLoading={isCheckingAccess}
+              onClick={checkAccessAgain}
+            >
+              {translateAdminRouteGuard("retryButton")}
+              {!isCheckingAccess && (
+                <RotateCw aria-hidden="true" data-icon="inline-end" />
+              )}
+            </Button>
+            {/* Always there with the alert, so a screen reader hears that
+                the check runs again. */}
+            <p role="status" className="sr-only">
+              {isCheckingAccess && translateAdminRouteGuard("loadingText")}
+            </p>
+          </div>
+        ) : (
+          <LoadingText text={translateAdminRouteGuard("loadingText")} />
+        )}
+      </StatusSheet>
+    </UserPage>
+  );
 }

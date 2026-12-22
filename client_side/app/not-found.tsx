@@ -4,13 +4,14 @@
  * replaces the built-in Next.js page, whose dark-mode body style could
  * turn the next page black (MEMORY K-64, D-235).
  */
-import { cn } from "@/lib/class-name-merge";
+import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
-import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 
-import { buttonVariants } from "@/components/ui/button";
+import { LostLetterPicture } from "@/components/ui/LostLetterPicture";
+import { NotFoundStartPageLink } from "@/components/ui/NotFoundStartPageLink";
+import { UserPageTitle } from "@/components/ui/UserPage";
 
 /**
  * Page title of the not-found page, in the UI language of the request.
@@ -23,26 +24,42 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 /**
- * The not-found page: a heading, one sentence and a link to the start
- * page. It stays a Server Component, because Next.js sends the root
- * not-found page with every route.
+ * The not-found page (S-25 v2.1 spec.md): a heading, one sentence and a
+ * link to the start page, beside the picture of a lost letter from 1024px,
+ * else above it. It stays a Server Component, because Next.js sends the
+ * root not-found page with every route; only the link is a Client
+ * Component.
  *
  * @returns The page content.
  */
 export default function NotFoundPage() {
   const translateNotFound = useTranslations("notFound");
 
-  // The link always leads to "/"; a logged-in user is sent on from there
-  // to the dashboard (SCREENS §1.1, MEMORY D-235).
+  // The section reaches to the edges of the root layout and cuts there what
+  // the picture draws outside, so the page never scrolls sideways.
   return (
-    <section className="mx-auto flex w-full max-w-xl flex-col items-start gap-4">
-      <h1 className="text-h1 text-foreground">{translateNotFound("title")}</h1>
-      <p className="text-body text-muted-foreground">
-        {translateNotFound("text")}
-      </p>
-      <Link href="/" className={cn(buttonVariants(), "no-underline")}>
-        {translateNotFound("startPageLink")}
-      </Link>
+    <section className="-mx-4 grid items-center gap-10 overflow-x-clip px-4 pt-4 pb-10 md:-mx-6 md:px-6 md:pt-8 md:pb-14 lg:-mx-10 lg:min-h-[656px] lg:grid-cols-2 lg:gap-12 lg:px-10 lg:pb-16">
+      <div className="flex max-w-[520px] flex-col gap-5">
+        <span
+          aria-hidden="true"
+          className="font-mono text-small font-medium tracking-[0.14em] text-brand-amber"
+        >
+          404
+        </span>
+        <UserPageTitle title={translateNotFound("title")} />
+        <p className="text-lead text-muted-foreground">
+          {translateNotFound("text")}
+        </p>
+        <NotFoundStartPageLink>
+          {translateNotFound("startPageLink")}
+          <ArrowRight
+            aria-hidden="true"
+            data-icon="inline-end"
+            className="size-4"
+          />
+        </NotFoundStartPageLink>
+      </div>
+      <LostLetterPicture />
     </section>
   );
 }

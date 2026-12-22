@@ -473,7 +473,11 @@
    Bengali font comes from the title rule in the utilities layer below.
    With the line height of the title, the other font made a Bengali title
    line 2px (3px from 768px) taller; line-height 1 keeps the line of the
-   title and the baseline (TASKS T-440). */
+   title and the baseline (TASKS T-440).
+   The gradient is painted only inside the box of the word, and a Bengali
+   vowel sign can be higher than that box, so it was cut off. The padding
+   gives it room; above and below an inline word it moves no text and no
+   line (MEMORY D-324). */
 @utility accent-word {
   font-style: italic;
   padding-right: 0.06em;
@@ -482,6 +486,10 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+
+  &:lang(bn) {
+    padding-block: 0.35em;
+  }
 }
 
 /* A slow light sweep over the main button (S-03 v2.1 design.html
@@ -544,6 +552,315 @@
     height: 104px;
     font-size: 44px;
     box-shadow: 0 0 0 6px color-mix(in srgb, var(--background) 60%, transparent), 0 0 40px color-mix(in srgb, var(--brand-indigo) 50%, transparent);
+  }
+}
+
+/* The square mark of the admin gate (S-16 v1.3 design.html `gate-mark`): an
+   icon in the page colour on a brand gradient, with the ring and the glow
+   of the avatar. The size comes from the element. */
+@utility gate-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: linear-gradient(140deg, var(--brand-indigo), var(--brand-sky));
+  color: var(--background);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--background) 60%, transparent), 0 0 36px color-mix(in srgb, var(--brand-indigo) 45%, transparent);
+
+  &.gate-mark-amber {
+    background: linear-gradient(140deg, var(--brand-amber), var(--brand-indigo));
+  }
+}
+
+/* The navigation rail of the admin area (S-16 v1.3 design.html
+   `admin-rail`): a glass panel with a 2px brand line on top. From 768px it
+   stays in view; in a window lower than the rail it scrolls inside, so
+   every link can be reached. */
+@utility admin-rail {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 12px 10px 10px;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--card-glass);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: inset 0 0 0 1px var(--border), var(--theme-shadow-float);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    pointer-events: none;
+    background: linear-gradient(90deg, var(--brand-indigo), var(--brand-sky) 55%, var(--brand-amber));
+  }
+
+  @media (min-width: 48rem) {
+    position: sticky;
+    top: 24px;
+    max-height: calc(100svh - 48px);
+    overflow-y: auto;
+  }
+}
+
+/* A link of the admin rail (S-16 v1.3 design.html `admin-link`): icon and
+   text; a long text wraps. The rules of the open page come last, so it
+   keeps its look under the mouse. The focus ring lies inside the item,
+   because the rail cuts everything outside its edge. */
+@utility admin-rail-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-menu-item);
+  color: var(--muted-foreground);
+  transition: background-color var(--duration-fast) var(--ease-enter), color var(--duration-fast) var(--ease-enter), scale var(--duration-fast) var(--ease-enter);
+
+  & > svg {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    color: var(--subtle-foreground);
+  }
+
+  & > span {
+    flex: 1;
+    min-width: 0;
+    padding-block: 6px;
+    overflow-wrap: anywhere;
+  }
+
+  &:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+
+  &:hover > svg {
+    color: var(--foreground);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+    color: var(--foreground);
+  }
+
+  &:active {
+    background: color-mix(in srgb, var(--foreground) 10%, transparent);
+    scale: 0.98;
+  }
+
+  &[aria-current="page"] {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    color: var(--foreground);
+  }
+
+  &[aria-current="page"] > svg {
+    color: var(--accent-text);
+  }
+
+  &[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset: 8px auto 8px 0;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--accent-text);
+  }
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:active {
+      scale: none;
+    }
+  }
+}
+
+/* The link back to the user area, under a thin line (S-16 v1.3
+   design.html `admin-back`). */
+@utility admin-rail-back-link {
+  margin-top: 4px;
+  box-shadow: 0 -7px 0 -6px var(--border);
+}
+
+/* The motion of the lost letter (S-25 v2.1, MEMORY D-324): one run under
+   5 s that slows down and ends in the drawn position, so nothing has to be
+   kept at the end. A point starts at about the speed of design.html (one
+   turn in 38, 60 and 24 seconds). */
+@keyframes lost-letter-point-turn {
+  from {
+    rotate: var(--point-start);
+  }
+}
+
+@keyframes lost-letter-float {
+  50% {
+    translate: 0 -14px;
+    rotate: 3deg;
+  }
+}
+
+/* The picture of the not-found page (S-25 v2.1 design.html `nf-art`,
+   `nf-orbits`, `nf-letter`): three rings, each with a point on its line, and
+   the letter in the middle. Each `i` is a ring, its ::before the point,
+   which turns around the middle of the ring. */
+@utility lost-letter {
+  --orbit-size: 300px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 320px;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--brand-indigo) 22%, transparent), transparent);
+
+  @media (min-width: 48rem) {
+    --orbit-size: 420px;
+    height: 440px;
+  }
+
+  @media (min-width: 64rem) {
+    --orbit-size: 440px;
+    height: 540px;
+  }
+
+  @media (min-width: 80rem) {
+    --orbit-size: 520px;
+  }
+
+  & > div {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--orbit-size);
+    height: var(--orbit-size);
+    translate: -50% -50%;
+  }
+
+  & i {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    outline: 1px solid color-mix(in srgb, var(--brand-indigo) 22%, transparent);
+    outline-offset: -1px;
+  }
+
+  & i::before {
+    --point-start: -33deg;
+    content: "";
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--brand-amber);
+    box-shadow: 0 0 18px var(--brand-amber);
+    transform-origin: 0 calc(var(--orbit-size) * 0.5 + 6px);
+    animation: lost-letter-point-turn 4.8s cubic-bezier(0.35, 0.5, 0.65, 1) 1;
+  }
+
+  & i:nth-child(2) {
+    inset: 12%;
+    outline-style: dashed;
+    outline-color: color-mix(in srgb, var(--brand-sky) 25%, transparent);
+  }
+
+  & i:nth-child(2)::before {
+    --point-start: 21deg;
+    top: 50%;
+    left: calc(100% - 4px);
+    width: 8px;
+    height: 8px;
+    background: var(--brand-sky);
+    box-shadow: 0 0 14px var(--brand-sky);
+    transform-origin: calc(var(--orbit-size) * -0.38 + 4px) 0;
+  }
+
+  & i:nth-child(3) {
+    inset: 24%;
+    outline-color: color-mix(in srgb, var(--brand-amber) 18%, transparent);
+  }
+
+  & i:nth-child(3)::before {
+    --point-start: -52deg;
+    top: 50%;
+    left: -3px;
+    width: 6px;
+    height: 6px;
+    background: var(--brand-indigo);
+    box-shadow: 0 0 12px var(--brand-indigo);
+    transform-origin: calc(var(--orbit-size) * 0.26 + 3px) 0;
+  }
+
+  & svg {
+    position: relative;
+    width: 250px;
+    height: auto;
+    overflow: visible;
+    fill: none;
+    stroke-width: 2;
+
+    @media (min-width: 48rem) {
+      width: 320px;
+    }
+
+    @media (min-width: 80rem) {
+      width: 360px;
+    }
+  }
+
+  & rect {
+    fill: var(--card);
+  }
+
+  & path {
+    stroke-linejoin: round;
+  }
+
+  & .lost-letter-thread {
+    stroke: color-mix(in srgb, var(--brand-indigo) 35%, transparent);
+    stroke-dasharray: 2 10;
+    stroke-linecap: round;
+  }
+
+  & .lost-letter-thread-end {
+    fill: var(--brand-sky);
+  }
+
+  & .lost-letter-folds {
+    stroke: var(--border-strong);
+    stroke-width: 1.5;
+  }
+
+  & .lost-letter-stamp {
+    stroke: var(--brand-amber);
+  }
+
+  & text {
+    fill: var(--brand-amber);
+    stroke: none;
+    font: italic 20px var(--font-instrument-serif), serif;
+    text-anchor: middle;
+  }
+
+  & .lost-letter-envelope {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: lost-letter-float 4.8s ease-in-out 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & i::before,
+    & .lost-letter-envelope {
+      animation: none;
+    }
   }
 }
 

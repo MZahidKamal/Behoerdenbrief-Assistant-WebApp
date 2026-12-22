@@ -36,6 +36,12 @@ vi.mock("next-intl/server", async () => {
   };
 });
 
+// The login state that the link reads.
+const fakeAuthSession = vi.hoisted(() => ({ status: "unauthenticated" }));
+vi.mock("@/lib/AuthSessionProvider", () => ({
+  useAuthSession: () => fakeAuthSession,
+}));
+
 /**
  * Render the not-found page in one UI language.
  *
@@ -75,17 +81,30 @@ describe("NotFoundPage", () => {
     expect(readTexts(container, "p")).toEqual([englishMessages.notFound.text]);
   });
 
-  it("test_render_not_found_page_links_only_to_start_page_when_rendered", () => {
-    // Act
-    const container = renderNotFoundPage("en");
+  it.each([
+    ["authenticated", "/dashboard"],
+    ["unauthenticated", "/login"],
+    ["loading", "/login"],
+    ["second_factor_required", "/login"],
+  ])(
+    "test_render_not_found_page_has_one_link_when_session_is_%s",
+    (sessionStatus, expectedPath) => {
+      // Arrange
+      fakeAuthSession.status = sessionStatus;
 
-    // Assert
-    const links = Array.from(container.querySelectorAll("a"));
-    expect(links.map((link) => link.getAttribute("href"))).toEqual(["/"]);
-    expect(links.map((link) => link.textContent)).toEqual([
-      englishMessages.notFound.startPageLink,
-    ]);
-  });
+      // Act
+      const container = renderNotFoundPage("en");
+
+      // Assert
+      const links = Array.from(container.querySelectorAll("a"));
+      expect(links.map((link) => link.getAttribute("href"))).toEqual([
+        expectedPath,
+      ]);
+      expect(links.map((link) => link.textContent)).toEqual([
+        englishMessages.notFound.startPageLink,
+      ]);
+    },
+  );
 
   it("test_render_not_found_page_shows_bengali_texts_when_locale_is_bn", () => {
     // Act

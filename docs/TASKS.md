@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.50
+**Document Version:** 1.51
 **Status:** Draft
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-23
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -15,7 +15,7 @@
 | Rule | Detail |
 |---|---|
 | Order | Work through the milestones in order and inside a milestone from top to bottom, unless "Depends on" allows otherwise. One task or one package at a time (RULES §1.1) |
-| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The open design tasks are four packages, in this order: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447. Then the design work pauses (DESIGN_HANDOFF §1.2) and the work goes on in M07 with T-121. T-432 comes after M07 and before T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
+| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07 with T-121. T-432 comes after M07 and before T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
 | Basic pages | A frontend task for a page without an approved design builds a basic page, together with its backend, feature by feature (SCREENS §2.4) |
 | Size | One task = **one idea** = one pull request, or a part of the pull request of its package, readable in about 30–60 minutes, usually under ~150 changed lines including tests. If a task turns out bigger, the AI coding assistant proposes to split it (RULES §1.2) |
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
@@ -647,11 +647,12 @@ Total: 456 tasks.
   - Learn: A field grid whose inputs stay on one line
   - Note: Done on 2026-12-22. The page head and one glass sheet with a title column and a content column from 1024 px (MEMORY D-323). The edit form has one, two (from 768 px) or three (from 1280 px) columns, and the postal code field has `maxlength="5"` as on S-08. `profile.nameLabel` is removed. The baselines and the hand QA are those of the package (T-456)
 
-- [ ] **T-447** · Frontend: S-25 Not found v2.1
+- [x] **T-447** · Frontend: S-25 Not found v2.1
   - Done when: the 404 page matches `docs/design/S-25/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths, logged in and logged out. The rules of DESIGN_HANDOFF §5 "Rules to come" are built: "Go to the start page" goes to `/dashboard` when the session is known as logged in, else to `/login`; the title wraps the last word of `notFound.title` in `<em>` (no new key); the decorative "404" and the picture are hidden from screen readers. The motion rule of §5 is built: with "reduce motion" the picture stands still, and its loops stop by themselves after 5 s (MEMORY D-305 Q4). Otherwise texts and behaviour do not change (DESIGN_HANDOFF §5, §7.12). The general error page and the offline banner are not built. The page stands between the site header v2.2 and the site footer v1.0, which win over the older header lines of the S-25 v2.1 `spec.md`. Tests and E2E specs follow the new structure, with tests for both link targets; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-25 Not found" says "Implemented v2.1"
   - Depends on: T-439, T-449
   - Read: DESIGN_HANDOFF §5, §7.12, §9; `docs/design/S-25/v2.1/`; MEMORY D-303, D-305, D-316
   - Learn: An accent word in a translated title
+  - Note: Done on 2026-12-23 (MEMORY D-324). The picture moves once for 4.8 s and comes to rest, in place of loops that stop after 5 s. Next.js sends this page with every route, which adds about 1.5 KB compressed to the HTML of `/login`. Found and fixed in the same pull request: Bengali vowel signs of the accent word were cut on the 404 and the profile title; 100 Bengali baselines changed, only inside the accent word. 16 not-found baselines changed. Hand QA by the developer in the running app passed, with the Bengali titles and the motion
 
 - [x] **T-448** · Frontend: Design System v2.2 changes
   - Done when: the changes of Design System v2.2 over v2.1 (`docs/design/design-system/v2.2/spec.md` §3.6, §5.6, §7) are built in `components/ui/` and the own shared components, in light and dark, in English and Bengali: the dark `--accent` `#242B44`; 2 px between menu items; the menu close (`menu-out`, 150 ms, `--ease-exit`, opacity 1 → 0 and 4 px up, the focus back on the trigger at once, no animation with "reduce motion"; K-76); Button ghost pressed (`--foreground` 10 %, scale .98); the disabled link (text with `aria-disabled="true"`, not focusable); the checked and disabled checkbox (K-77); the invalid field with focus (2 px `--destructive` border plus the normal focus halo); badges with an icon and the text (success `circle-check`, info `info`, in progress `loader-circle`, error `circle-alert`, deadline `clock`), the turning icon standing still with "reduce motion" (DESIGN_HANDOFF §5); the glass card padding 24 px (32 px from 768 px) and its light shadow. The admin navigation bar and focus ring come in T-449 (MEMORY D-305 Q12). Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5). Tests cover the new states. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v2.2", and MEMORY K-76 and K-77 are done
@@ -659,11 +660,12 @@ Total: 456 tasks.
   - Read: DESIGN_HANDOFF §5, §6, §9; `docs/design/design-system/v2.2/`; MEMORY D-304, D-305, K-76, K-77
   - Learn: Closing animations that do not delay the focus
 
-- [ ] **T-449** · Frontend: S-16 Admin access gate v1.3
+- [x] **T-449** · Frontend: S-16 Admin access gate v1.3
   - Done when: the admin frame, the admin check states, the 2FA gate and "Log in again" match `docs/design/S-16/v1.3/` (not an older version) in light and dark, in English and Bengali, at the four widths: the navigation rail with the Admin badge, the navigation link of Design System v2.3 (the current-page bar, the focus ring inside the item, the icons `building` and `arrow-left`), the checks and the session ended view in one glass status sheet over the full content width, and the 2FA gate over the full content width with the head of S-13 v2.3 (the 2FA mark in place of the avatar) and the shared 2FA settings of T-456 in a glass card with an `h2` title. Only the built admin links; links of later admin pages come with those pages. The disabled outline button keeps its built text colour (MEMORY D-316 Q9). Routes, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.13). Tests and E2E specs follow the new structure; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-16 Admin access gate" says "Implemented v1.3"
   - Depends on: T-444, T-456
   - Read: DESIGN_HANDOFF §5, §7.8, §7.11, §7.13, §9; `docs/design/S-16/v1.3/`; MEMORY D-293, D-300, D-305, D-316
   - Learn: A navigation rail with a current-page mark
+  - Note: Done on 2026-12-23 (MEMORY D-324). The rail, the check states, the 2FA gate and "Log in again" have the look of S-16 v1.3; who may see an admin page, the redirects and the requests did not change. "Try again" stays in the page, busy and with the focus, with the logic shared with the account check. S-17 keeps its basic look in the new grid. The Authorities icon is `building-2`, as drawn in `design.html`. Four mutations of the guard were each caught by the tests. 32 baselines changed (admin gate, authorities) and 16 are new (admin check error, ended admin session). Hand QA by the developer in the running app passed, with a real authenticator app
 
 - [x] **T-450** · Frontend: visual regression with Playwright screenshot comparison
   - Done when: Playwright screenshot tests compare the built pages and the Design System states that built pages show with stored baselines, in light and dark, in English and Bengali, at the four widths of DESIGN_HANDOFF §8.1; the motion is off for the screenshots ("reduce motion"); the baselines are stored in the repository and checked in CI; a short guide says how a task updates a baseline after an approved design change. All checks pass
@@ -3154,3 +3156,4 @@ Total: 456 tasks.
 | 2026-12-22 | 1.48 | T-454 and T-451 done (package 1, §1): the site footer and the aurora field on every page (MEMORY D-321) |
 | 2026-12-22 | 1.49 | T-444 and T-445 done (package 2, §1): S-08 Complete profile v1.3 and S-09 Home v2.2 on the wide user page (MEMORY D-322, K-86). Next: package 3, T-446 + T-456 |
 | 2026-12-22 | 1.50 | T-446 and T-456 done (package 3, §1): S-13 Profile v2.3 with the Security section and the shared 2FA settings (MEMORY D-323, K-86 done). Next: package 4, T-449 + T-447 |
+| 2026-12-23 | 1.51 | T-449 and T-447 done (package 4, §1): S-16 Admin access gate v1.3 and S-25 Not found v2.1 (MEMORY D-324). The approved page designs are built and the design work pauses (MEMORY D-320). Next: M07 from T-121 |

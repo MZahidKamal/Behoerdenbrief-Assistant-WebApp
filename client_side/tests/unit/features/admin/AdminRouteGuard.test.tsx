@@ -6,7 +6,7 @@
  * are fakes, so no network call is made.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -113,10 +113,11 @@ function getRequestedPaths(): string[] {
  * Render the guard around a small admin page.
  *
  * @param adminPage - The guarded page; a text paragraph if not given.
+ * @returns The query client, for a test that starts a query again.
  */
 function renderAdminRouteGuard(
   adminPage: ReactNode = <p>{guardedPageText}</p>,
-): void {
+): QueryClient {
   // No retries, so a failed request shows its error at once.
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
@@ -128,6 +129,53 @@ function renderAdminRouteGuard(
       </QueryClientProvider>
     </NextIntlClientProvider>,
   );
+  return queryClient;
+}
+
+/**
+ * Let each access check of an admin answer only when the test says so.
+ *
+ * @returns The number of access checks so far, and functions that let the
+ *   newest one succeed or fail.
+ */
+function controlAccessChecks() {
+  const openAnswers: PromiseWithResolvers<unknown>[] = [];
+  fakeApiAnswers(adminAccount, () => {
+    const openAnswer = Promise.withResolvers<unknown>();
+    openAnswers.push(openAnswer);
+    return openAnswer.promise;
+  });
+  return {
+    getAccessCheckCount: () => openAnswers.length,
+    allowAccess: () =>
+      act(async () => openAnswers.at(-1)?.resolve({ items: [] })),
+    refuseAccess: (error: Error) =>
+      act(async () => openAnswers.at(-1)?.reject(error)),
+  };
+}
+
+/**
+ * Fail the first access check with a server error and press "Try again",
+ * so the second check is open.
+ *
+ * @returns The controls of the checks, the button and the query client.
+ */
+async function startSecondAccessCheck() {
+  const accessChecks = controlAccessChecks();
+  const queryClient = renderAdminRouteGuard();
+  await waitFor(() => {
+    expect(accessChecks.getAccessCheckCount()).toBe(1);
+  });
+  await accessChecks.refuseAccess(buildApiError(503, "service_unavailable"));
+  const retryButton = await screen.findByRole("button", {
+    name: adminRouteGuardTexts.retryButton,
+  });
+  retryButton.focus();
+  fireEvent.click(retryButton);
+  await waitFor(() => {
+    expect(accessChecks.getAccessCheckCount()).toBe(2);
+  });
+  return { accessChecks, retryButton, queryClient };
 }
 
 /**
@@ -389,4 +437,201 @@ describe("AdminRouteGuard", () => {
     });
     expect(accessCheckCount).toBe(2);
   });
+
+  it("test_admin_route_guard_keeps_retry_button_while_checking_again", async () => {
+    // Act: "Try again" twice, the second time while the check runs.
+    const { accessChecks, retryButton } = await startSecondAccessCheck();
+    await waitFor(() => {
+      expect(retryButton.getAttribute("aria-busy")).toBe("true");
+    });
+    fireEvent.click(retryButton);
+
+    // Assert: the same button is in the page, focused and busy; a screen
+    // reader hears that the check runs; no third check and no page.
+    expect(document.activeElement).toBe(retryButton);
+    expect(screen.queryByText(adminRouteGuardTexts.errorTitle)).not.toBeNull();
+    expect(screen.queryByRole("status")?.textContent).toBe(
+      adminRouteGuardTexts.loadingText,
+    );
+    expect(accessChecks.getAccessCheckCount()).toBe(2);
+    expect(screen.queryByText(guardedPageText)).toBeNull();
+
+    // Act: the second check fails in another way.
+    await accessChecks.refuseAccess(buildApiError(429, "rate_limited"));
+
+    // Assert: only the new error shows; the button is ready and focused.
+    await waitFor(() => {
+      expect(retryButton.getAttribute("aria-busy")).toBeNull();
+    });
+    expect(document.activeElement).toBe(retryButton);
+    expect(
+      screen.queryByText(englishMessages.errors.rate_limited),
+    ).not.toBeNull();
+    expect(
+      screen.queryByText(englishMessages.errors.service_unavailable),
+    ).toBeNull();
+    expect(screen.queryByRole("status")?.textContent).toBe("");
+  });
+
+  it("test_admin_route_guard_adds_error_text_again_after_same_error", async () => {
+    // Arrange
+    const { accessChecks } = await startSecondAccessCheck();
+    const firstErrorText = screen.queryByText(
+      englishMessages.errors.service_unavailable,
+    );
+    expect(firstErrorText).not.toBeNull();
+
+    // Act: the same error a second time.
+    await accessChecks.refuseAccess(buildApiError(503, "service_unavailable"));
+
+    // Assert: a new element in the alert, so a screen reader reads it again.
+    await waitFor(() => {
+      expect(firstErrorText?.isConnected).toBe(false);
+    });
+    expect(
+      screen.queryByText(englishMessages.errors.service_unavailable),
+    ).not.toBeNull();
+  });
+
+  it("test_admin_route_guard_shows_2fa_setup_after_repeated_check", async () => {
+    // Arrange
+    const { accessChecks } = await startSecondAccessCheck();
+
+    // Act
+    await accessChecks.refuseAccess(buildApiError(403, "mfa_required"));
+
+    // Assert: the 2FA setup in place of the old error, and no page.
+    await waitFor(() => {
+      expect(
+        screen.queryByRole("button", { name: fakeTwoFactorSettingsText }),
+      ).not.toBeNull();
+    });
+    expect(screen.queryByText(adminRouteGuardTexts.errorTitle)).toBeNull();
+    expect(screen.queryByText(guardedPageText)).toBeNull();
+  });
+
+  it("test_admin_route_guard_drops_old_error_after_good_repeat", async () => {
+    // Arrange: an error, then a good second check.
+    const { accessChecks, queryClient } = await startSecondAccessCheck();
+    await accessChecks.allowAccess();
+    await waitFor(() => {
+      expect(screen.queryByText(guardedPageText)).not.toBeNull();
+    });
+    expect(screen.queryByText(adminRouteGuardTexts.errorTitle)).toBeNull();
+
+    // Act: the check starts from nothing again.
+    act(() => {
+      void queryClient.resetQueries({ queryKey: ["admin", "authorities"] });
+    });
+    await waitFor(() => {
+      expect(accessChecks.getAccessCheckCount()).toBe(3);
+    });
+
+    // Assert: the loading text, not the error of the first check.
+    await waitFor(() => {
+      expect(screen.queryByText(guardedPageText)).toBeNull();
+    });
+    expect(screen.queryByText(adminRouteGuardTexts.errorTitle)).toBeNull();
+    expect(screen.queryByText(adminRouteGuardTexts.loadingText)).not.toBeNull();
+  });
+
+  it("test_admin_route_guard_shows_loading_text_after_good_code", async () => {
+    // Arrange: the first check asks for 2FA.
+    const accessChecks = controlAccessChecks();
+    renderAdminRouteGuard();
+    await waitFor(() => {
+      expect(accessChecks.getAccessCheckCount()).toBe(1);
+    });
+    await accessChecks.refuseAccess(buildApiError(403, "mfa_required"));
+
+    // Act: a good code; the second check answers slowly.
+    fireEvent.click(
+      await screen.findByRole("button", { name: fakeTwoFactorSettingsText }),
+    );
+    await waitFor(() => {
+      expect(accessChecks.getAccessCheckCount()).toBe(2);
+    });
+
+    // Assert: neither the old 2FA setup nor the page while the check runs.
+    await waitFor(() => {
+      expect(
+        screen.queryByText(adminRouteGuardTexts.loadingText),
+      ).not.toBeNull();
+    });
+    expect(
+      screen.queryByRole("button", { name: fakeTwoFactorSettingsText }),
+    ).toBeNull();
+    expect(screen.queryByText(guardedPageText)).toBeNull();
+  });
+});
+
+// The page counts its own renders, so a page that shows only for a moment
+// is found too.
+describe("AdminRouteGuard without access", () => {
+  const countPageRender = vi.fn();
+
+  /** The guarded page of these tests. */
+  function CountedAdminPage() {
+    countPageRender();
+    return <p>{guardedPageText}</p>;
+  }
+
+  /** Render the guard and give every answer time to arrive. */
+  async function renderGuardAndWaitForAnswers(): Promise<void> {
+    renderAdminRouteGuard(<CountedAdminPage />);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+  }
+
+  const allowAccess = async () => ({ items: [] });
+  const refuseWith = (status: number, errorCode: string) => async () => {
+    throw buildApiError(status, errorCode);
+  };
+
+  beforeEach(() => {
+    countPageRender.mockReset();
+  });
+
+  it("test_admin_route_guard_renders_counted_page_with_access", async () => {
+    // Arrange: proves that the wait is long enough for a page.
+    fakeApiAnswers(adminAccount, allowAccess);
+
+    // Act
+    await renderGuardAndWaitForAnswers();
+
+    // Assert
+    expect(countPageRender).toHaveBeenCalled();
+  });
+
+  it.each([
+    ["user", "authenticated", buildOwnAccount(), allowAccess],
+    ["code session", "second_factor_required", adminAccount, allowAccess],
+    ["logged out", "unauthenticated", adminAccount, allowAccess],
+    ["open check", "authenticated", adminAccount, () => new Promise(() => {})],
+    ["ended", "authenticated", adminAccount, refuseWith(401, "session_expired")],
+    ["deleted", "authenticated", adminAccount, refuseWith(403, "account_deleted")],
+    ["forbidden", "authenticated", adminAccount, refuseWith(403, "forbidden")],
+    ["no 2FA", "authenticated", adminAccount, refuseWith(403, "mfa_required")],
+    [
+      "8 hours",
+      "authenticated",
+      adminAccount,
+      refuseWith(403, "admin_session_expired"),
+    ],
+    ["error", "authenticated", adminAccount, refuseWith(500, "internal_error")],
+  ])(
+    "test_admin_route_guard_never_renders_page_without_access [%s]",
+    async (_caseName, sessionStatus, ownAccount, answerAccessCheck) => {
+      // Arrange
+      fakeAuthSession.status = sessionStatus;
+      fakeApiAnswers(ownAccount, answerAccessCheck);
+
+      // Act
+      await renderGuardAndWaitForAnswers();
+
+      // Assert
+      expect(countPageRender).not.toHaveBeenCalled();
+    },
+  );
 });

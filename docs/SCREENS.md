@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.33
+**Document Version:** 0.34
 **Status:** Draft
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-23
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -656,7 +656,7 @@ Create and edit forms open in a **Sheet** from the right on desktop and tablet, 
 | `403 mfa_required` | Page "Admin access needs 2FA" with the 2FA setup of S-13 (QR code, setup key, code); after a good code the admin page shows, and its title takes the focus (AD-12). A session that still waits for its 2FA code goes to the code step of S-03 instead |
 | `403 admin_session_expired` | Alert "Admin session ended" ("8 hours have passed since your login …") with a "Log in again" button → `/login?next=<admin page>&reason=session_ended` |
 
-Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. The 2FA page and the new login of the table above are built in T-118 (MEMORY D-300), also design-independent from Design System v1.1 parts; a session that falls back to `second_factor_required` on an open admin page goes to `/login?next=<page>` for its code; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The admin navigation (UI_DESIGN §7.3) is a plain link list with a visible "Admin" label, the Authorities link and a link back to `/dashboard`; the sidebar comes with the app shell (§2.1).
+Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. The 2FA page and the new login of the table above are built in T-118 (MEMORY D-300), also design-independent from Design System v1.1 parts; a session that falls back to `second_factor_required` on an open admin page goes to `/login?next=<page>` for its code; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The look is S-16 v1.3 since T-449 (MEMORY D-324): the admin navigation (UI_DESIGN §7.3) is a rail with a visible "Admin" label, the Authorities link and a link back to `/dashboard`, above the page on phones and beside it from 768 px; the checks and "Log in again" show in one glass status sheet. The sidebar comes with the app shell (§2.1).
 
 ### S-17 Authorities — `/admin/authorities`
 
@@ -728,7 +728,7 @@ Read-only table: time, admin customer number, action, table, target id, details 
 
 ### S-25 Not found / general error
 
-- **404 / `not_found`:** "Page not found" and a button to Home (also for letters of other users, API_DESIGN §2.3). Built as `app/not-found.tsx` with a link to `/` ("Go to the start page"), inside the root layout with the site header (T-400, MEMORY D-235); the two parts below are still open.
+- **404 / `not_found`:** "Page not found" and a button to Home (also for letters of other users, API_DESIGN §2.3). Built as `app/not-found.tsx` inside the root layout with the site header and footer (T-400, MEMORY D-235), with the look of S-25 v2.1 and the picture of a lost letter (T-447, MEMORY D-324). "Go to the start page" goes to `/dashboard` when the session is known as logged in, else to `/login`. The two parts below are still open.
 - **Unexpected error:** "Something went wrong", retry and Home; the error goes to Sentry without personal data (SECURITY §15).
 - **Offline:** banner "No internet connection" (no offline content, API_DESIGN §1.3).
 
@@ -798,3 +798,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-22 | 0.31 | §4: the legal links are in the site footer of every page, and the aurora field lies behind the page (TASKS T-454, T-451, MEMORY D-321) |
 | 2026-12-22 | 0.32 | S-08: layout, "Built so far" and wireframe follow S-08 v1.3 (page head, one card, three address fields in one row); S-09: "Built so far" with the link card to S-13 (TASKS T-444, T-445, MEMORY D-322) |
 | 2026-12-22 | 0.33 | S-13: layout, "Built so far" and wireframe follow S-13 v2.3 (page head, one sheet with three sections, the password form follows the 2FA state) (TASKS T-446, T-456, MEMORY D-323) |
+| 2026-12-23 | 0.34 | S-16: the look follows S-16 v1.3 (navigation rail, status sheet); S-25: the 404 page follows S-25 v2.1, its link goes to `/dashboard` or `/login` (TASKS T-449, T-447, MEMORY D-324) |
