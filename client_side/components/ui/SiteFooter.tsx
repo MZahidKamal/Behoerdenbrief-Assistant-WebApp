@@ -47,7 +47,7 @@ export function SiteFooter({ serverYear }: SiteFooterProps) {
           "md:py-7 lg:px-10",
         )}
       >
-        <p className="flex items-start gap-2 text-small font-normal text-subtle-foreground">
+        <p className="flex items-start gap-2 text-small font-normal text-muted-foreground">
           {/* Decorative, 20px, without motion, spark and glow (design.html). */}
           <svg
             width="20"

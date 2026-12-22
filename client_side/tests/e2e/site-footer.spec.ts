@@ -8,6 +8,7 @@
 import type { Page } from "@playwright/test";
 
 import { findAxeViolations } from "@/tests/e2e/support/axe-helpers";
+import { builtPages, openBuiltPage } from "@/tests/e2e/support/built-pages";
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
 import {
   expectNoHorizontalScroll,
@@ -16,19 +17,7 @@ import {
   getVerticalGap,
 } from "@/tests/e2e/support/layout-helpers";
 import {
-  buildMockAuthority,
-  mockAdminAuthorities,
-} from "@/tests/e2e/support/mock-admin-authorities";
-import {
-  buildOwnAccountResponse,
-  mockAdminAccessCheckByAssuranceLevel,
-  mockGetOwnAccount,
-} from "@/tests/e2e/support/mock-api";
-import {
-  buildMockTotpFactor,
   holdSupabaseTokenRefresh,
-  mockSupabaseMfa,
-  startLoggedIn,
   startWithExpiredSession,
 } from "@/tests/e2e/support/mock-supabase-auth";
 import {
@@ -40,76 +29,6 @@ import {
 
 const endToEndLocales: EndToEndLocale[] = ["en", "bn"];
 const legalLinkNames = ["Impressum", "Datenschutz", "AGB"];
-
-/** One page of the app: how to open it. */
-type PageCase = {
-  name: string;
-  path: string;
-  prepare?: (page: Page) => Promise<void>;
-};
-
-const pageCases: PageCase[] = [
-  { name: "start", path: "/" },
-  { name: "login", path: "/login" },
-  { name: "register", path: "/register" },
-  { name: "verify_code", path: "/verify-code" },
-  { name: "reset_password", path: "/reset-password" },
-  { name: "not_found", path: "/page-that-does-not-exist" },
-  {
-    name: "complete_profile",
-    path: "/complete-profile",
-    prepare: async (page) => {
-      await startLoggedIn(page);
-      await mockGetOwnAccount(
-        page,
-        buildOwnAccountResponse({
-          account_status: "verified",
-          is_profile_complete: false,
-          address: null,
-        }),
-      );
-    },
-  },
-  {
-    name: "dashboard",
-    path: "/dashboard",
-    prepare: async (page) => {
-      await startLoggedIn(page);
-      await mockGetOwnAccount(page, buildOwnAccountResponse());
-    },
-  },
-  {
-    name: "profile",
-    path: "/profile",
-    prepare: async (page) => {
-      await startLoggedIn(page);
-      await mockGetOwnAccount(page, buildOwnAccountResponse());
-      await mockSupabaseMfa(page);
-    },
-  },
-  {
-    name: "admin_gate",
-    path: "/admin/authorities",
-    prepare: async (page) => {
-      await startLoggedIn(page, { assuranceLevel: "aal1", factors: [] });
-      await mockSupabaseMfa(page, []);
-      await mockGetOwnAccount(page, buildOwnAccountResponse({ role: "admin" }));
-      await mockAdminAccessCheckByAssuranceLevel(page);
-    },
-  },
-  {
-    name: "admin_authorities",
-    path: "/admin/authorities",
-    prepare: async (page) => {
-      await startLoggedIn(page, {
-        assuranceLevel: "aal2",
-        factors: [buildMockTotpFactor("verified")],
-      });
-      await mockGetOwnAccount(page, buildOwnAccountResponse({ role: "admin" }));
-      await mockAdminAuthorities(page, [buildMockAuthority(1)]);
-    },
-  },
-];
 
 /**
  * Give where the page, the main area and the footer end, in page pixels.
@@ -135,15 +54,12 @@ async function getPageEdges(page: Page) {
   });
 }
 
-for (const { name, path, prepare } of pageCases) {
-  test(`test_${name}_page_ends_with_footer_last_in_tab_order`, async ({
+for (const builtPage of builtPages) {
+  test(`test_${builtPage.name}_page_ends_with_footer_last_in_tab_order`, async ({
     page,
   }) => {
-    await prepare?.(page);
-    await openHydratedPage(page, path);
-    if (name !== "start") {
-      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-    }
+    await builtPage.prepare?.(page);
+    await openBuiltPage(page, builtPage);
 
     // One footer, the last part of the page (spec.md §2).
     await expect(page.getByRole("contentinfo")).toHaveCount(1);
@@ -232,19 +148,19 @@ for (const { width, sidePadding, isOneRow } of [
 
 test("test_footer_text_and_links_have_the_design_look", async ({ page }) => {
   await openHydratedPage(page, "/login");
-  const subtleForegroundColour = await getTokenColour(
+  const mutedForegroundColour = await getTokenColour(
     page,
-    "--subtle-foreground",
+    "--muted-foreground",
   );
 
   const copyrightLine = page.locator("[data-slot='site-footer-copyright']");
   await expect(copyrightLine).toHaveCSS("font-size", "13px");
   await expect(copyrightLine).toHaveCSS("line-height", "18px");
   await expect(copyrightLine).toHaveCSS("font-weight", "400");
-  await expect(copyrightLine).toHaveCSS("color", subtleForegroundColour);
+  await expect(copyrightLine).toHaveCSS("color", mutedForegroundColour);
   const firstLink = page.getByRole("contentinfo").getByRole("link").first();
   await expect(firstLink).toHaveCSS("font-size", "13px");
-  await expect(firstLink).toHaveCSS("color", subtleForegroundColour);
+  await expect(firstLink).toHaveCSS("color", mutedForegroundColour);
   // At rest the underline is there but clear, so it can fade in.
   await expect(firstLink).toHaveCSS("text-decoration-color", "rgba(0, 0, 0, 0)");
 });

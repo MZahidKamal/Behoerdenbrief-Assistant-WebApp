@@ -140,7 +140,14 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       className={`${fontVariableClassNames} h-full antialiased`}
       suppressHydrationWarning
     >
-      <body className="flex min-h-full flex-col">
+      <body className="relative flex min-h-full flex-col">
+        {/* The aurora field behind every page, decoration only; the body is
+            "relative", so the field never gets longer than the page. */}
+        <div
+          aria-hidden="true"
+          data-slot="aurora-field"
+          className="aurora-field"
+        />
         <ThemePreferenceProvider>
           <ServiceWorkerRegistration />
           <NextIntlClientProvider>

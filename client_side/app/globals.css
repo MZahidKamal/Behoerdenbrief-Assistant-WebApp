@@ -59,6 +59,11 @@
   --brand-sky: #0284C7;
   --brand-amber: #B45309;
 
+  /* The aurora field (site-header v2.2 spec.md §6): the strength of its
+     glows and the colour of its dots. */
+  --aurora-opacity: 0.55; /* own */
+  --dot-grid: rgb(11 18 32 / 0.08); /* own */
+
   /* Shadows of spec.md §5.6, linked to shadow-menu and shadow-float. */
   --theme-shadow-menu: 0 16px 40px -16px rgb(11 18 32 / 0.25); /* own */
   --theme-shadow-float: 0 30px 80px -30px rgb(11 18 32 / 0.35); /* own */
@@ -115,6 +120,10 @@
   --brand-indigo: #8E95FF;
   --brand-sky: #38BDF8;
   --brand-amber: #F5B94A;
+
+  /* The aurora field (site-header v2.2 spec.md §6). */
+  --aurora-opacity: 1;
+  --dot-grid: rgb(255 255 255 / 0.10);
 
   /* Shadows of spec.md §5.6, linked to shadow-menu and shadow-float. */
   --theme-shadow-menu: 0 16px 40px -16px rgb(0 0 0 / 0.55);
@@ -378,6 +387,50 @@
   }
 }
 
+/* The aurora field behind the header and the top of every page (site-header
+   v2.2 design.html `aurora`): three soft glows and a 22px dot grid. In
+   design.html it is the page frame; here it is an own layer behind the
+   page, so nothing clips the header menus. Every length is a share of the
+   window height (svh), not of the page, so a longer page never changes the
+   picture (TASKS T-451):
+   - a short page is one window high, and max-height ends the field with it;
+   - on a longer page the field fades out in the 20svh below the window. */
+@utility aurora-field {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: -1;
+  height: 120svh;
+  max-height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+  mask-image: linear-gradient(#000 100svh, transparent 120svh);
+
+  /* design.html: inset -20% of the frame, so 140% of its size. */
+  &::before {
+    content: "";
+    position: absolute;
+    top: -20svh;
+    left: -20%;
+    width: 140%;
+    height: 140svh;
+    filter: blur(10px);
+    opacity: var(--aurora-opacity);
+    background:
+      radial-gradient(40% 50% at 18% 85%, rgb(245 185 74 / 0.22), transparent 70%),
+      radial-gradient(45% 55% at 82% 90%, rgb(99 102 241 / 0.42), transparent 70%),
+      radial-gradient(35% 40% at 60% 10%, rgb(56 189 248 / 0.12), transparent 70%);
+  }
+
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image: radial-gradient(var(--dot-grid) 1px, transparent 1px);
+    background-size: 22px 22px;
+    mask-image: radial-gradient(70% 70svh at 50% 40svh, #000, transparent);
+  }
+}
+
 /* The site header bar (site-header v2.1 design.html `glass-bar`,
    spec.md §2): --glass with an 18px blur. */
 @utility glass-bar {
@@ -536,7 +589,9 @@
    tap-target. */
 @utility footer-link {
   border-radius: 4px;
-  color: var(--subtle-foreground);
+  /* Not --subtle-foreground as in design.html: on the glows of the aurora
+     field it falls below 4.5:1 (TASKS T-451). */
+  color: var(--muted-foreground);
   text-decoration: underline;
   text-decoration-color: transparent;
   text-underline-offset: 3px;

@@ -165,10 +165,15 @@ describe("RootLayout", () => {
     const bodyChildNames = Array.from(renderedDocument.body.children).map(
       (childElement) => childElement.tagName,
     );
-    // The decorative header hairline sits between header and main
-    // (site-header v2.1, TASKS T-439).
-    expect(bodyChildNames).toEqual(["HEADER", "DIV", "MAIN", "FOOTER"]);
-    const hairlineElement = renderedDocument.body.children[1];
+    // The decorative aurora field comes first (TASKS T-451); the decorative
+    // header hairline sits between header and main (site-header v2.1,
+    // TASKS T-439).
+    expect(bodyChildNames).toEqual(["DIV", "HEADER", "DIV", "MAIN", "FOOTER"]);
+    const auroraElement = renderedDocument.body.children[0];
+    expect(auroraElement.getAttribute("data-slot")).toBe("aurora-field");
+    expect(auroraElement.getAttribute("aria-hidden")).toBe("true");
+    expect(auroraElement.childNodes).toHaveLength(0);
+    const hairlineElement = renderedDocument.body.children[2];
     expect(hairlineElement.getAttribute("data-slot")).toBe(
       "site-header-hairline",
     );
