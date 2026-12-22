@@ -473,7 +473,11 @@
    Bengali font comes from the title rule in the utilities layer below.
    With the line height of the title, the other font made a Bengali title
    line 2px (3px from 768px) taller; line-height 1 keeps the line of the
-   title and the baseline (TASKS T-440). */
+   title and the baseline (TASKS T-440).
+   The gradient is painted only inside the box of the word, and a Bengali
+   vowel sign can be higher than that box, so it was cut off. The padding
+   gives it room; above and below an inline word it moves no text and no
+   line (MEMORY D-324). */
 @utility accent-word {
   font-style: italic;
   padding-right: 0.06em;
@@ -482,6 +486,10 @@
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
+
+  &:lang(bn) {
+    padding-block: 0.35em;
+  }
 }
 
 /* A slow light sweep over the main button (S-03 v2.1 design.html
