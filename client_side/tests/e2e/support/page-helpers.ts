@@ -46,6 +46,13 @@ export async function setLocaleCookie(
 export const tallViewportHeight = 1600;
 
 /**
+ * The whole text of the home link in the site header, the first Tab stop
+ * of every page: the screen reader copy of the app name, then the two
+ * visible words, which are hidden from screen readers.
+ */
+export const homeLinkText = "Behördenbrief AssistantBehördenbriefAssistant";
+
+/**
  * Open a page at a width, in a tall window.
  *
  * @param page - The Playwright page.

@@ -468,6 +468,45 @@
   }
 }
 
+/* The site header while one of its menus is open: a click on it only closes
+   the menu (Design System v2.3, MEMORY D-307, TASKS T-453). The header lies
+   above the invisible click blocker of the menu, so it lets every click
+   through to that blocker. Only the trigger of the open menu still takes
+   clicks, to close its own menu. Nothing changes in what is drawn. */
+@utility closes-open-menu-on-click {
+  &:has([data-slot="dropdown-menu-trigger"][aria-expanded="true"]) {
+    pointer-events: none;
+
+    & [data-slot="dropdown-menu-trigger"][aria-expanded="true"] {
+      pointer-events: auto;
+    }
+  }
+}
+
+/* The home link of the site header (site-header v2.2 design.html
+   `home-link`, spec.md §3). The padding gives the focus ring some space;
+   the negative margin pulls it back, so the logo and the name stay where
+   they were. Pressed it scales like a button, not with reduce motion. The
+   focus ring is the global one, the touch height comes from tap-target. */
+@utility home-link {
+  margin-inline: -6px;
+  padding: 4px 6px;
+  border-radius: var(--radius-button);
+  transition: scale var(--duration-fast) var(--ease-enter);
+
+  &:active {
+    scale: 0.98;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+
+    &:active {
+      scale: none;
+    }
+  }
+}
+
 /* A link at least 44px high on touch screens (S-03 v2.1 design.html
    `tap-target`; DESIGN_HANDOFF §5). */
 @utility tap-target {

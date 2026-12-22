@@ -163,6 +163,23 @@ describe("SiteHeader", () => {
     );
   });
 
+  it("test_render_site_header_wraps_logo_and_name_in_one_named_link", () => {
+    // Act
+    renderSiteHeader("bn");
+
+    // Assert: site-header v2.2 spec.md §3, one link around the logo and the
+    // app name; its name is the app name once, from the sr-only copy.
+    const linkElements = within(screen.getByRole("banner")).queryAllByRole("link");
+    expect(linkElements).toHaveLength(1);
+    const homeLinkElement = within(screen.getByRole("banner")).queryByRole(
+      "link",
+      { name: "Behördenbrief Assistant" },
+    );
+    expect(homeLinkElement).toBe(linkElements[0]);
+    expect(linkElements[0].querySelectorAll("svg[data-logo-mark]")).toHaveLength(2);
+    expect(linkElements[0].querySelectorAll('p[lang="de"]')).toHaveLength(1);
+  });
+
   it("test_render_site_header_hides_both_logo_marks_from_screen_readers", () => {
     // Act
     renderSiteHeader("en");

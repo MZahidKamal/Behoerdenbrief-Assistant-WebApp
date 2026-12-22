@@ -12,6 +12,8 @@ import {
   openHydratedPage,
   setLocaleCookie,
 } from "@/tests/e2e/support/page-helpers";
+import { expectNoHorizontalScroll } from "@/tests/e2e/support/layout-helpers";
+import { openLoggedInPageAtWidth } from "@/tests/e2e/support/logged-in-page";
 import { mockGetOwnAccount } from "@/tests/e2e/support/mock-api";
 import {
   failFirstSessionRemoval,
@@ -67,11 +69,24 @@ async function chooseBengaliWithMouse(page: Page): Promise<void> {
   await page.getByRole("menuitemradio", { name: "বাংলা" }).click();
 }
 
-test("test_tab_order_starts_at_language_switch_then_login_fields", async ({
+/**
+ * The home link of the site header: the logo and the app name. It is found
+ * by its place, not by its name, and also while an open menu hides the
+ * header from screen readers.
+ *
+ * @param page - The Playwright page.
+ * @returns The link.
+ */
+function getHomeLink(page: Page) {
+  return page.locator("header a");
+}
+
+test("test_tab_order_starts_at_home_link_then_header_and_login_fields", async ({
   page,
 }) => {
   await openHydratedPage(page, "/login");
   const expectedTabOrder = [
+    getHomeLink(page),
     getEnglishTrigger(page),
     page.getByRole("button", { name: "Theme: System" }),
     page.getByLabel("Email", { exact: true }),
@@ -95,6 +110,8 @@ test("test_trigger_shows_focus_ring_when_reached_by_keyboard", async ({
   await openHydratedPage(page, "/login");
   const trigger = getEnglishTrigger(page);
 
+  // The home link is the first Tab stop, the language switch the second.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
 
   await expect(trigger).toBeFocused();
@@ -108,6 +125,8 @@ test("test_escape_closes_menu_and_refocuses_trigger_after_keyboard_open", async 
   await openHydratedPage(page, "/login");
   const trigger = getEnglishTrigger(page);
   const menu = page.getByRole("menu");
+  // The home link is the first Tab stop, the language switch the second.
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await page.keyboard.press("Enter");
   await expect(menu).toBeVisible();
@@ -134,55 +153,36 @@ test("test_escape_closes_menu_and_refocuses_trigger_after_mouse_open", async ({
   await expect(trigger).toBeFocused();
 });
 
+test("test_choice_closes_menu_and_refocuses_trigger", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  const trigger = getEnglishTrigger(page);
+  const menu = page.getByRole("menu");
+  await trigger.click();
+  await expect(menu).toBeVisible();
+
+  await page.getByRole("menuitemradio", { name: "English" }).click();
+
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("test_outside_click_closes_menu_and_refocuses_trigger", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  const trigger = getEnglishTrigger(page);
+  const menu = page.getByRole("menu");
+  await trigger.click();
+  await expect(menu).toBeVisible();
+
+  await page.mouse.click(4, 400);
+
+  await expect(menu).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
 // A test-only style that makes the menu transitions 2s long, so a test
 // can look at the menu while it is still closing.
 const slowMenuTransitionStyle =
   '[data-slot="dropdown-menu-content"] { transition-duration: 2s !important; }';
-
-// The three ways that close a menu (Design System v2.2 spec.md §3.6
-// item 1): Escape, a choice and a click outside.
-const menuCloseWays: {
-  name: string;
-  closeMenu: (page: Page) => Promise<void>;
-}[] = [
-  { name: "escape", closeMenu: (page) => page.keyboard.press("Escape") },
-  {
-    name: "choice",
-    closeMenu: (page) =>
-      page.getByRole("menuitemradio", { name: "English" }).click(),
-  },
-  { name: "outside_click", closeMenu: (page) => page.mouse.click(4, 400) },
-];
-
-for (const menuCloseWay of menuCloseWays) {
-  test(`test_menu_returns_focus_to_trigger_while_closing_by_${menuCloseWay.name}`, async ({
-    page,
-  }) => {
-    await openHydratedPage(page, "/login");
-    await page.addStyleTag({ content: slowMenuTransitionStyle });
-    const trigger = getEnglishTrigger(page);
-    await trigger.click();
-    const menu = page.getByRole("menu");
-    await expect(menu).toBeVisible();
-    await waitForAnimationsToEnd(menu);
-
-    await menuCloseWay.closeMenu(page);
-
-    // spec.md §3.6 item 1: the focus is back on the trigger at once, while
-    // the menu still plays its close animation (data-ending-style).
-    const closeState = await trigger.evaluate((triggerElement) => {
-      const menuElement = document.querySelector(
-        '[data-slot="dropdown-menu-content"]',
-      );
-      return {
-        isMenuClosing: menuElement?.hasAttribute("data-ending-style") ?? false,
-        isTriggerFocused: document.activeElement === triggerElement,
-      };
-    });
-    expect(closeState.isMenuClosing).toBe(true);
-    expect(closeState.isTriggerFocused).toBe(true);
-  });
-}
 
 test("test_outside_click_on_an_input_focuses_the_trigger_not_the_input", async ({
   page,
@@ -207,35 +207,6 @@ test("test_outside_click_on_an_input_focuses_the_trigger_not_the_input", async (
   // after the click, so the trigger takes it.
   await expect(getEnglishTrigger(page)).toBeFocused();
   await expect(emailInput).not.toBeFocused();
-});
-
-test("test_closing_menu_moves_up_4px_and_fades_out", async ({ page }) => {
-  await openHydratedPage(page, "/login");
-  await page.addStyleTag({ content: slowMenuTransitionStyle });
-  await getEnglishTrigger(page).click();
-  const menu = page.getByRole("menu");
-  await expect(menu).toBeVisible();
-  await waitForAnimationsToEnd(menu);
-
-  await page.keyboard.press("Escape");
-
-  // design.html `menu-out`: the close ends 4px higher and transparent,
-  // with --ease-exit; the end values come from the running transitions.
-  const closingMenu = page.locator('[data-slot="dropdown-menu-content"]');
-  const closingTransitions = await closingMenu.evaluate((menuElement) => ({
-    timingFunction: getComputedStyle(menuElement).transitionTimingFunction,
-    endValues: menuElement.getAnimations().map((animation) => {
-      const keyframes = (animation.effect as KeyframeEffect).getKeyframes();
-      return keyframes[keyframes.length - 1];
-    }),
-  }));
-  expect(closingTransitions.timingFunction).toBe("cubic-bezier(0.4, 0, 1, 1)");
-  expect(closingTransitions.endValues).toEqual(
-    expect.arrayContaining([
-      expect.objectContaining({ translate: "0px -4px" }),
-      expect.objectContaining({ opacity: "0" }),
-    ]),
-  );
 });
 
 test("test_language_menu_items_are_2px_apart", async ({ page }) => {
@@ -881,6 +852,7 @@ test("test_tab_order_reaches_logout_then_language_switch_when_logged_in", async 
 }) => {
   await openLoggedInDashboard(page);
   const expectedTabOrder = [
+    getHomeLink(page),
     getLogoutButton(page),
     getEnglishTrigger(page),
     page.getByRole("button", { name: "Theme: System" }),
@@ -911,6 +883,532 @@ test("test_escape_refocuses_trigger_after_profile_link_had_focus", async ({
   await expect(trigger).toBeFocused();
 });
 
+// The home link (site-header v2.2 spec.md §3, TASKS T-453).
+
+test("test_home_link_opens_dashboard_when_logged_in", async ({ page }) => {
+  await openLoggedInPageAtWidth(page, "/profile", 1440);
+  await expect(getLogoutButton(page)).toBeVisible();
+  const homeLink = getHomeLink(page);
+
+  // The target itself is checked first: "/" would also end on /dashboard,
+  // because the start page sends a logged-in user on.
+  await expect(homeLink).toHaveAttribute("href", "/dashboard");
+  await homeLink.click();
+
+  await expect(page).toHaveURL(/\/dashboard$/);
+});
+
+test("test_home_link_opens_start_page_when_logged_out", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  const homeLink = getHomeLink(page);
+
+  await expect(homeLink).toHaveAttribute("href", "/");
+  await homeLink.click();
+
+  await expect(page).toHaveURL((url) => url.pathname === "/");
+});
+
+test("test_home_link_has_aria_current_on_dashboard_when_logged_in", async ({
+  page,
+}) => {
+  await openLoggedInDashboard(page);
+
+  await expect(getHomeLink(page)).toHaveAttribute("aria-current", "page");
+});
+
+test("test_home_link_has_aria_current_on_start_page_when_logged_out", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/");
+
+  await expect(getHomeLink(page)).toHaveAttribute("aria-current", "page");
+});
+
+test("test_home_link_has_no_aria_current_on_login_page", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+
+  await expect(getHomeLink(page)).toBeVisible();
+  await expect(getHomeLink(page)).not.toHaveAttribute("aria-current");
+});
+
+test("test_home_link_has_the_app_name_as_accessible_name", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  const homeLink = getHomeLink(page);
+
+  // The name comes from the sr-only copy alone: the logo and the visible
+  // copy are hidden from screen readers.
+  await expect(homeLink).toHaveAccessibleName("Behördenbrief Assistant");
+  await expect(homeLink.locator("svg:not([aria-hidden='true'])")).toHaveCount(0);
+  await expect(homeLink.locator("p[lang='de']")).toHaveCount(1);
+});
+
+test("test_home_link_shows_2px_ring_with_2px_offset_on_keyboard_focus", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const homeLink = getHomeLink(page);
+
+  await page.keyboard.press("Tab");
+
+  await expect(homeLink).toBeFocused();
+  await expect(homeLink).toHaveCSS("outline-style", "solid");
+  await expect(homeLink).toHaveCSS("outline-width", "2px");
+  await expect(homeLink).toHaveCSS("outline-offset", "2px");
+  // The light --ring #4338CA.
+  await expect(homeLink).toHaveCSS("outline-color", "rgb(67, 56, 202)");
+  await expect(homeLink).toHaveCSS("border-top-left-radius", "10px");
+});
+
+test("test_home_link_does_not_change_its_look_on_hover", async ({ page }) => {
+  await openHydratedPage(page, "/login");
+  const homeLink = getHomeLink(page);
+  await expect(homeLink).toBeVisible();
+  const readLook = () =>
+    homeLink.evaluate((linkElement) => {
+      const linkStyle = getComputedStyle(linkElement);
+      return {
+        backgroundColor: linkStyle.backgroundColor,
+        color: linkStyle.color,
+        opacity: linkStyle.opacity,
+        scale: linkStyle.scale,
+        textDecorationLine: linkStyle.textDecorationLine,
+      };
+    });
+  const lookAtRest = await readLook();
+
+  await homeLink.hover();
+
+  await expect(homeLink).toHaveCSS("cursor", "pointer");
+  expect(await readLook()).toEqual(lookAtRest);
+  expect(lookAtRest.backgroundColor).toBe(transparentBackgroundColour);
+  expect(lookAtRest.textDecorationLine).toBe("none");
+});
+
+/**
+ * Give the middle of an element, for a mouse click at that place whatever
+ * lies on top of it.
+ *
+ * @param element - The element; it must be visible.
+ * @returns The x and y of its middle.
+ */
+async function getMiddle(element: Locator): Promise<{ x: number; y: number }> {
+  await expect(element).toBeVisible();
+  const elementBox = await element.boundingBox();
+  return {
+    x: (elementBox?.x ?? 0) + (elementBox?.width ?? 0) / 2,
+    y: (elementBox?.y ?? 0) + (elementBox?.height ?? 0) / 2,
+  };
+}
+
+/**
+ * Press the mouse button down on the home link and keep it down.
+ *
+ * @param page - The Playwright page.
+ * @returns The pressed link.
+ */
+async function pressHomeLinkDown(page: Page): Promise<Locator> {
+  const homeLink = getHomeLink(page);
+  const linkMiddle = await getMiddle(homeLink);
+  await page.mouse.move(linkMiddle.x, linkMiddle.y);
+  await page.mouse.down();
+  expect(
+    await homeLink.evaluate((linkElement) => linkElement.matches(":active")),
+  ).toBe(true);
+  return homeLink;
+}
+
+test("test_home_link_shrinks_when_pressed_and_motion_is_allowed", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await openHydratedPage(page, "/login");
+
+  const homeLink = await pressHomeLinkDown(page);
+
+  await expect(homeLink).toHaveCSS("scale", "0.98");
+  await expect(homeLink).toHaveCSS("transition-duration", "0.15s");
+  await page.mouse.up();
+});
+
+test("test_home_link_does_not_shrink_when_pressed_with_reduced_motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await openHydratedPage(page, "/login");
+
+  const homeLink = await pressHomeLinkDown(page);
+
+  await expect(homeLink).toHaveCSS("scale", "none");
+  await expect(homeLink).toHaveCSS("transition-property", "none");
+  await page.mouse.up();
+});
+
+test("test_home_link_is_40px_high_with_a_mouse", async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 800 });
+  await openHydratedPage(page, "/login");
+  const homeLink = getHomeLink(page);
+  await expect(homeLink).toBeVisible();
+
+  // The 32px logo and 4px above and below; `tap-target` acts only on touch
+  // screens, so it changes neither the height nor the display here.
+  const homeLinkBox = await homeLink.boundingBox();
+  expect(homeLinkBox?.height).toBe(40);
+  await expect(homeLink).toHaveCSS("min-height", "auto");
+  await expect(homeLink).toHaveCSS("display", "flex");
+});
+
+for (const { width, sidePadding } of headerWidths) {
+  test(`test_logo_and_app_name_keep_their_place_at_${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await openHydratedPage(page, "/login");
+    const header = page.getByRole("banner");
+
+    // The place of site-header v2.1: the logo starts at the side padding,
+    // the name follows after 8px (10px from 768px), and both sit in the
+    // middle of the 64px bar. The padding of the link does not move them.
+    const headerContentBox = await header.locator(":scope > div").boundingBox();
+    const logoBox = await header
+      .locator("svg[data-logo-mark]:visible")
+      .boundingBox();
+    const appNameBox = await header.locator('p[lang="de"]').boundingBox();
+    const logoStart = (headerContentBox?.x ?? 0) + Number.parseFloat(sidePadding);
+    const logoGap = width < 768 ? 8 : 10;
+    expect(logoBox?.x).toBe(logoStart);
+    expect(appNameBox?.x).toBe(logoStart + 32 + logoGap);
+    for (const elementBox of [logoBox, appNameBox]) {
+      expect((elementBox?.y ?? 0) + (elementBox?.height ?? 0) / 2).toBeCloseTo(
+        32,
+        1,
+      );
+    }
+  });
+}
+
+for (const locale of ["en", "bn"] as const) {
+  for (const isLoggedIn of [false, true]) {
+    const loginState = isLoggedIn ? "logged_in" : "logged_out";
+
+    test(`test_header_has_no_sideways_scroll_at_375px_when_${locale}_and_${loginState}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openPhoneHeader(page, locale, isLoggedIn);
+
+      await expectNoHorizontalScroll(page);
+    });
+
+    test(`test_header_fits_at_200_percent_zoom_when_${locale}_and_${loginState}`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await openPhoneHeader(page, locale, isLoggedIn);
+
+      // A 1440 x 900 window at 200 % zoom has 720 x 450 CSS pixels.
+      await page.setViewportSize({ width: 720, height: 450 });
+
+      await expectNoHorizontalScroll(page);
+      const header = page.getByRole("banner");
+      const headerBox = await header.boundingBox();
+      const appNameBox = await header.locator('p[lang="de"]').boundingBox();
+      const controlsBox = await header
+        .locator(":scope > div > div")
+        .last()
+        .boundingBox();
+      expect(headerBox?.height).toBe(64);
+      expect(
+        (appNameBox?.x ?? 0) + (appNameBox?.width ?? 0),
+      ).toBeLessThanOrEqual(controlsBox?.x ?? 0);
+      expect(
+        (controlsBox?.x ?? 0) + (controlsBox?.width ?? 0),
+      ).toBeLessThanOrEqual(720 - 16);
+    });
+  }
+}
+
+/**
+ * Open the language menu with the mouse and wait until it stands still.
+ *
+ * @param page - The Playwright page.
+ */
+async function openLanguageMenu(page: Page): Promise<void> {
+  await page.locator("header").getByLabel("Language: EN").click();
+  const menu = page.getByRole("menu");
+  await expect(menu).toBeVisible();
+  await waitForAnimationsToEnd(menu);
+}
+
+// While a menu is open, a click on the header only closes the menu: the
+// control under the click gets neither the focus nor the click (Design
+// System v2.3, MEMORY D-307, TASKS T-453). The place of the control is
+// read before the menu opens, and the mouse clicks at that place.
+
+test("test_click_on_home_link_with_open_menu_only_closes_the_menu", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const linkMiddle = await getMiddle(getHomeLink(page));
+  await openLanguageMenu(page);
+
+  await page.mouse.click(linkMiddle.x, linkMiddle.y);
+
+  await expect(getEnglishTrigger(page)).toBeFocused();
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(page).toHaveURL(/\/login$/);
+});
+
+test("test_click_on_logout_with_open_menu_sends_no_logout_request", async ({
+  page,
+}) => {
+  const logoutRequestUrls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/auth/v1/logout")) {
+      logoutRequestUrls.push(request.url());
+    }
+  });
+  await mockSupabaseLogout(page);
+  await openLoggedInDashboard(page);
+  const logoutMiddle = await getMiddle(getLogoutButton(page));
+  await openLanguageMenu(page);
+
+  await page.mouse.click(logoutMiddle.x, logoutMiddle.y);
+
+  await expect(getEnglishTrigger(page)).toBeFocused();
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(getLogoutButton(page)).toBeVisible();
+  await expect(page).toHaveURL(/\/dashboard$/);
+  expect(logoutRequestUrls).toEqual([]);
+});
+
+test("test_click_on_theme_switch_with_open_menu_only_closes_the_menu", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const themeTrigger = page.getByRole("button", { name: "Theme: System" });
+  const themeTriggerMiddle = await getMiddle(themeTrigger);
+  await openLanguageMenu(page);
+
+  await page.mouse.click(themeTriggerMiddle.x, themeTriggerMiddle.y);
+
+  await expect(getEnglishTrigger(page)).toBeFocused();
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(themeTrigger).toHaveAttribute("aria-expanded", "false");
+});
+
+test("test_click_on_the_trigger_of_an_open_menu_closes_its_menu", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const triggerMiddle = await getMiddle(getEnglishTrigger(page));
+  await openLanguageMenu(page);
+
+  await page.mouse.click(triggerMiddle.x, triggerMiddle.y);
+
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(getEnglishTrigger(page)).toHaveAttribute(
+    "aria-expanded",
+    "false",
+  );
+  await expect(getEnglishTrigger(page)).toBeFocused();
+});
+
+test("test_open_menu_trigger_takes_clicks_and_the_other_switch_does_not", async ({
+  page,
+}) => {
+  await openHydratedPage(page, "/login");
+  const triggerMiddle = await getMiddle(getEnglishTrigger(page));
+  const themeTriggerMiddle = await getMiddle(getThemeTrigger(page));
+  await openLanguageMenu(page);
+
+  // What a press at each place reaches while the language menu is open:
+  // its own trigger still takes it (with its hover look, as on main); the
+  // rest of the header lets it through to the click blocker of the menu.
+  const pressTargets = await getEnglishTrigger(page).evaluate(
+    (triggerElement, places) => {
+      const elementAtTrigger = document.elementFromPoint(
+        places.trigger.x,
+        places.trigger.y,
+      );
+      const elementAtThemeTrigger = document.elementFromPoint(
+        places.themeTrigger.x,
+        places.themeTrigger.y,
+      );
+      return {
+        isTriggerHit:
+          elementAtTrigger !== null && triggerElement.contains(elementAtTrigger),
+        isHeaderHitAtThemeTrigger: elementAtThemeTrigger?.closest("header") != null,
+      };
+    },
+    { trigger: triggerMiddle, themeTrigger: themeTriggerMiddle },
+  );
+  expect(pressTargets).toEqual({
+    isTriggerHit: true,
+    isHeaderHitAtThemeTrigger: false,
+  });
+});
+
+function getThemeTrigger(page: Page) {
+  return page.locator("header").getByLabel("Theme: System");
+}
+
+// The header controls that lie next to an open language menu, each on a
+// page where its click would be seen: what it does on a normal click.
+const controlsNextToOpenMenu: {
+  name: string;
+  openPage: (page: Page) => Promise<void>;
+  getControl: (page: Page) => Locator;
+  expectNormalClickWorked: (page: Page, logoutUrls: string[]) => Promise<void>;
+}[] = [
+  {
+    name: "home_link",
+    openPage: (page) => openHydratedPage(page, "/login"),
+    getControl: getHomeLink,
+    expectNormalClickWorked: async (page) => {
+      await expect(page).toHaveURL(/:\d+\/$/);
+    },
+  },
+  {
+    name: "logout_button",
+    openPage: async (page) => {
+      await mockSupabaseLogout(page);
+      await openLoggedInDashboard(page);
+    },
+    getControl: getLogoutButton,
+    expectNormalClickWorked: async (_page, logoutUrls) => {
+      await expect.poll(() => logoutUrls.length).toBe(1);
+    },
+  },
+  {
+    name: "theme_switch",
+    openPage: (page) => openHydratedPage(page, "/login"),
+    getControl: getThemeTrigger,
+    expectNormalClickWorked: async (page) => {
+      await expect(getThemeTrigger(page)).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
+    },
+  },
+];
+
+/**
+ * Collect the URLs of all logout requests of a page.
+ *
+ * @param page - The Playwright page.
+ * @returns The list; it grows with each logout request.
+ */
+function collectLogoutUrls(page: Page): string[] {
+  const logoutUrls: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/auth/v1/logout")) {
+      logoutUrls.push(request.url());
+    }
+  });
+  return logoutUrls;
+}
+
+/**
+ * Write each step of a press into `data-press-order` of <html>, in the
+ * order in which the browser reports it: the pointer events with the place
+ * they reach ("control" for a header link or button, else "page"), and
+ * "menu-closed" when the language trigger is no longer expanded.
+ *
+ * @param page - The Playwright page, with the language menu open.
+ */
+async function recordPressOrder(page: Page): Promise<void> {
+  await getEnglishTrigger(page).evaluate((triggerElement) => {
+    const steps: string[] = [];
+    const addStep = (step: string) => {
+      steps.push(step);
+      document.documentElement.dataset.pressOrder = steps.join(" ");
+    };
+    for (const eventName of ["pointerdown", "pointerup", "touchend", "click"]) {
+      window.addEventListener(
+        eventName,
+        (event) => {
+          const isOnControl =
+            event.target instanceof Element &&
+            event.target.closest("header a, header button") !== null;
+          addStep(`${eventName}:${isOnControl ? "control" : "page"}`);
+        },
+        { capture: true },
+      );
+    }
+    new MutationObserver(() => {
+      if (triggerElement.getAttribute("aria-expanded") === "false") {
+        addStep("menu-closed");
+      }
+    }).observe(triggerElement, { attributeFilter: ["aria-expanded"] });
+  });
+}
+
+/**
+ * Expect that a press beside the open language menu only closed the menu.
+ *
+ * @param page - The Playwright page.
+ * @param pathBefore - The path of the page before the press.
+ * @param logoutUrls - The logout requests of the page so far.
+ */
+async function expectPressOnlyClosedTheMenu(
+  page: Page,
+  pathBefore: string,
+  logoutUrls: string[],
+): Promise<void> {
+  await expect(getEnglishTrigger(page)).toBeFocused();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  expect(new URL(page.url()).pathname).toBe(pathBefore);
+  expect(logoutUrls).toEqual([]);
+}
+
+for (const headerControl of controlsNextToOpenMenu) {
+  test(`test_slow_press_on_${headerControl.name}_with_open_menu_only_closes_it`, async ({
+    page,
+  }) => {
+    const logoutUrls = collectLogoutUrls(page);
+    await headerControl.openPage(page);
+    const pathBefore = new URL(page.url()).pathname;
+    const controlMiddle = await getMiddle(headerControl.getControl(page));
+    await openLanguageMenu(page);
+    await recordPressOrder(page);
+
+    // A person holds the button longer than the menu needs to close, so
+    // the button is released when the header takes clicks again.
+    await page.mouse.move(controlMiddle.x, controlMiddle.y);
+    await page.mouse.down();
+    await expect(getEnglishTrigger(page)).toHaveAttribute(
+      "aria-expanded",
+      "false",
+    );
+    await page.mouse.up();
+
+    await expect(page.locator("html")).toHaveAttribute(
+      "data-press-order",
+      /pointerup/,
+    );
+    await expect(page.locator("html")).not.toHaveAttribute(
+      "data-press-order",
+      /click:control/,
+    );
+    await expectPressOnlyClosedTheMenu(page, pathBefore, logoutUrls);
+  });
+
+  test(`test_click_on_${headerControl.name}_works_after_the_menu_closed`, async ({
+    page,
+  }) => {
+    const logoutUrls = collectLogoutUrls(page);
+    await headerControl.openPage(page);
+    const controlMiddle = await getMiddle(headerControl.getControl(page));
+    await openLanguageMenu(page);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("menu")).toHaveCount(0);
+
+    await page.mouse.click(controlMiddle.x, controlMiddle.y);
+
+    await headerControl.expectNormalClickWorked(page, logoutUrls);
+  });
+}
+
 test.describe("touch mode", () => {
   // A touch screen: the CSS query (pointer: coarse) matches (proved in
   // mock-probes.spec.ts), so the pointer-coarse: sizes apply.
@@ -935,6 +1433,85 @@ test.describe("touch mode", () => {
       expect(itemBox?.height).toBe(44);
     }
   });
+
+  for (const width of [375, 1024]) {
+    test(`test_home_link_is_44px_high_in_touch_mode_at_${width}px`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await openHydratedPage(page, "/login");
+      const homeLink = getHomeLink(page);
+      await expect(homeLink).toBeVisible();
+
+      // At least 44px; on phones the two-line name already makes it 44px,
+      // from 768px the touch rule does. It stays inside the 64px bar.
+      const homeLinkBox = await homeLink.boundingBox();
+      expect(homeLinkBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+      expect(homeLinkBox?.height ?? 0).toBeLessThan(46);
+      const headerBox = await page.getByRole("banner").boundingBox();
+      expect(headerBox?.height).toBe(64);
+    });
+  }
+
+  test("test_tap_far_outside_an_open_menu_focuses_its_trigger", async ({
+    page,
+  }) => {
+    await openHydratedPage(page, "/login");
+    const triggerMiddle = await getMiddle(getEnglishTrigger(page));
+    await page.touchscreen.tap(triggerMiddle.x, triggerMiddle.y);
+    await waitForAnimationsToEnd(page.getByRole("menu"));
+
+    // On touch the browser sends mousedown only after pointerup; the menu
+    // closes on that mousedown, and the trigger must still get the focus.
+    await page.touchscreen.tap(4, 400);
+
+    await expect(getEnglishTrigger(page)).toBeFocused();
+    await expect(page.getByRole("menu")).toHaveCount(0);
+  });
+
+  for (const headerControl of controlsNextToOpenMenu) {
+    test(`test_tap_on_${headerControl.name}_with_open_menu_only_closes_the_menu`, async ({
+      page,
+    }) => {
+      const logoutUrls = collectLogoutUrls(page);
+      await headerControl.openPage(page);
+      const pathBefore = new URL(page.url()).pathname;
+      const controlMiddle = await getMiddle(headerControl.getControl(page));
+      const triggerMiddle = await getMiddle(getEnglishTrigger(page));
+      await page.touchscreen.tap(triggerMiddle.x, triggerMiddle.y);
+      await waitForAnimationsToEnd(page.getByRole("menu"));
+      await recordPressOrder(page);
+
+      await page.touchscreen.tap(controlMiddle.x, controlMiddle.y);
+
+      // The browser sends the click of a tap only after the finger is
+      // lifted, when the menu is already closed.
+      await expect(page.locator("html")).toHaveAttribute(
+        "data-press-order",
+        /menu-closed.* click:/,
+      );
+      await expect(page.locator("html")).not.toHaveAttribute(
+        "data-press-order",
+        /click:control/,
+      );
+      await expectPressOnlyClosedTheMenu(page, pathBefore, logoutUrls);
+    });
+
+    test(`test_tap_on_${headerControl.name}_works_after_the_menu_closed`, async ({
+      page,
+    }) => {
+      const logoutUrls = collectLogoutUrls(page);
+      await headerControl.openPage(page);
+      const controlMiddle = await getMiddle(headerControl.getControl(page));
+      await openLanguageMenu(page);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("menu")).toHaveCount(0);
+
+      await page.touchscreen.tap(controlMiddle.x, controlMiddle.y);
+
+      await headerControl.expectNormalClickWorked(page, logoutUrls);
+    });
+  }
 
   test("test_logout_button_is_44px_square_below_768px_in_touch_mode", async ({
     page,

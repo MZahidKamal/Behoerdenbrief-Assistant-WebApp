@@ -25,6 +25,7 @@ import {
   startWithExpiredSession,
 } from "@/tests/e2e/support/mock-supabase-auth";
 import {
+  homeLinkText,
   openHydratedPage,
   setLocaleCookie,
   type EndToEndLocale,
@@ -969,6 +970,7 @@ test("test_register_focus_rings_are_visible_from_header_to_legal_links", async (
 }) => {
   await openHydratedPage(page, "/register");
   const expectedFocusNames = [
+    homeLinkText,
     "Language: EN",
     "Theme: System",
     "registration-email",

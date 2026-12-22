@@ -28,6 +28,7 @@ import {
   startWithExpiredSession,
 } from "@/tests/e2e/support/mock-supabase-auth";
 import {
+  homeLinkText,
   openHydratedPage,
   setLocaleCookie,
   type EndToEndLocale,
@@ -714,7 +715,7 @@ test("test_reduced_motion_stops_the_submit_spinner", async ({ page }) => {
   await expect(spinner).toHaveCSS("animation-name", "none");
 });
 
-// test_tab_order_starts_at_language_switch_then_login_fields in
+// test_tab_order_starts_at_home_link_then_header_and_login_fields in
 // site-header.spec.ts covers the header and the form; this test goes on
 // from the last form link to the legal links.
 test("test_tab_order_runs_from_form_links_to_legal_links", async ({ page }) => {
@@ -739,6 +740,7 @@ test("test_focus_rings_are_visible_on_form_and_legal_links", async ({
 }) => {
   await openHydratedPage(page, "/login");
   const expectedFocusNames = [
+    homeLinkText,
     "Language: EN",
     "Theme: System",
     "login-email",

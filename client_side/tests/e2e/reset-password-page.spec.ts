@@ -26,6 +26,7 @@ import {
   refuseSupabaseRecoveryLinkCheck,
 } from "@/tests/e2e/support/mock-supabase-auth";
 import {
+  homeLinkText,
   openHydratedPage,
   openPageAtWidth,
   setLocaleCookie,
@@ -603,6 +604,7 @@ test("test_reduced_motion_stops_the_reset_submit_sweeps", async ({ page }) => {
 
 // The focus order of the request step, header first (spec.md §3).
 const requestStepFocusNames = [
+  homeLinkText,
   "Language: EN",
   "Theme: System",
   "password-reset-email",
