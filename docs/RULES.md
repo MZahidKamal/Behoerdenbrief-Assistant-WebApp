@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.23
+**Document Version:** 0.24
 **Status:** Draft
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-22
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -364,9 +364,9 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 | Rule | Detail |
 |---|---|
 | What | `client_side/tests/visual/pages.spec.ts` compares the built pages (four widths), the Design System states that built pages show (1440 and 375 px) and the focus states (small clips at 1440 px) with the PNG baselines in `tests/visual/__screenshots__/`, in light and dark, in English and Bengali, with motion off (MEMORY D-309) |
-| Browser | Only the browser runs in the official Playwright image `mcr.microsoft.com/playwright:v1.66.0`, pinned by digest (the start command is in `playwright.visual.config.ts`), with host networking on 127.0.0.1:3200; the app and the tests run on the host. Start it before the run and stop it after. The image version must equal `@playwright/test` in `package.json`: an update changes both, the CI job `visual` and the config comment, and updates all baselines |
+| Browser | Only the browser runs in the official Playwright image `mcr.microsoft.com/playwright:v1.66.0`, pinned by digest (the start command is in `playwright.visual.config.ts`), with host networking on 127.0.0.1:3200; the app and the tests run on the host. Start it before the run and stop it after. Locally and in CI the script `tests/visual/support/start-browser-server.sh` starts it, mounted read only, with the browser switch `--disable-partial-raster`: without it the browser redraws only the changed part of a page, and the edges of that part can differ from load to load (MEMORY D-318). The script stops with an error when it does not find the browser file; never start the browser without the script, and never with `run-server --unsafe`. The image version must equal `@playwright/test` in `package.json`: an update changes both, the version in the script, the CI job `visual` and the config comment, and updates all baselines |
 | Run | `npm run test:visual` builds and starts the app on port 3100 like the E2E tests, so the client container is stopped first. CI runs the same in the job `visual` (ARCHITECTURE §13.3) |
-| Compare | Threshold 0 (exact colours) and at most 25 changed pixels per screenshot. Since T-439 the header flags are cut by an SVG clip path and the hairline glow has no `opacity` group, which had both changed from load to load (MEMORY D-311): 13 full runs on that code had no failure. A small change of the theme icon may remain; it stays under the cap. A new shape that changes from load to load is made stable in the app, not hidden by a higher cap |
+| Compare | Threshold 0 (exact colours) and at most 25 changed pixels per screenshot. Since T-439 the header flags are cut by an SVG clip path and the hairline glow has no `opacity` group, which had both changed from load to load (MEMORY D-311): 13 full runs on that code had no failure. Since T-452 the noise from a partial redraw is removed in the test browser (row Browser, MEMORY D-318). A shape that the app itself draws differently from load to load is still made stable in the app. The cap is never raised. Open: `login-light-en-1024` and `language-menu-light-en-1440`, cause not proven (MEMORY K-81) |
 | Update a baseline | Only after an approved design change (DESIGN_HANDOFF §9 step 6): run `npm run test:visual`, check that only the screenshots of the change fail, run `npm run test:visual:update`, compare every changed screenshot with `design.html`, and commit the PNGs in the code commit. A failed screenshot outside the change is a defect, not a new baseline |
 | New screen | A new page or state adds its case to `pages.spec.ts` and its baselines in the same task |
 
@@ -425,3 +425,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-19 | 0.21 | §1.5: `npm run test:e2e`; §10.2: Playwright test names (T-427, MEMORY D-158) |
 | 2026-12-21 | 0.22 | §1.5: `npm run test:visual`; new §10.4 Visual regression: browser image, run, compare limits, how a task updates a baseline (T-450, MEMORY D-309) |
 | 2026-12-21 | 0.23 | §10.4 Compare: the flag and hairline noise fixed in the app (T-439, MEMORY D-311); what remains; a shape that changes from load to load is made stable in the app, not hidden by a higher cap |
+| 2026-12-22 | 0.24 | §10.4 Browser: the start script with `--disable-partial-raster`, the same locally and in CI, and why; Compare: the noise from a partial redraw is removed in the test browser, noise of the app itself in the app, the cap is never raised (T-452, MEMORY D-318) |

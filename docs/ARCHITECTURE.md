@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.95
+**Document Version:** 0.96
 **Status:** Draft
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-22
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -372,7 +372,8 @@ client_side/
 ├── tests/
 │   ├── unit/                   # Vitest + RTL
 │   ├── e2e/                    # Playwright; support/: guard, mocks, helpers
-│   └── visual/                 # Screenshot compare; __screenshots__/: PNG baselines (RULES §10.4)
+│   └── visual/                 # Screenshot compare; __screenshots__/: PNG baselines;
+│                               #   support/start-browser-server.sh: browser start, local and CI (RULES §10.4)
 ├── playwright.config.ts        # E2E: build, start on port 3100, invented public values
 ├── playwright.visual.config.ts # Visual: E2E server, browser in the Playwright image on port 3200
 ├── instrumentation-client.ts   # Runs before the app is interactive: starts Sentry when NEXT_PUBLIC_SENTRY_DSN is set
@@ -849,6 +850,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 **Visual regression tests** (`tests/visual/`)
 
 - Playwright `toHaveScreenshot` against the same build and port as the E2E tests (`playwright.visual.config.ts`); only the browser runs in the official Playwright image, pinned by digest, on 127.0.0.1:3200 with host networking, so the screenshots are the same on the developer's machine and in CI (MEMORY D-309).
+- `tests/visual/support/start-browser-server.sh` starts the browser inside the image, the same locally and in CI, with the switch `--disable-partial-raster`: the browser then always redraws whole tiles, and a late change on a page leaves no different edges (MEMORY D-318). The script stops with an error when it does not find the browser file.
 - 66 tests with 224 PNG baselines: 11 pages at 1440, 1024, 768 and 375 px; 5 states (login error alert, register field errors, language menu, theme menu, profile loading) at 1440 and 375 px; these in light and dark, in English and Bengali; 4 focus states on the login page as small clips at 1440 px, in light and dark. Motion is off and the browser clock stops at the test start.
 - Compare: threshold 0 and at most 25 changed pixels per screenshot. How a task updates a baseline: RULES §10.4.
 
@@ -1110,7 +1112,8 @@ ci.yml — on every pull request to main and every push to main:
     → fail if openapi.json or schema.d.ts changed
   visual job (runs in client_side/, in parallel with the other jobs; 15 minutes):
     npm ci → start the browser server (official Playwright image, pinned by
-      digest, host networking, 127.0.0.1:3200) → wait for its port
+      digest, host networking, 127.0.0.1:3200, start-browser-server.sh as on
+      the developer's machine) → wait for its port; container log on failure
     → npm run test:visual (own build; screenshots compared with the baselines)
     → report and results uploaded on failure, 7 days (RULES §10.4)
   docker job (runs in server_side/, in parallel with the other jobs):
@@ -1273,3 +1276,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-20 | 0.93 | §3.2: error monitoring with `@sentry/react`, browser only, off while `NEXT_PUBLIC_SENTRY_DSN` is empty; §6: `instrumentation-client.ts` and `lib/sentry/` (T-369, MEMORY D-302) |
 | 2026-12-21 | 0.94 | §12.2: client image `node:26.15.0-trixie-slim` (MEMORY D-159) |
 | 2026-12-21 | 0.95 | §3.2 visual regression row; §6 `tests/visual/` and `playwright.visual.config.ts`; §9.1 visual row, §9.3 visual regression tests; §13.3 new `visual` job (T-450, MEMORY D-309) |
+| 2026-12-22 | 0.96 | §6, §9.3, §13.3: `start-browser-server.sh` starts the browser of the visual tests with `--disable-partial-raster`, the same locally and in CI (T-452, MEMORY D-318) |
