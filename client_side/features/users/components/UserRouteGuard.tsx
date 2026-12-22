@@ -25,6 +25,7 @@ import {
   isAccountDeletedError,
   isEndedSessionError,
 } from "@/lib/session-end";
+import { useQueryErrorWithRetry } from "@/lib/useQueryErrorWithRetry";
 
 /** Props of the UserRouteGuard component. */
 export type UserRouteGuardProps = {
@@ -57,17 +58,14 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
   if (status === "authenticated" && !hasBeenAuthenticated) {
     setHasBeenAuthenticated(true);
   }
-  // The last error of `GET /me`, set the same way: TanStack Query drops
-  // the error as soon as the request starts again.
-  const [lastOwnAccountError, setLastOwnAccountError] = useState(
-    ownAccountQuery.error,
-  );
-  if (
-    ownAccountQuery.error !== null &&
-    ownAccountQuery.error !== lastOwnAccountError
-  ) {
-    setLastOwnAccountError(ownAccountQuery.error);
-  }
+  // While the account loads again, the last error stays, so the button
+  // stays in the page and keeps the focus (S-08 v1.3 spec.md §3).
+  const {
+    error: ownAccountError,
+    isRequestRunning: isLoadingAccount,
+    errorCount: ownAccountErrorCount,
+    retry: loadAccountAgain,
+  } = useQueryErrorWithRetry(ownAccountQuery);
 
   const userRouteDecision = getUserRouteDecision({
     status,
@@ -93,12 +91,6 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
     return children;
   }
 
-  // While the account loads again, the last error stays, so the button
-  // stays in the page and keeps the focus (S-08 v1.3 spec.md §3).
-  const isLoadingAccount = ownAccountQuery.fetchStatus !== "idle";
-  const ownAccountError =
-    ownAccountQuery.error ?? (isLoadingAccount ? lastOwnAccountError : null);
-
   // A 401 or a deleted account ends the session in ExpiredSessionHandler,
   // so only the other errors show here.
   const isErrorShown =
@@ -117,7 +109,7 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
               <AlertTitle>{translateUserRouteGuard("errorTitle")}</AlertTitle>
               {/* A new element for each error, so a screen reader also
                   reads the same error a second time. */}
-              <AlertDescription key={ownAccountQuery.errorUpdateCount}>
+              <AlertDescription key={ownAccountErrorCount}>
                 {getApiErrorText(ownAccountError)}
               </AlertDescription>
               {/* 10px under the text (design.html). A busy button starts
@@ -130,7 +122,7 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
                   size="sm"
                   className="data-disabled:pointer-events-auto"
                   isLoading={isLoadingAccount}
-                  onClick={() => void ownAccountQuery.refetch()}
+                  onClick={loadAccountAgain}
                 >
                   {!isLoadingAccount && (
                     <RotateCw aria-hidden="true" data-icon="inline-start" />

@@ -2,6 +2,7 @@
  * Paths of the admin area and the links of its navigation (SCREENS S-16,
  * UI_DESIGN §7.3, MEMORY D-293).
  */
+import { Building2, type LucideIcon } from "lucide-react";
 
 /** The first page of the admin area; `/admin` redirects here. */
 export const adminAuthoritiesPath = "/admin/authorities";
@@ -12,6 +13,8 @@ export type AdminNavigationItem = {
   path: string;
   /** The key of the link text in the `adminNavigation` messages. */
   messageKey: "authoritiesLink";
+  /** The decorative icon before the text (S-16 v1.3 spec.md §2.2). */
+  icon: LucideIcon;
 };
 
 /**
@@ -19,5 +22,5 @@ export type AdminNavigationItem = {
  * adds its own page here, so no link points to a page that is not built.
  */
 export const adminNavigationItems: readonly AdminNavigationItem[] = [
-  { path: adminAuthoritiesPath, messageKey: "authoritiesLink" },
+  { path: adminAuthoritiesPath, messageKey: "authoritiesLink", icon: Building2 },
 ];

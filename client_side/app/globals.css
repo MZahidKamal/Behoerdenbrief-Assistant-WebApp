@@ -547,6 +547,141 @@
   }
 }
 
+/* The square mark of the admin gate (S-16 v1.3 design.html `gate-mark`): an
+   icon in the page colour on a brand gradient, with the ring and the glow
+   of the avatar. The size comes from the element. */
+@utility gate-mark {
+  display: grid;
+  flex: none;
+  place-items: center;
+  border-radius: var(--radius-card);
+  background: linear-gradient(140deg, var(--brand-indigo), var(--brand-sky));
+  color: var(--background);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--background) 60%, transparent), 0 0 36px color-mix(in srgb, var(--brand-indigo) 45%, transparent);
+
+  &.gate-mark-amber {
+    background: linear-gradient(140deg, var(--brand-amber), var(--brand-indigo));
+  }
+}
+
+/* The navigation rail of the admin area (S-16 v1.3 design.html
+   `admin-rail`): a glass panel with a 2px brand line on top. From 768px it
+   stays in view; in a window lower than the rail it scrolls inside, so
+   every link can be reached. */
+@utility admin-rail {
+  position: relative;
+  display: grid;
+  gap: 6px;
+  padding: 12px 10px 10px;
+  overflow: hidden;
+  border-radius: var(--radius-card);
+  background: var(--card-glass);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: inset 0 0 0 1px var(--border), var(--theme-shadow-float);
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 2px;
+    pointer-events: none;
+    background: linear-gradient(90deg, var(--brand-indigo), var(--brand-sky) 55%, var(--brand-amber));
+  }
+
+  @media (min-width: 48rem) {
+    position: sticky;
+    top: 24px;
+    max-height: calc(100svh - 48px);
+    overflow-y: auto;
+  }
+}
+
+/* A link of the admin rail (S-16 v1.3 design.html `admin-link`): icon and
+   text; a long text wraps. The rules of the open page come last, so it
+   keeps its look under the mouse. The focus ring lies inside the item,
+   because the rail cuts everything outside its edge. */
+@utility admin-rail-link {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-menu-item);
+  color: var(--muted-foreground);
+  transition: background-color var(--duration-fast) var(--ease-enter), color var(--duration-fast) var(--ease-enter), scale var(--duration-fast) var(--ease-enter);
+
+  & > svg {
+    flex: none;
+    width: 15px;
+    height: 15px;
+    color: var(--subtle-foreground);
+  }
+
+  & > span {
+    flex: 1;
+    min-width: 0;
+    padding-block: 6px;
+    overflow-wrap: anywhere;
+  }
+
+  &:hover {
+    background: var(--accent);
+    color: var(--foreground);
+  }
+
+  &:hover > svg {
+    color: var(--foreground);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+    color: var(--foreground);
+  }
+
+  &:active {
+    background: color-mix(in srgb, var(--foreground) 10%, transparent);
+    scale: 0.98;
+  }
+
+  &[aria-current="page"] {
+    background: color-mix(in srgb, var(--primary) 16%, transparent);
+    color: var(--foreground);
+  }
+
+  &[aria-current="page"] > svg {
+    color: var(--accent-text);
+  }
+
+  &[aria-current="page"]::before {
+    content: "";
+    position: absolute;
+    inset: 8px auto 8px 0;
+    width: 2px;
+    border-radius: 2px;
+    background: var(--accent-text);
+  }
+
+  @media (pointer: coarse) {
+    min-height: 44px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:active {
+      scale: none;
+    }
+  }
+}
+
+/* The link back to the user area, under a thin line (S-16 v1.3
+   design.html `admin-back`). */
+@utility admin-rail-back-link {
+  margin-top: 4px;
+  box-shadow: 0 -7px 0 -6px var(--border);
+}
+
 /* A link drawn as a glass card (S-09 v2.2 design.html `link-card`,
    `link-arrow`): icon tile, text and arrow, at least 88px high. On hover
    the arrow moves 3px to the right, not with reduce motion. The focus

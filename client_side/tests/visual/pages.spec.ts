@@ -16,6 +16,7 @@ import {
 import {
   buildOwnAccountResponse,
   holdGetOwnAccount,
+  mockAdminAccessCheck,
   mockAdminAccessCheckByAssuranceLevel,
   mockGetOwnAccount,
   mockGetOwnAccountError,
@@ -101,6 +102,26 @@ async function startAsUserWithTwoFactor(page: Page): Promise<void> {
   await startLoggedIn(page, { assuranceLevel: "aal2", factors });
   await mockGetOwnAccount(page, buildOwnAccountResponse());
   await mockSupabaseMfa(page, factors);
+}
+
+/**
+ * Start as the invented admin with 2FA, whose admin check is refused.
+ *
+ * @param page - The Playwright page.
+ * @param refusal - The status and the error code of the answer.
+ * @param refusal.status - The HTTP status.
+ * @param refusal.code - The API error code.
+ */
+async function startAsAdminWithRefusal(
+  page: Page,
+  refusal: { status: number; code: string },
+): Promise<void> {
+  await startLoggedIn(page, {
+    assuranceLevel: "aal2",
+    factors: [buildMockTotpFactor("verified")],
+  });
+  await mockGetOwnAccount(page, buildOwnAccountResponse({ role: "admin" }));
+  await mockAdminAccessCheck(page, refusal);
 }
 
 /**
@@ -286,6 +307,26 @@ const stateCases: VisualCase[] = [
     prepare: startAsUserWithTwoFactor,
     act: (page) => openSectionForm(page, "two-factor-title"),
     readyElement: (page) => page.locator("#two-factor-turn-off-code"),
+  },
+  {
+    // S-16: the alert with "Try again" when the admin check fails; a 4xx
+    // answer, so the query does not try again by itself.
+    name: "admin_check_error",
+    path: "/admin/authorities",
+    prepare: (page) =>
+      startAsAdminWithRefusal(page, { status: 429, code: "rate_limited" }),
+    readyElement: (page) => page.locator("main [data-slot='alert']"),
+  },
+  {
+    // S-16: the admin session is over after 8 hours.
+    name: "admin_session_expired",
+    path: "/admin/authorities",
+    prepare: (page) =>
+      startAsAdminWithRefusal(page, {
+        status: 403,
+        code: "admin_session_expired",
+      }),
+    readyElement: (page) => page.locator("main [data-slot='alert']"),
   },
 ];
 

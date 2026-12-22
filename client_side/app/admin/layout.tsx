@@ -6,6 +6,7 @@
  */
 import type { ReactNode } from "react";
 
+import { UserPage } from "@/components/ui/UserPage";
 import { AdminNavigation } from "@/features/admin/components/AdminNavigation";
 import { AdminRouteGuard } from "@/features/admin/components/AdminRouteGuard";
 import { UserRouteGuard } from "@/features/users/components/UserRouteGuard";
@@ -21,10 +22,12 @@ export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
     <UserRouteGuard>
       <AdminRouteGuard>
-        <div className="flex flex-col gap-8 md:flex-row">
-          <AdminNavigation />
-          <div className="min-w-0 flex-1">{children}</div>
-        </div>
+        <UserPage>
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 md:grid-cols-[248px_minmax(0,1fr)] md:gap-8 lg:gap-10">
+            <AdminNavigation />
+            <div data-slot="admin-page">{children}</div>
+          </div>
+        </UserPage>
       </AdminRouteGuard>
     </UserRouteGuard>
   );
