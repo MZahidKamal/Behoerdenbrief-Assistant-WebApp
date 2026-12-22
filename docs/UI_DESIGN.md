@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.23
+**Document Version:** 0.24
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -203,8 +203,10 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 
 ### 7.4 Public and auth pages
 
-- Public pages: top bar (logo, language switch, login link), content up to 1180 px, footer (Impressum · Datenschutz · AGB).
-- Auth pages (S-03 v2.1, TASKS T-440, MEMORY D-312): **no info panel**. From 1024 px two columns 1.1fr / .9fr: the tagline and the three numbered points (Bengali help, privacy, EU data; 11 px mono numbers) on the left, the glass card on the right. Below 1024 px one centred column of at most 480 px with the tagline and the points (one wrapping row) above the card. Orbit rings behind the tagline from 768 px, decoration only. The legal links sit centred under the card. The last word of the page title and the tagline text after its last comma are in the italic accent (`accent-word`: gradient text, `line-height: 1`, so a Bengali title line keeps its height). The submit button has one light sweep (`btn-sweep`, off when disabled or with reduced motion); the help and legal links are 44 px high on touch (`tap-target`); the show/hide password button is 32 px, 44 px on touch. The form title is the page `h1` (TASKS T-435).
+- Every page, also in the user and admin area, ends with the one site footer (site-footer v1.0, TASKS T-454): the still 20 px logo mark, the copyright line and the links Impressum · Datenschutz · AGB, in `--muted-foreground`. Behind every page lies the aurora field (TASKS T-451, MEMORY D-321), decoration only and one window high.
+- Text that lies directly on the aurora field never uses `--subtle-foreground` or `--success`, because both can fall below 4.5:1 there (on a card they are fine); every new page joins the list in `client_side/tests/e2e/support/built-pages.ts`, so the contrast test covers it.
+- Public pages: top bar (logo, language switch, login link), content up to 1180 px, the site footer.
+- Auth pages (S-03 v2.1, TASKS T-440, MEMORY D-312): **no info panel**. From 1024 px two columns 1.1fr / .9fr: the tagline and the three numbered points (Bengali help, privacy, EU data; 11 px mono numbers) on the left, the glass card on the right. Below 1024 px one centred column of at most 480 px with the tagline and the points (one wrapping row) above the card. Orbit rings behind the tagline from 768 px, decoration only. The legal links are in the site footer. The last word of the page title and the tagline text after its last comma are in the italic accent (`accent-word`: gradient text, `line-height: 1`, so a Bengali title line keeps its height). The submit button has one light sweep (`btn-sweep`, off when disabled or with reduced motion); the help and legal links are 44 px high on touch (`tap-target`); the show/hide password button is 32 px, 44 px on touch. The form title is the page `h1` (TASKS T-435).
 
 ## 8. Icons
 
@@ -316,7 +318,7 @@ Every data area has these states. Texts come from the message files.
 
 | Area | Rule |
 |---|---|
-| Contrast | Text at least 4.5:1, large text and UI parts at least 3:1 (all tokens in §3.2 pass) |
+| Contrast | Text at least 4.5:1, large text and UI parts at least 3:1 (all tokens in §3.2 pass; directly on the aurora field: §7.4) |
 | Touch targets | At least **44 × 44 px** on touch screens, 8 px gap between targets; at least 24 × 24 px with a mouse (WCAG 2.5.8) |
 | Focus | Visible focus on every focusable element, never removed (the look below is built today; Design System v2.1 `spec.md` §3.2 supersedes it in TASKS T-434, MEMORY D-294): inputs show a 2 px `--ring` border plus the 4 px `--focus-halo` and no outline; every other element shows a 2 px `--ring` outline with 2 px offset; focused elements are never hidden under sticky bars (WCAG 2.4.11) |
 | Keyboard | Everything usable by keyboard; logical tab order; a "skip to content" link; dialogs trap focus and return it on close |
@@ -442,3 +444,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-21 | 0.21 | §5: page padding 40 px desktop and content 1180 px, the built values of site-header v2.1; §7: content up to 1180 px (breakpoint table, `2xl` note, public pages); §18.1: the logo mark is in the site header next to the serif word mark (T-439, MEMORY D-311) |
 | 2026-12-21 | 0.22 | §7: the auth pages of S-03 v2.1 as built in T-440 (two columns from 1024 px, intro above the card below, orbit rings from 768 px, glass card, accent word, one light sweep, 44 px touch links, 32 px show/hide button); §9.3: `MidnightPanel` removed (MEMORY D-312) |
 | 2026-12-22 | 0.23 | §11: forms on the pages after the login use the full content width instead of one column up to 640 px (MEMORY D-316) |
+| 2026-12-22 | 0.24 | §7.4: the site footer and the aurora field on every page, the legal links of the auth pages moved into the footer, and which text colours never lie directly on the field; contrast row points to it (MEMORY D-321) |
