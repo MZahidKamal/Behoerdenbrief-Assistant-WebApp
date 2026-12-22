@@ -9,13 +9,19 @@ import endToEndConfig from "./playwright.config";
  * The tests and the app run on the host; only the browser runs in the
  * official Playwright image, so the pixels are the same on every machine
  * and in CI. Start it first, with host networking (Docker Desktop:
- * "Enable host networking"), bound to 127.0.0.1 only:
+ * "Enable host networking"), bound to 127.0.0.1 only, from client_side:
  *
  *   docker run --rm --init --network host
+ *     -v "${PWD}/tests/visual/support:/visual-support:ro"
  *     mcr.microsoft.com/playwright:v1.66.0@sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b
- *     /bin/sh -c "npx -y playwright@1.66.0 run-server --port 3200 --host 127.0.0.1"
+ *     /bin/sh /visual-support/start-browser-server.sh
  *
- * The image version must match @playwright/test in package.json.
+ * The script starts the browser with --disable-partial-raster. Without it
+ * the browser redraws only the changed part of a page, and the edges of
+ * that part can differ from load to load (MEMORY D-318).
+ *
+ * The image version must match @playwright/test in package.json and the
+ * version in the script.
  */
 
 // The browser server in the container (host networking).
@@ -50,9 +56,9 @@ export default defineConfig({
       caret: "hide",
       scale: "css",
       // Exact colours: the default 0.2 hides a small token colour change.
-      // Up to 25 changed pixels pass: from load to load only the header UK
-      // flag and theme icon differ, by 5 to 17 pixels, mostly at 375 px.
-      // Real changes move far more pixels (MEMORY D-309).
+      // Up to 25 changed pixels pass. The cap is never raised: noise is
+      // removed at its cause (RULES §10.4). Real changes move far more
+      // pixels (MEMORY D-309).
       threshold: 0,
       maxDiffPixels: 25,
     },

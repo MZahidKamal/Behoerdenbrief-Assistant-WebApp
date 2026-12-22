@@ -326,12 +326,15 @@ jobs:
 
       # The browser server of playwright.visual.config.ts, on 127.0.0.1:3200
       # with host networking. The image version must match @playwright/test
-      # in package.json: update both together (RULES §10.4).
+      # in package.json: update both together (RULES §10.4). The start script
+      # is the same as on the developer's machine (MEMORY D-318). No --rm:
+      # after a failed start the next step still shows the container log.
       - name: Start the browser server (Playwright image)
         run: >-
-          docker run -d --rm --init --name visual-browser --network host
+          docker run -d --init --name visual-browser --network host
+          -v "${PWD}/tests/visual/support:/visual-support:ro"
           mcr.microsoft.com/playwright:v1.66.0@sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b
-          /bin/sh -c "npx -y playwright@1.66.0 run-server --port 3200 --host 127.0.0.1"
+          /bin/sh /visual-support/start-browser-server.sh
 
       - name: Wait for the browser server
         run: |
