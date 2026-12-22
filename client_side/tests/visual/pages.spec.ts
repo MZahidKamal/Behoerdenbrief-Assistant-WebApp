@@ -18,6 +18,7 @@ import {
   holdGetOwnAccount,
   mockAdminAccessCheckByAssuranceLevel,
   mockGetOwnAccount,
+  mockGetOwnAccountError,
 } from "@/tests/e2e/support/mock-api";
 import {
   buildMockTotpFactor,
@@ -224,6 +225,17 @@ const stateCases: VisualCase[] = [
     },
     readyElement: (page) => page.getByRole("status").first(),
     holdsRequest: true,
+  },
+  {
+    // The error alert with "Try again" when GET /api/v1/me fails; a 4xx
+    // answer, so the query does not try again by itself.
+    name: "account_error",
+    path: "/profile",
+    prepare: async (page) => {
+      await startLoggedIn(page);
+      await mockGetOwnAccountError(page, 429, "rate_limited");
+    },
+    readyElement: (page) => page.locator("[data-slot='alert'] button"),
   },
 ];
 

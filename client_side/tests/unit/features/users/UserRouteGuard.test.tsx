@@ -255,6 +255,79 @@ describe("UserRouteGuard", () => {
     });
   });
 
+  it("test_user_route_guard_keeps_retry_button_while_loading_again", async () => {
+    // Arrange: the first `GET /me` fails, the second answers slowly.
+    let refuseSlowAnswer: (error: ApiError) => void = () => {};
+    fakeApiClient.requestApi
+      .mockRejectedValueOnce(buildApiError(503, "service_unavailable"))
+      .mockImplementationOnce(
+        () =>
+          new Promise((_resolve, reject) => {
+            refuseSlowAnswer = reject;
+          }),
+      );
+    renderUserRouteGuard("authenticated", "/dashboard");
+    const retryButton = await screen.findByRole("button", {
+      name: userRouteGuardTexts.retryButton,
+    });
+    retryButton.focus();
+
+    // Act: two clicks, the second while the account loads.
+    fireEvent.click(retryButton);
+    await waitFor(() => {
+      expect(fakeApiClient.requestApi).toHaveBeenCalledTimes(2);
+    });
+    await waitFor(() => {
+      expect(retryButton.getAttribute("aria-busy")).toBe("true");
+    });
+    fireEvent.click(retryButton);
+
+    // Assert: the same button is in the page, focused and busy; a screen
+    // reader hears that the account loads; no third request.
+    expect(document.activeElement).toBe(retryButton);
+    expect(screen.queryByText(userRouteGuardTexts.errorTitle)).not.toBeNull();
+    expect(screen.queryByRole("status")?.textContent).toBe(
+      userRouteGuardTexts.loadingText,
+    );
+    expect(fakeApiClient.requestApi).toHaveBeenCalledTimes(2);
+
+    // Act: the second answer is another error.
+    await act(async () => {
+      refuseSlowAnswer(buildApiError(429, "rate_limited"));
+    });
+
+    // Assert: the new error shows, and the button is ready and focused.
+    await waitFor(() => {
+      expect(retryButton.getAttribute("aria-busy")).toBeNull();
+    });
+    expect(document.activeElement).toBe(retryButton);
+    expect(screen.queryByText(errorTexts.rate_limited)).not.toBeNull();
+    expect(screen.queryByText(errorTexts.service_unavailable)).toBeNull();
+    expect(screen.queryByRole("status")?.textContent).toBe("");
+  });
+
+  it("test_user_route_guard_adds_error_text_again_after_same_error", async () => {
+    // Arrange: `GET /me` fails twice in the same way.
+    fakeApiClient.requestApi.mockRejectedValue(
+      buildApiError(503, "service_unavailable"),
+    );
+    renderUserRouteGuard("authenticated", "/dashboard");
+    const firstErrorText = await screen.findByText(
+      errorTexts.service_unavailable,
+    );
+
+    // Act
+    fireEvent.click(
+      screen.getByRole("button", { name: userRouteGuardTexts.retryButton }),
+    );
+
+    // Assert: a new element in the alert, so a screen reader reads it again.
+    await waitFor(() => {
+      expect(firstErrorText.isConnected).toBe(false);
+    });
+    expect(screen.queryByText(errorTexts.service_unavailable)).not.toBeNull();
+  });
+
   it("test_user_route_guard_redirects_again_after_navigation", async () => {
     // Arrange: a verified account was already sent on once.
     fakeApiClient.requestApi.mockResolvedValue(

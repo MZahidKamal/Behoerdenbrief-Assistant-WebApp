@@ -18,6 +18,11 @@ import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Field, FieldMessages, FieldRow } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  markLabelInText,
+  useAddressFieldLabels,
+  type FieldLabel,
+} from "@/features/profile/address-field-labels";
 import { useChangeOwnAccount } from "@/features/profile/hooks/useChangeOwnAccount";
 import { getOwnAccountChangeFieldErrors } from "@/features/profile/own-account-change-api-errors";
 import {
@@ -101,6 +106,11 @@ function getErrorId(fieldName: PersonalDataFieldName): string {
   return `${fieldIds[fieldName]}-error`;
 }
 
+/** Build the label of a field without German words. */
+function buildPlainLabel(labelText: string): FieldLabel {
+  return { text: labelText, content: labelText };
+}
+
 /** The props of the personal data form. */
 type PersonalDataFormProps = {
   /** The own account the form starts from. */
@@ -126,6 +136,7 @@ export function PersonalDataForm({
   const translateRegistration = useTranslations("registration");
   const translateCompleteProfile = useTranslations("completeProfile");
   const translateFieldError = useTranslations("fieldErrors");
+  const addressFieldLabels = useAddressFieldLabels();
   const fieldErrorMessages = useMessages().fieldErrors;
   const getApiErrorText = useApiErrorText();
   const changeOwnAccount = useChangeOwnAccount();
@@ -183,13 +194,11 @@ export function PersonalDataForm({
 
   // The label of each field: the name and date labels of the registration
   // and the address labels of the profile completion (MEMORY D-240).
-  const fieldLabelTexts: Record<PersonalDataFieldName, string> = {
-    firstName: translateRegistration("firstNameLabel"),
-    lastName: translateRegistration("lastNameLabel"),
-    dateOfBirth: translateRegistration("dateOfBirthLabel"),
-    addressLine: translateCompleteProfile("addressLineLabel"),
-    postalCode: translateCompleteProfile("postalCodeLabel"),
-    city: translateCompleteProfile("cityLabel"),
+  const fieldLabels: Record<PersonalDataFieldName, FieldLabel> = {
+    firstName: buildPlainLabel(translateRegistration("firstNameLabel")),
+    lastName: buildPlainLabel(translateRegistration("lastNameLabel")),
+    dateOfBirth: buildPlainLabel(translateRegistration("dateOfBirthLabel")),
+    ...addressFieldLabels,
   };
 
   /** Give the text of a field's error, or undefined when it has none. */
@@ -256,7 +265,9 @@ export function PersonalDataForm({
     const errorText = getFieldErrorText(fieldName);
     return (
       <Field isInFieldRow={isInFieldRow}>
-        <Label htmlFor={fieldIds[fieldName]}>{fieldLabelTexts[fieldName]}</Label>
+        <Label htmlFor={fieldIds[fieldName]}>
+          {fieldLabels[fieldName].content}
+        </Label>
         <Input
           id={fieldIds[fieldName]}
           type="text"
@@ -312,10 +323,13 @@ export function PersonalDataForm({
           title={translateCompleteProfile("errorSummaryTitle")}
           items={errorSummaryItems.map(({ fieldName, errorText }) => ({
             targetId: fieldIds[fieldName],
-            text: translateCompleteProfile("errorSummaryItem", {
-              fieldLabel: fieldLabelTexts[fieldName],
-              errorText,
-            }),
+            text: markLabelInText(
+              translateCompleteProfile("errorSummaryItem", {
+                fieldLabel: fieldLabels[fieldName].text,
+                errorText,
+              }),
+              fieldLabels[fieldName],
+            ),
           }))}
         />
       )}

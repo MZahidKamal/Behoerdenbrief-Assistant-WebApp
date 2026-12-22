@@ -6,6 +6,7 @@
  * goes to profile completion, and a page shows only after `GET /me`. It
  * only leads the user; the API checks every request (API_DESIGN §2.2).
  */
+import { RotateCw } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useState, type ReactNode } from "react";
@@ -13,6 +14,8 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LoadingText } from "@/components/ui/LoadingText";
+import { StatusSheet } from "@/components/ui/StatusSheet";
+import { UserPage } from "@/components/ui/UserPage";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 import { getUserRouteDecision } from "@/features/users/user-route-guard";
 import { useApiErrorText } from "@/lib/api";
@@ -54,6 +57,17 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
   if (status === "authenticated" && !hasBeenAuthenticated) {
     setHasBeenAuthenticated(true);
   }
+  // The last error of `GET /me`, set the same way: TanStack Query drops
+  // the error as soon as the request starts again.
+  const [lastOwnAccountError, setLastOwnAccountError] = useState(
+    ownAccountQuery.error,
+  );
+  if (
+    ownAccountQuery.error !== null &&
+    ownAccountQuery.error !== lastOwnAccountError
+  ) {
+    setLastOwnAccountError(ownAccountQuery.error);
+  }
 
   const userRouteDecision = getUserRouteDecision({
     status,
@@ -79,28 +93,62 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
     return children;
   }
 
+  // While the account loads again, the last error stays, so the button
+  // stays in the page and keeps the focus (S-08 v1.3 spec.md §3).
+  const isLoadingAccount = ownAccountQuery.fetchStatus !== "idle";
+  const ownAccountError =
+    ownAccountQuery.error ?? (isLoadingAccount ? lastOwnAccountError : null);
+
   // A 401 or a deleted account ends the session in ExpiredSessionHandler,
   // so only the other errors show here.
-  const ownAccountError = ownAccountQuery.error;
-  const isShownError =
+  const isErrorShown =
     decisionKind === "wait" &&
     status === "authenticated" &&
     ownAccountError !== null &&
     !isEndedSessionError(ownAccountError) &&
     !isAccountDeletedError(ownAccountError);
-  if (isShownError) {
-    return (
-      <div className="flex flex-col items-start gap-4">
-        <Alert variant="error">
-          <AlertTitle>{translateUserRouteGuard("errorTitle")}</AlertTitle>
-          <AlertDescription>{getApiErrorText(ownAccountError)}</AlertDescription>
-        </Alert>
-        <Button type="button" onClick={() => void ownAccountQuery.refetch()}>
-          {translateUserRouteGuard("retryButton")}
-        </Button>
-      </div>
-    );
-  }
 
-  return <LoadingText text={translateUserRouteGuard("loadingText")} />;
+  return (
+    <UserPage>
+      <StatusSheet>
+        {isErrorShown ? (
+          <>
+            <Alert variant="error">
+              <AlertTitle>{translateUserRouteGuard("errorTitle")}</AlertTitle>
+              {/* A new element for each error, so a screen reader also
+                  reads the same error a second time. */}
+              <AlertDescription key={ownAccountQuery.errorUpdateCount}>
+                {getApiErrorText(ownAccountError)}
+              </AlertDescription>
+              {/* 10px under the text (design.html). A busy button starts
+                  no second request. It still takes the mouse, or a second
+                  click would land behind it and remove the focus. */}
+              <div className="col-start-2 pt-[7px]">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  className="data-disabled:pointer-events-auto"
+                  isLoading={isLoadingAccount}
+                  onClick={() => void ownAccountQuery.refetch()}
+                >
+                  {!isLoadingAccount && (
+                    <RotateCw aria-hidden="true" data-icon="inline-start" />
+                  )}
+                  {translateUserRouteGuard("retryButton")}
+                </Button>
+              </div>
+            </Alert>
+            {/* Always there with the alert, so a screen reader hears that
+                the account loads again. */}
+            <p role="status" className="sr-only">
+              {isLoadingAccount && translateUserRouteGuard("loadingText")}
+            </p>
+          </>
+        ) : (
+          <LoadingText text={translateUserRouteGuard("loadingText")} />
+        )}
+      </StatusSheet>
+    </UserPage>
+  );
 }
