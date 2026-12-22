@@ -1,9 +1,9 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.26
+**Document Version:** 0.27
 **Status:** Draft
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-23
 
 > This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
 > Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a · Design handoff to the design team: DESIGN_HANDOFF.md
@@ -132,7 +132,7 @@ Type scale (phone / from 768 px; Design System v2.1, MEMORY D-298):
 
 | Token | English | Bengali | Use |
 |---|---|---|---|
-| `text-display` | 40 / 44 px · 60 / 63 px | 32 / 52 px · 46 / 74 px | Auth and landing hero; page title on the wide user page (S-08, S-09, S-13; MEMORY D-322, D-323) |
+| `text-display` | 40 / 44 px · 60 / 63 px | 32 / 52 px · 46 / 74 px | Auth and landing hero; page title on the wide user page (S-08, S-09, S-13), of the admin 2FA gate (S-16) and of the 404 page (S-25) (MEMORY D-322, D-323, D-324) |
 | `text-h1` | 32 / 36 px · 40 / 44 px | 26 / 42 px · 32 / 52 px | Page title on the other pages |
 | `text-h2` | 22 / 26 px · 26 / 30 px | 20 / 32 px · 22 / 36 px | Section title |
 | `text-h3` | 16 / 22 px | 16 / 26 px | Card title |
@@ -198,7 +198,8 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 ### 7.3 Admin area
 
 - Same shell as the user area, with its own sidebar items: Authorities · Sources · Plans · Usage · Users · Billing · MCP tokens · Audit log, and a link back to the user area.
-- A visible "Admin" label in the page header, so admin and user areas are never confused.
+- Built so far (S-16 v1.3, TASKS T-449, MEMORY D-324): a glass rail with the links of the built admin pages, above the page on phones and 248 px wide beside it from 768 px, where it stays in view.
+- A visible "Admin" label at the top of the rail, so admin and user areas are never confused.
 - Tables are the main element; on phones they become stacked cards.
 
 ### 7.4 Public and auth pages
@@ -447,3 +448,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-22 | 0.24 | §7.4: the site footer and the aurora field on every page, the legal links of the auth pages moved into the footer, and which text colours never lie directly on the field; contrast row points to it (MEMORY D-321) |
 | 2026-12-22 | 0.25 | Type scale: `text-display` is also the page title of S-08 and S-09; §11: S-08 uses the full content width, only S-13 still shows the 640 px column (TASKS T-444, T-445, MEMORY D-322) |
 | 2026-12-22 | 0.26 | §9.2: new Button variant `destructive-filled` and its use; type scale: `text-display` is also the page title of S-13; §11: S-13 uses the full content width, and a submit button keeps the focus in the field while it is pressed (TASKS T-446, T-456, MEMORY D-323, K-86) |
+| 2026-12-23 | 0.27 | §7.3: the navigation rail of the admin area as built, with the "Admin" label on top; type scale: `text-display` is also the title of the admin 2FA gate and the 404 page (TASKS T-449, T-447, MEMORY D-324) |

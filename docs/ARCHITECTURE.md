@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.00
+**Document Version:** 1.01
 **Status:** Draft
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-23
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -851,7 +851,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 
 - Playwright `toHaveScreenshot` against the same build and port as the E2E tests (`playwright.visual.config.ts`); only the browser runs in the official Playwright image, pinned by digest, on 127.0.0.1:3200 with host networking, so the screenshots are the same on the developer's machine and in CI (MEMORY D-309).
 - `tests/visual/support/start-browser-server.sh` starts the browser inside the image, the same locally and in CI, with the switch `--disable-partial-raster`: the browser then always redraws whole tiles, and a late change on a page leaves no different edges (MEMORY D-318). The script stops with an error when it does not find the browser file.
-- 82 tests with 256 PNG baselines: 11 pages at 1440, 1024, 768 and 375 px; 9 states (login error alert, register field errors, language menu, theme menu, profile loading, account error, personal data form, password form with 2FA, turn off 2FA) at 1440 and 375 px; these in light and dark, in English and Bengali; 4 focus states on the login page as small clips at 1440 px, in light and dark. Motion is off, and the browser clock stands on a fixed day in 2026, so the year in the footer never changes.
+- 90 tests with 272 PNG baselines: 11 pages at 1440, 1024, 768 and 375 px; 11 states (login error alert, register field errors, language menu, theme menu, profile loading, account error, personal data form, password form with 2FA, turn off 2FA, admin check error, ended admin session) at 1440 and 375 px; these in light and dark, in English and Bengali; 4 focus states on the login page as small clips at 1440 px, in light and dark. Motion is off, and the browser clock stands on a fixed day in 2026, so the year in the footer never changes.
 - Compare: threshold 0 and at most 25 changed pixels per screenshot. How a task updates a baseline: RULES §10.4.
 
 ### 9.4 LLM and RAG evaluation
@@ -1281,3 +1281,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-22 | 0.98 | §9.3: 70 visual tests with 232 baselines, new state "account error" (T-444, MEMORY D-322) |
 | 2026-12-22 | 0.99 | §9.3: 82 visual tests with 256 baselines, three new states of `/profile` (T-456, MEMORY D-323); the browser clock stands on a fixed day since T-454, it does not stop at the test start |
 | 2026-12-22 | 1.00 | §13.3: the `frontend` job has 15 minutes, its E2E tests run with the default 2 workers (MEMORY D-323) |
+| 2026-12-23 | 1.01 | §9.3: 90 visual tests with 272 baselines, two new states of the admin gate (T-449, MEMORY D-324) |
