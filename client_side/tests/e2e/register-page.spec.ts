@@ -15,6 +15,7 @@ import {
   getBox,
   getLinkLook,
   getTokenColour,
+  getVerticalGap,
 } from "@/tests/e2e/support/layout-helpers";
 import {
   holdCreateRegistration,
@@ -114,21 +115,6 @@ const alertStateAnswers = {
   reactivation_available: { status: 409, code: "reactivation_available" },
   general_error: { status: 503, code: "service_unavailable" },
 };
-
-/**
- * Give the space between the bottom of one box and the top of the next,
- * rounded to whole pixels.
- *
- * @param upperBox - The box above.
- * @param lowerBox - The box below.
- * @returns The vertical space in CSS pixels.
- */
-function getVerticalGap(
-  upperBox: { y: number; height: number },
-  lowerBox: { y: number },
-): number {
-  return Math.round(lowerBox.y - (upperBox.y + upperBox.height));
-}
 
 /**
  * Open the register page at a width, in a tall window.

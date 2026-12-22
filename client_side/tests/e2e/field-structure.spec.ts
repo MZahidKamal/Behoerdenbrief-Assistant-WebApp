@@ -9,7 +9,11 @@
 import type { Page } from "@playwright/test";
 
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
-import { getBox, getTokenColour } from "@/tests/e2e/support/layout-helpers";
+import {
+  getBox,
+  getTokenColour,
+  getVerticalGap,
+} from "@/tests/e2e/support/layout-helpers";
 import { openLoggedInPageAtWidth } from "@/tests/e2e/support/logged-in-page";
 import { buildOwnAccountResponse } from "@/tests/e2e/support/mock-api";
 import { mockSupabaseRecoveryLinkCheck } from "@/tests/e2e/support/mock-supabase-auth";
@@ -69,20 +73,6 @@ const hintFieldCases: HintFieldCase[] = [
     },
   },
 ];
-
-/**
- * Give the vertical space between two boxes, rounded to whole pixels.
- *
- * @param upperBox - The box above.
- * @param lowerBox - The box below.
- * @returns The vertical space in CSS pixels.
- */
-function getVerticalGap(
-  upperBox: { y: number; height: number },
-  lowerBox: { y: number },
-): number {
-  return Math.round(lowerBox.y - (upperBox.y + upperBox.height));
-}
 
 /**
  * Give the computed look of a message text: size, weight, line height and
