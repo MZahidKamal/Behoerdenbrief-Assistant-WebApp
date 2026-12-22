@@ -48,4 +48,36 @@ describe("DashboardPage", () => {
     expect(profileLink).not.toBeNull();
     expect((profileLink as HTMLElement).getAttribute("href")).toBe("/profile");
   });
+
+  it("test_render_dashboard_page_hides_icons_of_profile_card", () => {
+    // Act
+    render(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <DashboardPage />
+      </NextIntlClientProvider>,
+    );
+
+    // Assert: the person icon and the arrow are decoration.
+    const icons = Array.from(
+      screen.getByRole("link").querySelectorAll("svg"),
+    );
+    expect(
+      icons.map((icon) => icon.closest('[aria-hidden="true"]') !== null),
+    ).toEqual([true, true]);
+  });
+
+  it("test_render_dashboard_page_shows_whole_title_as_accent_word", () => {
+    // Act
+    render(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <DashboardPage />
+      </NextIntlClientProvider>,
+    );
+
+    // Assert: a title of one word is the accent word (S-09 v2.2 spec.md §2).
+    const heading = screen.getByRole("heading", { level: 1 });
+    expect(heading.querySelector("em")?.textContent).toBe(
+      englishMessages.dashboard.title,
+    );
+  });
 });

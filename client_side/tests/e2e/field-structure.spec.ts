@@ -254,6 +254,8 @@ test("test_name_row_with_one_error_keeps_inputs_on_one_line_at_768px", async ({
 type AddressRowCase = {
   formName: string;
   idPrefix: string;
+  /** The space between the hint of the row and the submit button. */
+  hintToButtonGap: number;
   openForm: (page: Page) => Promise<void>;
 };
 
@@ -261,6 +263,9 @@ const addressRowCases: AddressRowCase[] = [
   {
     formName: "complete_profile",
     idPrefix: "profile-completion",
+    // 16px under the field, the 8px form gap, 20px above the button in
+    // the sheet footer (S-08 v1.3 design.html).
+    hintToButtonGap: 44,
     openForm: async (page) => {
       await openLoggedInPageAtWidth(
         page,
@@ -277,6 +282,8 @@ const addressRowCases: AddressRowCase[] = [
   {
     formName: "personal_data",
     idPrefix: "personal-data",
+    // The form gap.
+    hintToButtonGap: 20,
     openForm: async (page) => {
       await openLoggedInPageAtWidth(page, "/profile", 768);
       await page.getByRole("button", { name: "Edit personal data" }).click();
@@ -284,7 +291,12 @@ const addressRowCases: AddressRowCase[] = [
   },
 ];
 
-for (const { formName, idPrefix, openForm } of addressRowCases) {
+for (const {
+  formName,
+  idPrefix,
+  hintToButtonGap,
+  openForm,
+} of addressRowCases) {
   test(`test_${formName}_address_row_keeps_hint_under_input_at_768px`, async ({
     page,
   }) => {
@@ -298,19 +310,19 @@ for (const { formName, idPrefix, openForm } of addressRowCases) {
     const submitBox = await getBox(page, "form button[type='submit']");
 
     // 6px from each label to its input and from the input to the hint;
-    // both inputs on one line; the 20px form gap after the row (the hint
-    // ends the taller field).
+    // both inputs on one line; the space after the row (the hint ends the
+    // taller field).
     expect([
       getVerticalGap(postalLabelBox, postalInputBox),
       getVerticalGap(cityLabelBox, cityInputBox),
       Math.round(cityInputBox.y - postalInputBox.y),
       getVerticalGap(postalInputBox, postalHintBox),
       getVerticalGap(postalHintBox, submitBox),
-    ]).toEqual([6, 6, 0, 6, 20]);
+    ]).toEqual([6, 6, 0, 6, hintToButtonGap]);
   });
 }
 
-test("test_stacked_postal_code_and_city_are_20px_apart_at_375px", async ({
+test("test_stacked_postal_code_and_city_are_16px_apart_at_375px", async ({
   page,
 }) => {
   await openLoggedInPageAtWidth(
@@ -328,12 +340,12 @@ test("test_stacked_postal_code_and_city_are_20px_apart_at_375px", async ({
   const postalHintBox = await getBox(page, "#profile-completion-postal-code-hint");
   const cityLabelBox = await getBox(page, "label[for='profile-completion-city']");
 
-  // Below 768px the row stacks: the city starts 20px under the postal
-  // code hint, the gap of the other form fields (UI_DESIGN §11).
+  // Below 768px the row stacks: the city starts 16px under the postal
+  // code hint (S-08 v1.3 design.html `addr-grid`).
   expect([
     getVerticalGap(postalInputBox, postalHintBox),
     getVerticalGap(postalHintBox, cityLabelBox),
-  ]).toEqual([6, 20]);
+  ]).toEqual([6, 16]);
 });
 
 test.describe("touch mode", () => {

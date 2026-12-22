@@ -1,9 +1,13 @@
 /**
- * Home page `/dashboard` (SCREENS S-09). For now only the title; the
- * cards come with later tasks (T-210, T-211).
+ * Home page `/dashboard` (SCREENS S-09; S-09 v2.2 spec.md §2). For now the
+ * title and the link to the profile; the cards come with later tasks
+ * (T-210, T-211).
  */
+import { ArrowRight, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
+
+import { UserPage, UserPageTitle } from "@/components/ui/UserPage";
 
 // The guard in app/(user)/layout.tsx shows this page only after the
 // browser knows the account, so a navigation here cannot be instant
@@ -17,14 +21,28 @@ export const instant = false;
  */
 export default function DashboardPage() {
   const translateDashboard = useTranslations("dashboard");
-  // A plain link to the profile until the user navigation of SCREENS
-  // §2.1 exists (MEMORY K-67).
   return (
-    <div className="flex flex-col gap-4">
-      <h1 className="text-h1 text-foreground">{translateDashboard("title")}</h1>
-      <Link href="/profile" className="text-body text-primary underline">
-        {translateDashboard("profileLink")}
-      </Link>
-    </div>
+    <UserPage>
+      <UserPageTitle title={translateDashboard("title")} />
+
+      {/* The link grid: one column, two from 768px, three from 1024px. A
+          plain link to the profile until the user navigation of SCREENS
+          §2.1 exists (MEMORY K-67). */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+        <Link href="/profile" className="link-card">
+          {/* Decoration: the name of the link is only its text. */}
+          <span aria-hidden="true" className="link-card-tile">
+            <UserRound className="size-5" />
+          </span>
+          <span className="min-w-0 flex-1 text-h2 wrap-break-word">
+            {translateDashboard("profileLink")}
+          </span>
+          <ArrowRight
+            aria-hidden="true"
+            className="link-card-arrow size-[18px]"
+          />
+        </Link>
+      </div>
+    </UserPage>
   );
 }

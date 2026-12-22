@@ -1,0 +1,67 @@
+/**
+ * E2E tests of the page /dashboard (S-09 v2.2 spec.md §2, §3; TASKS
+ * T-445): the title on the aurora field and the link card to the profile.
+ */
+import { measureTextContrasts } from "@/tests/e2e/support/contrast-helpers";
+import { expect, test } from "@/tests/e2e/support/end-to-end-test";
+import {
+  expectNoHorizontalScroll,
+  getBox,
+} from "@/tests/e2e/support/layout-helpers";
+import { openLoggedInPageAtWidth } from "@/tests/e2e/support/logged-in-page";
+import {
+  setLocaleCookie,
+  type EndToEndLocale,
+} from "@/tests/e2e/support/page-helpers";
+
+// The page title in each UI language (messages: dashboard.title).
+const pageTitles: Record<EndToEndLocale, string> = { en: "Home", bn: "হোম" };
+
+for (const locale of ["en", "bn"] as const) {
+  test(`test_home_title_lies_on_the_aurora_field_in_${locale}`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, locale);
+    await openLoggedInPageAtWidth(page, "/dashboard", 1440);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(
+      pageTitles[locale],
+    );
+
+    // aurora-field.spec.ts checks the contrast of every text in this list.
+    const pageTexts = (await measureTextContrasts(page))
+      .filter(({ isOnPageBackground }) => isOnPageBackground)
+      .map(({ text }) => text.trim());
+    expect(pageTexts).toContain(pageTitles[locale]);
+  });
+}
+
+test("test_home_link_card_is_one_link_named_profile", async ({ page }) => {
+  await openLoggedInPageAtWidth(page, "/dashboard", 320);
+
+  const pageLinks = page.locator("main").getByRole("link");
+  await expect(pageLinks).toHaveCount(1);
+  await expect(pageLinks).toHaveAccessibleName("Profile");
+  await expect(pageLinks).toHaveAttribute("href", "/profile");
+  await expectNoHorizontalScroll(page);
+  // The whole card is the link, at least 88px high (design.html).
+  const linkBox = await getBox(page, "main a");
+  expect(linkBox.height).toBeGreaterThanOrEqual(88);
+});
+
+for (const { motion, arrowTranslate } of [
+  { motion: "no-preference", arrowTranslate: "3px" },
+  { motion: "reduce", arrowTranslate: "none" },
+] as const) {
+  test(`test_home_link_arrow_on_hover_with_motion_${motion}`, async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: motion });
+    await openLoggedInPageAtWidth(page, "/dashboard", 1440);
+    const arrow = page.locator("main a .link-card-arrow");
+    await expect(arrow).toHaveCSS("translate", "none");
+
+    await page.locator("main a").hover();
+
+    await expect(arrow).toHaveCSS("translate", arrowTranslate);
+  });
+}

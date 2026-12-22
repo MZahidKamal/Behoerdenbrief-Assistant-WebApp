@@ -18,6 +18,7 @@ import { ApiError, type ApiFieldError } from "@/lib/api/client";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
 import { expectFieldStructure } from "@/tests/support/field-structure";
+import { removeGermanTags } from "@/tests/support/message-text";
 import { buildOwnAccount } from "@/tests/support/own-account";
 import { submitInBrowserOrder } from "@/tests/support/submit-in-browser-order";
 
@@ -170,6 +171,16 @@ function getInput(labelText: string): HTMLInputElement {
 }
 
 /**
+ * Give the line with the name and the date of birth in the page head.
+ *
+ * @param container - The container of the rendered form.
+ * @returns The line, or null.
+ */
+function getIdentityLine(container: HTMLElement): HTMLElement | null {
+  return container.querySelector<HTMLElement>('[data-slot="identity-line"]');
+}
+
+/**
  * Build an ApiError of `PATCH /api/v1/me`.
  *
  * @param status - The HTTP status.
@@ -218,33 +229,153 @@ beforeEach(() => {
 describe("ProfileCompletionForm", () => {
   it("test_profile_completion_form_shows_title_intro_and_identity", () => {
     // Act
-    renderProfileCompletionForm();
+    const { container } = renderProfileCompletionForm();
 
     // Assert
     const heading = screen.queryByRole("heading", { level: 1 });
     expect(heading).not.toBeNull();
     expect((heading as HTMLElement).textContent).toBe(completeProfileTexts.title);
+    // The last word is the accent word (DESIGN_HANDOFF §5).
+    expect(heading?.querySelector("em")?.textContent).toBe("profile");
     expect(screen.queryByText(completeProfileTexts.introText)).not.toBeNull();
-    expect(
-      screen.queryByText("Name: Rahim Uddin · born 14.05.1990"),
-    ).not.toBeNull();
+    expect(getIdentityLine(container)?.textContent).toBe(
+      "Name: Rahim Uddin · born 14.05.1990",
+    );
   });
 
   it("test_profile_completion_form_shows_bengali_texts", () => {
     // Act
-    renderProfileCompletionForm("bn");
+    const { container } = renderProfileCompletionForm("bn");
 
     // Assert
     const bengaliTexts = bengaliMessages.completeProfile;
     const heading = screen.queryByRole("heading", { level: 1 });
     expect((heading as HTMLElement).textContent).toBe(bengaliTexts.title);
-    expect(
-      screen.queryByText("নাম: Rahim Uddin · জন্ম তারিখ: 14.05.1990"),
-    ).not.toBeNull();
-    expect(screen.queryByLabelText(bengaliTexts.postalCodeLabel)).not.toBeNull();
+    expect(getIdentityLine(container)?.textContent).toBe(
+      "নাম: Rahim Uddin · জন্ম তারিখ: 14.05.1990",
+    );
     expect(
       screen.queryByRole("button", { name: bengaliTexts.submit }),
     ).not.toBeNull();
+  });
+
+  it("test_profile_completion_form_marks_german_label_words_in_bengali", () => {
+    // Act
+    renderProfileCompletionForm("bn");
+
+    // Assert: the whole label is still the accessible name, and only the
+    // German words are marked.
+    const bengaliTexts = bengaliMessages.completeProfile;
+    for (const [labelMessage, germanWords] of [
+      [bengaliTexts.addressLineLabel, "Straße und Hausnummer"],
+      [bengaliTexts.postalCodeLabel, "Postleitzahl"],
+      [bengaliTexts.cityLabel, "Ort"],
+    ]) {
+      const fieldInput = screen.queryByRole("textbox", {
+        name: removeGermanTags(labelMessage),
+      });
+      expect(fieldInput).not.toBeNull();
+      const germanElements = document.querySelectorAll(
+        `label[for="${fieldInput?.id}"] [lang="de"]`,
+      );
+      expect(Array.from(germanElements, (element) => element.textContent)).toEqual(
+        [germanWords],
+      );
+      // Label is a flex row with a gap: a second child would put a space
+      // around the German words.
+      expect(
+        document.querySelector(`label[for="${fieldInput?.id}"]`)?.childNodes,
+      ).toHaveLength(1);
+    }
+  });
+
+  it("test_profile_completion_form_marks_german_words_in_error_summary", async () => {
+    // Arrange
+    renderProfileCompletionForm("bn");
+
+    // Act
+    fireEvent.click(
+      screen.getByRole("button", { name: bengaliMessages.completeProfile.submit }),
+    );
+
+    // Assert: each link has the full text, with the space after the colon,
+    // and marks the German words.
+    await waitFor(() => {
+      expect(screen.queryAllByRole("link")).toHaveLength(3);
+    });
+    const requiredText = bengaliMessages.fieldErrors.required;
+    expect(
+      screen
+        .getAllByRole("link")
+        .map((link) => [
+          link.textContent,
+          link.querySelector('[lang="de"]')?.textContent,
+        ]),
+    ).toEqual([
+      [
+        `রাস্তা ও বাড়ির নম্বর (Straße und Hausnummer): ${requiredText}`,
+        "Straße und Hausnummer",
+      ],
+      [`পোস্ট কোড (Postleitzahl): ${requiredText}`, "Postleitzahl"],
+      [`শহর (Ort): ${requiredText}`, "Ort"],
+    ]);
+  });
+
+  it("test_profile_completion_form_sets_identity_values_apart_as_typed", () => {
+    // Arrange: characters with a meaning in a message, as the user typed them.
+    const { container } = renderProfileCompletionForm("en", {
+      ...verifiedAccount,
+      first_name: "<b>Rahim</b>",
+      last_name: "{lastName}",
+    });
+
+    // Assert
+    const identityLine = getIdentityLine(container);
+    expect(identityLine?.textContent).toBe(
+      "Name: <b>Rahim</b> {lastName} · born 14.05.1990",
+    );
+    expect(
+      Array.from(
+        identityLine?.querySelectorAll(".text-foreground") ?? [],
+        (element) => element.textContent,
+      ),
+    ).toEqual(["<b>Rahim</b> {lastName}", "14.05.1990"]);
+  });
+
+  it("test_profile_completion_form_hides_initials_from_screen_readers", () => {
+    // Act
+    const { container } = renderProfileCompletionForm();
+
+    // Assert
+    const avatar = container.querySelector('[data-slot="initials-avatar"]');
+    expect(avatar?.textContent).toBe("RU");
+    expect(avatar?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("test_profile_completion_form_sets_address_input_attributes", () => {
+    // Act
+    renderProfileCompletionForm();
+
+    // Assert: the app keeps address-line1 (MEMORY D-316 Q9); only the
+    // postal code has a length limit.
+    expect(
+      [
+        completeProfileTexts.addressLineLabel,
+        completeProfileTexts.postalCodeLabel,
+        completeProfileTexts.cityLabel,
+      ].map((labelText) => {
+        const fieldInput = getInput(labelText);
+        return [
+          fieldInput.getAttribute("autocomplete"),
+          fieldInput.getAttribute("inputmode"),
+          fieldInput.getAttribute("maxlength"),
+        ];
+      }),
+    ).toEqual([
+      ["address-line1", null, null],
+      ["postal-code", "numeric", "5"],
+      ["address-level2", null, null],
+    ]);
   });
 
   it("test_profile_completion_form_renders_nothing_without_account", () => {

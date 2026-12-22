@@ -521,6 +521,89 @@
   }
 }
 
+/* The round avatar with the initials in the page head (S-13 v2.3
+   design.html `avatar`): a brand gradient, a ring in the page colour and a
+   soft glow; 72px, 104px from 768px. */
+@utility initials-avatar {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(140deg, var(--brand-indigo), var(--brand-amber));
+  color: var(--background);
+  font-family: var(--font-instrument-serif), var(--font-noto-sans-bengali), serif;
+  font-size: 30px;
+  line-height: 1;
+  user-select: none;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--background) 60%, transparent), 0 0 36px color-mix(in srgb, var(--brand-indigo) 45%, transparent);
+
+  @media (min-width: 48rem) {
+    width: 104px;
+    height: 104px;
+    font-size: 44px;
+    box-shadow: 0 0 0 6px color-mix(in srgb, var(--background) 60%, transparent), 0 0 40px color-mix(in srgb, var(--brand-indigo) 50%, transparent);
+  }
+}
+
+/* A link drawn as a glass card (S-09 v2.2 design.html `link-card`,
+   `link-arrow`): icon tile, text and arrow, at least 88px high. On hover
+   the arrow moves 3px to the right, not with reduce motion. The focus
+   ring is the global one. */
+@utility link-card {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  min-height: 88px;
+  padding: 20px 24px;
+  border-radius: var(--radius-card);
+  background: var(--glass);
+  color: var(--foreground);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: inset 0 0 0 1px var(--border-strong), var(--theme-shadow-float);
+  transition: background-color var(--duration-fast) var(--ease-enter);
+
+  &:hover {
+    background: color-mix(in srgb, var(--brand-indigo) 8%, var(--glass));
+  }
+
+  &:active {
+    background: color-mix(in srgb, var(--brand-indigo) 14%, var(--glass));
+  }
+
+  & .link-card-arrow {
+    flex: none;
+    color: var(--muted-foreground);
+    transition: translate var(--duration-fast) var(--ease-enter), color var(--duration-fast) var(--ease-enter);
+  }
+
+  &:hover .link-card-arrow {
+    color: var(--foreground);
+    translate: 3px 0;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:hover .link-card-arrow {
+      translate: none;
+    }
+  }
+}
+
+/* The icon tile of a link card (S-09 v2.2 design.html `link-tile`): 44px
+   with a brand gradient, the icon in the page colour. */
+@utility link-card-tile {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-input);
+  background: linear-gradient(140deg, var(--brand-indigo), var(--brand-sky));
+  color: var(--background);
+}
+
 /* The site header while one of its menus is open: a click on it only closes
    the menu (Design System v2.3, MEMORY D-307, TASKS T-453). The header lies
    above the invisible click blocker of the menu, so it lets every click

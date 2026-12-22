@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.97
+**Document Version:** 0.98
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -851,7 +851,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 
 - Playwright `toHaveScreenshot` against the same build and port as the E2E tests (`playwright.visual.config.ts`); only the browser runs in the official Playwright image, pinned by digest, on 127.0.0.1:3200 with host networking, so the screenshots are the same on the developer's machine and in CI (MEMORY D-309).
 - `tests/visual/support/start-browser-server.sh` starts the browser inside the image, the same locally and in CI, with the switch `--disable-partial-raster`: the browser then always redraws whole tiles, and a late change on a page leaves no different edges (MEMORY D-318). The script stops with an error when it does not find the browser file.
-- 66 tests with 224 PNG baselines: 11 pages at 1440, 1024, 768 and 375 px; 5 states (login error alert, register field errors, language menu, theme menu, profile loading) at 1440 and 375 px; these in light and dark, in English and Bengali; 4 focus states on the login page as small clips at 1440 px, in light and dark. Motion is off and the browser clock stops at the test start.
+- 70 tests with 232 PNG baselines: 11 pages at 1440, 1024, 768 and 375 px; 6 states (login error alert, register field errors, language menu, theme menu, profile loading, account error) at 1440 and 375 px; these in light and dark, in English and Bengali; 4 focus states on the login page as small clips at 1440 px, in light and dark. Motion is off and the browser clock stops at the test start.
 - Compare: threshold 0 and at most 25 changed pixels per screenshot. How a task updates a baseline: RULES §10.4.
 
 ### 9.4 LLM and RAG evaluation
@@ -1278,3 +1278,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-21 | 0.95 | §3.2 visual regression row; §6 `tests/visual/` and `playwright.visual.config.ts`; §9.1 visual row, §9.3 visual regression tests; §13.3 new `visual` job (T-450, MEMORY D-309) |
 | 2026-12-22 | 0.96 | §6, §9.3, §13.3: `start-browser-server.sh` starts the browser of the visual tests with `--disable-partial-raster`, the same locally and in CI (T-452, MEMORY D-318) |
 | 2026-12-22 | 0.97 | §13.3: the `visual` job prints the browser container log after a successful start too (T-455, MEMORY D-319) |
+| 2026-12-22 | 0.98 | §9.3: 70 visual tests with 232 baselines, new state "account error" (T-444, MEMORY D-322) |

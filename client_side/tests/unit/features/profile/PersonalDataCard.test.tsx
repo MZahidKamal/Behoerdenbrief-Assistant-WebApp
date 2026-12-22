@@ -622,11 +622,70 @@ describe("PersonalDataCard", () => {
       screen.queryByLabelText(bengaliMessages.registration.firstNameLabel),
     ).not.toBeNull();
     expect(
-      screen.queryByLabelText(bengaliMessages.completeProfile.cityLabel),
-    ).not.toBeNull();
-    expect(
       screen.queryByRole("button", { name: bengaliProfileTexts.saveButton }),
     ).not.toBeNull();
+  });
+
+  it("test_personal_data_card_marks_german_label_words_in_bengali", () => {
+    // Arrange
+    renderPersonalDataCard("bn");
+
+    // Act
+    fireEvent.click(getButton(bengaliMessages.profile.editButton));
+
+    // Assert: the whole label is the accessible name, and only the German
+    // words are marked.
+    for (const [labelText, germanWords] of [
+      ["রাস্তা ও বাড়ির নম্বর (Straße und Hausnummer)", "Straße und Hausnummer"],
+      ["পোস্ট কোড (Postleitzahl)", "Postleitzahl"],
+      ["শহর (Ort)", "Ort"],
+    ]) {
+      const fieldInput = screen.queryByRole("textbox", { name: labelText });
+      expect(fieldInput).not.toBeNull();
+      expect(
+        document.querySelector(`label[for="${fieldInput?.id}"] [lang="de"]`)
+          ?.textContent,
+      ).toBe(germanWords);
+      // Label is a flex row with a gap: a second child would put a space
+      // around the German words.
+      expect(
+        document.querySelector(`label[for="${fieldInput?.id}"]`)?.childNodes,
+      ).toHaveLength(1);
+    }
+  });
+
+  it("test_personal_data_card_marks_german_words_in_error_summary", async () => {
+    // Arrange: a field with German words and one without them are empty.
+    renderPersonalDataCard("bn");
+    fireEvent.click(getButton(bengaliMessages.profile.editButton));
+    for (const fieldId of ["personal-data-first-name", "personal-data-city"]) {
+      fireEvent.change(document.getElementById(fieldId) as HTMLElement, {
+        target: { value: "" },
+      });
+    }
+
+    // Act
+    fireEvent.click(getButton(bengaliMessages.profile.saveButton));
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.queryAllByRole("link")).toHaveLength(2);
+    });
+    const requiredText = bengaliMessages.fieldErrors.required;
+    expect(
+      screen
+        .getAllByRole("link")
+        .map((link) => [
+          link.textContent,
+          link.querySelector('[lang="de"]')?.textContent,
+        ]),
+    ).toEqual([
+      [
+        `${bengaliMessages.registration.firstNameLabel}: ${requiredText}`,
+        undefined,
+      ],
+      [`শহর (Ort): ${requiredText}`, "Ort"],
+    ]);
   });
 
   it("test_personal_data_card_checks_age_with_today_in_berlin", async () => {

@@ -336,7 +336,7 @@
   "completeProfile": {
     "title": "Complete your profile",
     "introText": "Your reply letters need your address. Your free trial starts after this step.",
-    "identityText": "Name: {firstName} {lastName} · born {dateOfBirth}",
+    "identityText": "Name: <identityValue>{firstName} {lastName}</identityValue> · born <identityValue>{dateOfBirth}</identityValue>",
     "addressLineLabel": "Street and number",
     "postalCodeLabel": "Postal code",
     "postalCodeHint": "5 digits, for example 60311",

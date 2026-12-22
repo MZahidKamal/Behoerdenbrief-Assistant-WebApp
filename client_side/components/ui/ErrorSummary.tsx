@@ -6,8 +6,11 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 export type ErrorSummaryItem = {
   /** The id of the element the link leads to, without "#". */
   targetId: string;
-  /** The text of the link, for example "Email: Please fill in this field." */
-  text: string;
+  /**
+   * The text of the link, for example "Email: Please fill in this field.";
+   * German words inside it can be marked with `lang="de"`.
+   */
+  text: React.ReactNode;
 };
 
 /** Props of {@link ErrorSummary}. */

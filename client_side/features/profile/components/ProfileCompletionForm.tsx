@@ -7,17 +7,24 @@
  * user to the home page; the form itself never navigates.
  */
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowRight } from "lucide-react";
 import { useMessages, useTranslations, type Messages } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card } from "@/components/ui/card";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Field, FieldMessages, FieldRow } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { PageHead } from "@/components/ui/PageHead";
+import { UserPage } from "@/components/ui/UserPage";
+import {
+  markLabelInText,
+  useAddressFieldLabels,
+} from "@/features/profile/address-field-labels";
 import { useChangeOwnAccount } from "@/features/profile/hooks/useChangeOwnAccount";
 import { getProfileCompletionFieldErrors } from "@/features/profile/profile-completion-api-errors";
 import {
@@ -29,6 +36,7 @@ import {
 } from "@/features/profile/profile-completion-form-schema";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 import { useApiErrorText } from "@/lib/api";
+import { cn } from "@/lib/class-name-merge";
 import { joinDescriptionIds } from "@/lib/form-fields";
 import { formatIsoDateAsGermanDate } from "@/lib/german-date";
 import { isAccountDeletedError, isEndedSessionError } from "@/lib/session-end";
@@ -53,15 +61,8 @@ const fieldIds: Record<ProfileCompletionFieldName, string> = {
   city: "profile-completion-city",
 };
 
-// The key of each field's label text in the `completeProfile` messages.
-const fieldLabelKeys = {
-  addressLine: "addressLineLabel",
-  postalCode: "postalCodeLabel",
-  city: "cityLabel",
-} as const satisfies Record<
-  ProfileCompletionFieldName,
-  keyof Messages["completeProfile"]
->;
+// The number of digits of a German postal code (API_DESIGN §1.12).
+const postalCodeLength = 5;
 
 // The browser fills each field from the saved address (autocomplete).
 const fieldAutoCompleteValues: Record<ProfileCompletionFieldName, string> = {
@@ -88,14 +89,17 @@ function getErrorId(fieldName: ProfileCompletionFieldName): string {
 }
 
 /**
- * The profile completion form inside one card. It shows nothing while
- * the own account is not known; under UserRouteGuard it is always known.
+ * The profile completion page (S-08 v1.3 spec.md §2): the page head with
+ * the initials and the name line, and the address form in one glass card.
+ * It shows nothing while the own account is not known; under
+ * UserRouteGuard it is always known.
  *
- * @returns The card with the title, the name line and the address form.
+ * @returns The page head and the card with the address form.
  */
 export function ProfileCompletionForm() {
   const translateCompleteProfile = useTranslations("completeProfile");
   const translateFieldError = useTranslations("fieldErrors");
+  const fieldLabels = useAddressFieldLabels();
   const fieldErrorMessages = useMessages().fieldErrors;
   const getApiErrorText = useApiErrorText();
   const ownAccountQuery = useOwnAccount();
@@ -189,18 +193,19 @@ export function ProfileCompletionForm() {
 
   /**
    * Render one address field: label, input, then its error and hint
-   * (Design System v2.1 spec.md §3.4).
+   * (Design System v2.1 spec.md §3.4). From 768px there are 16px under
+   * each field (design.html `addr-grid`).
    */
   function renderAddressField(
     fieldName: ProfileCompletionFieldName,
     hintText?: string,
-    isInFieldRow = false,
+    className?: string,
   ) {
     const errorText = getFieldErrorText(fieldName);
     return (
-      <Field isInFieldRow={isInFieldRow}>
+      <Field isInFieldRow className={cn("md:pb-4", className)}>
         <Label htmlFor={fieldIds[fieldName]}>
-          {translateCompleteProfile(fieldLabelKeys[fieldName])}
+          {fieldLabels[fieldName].content}
         </Label>
         {/* The address is German text (UI_DESIGN §12). */}
         <Input
@@ -209,6 +214,7 @@ export function ProfileCompletionForm() {
           lang="de"
           autoComplete={fieldAutoCompleteValues[fieldName]}
           inputMode={fieldName === "postalCode" ? "numeric" : undefined}
+          maxLength={fieldName === "postalCode" ? postalCodeLength : undefined}
           aria-invalid={errorText !== undefined ? true : undefined}
           // The error first, then the hint: the order they show in.
           aria-describedby={joinDescriptionIds([
@@ -243,24 +249,38 @@ export function ProfileCompletionForm() {
     !isAccountDeletedError(saveError);
 
   return (
-    <Card className="mx-auto w-full max-w-160">
-      <CardContent className="flex flex-col gap-6">
-        <div className="flex flex-col gap-2">
-          <h1 className="text-h1 text-foreground">
-            {translateCompleteProfile("title")}
-          </h1>
-          <p className="text-body text-foreground">
-            {translateCompleteProfile("introText")}
-          </p>
-          <p className="text-body text-foreground">
-            {translateCompleteProfile("identityText", {
-              firstName: ownAccount.first_name,
-              lastName: ownAccount.last_name,
-              dateOfBirth: formatIsoDateAsGermanDate(ownAccount.date_of_birth),
-            })}
-          </p>
-        </div>
+    <UserPage>
+      <PageHead
+        firstName={ownAccount.first_name}
+        lastName={ownAccount.last_name}
+        title={translateCompleteProfile("title")}
+      >
+        {/* The values are set apart in --foreground (spec.md §2); a long
+            name wraps inside a word. */}
+        <p
+          data-slot="identity-line"
+          className="text-body wrap-anywhere text-muted-foreground"
+        >
+          {translateCompleteProfile.rich("identityText", {
+            firstName: ownAccount.first_name,
+            lastName: ownAccount.last_name,
+            dateOfBirth: formatIsoDateAsGermanDate(ownAccount.date_of_birth),
+            identityValue: (chunks) => (
+              <span className="text-foreground">{chunks}</span>
+            ),
+          })}
+        </p>
+        <p className="mt-2 max-w-160 text-lead text-muted-foreground">
+          {translateCompleteProfile("introText")}
+        </p>
+      </PageHead>
 
+      {/* The address sheet: 20px between the alert and the form, padding
+          24px, 32px from 768px (both from Card), 40px from 1024px. */}
+      <Card
+        variant="glass"
+        className="gap-5 px-(--card-spacing) lg:data-[variant=glass]:[--card-spacing:--spacing(10)]"
+      >
         {/* Error summary after a failed submit, with a link to each field
             (UI_DESIGN §11). It can take the focus, but not by Tab. */}
         {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
@@ -269,10 +289,13 @@ export function ProfileCompletionForm() {
             title={translateCompleteProfile("errorSummaryTitle")}
             items={errorSummaryItems.map(({ fieldName, errorText }) => ({
               targetId: fieldIds[fieldName],
-              text: translateCompleteProfile("errorSummaryItem", {
-                fieldLabel: translateCompleteProfile(fieldLabelKeys[fieldName]),
-                errorText,
-              }),
+              text: markLabelInText(
+                translateCompleteProfile("errorSummaryItem", {
+                  fieldLabel: fieldLabels[fieldName].text,
+                  errorText,
+                }),
+                fieldLabels[fieldName],
+              ),
             }))}
           />
         )}
@@ -289,32 +312,45 @@ export function ProfileCompletionForm() {
         <form
           noValidate
           onSubmit={handleSubmit(sendAddress, showErrorSummary)}
-          className="flex flex-col gap-5"
+          className="flex flex-col gap-6 md:gap-2"
         >
-          {renderAddressField("addressLine")}
-
-          {/* Postal code and city share one row from the tablet width
-              (UI_DESIGN §11); stacked, they keep the 20px form gap. */}
-          <FieldRow className="gap-y-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+          {/* The address grid (spec.md §2): one column; from 768px the
+              street on its own row, postal code and city 1 : 2; from
+              1024px all three in one row, 2 : 1 : 2. */}
+          <FieldRow className="md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)] lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,2fr)]">
+            {renderAddressField(
+              "addressLine",
+              undefined,
+              "md:col-span-full lg:col-auto",
+            )}
             {renderAddressField(
               "postalCode",
               translateCompleteProfile("postalCodeHint"),
-              true,
             )}
-            {renderAddressField("city", undefined, true)}
+            {renderAddressField("city")}
           </FieldRow>
 
-          {/* While the request runs, the button shows a spinner and blocks
-              a second submit (UI_DESIGN §11). */}
-          <Button
-            type="submit"
-            className="w-full"
-            isLoading={completeProfile.isPending}
+          {/* The sheet footer: a 1px line 20px above the button. While the
+              request runs, the button blocks a second submit, and the
+              spinner takes the place of the arrow (UI_DESIGN §11). */}
+          <div
+            data-slot="sheet-footer"
+            className="flex pt-5 shadow-[inset_0_1px_0_var(--border)]"
           >
-            {translateCompleteProfile("submit")}
-          </Button>
+            <Button
+              type="submit"
+              size="lg"
+              className="btn-sweep w-full md:w-auto md:px-6"
+              isLoading={completeProfile.isPending}
+            >
+              {translateCompleteProfile("submit")}
+              {!completeProfile.isPending && (
+                <ArrowRight aria-hidden="true" data-icon="inline-end" />
+              )}
+            </Button>
+          </div>
         </form>
-      </CardContent>
-    </Card>
+      </Card>
+    </UserPage>
   );
 }
