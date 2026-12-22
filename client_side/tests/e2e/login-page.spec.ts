@@ -336,6 +336,8 @@ for (const locale of endToEndLocales) {
   test(`test_auth_card_has_no_cut_text_at_375px_in_${locale}`, async ({
     page,
   }) => {
+    // The moving light of the button (btn-sweep) must not count as cut content.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await setLocaleCookie(page, locale);
     await openLoginPageAtWidth(page, 375);
 
@@ -487,8 +489,9 @@ test("test_wrong_login_shows_general_error_without_moving_focus", async ({
   await expect(loginErrorAlert).toContainText(
     "The email or the password is wrong.",
   );
-  // The focus stays on the button, as today (spec.md §3.3, MEMORY D-290).
-  await expect(page.locator("button[type='submit']")).toBeFocused();
+  // The focus stays where it was before the click: in the last field
+  // (spec.md §3.3; MEMORY K-86).
+  await expect(page.locator("#login-password")).toBeFocused();
 });
 
 test("test_session_ended_reason_shows_info_alert_with_focus", async ({
@@ -569,7 +572,7 @@ test("test_wrong_login_alert_has_alert_role_and_never_takes_focus", async ({
   const loginErrorAlert = page.locator("[data-slot='alert']");
   await expect(loginErrorAlert).toHaveAttribute("role", "alert");
   await expect(loginErrorAlert).not.toHaveAttribute("tabindex");
-  await expect(page.locator("button[type='submit']")).toBeFocused();
+  await expect(page.locator("#login-password")).toBeFocused();
 });
 
 test("test_busy_submit_button_shows_spinner_after_text", async ({ page }) => {

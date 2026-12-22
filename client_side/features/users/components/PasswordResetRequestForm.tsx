@@ -26,6 +26,7 @@ import {
 } from "@/features/users/password-reset-form-schemas";
 import { useApiErrorText } from "@/lib/api";
 import { cn } from "@/lib/class-name-merge";
+import { keepFieldFocusOnMouseDown } from "@/lib/form-fields";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -246,6 +247,7 @@ export function PasswordResetRequestForm({
             size="lg"
             className="btn-sweep w-full"
             isLoading={requestPasswordReset.isPending}
+            onMouseDown={keepFieldFocusOnMouseDown}
           >
             {translatePasswordReset("requestSubmit")}
             {!requestPasswordReset.isPending && (

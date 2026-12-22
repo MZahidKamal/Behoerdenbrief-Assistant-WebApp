@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.32
+**Document Version:** 0.33
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -538,7 +538,7 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 ### S-13 Profile — `/profile`
 
 **Purpose:** personal data and account control (PRD A-03, A-04, A-05, H-05, H-06).
-**Layout on desktop:** a section navigation on the left inside the content (Account · Personal data · Security · My data · Delete account) and the sections on the right as cards. **Phone:** one column of cards.
+**Layout (S-13 v2.3, MEMORY D-323):** the full content width with a page head (initials, title, name, email), then one sheet with the sections. From 1024 px each section has its title and button on the left and its content on the right; below that they are stacked. A section navigation (Account · Personal data · Security · My data · Delete account) is planned.
 
 | Section | Content | API |
 |---|---|---|
@@ -549,22 +549,25 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 | My data | "Download my data" → `POST /me/data-exports`; list with status (poll `GET /me/data-exports`), download when `ready`, expiry date (7 days) | H-06; `410 data_export_expired` |
 | Delete account | Danger zone: what happens (H-05) → password again (Supabase login) → `ConfirmDialog` → `DELETE /me` with `{ "confirmation": "delete_my_account" }` → logout → S-26 | `403 recent_login_required` → ask for the password again |
 
-**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). T-392 adds the Security card with "Change password": current password, new password twice; Save logs in again with the current password, then sends `POST /me/password`; the user stays logged in (MEMORY D-242). T-108 adds the 2FA part of the Security card, built only from Design System v1.1 parts (its own look comes later): the state with "Turn on 2FA" or "Turn off 2FA"; the setup shows the QR code as an image, the setup key hidden like a password, and a code field; Cancel removes the unconfirmed factor; turning off asks for a current code first. For a user with 2FA the password form also asks for the code, and `POST /me/password` is sent with the `aal2` token (MEMORY D-292). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-322, T-350, T-351). Reference numbers are not part of the profile; they come from the letter headers (MEMORY D-250). `/dashboard` links to this page until the user navigation exists (K-67).
+**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). T-392 adds the Security card with "Change password": current password, new password twice; Save logs in again with the current password, then sends `POST /me/password`; the user stays logged in (MEMORY D-242). T-108 adds the 2FA part of the Security card: the state with "Turn on 2FA" or "Turn off 2FA"; the setup shows the QR code as an image, the setup key hidden like a password, and a code field; Cancel removes the unconfirmed factor; turning off asks for a current code first. For a user with 2FA the password form also asks for the code, and `POST /me/password` is sent with the `aal2` token (MEMORY D-292). T-446 and T-456 put the three parts on one sheet in the look of S-13 v2.3: first and last name as two values; "Edit personal data" and "Change password" are hidden while their form is open; the status text stands under the button; the edit form has one, two or three columns; the postal code field takes five characters. The password form follows the 2FA state of the moment: if it is not known, Save loads it first and sends nothing when that fails (MEMORY D-323). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-322, T-350, T-351). Reference numbers are not part of the profile; they come from the letter headers (MEMORY D-250). `/dashboard` links to this page until the user navigation exists (K-67).
 
 ```
-┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
-│ (sidebar)            │  Profile                                                              │
-│                      ├──────────────────┬────────────────────────────────────────────────────┤
-│                      │ ▌Account         │ ┌ Account ───────────────────────────────────────┐ │
-│                      │  Personal data   │ │ Customer number C-000123                       │ │
-│                      │  Security        │ │ Email rahim@example.com     Language বাংলা|EN  │ │
-│                      │  My data         │ └────────────────────────────────────────────────┘ │
-│                      │  Delete account  │ ┌ Personal data ───────────────────────── Edit ─┐ │
-│                      │                  │ │ Rahim Uddin · 14.05.1990                       │ │
-│                      │                  │ │ Musterstraße 1, 60311 Frankfurt am Main        │ │
-│                      │                  │ └────────────────────────────────────────────────┘ │
-│                      │                  │ … Security · My data · Delete account (danger)     │
-└──────────────────────┴──────────────────┴────────────────────────────────────────────────────┘
+   (RU)  Profile
+         Rahim Uddin
+         rahim@example.com
+┌────────────────────────────────────────────────────────────────────────────────┐
+│  Account               Customer number [C-000123]  Email [rahim@example.com]   │
+├────────────────────────────────────────────────────────────────────────────────┤
+│  Personal data         First name     Last name      Date of birth             │
+│  [Edit personal data]  Rahim          Uddin          14.05.1990                │
+│                        Address                                                 │
+│                        Musterstraße 1, 60311 Frankfurt am Main                 │
+├────────────────────────────────────────────────────────────────────────────────┤
+│  Security              (password form, while it is open)                       │
+│  [Change password]     Two-factor authentication (2FA)                         │
+│                        2FA is off. …  [Turn on 2FA]                            │
+└────────────────────────────────────────────────────────────────────────────────┘
+Planned below: My data · Delete account (danger)
 ```
 
 ### S-14 Reminder settings — `/notifications`
@@ -794,3 +797,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-22 | 0.30 | New §2.4 Basic pages for pages without an approved design; S-12: the developer approves a sketch of the arrangement before the build (MEMORY D-320) |
 | 2026-12-22 | 0.31 | §4: the legal links are in the site footer of every page, and the aurora field lies behind the page (TASKS T-454, T-451, MEMORY D-321) |
 | 2026-12-22 | 0.32 | S-08: layout, "Built so far" and wireframe follow S-08 v1.3 (page head, one card, three address fields in one row); S-09: "Built so far" with the link card to S-13 (TASKS T-444, T-445, MEMORY D-322) |
+| 2026-12-22 | 0.33 | S-13: layout, "Built so far" and wireframe follow S-13 v2.3 (page head, one sheet with three sections, the password form follows the 2FA state) (TASKS T-446, T-456, MEMORY D-323) |

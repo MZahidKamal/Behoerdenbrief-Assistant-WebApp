@@ -51,7 +51,10 @@ import { splitTitleAtLastWord } from "@/lib/accent-text-split";
 import { useApiErrorText } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { getTodayInBerlin } from "@/lib/berlin-date";
-import { joinDescriptionIds } from "@/lib/form-fields";
+import {
+  joinDescriptionIds,
+  keepFieldFocusOnMouseDown,
+} from "@/lib/form-fields";
 
 /** One of the two consent checkboxes. */
 type ConsentFieldName = "disclaimerAccepted" | "privacyTermsAccepted";
@@ -676,6 +679,7 @@ export function RegistrationForm({
           size="lg"
           className="btn-sweep w-full"
           isLoading={createRegistration.isPending}
+          onMouseDown={keepFieldFocusOnMouseDown}
         >
           {translateRegistration("submit")}
           {!createRegistration.isPending && (

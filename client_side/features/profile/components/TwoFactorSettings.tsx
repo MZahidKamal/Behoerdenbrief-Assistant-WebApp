@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * The 2FA part of the security card (SCREENS S-13; PRD A-03; SECURITY
- * §4.1): 2FA on and off with an authenticator app (TOTP). It uses only
- * Design System v1.1 parts; its own look comes later (MEMORY D-292).
+ * The 2FA settings of the profile page and of the admin 2FA page
+ * (SCREENS S-13 and S-16; PRD A-03; SECURITY §4.1): 2FA on and off with
+ * an authenticator app (TOTP). They lie on a card on both pages, because
+ * their colours are not allowed on the page background (MEMORY D-321).
  */
-import { Eye, EyeOff } from "lucide-react";
+import { CircleCheck, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
@@ -15,8 +16,8 @@ import { Field, FieldHint } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LoadingText } from "@/components/ui/LoadingText";
+import { ProfileStatusRegion } from "@/features/profile/components/ProfileStatusRegion";
 import { TotpCodeForm } from "@/features/profile/components/TotpCodeForm";
-import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
 import { useOwnTotpFactor } from "@/features/profile/hooks/useOwnTotpFactor";
 import {
   useCancelTotpSetup,
@@ -29,6 +30,9 @@ import {
   SecondFactorCodeError,
 } from "@/features/users/login-errors";
 import { useApiErrorText } from "@/lib/api";
+import { cn } from "@/lib/class-name-merge";
+import { keepFieldFocusOnMouseDown } from "@/lib/form-fields";
+import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
 
 /** How a 2FA change ended. */
 type TwoFactorChangeResult = "turnedOn" | "turnedOff" | "cancelled";
@@ -49,6 +53,11 @@ const secretHintId = `${secretFieldId}-hint`;
 const setupCodeFieldId = "two-factor-setup-code";
 const turnOffCodeFieldId = "two-factor-turn-off-code";
 
+// The texts of the settings: 14px with a 22px line, 23px in Bengali
+// (S-13 v2.3 design.html).
+const settingsTextClassName =
+  "text-body leading-[22px] text-muted-foreground [&:lang(bn)]:leading-[23px]";
+
 /** Tell whether an error is a wrong or expired code. */
 function isWrongCodeError(error: Error): boolean {
   return (
@@ -60,8 +69,8 @@ function isWrongCodeError(error: Error): boolean {
 /** Props of the TwoFactorSettings component. */
 export type TwoFactorSettingsProps = {
   /**
-   * The heading level of the title: `h3` inside the profile security card,
-   * `h2` on the admin 2FA page (SCREENS S-16). The look stays the same.
+   * The heading level and size of the title: `h3` inside the profile
+   * security section, `h2` on the admin 2FA page (SCREENS S-16).
    */
   titleLevel?: "h2" | "h3";
   /** Called after a good setup code turned 2FA on. */
@@ -134,6 +143,7 @@ export function TwoFactorSettings({
 
   const totpSetup = startTotpSetup.data;
   const verifiedFactorId = ownTotpFactorQuery.data;
+  const isTwoFactorOn = typeof verifiedFactorId === "string";
   const statusTextKey =
     closeResult === null ? undefined : statusTextKeys[closeResult];
   const changeErrorText = getChangeErrorText(
@@ -159,142 +169,164 @@ export function TwoFactorSettings({
     if (totpSetup !== undefined) {
       const setupFactorId = totpSetup.factorId;
       return (
-        <div className="flex flex-col gap-5">
-          <p className="text-body text-foreground">
-            {translateProfile("twoFactorSetupText")}
-          </p>
-          {/* The QR code as an image from a data: URL: an image cannot run
-              script, so the SVG from Supabase Auth is never put into the
-              page as markup (MEMORY D-292). */}
-          {/* eslint-disable-next-line @next/next/no-img-element -- a data: URL needs no image optimisation */}
-          <img
-            src={totpSetup.qrCodeImageSource}
-            alt={translateProfile("twoFactorQrCodeAlt")}
-            width={192}
-            height={192}
-            className="self-start rounded-md border border-border"
-          />
-          <Field>
-            <Label htmlFor={secretFieldId}>
-              {translateProfile("twoFactorSecretLabel")}
-            </Label>
-            {/* The key stays hidden like a password until the user shows
-                it (UI_DESIGN §11). */}
-            <div className="relative">
-              <Input
-                id={secretFieldId}
-                type={isSecretVisible ? "text" : "password"}
-                readOnly
-                autoComplete="off"
-                className="pr-12"
-                aria-describedby={secretHintId}
-                value={totpSetup.secret}
+        <TotpCodeForm
+          fieldId={setupCodeFieldId}
+          submitText={translateProfile("confirmTwoFactorButton")}
+          introduction={
+            <p className={settingsTextClassName}>
+              {translateProfile("twoFactorSetupText")}
+            </p>
+          }
+          sideContent={
+            // Always white, so a phone reads the code in the dark theme too.
+            <div className="rounded-card bg-white p-3 shadow-[0_0_0_1px_var(--border),0_12px_32px_-18px_rgb(11_18_32/.45)]">
+              {/* The QR code as an image from a data: URL: an image cannot
+                  run script, so the SVG from Supabase Auth is never put into
+                  the page as markup (MEMORY D-292). */}
+              {/* eslint-disable-next-line @next/next/no-img-element -- a data: URL needs no image optimisation */}
+              <img
+                src={totpSetup.qrCodeImageSource}
+                alt={translateProfile("twoFactorQrCodeAlt")}
+                width={192}
+                height={192}
+                className="block"
               />
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="absolute inset-y-0 right-0.5 my-auto"
-                aria-label={translateProfile(
-                  isSecretVisible
-                    ? "hideTwoFactorSecret"
-                    : "showTwoFactorSecret",
-                )}
-                onClick={() => {
-                  setIsSecretVisible((wasVisible) => !wasVisible);
-                }}
-              >
-                {isSecretVisible ? (
-                  <EyeOff aria-hidden="true" />
-                ) : (
-                  <Eye aria-hidden="true" />
-                )}
-              </Button>
             </div>
-            <FieldHint id={secretHintId}>
-              {translateProfile("twoFactorSecretHint")}
-            </FieldHint>
-          </Field>
-          <TotpCodeForm
-            fieldId={setupCodeFieldId}
-            submitText={translateProfile("confirmTwoFactorButton")}
-            isPending={confirmTotpSetup.isPending}
-            onSubmitCode={(code, showWrongCode) => {
-              confirmTotpSetup.mutate(
-                { factorId: setupFactorId, code },
-                {
-                  onSuccess: () => {
-                    closeChange("turnedOn");
-                    onTurnedOn?.();
-                  },
-                  onError: (error) => {
-                    if (isWrongCodeError(error)) {
-                      showWrongCode();
-                    }
-                  },
+          }
+          leadingField={
+            <Field isInFieldRow className="md:pb-4 lg:pb-5">
+              <Label htmlFor={secretFieldId}>
+                {translateProfile("twoFactorSecretLabel")}
+              </Label>
+              {/* The key stays hidden like a password until the user shows
+                  it (UI_DESIGN §11). */}
+              <div className="relative">
+                <Input
+                  id={secretFieldId}
+                  type={isSecretVisible ? "text" : "password"}
+                  readOnly
+                  autoComplete="off"
+                  className="pr-11 font-mono font-normal tracking-[0.06em]"
+                  aria-describedby={secretHintId}
+                  value={totpSetup.secret}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="absolute inset-y-0 right-2 my-auto size-8 pointer-coarse:right-0 pointer-coarse:size-11"
+                  aria-controls={secretFieldId}
+                  aria-label={translateProfile(
+                    isSecretVisible
+                      ? "hideTwoFactorSecret"
+                      : "showTwoFactorSecret",
+                  )}
+                  onClick={() => {
+                    setIsSecretVisible((wasVisible) => !wasVisible);
+                  }}
+                >
+                  {isSecretVisible ? (
+                    <EyeOff aria-hidden="true" />
+                  ) : (
+                    <Eye aria-hidden="true" />
+                  )}
+                </Button>
+              </div>
+              <FieldHint id={secretHintId}>
+                {translateProfile("twoFactorSecretHint")}
+              </FieldHint>
+            </Field>
+          }
+          isPending={confirmTotpSetup.isPending}
+          onSubmitCode={(code, showWrongCode) => {
+            confirmTotpSetup.mutate(
+              { factorId: setupFactorId, code },
+              {
+                onSuccess: () => {
+                  closeChange("turnedOn");
+                  onTurnedOn?.();
                 },
-              );
-            }}
-            onCancelled={() => {
-              // The unverified factor goes away, so it never counts.
-              cancelTotpSetup.mutate(setupFactorId);
-              confirmTotpSetup.reset();
-              closeChange("cancelled");
-            }}
-          />
-        </div>
+                onError: (error) => {
+                  if (isWrongCodeError(error)) {
+                    showWrongCode();
+                  }
+                },
+              },
+            );
+          }}
+          onCancelled={() => {
+            // The unverified factor goes away, so it never counts.
+            cancelTotpSetup.mutate(setupFactorId);
+            confirmTotpSetup.reset();
+            closeChange("cancelled");
+          }}
+        />
       );
     }
 
     if (isTurningOff && typeof verifiedFactorId === "string") {
       return (
-        <div className="flex flex-col gap-5">
-          <p className="text-body text-foreground">
-            {translateProfile("twoFactorTurnOffText")}
-          </p>
-          <TotpCodeForm
-            fieldId={turnOffCodeFieldId}
-            submitText={translateProfile("turnOffTwoFactorButton")}
-            isPending={turnOffTotp.isPending}
-            onSubmitCode={(code, showWrongCode) => {
-              turnOffTotp.mutate(
-                { factorId: verifiedFactorId, code },
-                {
-                  onSuccess: () => {
-                    closeChange("turnedOff");
-                  },
-                  onError: (error) => {
-                    if (isWrongCodeError(error)) {
-                      showWrongCode();
-                    }
-                  },
+        <TotpCodeForm
+          fieldId={turnOffCodeFieldId}
+          submitText={translateProfile("turnOffTwoFactorButton")}
+          introduction={
+            <p className={settingsTextClassName}>
+              {translateProfile("twoFactorTurnOffText")}
+            </p>
+          }
+          isDestructive
+          isPending={turnOffTotp.isPending}
+          onSubmitCode={(code, showWrongCode) => {
+            turnOffTotp.mutate(
+              { factorId: verifiedFactorId, code },
+              {
+                onSuccess: () => {
+                  closeChange("turnedOff");
                 },
-              );
-            }}
-            onCancelled={() => {
-              closeChange("cancelled");
-            }}
-          />
-        </div>
+                onError: (error) => {
+                  if (isWrongCodeError(error)) {
+                    showWrongCode();
+                  }
+                },
+              },
+            );
+          }}
+          onCancelled={() => {
+            closeChange("cancelled");
+          }}
+        />
       );
     }
 
-    const isTwoFactorOn = typeof verifiedFactorId === "string";
     return (
-      <div className="flex flex-col gap-4">
-        <p className="text-body text-foreground">
-          {translateProfile(
-            isTwoFactorOn ? "twoFactorOnText" : "twoFactorOffText",
-          )}
-        </p>
+      <div className="grid min-w-0 justify-items-start gap-5">
+        {isTwoFactorOn ? (
+          <p className={cn(settingsTextClassName, "flex items-start gap-2")}>
+            <CircleCheck
+              aria-hidden="true"
+              className="mt-[3px] size-4 shrink-0 text-success"
+            />
+            <span className="min-w-0">{translateProfile("twoFactorOnText")}</span>
+          </p>
+        ) : (
+          <p className={settingsTextClassName}>
+            {translateProfile("twoFactorOffText")}
+          </p>
+        )}
         <Button
           ref={changeButtonRef}
           type="button"
           variant="outline"
-          className="self-start"
           isLoading={startTotpSetup.isPending}
+          // The password form can be open above: without this, the error of
+          // its empty field moves the button away under the mouse.
+          onMouseDown={keepFieldFocusOnMouseDown}
           onClick={isTwoFactorOn ? openTurnOff : startSetup}
         >
+          {/* While the setup starts, the spinner takes the icon's place. */}
+          {!isTwoFactorOn && !startTotpSetup.isPending && (
+            <ShieldCheck aria-hidden="true" />
+          )}
           {translateProfile(
             isTwoFactorOn ? "turnOffTwoFactorButton" : "turnOnTwoFactorButton",
           )}
@@ -306,26 +338,55 @@ export function TwoFactorSettings({
   return (
     <section
       aria-labelledby="two-factor-title"
-      className="flex flex-col gap-4"
+      // Below the open password form: a 1px line and 32px above the title.
+      className="min-w-0 not-first:pt-8 not-first:shadow-[inset_0_1px_0_var(--border)]"
     >
-      <TitleElement id="two-factor-title" className="text-h3 text-foreground">
-        {translateProfile("twoFactorTitle")}
-      </TitleElement>
+      <div className="grid min-w-0 gap-5">
+        <div className="flex items-center gap-3">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "grid size-9 shrink-0 place-items-center rounded-button",
+              isTwoFactorOn
+                ? "bg-success/14 text-success"
+                : "bg-primary/14 text-accent-text",
+            )}
+          >
+            <ShieldCheck className="size-[18px]" />
+          </span>
+          <TitleElement
+            id="two-factor-title"
+            className={cn(
+              "min-w-0 text-foreground",
+              titleLevel === "h2" ? "text-h2" : "text-h3",
+            )}
+          >
+            {translateProfile("twoFactorTitle")}
+          </TitleElement>
+        </div>
 
-      {/* Every error except a wrong code shows the text of its kind. */}
-      {changeErrorText !== undefined && (
-        <Alert variant="error">
-          <AlertTitle>{translateProfile("twoFactorErrorTitle")}</AlertTitle>
-          <AlertDescription>{changeErrorText}</AlertDescription>
-        </Alert>
-      )}
+        {/* Every error except a wrong code shows the text of its kind. */}
+        {changeErrorText !== undefined && (
+          <Alert variant="error">
+            <AlertTitle>{translateProfile("twoFactorErrorTitle")}</AlertTitle>
+            <AlertDescription>{changeErrorText}</AlertDescription>
+          </Alert>
+        )}
 
-      {renderContent()}
+        {renderContent()}
+      </div>
 
-      {/* The result of the last change; screen readers read it out. */}
-      <p role="status" className="text-body text-foreground">
-        {statusTextKey === undefined ? "" : translateProfile(statusTextKey)}
-      </p>
+      {/* The result of the last change; always in the page, outside the
+          grid, so it adds no space while it is empty. */}
+      <ProfileStatusRegion
+        text={
+          statusTextKey === undefined
+            ? undefined
+            : translateProfile(statusTextKey)
+        }
+        kind="success"
+        className="not-empty:mt-5"
+      />
     </section>
   );
 }

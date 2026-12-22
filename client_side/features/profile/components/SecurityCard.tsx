@@ -1,23 +1,25 @@
 "use client";
 
 /**
- * The security card of the profile page (SCREENS S-13; PRD A-02): the
+ * The security section of the profile page (SCREENS S-13; PRD A-02): the
  * "Change password" button and the password change form behind it, then
  * 2FA on and off (PRD A-03, MEMORY D-292).
  */
+import { KeyRound } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState } from "react";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   PasswordChangeForm,
   type PasswordChangeFormCloseResult,
 } from "@/features/profile/components/PasswordChangeForm";
+import { ProfileSection } from "@/features/profile/components/ProfileSection";
+import { ProfileStatusRegion } from "@/features/profile/components/ProfileStatusRegion";
 import { TwoFactorSettings } from "@/features/profile/components/TwoFactorSettings";
-import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
 import { useOwnTotpFactor } from "@/features/profile/hooks/useOwnTotpFactor";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
+import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
 
 // The status text after the form closed; a Cancel needs no text.
 const statusTextKeys = {
@@ -36,7 +38,8 @@ const statusTextKeys = {
  * on the page only while it is open, so Save and Cancel remove it with
  * the typed passwords (MEMORY D-237).
  *
- * @returns The card with the button or the password change form.
+ * @returns The section with the button, the open password change form and
+ *   the 2FA settings.
  */
 export function SecurityCard() {
   const translateProfile = useTranslations("profile");
@@ -67,50 +70,69 @@ export function SecurityCard() {
     showCloseResult(formCloseResult, () => changePasswordButtonRef.current);
   }
 
+  // Ask Supabase Auth again whether 2FA is on; it throws when the state
+  // cannot load, so an unknown state never counts as "off".
+  async function loadIsSecondFactorCodeRequired(): Promise<boolean> {
+    const { data: totpFactorId } = await ownTotpFactorQuery.refetch({
+      throwOnError: true,
+    });
+    return typeof totpFactorId === "string";
+  }
+
   const statusTextKey =
     closeResult === null ? undefined : statusTextKeys[closeResult];
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <div className="flex flex-col gap-2">
-          <h2 className="text-h2 text-foreground">
-            {translateProfile("securityTitle")}
-          </h2>
-          <p className="text-body text-foreground">
-            {translateProfile("securityText")}
-          </p>
-        </div>
-
-        {isChangingPassword ? (
+    <ProfileSection
+      titleId="profile-security-title"
+      title={translateProfile("securityTitle")}
+      text={translateProfile("securityText")}
+      actions={
+        <>
+          {/* Hidden while the form is open, not removed: nobody reaches
+              the button then, and it takes the focus back on close. */}
+          <div hidden={isChangingPassword} className="mt-5">
+            <Button
+              ref={changePasswordButtonRef}
+              type="button"
+              variant="outline"
+              onClick={openForm}
+            >
+              <KeyRound aria-hidden="true" />
+              {translateProfile("changePasswordButton")}
+            </Button>
+          </div>
+          <ProfileStatusRegion
+            text={
+              statusTextKey === undefined
+                ? undefined
+                : translateProfile(statusTextKey)
+            }
+            kind="success"
+            className="not-empty:mt-3"
+          />
+        </>
+      }
+    >
+      <div className="grid min-w-0 content-start gap-8">
+        {isChangingPassword && (
           <PasswordChangeForm
             email={ownAccount.email}
             isSecondFactorCodeRequired={
               typeof ownTotpFactorQuery.data === "string"
             }
+            loadIsSecondFactorCodeRequired={
+              ownTotpFactorQuery.data === undefined
+                ? loadIsSecondFactorCodeRequired
+                : undefined
+            }
             onClosed={closeForm}
           />
-        ) : (
-          <Button
-            ref={changePasswordButtonRef}
-            type="button"
-            variant="outline"
-            className="self-start"
-            onClick={openForm}
-          >
-            {translateProfile("changePasswordButton")}
-          </Button>
         )}
-
-        {/* The result of the last close, after the button; screen readers
-            read it out. */}
-        <p role="status" className="text-body text-foreground">
-          {statusTextKey === undefined ? "" : translateProfile(statusTextKey)}
-        </p>
 
         {/* 2FA on and off (PRD A-03, MEMORY D-292). */}
         <TwoFactorSettings />
-      </CardContent>
-    </Card>
+      </div>
+    </ProfileSection>
   );
 }

@@ -35,9 +35,13 @@ import {
   type ProfileCompletionFormValues,
 } from "@/features/profile/profile-completion-form-schema";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
+import { postalCodeLength } from "@/features/users/personal-data-field-schemas";
 import { useApiErrorText } from "@/lib/api";
 import { cn } from "@/lib/class-name-merge";
-import { joinDescriptionIds } from "@/lib/form-fields";
+import {
+  joinDescriptionIds,
+  keepFieldFocusOnMouseDown,
+} from "@/lib/form-fields";
 import { formatIsoDateAsGermanDate } from "@/lib/german-date";
 import { isAccountDeletedError, isEndedSessionError } from "@/lib/session-end";
 
@@ -60,9 +64,6 @@ const fieldIds: Record<ProfileCompletionFieldName, string> = {
   postalCode: "profile-completion-postal-code",
   city: "profile-completion-city",
 };
-
-// The number of digits of a German postal code (API_DESIGN §1.12).
-const postalCodeLength = 5;
 
 // The browser fills each field from the saved address (autocomplete).
 const fieldAutoCompleteValues: Record<ProfileCompletionFieldName, string> = {
@@ -342,6 +343,7 @@ export function ProfileCompletionForm() {
               size="lg"
               className="btn-sweep w-full md:w-auto md:px-6"
               isLoading={completeProfile.isPending}
+              onMouseDown={keepFieldFocusOnMouseDown}
             >
               {translateCompleteProfile("submit")}
               {!completeProfile.isPending && (

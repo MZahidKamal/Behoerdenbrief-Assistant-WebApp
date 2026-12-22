@@ -32,6 +32,47 @@ export async function expectNoHorizontalScroll(page: Page): Promise<void> {
 }
 
 /**
+ * Give the elements whose content is wider than they are. A card hides
+ * what does not fit, so the page does not scroll and only this check finds
+ * the cut. The light band over a main button (btn-sweep) is wider than the
+ * button: turn on reduced motion first.
+ *
+ * @param page - The Playwright page.
+ * @param selector - The CSS selector of the elements to check.
+ * @returns The start of the markup of each cut element.
+ */
+export async function getCutElements(
+  page: Page,
+  selector: string,
+): Promise<string[]> {
+  return page.locator(selector).evaluateAll((elements) =>
+    elements
+      .filter((element) => element.scrollWidth > element.clientWidth)
+      .filter((element) => getComputedStyle(element).display !== "inline")
+      .map((element) => element.outerHTML.slice(0, 120)),
+  );
+}
+
+/**
+ * Give the top edges of inputs, rounded to whole pixels; one value means
+ * that they stand on one line.
+ *
+ * @param page - The Playwright page.
+ * @param inputSelectors - The CSS selectors of the inputs.
+ * @returns The different top edges.
+ */
+export async function getInputLineTops(
+  page: Page,
+  inputSelectors: string[],
+): Promise<number[]> {
+  const inputTops = new Set<number>();
+  for (const inputSelector of inputSelectors) {
+    inputTops.add(Math.round((await getBox(page, inputSelector)).y));
+  }
+  return [...inputTops];
+}
+
+/**
  * Give the computed colour of a colour token, for example "--primary", in
  * the rgb() form that getComputedStyle gives for a text colour.
  *

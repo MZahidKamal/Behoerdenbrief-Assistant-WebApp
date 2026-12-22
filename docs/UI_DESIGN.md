@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.25
+**Document Version:** 0.26
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -132,7 +132,7 @@ Type scale (phone / from 768 px; Design System v2.1, MEMORY D-298):
 
 | Token | English | Bengali | Use |
 |---|---|---|---|
-| `text-display` | 40 / 44 px · 60 / 63 px | 32 / 52 px · 46 / 74 px | Auth and landing hero; page title on the wide user page (S-08, S-09; MEMORY D-322) |
+| `text-display` | 40 / 44 px · 60 / 63 px | 32 / 52 px · 46 / 74 px | Auth and landing hero; page title on the wide user page (S-08, S-09, S-13; MEMORY D-322, D-323) |
 | `text-h1` | 32 / 36 px · 40 / 44 px | 26 / 42 px · 32 / 52 px | Page title on the other pages |
 | `text-h2` | 22 / 26 px · 26 / 30 px | 20 / 32 px · 22 / 36 px | Section title |
 | `text-h3` | 16 / 22 px | 16 / 26 px | Card title |
@@ -236,7 +236,7 @@ Names follow the shadcn/ui documentation; some components may not exist in the B
 
 | Component | Used for | Required states |
 |---|---|---|
-| Button | Primary, secondary, outline, ghost, destructive, link | default, hover, focus, pressed, disabled, loading (spinner and text kept) |
+| Button | Primary, secondary, outline, ghost, destructive (outline look in red), destructive-filled (filled red: only the submit that removes something, for example "Turn off 2FA"; the button that opens such a step stays outline; MEMORY D-323), link | default, hover, focus, pressed, disabled, loading (spinner and text kept) |
 | Input, Textarea | Forms, chat input | default, focus, filled, error, disabled; label above, hint below |
 | Label, Field | Labels, hints and field errors together | — |
 | Select | Authority change, filters | as input; keyboard usable |
@@ -310,9 +310,9 @@ Every data area has these states. Texts come from the message files.
 - Validation with Zod using the limits of API_DESIGN §1.12 (RULES §5); validate on blur and on submit.
 - On submit with errors: an **error summary** at the top (`role="alert"`, links to each field) and the message under each field; focus moves to the summary.
 - Server field errors (`errors[]` in Problem Details, API_DESIGN §3.1) are shown at the same fields, using the JSON pointer.
-- Submit buttons show a loading state and are disabled while the request runs (no double submit, API_DESIGN §4.5).
+- Submit buttons show a loading state and are disabled while the request runs (no double submit, API_DESIGN §4.5). In a form with a check on blur the submit button uses `keepFieldFocusOnMouseDown`, so a new error text cannot move it away under the mouse (MEMORY K-86, D-323).
 - Password fields have a show and hide toggle.
-- Forms on the pages after the login use the full content width (1180 px, §5), with no narrow centred column (MEMORY D-316); S-08 is built like this (MEMORY D-322), S-13 shows the old 640 px column until TASKS T-446. Forms on the auth pages fill the auth card (§7). Short related fields (postal code and city) may share a row; on phones every field has its own row.
+- Forms on the pages after the login use the full content width (1180 px, §5), with no narrow centred column (MEMORY D-316); S-08 (MEMORY D-322) and S-13 (MEMORY D-323) are built like this. Forms on the auth pages fill the auth card (§7). Short related fields (postal code and city) may share a row; on phones every field has its own row.
 
 ## 12. Accessibility (WCAG 2.2 AA)
 
@@ -446,3 +446,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-22 | 0.23 | §11: forms on the pages after the login use the full content width instead of one column up to 640 px (MEMORY D-316) |
 | 2026-12-22 | 0.24 | §7.4: the site footer and the aurora field on every page, the legal links of the auth pages moved into the footer, and which text colours never lie directly on the field; contrast row points to it (MEMORY D-321) |
 | 2026-12-22 | 0.25 | Type scale: `text-display` is also the page title of S-08 and S-09; §11: S-08 uses the full content width, only S-13 still shows the 640 px column (TASKS T-444, T-445, MEMORY D-322) |
+| 2026-12-22 | 0.26 | §9.2: new Button variant `destructive-filled` and its use; type scale: `text-display` is also the page title of S-13; §11: S-13 uses the full content width, and a submit button keeps the focus in the field while it is pressed (TASKS T-446, T-456, MEMORY D-323, K-86) |

@@ -67,3 +67,26 @@ export async function openPageAtWidth(
   await page.setViewportSize({ width, height: tallViewportHeight });
   await openHydratedPage(page, path);
 }
+
+/**
+ * Put a text into one field, copy it and paste it over the content of
+ * another field, with the keyboard only, so the browser applies its own
+ * paste rules such as `maxlength`.
+ *
+ * @param page - The Playwright page.
+ * @param sourceSelector - The field to copy from; it keeps the text.
+ * @param targetSelector - The field to paste into.
+ * @param text - The text to paste.
+ */
+export async function pasteTextIntoField(
+  page: Page,
+  sourceSelector: string,
+  targetSelector: string,
+  text: string,
+): Promise<void> {
+  await page.locator(sourceSelector).fill(text);
+  await page.locator(sourceSelector).press("ControlOrMeta+a");
+  await page.locator(sourceSelector).press("ControlOrMeta+c");
+  await page.locator(targetSelector).press("ControlOrMeta+a");
+  await page.locator(targetSelector).press("ControlOrMeta+v");
+}

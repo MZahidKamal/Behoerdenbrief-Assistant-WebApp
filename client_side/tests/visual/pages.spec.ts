@@ -92,6 +92,32 @@ async function startAsUser(page: Page): Promise<void> {
 }
 
 /**
+ * Start as the invented, logged-in user with 2FA on.
+ *
+ * @param page - The Playwright page.
+ */
+async function startAsUserWithTwoFactor(page: Page): Promise<void> {
+  const factors = [buildMockTotpFactor("verified")];
+  await startLoggedIn(page, { assuranceLevel: "aal2", factors });
+  await mockGetOwnAccount(page, buildOwnAccountResponse());
+  await mockSupabaseMfa(page, factors);
+}
+
+/**
+ * Open the form of a profile section with the keyboard, so no mouse
+ * pointer rests on a control in the screenshot.
+ *
+ * @param page - The Playwright page.
+ * @param titleId - The id of the section title.
+ */
+async function openSectionForm(page: Page, titleId: string): Promise<void> {
+  await page
+    .locator(`section[aria-labelledby='${titleId}'] button`)
+    .first()
+    .press("Enter");
+}
+
+/**
  * Submit a form with the Enter key in one of its fields, so no mouse
  * pointer rests on a control in the screenshot.
  *
@@ -236,6 +262,30 @@ const stateCases: VisualCase[] = [
       await mockGetOwnAccountError(page, 429, "rate_limited");
     },
     readyElement: (page) => page.locator("[data-slot='alert'] button"),
+  },
+  {
+    // S-13: the personal data form in place of the read view.
+    name: "profile_personal_data_form",
+    path: "/profile",
+    prepare: startAsUser,
+    act: (page) => openSectionForm(page, "profile-personal-data-title"),
+    readyElement: (page) => page.locator("#personal-data-city"),
+  },
+  {
+    // S-13: the password form with its 2FA code field, above "2FA on".
+    name: "profile_password_form",
+    path: "/profile",
+    prepare: startAsUserWithTwoFactor,
+    act: (page) => openSectionForm(page, "profile-security-title"),
+    readyElement: (page) => page.locator("#password-change-second-factor-code"),
+  },
+  {
+    // S-13: the code check with the filled red button.
+    name: "profile_turn_off_2fa",
+    path: "/profile",
+    prepare: startAsUserWithTwoFactor,
+    act: (page) => openSectionForm(page, "two-factor-title"),
+    readyElement: (page) => page.locator("#two-factor-turn-off-code"),
   },
 ];
 

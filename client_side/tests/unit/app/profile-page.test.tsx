@@ -62,6 +62,51 @@ describe("ProfilePage", () => {
     ).not.toBeNull();
   });
 
+  it("test_profile_page_head_shows_initials_name_and_email", () => {
+    // Arrange
+    const activeAccount = buildOwnAccountWithAddress();
+    fakeApiClient.requestApi.mockResolvedValue(activeAccount);
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(ownAccountQueryKey, activeAccount);
+
+    // Act
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <QueryClientProvider client={queryClient}>
+          <ProfilePage />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+
+    // Assert: the avatar is decoration, the name and the email are text.
+    const pageHead = container.querySelector("[data-slot='page-head']");
+    expect(pageHead).not.toBeNull();
+    const avatar = pageHead?.querySelector("[data-slot='initials-avatar']");
+    expect(avatar?.textContent).toBe("RU");
+    expect(avatar?.getAttribute("aria-hidden")).toBe("true");
+    expect(
+      Array.from(pageHead?.querySelectorAll("p") ?? [], (line) => line.textContent),
+    ).toEqual(["Rahim Uddin", "rahim@example.com"]);
+  });
+
+  it("test_profile_page_shows_no_head_while_account_is_unknown", () => {
+    // Arrange: `GET /me` never answers.
+    fakeApiClient.requestApi.mockReturnValue(new Promise(() => {}));
+
+    // Act
+    const { container } = render(
+      <NextIntlClientProvider locale="en" messages={englishMessages}>
+        <QueryClientProvider client={new QueryClient()}>
+          <ProfilePage />
+        </QueryClientProvider>
+      </NextIntlClientProvider>,
+    );
+
+    // Assert
+    expect(container.querySelector("[data-slot='page-head']")).toBeNull();
+    expect(screen.queryByRole("heading")).toBeNull();
+  });
+
   it("test_profile_page_opts_out_of_instant_validation", () => {
     // Assert: the guard waits for the browser session, so the page
     // cannot be instant (MEMORY D-237).

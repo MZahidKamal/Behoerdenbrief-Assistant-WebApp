@@ -317,6 +317,8 @@ test("test_show_password_button_is_32px_and_centred_in_the_field", async ({
 test("test_bengali_button_text_wraps_without_cut_at_375px", async ({
   page,
 }) => {
+  // The moving light of the button (btn-sweep) would count as cut content.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await setLocaleCookie(page, "bn");
   await openPageAtWidth(page, "/login", 375);
   const loginButton = page.locator("button[type='submit']");
@@ -682,17 +684,18 @@ test("test_error_summary_has_45_percent_ring_and_red_underlined_links", async ({
   }
 });
 
-test("test_profile_cards_have_14px_corners_and_no_shadow", async ({ page }) => {
+test("test_profile_sheet_is_one_glass_card_with_14px_corners", async ({ page }) => {
   await openLoggedInProfile(page, 1440);
 
-  const profileCards = page.locator("[data-slot='card']");
-
-  // Normal cards use the border colour, not a shadow (UI_DESIGN §5).
-  await expect(profileCards).toHaveCount(3);
-  for (const profileCard of await profileCards.all()) {
-    await expect(profileCard).toHaveCSS("border-top-left-radius", "14px");
-    await expect(profileCard).toHaveCSS("box-shadow", "none");
-  }
+  // One sheet instead of single cards (S-13 v2.3 spec.md §2). A section
+  // brings its own padding, so the line between two goes edge to edge.
+  const profileSheet = page.locator("[data-slot='card'][data-variant='glass']");
+  await expect(profileSheet).toHaveCount(1);
+  await expect(profileSheet).toHaveCSS("border-top-left-radius", "14px");
+  await expect(profileSheet).toHaveCSS("padding", "0px");
+  await expect(profileSheet).toHaveCSS("backdrop-filter", "blur(18px) saturate(1.4)");
+  const firstSection = profileSheet.locator("section").first();
+  await expect(firstSection).toHaveCSS("padding", "40px");
 });
 
 test("test_profile_card_texts_are_14px_with_20px_line_height", async ({
@@ -713,11 +716,11 @@ test("test_profile_card_texts_are_14px_with_20px_line_height", async ({
 });
 
 // Bengali sizes on the built profile page as [size, line height] in px
-// (spec.md §5.3; MEMORY D-297 Q3): h1, the first card h2 and the body
-// text under it.
+// (spec.md §5.3; MEMORY D-297 Q3): h1 in text-display, the first card h2
+// and the body text under it.
 for (const { width, headingOne, headingTwo } of [
-  { width: 375, headingOne: [26, 42], headingTwo: [20, 32] },
-  { width: 1440, headingOne: [32, 52], headingTwo: [22, 36] },
+  { width: 375, headingOne: [32, 52], headingTwo: [20, 32] },
+  { width: 1440, headingOne: [46, 74], headingTwo: [22, 36] },
 ]) {
   test(`test_bengali_profile_type_has_line_height_of_1_6_at_${width}px`, async ({
     page,

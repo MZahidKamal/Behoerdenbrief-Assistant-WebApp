@@ -1,12 +1,14 @@
 /**
- * Profile page `/profile` (SCREENS S-13): the account card, the personal
- * data card and the security card. The other sections come with their
- * own tasks.
+ * Profile page `/profile` (SCREENS S-13; S-13 v2.3 spec.md §2): the page
+ * head with the name and the email, and one sheet with the account, the
+ * personal data and the security section. The other sections come with
+ * their own tasks.
  */
-import { useTranslations } from "next-intl";
-
+import { UserPage } from "@/components/ui/UserPage";
 import { PersonalDataCard } from "@/features/profile/components/PersonalDataCard";
 import { ProfileAccountCard } from "@/features/profile/components/ProfileAccountCard";
+import { ProfilePageHead } from "@/features/profile/components/ProfilePageHead";
+import { ProfileSheet } from "@/features/profile/components/ProfileSection";
 import { SecurityCard } from "@/features/profile/components/SecurityCard";
 
 // The guard in app/(user)/layout.tsx shows this page only after the
@@ -20,13 +22,14 @@ export const instant = false;
  * @returns The page content.
  */
 export default function ProfilePage() {
-  const translateProfile = useTranslations("profile");
   return (
-    <div className="mx-auto flex w-full max-w-160 flex-col gap-6">
-      <h1 className="text-h1 text-foreground">{translateProfile("title")}</h1>
-      <ProfileAccountCard />
-      <PersonalDataCard />
-      <SecurityCard />
-    </div>
+    <UserPage>
+      <ProfilePageHead />
+      <ProfileSheet>
+        <ProfileAccountCard />
+        <PersonalDataCard />
+        <SecurityCard />
+      </ProfileSheet>
+    </UserPage>
   );
 }

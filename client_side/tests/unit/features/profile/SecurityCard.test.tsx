@@ -851,4 +851,213 @@ describe("SecurityCard", () => {
     ).toBe("true");
     expect(fakes.signInWithPassword).toHaveBeenCalledTimes(1);
   });
+
+  it("test_security_card_hides_change_button_while_form_is_open", () => {
+    // Arrange
+    renderSecurityCard();
+    const changePasswordButton = getButton(profileTexts.changePasswordButton);
+
+    // Act
+    openForm();
+
+    // Assert: the same button stays in the page, hidden for everyone.
+    expect(document.contains(changePasswordButton)).toBe(true);
+    expect(changePasswordButton.closest("[hidden]")).not.toBeNull();
+    fireEvent.click(getButton(profileTexts.cancelButton));
+    expect(changePasswordButton.closest("[hidden]")).toBeNull();
+    expect(document.activeElement).toBe(changePasswordButton);
+  });
+
+  it("test_security_card_keeps_one_status_region_while_form_is_open", async () => {
+    // Arrange
+    renderSecurityCard();
+    const statusRegion = screen.getByRole("status");
+
+    // Act
+    submitFilledForm();
+
+    // Assert: only its content changes, so a screen reader announces it.
+    expect(screen.queryByRole("status")).toBe(statusRegion);
+    await waitFor(() => {
+      expect(getStatusText()).toBe(profileTexts.passwordChangedText);
+    });
+    expect(screen.queryByRole("status")).toBe(statusRegion);
+    expect(statusRegion.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+  });
+
+  it("test_security_card_show_buttons_name_the_field_they_control", () => {
+    // Arrange
+    renderSecurityCard();
+
+    // Act
+    openForm();
+
+    // Assert
+    for (const [showText, hideText, fieldLabel] of [
+      [
+        profileTexts.showCurrentPassword,
+        profileTexts.hideCurrentPassword,
+        profileTexts.currentPasswordLabel,
+      ],
+      [
+        profileTexts.showNewPassword,
+        profileTexts.hideNewPassword,
+        profileTexts.newPasswordLabel,
+      ],
+      [
+        profileTexts.showRepeatedPassword,
+        profileTexts.hideRepeatedPassword,
+        profileTexts.passwordRepeatLabel,
+      ],
+    ]) {
+      const showButton = getButton(showText);
+      expect(showButton.getAttribute("aria-controls")).toBe(
+        getInput(fieldLabel).id,
+      );
+      fireEvent.click(showButton);
+      expect(showButton.getAttribute("aria-label")).toBe(hideText);
+      expect(showButton.hasAttribute("aria-pressed")).toBe(false);
+    }
+  });
+
+  it("test_security_card_sends_change_after_2fa_turned_off_below", async () => {
+    // Arrange: the form opens with the code field; then the user turns 2FA
+    // off in the part below it.
+    fakes.listFactors.mockResolvedValue(
+      buildFactorList([buildTotpFactor(testTotpFactorId, "verified")]),
+    );
+    const queryClient = renderSecurityCard();
+    await waitFor(() => {
+      expect(queryClient.getQueryData(ownTotpFactorQueryKey)).toBe(
+        testTotpFactorId,
+      );
+    });
+    openForm();
+    expect(screen.queryByLabelText(profileTexts.twoFactorCodeLabel)).not.toBeNull();
+    act(() => {
+      queryClient.setQueryData(ownTotpFactorQueryKey, null);
+    });
+    await waitFor(() => {
+      expect(screen.queryByLabelText(profileTexts.twoFactorCodeLabel)).toBeNull();
+    });
+    fillForm();
+
+    // Act
+    fireEvent.click(getButton(profileTexts.savePasswordButton));
+
+    // Assert
+    await waitFor(() => {
+      expect(getPostCalls()).toHaveLength(1);
+    });
+    expect(fakes.challenge).not.toHaveBeenCalled();
+  });
+
+  it("test_security_card_checks_code_after_2fa_turned_on_below", async () => {
+    // Arrange: the form opens without a code field; then 2FA is turned on.
+    const queryClient = renderSecurityCard();
+    await waitFor(() => {
+      expect(queryClient.getQueryData(ownTotpFactorQueryKey)).toBeNull();
+    });
+    openForm();
+    act(() => {
+      queryClient.setQueryData(ownTotpFactorQueryKey, testTotpFactorId);
+    });
+    await waitFor(() => {
+      expect(
+        screen.queryByLabelText(profileTexts.twoFactorCodeLabel),
+      ).not.toBeNull();
+    });
+    fillForm();
+
+    // Act
+    fireEvent.click(getButton(profileTexts.savePasswordButton));
+
+    // Assert
+    await waitFor(() => {
+      expect(getTextById("password-change-second-factor-code-error")).toBe(
+        fieldErrorTexts.six_digits_required,
+      );
+    });
+    expect(fakes.signInWithPassword).not.toHaveBeenCalled();
+    expect(getPostCalls()).toHaveLength(0);
+  });
+
+  it("test_security_card_waits_for_2fa_state_and_then_asks_the_code", async () => {
+    // Arrange: Supabase Auth has not told yet that 2FA is on.
+    let answerFactorList: () => void = () => {};
+    fakes.listFactors.mockReturnValue(
+      new Promise((resolve) => {
+        answerFactorList = () => {
+          resolve(buildFactorList([buildTotpFactor(testTotpFactorId, "verified")]));
+        };
+      }),
+    );
+    renderSecurityCard();
+
+    // Act
+    submitFilledForm();
+
+    // Assert: the change waits, and no second click starts another one.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(fakes.signInWithPassword).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(
+        getButton(profileTexts.savePasswordButton).getAttribute("aria-busy"),
+      ).toBe("true");
+    });
+    expect(getButton(profileTexts.cancelButton).disabled).toBe(true);
+    expect(fakes.signInWithPassword).not.toHaveBeenCalled();
+    await act(async () => {
+      answerFactorList();
+    });
+    await waitFor(() => {
+      expect(getTextById("password-change-second-factor-code-error")).toBe(
+        fieldErrorTexts.six_digits_required,
+      );
+    });
+    expect(document.activeElement?.textContent).toContain(
+      completeProfileTexts.errorSummaryTitle,
+    );
+    expect(fakes.signInWithPassword).not.toHaveBeenCalled();
+
+    // Act: with the code the same form is sent, at level aal2.
+    fireEvent.change(getInput(profileTexts.twoFactorCodeLabel), {
+      target: { value: "123456" },
+    });
+    fireEvent.click(getButton(profileTexts.savePasswordButton));
+    await waitFor(() => {
+      expect(getPostCalls()).toHaveLength(1);
+    });
+    expect(getPostCalls()[0]?.[1].accessToken).toBe("second-factor-access-token");
+  });
+
+  it("test_security_card_sends_nothing_while_2fa_state_cannot_load", async () => {
+    // Arrange: Supabase Auth cannot read the factors.
+    fakes.listFactors.mockResolvedValue({
+      data: null,
+      error: { status: 500, code: "invented_code", message: "x" },
+    });
+    renderSecurityCard();
+
+    // Act
+    submitFilledForm();
+
+    // Assert
+    await waitFor(() => {
+      expect(screen.queryByText(errorTexts.service_unavailable)).not.toBeNull();
+    });
+    expect(fakes.signInWithPassword).not.toHaveBeenCalled();
+
+    // Act: the next Save asks again; 2FA is off, so the change is sent.
+    fakes.listFactors.mockResolvedValue(buildFactorList([]));
+    fireEvent.click(getButton(profileTexts.savePasswordButton));
+    await waitFor(() => {
+      expect(getStatusText()).toBe(profileTexts.passwordChangedText);
+    });
+    expect(getPostCalls()).toHaveLength(1);
+  });
 });

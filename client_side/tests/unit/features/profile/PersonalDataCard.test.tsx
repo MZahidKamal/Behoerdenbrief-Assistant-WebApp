@@ -245,8 +245,17 @@ describe("PersonalDataCard", () => {
       profileTexts.personalDataTitle,
     );
     expect(screen.queryByText(profileTexts.personalDataText)).not.toBeNull();
-    expect(screen.queryByText("Rahim Uddin")).not.toBeNull();
-    expect(screen.queryByText("14.05.1990")).not.toBeNull();
+    expect(
+      Array.from(document.querySelectorAll("dl > div"), (entry) => [
+        entry.querySelector("dt")?.textContent,
+        entry.querySelector("dd")?.textContent,
+      ]),
+    ).toEqual([
+      [registrationTexts.firstNameLabel, "Rahim"],
+      [registrationTexts.lastNameLabel, "Uddin"],
+      [registrationTexts.dateOfBirthLabel, "14.05.1990"],
+      [profileTexts.addressLabel, "Musterstraße 1, 60311 Frankfurt am Main"],
+    ]);
     const address = screen.queryByText("Musterstraße 1, 60311 Frankfurt am Main");
     expect((address as HTMLElement).getAttribute("lang")).toBe("de");
     expect(screen.queryByLabelText(registrationTexts.firstNameLabel)).toBeNull();
@@ -831,6 +840,54 @@ describe("PersonalDataCard", () => {
     expect(statusTimerId).toBeDefined();
     expect(clearTimeoutSpy).toHaveBeenCalledWith(statusTimerId);
     expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it("test_personal_data_card_hides_edit_button_while_form_is_open", () => {
+    // Arrange
+    renderPersonalDataCard();
+    const editButton = getButton(profileTexts.editButton);
+
+    // Act
+    openForm();
+
+    // Assert: the same button stays in the page, hidden for everyone.
+    expect(document.contains(editButton)).toBe(true);
+    expect(editButton.closest("[hidden]")).not.toBeNull();
+    fireEvent.click(getButton(profileTexts.cancelButton));
+    expect(editButton.closest("[hidden]")).toBeNull();
+    expect(document.activeElement).toBe(editButton);
+  });
+
+  it("test_personal_data_card_keeps_one_status_region_while_editing", async () => {
+    // Arrange
+    renderPersonalDataCard();
+    const statusRegion = screen.getByRole("status");
+
+    // Act
+    openForm();
+
+    // Assert: only its content changes, so a screen reader announces it.
+    expect(screen.queryByRole("status")).toBe(statusRegion);
+    fireEvent.click(getButton(profileTexts.saveButton));
+    await waitFor(() => {
+      expect(getStatusText()).toBe(profileTexts.noChangesText);
+    });
+    expect(screen.queryByRole("status")).toBe(statusRegion);
+    expect(statusRegion.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+  });
+
+  it("test_personal_data_card_postal_code_takes_five_characters", () => {
+    // Arrange
+    renderPersonalDataCard();
+
+    // Act
+    openForm();
+
+    // Assert
+    expect(getInput(completeProfileTexts.postalCodeLabel).maxLength).toBe(5);
+    expect(getInput(completeProfileTexts.cityLabel).maxLength).toBe(-1);
   });
 
   it.each([

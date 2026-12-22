@@ -1,20 +1,30 @@
 "use client";
 
 /**
- * The account card of the profile page (SCREENS S-13): the customer
+ * The account section of the profile page (SCREENS S-13): the customer
  * number, shown only here and never on a letter (PRD A-05), and the login
  * email, which cannot be changed (API_DESIGN §4.3).
  */
 import { useTranslations } from "next-intl";
 
-import { Card, CardContent } from "@/components/ui/card";
+import { ProfileSection } from "@/features/profile/components/ProfileSection";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
+import { cn } from "@/lib/class-name-merge";
+
+// A read-only value in a quiet box, 40px high like an input but not one:
+// --foreground at 4 % with a 1px --border ring (S-13 v2.3 design.html
+// `value-well`). A long email wraps inside a word.
+const readOnlyBoxClassName =
+  "flex min-h-10 items-center rounded-input bg-[color-mix(in_srgb,var(--foreground)_4%,transparent)] px-3.5 py-2 text-body wrap-anywhere text-foreground shadow-[inset_0_0_0_1px_var(--border)]";
+
+// The look of a field hint (FieldHint), here for a value without a field.
+const hintClassName = "text-caption font-light text-subtle-foreground";
 
 /**
- * The account card. It shows nothing while the own account is not known;
- * under UserRouteGuard it is always known.
+ * The account section. It shows nothing while the own account is not
+ * known; under UserRouteGuard it is always known.
  *
- * @returns The card with the customer number and the email.
+ * @returns The section with the customer number and the email.
  */
 export function ProfileAccountCard() {
   const translateProfile = useTranslations("profile");
@@ -26,34 +36,30 @@ export function ProfileAccountCard() {
   }
 
   return (
-    <Card>
-      <CardContent className="flex flex-col gap-4">
-        <h2 className="text-h2 text-foreground">
-          {translateProfile("accountTitle")}
-        </h2>
-        <dl className="flex flex-col gap-3">
-          <div>
-            <dt className="text-small text-muted-foreground">
-              {translateProfile("customerNumberLabel")}
-            </dt>
-            <dd className="text-body text-foreground">
-              {ownAccount.customer_number}
-            </dd>
-            <dd className="text-small text-muted-foreground">
-              {translateProfile("customerNumberHint")}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-small text-muted-foreground">
-              {translateProfile("emailLabel")}
-            </dt>
-            <dd className="text-body text-foreground">{ownAccount.email}</dd>
-            <dd className="text-small text-muted-foreground">
-              {translateProfile("emailHint")}
-            </dd>
-          </div>
-        </dl>
-      </CardContent>
-    </Card>
+    <ProfileSection
+      titleId="profile-account-title"
+      title={translateProfile("accountTitle")}
+    >
+      <dl className="grid content-start gap-6 md:grid-cols-2">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <dt className="text-small text-muted-foreground">
+            {translateProfile("customerNumberLabel")}
+          </dt>
+          <dd className={cn(readOnlyBoxClassName, "font-mono tracking-[0.02em]")}>
+            {ownAccount.customer_number}
+          </dd>
+          <dd className={hintClassName}>
+            {translateProfile("customerNumberHint")}
+          </dd>
+        </div>
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <dt className="text-small text-muted-foreground">
+            {translateProfile("emailLabel")}
+          </dt>
+          <dd className={readOnlyBoxClassName}>{ownAccount.email}</dd>
+          <dd className={hintClassName}>{translateProfile("emailHint")}</dd>
+        </div>
+      </dl>
+    </ProfileSection>
   );
 }

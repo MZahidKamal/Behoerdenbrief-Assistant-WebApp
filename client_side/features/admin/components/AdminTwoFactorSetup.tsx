@@ -3,11 +3,12 @@
 /**
  * The admin 2FA page (SCREENS S-16; API_DESIGN §2.2; PRD AD-12): the API
  * answered `403 mfa_required`, so the admin turns on 2FA here with the
- * 2FA settings of the profile page (MEMORY D-292). It uses only Design
- * System v1.1 parts; its own look comes later.
+ * 2FA settings of the profile page (MEMORY D-292), on the glass card of
+ * S-16 v1.3. The page head comes later.
  */
 import { useTranslations } from "next-intl";
 
+import { Card } from "@/components/ui/card";
 import { TwoFactorSettings } from "@/features/profile/components/TwoFactorSettings";
 
 /** Props of the AdminTwoFactorSetup component. */
@@ -37,7 +38,14 @@ export function AdminTwoFactorSetup({
           {translateAdminRouteGuard("twoFactorSetupText")}
         </p>
       </div>
-      <TwoFactorSettings titleLevel="h2" onTurnedOn={onTwoFactorTurnedOn} />
+      {/* On a card: the 2FA settings use colours that are not allowed on
+          the aurora field (MEMORY D-321). */}
+      <Card
+        variant="glass"
+        className="gap-5 px-(--card-spacing) lg:data-[variant=glass]:[--card-spacing:--spacing(10)]"
+      >
+        <TwoFactorSettings titleLevel="h2" onTurnedOn={onTwoFactorTurnedOn} />
+      </Card>
     </div>
   );
 }
