@@ -690,6 +690,180 @@
   box-shadow: 0 -7px 0 -6px var(--border);
 }
 
+/* The motion of the lost letter (S-25 v2.1, MEMORY D-324): one run under
+   5 s that slows down and ends in the drawn position, so nothing has to be
+   kept at the end. A point starts at about the speed of design.html (one
+   turn in 38, 60 and 24 seconds). */
+@keyframes lost-letter-point-turn {
+  from {
+    rotate: var(--point-start);
+  }
+}
+
+@keyframes lost-letter-float {
+  50% {
+    translate: 0 -14px;
+    rotate: 3deg;
+  }
+}
+
+/* The picture of the not-found page (S-25 v2.1 design.html `nf-art`,
+   `nf-orbits`, `nf-letter`): three rings, each with a point on its line, and
+   the letter in the middle. Each `i` is a ring, its ::before the point,
+   which turns around the middle of the ring. */
+@utility lost-letter {
+  --orbit-size: 300px;
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 320px;
+  pointer-events: none;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--brand-indigo) 22%, transparent), transparent);
+
+  @media (min-width: 48rem) {
+    --orbit-size: 420px;
+    height: 440px;
+  }
+
+  @media (min-width: 64rem) {
+    --orbit-size: 440px;
+    height: 540px;
+  }
+
+  @media (min-width: 80rem) {
+    --orbit-size: 520px;
+  }
+
+  & > div {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: var(--orbit-size);
+    height: var(--orbit-size);
+    translate: -50% -50%;
+  }
+
+  & i {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    outline: 1px solid color-mix(in srgb, var(--brand-indigo) 22%, transparent);
+    outline-offset: -1px;
+  }
+
+  & i::before {
+    --point-start: -33deg;
+    content: "";
+    position: absolute;
+    top: -6px;
+    left: 50%;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--brand-amber);
+    box-shadow: 0 0 18px var(--brand-amber);
+    transform-origin: 0 calc(var(--orbit-size) * 0.5 + 6px);
+    animation: lost-letter-point-turn 4.8s cubic-bezier(0.35, 0.5, 0.65, 1) 1;
+  }
+
+  & i:nth-child(2) {
+    inset: 12%;
+    outline-style: dashed;
+    outline-color: color-mix(in srgb, var(--brand-sky) 25%, transparent);
+  }
+
+  & i:nth-child(2)::before {
+    --point-start: 21deg;
+    top: 50%;
+    left: calc(100% - 4px);
+    width: 8px;
+    height: 8px;
+    background: var(--brand-sky);
+    box-shadow: 0 0 14px var(--brand-sky);
+    transform-origin: calc(var(--orbit-size) * -0.38 + 4px) 0;
+  }
+
+  & i:nth-child(3) {
+    inset: 24%;
+    outline-color: color-mix(in srgb, var(--brand-amber) 18%, transparent);
+  }
+
+  & i:nth-child(3)::before {
+    --point-start: -52deg;
+    top: 50%;
+    left: -3px;
+    width: 6px;
+    height: 6px;
+    background: var(--brand-indigo);
+    box-shadow: 0 0 12px var(--brand-indigo);
+    transform-origin: calc(var(--orbit-size) * 0.26 + 3px) 0;
+  }
+
+  & svg {
+    position: relative;
+    width: 250px;
+    height: auto;
+    overflow: visible;
+    fill: none;
+    stroke-width: 2;
+
+    @media (min-width: 48rem) {
+      width: 320px;
+    }
+
+    @media (min-width: 80rem) {
+      width: 360px;
+    }
+  }
+
+  & rect {
+    fill: var(--card);
+  }
+
+  & path {
+    stroke-linejoin: round;
+  }
+
+  & .lost-letter-thread {
+    stroke: color-mix(in srgb, var(--brand-indigo) 35%, transparent);
+    stroke-dasharray: 2 10;
+    stroke-linecap: round;
+  }
+
+  & .lost-letter-thread-end {
+    fill: var(--brand-sky);
+  }
+
+  & .lost-letter-folds {
+    stroke: var(--border-strong);
+    stroke-width: 1.5;
+  }
+
+  & .lost-letter-stamp {
+    stroke: var(--brand-amber);
+  }
+
+  & text {
+    fill: var(--brand-amber);
+    stroke: none;
+    font: italic 20px var(--font-instrument-serif), serif;
+    text-anchor: middle;
+  }
+
+  & .lost-letter-envelope {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: lost-letter-float 4.8s ease-in-out 1;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    & i::before,
+    & .lost-letter-envelope {
+      animation: none;
+    }
+  }
+}
+
 /* A link drawn as a glass card (S-09 v2.2 design.html `link-card`,
    `link-arrow`): icon tile, text and arrow, at least 88px high. On hover
    the arrow moves 3px to the right, not with reduce motion. The focus
