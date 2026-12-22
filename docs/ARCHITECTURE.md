@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.96
+**Document Version:** 0.97
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -1113,7 +1113,7 @@ ci.yml — on every pull request to main and every push to main:
   visual job (runs in client_side/, in parallel with the other jobs; 15 minutes):
     npm ci → start the browser server (official Playwright image, pinned by
       digest, host networking, 127.0.0.1:3200, start-browser-server.sh as on
-      the developer's machine) → wait for its port; container log on failure
+      the developer's machine) → wait for its port; container log always
     → npm run test:visual (own build; screenshots compared with the baselines)
     → report and results uploaded on failure, 7 days (RULES §10.4)
   docker job (runs in server_side/, in parallel with the other jobs):
@@ -1277,3 +1277,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-21 | 0.94 | §12.2: client image `node:26.15.0-trixie-slim` (MEMORY D-159) |
 | 2026-12-21 | 0.95 | §3.2 visual regression row; §6 `tests/visual/` and `playwright.visual.config.ts`; §9.1 visual row, §9.3 visual regression tests; §13.3 new `visual` job (T-450, MEMORY D-309) |
 | 2026-12-22 | 0.96 | §6, §9.3, §13.3: `start-browser-server.sh` starts the browser of the visual tests with `--disable-partial-raster`, the same locally and in CI (T-452, MEMORY D-318) |
+| 2026-12-22 | 0.97 | §13.3: the `visual` job prints the browser container log after a successful start too (T-455, MEMORY D-319) |
