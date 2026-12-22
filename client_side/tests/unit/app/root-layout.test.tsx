@@ -33,6 +33,12 @@ vi.mock("@/lib/ExpiredSessionHandler", () => ({
   ExpiredSessionHandler: expiredSessionHandlerSpy,
 }));
 
+// cacheLife works only inside the Next.js build. The spy shows how long
+// the year of the server HTML is kept (lib/server-year.ts).
+const cacheLifeSpy = vi.hoisted(() => vi.fn());
+
+vi.mock("next/cache", () => ({ cacheLife: cacheLifeSpy }));
+
 // The calls of the fake font loaders, as loader name and options. The
 // layout calls each loader once, when its module loads, before any test
 // runs; a plain list keeps the calls, whatever happens to mock state.
@@ -135,6 +141,22 @@ describe("RootLayout", () => {
     expect(mainElements[0].innerHTML).toBe("<p>Child content</p>");
   });
 
+  it("test_render_root_layout_ends_with_footer_and_current_berlin_year", async () => {
+    // Arrange: 00:00 on 1 January in Berlin, still 31 December in UTC.
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-31T23:00:00Z") });
+
+    // Act
+    const renderedDocument = await renderRootLayoutToDocument();
+    vi.useRealTimers();
+
+    // Assert: the server already writes the right year (TASKS T-454).
+    const lastBodyChild = renderedDocument.body.lastElementChild;
+    expect(lastBodyChild?.tagName).toBe("FOOTER");
+    expect(lastBodyChild?.textContent).toContain("© 2027 ");
+    // Kept for about an hour, not for the 30 days of "max".
+    expect(cacheLifeSpy).toHaveBeenLastCalledWith("hours");
+  });
+
   it("test_render_root_layout_shows_header_before_main_when_rendered", async () => {
     // Act
     const renderedDocument = await renderRootLayoutToDocument();
@@ -143,10 +165,15 @@ describe("RootLayout", () => {
     const bodyChildNames = Array.from(renderedDocument.body.children).map(
       (childElement) => childElement.tagName,
     );
-    // The decorative header hairline sits between header and main
-    // (site-header v2.1, TASKS T-439).
-    expect(bodyChildNames).toEqual(["HEADER", "DIV", "MAIN"]);
-    const hairlineElement = renderedDocument.body.children[1];
+    // The decorative aurora field comes first (TASKS T-451); the decorative
+    // header hairline sits between header and main (site-header v2.1,
+    // TASKS T-439).
+    expect(bodyChildNames).toEqual(["DIV", "HEADER", "DIV", "MAIN", "FOOTER"]);
+    const auroraElement = renderedDocument.body.children[0];
+    expect(auroraElement.getAttribute("data-slot")).toBe("aurora-field");
+    expect(auroraElement.getAttribute("aria-hidden")).toBe("true");
+    expect(auroraElement.childNodes).toHaveLength(0);
+    const hairlineElement = renderedDocument.body.children[2];
     expect(hairlineElement.getAttribute("data-slot")).toBe(
       "site-header-hairline",
     );

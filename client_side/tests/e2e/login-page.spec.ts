@@ -310,65 +310,6 @@ for (const {
   });
 }
 
-test("test_legal_links_are_centred_on_the_page_under_the_card", async ({
-  page,
-}) => {
-  await openLoginPageAtWidth(page, 1440);
-
-  const cardBox = await getBox(page, "[data-slot='card']");
-  const legalLinks = page
-    .getByRole("navigation", { name: "Legal pages" })
-    .getByRole("link");
-  await expect(legalLinks).toHaveCount(3);
-  const firstLinkBox = await legalLinks.first().boundingBox();
-  const lastLinkBox = await legalLinks.last().boundingBox();
-  expect(firstLinkBox).not.toBeNull();
-  expect(lastLinkBox).not.toBeNull();
-
-  const linksLeft = (firstLinkBox as NonNullable<typeof firstLinkBox>).x;
-  const lastBox = lastLinkBox as NonNullable<typeof lastLinkBox>;
-  const linksCentre = (linksLeft + lastBox.x + lastBox.width) / 2;
-  // Centred under the whole grid, not under the card (design.html).
-  expect(Math.abs(linksCentre - 1440 / 2)).toBeLessThanOrEqual(1);
-  expect(lastBox.y).toBeGreaterThan(cardBox.y + cardBox.height);
-});
-
-test("test_legal_links_are_german_caption_links_without_underline", async ({
-  page,
-}) => {
-  await openHydratedPage(page, "/login");
-  const subtleForegroundColour = await getTokenColour(
-    page,
-    "--subtle-foreground",
-  );
-
-  const legalLinkLooks = await page
-    .getByRole("navigation", { name: "Legal pages" })
-    .getByRole("link")
-    .evaluateAll((legalLinks) =>
-      legalLinks.map((legalLink) => {
-        const legalLinkStyle = getComputedStyle(legalLink);
-        return {
-          lang: legalLink.getAttribute("lang"),
-          fontSize: legalLinkStyle.fontSize,
-          colour: legalLinkStyle.color,
-          textDecorationLine: legalLinkStyle.textDecorationLine,
-        };
-      }),
-    );
-
-  // 12px --subtle-foreground, underlined only on hover, German in both UI
-  // languages (spec.md §2).
-  expect(legalLinkLooks).toEqual(
-    Array(3).fill({
-      lang: "de",
-      fontSize: "12px",
-      colour: subtleForegroundColour,
-      textDecorationLine: "none",
-    }),
-  );
-});
-
 test("test_auth_card_uses_the_glass_fill_in_light_and_dark_theme", async ({
   page,
 }) => {
@@ -665,11 +606,9 @@ test("test_checking_login_shows_only_centred_loading_text", async ({
     .getByRole("status")
     .filter({ hasText: "Checking your login" });
   await expect(loadingText).toBeVisible();
-  // No card and no legal links while the login is checked.
+  // No card and no tagline while the login is checked.
   await expect(page.locator("[data-slot='card']")).toHaveCount(0);
-  await expect(
-    page.getByRole("navigation", { name: "Legal pages" }),
-  ).toHaveCount(0);
+  await expect(page.locator("[data-slot='auth-tagline']")).toHaveCount(0);
   const loadingBox = await loadingText.boundingBox();
   expect(loadingBox).not.toBeNull();
   const box = loadingBox as NonNullable<typeof loadingBox>;

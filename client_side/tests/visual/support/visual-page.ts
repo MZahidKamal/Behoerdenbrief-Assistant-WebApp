@@ -27,16 +27,20 @@ export async function setVisualLocaleCookie(
   ]);
 }
 
+// The day of every screenshot, so the year in the site footer is always
+// 2026 (MEMORY D-316 Q5). It lies in the past on purpose: the mocked
+// session expires one hour after the real time (buildMockSupabaseSession),
+// so for this browser clock it never expires.
+const screenshotTime = new Date("2026-06-15T10:00:00Z");
+
 /**
- * Stop the browser clock at the time the test starts, before the first
- * page load, so no date moves during the screenshots. It is not a fixed
- * date: the mocked session expires one hour after the real time
- * (buildMockSupabaseSession), and no built page shows the date.
+ * Stop the browser clock at a fixed day, before the first page load, so no
+ * date moves and no baseline depends on the day of the run.
  *
  * @param page - The Playwright page.
  */
 export async function stopBrowserClock(page: Page): Promise<void> {
-  await page.clock.setFixedTime(new Date());
+  await page.clock.setFixedTime(screenshotTime);
 }
 
 /**

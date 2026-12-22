@@ -269,10 +269,16 @@ function readTypeValuesInPixels(blockPattern: RegExp): Record<string, number[]> 
 function readThemeColourTokens(blockPattern: RegExp): Record<string, string> {
   return Object.fromEntries(
     Object.entries(readBlockDeclarations(blockPattern)).filter(
-      ([propertyName]) => !propertyName.startsWith("--theme-shadow-"),
+      ([propertyName]) =>
+        !propertyName.startsWith("--theme-shadow-") &&
+        !auroraTokenNames.includes(propertyName),
     ),
   );
 }
+
+// The tokens of the aurora field (site-header v2.2 spec.md §6). Only the
+// utility aurora-field reads them, so they have no Tailwind class.
+const auroraTokenNames = ["--aurora-opacity", "--dot-grid"];
 
 describe("globals.css", () => {
   it("test_globals_css_hides_edge_password_reveal_and_clear", () => {
@@ -303,6 +309,21 @@ describe("globals.css", () => {
 
     // Assert: every dark colour of spec.md §5.1 and §5.6, and no other colour.
     expect(colourTokens).toEqual(expectedDarkColourTokens);
+  });
+
+  it("test_globals_css_aurora_tokens_match_site_header_v2_2", () => {
+    // Act
+    const [lightAuroraTokens, darkAuroraTokens] = [
+      lightThemeBlockPattern,
+      darkThemeBlockPattern,
+    ].map((blockPattern) => {
+      const declarations = readBlockDeclarations(blockPattern);
+      return auroraTokenNames.map((tokenName) => declarations[tokenName]);
+    });
+
+    // Assert: spec.md §6, light then dark.
+    expect(lightAuroraTokens).toEqual(["0.55", "rgb(11 18 32 / 0.08)"]);
+    expect(darkAuroraTokens).toEqual(["1", "rgb(255 255 255 / 0.10)"]);
   });
 
   it("test_globals_css_links_every_colour_token_to_a_tailwind_colour", () => {

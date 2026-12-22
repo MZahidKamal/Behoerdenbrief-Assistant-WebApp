@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.30
+**Document Version:** 0.31
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -177,7 +177,7 @@ A page or a part of a page without an approved design (DESIGN_HANDOFF §6) is bu
 
 ## 4. Auth Screens
 
-All auth screens share the auth frame of S-03 v2.1 (TASKS T-440, MEMORY D-312), without an info panel: from 1024 px the tagline (one sentence, the part after its last comma in the italic accent) and three numbered points (Bengali help, privacy, EU data) on the left and the glass card on the right; below 1024 px the tagline and the points above the card in one centred column. Orbit rings behind the tagline from 768 px (decoration). Language switch in the site header, legal links centred under the card. The form title is the page `h1` (TASKS T-435); S-03 and S-04 (TASKS T-441, MEMORY D-313) put their last word in the italic accent, S-05 and S-06 get it in their own tasks (T-442, T-443).
+All auth screens share the auth frame of S-03 v2.1 (TASKS T-440, MEMORY D-312), without an info panel: from 1024 px the tagline (one sentence, the part after its last comma in the italic accent) and three numbered points (Bengali help, privacy, EU data) on the left and the glass card on the right; below 1024 px the tagline and the points above the card in one centred column. Orbit rings behind the tagline from 768 px (decoration). Language switch in the site header, legal links in the site footer (every page, TASKS T-454). The form title is the page `h1` (TASKS T-435); S-03 and S-04 (TASKS T-441, MEMORY D-313) put their last word in the italic accent, S-05 and S-06 get it in their own tasks (T-442, T-443).
 
 ### S-03 Login — `/login`
 
@@ -201,9 +201,9 @@ All auth screens share the auth frame of S-03 v2.1 (TASKS T-440, MEMORY D-312), 
 │  03  Data stays in the EU                    │   an account                                  │
 │  (orbit rings behind, from 768 px)           │   Confirm your email with a code              │
 │                                              │   (glass card)                                │
-│ (page background; aurora in T-451)           │                                               │
+│ (aurora field behind the page)               │                                               │
 └──────────────────────────────────────────────┴───────────────────────────────────────────────┘
-                         Impressum · Datenschutz · AGB (centred under the card)
+[logo mark] © 2026 Behördenbrief Assistant. …     Impressum · Datenschutz · AGB (site footer)
 Below 1024 px: the tagline and the points above the card, in one centred column.
 2FA step (same column): "Enter the code from your authenticator app"  [_ _ _ _ _ _]  [ Verify ]
 ```
@@ -792,3 +792,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-21 | 0.28 | §4 auth screens: S-04 puts the last word of its title in the italic accent (T-441, MEMORY D-313) |
 | 2026-12-22 | 0.29 | S-08: the layout uses the full content width instead of a single centered card of at most 640 px; it comes in T-444 (MEMORY D-316) |
 | 2026-12-22 | 0.30 | New §2.4 Basic pages for pages without an approved design; S-12: the developer approves a sketch of the arrangement before the build (MEMORY D-320) |
+| 2026-12-22 | 0.31 | §4: the legal links are in the site footer of every page, and the aurora field lies behind the page (TASKS T-454, T-451, MEMORY D-321) |

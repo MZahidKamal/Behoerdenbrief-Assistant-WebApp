@@ -23,3 +23,15 @@ export function getTodayInBerlin(currentTime: Date): string {
     day: "2-digit",
   }).format(currentTime);
 }
+
+/**
+ * Give the year in Berlin at a moment, as text. A text keeps Western
+ * digits and gets no thousands separator in any UI language.
+ *
+ * @param currentTime - The moment to read; callers pass the current time,
+ *   tests a fixed one.
+ * @returns The Berlin year, for example `2026`.
+ */
+export function getCurrentYearInBerlin(currentTime: Date): string {
+  return getTodayInBerlin(currentTime).slice(0, 4);
+}

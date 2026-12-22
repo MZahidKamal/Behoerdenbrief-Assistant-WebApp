@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.26
+**Document Version:** 0.27
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -39,7 +39,7 @@ The developer is learning FastAPI, Next.js, AI, RAG, system design, CI/CD and Do
 
 | When | What the assistant explains |
 |---|---|
-| **Before coding** | The idea of the task in simple words (what it is, why the project needs it, how it fits the architecture) and a short plan: which files will be created or changed and in which order. Then the assistant **waits for the developer's OK** before writing code |
+| **Before coding** | The idea of the task in simple words (what it is, why the project needs it, how it fits the architecture) and a short plan: which files will be created or changed and in which order. Then the assistant goes on with the code and does not wait for an OK: the prompt approves its own steps up to its stop point (§1.2) |
 | **After coding** | What changed in each file, the best order to read the files, the important lines, and how the developer can test it by hand (commands, URLs, what result to expect) |
 
 - Keep the explanations short and concrete; use the project's own code as examples.
@@ -95,7 +95,7 @@ Run before every commit and before saying a task is done:
 | `client_side/` | `npx tsc --noEmit` | TypeScript types (strict) |
 | `client_side/` | `npm run test -- --coverage` | Vitest with coverage (70 %) |
 | `client_side/` | `npm run generate:api-types` | Regenerates the API types (§5); `git diff` must show no change unless the API changed on purpose |
-| `client_side/` | `npm run test:e2e` | Playwright E2E: builds and starts on port 3100 with mocked services (MEMORY D-158); the full stack comes with T-358 |
+| `client_side/` | `npm run test:e2e` | Playwright E2E: builds and starts on port 3100 with mocked services (MEMORY D-158); the full stack comes with T-358. A full run uses the default number of workers, with no other test suite beside it |
 | `client_side/` | `npm run test:visual` | Visual regression: screenshots compared with the baselines, browser in the pinned Playwright image on port 3200 (§10.4, MEMORY D-309) |
 
 Manual MCP check (local only, not in CI, not a project dependency): with the backend running, `npx @modelcontextprotocol/inspector` opens the MCP Inspector, which connects to `http://localhost:8000/mcp` with a development MCP access token, or starts `uv run python -m app.command_line run_mcp_server_local`; use it to list and call the tools, read the resource and get the prompt **(verify the current Inspector usage)**.
@@ -446,3 +446,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-22 | 0.24 | §10.4 Browser: the start script with `--disable-partial-raster`, the same locally and in CI, and why; Compare: the noise from a partial redraw is removed in the test browser, noise of the app itself in the app, the cap is never raised (T-452, MEMORY D-318) |
 | 2026-12-22 | 0.25 | Leaner workflow (MEMORY D-320): §1.1 packages, design gaps and new findings; §1.4 test depth, basic pages and packages; §10.4 no baselines for basic pages, when a baseline is renewed; new §10.5 Test depth by risk; §11.1 branch of a package; §11.4 one task or one package per pull request, proof numbers in its text |
 | 2026-12-22 | 0.26 | Open points of MEMORY D-320 settled: §1.2, §11.1 a prompt approves its own steps up to its stop point, and what still needs a named approval; §10.5 longer high-risk list, normal backend work without mutation checks, new look on a high-risk page |
+| 2026-12-22 | 0.27 | §1.1a: no waiting for an OK before the code, as in §1.2; both explanations stay. §1.5: a full E2E run uses the default number of workers, with no other test suite beside it |

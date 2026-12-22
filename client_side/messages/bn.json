@@ -17,6 +17,13 @@
     "dark": "ডার্ক",
     "system": "সিস্টেম"
   },
+  "siteFooter": {
+    "copyrightText": "© {year} <german>{appName}</german>. সর্বস্বত্ব সংরক্ষিত।",
+    "navigationLabel": "আইনি পাতা",
+    "impressum": "Impressum",
+    "datenschutz": "Datenschutz",
+    "agb": "AGB"
+  },
   "errors": {
     "malformed_request": "আপনার অনুরোধটি পড়া যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।",
     "authentication_required": "চালিয়ে যেতে অনুগ্রহ করে লগইন করুন।",
@@ -79,11 +86,7 @@
     "tagline": "সরকারি চিঠি বুঝতে সাহায্য, বাংলায়।",
     "pointBengaliHelp": "বাংলায় ব্যাখ্যা",
     "pointPrivacy": "অ্যাডমিন কখনো আপনার চিঠি দেখে না",
-    "pointEuData": "ডেটা ইইউ-তেই থাকে",
-    "footerNavigationLabel": "আইনি পাতা",
-    "footerImpressum": "Impressum",
-    "footerDatenschutz": "Datenschutz",
-    "footerAgb": "AGB"
+    "pointEuData": "ডেটা ইইউ-তেই থাকে"
   },
   "registration": {
     "title": "অ্যাকাউন্ট তৈরি করুন",

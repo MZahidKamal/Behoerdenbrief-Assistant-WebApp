@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.68
+**Document Version:** 1.69
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -1538,6 +1538,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: the reviewer decisions on 2026-12-21 (P1 – P13, F1, F2, F3, L1, V1, A1); the developer made no decision in T-440 and did the hand QA (DESIGN_HANDOFF §9 steps 4–5), which passed. F1: the Bengali title at 375 px was 44 px with the `<em>`, 42 px without it; probes one property at a time: no class, no italic, no padding and `line-height: inherit` stayed at 44 px, `line-height: 1`, `line-height: 0` and `vertical-align` top or bottom gave 42 px (52 px at 1440 px), and the English title stayed 36 px and 44 px in every case; `line-height: 1` keeps the baseline. L1: the `<em>` splits the tagline text, so a text match on the whole tagline finds nothing. The mutations M1 – M12 failed only their traced tests on their own assert. The first visual run failed 120 shots: the 112 expected and the 8 focus clips, which all sit in the login card at 1440 px; the 104 other shots passed, and 3 clean full runs passed (66 tests each).
 - Alternatives (all not chosen): P1: the S-03 `glass-card` values, or ask the design team first; P2: the error alert takes the focus; P3: `aria-pressed` with the changing label, or `aria-pressed` with one fixed label; P4: the sweep on every primary button, or no sweep; P5: keep 36 px; P6: 14 px input text; P7: keep the component unused; P8: an accent word on the 2FA title; P9: the whole title as the accent; P10: one shared component, or inline code in each file; P11: the `text-eyebrow` token; P12: keep the 13 px underlined links; P13: wait for the answer before the build; F1: accept 44 px and change the test; F3: investigate the focus timing in T-440; V1: probe the cause in T-440; A1: `experimental.agentUpgrade: false` in `next.config`, or leave the file changed.
 - Details: `client_side/app/globals.css` (`accent-word`, `btn-sweep`, `tap-target`), `features/users/components/AuthFrame.tsx`, `LoginForm.tsx`, `lib/accent-text-split.ts`, `components/ui/index.ts`; tests in `tests/unit/` and `tests/e2e/login-page.spec.ts`, `design-system.spec.ts`, `theme-switch.spec.ts`; 120 visual baselines. TASKS T-440, T-452, change log 1.38; DESIGN_HANDOFF §3.2, §6, §7.2, change log 0.35; UI_DESIGN §7, §9.3, change log 0.22; SCREENS §2.2, §4, change log 0.27; MEMORY D-290, D-292, D-305, D-308, K-80, K-81, K-82
+- Status: the plain `--background` and the legal links under the card are replaced by D-321 (aurora field, site footer); the rest stands
 
 #### D-313 · 2026-12-21 · S-04 Register v2.1 on the auth frame (T-441)
 - Decision: `/register` follows S-04 v2.1 (`docs/design/S-04/v2.1/`) inside the auth frame of D-312; fields, order, texts, validation and behaviour do not change. The title wraps its last word in `<em>`. P1 A: the consent labels and the open disclaimer text follow `design.html`: 13/20 px, Bengali 21 px, label weight 300. P2 A: the register submit gets the built `btn-sweep` that runs once. P3 B: ErrorSummary keeps `pointer-coarse:min-h-11`; it is not changed in T-441. P4 B: `pointer-coarse:min-w-11` on the register links only, as on the login legal links; the shared `tap-target` utility does not change. P5 A: the reactivate link keeps the secondary button look (D-305 Q3). G1 (13/20 px against the 13/18 px small text, label weight) and G2 (the secondary look on the glass card) go to the design team; an answer that differs becomes a follow-up change. V1-441 B: the six non-register baselines that `--update-snapshots=all` wrote are K-81 noise, kept as evidence and restored; the fix is TASKS T-452. K83: the ErrorSummary bullet on the last line of a wrapped link is K-83, not fixed in T-441.
@@ -1597,6 +1598,17 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: every page went back and forth between design and code, and the number of tasks kept growing.
 - Alternatives (not chosen): the way of working until now: a page design before each page is built or changed (D-241), and one pull request per task.
 - Details: RULES §1.1, §1.4, §10.4, §10.5, §11; TASKS §1 (the four packages); DESIGN_HANDOFF §1.2, §6, §9; SCREENS §2.4, S-12; MEMORY D-239, D-241, D-294, D-316, K-67, K-84
+
+#### D-321 · 2026-12-22 · Site footer v1.0 and the aurora field behind every page (T-454, T-451)
+- Decision (reviewer):
+  - Footer: one component in the root layout, after `<main>`, so every page has it, also the 404 page and the loading states. The auth frame loses its own legal links, their keys and the space for them.
+  - Field: one decorative layer behind every page (`aria-hidden`, no pointer events, not fixed, no motion), not a wrapper around the page that could cut off the header menus. It is tied to the window height, not to the page length: one window high, then it fades out over 20 % of the window height; on a short page it ends with the page. A longer page never changes the picture.
+  - Footer texts and links use `--muted-foreground` at rest, not `--subtle-foreground` as in `design.html`; hover, pressed and focus stay as designed. Text directly on the field never uses `--subtle-foreground` or `--success` (UI_DESIGN §7.4).
+  - Year: the server keeps the Berlin year for up to one hour; right after the page loads, the browser clock corrects it. Only the visual test helper fixes the year (D-316 Q5).
+- Accepted limits, no task: without JavaScript the old year can stay for up to one hour after the turn of the year; a tab left open over midnight keeps it until the footer is drawn again.
+- Reason: at the strongest point of the glows `--subtle-foreground` has 3.69:1 (dark) and 4.22:1 (light), below the 4.5:1 of DESIGN_HANDOFF §5; `--muted-foreground` has at least 5.11:1. `--success` has 4.05:1 in light. Next.js allows the clock in a prerendered layout only inside a cached function.
+- Alternatives (all not chosen): change `--subtle-foreground` for the whole app; weaker or moved glows; a field as high as the page, as the frames in `design.html` show it.
+- Details: `client_side/app/layout.tsx`, `app/globals.css` (`aurora-field`, `footer-link`), `components/ui/SiteFooter.tsx`, `SiteFooterCopyright.tsx`, `lib/server-year.ts`; `tests/e2e/site-footer.spec.ts`, `aurora-field.spec.ts`, `support/built-pages.ts`; 224 visual baselines; MEMORY D-311, D-312, D-316, D-320
 
 ## 3. Open Checks and Known Issues
 
@@ -1922,3 +1934,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-22 | 1.66 | D-319 (S-03 v2.2, S-04 v2.2 and S-05 v1.2 follow-up, T-455: reviewer decisions Q1 – Q4; no developer decision); Status lines on D-313 and D-314 (built in T-455); Note on D-318 (the CI job `visual` prints the browser log after a successful start too) |
 | 2026-12-22 | 1.67 | D-320 (leaner workflow: basic pages first, one final design round, task packages, test depth by risk; developer decisions A1 – A5, reviewer decisions B1 – B5); Status lines on D-239, D-241 and D-316; §1: length of an entry, place for new findings; K-78 and K-84 follow D-320 |
 | 2026-12-22 | 1.68 | D-320: one line for the settled open points; Status line on D-115; K-67 and K-84: the tasks for the user navigation and S-01 are proposed together with T-210 |
+| 2026-12-22 | 1.69 | D-321 (site footer v1.0 and the aurora field, T-454 and T-451); Status line on D-312 |
