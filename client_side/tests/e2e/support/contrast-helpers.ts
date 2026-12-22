@@ -12,6 +12,8 @@ export type TextContrast = {
   backgroundColour: string;
   /** True when the text lies outside every card, menu and the header. */
   isOnPageBackground: boolean;
+  /** True when the text is a part of the h1. */
+  isInPageTitle: boolean;
 };
 
 /** One text of the page before its colour is hidden. */
@@ -20,6 +22,7 @@ type VisibleText = {
   colours: string[];
   requiredRatio: number;
   isOnPageBackground: boolean;
+  isInPageTitle: boolean;
   boxes: { x: number; y: number; width: number; height: number }[];
 };
 
@@ -98,6 +101,7 @@ async function getVisibleTexts(page: Page): Promise<VisibleText[]> {
           element.closest(
             "[data-slot='card'], [role='menu'], [data-slot='alert'], header, button",
           ) === null,
+        isInPageTitle: element.closest("h1") !== null,
         boxes,
       });
     }
@@ -226,6 +230,7 @@ export async function measureTextContrasts(page: Page): Promise<TextContrast[]> 
           text: visibleText.text,
           requiredRatio: visibleText.requiredRatio,
           isOnPageBackground: visibleText.isOnPageBackground,
+          isInPageTitle: visibleText.isInPageTitle,
           ...worst,
           ratio: Math.floor(worst.ratio * 100) / 100,
         };

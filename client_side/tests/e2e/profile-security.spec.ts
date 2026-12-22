@@ -79,8 +79,10 @@ async function checkTwoFactorTexts(page: Page) {
   const settingsText = await page
     .locator("section[aria-labelledby='two-factor-title']")
     .innerText();
-  const twoFactorTexts = (await measureTextContrasts(page)).filter(({ text }) =>
-    settingsText.includes(text),
+  // The page title lies on the page, not on a card, and its last word can
+  // also be a word of the settings ("2FA").
+  const twoFactorTexts = (await measureTextContrasts(page)).filter(
+    ({ text, isInPageTitle }) => settingsText.includes(text) && !isInPageTitle,
   );
   return {
     textCount: twoFactorTexts.length,
