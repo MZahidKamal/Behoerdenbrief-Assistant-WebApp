@@ -3,7 +3,7 @@
  * The frame reads its texts with useTranslations, so the test renders
  * it inside NextIntlClientProvider with the real English message file.
  */
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { describe, expect, it } from "vitest";
 
@@ -60,15 +60,6 @@ describe("AuthFrame", () => {
       expect(screen.getByText(infoPointText)).toBeDefined();
     }
     expect(screen.getByText("Form column content")).toBeDefined();
-    const legalNavigation = screen.getByRole("navigation", {
-      name: authLayoutTexts.footerNavigationLabel,
-    });
-    const legalLinks = within(legalNavigation).getAllByRole("link");
-    expect(legalLinks.map((legalLink) => legalLink.getAttribute("href"))).toEqual([
-      "/legal/impressum",
-      "/legal/datenschutz",
-      "/legal/agb",
-    ]);
   });
 
   it("test_auth_frame_shows_points_as_ordered_list_numbered_01_to_03", () => {
@@ -152,30 +143,12 @@ describe("AuthFrame", () => {
     }
   });
 
-  it("test_auth_frame_legal_links_are_german_caption_links", () => {
+  it("test_auth_frame_has_no_legal_links_of_its_own", () => {
     // Act
-    const container = renderAuthFrame();
+    renderAuthFrame();
 
-    // Assert: 12px German links after the card, 44px on touch screens.
-    const cardElement = getElement(container, "[data-slot='card']");
-    const legalNavigation = screen.getByRole("navigation", {
-      name: authLayoutTexts.footerNavigationLabel,
-    });
-    expect(cardElement.contains(legalNavigation)).toBe(false);
-    expect(
-      cardElement.compareDocumentPosition(legalNavigation) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      Array.from(getElement(container, "nav ul").classList),
-    ).toContain("text-caption");
-    const legalLinks = within(legalNavigation).getAllByRole("link");
-    expect(legalLinks).toHaveLength(3);
-    for (const legalLink of legalLinks) {
-      expect(legalLink.getAttribute("lang")).toBe("de");
-      expect(Array.from(legalLink.classList)).toEqual(
-        expect.arrayContaining(["tap-target", "text-subtle-foreground"]),
-      );
-    }
+    // Assert: the site footer of the root layout carries them (TASKS T-454).
+    expect(screen.queryByRole("navigation")).toBeNull();
+    expect(screen.queryAllByRole("link")).toHaveLength(0);
   });
 });

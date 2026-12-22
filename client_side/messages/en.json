@@ -17,6 +17,13 @@
     "dark": "Dark",
     "system": "System"
   },
+  "siteFooter": {
+    "copyrightText": "© {year} <german>{appName}</german>. All rights reserved.",
+    "navigationLabel": "Legal pages",
+    "impressum": "Impressum",
+    "datenschutz": "Datenschutz",
+    "agb": "AGB"
+  },
   "errors": {
     "malformed_request": "Your request could not be read. Please try again.",
     "authentication_required": "Please log in to continue.",
@@ -79,11 +86,7 @@
     "tagline": "Help with official letters, in Bengali.",
     "pointBengaliHelp": "Explanation in Bengali",
     "pointPrivacy": "Admin never sees your letters",
-    "pointEuData": "Data stays in the EU",
-    "footerNavigationLabel": "Legal pages",
-    "footerImpressum": "Impressum",
-    "footerDatenschutz": "Datenschutz",
-    "footerAgb": "AGB"
+    "pointEuData": "Data stays in the EU"
   },
   "registration": {
     "title": "Create an account",

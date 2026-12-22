@@ -517,6 +517,42 @@
   }
 }
 
+/* The quiet 1px line on top of the site footer: --border-strong, clear at
+   both ends (site-footer v1.0 design.html `site-foot`, spec.md §2). */
+@utility site-footer-line {
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto;
+    height: 1px;
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, var(--border-strong) 18%, var(--border-strong) 82%, transparent);
+  }
+}
+
+/* A link of the site footer (site-footer v1.0 design.html `foot-link`,
+   spec.md §4). The underline is always there, clear at rest, so it can
+   fade in. The focus ring is the global one, the touch height comes from
+   tap-target. */
+@utility footer-link {
+  border-radius: 4px;
+  color: var(--subtle-foreground);
+  text-decoration: underline;
+  text-decoration-color: transparent;
+  text-underline-offset: 3px;
+  transition: color var(--duration-fast) var(--ease-enter), text-decoration-color var(--duration-fast) var(--ease-enter);
+
+  &:hover {
+    color: var(--foreground);
+    text-decoration-color: currentColor;
+  }
+
+  &:active {
+    color: var(--primary-highlight);
+    text-decoration-color: currentColor;
+  }
+}
+
 @layer base {
   /*
    * Page background, main text colour and body text: the text-body token
