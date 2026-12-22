@@ -173,6 +173,9 @@ export const addressLineSchema = createTrimmedTextSchema(
   MAXIMUM_ADDRESS_LINE_CHARACTERS,
 );
 
+/** The number of digits of a German postal code (API_DESIGN §1.12). */
+export const postalCodeLength = 5;
+
 /** The rule of the postal code: exactly 5 ASCII digits. */
 export const postalCodeSchema = z
   .string()

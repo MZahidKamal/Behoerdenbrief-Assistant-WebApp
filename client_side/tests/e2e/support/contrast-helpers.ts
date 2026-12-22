@@ -234,3 +234,41 @@ export async function measureTextContrasts(page: Page): Promise<TextContrast[]> 
     { texts: visibleTexts, screenshotBase64: screenshot.toString("base64") },
   );
 }
+
+/**
+ * Compare the texts of the page head with the texts that the contrast test
+ * measures directly on the page, so a head text cannot drop out of it.
+ *
+ * @param page - The Playwright page, in its final state.
+ * @returns The head texts, and those that are not measured on the page.
+ */
+export async function comparePageHeadWithPageTexts(
+  page: Page,
+): Promise<{ headTexts: string[]; missingTexts: string[] }> {
+  const pageTexts = (await measureTextContrasts(page))
+    .filter(({ isOnPageBackground }) => isOnPageBackground)
+    .map(({ text }) => text)
+    .join(" ");
+  const headTexts = await page
+    .locator("[data-slot='page-head'] h1, [data-slot='page-head'] p")
+    .evaluateAll((elements) =>
+      elements.flatMap((element) => {
+        const textWalker = document.createTreeWalker(
+          element,
+          NodeFilter.SHOW_TEXT,
+        );
+        const texts: string[] = [];
+        while (textWalker.nextNode()) {
+          const text = textWalker.currentNode.textContent?.trim() ?? "";
+          if (text !== "") {
+            texts.push(text);
+          }
+        }
+        return texts;
+      }),
+    );
+  return {
+    headTexts,
+    missingTexts: headTexts.filter((text) => !pageTexts.includes(text)),
+  };
+}

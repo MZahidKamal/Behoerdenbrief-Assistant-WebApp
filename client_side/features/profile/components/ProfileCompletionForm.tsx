@@ -35,6 +35,7 @@ import {
   type ProfileCompletionFormValues,
 } from "@/features/profile/profile-completion-form-schema";
 import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
+import { postalCodeLength } from "@/features/users/personal-data-field-schemas";
 import { useApiErrorText } from "@/lib/api";
 import { cn } from "@/lib/class-name-merge";
 import { joinDescriptionIds } from "@/lib/form-fields";
@@ -60,9 +61,6 @@ const fieldIds: Record<ProfileCompletionFieldName, string> = {
   postalCode: "profile-completion-postal-code",
   city: "profile-completion-city",
 };
-
-// The number of digits of a German postal code (API_DESIGN §1.12).
-const postalCodeLength = 5;
 
 // The browser fills each field from the saved address (autocomplete).
 const fieldAutoCompleteValues: Record<ProfileCompletionFieldName, string> = {

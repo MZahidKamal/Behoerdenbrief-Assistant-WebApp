@@ -7,22 +7,25 @@
 import type { Page, Route } from "@playwright/test";
 
 import { findAxeViolations } from "@/tests/e2e/support/axe-helpers";
-import { measureTextContrasts } from "@/tests/e2e/support/contrast-helpers";
+import { comparePageHeadWithPageTexts } from "@/tests/e2e/support/contrast-helpers";
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
 import {
   expectNoHorizontalScroll,
-  getBox,
+  getCutElements,
+  getInputLineTops,
 } from "@/tests/e2e/support/layout-helpers";
 import { openLoggedInPageAtWidth } from "@/tests/e2e/support/logged-in-page";
 import {
   apiBaseUrl,
   buildOwnAccountResponse,
+  mockChangeOwnAccount,
   mockGetOwnAccountError,
 } from "@/tests/e2e/support/mock-api";
 import { fulfillJson } from "@/tests/e2e/support/mock-http";
 import { startLoggedIn } from "@/tests/e2e/support/mock-supabase-auth";
 import {
   openPageAtWidth,
+  pasteTextIntoField,
   setLocaleCookie,
   type EndToEndLocale,
 } from "@/tests/e2e/support/page-helpers";
@@ -103,42 +106,6 @@ const rateLimitedProblem = {
   code: "rate_limited",
 };
 
-/**
- * Copy a text in the street field and paste it into the postal code field
- * with the keyboard, so the browser applies its own paste rules.
- *
- * @param page - The Playwright page.
- * @param text - The text to paste.
- */
-async function pasteIntoPostalCodeField(page: Page, text: string) {
-  await page.locator(addressLineSelector).fill(text);
-  await page.locator(addressLineSelector).press("ControlOrMeta+a");
-  await page.locator(addressLineSelector).press("ControlOrMeta+c");
-  await page.locator(postalCodeSelector).press("ControlOrMeta+v");
-}
-
-/**
- * Take `PATCH /api/v1/me` with the completed account.
- *
- * @param page - The Playwright page.
- * @returns The bodies of the requests, in order.
- */
-async function mockSaveAddress(page: Page): Promise<unknown[]> {
-  const requestBodies: unknown[] = [];
-  await page.route(
-    (url) => url.href === `${apiBaseUrl}/api/v1/me`,
-    async (route) => {
-      if (route.request().method() !== "PATCH") {
-        await route.fallback();
-        return;
-      }
-      requestBodies.push(route.request().postDataJSON());
-      await fulfillJson(route, 200, buildOwnAccountResponse());
-    },
-  );
-  return requestBodies;
-}
-
 for (const locale of endToEndLocales) {
   test(`test_complete_profile_head_texts_lie_on_the_aurora_field_in_${locale}`, async ({
     page,
@@ -148,30 +115,9 @@ for (const locale of endToEndLocales) {
 
     // The contrast test of aurora-field.spec.ts measures these texts, so
     // the whole head must be in its list as text directly on the page.
-    const pageTexts = (await measureTextContrasts(page))
-      .filter(({ isOnPageBackground }) => isOnPageBackground)
-      .map(({ text }) => text.trim())
-      .join(" ");
-    const headTexts = await page
-      .locator("[data-slot='page-head'] h1, [data-slot='page-head'] p")
-      .evaluateAll((elements) =>
-        elements.flatMap((element) => {
-          const textWalker = document.createTreeWalker(
-            element,
-            NodeFilter.SHOW_TEXT,
-          );
-          const texts: string[] = [];
-          while (textWalker.nextNode()) {
-            const text = textWalker.currentNode.textContent?.trim() ?? "";
-            if (text !== "") {
-              texts.push(text);
-            }
-          }
-          return texts;
-        }),
-      );
+    const { headTexts, missingTexts } = await comparePageHeadWithPageTexts(page);
     expect(headTexts.length).toBeGreaterThanOrEqual(5);
-    expect(headTexts.filter((text) => !pageTexts.includes(text))).toEqual([]);
+    expect(missingTexts).toEqual([]);
   });
 
   // 320px, and 640px as a 1280px window at 200 % zoom.
@@ -190,17 +136,12 @@ for (const locale of endToEndLocales) {
 
       await expectNoHorizontalScroll(page);
       // The card hides what does not fit, so each block is checked too.
-      const cutElements = await page
-        .locator(
+      expect(
+        await getCutElements(
+          page,
           "[data-slot='page-head'], [data-slot='page-head'] *, main [data-slot='card'], main label, main button",
-        )
-        .evaluateAll((elements) =>
-          elements
-            .filter((element) => element.scrollWidth > element.clientWidth)
-            .filter((element) => getComputedStyle(element).display !== "inline")
-            .map((element) => element.outerHTML.slice(0, 120)),
-        );
-      expect(cutElements).toEqual([]);
+        ),
+      ).toEqual([]);
     });
   }
 
@@ -221,11 +162,7 @@ for (const locale of endToEndLocales) {
       await page.locator(postalCodeSelector).blur();
       await expect(page.locator(`${postalCodeSelector}-error`)).toBeVisible();
 
-      const inputTops = [];
-      for (const rowSelector of rowSelectors) {
-        inputTops.push(Math.round((await getBox(page, rowSelector)).y));
-      }
-      expect(new Set(inputTops).size).toBe(1);
+      expect(await getInputLineTops(page, rowSelectors)).toHaveLength(1);
       expect(
         await page.locator(`${addressLineSelector}-error`).count(),
       ).toBe(0);
@@ -249,10 +186,15 @@ for (const locale of endToEndLocales) {
 test("test_pasted_postal_code_with_city_is_saved_as_five_digits", async ({
   page,
 }) => {
-  const requestBodies = await mockSaveAddress(page);
+  const requestBodies = await mockChangeOwnAccount(page);
   await openCompleteProfilePage(page, 1440);
 
-  await pasteIntoPostalCodeField(page, "60311 Frankfurt");
+  await pasteTextIntoField(
+    page,
+    addressLineSelector,
+    postalCodeSelector,
+    "60311 Frankfurt",
+  );
   await expect(page.locator(postalCodeSelector)).toHaveValue("60311");
   await page.locator(addressLineSelector).fill("Musterstraße 1");
   await page.locator(citySelector).fill("Frankfurt am Main");
@@ -270,11 +212,11 @@ test("test_pasted_postal_code_with_city_is_saved_as_five_digits", async ({
 test("test_pasted_postal_code_after_a_space_shows_format_error", async ({
   page,
 }) => {
-  const requestBodies = await mockSaveAddress(page);
+  const requestBodies = await mockChangeOwnAccount(page);
   await openCompleteProfilePage(page, 1440);
 
   // The browser cuts the paste to five characters, so one digit is lost.
-  await pasteIntoPostalCodeField(page, " 60311");
+  await pasteTextIntoField(page, addressLineSelector, postalCodeSelector, " 60311");
   await expect(page.locator(postalCodeSelector)).toHaveValue(" 6031");
   await page.locator(addressLineSelector).fill("Musterstraße 1");
   await page.locator(citySelector).fill("Frankfurt am Main");

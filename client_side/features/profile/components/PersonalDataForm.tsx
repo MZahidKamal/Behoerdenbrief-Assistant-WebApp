@@ -34,6 +34,7 @@ import {
   type PersonalDataFormValues,
 } from "@/features/profile/personal-data-form-schema";
 import type { OwnAccount } from "@/features/users/login-redirect";
+import { postalCodeLength } from "@/features/users/personal-data-field-schemas";
 import { useApiErrorText } from "@/lib/api";
 import { ApiError } from "@/lib/api/client";
 import { getTodayInBerlin } from "@/lib/berlin-date";
@@ -255,16 +256,12 @@ export function PersonalDataForm({
 
   /**
    * Render one field: label, input, then its error and hint (Design
-   * System v2.1 spec.md §3.4).
+   * System v2.1 spec.md §3.4). From 768px there are 16px under each field.
    */
-  function renderField(
-    fieldName: PersonalDataFieldName,
-    hintText?: string,
-    isInFieldRow = false,
-  ) {
+  function renderField(fieldName: PersonalDataFieldName, hintText?: string) {
     const errorText = getFieldErrorText(fieldName);
     return (
-      <Field isInFieldRow={isInFieldRow}>
+      <Field isInFieldRow className="md:pb-4">
         <Label htmlFor={fieldIds[fieldName]}>
           {fieldLabels[fieldName].content}
         </Label>
@@ -274,6 +271,7 @@ export function PersonalDataForm({
           lang={germanTextFieldNames.has(fieldName) ? "de" : undefined}
           autoComplete={fieldAutoCompleteValues[fieldName]}
           inputMode={fieldName === "postalCode" ? "numeric" : undefined}
+          maxLength={fieldName === "postalCode" ? postalCodeLength : undefined}
           aria-invalid={errorText !== undefined ? true : undefined}
           // The error first, then the hint: the order they show in.
           aria-describedby={joinDescriptionIds([
@@ -357,27 +355,23 @@ export function PersonalDataForm({
         onSubmit={handleSubmit(sendPersonalData, showErrorSummary)}
         className="flex flex-col gap-5"
       >
-        {renderField("firstName")}
-        {renderField("lastName")}
-        {renderField("dateOfBirth", translateRegistration("dateOfBirthHint"))}
-        {renderField("addressLine")}
-
-        {/* Postal code and city share one row from the tablet width
-            (UI_DESIGN §11); stacked, they keep the 20px form gap. */}
-        <FieldRow className="gap-y-5 md:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-          {renderField(
-            "postalCode",
-            translateCompleteProfile("postalCodeHint"),
-            true,
-          )}
-          {renderField("city", undefined, true)}
+        {/* One column, two from 768px, three from 1280px (S-13 v2.3
+            design.html `field-grid`). */}
+        <FieldRow className="md:grid-cols-2 xl:grid-cols-3">
+          {renderField("firstName")}
+          {renderField("lastName")}
+          {renderField("dateOfBirth", translateRegistration("dateOfBirthHint"))}
+          {renderField("addressLine")}
+          {renderField("postalCode", translateCompleteProfile("postalCodeHint"))}
+          {renderField("city")}
         </FieldRow>
 
         {/* While the request runs, Save shows a spinner and both buttons
             block (UI_DESIGN §11). */}
-        <div className="flex flex-col gap-3 md:flex-row">
+        <div className="flex flex-col gap-2.5 md:flex-row md:items-center">
           <Button
             type="submit"
+            className="btn-sweep"
             isLoading={changeOwnAccount.isPending}
             onMouseDown={keepFieldFocusOnMouseDown}
           >

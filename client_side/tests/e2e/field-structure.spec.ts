@@ -282,8 +282,9 @@ const addressRowCases: AddressRowCase[] = [
   {
     formName: "personal_data",
     idPrefix: "personal-data",
-    // The form gap.
-    hintToButtonGap: 20,
+    // 16px under the field cell, then the 20px form gap (S-13 v2.3
+    // design.html `field-grid`).
+    hintToButtonGap: 36,
     openForm: async (page) => {
       await openLoggedInPageAtWidth(page, "/profile", 768);
       await page.getByRole("button", { name: "Edit personal data" }).click();

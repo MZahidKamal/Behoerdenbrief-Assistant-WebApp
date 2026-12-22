@@ -78,6 +78,34 @@ export async function mockGetOwnAccount(
 }
 
 /**
+ * Answer `PATCH /api/v1/me` (useCompleteProfile, useChangeOwnAccount) with
+ * the account and keep the body of each request. Call it after
+ * mockGetOwnAccount or before it: other methods go to the next handler.
+ *
+ * @param page - The Playwright page.
+ * @param changedAccount - The account that the save returns.
+ * @returns The bodies of the requests, in order.
+ */
+export async function mockChangeOwnAccount(
+  page: Page,
+  changedAccount: OwnAccountResponse = buildOwnAccountResponse(),
+): Promise<unknown[]> {
+  const requestBodies: unknown[] = [];
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/me`,
+    async (route) => {
+      if (route.request().method() !== "PATCH") {
+        await route.fallback();
+        return;
+      }
+      requestBodies.push(route.request().postDataJSON());
+      await fulfillJson(route, 200, changedAccount);
+    },
+  );
+  return requestBodies;
+}
+
+/**
  * Answer `POST /api/v1/me/password` (useChangeOwnPassword) with 204 and
  * keep the bearer token of each request, so a test can check which
  * session sent it.
