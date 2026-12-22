@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.31
+**Document Version:** 0.32
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -267,22 +267,22 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 **Content:** short reason (the reply letter needs your address; the free trial starts after this step), name and date of birth read-only from `GET /me`, fields: street and number, postal code (5 digits), city.
 **API:** `PATCH /me` with all three address fields together → `200`. Then `GET /billing/subscription` → success message "Free trial started, ends DD.MM.YYYY" (reactivated accounts get no trial: text and link to S-15).
 **After:** → S-09.
-**Layout:** the full content width (1180 px, no narrow centred column; S-08 v1.3, comes in TASKS T-444, until then a card of at most 640 px; MEMORY D-316) inside the app shell without the sidebar items (only logo and logout), because nothing else works before this step.
-**Built so far:** T-105 adds the form inside a card (MEMORY D-238); after saving, the route guard leads to S-09. The trial message waits for `GET /billing/subscription` (T-209, K-66). The app shell without sidebar items comes with the app-shell task.
+**Layout:** the full content width (1180 px, no narrow centred column; S-08 v1.3, MEMORY D-316, D-322) inside the app shell without the sidebar items (only logo and logout), because nothing else works before this step. A page head with the initials, the title, name and date of birth and the short reason; under it one card with the address fields (three in one row from 1024 px, one per row on phones).
+**Built so far:** T-105 adds the form (MEMORY D-238), T-444 the layout of S-08 v1.3 (MEMORY D-322); after saving, the route guard leads to S-09. The trial message waits for `GET /billing/subscription` (T-209, K-66). The app shell without sidebar items comes with the app-shell task.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
 │ [logo]                                                                        Log out        │
 ├──────────────────────────────────────────────────────────────────────────────────────────────┤
-│                     ┌──────────────────────────────────────────────────┐                      │
-│                     │ Complete your profile                            │                      │
-│                     │ Your reply letters need your address. Your free  │                      │
-│                     │ trial starts after this step.                    │                      │
-│                     │ Name: Rahim Uddin · born 14.05.1990              │                      │
-│                     │ Street and number [                           ]  │                      │
-│                     │ Postal code [     ]   City [                  ]  │                      │
-│                     │                                   [ Save ]       │                      │
-│                     └──────────────────────────────────────────────────┘                      │
+│  (RU)  Complete your profile                                                                 │
+│        Name: Rahim Uddin · born 14.05.1990                                                   │
+│        Your reply letters need your address. Your free trial starts after this step.          │
+│ ┌──────────────────────────────────────────────────────────────────────────────────────────┐ │
+│ │ Street and number              Postal code       City                                    │ │
+│ │ [                           ]  [            ]    [                                     ] │ │
+│ │ ──────────────────────────────────────────────────────────────────────────────────────── │ │
+│ │ [ Save address ]                                                                         │ │
+│ └──────────────────────────────────────────────────────────────────────────────────────────┘ │
 └──────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -290,7 +290,7 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 
 **Purpose:** show first what needs attention.
 **PRD:** E-03, H-01, B-02, B-09, C-03, C-04.
-**Built so far:** T-104 adds the route with the page title "Home" only; the sections follow in later tasks (MEMORY D-237).
+**Built so far:** T-104 adds the route with the page title "Home" (MEMORY D-237); T-445 gives it the layout of S-09 v2.2 with one link card to S-13 (MEMORY D-322). The sections follow in later tasks.
 
 | Section | Content | Data |
 |---|---|---|
@@ -793,3 +793,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-22 | 0.29 | S-08: the layout uses the full content width instead of a single centered card of at most 640 px; it comes in T-444 (MEMORY D-316) |
 | 2026-12-22 | 0.30 | New §2.4 Basic pages for pages without an approved design; S-12: the developer approves a sketch of the arrangement before the build (MEMORY D-320) |
 | 2026-12-22 | 0.31 | §4: the legal links are in the site footer of every page, and the aurora field lies behind the page (TASKS T-454, T-451, MEMORY D-321) |
+| 2026-12-22 | 0.32 | S-08: layout, "Built so far" and wireframe follow S-08 v1.3 (page head, one card, three address fields in one row); S-09: "Built so far" with the link card to S-13 (TASKS T-444, T-445, MEMORY D-322) |

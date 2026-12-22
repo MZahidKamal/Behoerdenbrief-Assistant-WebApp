@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.24
+**Document Version:** 0.25
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -132,8 +132,8 @@ Type scale (phone / from 768 px; Design System v2.1, MEMORY D-298):
 
 | Token | English | Bengali | Use |
 |---|---|---|---|
-| `text-display` | 40 / 44 px · 60 / 63 px | 32 / 52 px · 46 / 74 px | Auth and landing hero |
-| `text-h1` | 32 / 36 px · 40 / 44 px | 26 / 42 px · 32 / 52 px | Page title |
+| `text-display` | 40 / 44 px · 60 / 63 px | 32 / 52 px · 46 / 74 px | Auth and landing hero; page title on the wide user page (S-08, S-09; MEMORY D-322) |
+| `text-h1` | 32 / 36 px · 40 / 44 px | 26 / 42 px · 32 / 52 px | Page title on the other pages |
 | `text-h2` | 22 / 26 px · 26 / 30 px | 20 / 32 px · 22 / 36 px | Section title |
 | `text-h3` | 16 / 22 px | 16 / 26 px | Card title |
 | `text-lead` | 16 / 24 px | 16 / 26 px | Reassurance block, first line of the summary |
@@ -312,7 +312,7 @@ Every data area has these states. Texts come from the message files.
 - Server field errors (`errors[]` in Problem Details, API_DESIGN §3.1) are shown at the same fields, using the JSON pointer.
 - Submit buttons show a loading state and are disabled while the request runs (no double submit, API_DESIGN §4.5).
 - Password fields have a show and hide toggle.
-- Forms on the pages after the login use the full content width (1180 px, §5), with no narrow centred column (MEMORY D-316); S-08 and S-13 show the old 640 px column until TASKS T-444 and T-446. Forms on the auth pages fill the auth card (§7). Short related fields (postal code and city) may share a row; on phones every field has its own row.
+- Forms on the pages after the login use the full content width (1180 px, §5), with no narrow centred column (MEMORY D-316); S-08 is built like this (MEMORY D-322), S-13 shows the old 640 px column until TASKS T-446. Forms on the auth pages fill the auth card (§7). Short related fields (postal code and city) may share a row; on phones every field has its own row.
 
 ## 12. Accessibility (WCAG 2.2 AA)
 
@@ -445,3 +445,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-21 | 0.22 | §7: the auth pages of S-03 v2.1 as built in T-440 (two columns from 1024 px, intro above the card below, orbit rings from 768 px, glass card, accent word, one light sweep, 44 px touch links, 32 px show/hide button); §9.3: `MidnightPanel` removed (MEMORY D-312) |
 | 2026-12-22 | 0.23 | §11: forms on the pages after the login use the full content width instead of one column up to 640 px (MEMORY D-316) |
 | 2026-12-22 | 0.24 | §7.4: the site footer and the aurora field on every page, the legal links of the auth pages moved into the footer, and which text colours never lie directly on the field; contrast row points to it (MEMORY D-321) |
+| 2026-12-22 | 0.25 | Type scale: `text-display` is also the page title of S-08 and S-09; §11: S-08 uses the full content width, only S-13 still shows the 640 px column (TASKS T-444, T-445, MEMORY D-322) |
