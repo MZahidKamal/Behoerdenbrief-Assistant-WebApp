@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.28
+**Document Version:** 0.29
 **Status:** Draft
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-22
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -258,7 +258,7 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 **Content:** short reason (the reply letter needs your address; the free trial starts after this step), name and date of birth read-only from `GET /me`, fields: street and number, postal code (5 digits), city.
 **API:** `PATCH /me` with all three address fields together → `200`. Then `GET /billing/subscription` → success message "Free trial started, ends DD.MM.YYYY" (reactivated accounts get no trial: text and link to S-15).
 **After:** → S-09.
-**Layout:** a single centered card (max 640 px) inside the app shell without the sidebar items (only logo and logout), because nothing else works before this step.
+**Layout:** the full content width (1180 px, no narrow centred column; S-08 v1.3, comes in TASKS T-444, until then a card of at most 640 px; MEMORY D-316) inside the app shell without the sidebar items (only logo and logout), because nothing else works before this step.
 **Built so far:** T-105 adds the form inside a card (MEMORY D-238); after saving, the route guard leads to S-09. The trial message waits for `GET /billing/subscription` (T-209, K-66). The app shell without sidebar items comes with the app-shell task.
 
 ```
@@ -779,3 +779,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-20 | 0.26 | S-17: authorities page built design-independent from Design System v1.1 parts; Switch, Sheet, tag input and table come with the S-17 design (T-119, MEMORY D-301) |
 | 2026-12-21 | 0.27 | §4 auth screens: the auth frame of S-03 v2.1 without the info panel, and the S-03 wireframe with the accent words, numbered points, orbit rings, glass card and the legal links under the card (T-440, MEMORY D-312); §2.2: `MidnightPanel` removed |
 | 2026-12-21 | 0.28 | §4 auth screens: S-04 puts the last word of its title in the italic accent (T-441, MEMORY D-313) |
+| 2026-12-22 | 0.29 | S-08: the layout uses the full content width instead of a single centered card of at most 640 px; it comes in T-444 (MEMORY D-316) |
