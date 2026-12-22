@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.01
+**Document Version:** 1.02
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -744,7 +744,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 | Backend API | pytest + httpx | Every endpoint: success, validation errors, auth, permissions | Every push and PR |
 | Celery task | pytest (eager mode) | Tasks run synchronously: status transitions, retries, failure handling | Every push and PR |
 | Frontend unit / component | Vitest + RTL | Components, hooks, form validation | Every push and PR |
-| E2E | Playwright | Screens in a real browser with mocked services (MEMORY D-158); later full user and admin flows on the stack (T-358) | Every push and PR (`frontend` job); full stack: push to `main`, before deploy |
+| E2E | Playwright | Screens in a real browser with mocked services (MEMORY D-158); later full user and admin flows on the stack (T-358) | Every push and PR (`frontend-e2e` job, 3 shards); full stack: push to `main`, before deploy |
 | Visual regression | Playwright screenshots | Built pages, the Design System states they show and focus states against PNG baselines, light and dark, English and Bengali (RULES §10.4, MEMORY D-309) | Every push and PR (`visual` job) |
 | MCP | pytest + MCP client from the SDK | Tools, resource and prompt over HTTP and stdio; token checks; no personal data | Every push and PR |
 | LLM / RAG evaluation | Separate script | Accuracy and authority recognition on real anonymised letters of all launch authorities | No (run manually) |
@@ -1104,12 +1104,18 @@ ci.yml — on every pull request to main and every push to main:
       TEST_REDIS_URL names its database 15
     → pytest: all tests in one run (unit, API, Celery tasks, integration; migrations applied first), coverage ≥ 80 %
     → Allure results uploaded as artifact (also when tests fail; kept 14 days)
-  frontend job (runs in client_side/; 15 minutes; E2E with the default 2 workers, MEMORY D-323):
+  frontend-checks job (runs in client_side/, in parallel with the other jobs; 10 minutes):
     npm ci → npm audit --audit-level=high → eslint → next typegen → tsc --noEmit
     → vitest with coverage ≥ 70 % → next build (no NEXT_PUBLIC_* values needed)
-    → Playwright E2E (own build with invented public values; Chromium headless shell, cached; report and results uploaded on failure, 7 days)
     → uv sync --locked (server_side/) → regenerate API types from OpenAPI
     → fail if openapi.json or schema.d.ts changed
+  frontend-e2e job (runs in client_side/, 3 shards at the same time, 10 minutes each;
+      default number of workers, no retries; a failed shard does not stop the others, MEMORY D-325):
+    npm ci → install the Chromium headless shell (cached)
+    → Playwright E2E, one third of the tests (own build with invented public values)
+    → report and results uploaded on failure, one artifact per shard, 7 days
+  frontend job (after frontend-checks and frontend-e2e, always; 5 minutes; no checkout):
+    fail unless both ended with exactly `success` (MEMORY D-325)
   visual job (runs in client_side/, in parallel with the other jobs; 15 minutes):
     npm ci → start the browser server (official Playwright image, pinned by
       digest, host networking, 127.0.0.1:3200, start-browser-server.sh as on
@@ -1142,7 +1148,7 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 
 **Rules**
 
-- A pull request into `main` can be merged only when the jobs `backend`, `frontend` and `docker` of `ci.yml` are green and the branch is up to date with `main` (branch ruleset `main`, MEMORY D-154).
+- A pull request into `main` can be merged only when the jobs `backend`, `frontend` and `docker` of `ci.yml` are green and the branch is up to date with `main` (branch ruleset `main`, MEMORY D-154). `frontend` stands for `frontend-checks` and `frontend-e2e`: it always runs and is green only if both succeeded (MEMORY D-325). `visual` is not a required check.
 - Nothing is deployed if any check, E2E test or migration fails.
 - Because migrations run before the new code starts, every migration must be **backward-compatible** with the currently running version (add first, remove in a later release).
 - Allure and Playwright reports are kept as workflow artifacts.
@@ -1282,3 +1288,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-22 | 0.99 | §9.3: 82 visual tests with 256 baselines, three new states of `/profile` (T-456, MEMORY D-323); the browser clock stands on a fixed day since T-454, it does not stop at the test start |
 | 2026-12-22 | 1.00 | §13.3: the `frontend` job has 15 minutes, its E2E tests run with the default 2 workers (MEMORY D-323) |
 | 2026-12-23 | 1.01 | §9.3: 90 visual tests with 272 baselines, two new states of the admin gate (T-449, MEMORY D-324) |
+| 2026-12-23 | 1.02 | §9.1, §13.3: the `frontend` job is split into `frontend-checks`, `frontend-e2e` (3 shards) and the last job `frontend`, which stays the required check (MEMORY D-325) |

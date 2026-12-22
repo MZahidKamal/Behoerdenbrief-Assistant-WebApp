@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.73
+**Document Version:** 1.74
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -1086,7 +1086,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: SECURITY §12; ARCHITECTURE §3.1, §13.3; RULES §1.5; TASKS T-064
 
 #### D-150 · 2026-12-03 · CI frontend checks
-- Status: the timeout of the `frontend` job (here and in D-151) is 15 minutes since 2026-12-22 (D-323, addition on the CI time); the rest stands
+- Status: since 2026-12-23 the steps named here and in D-151 are in the job `frontend-checks` with a timeout of 10 minutes; `frontend` is the last job that checks the results (D-325); the rest stands
 - Decision: `ci.yml` gets its own job `frontend` in `client_side/` (`ubuntu-26.04`, timeout 10 minutes), in parallel with `backend`, with the basics of D-127 (checkout with `persist-credentials: false`, actions pinned to full commit SHAs). `actions/setup-node` v7.2.0 (`8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce`), the latest release on 2026-12-03 (GitHub API; published 2026-12-02 as an immutable release), installs Node.js 26.14.0, the version in `client_side/Dockerfile`; the npm cache (`cache: npm`) is keyed on `client_side/package-lock.json`. Steps: `npm ci` → `npm run lint` → `npx next typegen` → `npx tsc --noEmit` → `npm run test -- --coverage`; the 70 % line threshold in `vitest.config.mts` fails the step. `npm ci` runs with install scripts. No coverage artifact.
 - Reason: A separate job matches ARCHITECTURE §13.3 and runs in parallel with the backend job. The same Node version as the Dockerfile gives the same results in CI and in the container. `npm ci` installs exactly `package-lock.json` and fails when it does not match `package.json`; so the version ranges of K-41 do not change what CI runs. Next.js generates route types such as `LayoutProps` into `.next/`, which a clean checkout does not have: in a clean clone, `tsc` failed with TS2304 without `next typegen`. `next typegen` writes only types, with no build; it changes the import paths in `next-env.d.ts`, but only on the runner. `npm run test` is `vitest run`, so it never starts watch mode. Plain `npm ci` is the same as the Dockerfile and the developer's computer; the job has no secrets and only read rights. The coverage table is in the log, and the gate is enough. Two npm warnings are accepted for now and change nothing: npm 11.21.3 says that `@parcel/watcher` and `@swc/core` have install scripts "not yet covered by allowScripts" (only a warning; all checks pass), and npm marks `eslint@9.39.5` as deprecated (K-41). Failure proofs on the throwaway PR #78, one isolated change per run: a restricted Supabase import (lint), a wrong argument type (tsc), a wrong expected value (test) and one test file only (coverage 3.77 %, all tests passing) each turned exactly one step red.
 - Alternatives: Steps inside the `backend` job (rejected: runs one after the other, and mixes two code bases in one job); `node-version: "26"` (rejected: changes without notice); no npm cache (rejected: slower); `npm ci --ignore-scripts` (not chosen: differs from the Dockerfile and the developer's computer, and may break native packages); `tsc` after `next build` (rejected: slower, and `next build` belongs to T-066); a coverage report artifact (not chosen, see reason); only two failure proofs (rejected: every check should be proven to fail).
@@ -1142,6 +1142,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decision on 2026-12-19: the hand tests of T-423 to T-426 are to run automatically. T-358 is blocked by T-357 (K-06). Next.js writes `NEXT_PUBLIC_*` values into the browser code at build time, and every page creates the Supabase auth client, so a build without them throws in the browser. auth-js accepts a stored session with `access_token`, `refresh_token` and `expires_at`. `signOut({ scope: "local" })` throws a storage error again after the logout request, so the logout error can be forced. Locally 36 tests pass in about 10 s; 4 of 4 type 1 mutations killed.
 - Alternatives (all not chosen): pull T-358 forward; run against the Docker client; logged-out pages only; a real test user in the local Supabase; users from the backend test fixtures; invented values on the CI Build step and reuse of its build; a separate e2e job; Chromium plus WebKit; screenshot baselines; Allure now; JSON mock files; colours read from the CSS variables at run time; one PR for all.
 - Details: TASKS T-427, T-428, T-429, T-358, T-359; ARCHITECTURE §9.3, §13.3; RULES §1.5, §10.2
+- Status: since 2026-12-23 the tests and the browser cache are in their own job `frontend-e2e` with three shards and a timeout of 10 minutes each, so the separate E2E job is now chosen (D-325); the rest stands
 
 #### D-159 · 2026-12-21 · Node 26.15.0 in the image and CI, next-intl 4.17.3
 - Decision: `client_side/Dockerfile` and the `frontend` job in `.github/workflows/ci.yml` move to Node 26.15.0 in one PR, so the image and CI stay on the same version (D-107, D-150). Dependabot PR #191 (image only) is not merged and is not closed by hand; it closes by itself once `main` has 26.15.0. Dependabot PR #194 is merged: `@hookform/resolvers` 7.0.16, `next-intl` 4.17.3, `jsdom` 31.3.0.
@@ -1644,6 +1645,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Hand QA: the developer checked `/profile` in the running app with `design.html` beside it: the look in both themes and in Bengali, turning 2FA on with a real authenticator app, a password change with a real code, a login with the new password and a code, a wrong code, and turning 2FA off. The admin 2FA gate was not part of the hand QA; the tests and a picture comparison during the build cover it. No screen reader was used.
 - Addition 2026-12-22 (CI time): the CI run of `main` after this package was cancelled, because the `frontend` job reached its 10 minutes in the E2E step (646 of 757 tests done after 475 s, none failed). The job now has 15 minutes. 4 Playwright workers in place of the default 2 (half of the 4 cores of the runner) were measured once and not kept: all 757 tests passed, but the E2E step took 563 s, against 376 to 438 s in the last finished runs with 2 workers.
 - Details: `features/profile/components/` (`ProfileSection.tsx`, `ProfileStatusRegion.tsx`, `ProfilePageHead.tsx`, `SecurityCard.tsx`, `PasswordChangeForm.tsx`, `TwoFactorSettings.tsx`, `TotpCodeForm.tsx`), `AdminTwoFactorSetup.tsx`, `components/ui/button.tsx`; `tests/e2e/profile-page.spec.ts`, `profile-security.spec.ts`, `submit-button-press.spec.ts`; 32 changed and 24 new visual baselines (256 in all); MEMORY D-240, D-292, D-300, D-305, D-306, D-316, D-321, D-322, K-71, K-86
+- Status: the addition on the CI time is replaced by D-325: the E2E tests run in three shards in the job `frontend-e2e`, and no frontend job has 15 minutes any more; the default number of workers and the rest stand
 
 #### D-324 · 2026-12-23 · S-16 Admin access gate v1.3 and S-25 Not found v2.1 (T-449, T-447)
 - Decision (reviewer, package 4):
@@ -1658,6 +1660,17 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (not chosen): a class only for the 404 title; the padding in both languages (it changed the English pictures too); a longer timeout, a retry or fewer workers for the motion test.
 - Hand QA: the developer checked the 404 page and its motion, the admin gate with a real authenticator app, the admin check error and the Bengali titles; passed.
 - Details: `features/admin/components/`, `app/admin/layout.tsx`, `app/not-found.tsx`, `components/ui/LostLetterPicture.tsx`, `NotFoundStartPageLink.tsx`, `app/globals.css` (`gate-mark`, `admin-rail`, `admin-rail-link`, `lost-letter`, `accent-word`); `tests/e2e/admin-gate-page.spec.ts`, `not-found-page.spec.ts`, `accent-word.spec.ts`; 16 new visual baselines (272 in all); MEMORY D-235, D-293, D-300, D-305, D-316, D-320 – D-323, K-87, K-88
+
+#### D-325 · 2026-12-23 · The E2E tests of the CI run in three shards
+- Decision (developer): the job `frontend` in `ci.yml` becomes three parts:
+  - `frontend-checks`: everything the job did before except the Playwright steps; 10 minutes.
+  - `frontend-e2e`: a matrix of 3 shards (`npm run test:e2e -- --shard=<n>/3`) with `fail-fast: false`, the default number of workers and no retries; 10 minutes. Each shard makes its own build and has its own report name (`playwright-report-<n>`).
+  - `frontend`: a small last job that needs both, runs with `if: always()` and fails unless both results are exactly `success`, so failure, cancelled and skipped all make it fail; 5 minutes, no checkout.
+- The name `frontend` stays the required check of the ruleset `main` (D-154), so the ruleset does not change. A job that `frontend` needs is covered by it; every other new, renamed or removed job still needs a change of the ruleset. `visual` is not a required check, as before.
+- `backend`, `visual`, `docker`, the pinned actions, the permissions, `playwright.config.ts`, the tests and the app stay as they are.
+- Reason: the job took 538 s on PR #214 and 713 s on `main` with the same code, close to its limit of 15 minutes, and a backend pull request runs it too. `if: always()` is needed, because GitHub skips a job when a job in its `needs` fails, and a skipped job reports "Success" and does not block a merge, even as a required check (GitHub docs, "Control jobs with conditions" and "Troubleshooting required status checks", 2026-12-23).
+- Alternatives (not chosen): a higher limit again; more Playwright workers (measured in D-323); the new jobs as required checks in the ruleset.
+- Details: `.github/workflows/ci.yml`; ARCHITECTURE §9.1, §13.3; RULES §11.1; MEMORY D-150, D-151, D-154, D-158, D-323
 
 ## 3. Open Checks and Known Issues
 
@@ -1991,3 +2004,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-22 | 1.71 | D-323 (S-13 Profile v2.3 with its Security section and the shared 2FA settings, T-446 and T-456); Status lines on D-240, D-292, D-300 and D-322, Status line of D-306 updated; K-86 done; K-71: one sentence on the state check of the password form |
 | 2026-12-22 | 1.72 | D-323: addition on the CI time (`frontend` job 15 minutes, 4 Playwright workers measured and not kept); Status line on D-150 |
 | 2026-12-23 | 1.73 | D-324 (S-16 Admin access gate v1.3, S-25 Not found v2.1 and the whole Bengali accent word, T-449 and T-447); K-87 and K-88 new |
+| 2026-12-23 | 1.74 | D-325 (the E2E tests of the CI run in three shards; `frontend` is the last job and stays the required check); Status lines on D-150, D-158 and D-323 |
