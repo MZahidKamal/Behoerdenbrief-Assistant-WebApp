@@ -89,6 +89,16 @@ const buttonVariants = cva(
           "hover:bg-card-glass active:bg-foreground/10",
           "data-disabled:not-aria-busy:text-subtle-foreground",
         ],
+        // The last step of an action that removes something: filled in the
+        // destructive colour with the page colour as text; the button that
+        // opens such a step stays "outline" (S-13 v2.3 design.html
+        // `btn-destructive`). While loading it keeps its colour.
+        "destructive-filled": [
+          "bg-destructive text-background hover:bg-destructive-hover",
+          "active:bg-destructive-pressed",
+          ...greyLookWhenDisabledClasses,
+          "data-disabled:not-aria-busy:text-disabled-foreground",
+        ],
         // A link is always underlined and does not scale when pressed; on
         // hover the underline turns full in the link colour (spec.md §3.6
         // item 4).

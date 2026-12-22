@@ -112,6 +112,23 @@ describe("Button", () => {
     );
   });
 
+  it("test_render_button_is_filled_red_when_variant_is_destructive_filled", () => {
+    // Act
+    render(<Button variant="destructive-filled">Turn off</Button>);
+
+    // Assert: the red fill with the page colour as text (S-13 v2.3
+    // design.html `btn-destructive`).
+    const buttonElement = screen.getByRole("button", { name: "Turn off" });
+    expect(Array.from(buttonElement.classList)).toEqual(
+      expect.arrayContaining([
+        "bg-destructive",
+        "text-background",
+        "hover:bg-destructive-hover",
+        "active:bg-destructive-pressed",
+      ]),
+    );
+  });
+
   it("test_render_button_shows_spinner_after_text_when_loading", () => {
     // Act
     render(<Button isLoading>Save</Button>);

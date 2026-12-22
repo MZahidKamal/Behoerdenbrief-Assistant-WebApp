@@ -11,7 +11,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Eye, EyeOff } from "lucide-react";
 import { useTranslations, type Messages } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -169,6 +169,11 @@ type PasswordChangeFormProps = {
    * authenticator app, because the new login must pass it (MEMORY D-292).
    */
   isSecondFactorCodeRequired?: boolean;
+  /**
+   * Set only while the 2FA state is not known: Save then loads it first,
+   * and sends nothing when it cannot load or when a code is needed.
+   */
+  loadIsSecondFactorCodeRequired?: () => Promise<boolean>;
   /** Called once when the form is done: saved or cancelled. */
   onClosed: (closeResult: PasswordChangeFormCloseResult) => void;
 };
@@ -183,6 +188,7 @@ type PasswordChangeFormProps = {
 export function PasswordChangeForm({
   email,
   isSecondFactorCodeRequired = false,
+  loadIsSecondFactorCodeRequired,
   onClosed,
 }: PasswordChangeFormProps) {
   const translateProfile = useTranslations("profile");
@@ -198,9 +204,15 @@ export function PasswordChangeForm({
   const [visibleFieldNames, setVisibleFieldNames] = useState<
     ReadonlySet<PasswordFieldName>
   >(new Set());
-  // The schema is built once, when the form opens.
-  const [passwordChangeFormSchema] = useState(() =>
-    createPasswordChangeFormSchema(isSecondFactorCodeRequired),
+  // The check of an unknown 2FA state at Save.
+  const [isCheckingSecondFactor, setIsCheckingSecondFactor] = useState(false);
+  const [hasSecondFactorCheckFailed, setHasSecondFactorCheckFailed] =
+    useState(false);
+  // The user can turn 2FA on or off below the open form, so the schema
+  // follows the current state, like the code field.
+  const passwordChangeFormSchema = useMemo(
+    () => createPasswordChangeFormSchema(isSecondFactorCodeRequired),
+    [isSecondFactorCodeRequired],
   );
   // The fields in the order of the form, for the error summary.
   const formFieldNames: PasswordChangeFieldName[] = isSecondFactorCodeRequired
@@ -303,6 +315,28 @@ export function PasswordChangeForm({
     );
   }
 
+  // Save: while the 2FA state is not known, load it before anything is
+  // sent, so no change goes out without a needed code.
+  async function checkSecondFactorAndSend(formValues: PasswordChangeFormValues) {
+    setHasSecondFactorCheckFailed(false);
+    if (loadIsSecondFactorCodeRequired !== undefined) {
+      setIsCheckingSecondFactor(true);
+      try {
+        if (await loadIsSecondFactorCodeRequired()) {
+          setError("secondFactorCode", { message: "six_digits_required" });
+          showErrorSummary();
+          return;
+        }
+      } catch {
+        setHasSecondFactorCheckFailed(true);
+        return;
+      } finally {
+        setIsCheckingSecondFactor(false);
+      }
+    }
+    sendPasswordChange(formValues);
+  }
+
   /**
    * Give the text of the alert above the form, or undefined when there is
    * no alert. A field error has no alert. A 401 or a deleted account ends
@@ -359,7 +393,7 @@ export function PasswordChangeForm({
             id={fieldIds[fieldName]}
             type={isVisible ? "text" : "password"}
             autoComplete={fieldAutoCompleteValues[fieldName]}
-            className="pr-12"
+            className="pr-11"
             aria-invalid={errorText !== undefined ? true : undefined}
             // The error first, then the hint: the order they show in.
             aria-describedby={joinDescriptionIds([
@@ -372,7 +406,8 @@ export function PasswordChangeForm({
             type="button"
             variant="ghost"
             size="icon"
-            className="absolute inset-y-0 right-0.5 my-auto"
+            className="absolute inset-y-0 right-2 my-auto size-8 pointer-coarse:right-0 pointer-coarse:size-11"
+            aria-controls={fieldIds[fieldName]}
             aria-label={translateProfile(
               isVisible ? textKeys.hide : textKeys.show,
             )}
@@ -407,6 +442,7 @@ export function PasswordChangeForm({
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
+          className="max-w-[200px] font-mono text-[18px] font-normal tracking-[0.4em] md:text-[18px]"
           aria-invalid={errorText !== undefined ? true : undefined}
           // The error first, then the hint: the order they show in.
           aria-describedby={joinDescriptionIds([
@@ -430,38 +466,47 @@ export function PasswordChangeForm({
     const errorText = getFieldErrorText(fieldName);
     return errorText === undefined ? [] : [{ fieldName, errorText }];
   });
-  const changeErrorText = getChangeErrorText(changeOwnPassword.error);
+  const changeErrorText = hasSecondFactorCheckFailed
+    ? translateError("service_unavailable")
+    : getChangeErrorText(changeOwnPassword.error);
+  const isBusy = isCheckingSecondFactor || changeOwnPassword.isPending;
+  const hasErrorSummary = failedSubmitCount > 0 && errorSummaryItems.length > 0;
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Error summary after a failed submit, with a link to each field
-          (UI_DESIGN §11). It can take the focus, but not by Tab. */}
-      {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
-        <ErrorSummary
-          ref={errorSummaryRef}
-          title={translateCompleteProfile("errorSummaryTitle")}
-          items={errorSummaryItems.map(({ fieldName, errorText }) => ({
-            targetId: fieldIds[fieldName],
-            text: translateCompleteProfile("errorSummaryItem", {
-              fieldLabel: translateProfile(fieldLabelKeys[fieldName]),
-              errorText,
-            }),
-          }))}
-        />
+    <div className="grid gap-8">
+      {(hasErrorSummary || changeErrorText !== undefined) && (
+        <div className="grid gap-4">
+          {/* Error summary after a failed submit, with a link to each field
+              (UI_DESIGN §11). It can take the focus, but not by Tab. */}
+          {hasErrorSummary && (
+            <ErrorSummary
+              ref={errorSummaryRef}
+              title={translateCompleteProfile("errorSummaryTitle")}
+              items={errorSummaryItems.map(({ fieldName, errorText }) => ({
+                targetId: fieldIds[fieldName],
+                text: translateCompleteProfile("errorSummaryItem", {
+                  fieldLabel: translateProfile(fieldLabelKeys[fieldName]),
+                  errorText,
+                }),
+              }))}
+            />
+          )}
+
+          {/* Every other error shows the text for its code (RULES §5). */}
+          {changeErrorText !== undefined && (
+            <Alert variant="error">
+              <AlertTitle>{translateProfile("passwordErrorTitle")}</AlertTitle>
+              <AlertDescription>{changeErrorText}</AlertDescription>
+            </Alert>
+          )}
+        </div>
       )}
 
-      {/* Every other error shows the text for its code (RULES §5). */}
-      {changeErrorText !== undefined && (
-        <Alert variant="error">
-          <AlertTitle>{translateProfile("passwordErrorTitle")}</AlertTitle>
-          <AlertDescription>{changeErrorText}</AlertDescription>
-        </Alert>
-      )}
-
+      {/* One column, at most 520px wide (S-13 v2.3 design.html `pw-form`). */}
       <form
         noValidate
-        onSubmit={handleSubmit(sendPasswordChange, showErrorSummary)}
-        className="flex flex-col gap-5"
+        onSubmit={handleSubmit(checkSecondFactorAndSend, showErrorSummary)}
+        className="grid max-w-[520px] gap-4"
       >
         {renderPasswordField("currentPassword")}
         {renderPasswordField("password", translateProfile("passwordHint"))}
@@ -470,10 +515,11 @@ export function PasswordChangeForm({
 
         {/* While the request runs, Save shows a spinner and both buttons
             block (UI_DESIGN §11). */}
-        <div className="flex flex-col gap-3 md:flex-row">
+        <div className="flex flex-col gap-2.5 pt-1 md:flex-row md:items-center">
           <Button
             type="submit"
-            isLoading={changeOwnPassword.isPending}
+            className="btn-sweep"
+            isLoading={isBusy}
             onMouseDown={keepFieldFocusOnMouseDown}
           >
             {translateProfile("savePasswordButton")}
@@ -481,7 +527,7 @@ export function PasswordChangeForm({
           <Button
             type="button"
             variant="outline"
-            disabled={changeOwnPassword.isPending}
+            disabled={isBusy}
             onMouseDown={keepFieldFocusOnMouseDown}
             onClick={() => {
               onClosed("cancelled");

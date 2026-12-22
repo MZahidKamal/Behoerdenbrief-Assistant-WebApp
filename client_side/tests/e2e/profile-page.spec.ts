@@ -95,6 +95,17 @@ for (const locale of endToEndLocales) {
     expect(missingTexts).toEqual([]);
   });
 
+  test(`test_profile_name_uses_instrument_serif_in_${locale}`, async ({ page }) => {
+    await setLocaleCookie(page, locale);
+    await openLoggedInPageAtWidth(page, "/profile", 1440);
+
+    // In both languages, unlike a Bengali h2 (S-13 v2.3 spec.md §2).
+    await expect(page.locator("main h1 ~ p").first()).toHaveCSS(
+      "font-family",
+      /^"?Instrument Serif/,
+    );
+  });
+
   // Below 1024px the title column stands above the content; from 1024px it
   // stands beside it, 300px wide.
   for (const { width, isBesideContent } of [

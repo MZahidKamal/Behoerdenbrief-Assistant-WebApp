@@ -1,7 +1,7 @@
 /**
  * Profile page `/profile` (SCREENS S-13; S-13 v2.3 spec.md §2): the page
- * head with the name and the email, one sheet with the account and the
- * personal data, and the security card. The other sections come with
+ * head with the name and the email, and one sheet with the account, the
+ * personal data and the security section. The other sections come with
  * their own tasks.
  */
 import { UserPage } from "@/components/ui/UserPage";
@@ -28,8 +28,8 @@ export default function ProfilePage() {
       <ProfileSheet>
         <ProfileAccountCard />
         <PersonalDataCard />
+        <SecurityCard />
       </ProfileSheet>
-      <SecurityCard />
     </UserPage>
   );
 }

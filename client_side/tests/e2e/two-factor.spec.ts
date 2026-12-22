@@ -9,6 +9,7 @@ import type { Page } from "@playwright/test";
 
 import { findAxeViolations } from "@/tests/e2e/support/axe-helpers";
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
+import { openProfilePageWithTwoFactorState } from "@/tests/e2e/support/logged-in-page";
 import {
   mockChangeOwnPassword,
   mockGetOwnAccount,
@@ -21,7 +22,6 @@ import {
   mockTotpCode,
   mockTotpSecret,
   mockUserEmail,
-  startLoggedIn,
 } from "@/tests/e2e/support/mock-supabase-auth";
 import {
   openHydratedPage,
@@ -99,31 +99,6 @@ async function sendPasswordOfTwoFactorUser(page: Page, locale: EndToEndLocale) {
   return mfaState;
 }
 
-/**
- * Open the profile page, logged in.
- *
- * @param page - The Playwright page.
- * @param locale - The UI language.
- * @param hasTwoFactor - True for a user with a verified factor (`aal2`).
- * @returns The state of the MFA mock.
- */
-async function openProfilePage(
-  page: Page,
-  locale: EndToEndLocale,
-  hasTwoFactor: boolean,
-) {
-  const factors = hasTwoFactor ? [buildMockTotpFactor("verified")] : [];
-  await startLoggedIn(page, {
-    assuranceLevel: hasTwoFactor ? "aal2" : "aal1",
-    factors,
-  });
-  const mfaState = await mockSupabaseMfa(page, factors);
-  await mockGetOwnAccount(page);
-  await setLocaleCookie(page, locale);
-  await openHydratedPage(page, "/profile");
-  return mfaState;
-}
-
 for (const locale of endToEndLocales) {
   const loginTexts = messagesByLocale[locale].login;
   const profileTexts = messagesByLocale[locale].profile;
@@ -177,7 +152,7 @@ for (const locale of endToEndLocales) {
   test(`test_profile_2fa_setup_with_qr_code_turns_on_in_${locale}`, async ({
     page,
   }) => {
-    const mfaState = await openProfilePage(page, locale, false);
+    const mfaState = await openProfilePageWithTwoFactorState(page, locale, false);
     await expect(page.getByText(profileTexts.twoFactorOffText)).toBeVisible();
 
     await page
@@ -208,7 +183,7 @@ for (const locale of endToEndLocales) {
   test(`test_profile_2fa_cancel_setup_removes_new_factor_in_${locale}`, async ({
     page,
   }) => {
-    const mfaState = await openProfilePage(page, locale, false);
+    const mfaState = await openProfilePageWithTwoFactorState(page, locale, false);
     await page
       .getByRole("button", { name: profileTexts.turnOnTwoFactorButton })
       .click();
@@ -221,7 +196,7 @@ for (const locale of endToEndLocales) {
   });
 
   test(`test_profile_2fa_turn_off_with_code_in_${locale}`, async ({ page }) => {
-    const mfaState = await openProfilePage(page, locale, true);
+    const mfaState = await openProfilePageWithTwoFactorState(page, locale, true);
     await expect(page.getByText(profileTexts.twoFactorOnText)).toBeVisible();
 
     await page
@@ -245,7 +220,7 @@ for (const locale of endToEndLocales) {
     const verifiedFactors = [buildMockTotpFactor("verified")];
     await mockSupabasePasswordLogin(page, { factors: verifiedFactors });
     const authorizationHeaders = await mockChangeOwnPassword(page);
-    const mfaState = await openProfilePage(page, locale, true);
+    const mfaState = await openProfilePageWithTwoFactorState(page, locale, true);
     await expect(page.getByText(profileTexts.twoFactorOnText)).toBeVisible();
 
     await page

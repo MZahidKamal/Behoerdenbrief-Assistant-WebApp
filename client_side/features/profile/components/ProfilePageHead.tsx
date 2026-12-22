@@ -28,8 +28,9 @@ export function ProfilePageHead() {
       lastName={ownAccount.last_name}
       title={translateProfile("title")}
     >
-      {/* A long name and a long email wrap inside a word. */}
-      <p className="font-serif text-h2 wrap-anywhere text-foreground">
+      {/* A long name and a long email wrap inside a word. The "!" keeps
+          the serif font in Bengali, where text-h2 brings Geist. */}
+      <p className="font-serif! text-h2 wrap-anywhere text-foreground">
         {`${ownAccount.first_name} ${ownAccount.last_name}`}
       </p>
       <p className="text-body break-all text-muted-foreground">

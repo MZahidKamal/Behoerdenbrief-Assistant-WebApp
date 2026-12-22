@@ -482,4 +482,111 @@ describe("TwoFactorSettings", () => {
     // Assert
     expect(await screen.findByText(profileTexts.twoFactorErrorTitle)).not.toBeNull();
   });
+
+  it("test_two_factor_settings_new_setup_hides_the_key_again", async () => {
+    // Arrange: the user shows the key, then cancels the setup.
+    renderTwoFactorSettings();
+    await openSetup();
+    const showButton = getButton(profileTexts.showTwoFactorSecret);
+    expect(showButton.getAttribute("aria-controls")).toBe("two-factor-setup-key");
+    fireEvent.click(showButton);
+    fireEvent.click(getButton(profileTexts.cancelButton));
+
+    // Act
+    await openSetup();
+
+    // Assert: hidden again, and the key is nowhere in the page as text.
+    const secretField = screen.getByLabelText<HTMLInputElement>(
+      profileTexts.twoFactorSecretLabel,
+    );
+    expect(secretField.type).toBe("password");
+    expect(secretField.readOnly).toBe(true);
+    expect(document.body.textContent).not.toContain(inventedSecret);
+  });
+
+  it("test_two_factor_settings_shows_setup_error_above_the_setup_text", async () => {
+    // Arrange
+    fakes.verify.mockResolvedValue(buildAuthErrorAnswer(422));
+    renderTwoFactorSettings();
+    await openSetup();
+
+    // Act
+    submitCode("654321", profileTexts.confirmTwoFactorButton);
+
+    // Assert: the summary has the focus and is the first part, and the key
+    // stays out of the error text.
+    await waitFor(() => {
+      expect(document.activeElement?.getAttribute("role")).toBe("alert");
+    });
+    const errorSummary = document.activeElement as HTMLElement;
+    expect(
+      errorSummary.compareDocumentPosition(
+        screen.getByText(profileTexts.twoFactorSetupText),
+      ),
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    expect(errorSummary.textContent).not.toContain(inventedSecret);
+  });
+
+  it("test_two_factor_settings_keeps_one_status_region_in_every_state", async () => {
+    // Arrange: the region is there before the 2FA state is known.
+    renderTwoFactorSettings();
+    const statusRegion = document.querySelector(
+      "section > [role='status']:last-child",
+    );
+    expect(statusRegion).not.toBeNull();
+
+    // Act
+    await openSetup();
+    expect(screen.queryByRole("status")).toBe(statusRegion);
+    giveVerifiedFactor();
+    submitCode("123456", profileTexts.confirmTwoFactorButton);
+
+    // Assert
+    await waitFor(() => {
+      expect(statusRegion?.textContent).toBe(profileTexts.twoFactorTurnedOnText);
+    });
+    expect(screen.queryAllByText(profileTexts.twoFactorTurnedOnText)).toHaveLength(1);
+    expect(statusRegion?.querySelector("svg")?.getAttribute("aria-hidden")).toBe(
+      "true",
+    );
+  });
+
+  it("test_two_factor_settings_only_turn_off_submit_is_filled_red", async () => {
+    // Arrange
+    giveVerifiedFactor();
+    renderTwoFactorSettings();
+    const openButton = await findButton(profileTexts.turnOffTwoFactorButton);
+    expect(openButton.className).not.toContain("destructive");
+
+    // Act
+    fireEvent.click(openButton);
+
+    // Assert
+    const submitButton = getButton(profileTexts.turnOffTwoFactorButton);
+    expect(submitButton.type).toBe("submit");
+    expect(submitButton.className).toContain("active:bg-destructive-pressed");
+    expect(getButton(profileTexts.cancelButton).className).not.toContain(
+      "destructive",
+    );
+  });
+
+  it("test_two_factor_settings_sends_code_once_while_check_runs", async () => {
+    // Arrange: Supabase Auth does not answer the code check.
+    giveVerifiedFactor();
+    fakes.verify.mockReturnValue(new Promise(() => {}));
+    renderTwoFactorSettings();
+    fireEvent.click(await findButton(profileTexts.turnOffTwoFactorButton));
+    submitCode("123456", profileTexts.turnOffTwoFactorButton);
+    await waitFor(() => {
+      expect(fakes.verify).toHaveBeenCalledTimes(1);
+    });
+
+    // Act
+    fireEvent.click(getButton(profileTexts.turnOffTwoFactorButton));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    // Assert
+    expect(fakes.challenge).toHaveBeenCalledTimes(1);
+    expect(getButton(profileTexts.cancelButton).disabled).toBe(true);
+  });
 });
