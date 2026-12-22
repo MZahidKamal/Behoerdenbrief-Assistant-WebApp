@@ -1,9 +1,9 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.22
+**Document Version:** 0.23
 **Status:** Draft
-**Last updated:** 2026-12-21
+**Last updated:** 2026-12-22
 
 > This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
 > Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a · Design handoff to the design team: DESIGN_HANDOFF.md
@@ -310,7 +310,7 @@ Every data area has these states. Texts come from the message files.
 - Server field errors (`errors[]` in Problem Details, API_DESIGN §3.1) are shown at the same fields, using the JSON pointer.
 - Submit buttons show a loading state and are disabled while the request runs (no double submit, API_DESIGN §4.5).
 - Password fields have a show and hide toggle.
-- Desktop forms use one column up to 640 px wide; short related fields (postal code and city) may share a row; on phones every field has its own row.
+- Forms on the pages after the login use the full content width (1180 px, §5), with no narrow centred column (MEMORY D-316); S-08 and S-13 show the old 640 px column until TASKS T-444 and T-446. Forms on the auth pages fill the auth card (§7). Short related fields (postal code and city) may share a row; on phones every field has its own row.
 
 ## 12. Accessibility (WCAG 2.2 AA)
 
@@ -441,3 +441,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-21 | 0.20 | §18.1: logo v1.0 favicon and app icons built in T-438 as copies without the C2PA provenance block, colours in `lib/brand/brand-colours.ts`; manifest `background_color` corrected to `#F5F6FA`; the mark comes into the header in T-439; §3.2 the brand tokens `--brand-indigo`, `--brand-sky`, `--brand-amber`; §3.2 the outdated "Light theme only for now" replaced: light, dark and system theme are built (MEMORY D-299); §19 UI-O2 closed by logo v1.0 (MEMORY D-303, D-310) |
 | 2026-12-21 | 0.21 | §5: page padding 40 px desktop and content 1180 px, the built values of site-header v2.1; §7: content up to 1180 px (breakpoint table, `2xl` note, public pages); §18.1: the logo mark is in the site header next to the serif word mark (T-439, MEMORY D-311) |
 | 2026-12-21 | 0.22 | §7: the auth pages of S-03 v2.1 as built in T-440 (two columns from 1024 px, intro above the card below, orbit rings from 768 px, glass card, accent word, one light sweep, 44 px touch links, 32 px show/hide button); §9.3: `MidnightPanel` removed (MEMORY D-312) |
+| 2026-12-22 | 0.23 | §11: forms on the pages after the login use the full content width instead of one column up to 640 px (MEMORY D-316) |
