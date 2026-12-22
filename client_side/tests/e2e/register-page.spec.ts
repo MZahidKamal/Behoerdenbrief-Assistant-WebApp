@@ -665,8 +665,9 @@ test("test_general_api_error_shows_error_alert_without_moving_focus", async ({
   await expect(errorAlert).toContainText(
     "The service is not available right now. Please try again later.",
   );
-  // The focus stays on the button, as today (spec.md §3.3).
-  await expect(page.locator("button[type='submit']")).toBeFocused();
+  // The focus stays where it was before the click: on the last checkbox
+  // (spec.md §3.3; MEMORY K-86).
+  await expect(page.locator(registerFields[6].focusSelector)).toBeFocused();
 });
 
 test("test_privacy_link_opens_new_tab_with_external_link_icon", async ({

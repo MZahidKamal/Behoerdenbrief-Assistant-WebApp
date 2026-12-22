@@ -38,7 +38,10 @@ import { useOwnAccount } from "@/features/users/hooks/useOwnAccount";
 import { postalCodeLength } from "@/features/users/personal-data-field-schemas";
 import { useApiErrorText } from "@/lib/api";
 import { cn } from "@/lib/class-name-merge";
-import { joinDescriptionIds } from "@/lib/form-fields";
+import {
+  joinDescriptionIds,
+  keepFieldFocusOnMouseDown,
+} from "@/lib/form-fields";
 import { formatIsoDateAsGermanDate } from "@/lib/german-date";
 import { isAccountDeletedError, isEndedSessionError } from "@/lib/session-end";
 
@@ -340,6 +343,7 @@ export function ProfileCompletionForm() {
               size="lg"
               className="btn-sweep w-full md:w-auto md:px-6"
               isLoading={completeProfile.isPending}
+              onMouseDown={keepFieldFocusOnMouseDown}
             >
               {translateCompleteProfile("submit")}
               {!completeProfile.isPending && (

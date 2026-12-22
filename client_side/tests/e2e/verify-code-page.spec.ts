@@ -378,7 +378,7 @@ test("test_wrong_code_shows_error_alert_without_moving_focus", async ({
   await expect(errorAlert).toContainText(
     "The code is not correct or has expired. Please request a new code.",
   );
-  await expect(page.locator("button[type='submit']")).toBeFocused();
+  await expect(page.locator("#verification-code")).toBeFocused();
 });
 
 test("test_empty_submit_moves_focus_to_verify_error_summary", async ({

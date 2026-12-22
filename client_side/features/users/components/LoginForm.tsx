@@ -40,6 +40,7 @@ import {
 import { splitTitleAtLastWord } from "@/lib/accent-text-split";
 import { ApiError, useApiErrorText } from "@/lib/api";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
+import { keepFieldFocusOnMouseDown } from "@/lib/form-fields";
 import {
   accountDeletedReason,
   passwordChangedReason,
@@ -438,6 +439,7 @@ export function LoginForm() {
           size="lg"
           className="btn-sweep w-full"
           isLoading={logIn.isPending}
+          onMouseDown={keepFieldFocusOnMouseDown}
         >
           {translateLogin("submit")}
           {!logIn.isPending && (

@@ -27,7 +27,10 @@ import {
   type NewPasswordFormValues,
 } from "@/features/users/password-reset-form-schemas";
 import { ApiError, useApiErrorText } from "@/lib/api";
-import { joinDescriptionIds } from "@/lib/form-fields";
+import {
+  joinDescriptionIds,
+  keepFieldFocusOnMouseDown,
+} from "@/lib/form-fields";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -344,6 +347,7 @@ export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
             size="lg"
             className="btn-sweep w-full"
             isLoading={setNewPassword.isPending}
+            onMouseDown={keepFieldFocusOnMouseDown}
           >
             {translatePasswordReset("newPasswordSubmit")}
             {!setNewPassword.isPending && (

@@ -34,7 +34,10 @@ import {
 import { splitTitleAtLastWord } from "@/lib/accent-text-split";
 import { useApiErrorText } from "@/lib/api";
 import { cn } from "@/lib/class-name-merge";
-import { joinDescriptionIds } from "@/lib/form-fields";
+import {
+  joinDescriptionIds,
+  keepFieldFocusOnMouseDown,
+} from "@/lib/form-fields";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -439,6 +442,7 @@ export function VerificationCodeForm({
             size="lg"
             className="btn-sweep w-full"
             isLoading={verifyRegistration.isPending}
+            onMouseDown={keepFieldFocusOnMouseDown}
           >
             {translateVerification("submit")}
             {!verifyRegistration.isPending && (
