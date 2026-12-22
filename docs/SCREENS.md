@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.29
+**Document Version:** 0.30
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -110,6 +110,15 @@ Phone (< 768 px):
 - Problem Details errors are shown by `code` with the text `errors.<code>` (API_DESIGN §3, TASKS T-053).
 - `401` → session ended: this browser signs out, then `/login?next=…&reason=session_ended` with the info "Please log in again"; the Logout button leads to `/login` without `next` (T-101, MEMORY D-234); `403 account_read_only` → upgrade message with a link to S-15; `429 rate_limited` → "একটু পরে আবার চেষ্টা করুন" with the `Retry-After` time; `503` or network error → `ErrorState` with retry.
 - `404 not_found` on a detail page → S-25 (also for resources of other users, API_DESIGN §2.3).
+
+### 2.4 Basic pages (pages without an approved design)
+
+A page or a part of a page without an approved design (DESIGN_HANDOFF §6) is built as a basic page, together with its backend (MEMORY D-320). It gets its final look in the one design round at the end (DESIGN_HANDOFF §1.2).
+
+- **Parts:** only the approved Design System parts (tokens, fonts, buttons, cards, forms). The wireframes in this document show the content and its order, not the look.
+- **Files:** the logic (hooks, API calls, validation, state) is in other files than the look, so that the final design changes only the look.
+- **Tests:** functions, roles, texts and focus, not the look; no visual baselines (RULES §10.4, §10.5).
+- **Right from the start:** accessibility (UI_DESIGN §12), English and Bengali, the light and the dark theme, and all four widths (1440, 1024, 768 and 375 px).
 
 ---
 
@@ -406,6 +415,8 @@ On the phone, `[…]` opens a Drawer with crop, retake and remove.
 **Tablet:** the same table without the transaction number line. **Phone:** each letter is a card (authority, date and status, deadline and reply state).
 
 ### S-12 Letter detail — `/letters/[id]`
+
+**Before the build (MEMORY D-320):** S-12 is the most complex page. Before its first frontend task (TASKS T-241) the reviewer shows the developer a simple sketch, for desktop and for phone: which part sits where (tabs, translation, letter chat, reply). The page is built only after the developer approves the sketch; the approved arrangement is then written here. Until then the layouts and wireframes below are a draft.
 
 **Purpose:** everything about one letter in three tabs. The tab is kept in the URL (`?tab=`), so back, forward and links work.
 **Header (all tabs):** breadcrumb "Letters / Techniker Krankenkasse", authority name, transaction number, `DeadlineBadge` with "Change" link, page actions menu: "Delete letter content" (H-04).
@@ -780,3 +791,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-21 | 0.27 | §4 auth screens: the auth frame of S-03 v2.1 without the info panel, and the S-03 wireframe with the accent words, numbered points, orbit rings, glass card and the legal links under the card (T-440, MEMORY D-312); §2.2: `MidnightPanel` removed |
 | 2026-12-21 | 0.28 | §4 auth screens: S-04 puts the last word of its title in the italic accent (T-441, MEMORY D-313) |
 | 2026-12-22 | 0.29 | S-08: the layout uses the full content width instead of a single centered card of at most 640 px; it comes in T-444 (MEMORY D-316) |
+| 2026-12-22 | 0.30 | New §2.4 Basic pages for pages without an approved design; S-12: the developer approves a sketch of the arrangement before the build (MEMORY D-320) |

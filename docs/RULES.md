@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.24
+**Document Version:** 0.25
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -15,7 +15,7 @@
 
 ### 1.1 Before and during a task
 
-1. Work on **one task from TASKS.md at a time**, in its order, on its own branch (§11).
+1. Work on **one task or one package from TASKS.md at a time**, in its order, on its own branch (§11). A package is 2 to 4 small tasks that touch the same files or the same idea and share one pull request (TASKS §1, MEMORY D-320).
 2. Read the documents the task touches before writing code:
 
    | Task touches | Read first |
@@ -30,6 +30,8 @@
    | Product behaviour | PRD.md |
 
 3. If the documents do not answer a question, or two documents disagree: **stop and ask the developer**. Never guess a product rule, limit or wording.
+4. **A gap in a design** (a look that no approved design shows) is decided with the Design System and recorded (§1.2). The design team gets no question before the final design round (DESIGN_HANDOFF §1.2).
+5. **A new finding** that blocks the work is fixed in the same pull request. Any other finding gets one line in the known issues (MEMORY §3.2) and no new task. The list is reviewed at the end of each milestone (MEMORY D-320).
 
 ### 1.1a Learning flow (every task)
 
@@ -69,12 +71,12 @@ The developer is learning FastAPI, Next.js, AI, RAG, system design, CI/CD and Do
 A task is done when **all** of these are true:
 
 1. The task's "Done when" criteria in TASKS.md are met.
-2. Tests for the new behaviour exist and pass; coverage thresholds are met (§10).
+2. Tests for the new behaviour exist in the depth of §10.5 and pass; coverage thresholds are met (§10). A basic page also follows SCREENS §2.4.
 3. `ruff check`, `ruff format --check`, `mypy`, ESLint, `tsc --noEmit` pass.
 4. Every new or changed function, class, module, hook and component has documentation as in §3.
 5. API types are regenerated if the API changed (ARCHITECTURE §10).
 6. Approved document updates are included (§1.2); TASKS.md status is updated.
-7. A pull request is open with the description from §11.4.
+7. A pull request for the task or its package is open with the description from §11.4.
 
 ### 1.5 Check commands
 
@@ -367,8 +369,20 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 | Browser | Only the browser runs in the official Playwright image `mcr.microsoft.com/playwright:v1.66.0`, pinned by digest (the start command is in `playwright.visual.config.ts`), with host networking on 127.0.0.1:3200; the app and the tests run on the host. Start it before the run and stop it after. Locally and in CI the script `tests/visual/support/start-browser-server.sh` starts it, mounted read only, with the browser switch `--disable-partial-raster`: without it the browser redraws only the changed part of a page, and the edges of that part can differ from load to load (MEMORY D-318). The script stops with an error when it does not find the browser file; never start the browser without the script, and never with `run-server --unsafe`. The image version must equal `@playwright/test` in `package.json`: an update changes both, the version in the script, the CI job `visual` and the config comment, and updates all baselines |
 | Run | `npm run test:visual` builds and starts the app on port 3100 like the E2E tests, so the client container is stopped first. CI runs the same in the job `visual` (ARCHITECTURE §13.3) |
 | Compare | Threshold 0 (exact colours) and at most 25 changed pixels per screenshot. Since T-439 the header flags are cut by an SVG clip path and the hairline glow has no `opacity` group, which had both changed from load to load (MEMORY D-311): 13 full runs on that code had no failure. Since T-452 the noise from a partial redraw is removed in the test browser (row Browser, MEMORY D-318). A shape that the app itself draws differently from load to load is still made stable in the app. The cap is never raised. Open: `login-light-en-1024` and `language-menu-light-en-1440`, cause not proven (MEMORY K-81) |
-| Update a baseline | Only after an approved design change (DESIGN_HANDOFF §9 step 6): run `npm run test:visual`, check that only the screenshots of the change fail, run `npm run test:visual:update`, compare every changed screenshot with `design.html`, and commit the PNGs in the code commit. A failed screenshot outside the change is a defect, not a new baseline |
-| New screen | A new page or state adds its case to `pages.spec.ts` and its baselines in the same task |
+| Update a baseline | Only after an approved design change (DESIGN_HANDOFF §9 step 6), or when a basic part is added to a page that already has baselines (row "New screen"). A package updates them once, for all its tasks. Run `npm run test:visual`, check that only the screenshots of the change fail, run `npm run test:visual:update`, compare every changed screenshot with `design.html`, and commit the PNGs in the code commit. A failed screenshot outside the change is a defect, not a new baseline |
+| New screen | A new page or state with an approved design adds its case to `pages.spec.ts` and its baselines in the same task. A basic page (SCREENS §2.4) gets no case and no baselines. Baselines that exist today stay, also for S-17: when a basic part changes a page that has them, only the shots of that page are renewed (MEMORY D-320) |
+
+### 10.5 Test depth by risk
+
+The depth of the tests follows the risk of the task (MEMORY D-320):
+
+| Risk | Tasks | Tests |
+|---|---|---|
+| **High** | Login, sessions, 2FA, payment, uploads, encryption, personal data, admin rights, AI tools | Tests for each function, and mutation checks: a small wrong change in the app code must make the target test fail on its own assert |
+| **Normal** | Every other page | Unit and E2E tests for each function; new tests run first on the old code; no mutation checks; one hand QA per package |
+
+- The tests of a basic page check functions, roles, texts and focus, not the look (SCREENS §2.4).
+- No existing test, coverage limit or security check gets weaker (§1.3).
 
 ## 11. Git
 
@@ -376,7 +390,7 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 
 - `main` is always deployable and protected: changes only through pull requests with green CI. GitHub enforces this with the branch ruleset `main`: required checks `backend`, `frontend` and `docker` (GitHub Actions), branch up to date with `main`, squash merge only, no force push, no deletion, no bypass (MEMORY D-154).
 - If a job in `ci.yml` is renamed, removed or added, the developer changes the required checks of the ruleset before that pull request is merged; otherwise the old name waits forever and blocks every merge (MEMORY D-154).
-- One short-lived branch per task: **`<type>/<task id>-<short-description>`**, e.g. `feat/T-012-letter-upload` (task ids from TASKS.md).
+- One short-lived branch per task or package: **`<type>/<task id>-<short-description>`**, e.g. `feat/T-012-letter-upload` (task ids from TASKS.md). A package names all its task ids, e.g. `feat/T-454-T-451-footer-and-aurora`.
 - The assistant does all Git and GitHub work: creates the branch, commits, pushes, opens the pull request, squash-merges it after the developer's review, checks the merge on GitHub, updates `main` and deletes the branch. **Before each of these commands it asks the developer and waits for the permission** (MEMORY D-115).
 - Exception: Dependabot opens its own branches (`dependabot/…`) and pull requests; their titles follow §11.2 through the prefixes in `.github/dependabot.yml`. They are reviewed and squash-merged like any other pull request, only with green CI. If a Docker update changes Python, Node.js or uv, the same version in `ci.yml` is changed in the same pull request (MEMORY D-153).
 
@@ -394,8 +408,8 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 
 ### 11.4 Pull requests
 
-- One task per pull request; title in Conventional Commits form.
-- Description: what changed, why (task id), how it was tested, which documents were updated (with the approval noted), open questions.
+- One task or one package per pull request (§1.1); title in Conventional Commits form.
+- Description: what changed, why (the task id, for a package every task id), how it was tested, which documents were updated (with the approval noted), open questions. Numbers that prove something (test counts, measurements) go here, not into MEMORY.md (MEMORY D-320).
 - CI must be green before review.
 
 ## 12. Change Log
@@ -426,3 +440,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-21 | 0.22 | §1.5: `npm run test:visual`; new §10.4 Visual regression: browser image, run, compare limits, how a task updates a baseline (T-450, MEMORY D-309) |
 | 2026-12-21 | 0.23 | §10.4 Compare: the flag and hairline noise fixed in the app (T-439, MEMORY D-311); what remains; a shape that changes from load to load is made stable in the app, not hidden by a higher cap |
 | 2026-12-22 | 0.24 | §10.4 Browser: the start script with `--disable-partial-raster`, the same locally and in CI, and why; Compare: the noise from a partial redraw is removed in the test browser, noise of the app itself in the app, the cap is never raised (T-452, MEMORY D-318) |
+| 2026-12-22 | 0.25 | Leaner workflow (MEMORY D-320): §1.1 packages, design gaps and new findings; §1.4 test depth, basic pages and packages; §10.4 no baselines for basic pages, when a baseline is renewed; new §10.5 Test depth by risk; §11.1 branch of a package; §11.4 one task or one package per pull request, proof numbers in its text |
