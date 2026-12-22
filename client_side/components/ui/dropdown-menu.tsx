@@ -19,8 +19,11 @@ const focusAtOnceCloseReasons = new Set<string>(["escape-key", "item-press"]);
  * unless the click focused a control itself (for example an input), which
  * then keeps it. The browser finishes the click first and nothing stops
  * its default action, so text selection and clicks work as usual. When
- * the menu closed on the press, the check waits for the end of that press
- * (the next pointerup); either way it runs in a microtask after it.
+ * the menu closed on the press, the check waits for the end of that press:
+ * the next pointerup after a pointerdown, the next mouseup after a
+ * mousedown. On touch the browser sends mousedown only after pointerup,
+ * so after a tap the next pointerup would come only with the next press
+ * (TASKS T-453). Either way the check runs in a microtask after the end.
  *
  * @param triggerElement - The trigger of the closed menu.
  * @param closeEvent - The event that closed the menu.
@@ -35,9 +38,15 @@ export function focusTriggerAfterOutsidePress(
       triggerElement?.focus({ preventScroll: true });
     }
   };
-  if (closeEvent.type === "pointerdown" || closeEvent.type === "mousedown") {
+  const pressEndEventName =
+    closeEvent.type === "pointerdown"
+      ? "pointerup"
+      : closeEvent.type === "mousedown"
+        ? "mouseup"
+        : null;
+  if (pressEndEventName !== null) {
     window.addEventListener(
-      "pointerup",
+      pressEndEventName,
       () => {
         queueMicrotask(focusTriggerWhenNothingHasFocus);
       },

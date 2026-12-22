@@ -354,6 +354,101 @@ describe("DropdownMenu", () => {
     // Assert: P13, the control that the click focused keeps the focus.
     expect(document.activeElement).toBe(cityInput);
   });
+
+  it("test_outside_press_by_mousedown_focuses_trigger_after_mouseup", async () => {
+    // Arrange
+    render(<button type="button">Period</button>);
+    const trigger = screen.getByRole("button", { name: "Period" });
+
+    // Act: a tap; the browser sends mousedown after pointerup, and the
+    // menu closed on that mousedown.
+    focusTriggerAfterOutsidePress(trigger, new Event("mousedown"));
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.mouseUp(window);
+    await Promise.resolve();
+
+    // Assert
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("test_outside_press_by_mousedown_ignores_an_earlier_pointerup", async () => {
+    // Arrange: the pointerup of the tap came before its mousedown.
+    render(<button type="button">Period</button>);
+    const trigger = screen.getByRole("button", { name: "Period" });
+    fireEvent.pointerUp(window);
+
+    // Act
+    focusTriggerAfterOutsidePress(trigger, new Event("mousedown"));
+    fireEvent.mouseUp(window);
+    await Promise.resolve();
+
+    // Assert
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it("test_outside_press_by_pointerdown_waits_for_pointerup_not_mouseup", async () => {
+    // Arrange
+    render(<button type="button">Period</button>);
+    const trigger = screen.getByRole("button", { name: "Period" });
+
+    // Act: the menu closed on the pointerdown of a mouse press.
+    focusTriggerAfterOutsidePress(trigger, new Event("pointerdown"));
+    fireEvent.mouseUp(window);
+    await Promise.resolve();
+
+    // Assert: a mouseup does not end that press; its pointerup does.
+    expect(document.activeElement).toBe(document.body);
+    fireEvent.pointerUp(window);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  for (const closeEventName of ["mousedown", "pointerdown"]) {
+    const pressEndEventName =
+      closeEventName === "mousedown" ? "mouseup" : "pointerup";
+
+    it(`test_outside_press_by_${closeEventName}_keeps_focus_on_a_focused_control`, async () => {
+      // Arrange: the press outside focused an input.
+      render(
+        <>
+          <button type="button">Period</button>
+          <input aria-label="City" />
+        </>,
+      );
+      const cityInput = screen.getByLabelText("City");
+      cityInput.focus();
+
+      // Act
+      focusTriggerAfterOutsidePress(
+        screen.getByRole("button", { name: "Period" }),
+        new Event(closeEventName),
+      );
+      window.dispatchEvent(new Event(pressEndEventName));
+      await Promise.resolve();
+
+      // Assert
+      expect(document.activeElement).toBe(cityInput);
+    });
+  }
+
+  it("test_outside_press_leaves_no_listener_for_a_later_press", async () => {
+    // Arrange: a tap closed the menu and gave the focus to the trigger.
+    render(<button type="button">Period</button>);
+    const trigger = screen.getByRole("button", { name: "Period" });
+    focusTriggerAfterOutsidePress(trigger, new Event("mousedown"));
+    fireEvent.mouseUp(window);
+    await Promise.resolve();
+    expect(document.activeElement).toBe(trigger);
+    trigger.blur();
+
+    // Act: a later press on the empty page, with the menu closed.
+    fireEvent.pointerUp(window);
+    fireEvent.mouseUp(window);
+    await Promise.resolve();
+
+    // Assert: nothing gives the focus to the trigger again.
+    expect(document.activeElement).toBe(document.body);
+  });
 });
 
 /**

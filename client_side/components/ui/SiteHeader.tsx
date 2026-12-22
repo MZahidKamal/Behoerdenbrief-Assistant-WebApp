@@ -1,6 +1,7 @@
 import { useTranslations } from "next-intl";
 
 import { LanguageSwitch } from "@/components/ui/LanguageSwitch";
+import { SiteHeaderHomeLink } from "@/components/ui/SiteHeaderHomeLink";
 import { SiteHeaderLogoMark } from "@/components/ui/SiteHeaderLogoMark";
 import { ThemeSwitch } from "@/components/ui/ThemeSwitch";
 import { LogoutArea } from "@/features/users/components/LogoutArea";
@@ -32,14 +33,16 @@ export function SiteHeader() {
   // stays rendered on the server and is passed in as children.
   return (
     <LogoutArea>
-      <header className="glass-bar relative z-20 h-16">
+      <header className="closes-open-menu-on-click glass-bar relative z-20 h-16">
         <div
           className={cn(
             "mx-auto flex h-full w-full max-w-[1180px] items-center",
             "justify-between gap-3 px-4 md:px-6 lg:px-10",
           )}
         >
-          <div className="flex min-w-0 items-center gap-2 md:gap-2.5">
+          {/* The logo and the name are one link; its accessible name is the
+              sr-only copy of the name (site-header v2.2 spec.md §3). */}
+          <SiteHeaderHomeLink>
             <SiteHeaderLogoMark />
             {/* The German name (lang="de") is one text for screen
                 readers; the visible copy, in the serif with the italic
@@ -61,7 +64,7 @@ export function SiteHeader() {
                 </em>
               </span>
             </p>
-          </div>
+          </SiteHeaderHomeLink>
           {/* The Logout button shows only while a user is logged in. */}
           <div className="flex flex-none items-center gap-1 md:gap-1.5">
             <LogoutButton />
