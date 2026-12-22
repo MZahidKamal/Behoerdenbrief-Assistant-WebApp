@@ -354,7 +354,11 @@ describe("PersonalDataCard", () => {
       expect(getStatusText()).toBe(profileTexts.noChangesText);
     });
     expect(screen.queryByLabelText(registrationTexts.firstNameLabel)).toBeNull();
-    expect(document.activeElement).toBe(getButton(profileTexts.editButton));
+    // The focus moves in an effect after the render that shows the status
+    // text, so it gets its own wait (MEMORY K-80).
+    await waitFor(() => {
+      expect(document.activeElement).toBe(getButton(profileTexts.editButton));
+    });
     expect(getPatchBodies()).toHaveLength(0);
   });
 
@@ -374,7 +378,11 @@ describe("PersonalDataCard", () => {
     expect(
       screen.queryByText("Musterstraße 1, 60311 Offenbach am Main"),
     ).not.toBeNull();
-    expect(document.activeElement).toBe(getButton(profileTexts.editButton));
+    // The focus moves in an effect after the render that shows the status
+    // text, so it gets its own wait (MEMORY K-80).
+    await waitFor(() => {
+      expect(document.activeElement).toBe(getButton(profileTexts.editButton));
+    });
   });
 
   it("test_personal_data_card_drops_the_old_edit_after_a_save", async () => {
