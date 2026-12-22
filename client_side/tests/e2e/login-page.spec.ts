@@ -607,6 +607,30 @@ test("test_account_deleted_api_answer_shows_reactivate_info", async ({
   ).toHaveAttribute("href", "/reactivate");
 });
 
+for (const alertState of alertStates.filter((state) => state !== "wrong_login")) {
+  test(`test_${alertState}_alert_is_a_focused_status`, async ({ page }) => {
+    await showAlertState(page, alertState);
+
+    // A focused info or success alert is a status (MEMORY D-316 Q1).
+    const reasonAlert = page.locator("[data-slot='alert']");
+    await expect(reasonAlert).toHaveAttribute("role", "status");
+    await expect(reasonAlert).toHaveAttribute("tabindex", "-1");
+    await expect(reasonAlert).toBeFocused();
+  });
+}
+
+test("test_wrong_login_alert_has_alert_role_and_never_takes_focus", async ({
+  page,
+}) => {
+  await showAlertState(page, "wrong_login");
+
+  // The error alert cannot take the focus (MEMORY D-312 P2, D-316 Q2).
+  const loginErrorAlert = page.locator("[data-slot='alert']");
+  await expect(loginErrorAlert).toHaveAttribute("role", "alert");
+  await expect(loginErrorAlert).not.toHaveAttribute("tabindex");
+  await expect(page.locator("button[type='submit']")).toBeFocused();
+});
+
 test("test_busy_submit_button_shows_spinner_after_text", async ({ page }) => {
   await holdSupabasePasswordLogin(page);
   await openHydratedPage(page, "/login");

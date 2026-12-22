@@ -922,6 +922,47 @@ describe("LoginForm", () => {
     expect(document.activeElement).toBe(accountDeletedAlert);
   });
 
+  it.each([
+    ["session_ended", loginTexts.sessionEndedTitle],
+    ["password_changed", loginTexts.passwordChangedTitle],
+    ["account_deleted", loginTexts.accountDeletedTitle],
+  ])(
+    "test_reason_%s_gives_status_role_to_the_alert",
+    (loginReason, alertTitleText) => {
+      // Arrange
+      window.history.replaceState(null, "", `/login?reason=${loginReason}`);
+
+      // Act
+      renderLoginForm();
+
+      // Assert: a focused info or success alert is a status (MEMORY D-316
+      // Q1); it takes the focus, but not by Tab.
+      const reasonAlert = getAlert(alertTitleText);
+      expect(reasonAlert.getAttribute("role")).toBe("status");
+      expect(reasonAlert.getAttribute("tabindex")).toBe("-1");
+    },
+  );
+
+  it("test_wrong_login_keeps_the_focus_on_the_submit_button", async () => {
+    // Arrange
+    refuseLogin(400, "invalid_credentials");
+    renderLoginForm();
+    fillForm();
+    const submitButton = getButton(loginTexts.submit);
+    submitButton.focus();
+
+    // Act
+    submitForm();
+
+    // Assert: the error is an alert and moves no focus (MEMORY D-312 P2,
+    // D-316 Q2).
+    await waitForText(loginTexts.invalidLoginText);
+    expect(getAlert(loginTexts.apiErrorTitle).getAttribute("role")).toBe(
+      "alert",
+    );
+    expect(document.activeElement).toBe(submitButton);
+  });
+
   it("test_help_links_use_the_shared_link_class", () => {
     // Act
     renderLoginForm();

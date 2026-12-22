@@ -50,6 +50,26 @@ const disclaimerRowSelector =
 const privacyRowSelector =
   "div:has(> #registration-privacy-terms-accepted-label)";
 
+// The labels of the two consents.
+const consentLabelSelectors = [
+  "#registration-disclaimer-accepted-label",
+  "#registration-privacy-terms-accepted-label",
+];
+
+// The line height of the 13px text-small token (S-04 v2.2 spec.md §5).
+const smallTextLineHeights = { en: "18px", bn: "21px" };
+
+// The middle of the 20px checkbox under the middle of the first label line:
+// the label has 1px above an 18px (Bengali 21px) line (S-04 v2.2
+// design.html `pt-px text-small`), so 10 - (1 + 9) and 10 - (1 + 10.5).
+const checkboxOffsets = { en: 0, bn: -1.5 };
+
+// The visible disclaimer sentence with the German word, written out.
+const legalAdviceSentences = {
+  en: "It is not legal advice (no Rechtsberatung) and does not replace a lawyer or a counselling centre.",
+  bn: "এটি আইনি পরামর্শ নয় (Rechtsberatung নয়), এবং এটি আইনজীবী বা পরামর্শ কেন্দ্রের বিকল্প নয়।",
+};
+
 // Each field of the register form: its label, the target of its error
 // summary link, and the element that takes the focus.
 const registerFields = [
@@ -362,8 +382,8 @@ test("test_disclaimer_opens_with_turned_chevron_and_tinted_body", async ({
   await page.locator("summary").click();
 
   // The chevron turns by 90°; the five paragraphs sit 8px under the
-  // summary in a body with --foreground at 5 %, 8px apart, 13 / 20px in
-  // --muted-foreground (S-04 v2.1 design.html `disc-body`).
+  // summary in a body with --foreground at 5 %, 8px apart, 13 / 18px in
+  // --muted-foreground (S-04 v2.2 design.html `disc-body`).
   await expect(page.locator("details")).toHaveAttribute("open", "");
   await expect(chevron).toHaveCSS("rotate", "90deg");
   const disclaimerBox = page.locator("details > div");
@@ -384,7 +404,7 @@ test("test_disclaimer_opens_with_turned_chevron_and_tinted_body", async ({
   const disclaimerParagraphs = disclaimerBox.locator("p");
   await expect(disclaimerParagraphs).toHaveCount(5);
   await expect(disclaimerParagraphs.first()).toHaveCSS("font-size", "13px");
-  await expect(disclaimerParagraphs.first()).toHaveCSS("line-height", "20px");
+  await expect(disclaimerParagraphs.first()).toHaveCSS("line-height", "18px");
   await expect(disclaimerParagraphs.first()).toHaveCSS(
     "color",
     await getTokenColour(page, "--muted-foreground"),
@@ -619,6 +639,21 @@ test("test_deleted_account_alert_takes_focus_with_32px_reactivate_link", async (
   );
 });
 
+for (const accountAlertState of [
+  "possible_existing_account",
+  "reactivation_available",
+] as const) {
+  test(`test_${accountAlertState}_alert_is_a_focused_status`, async ({ page }) => {
+    await showRegisterState(page, accountAlertState);
+
+    // A focused info alert is a status (MEMORY D-316 Q1).
+    const accountAlert = page.locator("[data-slot='alert']");
+    await expect(accountAlert).toHaveAttribute("role", "status");
+    await expect(accountAlert).toHaveAttribute("tabindex", "-1");
+    await expect(accountAlert).toBeFocused();
+  });
+}
+
 test("test_general_api_error_shows_error_alert_without_moving_focus", async ({
   page,
 }) => {
@@ -657,30 +692,89 @@ test("test_privacy_link_opens_new_tab_with_external_link_icon", async ({
   expect(iconIsLast).toBe(true);
 });
 
-test("test_consent_label_is_13px_on_a_20px_line_with_weight_300", async ({
-  page,
-}) => {
-  const consentLabelIds = [
-    "registration-disclaimer-accepted-label",
-    "registration-privacy-terms-accepted-label",
-  ];
-  await openHydratedPage(page, "/register");
+for (const locale of endToEndLocales) {
+  test(`test_consent_labels_are_text_small_at_weight_400_in_${locale}`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, locale);
+    await openHydratedPage(page, "/register");
 
-  // S-04 v2.1 design.html: 13 / 20px, light, in --foreground.
-  for (const labelId of consentLabelIds) {
-    const consentLabel = page.locator(`#${labelId}`);
-    await expect(consentLabel).toHaveCSS("font-size", "13px");
-    await expect(consentLabel).toHaveCSS("line-height", "20px");
-    await expect(consentLabel).toHaveCSS("font-weight", "300");
-  }
+    // S-04 v2.2 spec.md §2 "Checkbox": the Design System label.
+    for (const labelSelector of consentLabelSelectors) {
+      const consentLabel = page.locator(labelSelector);
+      await expect(consentLabel).toHaveCSS("font-size", "13px");
+      await expect(consentLabel).toHaveCSS(
+        "line-height",
+        smallTextLineHeights[locale],
+      );
+      await expect(consentLabel).toHaveCSS("font-weight", "400");
+    }
+  });
 
-  // Bengali keeps a 21px line, at least 1.6 (DESIGN_HANDOFF §5).
-  await setLocaleCookie(page, "bn");
-  await openHydratedPage(page, "/register");
-  for (const labelId of consentLabelIds) {
-    await expect(page.locator(`#${labelId}`)).toHaveCSS("line-height", "21px");
-  }
-});
+  test(`test_open_disclaimer_is_text_small_at_weight_300_in_${locale}`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, locale);
+    await showRegisterState(page, "disclaimer_open");
+
+    // S-04 v2.2 spec.md §2 "Disclosure": all five sentences.
+    const disclaimerParagraphs = page.locator("details > div > p");
+    await expect(disclaimerParagraphs).toHaveCount(5);
+    for (const disclaimerParagraph of await disclaimerParagraphs.all()) {
+      await expect(disclaimerParagraph).toBeVisible();
+      await expect(disclaimerParagraph).toHaveCSS("font-size", "13px");
+      await expect(disclaimerParagraph).toHaveCSS(
+        "line-height",
+        smallTextLineHeights[locale],
+      );
+      await expect(disclaimerParagraph).toHaveCSS("font-weight", "300");
+    }
+  });
+
+  test(`test_consent_checkboxes_line_up_with_first_label_line_in_${locale}`, async ({
+    page,
+  }) => {
+    await setLocaleCookie(page, locale);
+    await openHydratedPage(page, "/register");
+
+    for (const labelSelector of consentLabelSelectors) {
+      // The middle of the box minus the middle of the first label line, as
+      // in S-04 v2.2 design.html.
+      await expect
+        .poll(() =>
+          page.locator(labelSelector).evaluate((label) => {
+            const checkbox = label.parentElement?.querySelector(
+              "[role='checkbox']",
+            ) as HTMLElement;
+            const checkboxBox = checkbox.getBoundingClientRect();
+            const labelStyle = getComputedStyle(label);
+            const firstLineMiddle =
+              label.getBoundingClientRect().top +
+              parseFloat(labelStyle.paddingTop) +
+              parseFloat(labelStyle.lineHeight) / 2;
+            const checkboxMiddle = checkboxBox.top + checkboxBox.height / 2;
+            return Math.round((checkboxMiddle - firstLineMiddle) * 10) / 10;
+          }),
+        )
+        .toBeCloseTo(checkboxOffsets[locale], 1);
+    }
+  });
+
+  test(`test_rechtsberatung_is_marked_as_german_in_${locale}`, async ({ page }) => {
+    await setLocaleCookie(page, locale);
+    await showRegisterState(page, "disclaimer_open");
+
+    // S-04 v2.2 spec.md §2: only the German word is marked; the sentence
+    // reads as before, character by character.
+    await expect(page.locator("details > div > p").nth(1)).toHaveJSProperty(
+      "textContent",
+      legalAdviceSentences[locale],
+    );
+    const germanTexts = page.locator("details [lang='de']");
+    await expect(germanTexts).toHaveCount(1);
+    await expect(germanTexts).toHaveJSProperty("textContent", "Rechtsberatung");
+  });
+}
 
 test("test_consent_checkbox_is_20px_with_44px_click_area_beside_label", async ({
   page,

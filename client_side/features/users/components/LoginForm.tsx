@@ -282,9 +282,16 @@ export function LoginForm() {
           space without them. */}
       <div className="flex flex-col gap-4 empty:hidden">
         {/* The session ended (an API 401 or a refused token refresh); the
-            browser came here from ExpiredSessionHandler (SCREENS §2.3). */}
+            browser came here from ExpiredSessionHandler (SCREENS §2.3).
+            This alert, "password changed" and "account deleted" are
+            statuses that take the focus, but not by Tab (MEMORY D-316 Q1). */}
         {isSessionEnded && (
-          <Alert variant="info" ref={sessionEndedAlertRef} tabIndex={-1}>
+          <Alert
+            variant="info"
+            role="status"
+            ref={sessionEndedAlertRef}
+            tabIndex={-1}
+          >
             <AlertTitle>{translateLogin("sessionEndedTitle")}</AlertTitle>
             <AlertDescription>
               {translateLogin("sessionEndedText")}
@@ -295,7 +302,12 @@ export function LoginForm() {
         {/* The password was changed with a reset link; the browser came
             here from ExpiredSessionHandler (SCREENS S-06). */}
         {isPasswordChanged && (
-          <Alert variant="success" ref={passwordChangedAlertRef} tabIndex={-1}>
+          <Alert
+            variant="success"
+            role="status"
+            ref={passwordChangedAlertRef}
+            tabIndex={-1}
+          >
             <AlertTitle>{translateLogin("passwordChangedTitle")}</AlertTitle>
             <AlertDescription>
               {translateLogin("passwordChangedText")}
@@ -322,7 +334,12 @@ export function LoginForm() {
         {/* A deleted account: the session is already ended; the message
             leads to reactivation (SCREENS §1.1). */}
         {isAccountDeletedInfoShown && (
-          <Alert variant="info" ref={accountDeletedAlertRef} tabIndex={-1}>
+          <Alert
+            variant="info"
+            role="status"
+            ref={accountDeletedAlertRef}
+            tabIndex={-1}
+          >
             <AlertTitle>{translateLogin("accountDeletedTitle")}</AlertTitle>
             <AlertDescription>
               <p>{translateLogin("accountDeletedText")}</p>

@@ -330,6 +330,39 @@ test("test_success_alert_takes_focus_with_accent_login_link", async ({
   });
 });
 
+test("test_verify_success_alert_is_a_focused_status", async ({ page }) => {
+  await mockVerifyRegistration(page);
+  await openVerifyPageAtWidth(page, 1440);
+
+  await submitValidCode(page);
+
+  // S-05 v1.2 spec.md §3: the success alert is a status, and it is the only
+  // one of the card, because the region of the note goes away with the form.
+  const successAlert = page
+    .locator("[data-slot='alert']")
+    .filter({ hasText: "Email confirmed" });
+  await expect(successAlert).toHaveAttribute("role", "status");
+  await expect(successAlert).toHaveAttribute("tabindex", "-1");
+  await expect(successAlert).toBeFocused();
+  await expect(
+    page.locator("[data-slot='card']").getByRole("status"),
+  ).toHaveCount(1);
+});
+
+for (const locale of endToEndLocales) {
+  test(`test_code_digits_have_weight_400_in_${locale}`, async ({ page }) => {
+    await setLocaleCookie(page, locale);
+    await openVerifyPageAtWidth(page, 1440);
+    const codeInput = page.locator("#verification-code");
+
+    await codeInput.fill(testCode);
+
+    // S-05 v1.2 spec.md §2: Geist Mono has no weight 300.
+    await expect(codeInput).toHaveValue(testCode);
+    await expect(codeInput).toHaveCSS("font-weight", "400");
+  });
+}
+
 test("test_wrong_code_shows_error_alert_without_moving_focus", async ({
   page,
 }) => {
