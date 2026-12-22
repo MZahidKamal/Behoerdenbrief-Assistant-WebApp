@@ -39,9 +39,6 @@ export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   // No retries: a flaky test must fail, not pass on the second try.
   retries: 0,
-  // The CI runner has 4 cores. The default is half of them, and the E2E step
-  // then takes most of the time limit of the job. Locally the default stays.
-  workers: process.env.CI ? 4 : undefined,
   reporter: process.env.CI
     ? [["list"], ["html", { open: "never" }]]
     : [["list"]],
