@@ -336,6 +336,8 @@ for (const locale of endToEndLocales) {
   test(`test_auth_card_has_no_cut_text_at_375px_in_${locale}`, async ({
     page,
   }) => {
+    // The moving light of the button (btn-sweep) must not count as cut content.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await setLocaleCookie(page, locale);
     await openLoginPageAtWidth(page, 375);
 

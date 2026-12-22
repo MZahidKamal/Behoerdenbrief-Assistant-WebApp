@@ -714,6 +714,8 @@ for (const width of testWidths) {
   test(`test_reset_steps_fit_without_sideways_scroll_at_${width}px`, async ({
     page,
   }) => {
+    // The moving light of the button (btn-sweep) must not count as cut content.
+    await page.emulateMedia({ reducedMotion: "reduce" });
     await openRequestPageAtWidth(page, width);
     await expectNoHorizontalScroll(page);
     const requestCardOverflow = await getCardOverflow(page);

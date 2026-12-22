@@ -317,6 +317,8 @@ test("test_show_password_button_is_32px_and_centred_in_the_field", async ({
 test("test_bengali_button_text_wraps_without_cut_at_375px", async ({
   page,
 }) => {
+  // The moving light of the button (btn-sweep) would count as cut content.
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await setLocaleCookie(page, "bn");
   await openPageAtWidth(page, "/login", 375);
   const loginButton = page.locator("button[type='submit']");
