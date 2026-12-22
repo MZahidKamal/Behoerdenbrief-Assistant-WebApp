@@ -8,6 +8,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { PasswordResetRequestForm } from "@/features/users/components/PasswordResetRequestForm";
@@ -60,14 +61,43 @@ function buildPasswordResetError(status: number, code: string): ApiError {
  * Render the request form.
  *
  * @param locale - The UI language; English by default.
+ * @param linkProblemAlert - The alert of a link that does not work, if any.
  */
-function renderRequestForm(locale: SupportedLocale = "en") {
+function renderRequestForm(
+  locale: SupportedLocale = "en",
+  linkProblemAlert?: ReactNode,
+) {
   render(
     <NextIntlClientProvider locale={locale} messages={messagesByLocale[locale]}>
       <QueryClientProvider client={new QueryClient()}>
-        <PasswordResetRequestForm />
+        <PasswordResetRequestForm linkProblemAlert={linkProblemAlert} />
       </QueryClientProvider>
     </NextIntlClientProvider>,
+  );
+}
+
+/**
+ * Assert the shared link look of the Back to login link, at least
+ * 44 × 44px on touch screens, in a 13px paragraph (S-06 v1.1 design.html
+ * `link-accent tap-target`; spec.md §2).
+ */
+function expectBackToLoginLinkLook() {
+  const backToLoginLink = screen.getByRole("link", {
+    name: passwordResetTexts.backToLoginLink,
+  });
+  expect(backToLoginLink.getAttribute("href")).toBe("/login");
+  expect(Array.from(backToLoginLink.classList)).toEqual(
+    expect.arrayContaining([
+      "tap-target",
+      "pointer-coarse:min-w-11",
+      "text-accent-text",
+      "underline",
+    ]),
+  );
+  const backToLoginParagraph = backToLoginLink.parentElement;
+  expect(backToLoginParagraph?.tagName).toBe("P");
+  expect(Array.from(backToLoginParagraph?.classList ?? [])).toContain(
+    "text-small",
   );
 }
 
@@ -273,5 +303,122 @@ describe("PasswordResetRequestForm", () => {
     expect(
       screen.queryByRole("button", { name: bengaliTexts.requestSubmit }),
     ).not.toBeNull();
+  });
+
+  it("test_request_form_lead_text_is_muted_foreground", () => {
+    // Act
+    renderRequestForm();
+
+    // Assert: `text-body` in --muted-foreground (S-06 v1.1 spec.md §2).
+    const requestTextClasses = Array.from(
+      screen.getByText(passwordResetTexts.requestText).classList,
+    );
+    expect(requestTextClasses).toEqual(
+      expect.arrayContaining(["text-body", "text-muted-foreground"]),
+    );
+    expect(requestTextClasses).not.toContain("text-foreground");
+  });
+
+  it("test_request_form_submit_has_sweep_and_arrow", () => {
+    // Act
+    renderRequestForm();
+
+    // Assert: the sweep and the arrow after the text (design.html
+    // `btn-sweep`, lucide `arrow-right`).
+    const submitButton = getSubmitButton();
+    expect(Array.from(submitButton.classList)).toContain("btn-sweep");
+    const lastButtonElement = submitButton.lastElementChild;
+    expect(lastButtonElement?.getAttribute("data-icon")).toBe("inline-end");
+    expect(lastButtonElement?.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("test_request_form_hides_arrow_while_sending", async () => {
+    // Arrange: the request never answers.
+    fakeApiClient.requestApi.mockReturnValue(new Promise(() => {}));
+    renderRequestForm();
+
+    // Act
+    submitEmail(testEmail);
+
+    // Assert: only the spinner shows, after the text (MEMORY D-247).
+    await waitFor(() =>
+      expect(getSubmitButton().getAttribute("aria-busy")).toBe("true"),
+    );
+    const submitButton = getSubmitButton();
+    expect(submitButton.querySelector("[data-icon='inline-end']")).toBeNull();
+    expect(
+      submitButton.lastElementChild?.classList.contains("animate-spin"),
+    ).toBe(true);
+  });
+
+  it("test_request_form_back_link_uses_accent_link_look", () => {
+    // Act
+    renderRequestForm();
+
+    // Assert
+    expectBackToLoginLinkLook();
+  });
+
+  it("test_request_sent_back_link_uses_accent_link_look", async () => {
+    // Arrange
+    renderRequestForm();
+
+    // Act
+    submitEmail(testEmail);
+
+    // Assert: the link stays below the notice with the same look.
+    await waitForText(passwordResetTexts.requestSentTitle);
+    expectBackToLoginLinkLook();
+  });
+
+  it("test_request_form_puts_link_alert_first_in_alert_group", async () => {
+    // Arrange
+    renderRequestForm("en", <div data-testid="link-problem-alert" />);
+
+    // Act: the browser order sends the errors one render after onInvalid.
+    await submitInBrowserOrder(getSubmitButton());
+
+    // Assert: the link alert and the summary are one group, the link
+    // alert first (S-06 v1.1 design.html `grid gap-4`).
+    const linkProblemAlert = screen.queryByTestId("link-problem-alert");
+    expect(linkProblemAlert).not.toBeNull();
+    const errorSummary = getAlert(passwordResetTexts.errorSummaryTitle);
+    expect(linkProblemAlert?.nextElementSibling).toBe(errorSummary);
+    expect(Array.from(errorSummary.parentElement?.classList ?? [])).toEqual(
+      expect.arrayContaining(["gap-4", "empty:hidden"]),
+    );
+  });
+
+  it("test_request_sent_keeps_link_alert_above_the_notice", async () => {
+    // Arrange
+    renderRequestForm("en", <div data-testid="link-problem-alert" />);
+
+    // Act
+    submitEmail(testEmail);
+
+    // Assert: the link alert stays above the notice, as built.
+    await waitForText(passwordResetTexts.requestSentTitle);
+    const linkProblemAlert = screen.queryByTestId("link-problem-alert");
+    expect(linkProblemAlert).not.toBeNull();
+    const requestSentAlert = getAlert(passwordResetTexts.requestSentTitle);
+    expect(linkProblemAlert?.nextElementSibling).toBe(requestSentAlert);
+  });
+
+  it("test_request_sent_alert_has_role_status_and_takes_focus", async () => {
+    // Arrange
+    renderRequestForm();
+
+    // Act
+    submitEmail(testEmail);
+
+    // Assert: `role="status"`, `tabindex="-1"` and the focus (design team
+    // answer G2 for S-06 v1.1 and v1.2).
+    await waitForText(passwordResetTexts.requestSentTitle);
+    const requestSentAlert = getAlert(passwordResetTexts.requestSentTitle);
+    expect([
+      requestSentAlert.getAttribute("role"),
+      requestSentAlert.getAttribute("tabindex"),
+    ]).toEqual(["status", "-1"]);
+    await waitFor(() => expect(document.activeElement).toBe(requestSentAlert));
   });
 });

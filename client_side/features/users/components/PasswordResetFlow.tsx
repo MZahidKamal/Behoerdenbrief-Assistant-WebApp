@@ -23,6 +23,7 @@ import {
   RecoveryLinkFailedError,
   type RecoveryLinkErrorKind,
 } from "@/features/users/password-reset-errors";
+import { splitTitleAtLastWord } from "@/lib/accent-text-split";
 
 /** The path of the page; the reset link opens it with a query. */
 export const resetPasswordPath = "/reset-password";
@@ -46,6 +47,30 @@ function readIsBrowserOnServer(): boolean {
   return false;
 }
 
+/** The key of a page title in the `passwordReset` messages. */
+type PasswordResetTitleKey = "title" | "newPasswordTitle";
+
+/**
+ * The page title. The last word of the title key is the accent word
+ * (DESIGN_HANDOFF §5 "Rules to come"; S-06 v1.1 spec.md §2); a screen
+ * reader still reads one text.
+ *
+ * @param props - The key of the title text.
+ * @returns The page `h1`.
+ */
+function PasswordResetTitle({ titleKey }: { titleKey: PasswordResetTitleKey }) {
+  const translatePasswordReset = useTranslations("passwordReset");
+  const titleParts = splitTitleAtLastWord(translatePasswordReset(titleKey));
+  return (
+    <h1 className="text-h1 text-foreground">
+      {titleParts.leadText}
+      {titleParts.accentText !== null && (
+        <em className="accent-word">{titleParts.accentText}</em>
+      )}
+    </h1>
+  );
+}
+
 /**
  * The page content. On the server and on the first browser render it
  * shows only the title; then the browser reads the URL once.
@@ -53,7 +78,6 @@ function readIsBrowserOnServer(): boolean {
  * @returns The title and the step of the password reset.
  */
 export function PasswordResetFlow() {
-  const translatePasswordReset = useTranslations("passwordReset");
   const isBrowser = useSyncExternalStore(
     subscribeToNothing,
     readIsBrowser,
@@ -61,11 +85,7 @@ export function PasswordResetFlow() {
   );
 
   if (!isBrowser) {
-    return (
-      <h1 className="text-h1 text-foreground">
-        {translatePasswordReset("title")}
-      </h1>
-    );
+    return <PasswordResetTitle titleKey="title" />;
   }
   return <PasswordResetSteps />;
 }
@@ -136,12 +156,11 @@ function PasswordResetSteps() {
     newLinkReason === null &&
     !checkRecoveryLink.isError &&
     !checkRecoveryLink.isSuccess;
+  // Each step: 20px under the title (S-06 v1.1 design.html).
   if (isCheckingLink) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-h1 text-foreground">
-          {translatePasswordReset("title")}
-        </h1>
+      <div className="flex flex-col gap-5">
+        <PasswordResetTitle titleKey="title" />
         <LoadingText text={translatePasswordReset("checkingLinkText")} />
       </div>
     );
@@ -150,16 +169,16 @@ function PasswordResetSteps() {
   // The link works: the new-password form.
   if (checkRecoveryLink.isSuccess && newLinkReason === null) {
     return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-h1 text-foreground">
-          {translatePasswordReset("newPasswordTitle")}
-        </h1>
+      <div className="flex flex-col gap-5">
+        <PasswordResetTitle titleKey="newPasswordTitle" />
         <NewPasswordForm onNewLinkNeeded={setNewLinkReason} />
       </div>
     );
   }
 
-  // No link, or a link that does not work: the request form.
+  // No link, or a link that does not work: the request form. The link
+  // alert is the first alert of the form's alert group (MEMORY D-315 P1;
+  // design.html `grid gap-4`).
   let linkProblem: LinkProblem | null = newLinkReason;
   if (linkProblem === null && checkRecoveryLink.error !== null) {
     linkProblem =
@@ -168,12 +187,13 @@ function PasswordResetSteps() {
         : "service_unavailable";
   }
   return (
-    <div className="flex flex-col gap-6">
-      <h1 className="text-h1 text-foreground">
-        {translatePasswordReset("title")}
-      </h1>
-      {linkProblem !== null && <LinkProblemAlert linkProblem={linkProblem} />}
-      <PasswordResetRequestForm />
+    <div className="flex flex-col gap-5">
+      <PasswordResetTitle titleKey="title" />
+      <PasswordResetRequestForm
+        linkProblemAlert={
+          linkProblem !== null && <LinkProblemAlert linkProblem={linkProblem} />
+        }
+      />
     </div>
   );
 }

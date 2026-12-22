@@ -6,13 +6,14 @@
  * account exists (SECURITY §4.1).
  */
 import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useTranslations, type Messages } from "next-intl";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useForm } from "react-hook-form";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
-import { Button } from "@/components/ui/button";
+import { Button, linkClassName } from "@/components/ui/button";
 import { ErrorSummary } from "@/components/ui/ErrorSummary";
 import { Field, FieldMessages } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -24,6 +25,7 @@ import {
   type PasswordResetRequestFormValues,
 } from "@/features/users/password-reset-form-schemas";
 import { useApiErrorText } from "@/lib/api";
+import { cn } from "@/lib/class-name-merge";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -37,13 +39,25 @@ const emailErrorId = `${emailFieldId}-error`;
 // An empty form.
 const emptyFormValues: PasswordResetRequestFormInput = { email: "" };
 
+/** Props of {@link PasswordResetRequestForm}. */
+export type PasswordResetRequestFormProps = {
+  /**
+   * The alert of a link that does not work or is too old; it shows first
+   * in the alert group, also above the notice after the request.
+   */
+  linkProblemAlert?: ReactNode;
+};
+
 /**
  * The request form. After the answer it shows only the neutral notice
  * and the link to the login page.
  *
+ * @param props - See {@link PasswordResetRequestFormProps}.
  * @returns The form, or the notice after the request was sent.
  */
-export function PasswordResetRequestForm() {
+export function PasswordResetRequestForm({
+  linkProblemAlert,
+}: PasswordResetRequestFormProps) {
   const translatePasswordReset = useTranslations("passwordReset");
   const translateFieldError = useTranslations("fieldErrors");
   const getApiErrorText = useApiErrorText();
@@ -104,20 +118,43 @@ export function PasswordResetRequestForm() {
     requestPasswordReset.mutate({ email: formValues.email });
   }
 
+  // The link back to the login page in a 13px paragraph: the shared link
+  // look, at least 44 × 44px on touch screens (S-06 v1.1 design.html
+  // `link-accent tap-target`).
+  const backToLoginParagraph = (
+    <p className="text-small">
+      <Link
+        href="/login"
+        className={cn("tap-target pointer-coarse:min-w-11", linkClassName)}
+      >
+        {translatePasswordReset("backToLoginLink")}
+      </Link>
+    </p>
+  );
+
   // After the answer: the same notice for every email.
   if (requestPasswordReset.isSuccess) {
     return (
-      <div className="flex flex-col gap-4">
-        {/* It can take the focus, but not by Tab. */}
-        <Alert variant="info" ref={requestSentAlertRef} tabIndex={-1}>
-          <AlertTitle>{translatePasswordReset("requestSentTitle")}</AlertTitle>
-          <AlertDescription>
-            {translatePasswordReset("requestSentText")}
-          </AlertDescription>
-        </Alert>
-        <Link href="/login" className="text-small">
-          {translatePasswordReset("backToLoginLink")}
-        </Link>
+      // 20px between the alerts and the link, 16px between the alerts
+      // (S-06 v1.1 design.html).
+      <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
+          {linkProblemAlert}
+          {/* A status that takes the focus, but not by Tab (design team
+              answer G2 for S-06 v1.1 and v1.2). */}
+          <Alert
+            variant="info"
+            role="status"
+            ref={requestSentAlertRef}
+            tabIndex={-1}
+          >
+            <AlertTitle>{translatePasswordReset("requestSentTitle")}</AlertTitle>
+            <AlertDescription>
+              {translatePasswordReset("requestSentText")}
+            </AlertDescription>
+          </Alert>
+        </div>
+        {backToLoginParagraph}
       </div>
     );
   }
@@ -131,43 +168,55 @@ export function PasswordResetRequestForm() {
       : translateFieldError(emailErrorCode as FieldErrorMessageKey);
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Error summary after a failed submit, with a link to the field
-          (UI_DESIGN §11). It can take the focus, but not by Tab. */}
-      {failedSubmitCount > 0 && emailErrorText !== undefined && (
-        <ErrorSummary
-          ref={errorSummaryRef}
-          title={translatePasswordReset("errorSummaryTitle")}
-          items={[
-            {
-              targetId: emailFieldId,
-              text: translatePasswordReset("errorSummaryItem", {
-                fieldLabel: translatePasswordReset("emailLabel"),
-                errorText: emailErrorText,
-              }),
-            },
-          ]}
-        />
-      )}
+    // 20px between the alerts, the text, the form and the link (S-06 v1.1
+    // design.html).
+    <div className="flex flex-col gap-5">
+      {/* The link alert, the error summary and the API error, when shown:
+          one group, 16px apart; it takes no space without them
+          (design.html `grid gap-4`). */}
+      <div className="flex flex-col gap-4 empty:hidden">
+        {linkProblemAlert}
 
-      {/* Every API error shows the text for its code (RULES §5). */}
-      {requestPasswordReset.isError && (
-        <Alert variant="error">
-          <AlertTitle>{translatePasswordReset("apiErrorTitle")}</AlertTitle>
-          <AlertDescription>
-            {getApiErrorText(requestPasswordReset.error)}
-          </AlertDescription>
-        </Alert>
-      )}
+        {/* Error summary after a failed submit, with a link to the field
+            (UI_DESIGN §11). It can take the focus, but not by Tab. */}
+        {failedSubmitCount > 0 && emailErrorText !== undefined && (
+          <ErrorSummary
+            ref={errorSummaryRef}
+            title={translatePasswordReset("errorSummaryTitle")}
+            items={[
+              {
+                targetId: emailFieldId,
+                text: translatePasswordReset("errorSummaryItem", {
+                  fieldLabel: translatePasswordReset("emailLabel"),
+                  errorText: emailErrorText,
+                }),
+              },
+            ]}
+          />
+        )}
 
-      <p className="text-body text-foreground">
+        {/* Every API error shows the text for its code (RULES §5). */}
+        {requestPasswordReset.isError && (
+          <Alert variant="error">
+            <AlertTitle>{translatePasswordReset("apiErrorTitle")}</AlertTitle>
+            <AlertDescription>
+              {getApiErrorText(requestPasswordReset.error)}
+            </AlertDescription>
+          </Alert>
+        )}
+      </div>
+
+      {/* `text-body` in --muted-foreground (spec.md §2 step 1). */}
+      <p className="text-body text-muted-foreground">
         {translatePasswordReset("requestText")}
       </p>
 
+      {/* 16px between the fields, 4px more above the button
+          (design.html `grid gap-4`, `pt-1`). */}
       <form
         noValidate
         onSubmit={handleSubmit(sendPasswordResetRequest, showErrorSummary)}
-        className="flex flex-col gap-5"
+        className="flex flex-col gap-4"
       >
         <Field>
           <Label htmlFor={emailFieldId}>
@@ -187,20 +236,26 @@ export function PasswordResetRequestForm() {
         </Field>
 
         {/* While the request runs, the button shows a spinner and blocks
-            a second submit (UI_DESIGN §11). */}
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          isLoading={requestPasswordReset.isPending}
-        >
-          {translatePasswordReset("requestSubmit")}
-        </Button>
+            a second submit (UI_DESIGN §11). The light sweep runs once
+            (MEMORY D-315 P5, as D-312 P4); the arrow after the text gives
+            way to the spinner, which stays after the text (MEMORY
+            D-247). */}
+        <div className="pt-1">
+          <Button
+            type="submit"
+            size="lg"
+            className="btn-sweep w-full"
+            isLoading={requestPasswordReset.isPending}
+          >
+            {translatePasswordReset("requestSubmit")}
+            {!requestPasswordReset.isPending && (
+              <ArrowRight aria-hidden="true" data-icon="inline-end" />
+            )}
+          </Button>
+        </div>
       </form>
 
-      <Link href="/login" className="text-small">
-        {translatePasswordReset("backToLoginLink")}
-      </Link>
+      {backToLoginParagraph}
     </div>
   );
 }

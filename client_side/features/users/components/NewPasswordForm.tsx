@@ -7,7 +7,7 @@
  * Supabase Auth in the browser (API_DESIGN §2.1, MEMORY D-170).
  */
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Eye, EyeOff } from "lucide-react";
+import { ArrowRight, Eye, EyeOff } from "lucide-react";
 import { useTranslations, type Messages } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -193,38 +193,45 @@ export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
   const passwordRepeatErrorText = getFieldErrorText("passwordRepeat");
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Error summary after a failed submit, with a link to each field
-          (UI_DESIGN §11). It can take the focus, but not by Tab. */}
-      {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
-        <ErrorSummary
-          ref={errorSummaryRef}
-          title={translatePasswordReset("errorSummaryTitle")}
-          items={errorSummaryItems.map(({ fieldName, errorText }) => ({
-            targetId: fieldIds[fieldName],
-            text: translatePasswordReset("errorSummaryItem", {
-              fieldLabel: translatePasswordReset(fieldLabelKeys[fieldName]),
-              errorText,
-            }),
-          }))}
-        />
-      )}
-
-      {/* Every other API error shows the text for its code (RULES §5). */}
-      {setNewPassword.isError &&
-        !isPasswordRejectedError(setNewPassword.error) && (
-          <Alert variant="error">
-            <AlertTitle>{translatePasswordReset("apiErrorTitle")}</AlertTitle>
-            <AlertDescription>
-              {getApiErrorText(setNewPassword.error)}
-            </AlertDescription>
-          </Alert>
+    // 20px between the alerts and the form (S-06 v1.1 design.html).
+    <div className="flex flex-col gap-5">
+      {/* The error summary and the API error, when shown: one group, 16px
+          apart; it takes no space without them (design.html `grid gap-4`). */}
+      <div className="flex flex-col gap-4 empty:hidden">
+        {/* Error summary after a failed submit, with a link to each field
+            (UI_DESIGN §11). It can take the focus, but not by Tab. */}
+        {failedSubmitCount > 0 && errorSummaryItems.length > 0 && (
+          <ErrorSummary
+            ref={errorSummaryRef}
+            title={translatePasswordReset("errorSummaryTitle")}
+            items={errorSummaryItems.map(({ fieldName, errorText }) => ({
+              targetId: fieldIds[fieldName],
+              text: translatePasswordReset("errorSummaryItem", {
+                fieldLabel: translatePasswordReset(fieldLabelKeys[fieldName]),
+                errorText,
+              }),
+            }))}
+          />
         )}
 
+        {/* Every other API error shows the text for its code (RULES §5). */}
+        {setNewPassword.isError &&
+          !isPasswordRejectedError(setNewPassword.error) && (
+            <Alert variant="error">
+              <AlertTitle>{translatePasswordReset("apiErrorTitle")}</AlertTitle>
+              <AlertDescription>
+                {getApiErrorText(setNewPassword.error)}
+              </AlertDescription>
+            </Alert>
+          )}
+      </div>
+
+      {/* 16px between the fields, 4px more above the button
+          (design.html `grid gap-4`, `pt-1`). */}
       <form
         noValidate
         onSubmit={handleSubmit(sendNewPassword, showErrorSummary)}
-        className="flex flex-col gap-5"
+        className="flex flex-col gap-4"
       >
         <Field>
           <Label htmlFor={fieldIds.password}>
@@ -249,7 +256,12 @@ export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute inset-y-0 right-0.5 my-auto"
+              // 32px, 44px on touch screens; it names its input, and its
+              // label says the action, so there is no aria-pressed (S-06
+              // v1.1 spec.md §2; MEMORY D-312 P3 and P5, D-315 P3 and the
+              // design team answer G1).
+              className="absolute inset-y-0 right-2 my-auto size-8 pointer-coarse:right-0 pointer-coarse:size-11"
+              aria-controls={fieldIds.password}
               aria-label={
                 isPasswordVisible
                   ? translatePasswordReset("hideNewPassword")
@@ -297,7 +309,8 @@ export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
               type="button"
               variant="ghost"
               size="icon"
-              className="absolute inset-y-0 right-0.5 my-auto"
+              className="absolute inset-y-0 right-2 my-auto size-8 pointer-coarse:right-0 pointer-coarse:size-11"
+              aria-controls={fieldIds.passwordRepeat}
               aria-label={
                 isPasswordRepeatVisible
                   ? translatePasswordReset("hideRepeatedPassword")
@@ -321,15 +334,23 @@ export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
         </Field>
 
         {/* While the request runs, the button shows a spinner and blocks a
-            second submit (UI_DESIGN §11). */}
-        <Button
-          type="submit"
-          size="lg"
-          className="w-full"
-          isLoading={setNewPassword.isPending}
-        >
-          {translatePasswordReset("newPasswordSubmit")}
-        </Button>
+            second submit (UI_DESIGN §11). The light sweep runs once
+            (MEMORY D-315 P5, as D-312 P4); the arrow after the text gives
+            way to the spinner, which stays after the text (MEMORY
+            D-247). */}
+        <div className="pt-1">
+          <Button
+            type="submit"
+            size="lg"
+            className="btn-sweep w-full"
+            isLoading={setNewPassword.isPending}
+          >
+            {translatePasswordReset("newPasswordSubmit")}
+            {!setNewPassword.isPending && (
+              <ArrowRight aria-hidden="true" data-icon="inline-end" />
+            )}
+          </Button>
+        </div>
       </form>
     </div>
   );

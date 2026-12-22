@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.40
+**Document Version:** 1.41
 **Status:** Draft
 **Last updated:** 2026-12-22
 
@@ -617,11 +617,12 @@ Total: 452 tasks.
   - Learn: A code input with a resend countdown
   - Note: built in `VerificationCodeForm.tsx` on the T-440 auth frame; fields, texts and validation unchanged. The title wraps its last word in `<em>`; the lead text is muted with the email set apart through the `<emailAddress>` tag in the existing `sentToText` values; the summary, the alerts and the note sit above the form, and the status region is always in the page without adding space (margins); the code field is 200 px, mono 18 px; both buttons are in the form, the submit with the sweep and the arrow; after "Send code again" the focus goes to the code field. 16 verify-code baselines changed. The hand QA was done by the developer (MEMORY D-314; known issue K-81; open design questions G1–G4 in DESIGN_HANDOFF §6)
 
-- [ ] **T-443** · Frontend: S-06 Reset password v1.1
+- [x] **T-443** · Frontend: S-06 Reset password v1.1
   - Done when: the three steps of `/reset-password` match `docs/design/S-06/v1.1/` (not v1.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440, with the title rule of DESIGN_HANDOFF §5 "Rules to come". Fields, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.7). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-06 Reset password" says "Implemented v1.1"
   - Depends on: T-440
   - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.7, §9; `docs/design/S-06/v1.1/`; MEMORY D-303, D-305
   - Learn: One route with several steps and their focus
+  - Note: built in `PasswordResetFlow.tsx`, `PasswordResetRequestForm.tsx` and `NewPasswordForm.tsx` on the T-440 auth frame; fields, texts and validation unchanged. Each step title wraps its last word in `<em>`; the blocks are 20 px apart and the alerts 16 px; a link problem alert sits first in the request form's alert group; both submits have the sweep and the arrow; the "request sent" info alert keeps `role="status"`, has `tabindex="-1"` and takes the focus; the link problem alerts keep `role="alert"` without a tabindex; show/hide keeps the changing label and `aria-controls`; "Back to login" is 44 px on touch. The QA items that Playwright can check are E2E tests in `reset-password-page.spec.ts`; the clip test runs with reduced motion. 32 reset baselines changed. S-06 v1.2 needs no app change. The hand QA was done by the developer (MEMORY D-315; known issue K-81; design answers G1–G3 in DESIGN_HANDOFF §6)
 
 - [ ] **T-444** · Frontend: S-08 Complete profile v1.2
   - Done when: `/complete-profile` and the shared user page states (account check) match `docs/design/S-08/v1.2/` (not v1.0 or v1.1) in light and dark, in English and Bengali, at the four widths: the wide user page and the page head of S-13 v2.2 (initials avatar, decorative), the identity line before the intro text, and the address sheet. The rules of DESIGN_HANDOFF §5 "Rules to come" are built: the postal code field gets `maxlength="5"` (it already has `inputmode="numeric"`), "Try again" is Button `secondary` size `sm`, the title rule, and `lang="de"` on the German words inside the Bengali labels through a rich-text tag in `bn.json`. Otherwise fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.8, §7.9). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-08 Complete profile" says "Implemented v1.2"
@@ -671,10 +672,10 @@ Total: 452 tasks.
   - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v2.1/`; `docs/design/design-system/v2.3/`; RULES §10.4; MEMORY D-305, D-311
   - Learn: A decorative background layer that keeps text readable
 
-- [ ] **T-452** · Frontend: stable screenshots of the admin, complete-profile, dashboard, profile and reset password pages
-  - Done when: the screenshots `admin-gate-dark-bn-375`, `admin-gate-light-en-375`, `admin-gate-light-bn-375`, `admin-gate-light-bn-768`, `admin-authorities-dark-bn-768`, `complete-profile-dark-bn-768`, `complete-profile-light-en-375`, `dashboard-light-bn-375`, `dashboard-light-en-375`, `profile-light-bn-375`, `profile-light-en-375` and `reset-new-password-light-en-768` stay the same from load to load: it is proven whether the change already happens on `main`, the cause is found by removing one property at a time on clean copies, and it is fixed in the app markup, never with a higher pixel cap (RULES §10.4). An update with `--update-snapshots=all` changes none of the twelve files, and several clean full runs pass. The private `getVerticalGap` copies in `tests/e2e/register-page.spec.ts` and `tests/e2e/field-structure.spec.ts` move to the shared helper in `tests/e2e/support/layout-helpers.ts` (MEMORY D-178, D-314). All checks pass
+- [ ] **T-452** · Frontend: stable screenshots of the admin, complete-profile, dashboard, profile and reset password pages and the language menu
+  - Done when: the screenshots `admin-gate-dark-bn-375`, `admin-gate-light-en-375`, `admin-gate-light-bn-375`, `admin-gate-light-bn-768`, `admin-authorities-dark-bn-768`, `admin-authorities-dark-en-768`, `complete-profile-dark-bn-768`, `complete-profile-light-en-375`, `dashboard-light-bn-375`, `dashboard-light-en-375`, `profile-light-bn-375`, `profile-light-en-375`, `reset-new-password-light-en-768` and `language-menu-light-en-1440` stay the same from load to load: it is proven whether the change already happens on `main`, the cause is found by removing one property at a time on clean copies, and it is fixed in the app markup, never with a higher pixel cap (RULES §10.4). An update with `--update-snapshots=all` changes none of the fourteen files, and several clean full runs pass. The private `getVerticalGap` copies in `tests/e2e/register-page.spec.ts` and `tests/e2e/field-structure.spec.ts` move to the shared helper in `tests/e2e/support/layout-helpers.ts` (MEMORY D-178, D-314). All checks pass
   - Depends on: T-440
-  - Read: RULES §10.4; MEMORY D-311, D-312, D-313, D-314, K-81
+  - Read: RULES §10.4; MEMORY D-311, D-312, D-313, D-314, D-315, K-81
   - Learn: Finding the source of screenshot noise
 
 
@@ -3104,3 +3105,4 @@ Total: 452 tasks.
 | 2026-12-21 | 1.38 | T-440 done: S-03 Login v2.1 with the shared auth frame (intro column, glass card, orbit rings, accent words), MidnightPanel removed, hand QA by the developer; Note (MEMORY D-312, K-80, K-81, K-82). New task T-452 (stable screenshots of admin_gate and dashboard at 375 px) in M03; M03 44; total 452 |
 | 2026-12-21 | 1.39 | T-441 done: S-04 Register v2.1 on the auth frame, hand QA by the developer; Note (MEMORY D-313, K-81, K-83). T-452 widened to the admin-authorities, admin-gate and complete-profile shots at 768 px and 375 px (K-81) |
 | 2026-12-22 | 1.40 | T-442 done: S-05 Verification code v1.1 on the auth frame, focus to the code field after "Send code again", hand QA by the developer; Note (MEMORY D-314, K-81). T-452 widened to the profile, admin-gate (light, Bengali, 375 px) and reset-new-password shots (K-81) and to moving the private `getVerticalGap` copies to the shared helper |
+| 2026-12-22 | 1.41 | T-443 done: S-06 Reset password v1.1 on the auth frame, the QA items that Playwright can check as E2E tests, hand QA by the developer; Note (MEMORY D-315, K-81). T-452 widened to the `admin-authorities-dark-en-768` and `language-menu-light-en-1440` shots, fourteen in all (K-81) |

@@ -331,4 +331,53 @@ describe("NewPasswordForm", () => {
     await waitForText(errorTexts.fallback);
     expect(takePasswordChangedLogout()).toBe(false);
   });
+
+  it("test_new_password_toggles_control_inputs_without_pressed", () => {
+    // Act
+    renderNewPasswordForm();
+
+    // Assert: each button names its input; its label says the action, so
+    // there is no aria-pressed (MEMORY D-312 P3).
+    const showPasswordButton = getButton(passwordResetTexts.showNewPassword);
+    const showRepeatButton = getButton(passwordResetTexts.showRepeatedPassword);
+    expect([
+      showPasswordButton.getAttribute("aria-controls"),
+      showRepeatButton.getAttribute("aria-controls"),
+    ]).toEqual([
+      getField(passwordResetTexts.newPasswordLabel).id,
+      getField(passwordResetTexts.passwordRepeatLabel).id,
+    ]);
+    expect([
+      showPasswordButton.hasAttribute("aria-pressed"),
+      showRepeatButton.hasAttribute("aria-pressed"),
+    ]).toEqual([false, false]);
+  });
+
+  it("test_new_password_toggles_are_32px_and_44px_on_touch", () => {
+    // Act
+    renderNewPasswordForm();
+
+    // Assert: 32px, 44px on touch screens (S-06 v1.1 spec.md §2).
+    for (const buttonName of [
+      passwordResetTexts.showNewPassword,
+      passwordResetTexts.showRepeatedPassword,
+    ]) {
+      expect(Array.from(getButton(buttonName).classList)).toEqual(
+        expect.arrayContaining(["size-8", "pointer-coarse:size-11"]),
+      );
+    }
+  });
+
+  it("test_new_password_submit_has_sweep_and_arrow", () => {
+    // Act
+    renderNewPasswordForm();
+
+    // Assert: the sweep and the arrow after the text (design.html
+    // `btn-sweep`, lucide `arrow-right`).
+    const submitButton = getButton(passwordResetTexts.newPasswordSubmit);
+    expect(Array.from(submitButton.classList)).toContain("btn-sweep");
+    const lastButtonElement = submitButton.lastElementChild;
+    expect(lastButtonElement?.getAttribute("data-icon")).toBe("inline-end");
+    expect(lastButtonElement?.getAttribute("aria-hidden")).toBe("true");
+  });
 });

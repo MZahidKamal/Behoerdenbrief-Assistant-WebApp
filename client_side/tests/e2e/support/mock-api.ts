@@ -299,6 +299,32 @@ export async function mockResendVerificationCode(page: Page): Promise<void> {
 }
 
 /**
+ * Take `POST /api/v1/password-resets` with 202, so the password reset page
+ * shows the neutral "request sent" notice.
+ *
+ * @param page - The Playwright page.
+ */
+export async function mockRequestPasswordReset(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/password-resets`,
+    (route) => fulfillJson(route, 202, {}),
+  );
+}
+
+/**
+ * Hold `POST /api/v1/password-resets`: it never answers, so the Send link
+ * button stays busy.
+ *
+ * @param page - The Playwright page.
+ */
+export async function holdRequestPasswordReset(page: Page): Promise<void> {
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/password-resets`,
+    answerOnlyThePreflight,
+  );
+}
+
+/**
  * Confirm the code: `POST /api/v1/registrations/verify` answers 200.
  *
  * @param page - The Playwright page.
