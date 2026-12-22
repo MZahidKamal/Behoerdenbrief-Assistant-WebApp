@@ -330,6 +330,18 @@ describe("VerificationCodeForm", () => {
     expect(codeInput.getAttribute("pattern")).toBe("[0-9]*");
   });
 
+  it("test_code_input_digits_use_weight_400", () => {
+    // Act
+    renderVerificationForm();
+
+    // Assert: Geist Mono has no weight 300 (S-05 v1.2 spec.md §2), so the
+    // light weight of Input is replaced.
+    const codeInput = screen.getByLabelText(verificationTexts.codeLabel);
+    const codeInputClassNames = Array.from(codeInput.classList);
+    expect(codeInputClassNames).toContain("font-normal");
+    expect(codeInputClassNames).not.toContain("font-light");
+  });
+
   it("test_success_view_wraps_last_title_word_in_em", async () => {
     // Arrange
     rememberRegistrationEmail(testEmail);
@@ -519,6 +531,22 @@ describe("VerificationCodeForm", () => {
     // Assert
     const successAlert = await findAlert(verificationTexts.successTitle);
     await waitFor(() => expect(document.activeElement).toBe(successAlert));
+  });
+
+  it("test_submit_verification_form_gives_status_role_to_success_alert", async () => {
+    // Arrange
+    rememberRegistrationEmail(testEmail);
+    renderVerificationForm();
+    typeIntoField(verificationTexts.codeLabel, "482913");
+
+    // Act
+    submitForm();
+
+    // Assert: a focused success alert is a status (S-05 v1.2 spec.md §3);
+    // it takes the focus, but not by Tab.
+    const successAlert = await findAlert(verificationTexts.successTitle);
+    expect(successAlert.getAttribute("role")).toBe("status");
+    expect(successAlert.getAttribute("tabindex")).toBe("-1");
   });
 
   it("test_submit_verification_form_shows_code_error_when_status_is_400", async () => {

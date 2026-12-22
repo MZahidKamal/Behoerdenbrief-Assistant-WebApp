@@ -355,13 +355,14 @@ export function RegistrationForm({
               />
             )}
           />
-          {/* S-04 v2.1 design.html: 13 / 20px (Bengali 21px), light, in
-              --foreground; the 1px above the text keeps the box at the top
-              of the label box. */}
+          {/* The Design System label (text-small, weight 400) in
+              --foreground; the 1px above the text puts the middle of the
+              first 18px line on the middle of the 20px box (S-04 v2.2
+              spec.md §2, design.html). */}
           <Label
             id={getLabelId(fieldName)}
             htmlFor={fieldIds[fieldName]}
-            className="pt-px text-small leading-5 font-light text-foreground [&:lang(bn)]:leading-[21px]"
+            className="pt-px text-foreground"
           >
             {translateRegistration(fieldLabelKeys[fieldName])}
           </Label>
@@ -446,9 +447,15 @@ export function RegistrationForm({
         )}
 
         {/* A possible existing account: a general hint that never shows
-            an email (PRD A-07). It can take the focus, but not by Tab. */}
+            an email (PRD A-07). A status that takes the focus, but not by
+            Tab (MEMORY D-316 Q1). */}
         {accountResultCode === "possible_existing_account" && (
-          <Alert variant="info" ref={resultAlertRef} tabIndex={-1}>
+          <Alert
+            variant="info"
+            role="status"
+            ref={resultAlertRef}
+            tabIndex={-1}
+          >
             <AlertTitle>
               {translateRegistration("possibleExistingAccountTitle")}
             </AlertTitle>
@@ -474,10 +481,15 @@ export function RegistrationForm({
           </Alert>
         )}
 
-        {/* A deleted account: the offer to reactivate it (PRD A-10). It
-            can take the focus, but not by Tab. */}
+        {/* A deleted account: the offer to reactivate it (PRD A-10). A
+            status that takes the focus, but not by Tab (MEMORY D-316 Q1). */}
         {accountResultCode === "reactivation_available" && (
-          <Alert variant="info" ref={resultAlertRef} tabIndex={-1}>
+          <Alert
+            variant="info"
+            role="status"
+            ref={resultAlertRef}
+            tabIndex={-1}
+          >
             <AlertTitle>
               {translateRegistration("reactivationAvailableTitle")}
             </AlertTitle>
@@ -620,12 +632,16 @@ export function RegistrationForm({
                 />
                 {translateRegistration("disclaimerToggle")}
               </summary>
-              {/* --foreground at 5 % with a 1px --border ring, 13 / 20px
-                  (Bengali 21px) in --muted-foreground (`disc-body`). */}
-              <div className="mt-2 grid gap-2 rounded-alert bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)] px-3.5 py-3 text-small leading-5 text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)] [&:lang(bn)]:leading-[21px]">
+              {/* --foreground at 5 % with a 1px --border ring, text-small at
+                  weight 300 in --muted-foreground (S-04 v2.2 design.html
+                  `disc-body`). The rich tag marks the German word for
+                  screen readers; the sentence stays one text key. */}
+              <div className="mt-2 grid gap-2 rounded-alert bg-[color-mix(in_srgb,var(--foreground)_5%,transparent)] px-3.5 py-3 text-small text-muted-foreground shadow-[inset_0_0_0_1px_var(--border)]">
                 {disclaimerTextKeys.map((disclaimerTextKey) => (
                   <p key={disclaimerTextKey}>
-                    {translateRegistration(disclaimerTextKey)}
+                    {translateRegistration.rich(disclaimerTextKey, {
+                      german: (chunks) => <span lang="de">{chunks}</span>,
+                    })}
                   </p>
                 ))}
               </div>

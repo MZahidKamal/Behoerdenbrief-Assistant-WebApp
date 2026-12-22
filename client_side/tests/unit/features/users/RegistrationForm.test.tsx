@@ -52,6 +52,13 @@ const messagesByLocale = { en: englishMessages, bn: bengaliMessages };
 const registrationTexts = englishMessages.registration;
 const fieldErrorTexts = englishMessages.fieldErrors;
 
+// The visible sentence with the German word, written out: the message value
+// holds a rich-text tag, which must never change or show in the text.
+const legalAdviceSentences = {
+  en: "It is not legal advice (no Rechtsberatung) and does not replace a lawyer or a counselling centre.",
+  bn: "এটি আইনি পরামর্শ নয় (Rechtsberatung নয়), এবং এটি আইনজীবী বা পরামর্শ কেন্দ্রের বিকল্প নয়।",
+};
+
 // A fixed current time: 15 December 2026 in Berlin.
 const fixedCurrentTime = new Date("2026-12-15T10:00:00Z");
 
@@ -161,6 +168,17 @@ async function findInfoAlert(titleText: string): Promise<HTMLElement> {
     throw new Error("The title is not inside an alert.");
   }
   return alertElement;
+}
+
+/**
+ * Give the classes that set a line height or a font weight next to the
+ * type token.
+ *
+ * @param classNames - The classes of an element.
+ * @returns The line height and weight classes, in their order.
+ */
+function getTypeOverrides(classNames: string[]): string[] {
+  return classNames.filter((className) => /leading-|\bfont-/.test(className));
 }
 
 describe("RegistrationForm", () => {
@@ -651,6 +669,30 @@ describe("RegistrationForm", () => {
     },
   );
 
+  it.each([
+    ["possible_existing_account", registrationTexts.possibleExistingAccountTitle],
+    ["reactivation_available", registrationTexts.reactivationAvailableTitle],
+  ])(
+    "test_submit_registration_form_gives_status_role_to_alert_of_%s",
+    async (errorCode, alertTitleText) => {
+      // Arrange
+      fakeApiClient.requestApi.mockRejectedValue(
+        buildRegistrationApiError(409, errorCode),
+      );
+      renderRegistrationForm();
+      fillValidForm();
+
+      // Act
+      submitForm();
+
+      // Assert: a focused info alert is a status (MEMORY D-316 Q1); it
+      // takes the focus, but not by Tab.
+      const infoAlert = await findInfoAlert(alertTitleText);
+      expect(infoAlert.getAttribute("role")).toBe("status");
+      expect(infoAlert.getAttribute("tabindex")).toBe("-1");
+    },
+  );
+
   it("test_submit_registration_form_shows_field_error_when_server_returns_422", async () => {
     // Arrange
     fakeApiClient.requestApi.mockRejectedValue(
@@ -845,17 +887,40 @@ describe("RegistrationForm", () => {
     fireEvent.click(disclaimerToggle);
 
     // Assert
-    expect(disclaimerToggle.closest("details")?.open).toBe(true);
-    for (const disclaimerText of [
+    const disclaimerDetails = disclaimerToggle.closest("details");
+    expect(disclaimerDetails?.open).toBe(true);
+    const disclaimerTexts = Array.from(
+      disclaimerDetails?.querySelectorAll("p") ?? [],
+      (paragraph) => paragraph.textContent,
+    );
+    expect(disclaimerTexts).toEqual([
       registrationTexts.disclaimerSupportingTool,
-      registrationTexts.disclaimerNotLegalAdvice,
+      legalAdviceSentences.en,
       registrationTexts.disclaimerCheckInformation,
       registrationTexts.disclaimerUserDecides,
       registrationTexts.disclaimerContactHelp,
-    ]) {
-      expect(screen.getByText(disclaimerText)).toBeDefined();
-    }
+    ]);
   });
+
+  it.each(["en", "bn"] as const)(
+    "test_disclaimer_marks_rechtsberatung_as_german_when_locale_is_%s",
+    (locale) => {
+      // Act
+      renderRegistrationForm(locale);
+
+      // Assert: only the German word is marked, and the sentence reads as
+      // before, character by character (S-04 v2.2 spec.md §2).
+      const legalAdviceParagraph = document.querySelectorAll("details p")[1];
+      expect(legalAdviceParagraph.textContent).toBe(
+        legalAdviceSentences[locale],
+      );
+      const germanTexts = Array.from(
+        document.querySelectorAll("details [lang='de']"),
+        (germanElement) => germanElement.textContent,
+      );
+      expect(germanTexts).toEqual(["Rechtsberatung"]);
+    },
+  );
 
   it("test_blur_date_field_uses_system_time_when_no_time_is_given", async () => {
     // Arrange: only Date is faked, at 1 January 2020. A person born on
@@ -980,12 +1045,13 @@ describe("RegistrationForm", () => {
     expect(disclaimerBox?.querySelectorAll(":scope > p")).toHaveLength(5);
   });
 
-  it("test_consent_labels_use_13px_text_on_a_20px_line", () => {
+  it("test_consent_labels_use_text_small_at_weight_400", () => {
     // Act
     renderRegistrationForm();
 
-    // Assert: 13 / 20px, Bengali 21px, light, in --foreground (S-04 v2.1
-    // design.html).
+    // Assert: the size and the line come only from the text-small token
+    // (13 / 18px, Bengali 13 / 21px), at weight 400, in --foreground
+    // (S-04 v2.2 spec.md §2 "Checkbox").
     for (const consentLabelText of [
       registrationTexts.disclaimerConsentLabel,
       registrationTexts.privacyConsentLabel,
@@ -994,16 +1060,23 @@ describe("RegistrationForm", () => {
         .getByText(consentLabelText)
         .className.split(" ");
       expect(labelClassNames).toEqual(
-        expect.arrayContaining([
-          "text-small",
-          "leading-5",
-          "[&:lang(bn)]:leading-[21px]",
-          "font-light",
-          "text-foreground",
-        ]),
+        expect.arrayContaining(["text-small", "font-normal", "text-foreground"]),
       );
-      expect(labelClassNames).not.toContain("font-normal");
+      expect(getTypeOverrides(labelClassNames)).toEqual(["font-normal"]);
     }
+  });
+
+  it("test_open_disclaimer_uses_text_small_without_overrides", () => {
+    // Act
+    renderRegistrationForm();
+
+    // Assert: 13 / 18px at weight 300, Bengali 13 / 21px, all from the
+    // text-small token (S-04 v2.2 spec.md §2 "Disclosure").
+    const boxClassNames = (
+      document.querySelector("details > div")?.className ?? ""
+    ).split(" ");
+    expect(boxClassNames).toContain("text-small");
+    expect(getTypeOverrides(boxClassNames)).toEqual([]);
   });
 
   it("test_existing_account_links_use_the_shared_link_class", async () => {

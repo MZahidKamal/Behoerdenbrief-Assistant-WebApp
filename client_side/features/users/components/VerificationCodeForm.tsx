@@ -250,8 +250,14 @@ export function VerificationCodeForm({
       // 20px between the title and the alert (S-05 v1.1 design.html).
       <div className="flex flex-col gap-5">
         {titleHeading}
-        {/* It can take the focus, but not by Tab. */}
-        <Alert variant="success" ref={successAlertRef} tabIndex={-1}>
+        {/* A status that takes the focus, but not by Tab (S-05 v1.2
+            spec.md §3). */}
+        <Alert
+          variant="success"
+          role="status"
+          ref={successAlertRef}
+          tabIndex={-1}
+        >
           <AlertTitle>{translateVerification("successTitle")}</AlertTitle>
           <AlertDescription>
             <p>{translateVerification("successText")}</p>
@@ -394,8 +400,9 @@ export function VerificationCodeForm({
             {translateVerification("codeLabel")}
           </Label>
           {/* At most 200px wide, Geist Mono 18px at every width (Input
-              sets 14px from 768px), 0.4 em letter spacing (S-05 v1.1
-              design.html `code-field`, `code-input`). */}
+              sets 14px from 768px), 0.4 em letter spacing, weight 400
+              (Geist Mono has no 300; Input sets 300) (S-05 v1.2 spec.md
+              §2, design.html `code-field`, `code-input`). */}
           <Input
             id={fieldIds.code}
             type="text"
@@ -403,7 +410,7 @@ export function VerificationCodeForm({
             pattern="[0-9]*"
             autoComplete="one-time-code"
             maxLength={6}
-            className="max-w-[200px] font-mono text-[18px] tracking-[0.4em] md:text-[18px]"
+            className="max-w-[200px] font-mono text-[18px] font-normal tracking-[0.4em] md:text-[18px]"
             aria-invalid={codeErrorText !== undefined ? true : undefined}
             // The error first, then the hint: the order the messages show in.
             aria-describedby={joinDescriptionIds([

@@ -336,10 +336,13 @@ jobs:
           mcr.microsoft.com/playwright:v1.66.0@sha256:b12142793c89073ba625e38174cb5b5b3229b67ab03748cba8e304acf352029b
           /bin/sh /visual-support/start-browser-server.sh
 
+      # The log is printed after a good start too, so a green run shows the
+      # line "Browser wrapped with --disable-partial-raster" (MEMORY D-318).
       - name: Wait for the browser server
         run: |
           for attempt in $(seq 1 60); do
             if (echo > /dev/tcp/127.0.0.1/3200) 2>/dev/null; then
+              docker logs visual-browser
               exit 0
             fi
             sleep 1
