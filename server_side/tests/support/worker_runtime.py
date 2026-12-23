@@ -51,10 +51,19 @@ def interrupt_first_wait(
     monkeypatch.setattr(task_base, "wait_for_futures", interrupted_wait)
 
 
-async def _use_own_connection[ResultType](
+async def use_own_connection[ResultType](
     database_url: SecretStr,
     database_function: Callable[[AsyncConnection], Awaitable[ResultType]],
 ) -> ResultType:
+    """Run a function on a new connection, commit, and close the connection.
+
+    Args:
+        database_url: The checked TestDB URL.
+        database_function: Gets the connection. An error rolls back.
+
+    Returns:
+        The result of the function.
+    """
     engine = create_database_engine(database_url)
     try:
         async with engine.begin() as connection:
@@ -69,7 +78,7 @@ def empty_test_database(test_database_url: SecretStr) -> None:
     Args:
         test_database_url: The checked TestDB URL.
     """
-    asyncio.run(_use_own_connection(test_database_url, empty_application_tables))
+    asyncio.run(use_own_connection(test_database_url, empty_application_tables))
 
 
 async def read_authority_names(test_database_url: SecretStr) -> list[str]:
@@ -88,7 +97,7 @@ async def read_authority_names(test_database_url: SecretStr) -> list[str]:
         )
         return list(result.scalars())
 
-    return await _use_own_connection(test_database_url, read_names)
+    return await use_own_connection(test_database_url, read_names)
 
 
 def is_database_process_running(
@@ -112,4 +121,4 @@ def is_database_process_running(
         )
         return result.scalar_one()
 
-    return asyncio.run(_use_own_connection(test_database_url, count_processes)) > 0
+    return asyncio.run(use_own_connection(test_database_url, count_processes)) > 0

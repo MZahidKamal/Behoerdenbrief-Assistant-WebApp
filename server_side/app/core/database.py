@@ -9,8 +9,10 @@ import logging
 from collections.abc import Awaitable, Callable
 from enum import StrEnum
 
+import asyncpg  # type: ignore[import-untyped]  # the package has no types
 from pydantic import SecretStr
 from sqlalchemy import URL, MetaData, make_url
+from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -18,6 +20,8 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase
+
+from app.core.exceptions import TemporaryError
 
 # SQLAlchemy chooses the driver from the URL scheme. `.env` holds the normal
 # `postgresql://` form, so we add the async driver asyncpg here.
@@ -117,6 +121,45 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
     # values. Otherwise reading a field would start a hidden database call,
     # and in async code that raises an error.
     return async_sessionmaker(engine, expire_on_commit=False)
+
+
+class DatabaseUnavailableError(TemporaryError):
+    """No connection to the database could be opened."""
+
+
+async def open_database_connection(session: AsyncSession) -> None:
+    """Open the connection of a session now, not at its first statement.
+
+    Background tasks use it. A closed port or a wrong host name gives a plain
+    `OSError`, which could also come from other code. Here it is clear that it
+    comes from the database, so the task can run again.
+
+    Args:
+        session: The session of the current task.
+
+    Raises:
+        DatabaseUnavailableError: The database cannot be reached or refuses the
+            connection.
+    """
+    try:
+        await session.connection()
+    except (OSError, asyncpg.PostgresError, DBAPIError) as error:
+        raise DatabaseUnavailableError(
+            "The connection to the database could not be opened."
+        ) from error
+
+
+def is_lost_database_connection(error: Exception) -> bool:
+    """Tell whether a statement failed because its connection was lost.
+
+    Args:
+        error: Any error of the work.
+
+    Returns:
+        True when SQLAlchemy has marked the connection as broken. False for
+        every other error, for example a value that the database refuses.
+    """
+    return isinstance(error, DBAPIError) and error.connection_invalidated
 
 
 def run_after_commit(session: AsyncSession, callback: AfterCommitCallback) -> None:

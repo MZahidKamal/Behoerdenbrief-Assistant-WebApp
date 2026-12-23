@@ -12,13 +12,22 @@ from celery.beat import PersistentScheduler
 from celery.schedules import crontab
 
 from app.core.config import InvalidSettingsError, load_settings
-from app.worker.celery_app import celery_app, create_celery_app, ping
+from app.worker.celery_app import (
+    PING_TASK_NAME,
+    celery_app,
+    create_celery_app,
+    ping,
+)
 
 # Allure groups the results by feature. The worker belongs to no single feature.
 pytestmark = [allure.feature("server")]
 
 # The rule the Celery app tests check (the settings table).
 CELERY_APP_STORY = "ARCHITECTURE §11"
+
+# The rules for results and for a second delivery of a task.
+TASK_RESULT_STORY = "RULES §7"
+TASK_DELIVERY_STORY = "RULES §4.4"
 
 # The rules the tests of the Beat schedule check.
 BEAT_SCHEDULE_STORY = "ARCHITECTURE §4"
@@ -107,6 +116,51 @@ def test_create_celery_app_serializes_tasks_and_results_as_json(
     # Assert
     assert celery_app.conf.task_serializer == "json"
     assert celery_app.conf.result_serializer == "json"
+
+
+def test_create_celery_app_stores_no_results_and_no_errors(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(TASK_RESULT_STORY)
+
+    # Act
+    celery_app = _create_example_celery_app(monkeypatch)
+
+    # Assert: an error text can hold personal data, so it never goes to Redis.
+    assert celery_app.conf.task_ignore_result is True
+    assert celery_app.conf.task_store_errors_even_if_ignored is False
+    assert celery_app.conf.task_track_started is False
+
+
+def test_all_tasks_of_the_app_ignore_their_results() -> None:
+    allure.dynamic.story(TASK_RESULT_STORY)
+
+    # Act: a task can have its own option, which wins over the app's setting.
+    storing_task_names = [
+        name
+        for name, task in celery_app.tasks.items()
+        if not name.startswith("celery.")
+        and (not task.ignore_result or task.store_errors_even_if_ignored)
+    ]
+
+    # Assert
+    assert PING_TASK_NAME in celery_app.tasks
+    assert storing_task_names == []
+
+
+def test_create_celery_app_never_sends_running_task_a_second_time(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(TASK_DELIVERY_STORY)
+
+    # Act
+    celery_app = _create_example_celery_app(monkeypatch)
+
+    # Assert: Redis gives a message out again after this time. It counts from
+    # the moment the worker took the message, so a worker takes no message that
+    # must wait. The longest task has 30 minutes.
+    assert celery_app.conf.broker_transport_options == {"visibility_timeout": 3600}
+    assert celery_app.conf.worker_prefetch_multiplier == 1
 
 
 @pytest.mark.parametrize("variable_name", CELERY_URL_VARIABLE_NAMES)

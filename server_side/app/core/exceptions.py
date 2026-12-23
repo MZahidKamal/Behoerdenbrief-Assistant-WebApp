@@ -156,6 +156,21 @@ class AppException(Exception):
         return self.headers
 
 
+class TemporaryError(Exception):
+    """Base class for problems that can be gone a moment later.
+
+    An integration uses it for "try again later": a timeout, a network problem,
+    an outside service that is down or busy. A background task then runs its
+    work again (RULES §7). Never use it when the same call would fail again,
+    for example after a refused value.
+
+    It is no `AppException`, so the API does not know it: a service turns it
+    into its own API error. When failed background work has an own error code
+    for the problem (API_DESIGN §3.4), the subclass sets it as the class value
+    `code`, for example `llm_unavailable`.
+    """
+
+
 class FieldErrorResponse(BaseModel):
     """One invalid field in a `422 validation_failed` response.
 

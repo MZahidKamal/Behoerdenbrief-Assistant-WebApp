@@ -148,9 +148,10 @@ def run_async[ResultType](
 ) -> ResultType:
     """Run an async service function on the event loop and wait for its result.
 
-    The task has one session and one transaction (RULES §4.2). It is committed
-    when the service function succeeds, and then the after-commit callbacks
-    run. Any error rolls everything back.
+    Each call has one session and one transaction; a task with several steps
+    calls it once per step (RULES §4.2). It is committed when the service
+    function succeeds, and then the after-commit callbacks run. Any error rolls
+    everything of this call back.
 
     When the time limit is reached, the work is cancelled and rolled back
     first, and then the error is raised. The same happens when the wait is
