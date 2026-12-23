@@ -523,6 +523,7 @@ Rules: the current header is the confirmed version with the highest `version_num
 | `chat_kind` | text | no | `explanation` (letter chat next to the translation, PRD E-14) or `reply` (reply chat, PRD R-02) |
 | `message_text_encrypted` | bytea | yes | Message; `NULL` while an assistant answer is still being generated |
 | `processing_status` | text | no | `ready` for user messages; `queued`, `processing`, `ready`, `failed` for assistant answers |
+| `error_code` | text | yes | Set when an assistant answer `failed` (API_DESIGN §3.4) |
 | `work_start_count` | integer | no | Starts of the background work, default `0` (§11); stays `0` for user messages |
 | `preview_was_updated` | boolean | no | `true` if this answer changed the Bengali preview (through the `update_reply_preview` tool); always `false` for `explanation` |
 | `answer_basis` | text | yes | Assistant answers: `official_sources`, `letter`, `both`, `not_found` (RAG §7.5); `NULL` for user messages and unfinished answers |
@@ -1057,4 +1058,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-15 | 0.24 | T-116 seed command: `seed/initial_data.toml` (TOML, not YAML), option `--seed-file`, file checked with the `AuthorityCreateRequest` rules and `extra="forbid"`, authorities matched by `display_name` with case ignored, no admin audit entry; Familienkasse wording aligned with RAG §3.1 (MEMORY D-210) |
 | 2026-12-18 | 0.25 | `user_authority_reference_numbers` removed (T-401); `letters`: `letter_kind`, step `translating`, recipient, file reference and contact moved into the new `letter_header_versions`; new `letter_translations`; new §3.12 cases (`user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions`) with the history rules; `transactions.transaction_kind`; `reply_chat_messages` renamed `letter_chat_messages` with `chat_kind`; ERD, §4, §5, §7, §8, §9, §10 (MEMORY D-250–D-256) |
 | 2026-12-18 | 0.26 | §3.1 note: the T-401 migration `9931febd65f9_drop_user_authority_reference_numbers_table`; §9 backward compatibility: T-401 removed the code and the table in one release (MEMORY D-257) |
-| 2026-12-23 | 0.27 | T-127: start count column in the six tables with background work (two in `reply_documents`), §11 start count and lock; §5: the email status and its start count of a locked document may change (MEMORY D-273) |
+| 2026-12-23 | 0.27 | T-127: start count column in the six tables with background work (two in `reply_documents`), §11 start count and lock; §5: the email status and its start count of a locked document may change; `letter_chat_messages`: `error_code` (MEMORY D-273) |

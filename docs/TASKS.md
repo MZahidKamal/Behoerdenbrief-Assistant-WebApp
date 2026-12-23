@@ -2169,6 +2169,8 @@ Total: 456 tasks.
   - Depends on: T-216, T-138, T-135
   - Read: ARCHITECTURE §7.1 step 7a
   - Learn: Multi-step tasks with status updates
+  - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
+  - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273).
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -3626,4 +3628,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.52 | T-121, T-122 and T-123 done (one package, §1): the event loop thread, one transaction per task and task tests in eager mode (MEMORY D-271). Next: T-124 |
 | 2026-12-23 | 1.53 | T-124 and T-125 done (one package, §1): the Compose service `worker` with embedded Beat and the Beat schedule with a sample task (MEMORY D-272); Notes in T-126 and T-389. Next: T-126 |
 | 2026-12-23 | 1.54 | Every task has a Part line (`frontend`, `backend` or `other`); §1: the rows "New tasks" and "Fields" explain it; the progress view TASK.md is built from it (MEMORY D-160). No status changed. Next: T-126 |
-| 2026-12-23 | 1.55 | T-126 and T-127 done (one package, §1): retries, saved failures and safe second runs of background tasks (MEMORY D-273); Note in T-389. Next: T-389 |
+| 2026-12-23 | 1.55 | T-126 and T-127 done (one package, §1): retries, saved failures and safe second runs of background tasks (MEMORY D-273); Notes in T-219 and T-389. Next: T-389 |

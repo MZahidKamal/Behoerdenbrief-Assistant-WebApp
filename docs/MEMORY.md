@@ -395,6 +395,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
   - A lost process: the message goes back to the front of the queue (`request.py` 751–762; `kombu/transport/redis.py` 503–508). Celery writes its own `ERROR` for it (`request.py` 804–806); we do not control this line.
 - Real worker check (Docker, own queue, TestDB): killed with SIGKILL in the work → delivered again after about 0.2 s, `ready` at start 2; killed at every start → `failed` after 6 starts in 7 s; temporary error → retries after 9.0, 16.2 and 46.1 s, `ready` at start 4; the same message twice → one run.
 - Limits that stay: Postgres frees the lock of a killed process at once only when no query is running. Otherwise the new delivery sees "another run" and ends, and the row waits for T-389. An email or a paid call just before a crash is made again (RULES §4.4). While (b) runs, its changes, such as `letters.processing_step`, are not visible outside.
+- Decision (developer), open points: `letter_chat_messages` gets `error_code` (T-246). For letters (T-219): `processing_step` is saved in its own short transaction on a second session, and a final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` sets the transaction to `failed` together with the letter. Still open, decided before the code of T-219: whether finished AI steps are saved in between, because a temporary error in a late step repeats all earlier ones and their cost.
 - Alternatives (not chosen): Celery's `autoretry_for` and `retry_backoff`; `retry_on_worker_lost` of Celery 5.7; a lock column with an end time.
 - Details: RULES §4.2, §4.4, §7; ARCHITECTURE §7.9; DATA_MODEL §11; TASKS T-126, T-127, T-389; MEMORY D-024, D-057, D-271, D-272, K-90
 
@@ -1843,6 +1844,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-88 | The slanted accent word of some English titles loses 1 to 10 pixels at its left edge ("Home", "Profile", "password", "2FA", the tagline); older than T-447 | Not fixed, no task (developer decision, MEMORY D-324) |
 | K-89 | Beat skips a planned run when its time passed while the worker was down and the container is new, for example during a deploy (T-125) | Each daily job (reminders, trial end, purges) selects everything that is due, not only "today" (MEMORY D-272) |
 | K-90 | The error text of a failed SQL statement can hold its values (T-124) | Done. Log: `hide_parameters=True` in `create_database_engine`, and the log formatters hide what Postgres and asyncpg repeat themselves: the DETAIL line of a violation, and the main text of a `DataError` (a value of the wrong type). The error type, the constraint name and the traceback stay. Redis (T-126): tasks ignore their results, so Celery stores no result and no error, and the message of a retry has no error text (D-273). 2026-12-23 |
+| K-91 | The text of a pydantic `ValidationError` can hold input values and reach the log through a traceback (T-126) | Models that parse AI answers or other personal data set `hide_input_in_errors=True`, as `app/core/config.py` already does; to be done with the first such model |
 
 ## 4. Models and Evaluation Results
 
@@ -2078,4 +2080,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.75 | D-271 (one runtime per worker process, `run_async` and eager task tests, T-121 – T-123); Status line on D-154 (the exception of D-325). The CI now uses `redis:8.12.2-alpine` like Docker Compose (rule of D-180) |
 | 2026-12-23 | 1.76 | D-272 (worker service with embedded Beat, its logs and the schedule, T-124 and T-125); K-89 new; K-90 new and done for the log |
 | 2026-12-23 | 1.77 | D-160 (progress view `docs/TASK.md`, built by a script from the Part line of every task and checked in the job `backend`) |
-| 2026-12-23 | 1.78 | D-273 (retries, final failure and safe second runs of background tasks, T-126 and T-127); K-90 done, also for Redis |
+| 2026-12-23 | 1.78 | D-273 (retries, final failure and safe second runs of background tasks, T-126 and T-127); K-90 done, also for Redis; K-91 new |
