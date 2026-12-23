@@ -14,13 +14,19 @@ from sqlalchemy import (
     FetchedValue,
     ForeignKey,
     Index,
+    Integer,
+    SmallInteger,
     Text,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.database import Base, build_allowed_values_check
-from app.features.transactions.constants import TransactionKind, TransactionStatus
+from app.features.transactions.constants import (
+    TokenUsageOperationType,
+    TransactionKind,
+    TransactionStatus,
+)
 
 # The database makes the number from its own sequence. The year is the year in
 # Germany, not in UTC (DATA_MODEL §1).
@@ -99,4 +105,79 @@ class Transaction(Base):
         DateTime(timezone=True),
         server_default=text("now()"),
         server_onupdate=FetchedValue(),
+    )
+
+
+class TokenUsage(Base):
+    """The tokens of one model or embedding call (DATA_MODEL §3.4, §5).
+
+    A row is never deleted: the trigger in the migration rejects every DELETE.
+    It has no trigger against updates, because `SET NULL` of a deleted
+    knowledge source is an update. It never holds text of a prompt or an answer.
+    """
+
+    __tablename__ = "token_usages"
+    __table_args__ = (
+        CheckConstraint(
+            build_allowed_values_check("operation_type", TokenUsageOperationType),
+            name="operation_type_allowed_values",
+        ),
+        # A letter pays for its calls through its transaction. Ingestion and
+        # MCP searches belong to no user, so they never have one.
+        CheckConstraint(
+            "(transaction_id IS NULL) = "
+            "(operation_type IN ('knowledge_ingestion', 'mcp_query'))",
+            name="transaction_id_matches_operation_type",
+        ),
+        CheckConstraint(
+            "knowledge_source_id IS NULL OR operation_type = 'knowledge_ingestion'",
+            name="knowledge_source_id_only_for_ingestion",
+        ),
+        CheckConstraint(
+            "mcp_access_token_id IS NULL OR operation_type = 'mcp_query'",
+            name="mcp_access_token_id_only_for_mcp_query",
+        ),
+        # An embedding call has no prompt; every other call has one (RAG §7.1).
+        CheckConstraint(
+            "(prompt_version IS NULL) = (operation_type IN "
+            "('retrieval_query', 'knowledge_ingestion', 'mcp_query'))",
+            name="prompt_version_missing_only_for_embeddings",
+        ),
+        CheckConstraint(
+            "tool_round_number >= 1", name="tool_round_number_at_least_one"
+        ),
+        CheckConstraint("input_tokens >= 0", name="input_tokens_not_negative"),
+        CheckConstraint("output_tokens >= 0", name="output_tokens_not_negative"),
+        # Explicit name: the naming convention would name only the first column.
+        Index(
+            "ix_token_usages_operation_type_created_at", "operation_type", "created_at"
+        ),
+    )
+
+    # `eager_defaults`: INSERT reads the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    transaction_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("transactions.id", ondelete="RESTRICT"), index=True
+    )
+    # T-167 creates the table `knowledge_sources` and adds the foreign key
+    # (`SET NULL`).
+    knowledge_source_id: Mapped[UUID | None] = mapped_column(index=True)
+    # `None` also for a search through the local MCP command.
+    mcp_access_token_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("mcp_access_tokens.id", ondelete="RESTRICT"), index=True
+    )
+    operation_type: Mapped[str] = mapped_column(Text)
+    provider_name: Mapped[str] = mapped_column(Text)
+    model_name: Mapped[str] = mapped_column(Text)
+    used_fallback: Mapped[bool]
+    prompt_version: Mapped[str | None] = mapped_column(Text)
+    tool_round_number: Mapped[int | None] = mapped_column(SmallInteger)
+    input_tokens: Mapped[int] = mapped_column(Integer)
+    output_tokens: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
     )
