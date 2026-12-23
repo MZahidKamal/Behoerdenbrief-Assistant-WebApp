@@ -1591,6 +1591,7 @@ Total: 456 tasks.
   - Depends on: T-141
   - Read: RAG §2; ARCHITECTURE §3
   - Learn: Model availability by region
+  - Note: Check with a real call for each chosen model whether it accepts `temperature`. Some current models refuse a request that has it (MEMORY D-075)
 
 - [x] **T-143** · Table `transactions`
   - Part: backend
@@ -1660,6 +1661,7 @@ Total: 456 tasks.
   - Depends on: T-150
   - Read: RAG §2
   - Learn: Two providers behind one interface
+  - Note: For a model that does not accept `temperature` (result of T-142), the provider leaves the value out of its request; a test proves it (MEMORY D-075)
 
 - [ ] **T-152** · LLM client: model selection
   - Part: backend
@@ -2253,6 +2255,7 @@ Total: 456 tasks.
   - Depends on: T-405, T-406, T-407, T-153
   - Read: RAG §1, §7.5, §8.1
   - Learn: Guardrails for marked output
+  - Note: The model reads the letter with `&lt;` and `&gt;` in place of `<` and `>` (RAG §7.2). Before the guardrail compares a `reference_value` with the letter, it turns both back in the model answer (MEMORY D-075)
 
 - [ ] **T-223** · Tools `list_authorities` and `get_authority_details`
   - Part: backend
@@ -2513,6 +2516,7 @@ Total: 456 tasks.
   - Depends on: T-251, T-205
   - Read: API_DESIGN §4.6; PRD R-02, R-12
   - Learn: Limits and validation for chat
+  - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted. Use the cleaning function of `integrations/llm/prompt_building.py` (still private; this task makes it public), not a second one (MEMORY D-075)
 
 - [ ] **T-256** · Task `answer_reply_chat_message`
   - Part: backend
@@ -2724,6 +2728,7 @@ Total: 456 tasks.
   - Read: API_DESIGN §4.5; RAG §7.5, §7.8; MEMORY D-254
   - Learn: Two chats on one table
   - Note: No task of its own: this task only adds the letter chat, with its `chat_kind` and its service function, to the one chat task of T-256, because both chats use `letter_chat_messages.processing_status` (RULES §4.4, MEMORY D-274).
+  - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted, with the same cleaning function as in T-255 (MEMORY D-075)
 
 - [ ] **T-417** · Reply uses the current header
   - Part: backend
@@ -3683,4 +3688,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.62 | Notes in T-244 and T-276: the plan for a PDF in a frame (MEMORY D-215) |
 | 2026-12-23 | 1.63 | T-143, T-144, T-145 and T-146 done (one package): tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage (MEMORY D-216); Notes in T-167, T-212 and T-219 |
 | 2026-12-23 | 1.64 | Notes in T-353 (tokens of an evaluation run) and T-406 (inputs and settings of the translation step); §1 "Package": only the rule, no list of finished or next packages |
-| 2026-12-24 | 1.65 | T-147, T-148, T-154 and T-155 done (one package): LLM interface, fake provider, prompt file loading and prompt building with data blocks (MEMORY D-075); Note in T-231 (the quote check) |
+| 2026-12-24 | 1.65 | T-147, T-148, T-154 and T-155 done (one package): LLM interface, fake provider, prompt file loading and prompt building with data blocks (MEMORY D-075); Notes in T-142 and T-151 (`temperature`), T-231 and T-408 (comparing with the letter), T-255 and T-416 (empty chat message) |

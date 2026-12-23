@@ -990,21 +990,22 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: RAG §3.2
 
 #### D-075 · 2026-12-24 · T-147, T-148, T-154, T-155: LLM interface, fake provider, prompt files and data blocks
-- Decision (developer), request: frozen value objects with system prompt, messages, optional JSON schema, temperature (0 to 1) and the largest number of output tokens. Now exactly one user message with texts and JPEG or PNG images in a fixed order; `messages` is a tuple, because T-159 adds tool requests and tool results.
+- Decision (developer), request: frozen value objects with system prompt, messages, optional JSON schema, temperature (0 to 1) and the largest number of output tokens. Now exactly one user message with texts and JPEG or PNG images in a fixed order; `messages` is a tuple, because T-159 adds tool requests and tool results. The temperature in a request is a wish of the step; the provider decides whether the model can receive it (T-142, T-151).
 - Decision (developer), provider: one async method, request plus model name in, result out. The model name is not in the request, so the same request can go to the fallback model.
 - Decision (developer), result: text, input tokens, output tokens (with thinking tokens, because they are paid too) and why the answer ended. An answer that is cut off or refused is a result and no error, so its cost can be recorded.
 - Decision (developer), errors: `LlmProviderUnavailableError` (temporary) and `LlmRequestRefusedError` (not temporary). The code `llm_unavailable` comes with T-153. No provider text, prompt or answer is in a message or a log line, and `repr` hides texts and images.
 - Decision (developer), fake: scripted answers in order, results or errors; no answer left fails the test. It has no text of its own. Which provider runs is decided in T-152.
 - Decision (developer), prompt files: `PromptStep` has all steps of RAG §7.1. Loading gives the text and the prompt version as `token_usages` stores it. A missing, empty or not UTF-8 file or a version below 1 is a clear error. Each file is read once per process.
-- Decision (developer), settings: `PROMPT_VERSION_<STEP>` comes with the task that writes the prompt of the step, so the app never needs a file that does not exist.
+- Decision (developer), settings: `PROMPT_VERSION_<STEP>` comes with the task that writes the prompt of the step, so the app never needs a file that does not exist. The name is `PROMPT_VERSION_` plus the file stem in capital letters, for example `PROMPT_VERSION_REPLY_CHAT_ANSWER`.
 - Decision (developer), data blocks: block names only from an enum. In every untrusted text `<` and `>` are escaped, in an attribute also `"`, and line breaks there become a space. `&` stays, because the model must copy German quotes exactly (RAG §8.1).
 - Decision (developer), hidden characters: control characters (not tab and line break) and the Unicode tag characters are removed. The zero-width joiner and non-joiner stay, because Bengali needs them.
-- Decision (developer), mistakes in our code are refused: an empty block, the same name twice (except `knowledge`), no block at all.
-- Known limit: text inside a page image cannot be escaped (SECURITY §10).
+- Decision (developer), mistakes in our code are refused: an empty block, the same name twice (except `knowledge`), no block at all. A text with only hidden characters counts as empty.
+- Decision (developer), later tasks: the chat routes (T-255, T-416) use the same cleaning function and refuse a message that is empty after it with a normal validation error, before a model call and before it is counted. T-231 and T-408 turn `&lt;` and `&gt;` in a model answer back before they compare it with the letter.
+- Known limits: text inside a page image cannot be escaped (SECURITY §10); variation selectors are not removed (K-102).
 - Checked: `.dockerignore` has `*.md`, which matches only the top folder. A prompt file inside `app/` is in the built image.
 - Reason: Developer decisions in the task prompt. One interface for both providers, no letter content in logs, and no untrusted text that can leave its block.
 - Alternatives: not compared.
-- Details: RAG §7.1–§7.3, §8.1, §11; ARCHITECTURE §4.1, §11.1; SECURITY §10; TASKS T-147, T-148, T-154, T-155, T-231; MEMORY D-065, D-216
+- Details: RAG §7.1–§7.3, §8.1, §11; ARCHITECTURE §4.1, §11.1; SECURITY §10; TASKS T-142, T-147, T-148, T-151, T-154, T-155, T-231, T-255, T-408, T-416; MEMORY D-065, D-216, K-102
 
 ### 2.5 API (D-080 – D-089)
 
@@ -1999,6 +2000,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-99 | Nobody is told about a new ClamAV version: Dependabot updates only the digest of `clamav/clamav:1.5.5_base` (D-214). An old version loses its support and later the download of signatures | Check for a new version at the end of each milestone and before the launch; then change tag and digest in `server_side/clamav/Dockerfile` by hand. The official policy (docs.clamav.net/faq/faq-eol.html, read on 2026-12-23) gives no date for 1.5: patches until 4 months after 1.6 or until 1.7; end of support and of the signature downloads 4 months after 1.7. ClamAV may also block an older patch version 4 months after a newer one. On this day 1.5.5 is the newest patch and 1.6 is not released. 1.4 LTS has dates: support until 2027-08-15, downloads until 2028-08-15 |
 | K-100 | An inline PDF in Safari and on the iPhone is not tested. There are reports that Safari shows no PDF with `default-src 'none'` (D-215) | To check before the launch on a real Mac and iPhone. If the frame stays empty, add only the smallest directive that is needed, only for inline PDF answers, and always together with `frame-ancestors` |
 | K-101 | The client test `test_admin_route_guard_renders_counted_page_with_access` (`AdminRouteGuard.test.tsx`) failed once on 2026-12-23, while other jobs ran beside it; then it passed 5 times alone and once in the full run. The cause is not known | When it fails again, save the failure text first, then look for the cause |
+| K-102 | Unicode variation selectors (U+FE00 to U+FE0F and U+E0100 to U+E01EF) can also hide text, and the data blocks of a prompt do not remove them (T-155, D-075) | To check with the injection tests of the prompts, before the launch |
 
 ## 4. Models and Evaluation Results
 
@@ -2244,4 +2246,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.85 | D-215 (one-time download tokens and the download endpoint, T-139 and T-140); K-100 (inline PDF in Safari and on the iPhone) new |
 | 2026-12-23 | 1.86 | D-215: pending decision about the download button of PDF frames, exact path rule of the frame policy; K-101 (a client test failed once) new |
 | 2026-12-23 | 1.87 | D-216 (tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage, T-143 – T-146) |
-| 2026-12-24 | 1.88 | D-075 (LLM interface, fake provider, prompt files and data blocks, T-147, T-148, T-154, T-155); D-216: what happens after 999,999 transaction numbers |
+| 2026-12-24 | 1.88 | D-075 (LLM interface, fake provider, prompt files and data blocks, T-147, T-148, T-154, T-155); D-216: what happens after 999,999 transaction numbers; K-102 (variation selectors can hide text) new |
