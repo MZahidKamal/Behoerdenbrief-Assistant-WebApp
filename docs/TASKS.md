@@ -1881,6 +1881,7 @@ Total: 456 tasks.
   - Depends on: T-184, T-127, T-036, T-173
   - Read: ARCHITECTURE §7.3; RULES §4.4
   - Learn: Connecting endpoints and background work
+  - Note: `ingest_source` and `crawl_source` share `knowledge_sources.indexing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its way by the source type (one task per status column, RULES §4.4, MEMORY D-274). The names in ARCHITECTURE §4.3 and §7.3, RAG and API_DESIGN are changed in this task.
 
 - [ ] **T-186** · Task `crawl_source`
   - Part: backend
@@ -1888,6 +1889,7 @@ Total: 456 tasks.
   - Depends on: T-185, T-176
   - Read: ARCHITECTURE §7.3; RAG §4
   - Learn: Crawling as a background job
+  - Note: No task of its own: crawling is the way for URL sources inside the one task of T-185, because both use `knowledge_sources.indexing_status` (RULES §4.4, MEMORY D-274).
 
 - [ ] **T-187** · Task `delete_source_files`
   - Part: backend
@@ -2483,6 +2485,7 @@ Total: 456 tasks.
   - Depends on: T-255, T-253, T-254, T-198, T-166
   - Read: ARCHITECTURE §7.2 step 2, §7.11; RAG §6.3, §7.8, §8.2–§8.3
   - Learn: Asynchronous chat
+  - Note: Reply chat and letter chat share `letter_chat_messages.processing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its service function by `chat_kind` (one task per status column, RULES §4.4, MEMORY D-274). This task builds it so that T-416 only adds its kind of chat.
 
 - [ ] **T-257** · Chat answers: basis, sources and preview flag
   - Part: backend
@@ -2681,6 +2684,7 @@ Total: 456 tasks.
   - Depends on: T-246, T-253, T-254, T-256
   - Read: API_DESIGN §4.5; RAG §7.5, §7.8; MEMORY D-254
   - Learn: Two chats on one table
+  - Note: No task of its own: this task only adds the letter chat, with its `chat_kind` and its service function, to the one chat task of T-256, because both chats use `letter_chat_messages.processing_status` (RULES §4.4, MEMORY D-274).
 
 - [ ] **T-417** · Reply uses the current header
   - Part: backend
@@ -3628,4 +3632,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.53 | T-124 and T-125 done (one package, §1): the Compose service `worker` with embedded Beat and the Beat schedule with a sample task (MEMORY D-272); Notes in T-126 and T-389. Next: T-126 |
 | 2026-12-23 | 1.54 | Every task has a Part line (`frontend`, `backend` or `other`); §1: the rows "New tasks" and "Fields" explain it; the progress view TASK.md is built from it (MEMORY D-160). No status changed. Next: T-126 |
 | 2026-12-23 | 1.55 | T-126 and T-127 done (one package, §1): retries, saved failures and safe second runs of background tasks (MEMORY D-273); Notes in T-219 and T-389. Next: T-389 |
-| 2026-12-23 | 1.56 | T-389 done: stuck background work is sent again (MEMORY D-274); its "Done when" text says what was built; one line more in the open point of T-219. M07 is complete. Next: T-432 |
+| 2026-12-23 | 1.56 | T-389 done: stuck background work is sent again (MEMORY D-274); its "Done when" text says what was built; one line more in the open point of T-219; Notes in T-185, T-186, T-256 and T-416 (one task per status column). M07 is complete. Next: T-432 |
