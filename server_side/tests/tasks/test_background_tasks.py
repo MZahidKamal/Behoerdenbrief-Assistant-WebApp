@@ -316,7 +316,7 @@ def test_background_task_leaves_row_when_failure_cannot_be_saved(
     ):
         _run_task(task, work_id)
 
-    # Assert: T-389 finds the open row later. Both errors are in the log.
+    # Assert: the job for stuck work finds the open row. Both errors are logged.
     row = _read_row(example_work_database, work_id)
     assert row is not None
     assert row.work_status in {"queued", "processing"}

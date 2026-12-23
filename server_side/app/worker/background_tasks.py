@@ -103,11 +103,14 @@ def create_background_task(
 
     # `acks_late` and `reject_on_worker_lost`: the message is removed only after
     # the task, and it comes back when the process dies. `shared=False`:
-    # otherwise Celery adds the task to every app that is created later.
+    # otherwise Celery adds the task to every app that is created later. Celery
+    # keeps `work_kind` as an attribute of the task: `get_background_tasks`
+    # finds it there.
     @celery_app.task(
         name=name,
         bind=True,
         shared=False,
+        work_kind=work_kind,
         acks_late=True,
         reject_on_worker_lost=True,
         time_limit=timeout_seconds + HARD_LIMIT_MARGIN_SECONDS,
@@ -170,6 +173,29 @@ def create_background_task(
     return registered_task
 
 
+def get_background_tasks(
+    celery_app: Celery,
+) -> list[tuple[Task[[str], None], BackgroundWorkKind]]:
+    """Find every task that `create_background_task` has made.
+
+    So the job for stuck work knows each kind of work, and no feature has to
+    register its kind a second time.
+
+    Args:
+        celery_app: The app of the worker, with its loaded tasks.
+
+    Returns:
+        Each task with its kind of work.
+    """
+    background_tasks = []
+    for task in celery_app.tasks.values():
+        # Other tasks, such as the job itself and those of Celery, have no kind.
+        work_kind = getattr(task, "work_kind", None)
+        if isinstance(work_kind, BackgroundWorkKind):
+            background_tasks.append((task, work_kind))
+    return background_tasks
+
+
 def _claim_work(work_kind: BackgroundWorkKind, work_id: UUID) -> bool:
     try:
         return run_async(
@@ -214,7 +240,7 @@ def _end_failed_work(
         )
     except Exception:
         # Every kind of error, because the first error must reach the log too.
-        # The row stays open, and T-389 finds it later.
+        # The row stays open, and `restart_stuck_background_work` finds it.
         logger.exception(
             "The failure of a background task could not be saved", extra=log_fields
         )
