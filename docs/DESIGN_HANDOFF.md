@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.46
+**Document Version:** 0.47
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -65,9 +65,9 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 
 ### 3.1 Stack
 
-- **Next.js 16.5.1** (App Router) with **React 19.3.1** and **Tailwind CSS 4.3.5** (theme tokens as CSS variables in `app/globals.css`, linked to Tailwind with `@theme inline`).
+- **Next.js 16.5.2** (App Router) with **React 19.3.1** and **Tailwind CSS 4.3.5** (theme tokens as CSS variables in `app/globals.css`, linked to Tailwind with `@theme inline`).
 - **next-intl 4.17.3** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
-- **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.9.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.91.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
+- **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.9.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.93.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
 - Tailwind breakpoints stay at their defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px. Layout changes happen only at `md`, `lg` and `xl`.
 - **Theme:** built today: light, dark and system theme (default System), with a theme switch in the site header after the language switch (TASKS T-437; MEMORY D-294, D-299). A static file `public/theme-preference.js`, loaded by a blocking `<script src>` in the first HTML of every page, sets the theme class on `<html>` before the first paint; it uses no inline script and no `dangerouslySetInnerHTML` (SECURITY §12). next-themes is not used: it failed the development check of TASKS T-437 (MEMORY D-299). The choice is stored per browser (key `theme`), with no API change; storing it per account is still open (MEMORY D-294).
 
@@ -778,3 +778,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-22 | 0.44 | S-08 v1.3 and S-09 v2.2 built in TASKS T-444 and T-445 (MEMORY D-322), hand QA done (S-09 in the running app, S-08 by its screenshots): §3.5 only the profile cards keep 640 px; §5 three address fields in one row, the S-08 rule, the full width, the one-word title and the German words in the Bengali address labels are built; §6 rows S-08 (Implemented v1.3) and S-09 (Implemented v2.2) with the known differences from `design.html`, two packages left; §7.8, §7.9 and §7.10 as built, with the message tags; header source list D-322 |
 | 2026-12-22 | 0.45 | S-13 v2.3 built in TASKS T-446 and T-456 (MEMORY D-323), hand QA of `/profile` in the running app done: §3.5 no 640 px column any more; §5 the full width, the show/hide rule, the S-13 rule and the one-word title are built, new line on the focus after a press on a submit button; §6 row Design System (the variant `destructive-filled`), rows S-13 (Implemented v2.3, with the known differences from `design.html`) and S-16 (the 2FA settings already in their card), one package left; §7.8, §7.11 and §7.13 as built, `profile.nameLabel` removed; header source list D-323 |
 | 2026-12-23 | 0.46 | S-16 v1.3 and S-25 v2.1 built in TASKS T-449 and T-447 (MEMORY D-324), hand QA in the running app done: §1.2 all approved page designs are built; §5 the picture of S-25 moves once and has no loop, the full width, the S-16 and the S-25 rule are built, room for Bengali vowel signs in the accent word; §6 row Design System (the admin navigation link), rows S-16 (Implemented v1.3) and S-25 (Implemented v2.1) with the known differences, no package left; §7.8 the wide page also for S-16; §7.12 and §7.13 as built; header source list D-324 |
+| 2026-12-23 | 0.47 | §3.1: versions of Next.js (16.5.2) and lucide-react (1.93.0) after Dependabot PR #226 |
