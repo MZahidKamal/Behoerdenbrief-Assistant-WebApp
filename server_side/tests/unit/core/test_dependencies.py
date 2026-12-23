@@ -17,18 +17,22 @@ from app.core.dependencies import (
     get_client_identifier,
     get_clock,
     get_database_session_factory,
+    get_download_token_store,
     get_encryption_keys,
     get_identity_hash_key,
     get_leaked_password_checker,
     get_rate_limit_groups,
     get_rate_limit_hash_key,
     get_rate_limiter,
+    get_storage_adapter,
 )
 from app.core.encryption import EncryptionKeys
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import build_rate_limit_groups
 from app.integrations.authentication.fake import FakeAuthenticationAdapter
 from app.integrations.leaked_passwords.fake import FakeLeakedPasswordChecker
+from app.integrations.storage.fake import FakeStorageAdapter
+from tests.support.in_memory_download_token_store import InMemoryDownloadTokenStore
 from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
 )
@@ -164,6 +168,18 @@ TEST_ENCRYPTION_KEYS = EncryptionKeys(
             id="leaked_password_checker",
         ),
         pytest.param(
+            get_storage_adapter,
+            "storage_adapter",
+            FakeStorageAdapter(),
+            id="storage_adapter",
+        ),
+        pytest.param(
+            get_download_token_store,
+            "download_token_store",
+            InMemoryDownloadTokenStore(),
+            id="download_token_store",
+        ),
+        pytest.param(
             get_identity_hash_key,
             "identity_hash_key",
             TEST_IDENTITY_HASH_KEY,
@@ -210,6 +226,34 @@ def test_app_state_getter_returns_value_when_app_state_has_it(
             object(),
             "no leaked-password checker",
             id="checker_object",
+        ),
+        pytest.param(
+            get_storage_adapter,
+            "storage_adapter",
+            None,
+            "no storage adapter",
+            id="storage_missing",
+        ),
+        pytest.param(
+            get_storage_adapter,
+            "storage_adapter",
+            object(),
+            "no storage adapter",
+            id="storage_object",
+        ),
+        pytest.param(
+            get_download_token_store,
+            "download_token_store",
+            None,
+            "no download token store",
+            id="token_store_missing",
+        ),
+        pytest.param(
+            get_download_token_store,
+            "download_token_store",
+            object(),
+            "no download token store",
+            id="token_store_object",
         ),
         pytest.param(
             get_identity_hash_key,

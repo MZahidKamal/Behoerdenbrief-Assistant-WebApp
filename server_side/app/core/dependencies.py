@@ -21,6 +21,7 @@ from app.core.database import (
     discard_after_commit_callbacks,
 )
 from app.core.date_and_time import Clock
+from app.core.download_tokens import DownloadTokenStore
 from app.core.encryption import EncryptionKeys
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
@@ -56,6 +57,7 @@ from app.integrations.authentication.base import (
     SessionRevocationScope,
 )
 from app.integrations.leaked_passwords.base import LeakedPasswordChecker
+from app.integrations.storage.base import StorageAdapter
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +217,46 @@ def get_leaked_password_checker(request: Request) -> LeakedPasswordChecker:
     if not isinstance(leaked_password_checker, LeakedPasswordChecker):
         raise RuntimeError("the app has no leaked-password checker")
     return leaked_password_checker
+
+
+def get_storage_adapter(request: Request) -> StorageAdapter:
+    """Return the storage adapter that `create_app` stored in the app state.
+
+    There is one adapter per app. A test can put the fake adapter there
+    (ARCHITECTURE §8).
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The storage adapter. Personal files are read and written only through
+        `app/core/file_storage.py`, which encrypts them.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    storage_adapter = getattr(request.app.state, "storage_adapter", None)
+    if not isinstance(storage_adapter, StorageAdapter):
+        raise RuntimeError("the app has no storage adapter")
+    return storage_adapter
+
+
+def get_download_token_store(request: Request) -> DownloadTokenStore:
+    """Return the download token store that `create_app` stored in the app state.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The store of the one-time download tokens (SECURITY §7).
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    download_token_store = getattr(request.app.state, "download_token_store", None)
+    if not isinstance(download_token_store, DownloadTokenStore):
+        raise RuntimeError("the app has no download token store")
+    return download_token_store
 
 
 def get_identity_hash_key(request: Request) -> SecretBytes:

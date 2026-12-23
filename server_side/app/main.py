@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from app.core.config import get_settings
 from app.core.database import create_database_engine, create_session_factory
 from app.core.date_and_time import SystemClock
+from app.core.download_tokens import RedisDownloadTokenStore
 from app.core.encryption import EncryptionKeys
 from app.core.exceptions import register_exception_handlers
 from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
@@ -32,11 +33,13 @@ from app.features.authorities.admin_router import (
     router as authorities_admin_router,
 )
 from app.features.authorities.router import router as authorities_router
+from app.features.downloads.router import router as downloads_router
 from app.features.users.router import router as users_router
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
 from app.integrations.leaked_passwords.have_i_been_pwned import (
     HaveIBeenPwnedLeakedPasswordChecker,
 )
+from app.integrations.storage.supabase import SupabaseStorageAdapter
 
 # CORS rules (SECURITY §12, MEMORY D-112). Only the methods of API_DESIGN.
 # Only the headers the frontend sends: the login token and the body type.
@@ -177,6 +180,15 @@ def create_app() -> FastAPI:
     # makes no call; every check opens its own HTTP client.
     application.state.leaked_password_checker = HaveIBeenPwnedLeakedPasswordChecker()
 
+    # One storage adapter for the whole app. Creating it makes no call; every
+    # call opens its own HTTP client.
+    application.state.storage_adapter = SupabaseStorageAdapter(
+        str(settings.supabase_url), settings.supabase_secret_key
+    )
+
+    # The one-time download tokens are in the same Redis (SECURITY §7).
+    application.state.download_token_store = RedisDownloadTokenStore(redis_client)
+
     # The keys for the identity hash and the encrypted columns (MEMORY D-121).
     # The hash key stays a `SecretBytes`, and `EncryptionKeys` never shows its
     # keys when printed, so no log or error shows a key (SECURITY §13).
@@ -217,9 +229,12 @@ def create_app() -> FastAPI:
     )
 
     # Add `Cache-Control: no-store` and the security headers to every answer
-    # (SECURITY §12). Swagger UI keeps working outside production.
+    # (SECURITY §12). Swagger UI keeps working outside production. Only our
+    # frontend may put an inline download into a frame.
     application.add_middleware(
-        SecurityHeadersMiddleware, documentation_enabled=not is_production
+        SecurityHeadersMiddleware,
+        documentation_enabled=not is_production,
+        frontend_base_url=settings.frontend_base_url,
     )
 
     # Turn every error into one standard form: Problem Details (API_DESIGN §3).
@@ -232,6 +247,7 @@ def create_app() -> FastAPI:
     application.include_router(users_router, prefix="/api/v1")
     application.include_router(authorities_router, prefix="/api/v1")
     application.include_router(authorities_admin_router, prefix="/api/v1/admin")
+    application.include_router(downloads_router, prefix="/api/v1")
 
     return application
 

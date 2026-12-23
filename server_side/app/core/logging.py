@@ -28,6 +28,7 @@ import asyncpg  # type: ignore[import-untyped]  # the package has no types
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import Settings
+from app.core.download_path import mask_download_token
 
 # Our handler on the root logger has this name. So `configure_logging` can find
 # and replace only its own handler, never the handlers of other tools.
@@ -56,13 +57,6 @@ current_request_id: ContextVar[str | None] = ContextVar(
 # worker sets it (`app/worker/worker_logging.py`). `run_async` runs the service
 # on another thread, but the value goes with it.
 current_task_id: ContextVar[str | None] = ContextVar("current_task_id", default=None)
-
-# A download token works like a password for one file. So it must never be in
-# the access log (SECURITY §15, API_DESIGN `GET /api/v1/downloads/{token}`).
-# The pattern finds the token: everything after `/downloads/` up to the next
-# `/`, `?`, `#` or space.
-_DOWNLOAD_TOKEN_PATTERN = re.compile(r"(/api/v1/downloads/)[^/?#\s]+")
-MASKED_DOWNLOAD_TOKEN = "***"  # noqa: S105  (a placeholder, not a password)
 
 # This text stands in place of a database text that can hold values of a row.
 HIDDEN_DATABASE_VALUES = "[hidden: may contain values]"
@@ -341,14 +335,10 @@ class DownloadTokenMaskingLogFilter(logging.Filter):
         # even if Uvicorn changes the order of the values (SECURITY §15).
         if record.name == "uvicorn.access" and isinstance(record.args, tuple):
             record.args = tuple(
-                _mask_download_token(value) if isinstance(value, str) else value
+                mask_download_token(value) if isinstance(value, str) else value
                 for value in record.args
             )
         return True
-
-
-def _mask_download_token(text: str) -> str:
-    return _DOWNLOAD_TOKEN_PATTERN.sub(rf"\g<1>{MASKED_DOWNLOAD_TOKEN}", text)
 
 
 def configure_logging(settings: Settings) -> None:

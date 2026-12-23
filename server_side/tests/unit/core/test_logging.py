@@ -13,9 +13,9 @@ import pytest
 from starlette.types import Message, Receive, Scope, Send
 
 from app.core.config import Settings
+from app.core.download_path import MASKED_DOWNLOAD_TOKEN
 from app.core.logging import (
     APP_LOG_HANDLER_NAME,
-    MASKED_DOWNLOAD_TOKEN,
     UVICORN_LOGGER_NAMES,
     CeleryContextLogFilter,
     DownloadTokenMaskingLogFilter,
