@@ -41,6 +41,10 @@ UVICORN_LOGGER_NAMES = ("uvicorn", "uvicorn.error", "uvicorn.access")
 # path and an admin call to Supabase Auth hold a user id (MEMORY D-212).
 HTTPX_LOGGER_NAME = "httpx"
 
+# pypdf writes a warning for every small mistake in a PDF, and the warning can
+# repeat values of the file, so text of a letter (SECURITY §15).
+PYPDF_LOGGER_NAME = "pypdf"
+
 # The id of the request that is running now, or None outside a request.
 # A context variable is like a global variable, but each request has its own
 # value. So two requests at the same time never see each other's id.
@@ -396,3 +400,7 @@ def configure_logging(settings: Settings) -> None:
     # Our adapters write their own lines without the address, so the INFO line
     # of httpx is not needed. It stays off at every LOG_LEVEL.
     logging.getLogger(HTTPX_LOGGER_NAME).setLevel(logging.WARNING)
+
+    # Our code says in its own words that a PDF is not allowed. pypdf uses no
+    # level above ERROR, so this turns its lines off.
+    logging.getLogger(PYPDF_LOGGER_NAME).setLevel(logging.CRITICAL)

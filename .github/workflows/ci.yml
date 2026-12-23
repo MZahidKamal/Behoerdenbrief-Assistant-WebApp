@@ -326,11 +326,11 @@ jobs:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-${{ steps.playwright-version.outputs.version }}
 
-      # Only the Chromium headless shell. --with-deps installs the Linux
-      # libraries it needs (apt); they are not cached, so the step also runs
-      # on a cache hit and then only checks the browser.
+      # Only the Chromium headless shell. The runner image already has the
+      # Linux libraries it needs, so no system packages are downloaded. On a
+      # cache hit the step only checks the browser.
       - name: Install the Playwright browser
-        run: npx playwright install --with-deps --only-shell chromium
+        run: npx playwright install --only-shell chromium
 
       # E2E tests against a production build on port 3100. Playwright makes
       # its own build with invented public values (playwright.config.ts), so

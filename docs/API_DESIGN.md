@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.38
+**Document Version:** 0.39
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -684,7 +684,7 @@ Response `202`: Letter (the response of `GET /letters/{letter_id}`) with `proces
 | 413 | `request_too_large` | The whole request is larger than 30 MB |
 | 415 | `unsupported_file_type` | Content is not JPEG, PNG, HEIC or PDF |
 | 422 | `too_many_pages` | More than 10 pages |
-| 422 | `invalid_pdf` | Encrypted PDF, or PDF with JavaScript, attachments or forms |
+| 422 | `invalid_pdf` | PDF is encrypted, damaged or without a page, or has JavaScript, a launch action, attachments, rich media or a form to fill in; signature fields are allowed (SECURITY §8) |
 
 #### `POST /api/v1/letters/composed` — New letter without upload
 
@@ -1479,3 +1479,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-18 | 0.36 | `/me/reference-numbers` removed (§4.1, §4.3, §1.12); §4.4: `GET /cases` and `GET /cases/{case_id}` with contact history; §4.5: letter header endpoints with versions, letter chat, `POST /letters/composed`, `translation` in the letter detail, `PATCH /letters` for the deadline only (single-field `Request:`); §4.6: `header_not_confirmed`, `missing_reference_number` removed, the delete text covers cases; §5: admin never returns headers, translations, cases or contacts (MEMORY D-250–D-256) |
 | 2026-12-23 | 0.37 | §3.4: `internal_error` also for a knowledge source, and when it is set (T-126, T-127, MEMORY D-273) |
 | 2026-12-23 | 0.38 | §2.2, §3.3, §4.3 `POST /me/password`: `403 mfa_required` also for a user with 2FA whose session has no 2FA step (T-432, MEMORY D-211) |
+| 2026-12-23 | 0.39 | §4.5: `invalid_pdf` also for a damaged PDF, and signature fields are allowed (T-133, MEMORY D-213) |

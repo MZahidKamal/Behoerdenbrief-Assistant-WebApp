@@ -28,7 +28,13 @@ from app.core.logging import (
     current_request_id,
     current_task_id,
 )
+from app.core.pdf_checks import count_pages_of_allowed_pdf
 from tests.support.logging_state import keep_logging_state
+from tests.support.pdf_samples import (
+    build_object_stream,
+    build_pdf_objects,
+    write_pdf_with_object_streams,
+)
 
 # An invented download token. Tests check that it never reaches a log line.
 EXAMPLE_DOWNLOAD_TOKEN = "invented-download-token-123"  # noqa: S105  (test value)
@@ -387,6 +393,31 @@ def test_configure_logging_hides_address_when_httpx_sends_a_request(
     output = capsys.readouterr().out
     assert "The request is done" in output
     assert "invented-user-id" not in output
+
+
+def test_configure_logging_hides_values_when_pypdf_warns_about_a_file(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange: pypdf repeats this wrong entry of a stream in its warning.
+    configure_logging(Settings(app_env="production", log_level="DEBUG"))
+    object_stream = build_object_stream(
+        {100: b"(a)"}, entries=b"/DecodeParms(Invented text of a letter)"
+    )
+    file_content = write_pdf_with_object_streams(
+        {**build_pdf_objects(), 101: object_stream}, {100: 101}
+    )
+
+    # Act
+    page_count = count_pages_of_allowed_pdf(file_content)
+    logging.getLogger("app.test").info("The check is done")
+
+    # Assert
+    output = capsys.readouterr().out
+    assert page_count == 1
+    assert "The check is done" in output
+    assert "Invented text" not in output
 
 
 def test_request_id_log_filter_adds_request_id_when_request_is_running() -> None:

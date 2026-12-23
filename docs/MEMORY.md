@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.81
+**Document Version:** 1.82
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -820,6 +820,23 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - An existing local Supabase gets the buckets with `supabase seed buckets`; it deletes no bucket of ours and no file. `supabase start` creates them only for a new data volume.
 - Alternatives (not chosen): bucket names as settings; the HTTP status alone as the reason of an error; an upload that overwrites; one helper with a switch for encryption; the helpers in `integrations/storage/`.
 - Details: SECURITY §5.2, §7; ARCHITECTURE §4.1, §8, §11.1, §12.4; RULES §8; README "Local development"; TASKS T-128 – T-131, T-140, T-216, T-340; MEMORY D-122, D-183, D-273, K-93, K-94
+
+#### D-213 · 2026-12-23 · T-132, T-133: checks of uploaded files, and the rules for image cleaning
+- Decision (developer), two places: the API request checks size, type, PDF rules and page count. The worker decodes and saves images again, later and only after the malware scan, so no image library runs in the API. The checks are plain synchronous functions without database, storage or settings; the caller uses a thread.
+- Decision (developer), size and type: at most 10 MB per file, with the MB of the request limit. The type comes only from the content: the first bytes of JPEG, PNG and PDF (`%PDF-` at byte 0), and for HEIC the `ftyp` box with its brands. AVIF, image sequences and videos in the same container are refused. An empty file is an unsupported type.
+- Decision (developer), PDF: refused as `invalid_pdf` are encrypted PDFs (also with an empty password), damaged ones and ones without a page, JavaScript, launch actions, embedded files, rich media, XFA and form fields that a person can fill in. An empty form, a form with only signature fields and normal links are allowed, because offices send signed letters. Every object of the file is checked, not only the usual places.
+- Decision (developer), pages: at most 10 files and 10 pages together, an image is one page; more than 10 files are refused before any PDF is read. For knowledge sources the page limit is a parameter. Each error has the position of the file in the list, counted from 0.
+- Decision (own choices, accepted by the developer):
+  - The checks are in `app/core/uploaded_file_checks.py` and `app/core/pdf_checks.py`: letters and knowledge both need them, a feature must not use the inside of another one, and there is no external system (ARCHITECTURE §5).
+  - Limits for one PDF: 100,000 objects, 5,000,000 reading steps, 40 MB read, 20 MB unpacked, 10,000 entries in the page tree. pypdf limits only one stream or one list, so the budget for the whole file is our own. Repairs of pypdf are off, and inner parts may only use the packing `FlateDecode`.
+  - The code replaces private methods of pypdf, so its version is fixed with `==`; the tests fail when an update moves one.
+  - Every error of pypdf becomes our own error, raised outside the `except` block, because a text of pypdf can repeat content of the file. For the same reason the logger of pypdf is off (RULES §8).
+- Files that were saved several times (incremental updates), found with PDFs of real programs: such files can hold old objects that are in no table any more. They follow the same rules, and only a forbidden or unreadable one refuses the file. The table of an older save and a new object can have the same number; pypdf then returned the old table, so the new object was never checked. Our code takes the tables out of its cache. `/Prev 0` is allowed.
+- Measured: PDFs of Chromium, Microsoft Print to PDF and Word 2024 pass, also saved four times, signed and signed twice. Of 41 public sample files 8 are refused: three forms, two with attachments, one with JavaScript, one with a password, and one with 40 % of its bytes overwritten with zeros. 31 attack files of up to 10 MB end after at most 2.9 s and with at most 130 MB more memory.
+- Limits that stay: a PDF with a broken table is refused, also when a viewer can repair it. An old object that is in no table and only inside a packed object stream is not checked.
+- Decision (developer), T-134 and T-135, decided but not built (they wait for Pillow, K-96): one function for JPEG, PNG and HEIC with only the expected decoder; at most 60 megapixels, checked before decoding; a cut-off image is an error. The rotation is applied, all metadata and further images are removed, transparency becomes white. The result is always JPEG, RGB or grey, quality 90, longest side at most 4000 pixels, and never larger than the bucket `letters` allows. The error is `letter_unreadable`, not temporary. `letter_pages.content_type` becomes `image/jpeg`.
+- Alternatives (not chosen): the first bytes `ftyp` alone for HEIC; every form refused; only the catalog of a PDF checked; every file with an object in no table refused; Pillow 13.0.0 now with an exception in pip-audit; waiting with the whole package; pi-heif (discontinued).
+- Details: SECURITY §8; ARCHITECTURE §1, §3.1, §4.1; RULES §8; API_DESIGN §4.5; TASKS T-132 – T-135, T-215, T-219, T-220; MEMORY D-153, D-212, K-96, K-97
 
 ### 2.4 AI and RAG (D-060 – D-079)
 
@@ -1790,6 +1807,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - `backend`, `visual`, `docker`, the pinned actions, the permissions, `playwright.config.ts`, the tests and the app stay as they are.
 - Reason: the job took 538 s on PR #214 and 713 s on `main` with the same code, close to its limit of 15 minutes, and a backend pull request runs it too. `if: always()` is needed, because GitHub skips a job when a job in its `needs` fails, and a skipped job reports "Success" and does not block a merge, even as a required check (GitHub docs, "Control jobs with conditions" and "Troubleshooting required status checks", 2026-12-23).
 - Alternatives (not chosen): a higher limit again; more Playwright workers (measured in D-323); the new jobs as required checks in the ruleset.
+- Status: since 2026-12-23 the shards install the browser without system packages (`playwright install --only-shell chromium`, without `--with-deps`), because their download was slow twice (K-95); the rest stands
 - Details: `.github/workflows/ci.yml`; ARCHITECTURE §9.1, §13.3; RULES §11.1; MEMORY D-150, D-151, D-154, D-158, D-323
 
 ## 3. Open Checks and Known Issues
@@ -1899,6 +1917,9 @@ Status: `open` until checked; then `done` with result and date.
 | K-92 | A user with 2FA who loses the authenticator app cannot log in and cannot reset the password: both ask for the code, and there are no recovery codes (T-432) | Support removes the factor by hand in Supabase; to be decided before the launch (MEMORY D-211) |
 | K-93 | The job `backend` can fail in "Start the database" because a port of the local Supabase is in use. CI run 51340553492 on `main` (2026-12-23, after #221): `failed to bind host port 0.0.0.0:54322/tcp: address already in use`; no test ran. Who used the port is not proven. Likely cause: the port is in the range 32768 to 60999, from which Linux takes the ports of outgoing connections | The job reserves the ports 54320 to 54329 right after the checkout (`net.ipv4.ip_local_reserved_ports`), so Linux no longer gives them to outgoing connections. A program that asks for such a port by its number still gets it. When the failure comes again, the cause is another one. 2026-12-23 |
 | K-94 | Supabase Storage limits the size of one file: 50 MB on the Free plan, up to 500 GB on paid plans (Supabase docs, checked on 2026-12-23). A data export with many letters can be larger (T-131) | To be decided in T-340, for example several files or a paid plan (MEMORY D-212) |
+| K-95 | The step "Install the Playwright browser" of the E2E shards downloaded 22.2 MB of system packages, and the server was slow twice: run 51340553492 (104 kB/s, 222 s) and run 51353721865 (61.4 kB/s, 369 s), both in shard 1 from `azure.archive.ubuntu.com`. The second job took 568 s of its 600 s. The reason of the slow server is not proven | The packages are no longer installed. They were nine font packages and newer versions of three pango libraries; the headless shell uses no pango, and apt added no library that it needs. Way back: when the browser does not start on a later runner image, add `--with-deps` again. To do: compare the step times after the first CI run. 2026-12-23 |
+| K-96 | Pillow has a known security issue without a released fix: GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940, moderate, published on 2026-12-22), a crash in `ImageMath`. All versions up to 13.0.0 are affected; the fix is planned for 13.1.0 (milestone date 2027-01-02). Our code would not use `ImageMath`, but `pip-audit --strict` would fail | T-134 and T-135 wait for a fixed version that is older than 7 days (D-153). Pillow and pillow-heif are approved for that package, with a clean pip-audit and without an exception (MEMORY D-213) |
+| K-97 | pypdf 7.4.0 has no memory limit in its ASCII85 filter; 7.4.1 (2026-12-17) and 7.4.2 (2026-12-19) add and correct it, and were younger than 7 days (D-153). Our check cannot reach the filter: inner parts may only use `FlateDecode`, and page content is never unpacked. Tests with 24 such files show that the filter is never called | Update to 7.4.2 or newer from 2026-12-26 on, together with the next backend package. Needed at the latest before T-178, which unpacks page content (MEMORY D-213) |
 
 ## 4. Models and Evaluation Results
 
@@ -2138,3 +2159,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.79 | D-274 (stuck background work is sent again, T-389); Status lines on D-272 and D-273; §3.2 review at the end of M07: K-88 closed, K-82 and K-83 planned for the next package that changes `client_side` |
 | 2026-12-23 | 1.80 | D-211 (the API requires the second factor on every user endpoint, T-432); also a refusal when row level security hides the factors; Status line on D-292; K-59, K-71 and K-82 done; K-83 moves to the next package with visual changes; K-92 new |
 | 2026-12-23 | 1.81 | D-212 (private buckets, storage adapter and encrypted file storage, T-128 – T-131); K-93 (busy database port in CI) and K-94 (size limit of one file) new |
+| 2026-12-23 | 1.82 | D-213 (checks of uploaded files, T-132 and T-133, and the rules for T-134 and T-135); Status line on D-325; K-95 (slow download in the E2E job), K-96 (Pillow) and K-97 (pypdf) new |
