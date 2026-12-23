@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.40
+**Document Version:** 0.41
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -177,11 +177,19 @@ Steps 1 to 4 run in the API request, in this order and in a thread; any failure 
 | 3. PDF checks | Every object of the file is checked. Refused: encrypted (also with an empty password), damaged or without a page, JavaScript, launch actions, attachments, rich media, XFA, and form fields that a person can fill in. Allowed: signature fields and normal links. The work for one file is limited (objects, reading steps, unpacked bytes), so a hostile file ends after a few seconds |
 | 4. Pages | At most **10 pages per letter** (images and PDF pages counted together) |
 | 5. Image cleaning | Not built yet (T-134, T-135; MEMORY K-96). Images are decoded and re-encoded (Pillow), which removes metadata such as GPS location (EXIF) and broken data |
-| 6. Malware scan | **ClamAV** scans every file in the worker before any other processing; an infected file is deleted and the letter is set to `failed` with error code `malware_detected`. **Fail closed:** if the scanner or its signatures are unavailable, the task retries and the file is never processed unscanned |
+| 6. Malware scan | **ClamAV** scans every file in the worker before any other processing; an infected file is deleted and the letter is set to `failed` with error code `malware_detected`. **Fail closed:** if the scanner or its signatures are unavailable, the task retries and the file is never processed unscanned. The scanner and its adapter are built (T-137, T-138); the letter task uses them from T-219 on |
 | 7. Storage | Encrypted (§5.2) under a generated path (§7) |
 
 - Uploaded content is never executed, rendered as HTML, or served from the frontend domain.
-- ClamAV virus signatures are updated regularly inside the worker container **(verify update method for the chosen image)**.
+
+Rules of the malware scan (MEMORY D-214):
+
+- ClamAV finds only known malware. It is one more layer; our own rules for files (steps 1 to 5) stay the main protection.
+- Two services: `clamav` reads the files and has no way to Redis, the API or the internet. `clamav-updater` downloads the signatures and never gets a file (§12). The worker sends a file from memory. clamd saves it only in `/tmp`, which is in memory.
+- Only the exact reply `stream: OK` is clean. A found signature is infected. A file that reaches a limit of the scanner is "not fully scanned" and never clean. Everything else (no connection, timeout, cut-off, too long or unknown reply, error) means unavailable.
+- Age of the signatures: `clamav-updater` asks for new ones 24 times a day, and clamd loads them at the latest after about 10 minutes. The adapter asks for their date before every scan. Without a readable date, older than 7 days or more than 1 day in the future means unavailable.
+- clamd starts only when all three signature files are there. With only one of them it would call files clean after a check with a small part of the signatures.
+- Logs hold the result and the name of the signature, never content, file name, user id or path (RULES §8).
 
 ## 9. LLM Data
 
@@ -323,6 +331,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Dependencies | GitHub **Dependabot** (`.github/dependabot.yml`): weekly version update pull requests for uv, npm, GitHub Actions, Docker and Docker Compose, only for releases at least 7 days old; Dependabot alerts and security updates are turned on in the repository settings and are never delayed (MEMORY D-153); `pip-audit` in CI checks every package in `server_side/uv.lock` (main and dev) against OSV — **any** known vulnerability fails the build, because pip-audit has no severity filter; an exception needs `--ignore-vuln <ID>` and a MEMORY entry with the reason (MEMORY D-129); `npm audit --audit-level=high` in CI checks every package in `client_side/package-lock.json` (dev packages too) — a known **high or critical** vulnerability fails the build; low and moderate findings are shown but do not fail (MEMORY D-151) |
 | Secrets in Git | GitHub secret scanning and push protection enabled (public repository, MEMORY D-051) |
 | Containers | Non-root user, slim image, no build tools at runtime (ARCHITECTURE §12.2) |
+| Malware scanner | `clamav` and `clamav-updater` have no secret, no published port, no Linux capability, `no-new-privileges` and a read-only file system. `clamav` is only in an internal network together with the worker, and it can only read the signatures. A separate network without `internal` hides only names: Redis and the API stay reachable by address. Known limit: the updater can reach Redis by its address; it never gets a letter and reads only signed signature files. Checked with Docker Desktop, not yet on a Linux server (MEMORY D-214) |
 | Redis | Password-protected and reachable only from API and worker (Render internal network), TLS where offered **(verify)**; it holds task ids, download tokens and rate-limit counters, never decrypted content |
 | MCP endpoint | Bearer token, no CORS, `Origin` check, own rate limits (§10a.2) |
 
@@ -495,3 +504,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-23 | 0.38 | §4.1, §4.2: the API requires the second factor of a user with 2FA on every endpoint that needs a login, also after a password reset link, and refuses when row level security hides the factors (T-432, MEMORY D-211) |
 | 2026-12-23 | 0.39 | §5.2: the associated data of a file is bucket and path; §7: limits and content types of the buckets, the paths of all buckets and their check, no overwriting, files only through `core/file_storage.py` (T-128 – T-131, MEMORY D-212) |
 | 2026-12-23 | 0.40 | §8: the steps in the order of the work and where they run, the exact rules for type and PDF, the limits for the work on one PDF, image cleaning only after the malware scan (T-132, T-133, MEMORY D-213) |
+| 2026-12-23 | 0.41 | §8: the rules of the malware scan (what counts as clean, age and completeness of the signatures); §12: the two scanner services, their networks and the known limit of the updater (T-136 – T-138, MEMORY D-214) |

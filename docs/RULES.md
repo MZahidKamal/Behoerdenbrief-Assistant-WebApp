@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.34
+**Document Version:** 0.35
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -233,7 +233,7 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
 ### 4.3 Async
 
 - All I/O is `async` (ARCHITECTURE §1, principle 8). No blocking call inside `async def`.
-- CPU-heavy or blocking libraries (WeasyPrint, pypdf, pypdfium2, Pillow, ClamAV scan) run through `asyncio.to_thread`.
+- CPU-heavy or blocking libraries (WeasyPrint, pypdf, pypdfium2, Pillow) run through `asyncio.to_thread`. The malware scan is an async network call to its own service, so it needs no thread (MEMORY D-214).
 - Never create event loops in feature code; tasks use `run_async` (ARCHITECTURE §5).
 
 ### 4.4 Background tasks
@@ -468,3 +468,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-23 | 0.32 | §4.4: stuck background work is sent again, and what a feature needs to take part (T-389, MEMORY D-274) |
 | 2026-12-23 | 0.33 | §8: the logger of httpx stays at `WARNING`, because it writes full addresses (T-130, MEMORY D-212) |
 | 2026-12-23 | 0.34 | §8: the logger of pypdf is off, because its warnings can repeat content of a file (T-133, MEMORY D-213) |
+| 2026-12-23 | 0.35 | §4.3: the malware scan is an async network call and needs no thread (T-138, MEMORY D-214) |

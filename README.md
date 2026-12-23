@@ -150,6 +150,15 @@ has no address; `docker compose logs worker` shows what it does. It does not
 reload changed code. After a change of backend code, run
 `docker compose restart worker` (MEMORY D-272).
 
+The malware scanner starts with the other services too (MEMORY D-214).
+`clamav-updater` downloads the virus signatures (about 110 MB) at the first
+start and keeps them in a volume; `clamav` waits for them and then scans files
+for the worker. With a slow connection the first start can take some minutes.
+Until then scans are "unavailable", and everything else works. `clamav` needs
+about 1 GB of memory all the time, and `clamav-updater` up to 850 MB while it
+tests new signatures. Give Docker enough memory, or start without the scanner:
+`docker compose up redis server worker client`.
+
 ## Documents
 
 - [PRD](docs/PRD.md) — what we build and why

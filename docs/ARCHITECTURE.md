@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.10
+**Document Version:** 1.11
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -101,7 +101,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | PDF | WeasyPrint | DIN 5008 letters from HTML/CSS templates |
 | Images | Pillow + pillow-heif | Resize, rotate, re-encode (removes metadata), iPhone HEIC support |
 | Encryption | `cryptography` (AES-256-GCM) | Application-level encryption of columns and files (SECURITY §5) |
-| Malware scan | ClamAV (in the worker image) | Scans every uploaded file before processing (SECURITY §8) |
+| Malware scan | ClamAV 1.5, as two small services of its own: `clamav` (scans) and `clamav-updater` (downloads the signatures) | Scans every uploaded file before processing (SECURITY §8, MEMORY D-214) |
 | HTTP client | httpx | Async calls to external APIs and crawling, and the fetch of the Supabase JWKS keys (main dependency, MEMORY D-176); also used in API tests |
 | Web crawling | httpx + trafilatura | Fetch official pages and linked PDFs; trafilatura extracts the main text without menus and footers; robots.txt respected |
 | PDF checks and text extraction | pypdf | Checks uploaded PDFs for dangerous parts and counts their pages (SECURITY §8); text layer of knowledge-source PDFs with page numbers (RAG §4) |
@@ -215,7 +215,10 @@ server_side/
 │   │   ├── web_push.py               # Web Push sending (VAPID)
 │   │   ├── payment.py                # Stripe: checkout, portal, prices, invoices, webhook verification
 │   │   ├── crawler.py                # Fetch pages and linked PDFs, robots.txt check
-│   │   ├── malware_scanner.py        # ClamAV scan
+│   │   ├── malware_scanner/          # Malware scan behind one interface (T-138)
+│   │   │   ├── base.py               # Interface, results, error
+│   │   │   ├── fake.py               # Fake for tests
+│   │   │   └── clamd.py              # Sends a file to clamd (service `clamav`)
 │   │   └── pdf.py                    # WeasyPrint rendering
 │   ├── features/                     # ⭐ Domain modules (main structure)
 │   │   ├── users/                    # Registration, duplicate check, profile, settings, deletion/reactivation, admin role
@@ -246,6 +249,7 @@ server_side/
 ├── scripts/                          # Repository scripts, standard library only; not part of the Docker image
 │   └── update_task_progress.py       # Builds the progress view docs/TASK.md from docs/TASKS.md (RULES §11.4)
 ├── tests/                            # Mirrors app/ structure (see §9)
+├── clamav/                           # Image and settings of the malware scanner (§12.2)
 ├── Dockerfile                        # One image for API and worker (§12.2)
 ├── .dockerignore
 ├── pyproject.toml
@@ -974,7 +978,8 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `ADMIN_SESSION_MAX_HOURS` | Admin session limit (8) |
 | `DATA_EXPORT_RETENTION_DAYS` | Days a data export stays available (7) |
 | `INACTIVITY_DELETION_DAYS` | Days without login before deletion (1095) |
-| `CLAMAV_DATABASE_DIRECTORY` | Location of ClamAV signatures in the worker |
+| `MALWARE_SCANNER_HOST` | Host name of the malware scanner (`clamav`; optional; letters, digits, `.`, `_` and `-`) |
+| `MALWARE_SCANNER_PORT` | Port of the malware scanner (3310; optional) |
 | `RATE_LIMIT_PER_MINUTE_USER` | Requests per user per minute (60; optional, above 0; SECURITY §11) |
 | `RATE_LIMIT_PER_MINUTE_IP` | Requests per IP per minute (120; optional, above 0) |
 | `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP` | Registration, code, reset, reactivation attempts per IP (10; optional, above 0) |
@@ -1040,7 +1045,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Stage | Content |
 |---|---|
 | `builder` | Python slim base image; uv installed; `uv sync --frozen --no-dev` installs dependencies from `uv.lock` into a virtual environment (dependency layer cached separately from source code) |
-| `runtime` | Python slim base image (same Python version); system libraries required by WeasyPrint (Pango and its font/text dependencies) and fonts for the DIN 5008 letter; ClamAV with signature updates (used by the worker); virtual environment and application code copied from `builder`; runs as a **non-root user**; no build tools inside |
+| `runtime` | Python slim base image (same Python version); system libraries required by WeasyPrint (Pango and its font/text dependencies) and fonts for the DIN 5008 letter; virtual environment and application code copied from `builder`; runs as a **non-root user**; no build tools inside |
 
 - Python version: 3.14 (MEMORY K-03).
 - The image does not contain any secrets; configuration comes from environment variables.
@@ -1058,6 +1063,13 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Admin role | `python -m app.command_line promote_user_to_admin --email <email>` |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
 
+**`server_side/clamav/Dockerfile`** (the malware scanner; MEMORY D-214)
+
+- The official image `clamav/clamav`, variant `_base` (without signatures), with exact version and digest, plus our `clamd.conf`, `freshclam.conf`, `start-clamd.sh` and `check-clamd.sh`. It runs as the user `clamav` of the image and holds no secret. The worker image contains no ClamAV, so the program that reads hostile files never runs next to our keys.
+- One image, two commands: `start-clamd.sh` (default) waits until the three signature files `main`, `daily` and `bytecode` are there and then starts `clamd`; `freshclam --daemon --foreground --stdout` downloads the signatures. The start script of the official image is not used, because it stays alive when `clamd` dies.
+- Health check `check-clamd.sh`: after a failed reload clamd runs without signatures and does not recover. The check notices this and ends clamd, so the container starts again.
+- Dependabot updates only the digest. A new ClamAV version is changed by hand, because Dependabot cannot read a tag with `_base`.
+
 **`client_side/Dockerfile`** (local development only; Netlify builds the frontend itself)
 
 - Node 26 LTS slim base image (`node:26.15.0-trixie-slim`, MEMORY D-107); only `package.json` and `package-lock.json` are copied, then `npm ci`; the code comes from the Compose mount; runs as the image's non-root user `node`; `npm run dev` on port 3000; no secrets in the image (MEMORY D-126).
@@ -1072,6 +1084,20 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | `server` | `./server_side` | API with `--reload` | 8000 | `env_file: server_side/.env`; source code mounted as volume for auto-reload; `depends_on: redis (healthy)`; healthcheck on `/health` |
 | `worker` | `./server_side` (same image) | The command of §12.2 (Beat embedded, two processes) | — | `env_file: server_side/.env`; source mounted read-only, no reload: after a change of backend code `docker compose restart worker`; `depends_on: redis (healthy)`; exactly one instance: the fixed `container_name` refuses `--scale worker=2`; `stop_grace_period: 30s`; no healthcheck, because nothing waits for it (MEMORY D-272) |
 | `client` | `./client_side` | `npm run dev` | 3000 | `env_file: client_side/.env.local`; `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS: "1000"` (file polling, MEMORY D-126); port only on `127.0.0.1`; source mounted; `node_modules` and `.next` kept in the container (anonymous volumes); `init: true`; `depends_on: server (healthy)`; healthcheck on `/` with `node` |
+| `clamav` | `./server_side/clamav` | `start-clamd.sh` | — | Scans files for the worker on port 3310, which is not published. Only in the network `malware_scan`; volume `clamav_signatures` read-only; `/tmp` in memory; limit 2 GiB; healthcheck with our `check-clamd.sh` |
+| `clamav-updater` | `./server_side/clamav` (same image) | `freshclam --daemon --foreground --stdout` | — | Checks for new signatures 24 times a day. Only in the network `malware_signature_download`; volume `clamav_signatures` writable; limit 1 GiB; the health check of the image is off, because it asks `clamd` |
+
+Networks (MEMORY D-214): every service is in the default network, except the two scanner services.
+
+| Network | Services | Internet |
+|---|---|---|
+| default | `redis`, `server`, `worker`, `client` | yes |
+| `malware_scan` | `worker`, `clamav` | no (`internal: true`) |
+| `malware_signature_download` | `clamav-updater` | yes |
+
+- `internal: true` is needed: a separate network alone hides only the names of the other services, not their addresses.
+- Both scanner services run without capabilities, with `no-new-privileges`, a read-only file system, `init: true` and `restart: unless-stopped`, so a container ends with its process and starts again. They have no `env_file`.
+- No service waits for the scanner. Without it a scan is tried again later.
 
 The browser on the developer's computer runs the frontend code, so `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_SUPABASE_URL` keep the addresses `http://127.0.0.1:8000` and `http://127.0.0.1:54321`, also when the frontend runs in Docker. The `client` service therefore needs no `host.docker.internal`.
 
@@ -1174,6 +1200,11 @@ ci.yml — on every pull request to main and every push to main:
     → start the container with APP_ENV=production and public test values
     → wait up to 30 s for GET /health (proves the image starts; fails
       with the container log otherwise)
+    → build the malware scanner image and start clamd with our clamd.conf and
+      one own signature; it must find one harmless text and pass another one;
+      without signature files clamd must not start (no real signatures are
+      downloaded)
+    → check the start and health scripts of the scanner with stand-ins
   Dependabot (.github/dependabot.yml, a separate file, not a job of ci.yml):
     weekly update pull requests (Monday 06:00 Europe/Berlin, 7-day cooldown)
     for uv, npm, GitHub Actions, Docker and Docker Compose; minor and patch
@@ -1211,7 +1242,7 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 
 - **Budget (PRD §12: low budget, free tiers preferred):** use free tiers wherever possible. Components that may require a paid plan: Render background worker, Render Key Value, an always-on API (the free web service sleeps after inactivity). Verify current pricing of Render, Supabase (including backups), Sentry, Stripe fees and Mailjet before deployment.
 - **Python version (checked):** Celery 5.7.0 lists Python 3.10–3.14, not 3.15, so the project uses Python 3.14 (MEMORY K-03). Check again when a Celery release lists 3.15.
-- **ClamAV:** the scanner needs noticeable memory (signature database); confirm the worker's Render plan has enough RAM and choose daemon (`clamd`) or per-file scanning accordingly; confirm the signature update method in the image.
+- **ClamAV:** built as two services, `clamav` and `clamav-updater` (§12.3, MEMORY D-214). Open is the hosting: both need the same volume, and on Render a disk belongs to one service only. The choices and the measured memory are in MEMORY K-98; to decide before the launch.
 - **WeasyPrint in Docker:** confirm the exact system packages required by the current WeasyPrint version on the chosen slim base image.
 - **Stripe payment methods:** confirm in the Stripe dashboard that PayPal and SEPA direct debit are available for the account and usable with subscriptions in Germany.
 - **Supabase MFA for admins:** confirm how the MFA assurance level (aal2) is read from the JWT in current Supabase docs.
@@ -1344,3 +1375,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.08 | §7.7: the checks of `get_current_user` in their order, with the second factor of users with 2FA; §9.2: `auth.mfa_factors` in the TestDB (T-432, MEMORY D-211) |
 | 2026-12-23 | 1.09 | §4.1: `core/file_storage.py` and the package `integrations/storage/`; §8: data exports in Supabase Storage; §11.1: the four `STORAGE_BUCKET_` values removed, the names are an enum; §12.4: how a local Supabase gets the buckets (T-128 – T-131, MEMORY D-212); §13.3: the `backend` job reserves the database ports (MEMORY K-93) |
 | 2026-12-23 | 1.10 | §1: the PDF check of an upload runs in the API in a thread; §3.1: pypdf also checks uploads; §4.1: `core/uploaded_file_checks.py` and `core/pdf_checks.py` (T-132, T-133, MEMORY D-213) |
+| 2026-12-23 | 1.11 | The malware scanner as two services with their own networks, no longer in the worker image: §3.1, §4.1, §11.1 (`MALWARE_SCANNER_HOST`, `MALWARE_SCANNER_PORT` replace `CLAMAV_DATABASE_DIRECTORY`), §12.2, §12.3, §13.3, §13.5 (T-136 – T-138, MEMORY D-214) |
