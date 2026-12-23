@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.59
+**Document Version:** 1.60
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -1532,27 +1532,31 @@ Total: 456 tasks.
   - Read: SECURITY §8
   - Learn: Image formats from iPhones
   - Note: One package with T-134, and one function for all three image types (MEMORY D-213). Only the main image of a HEIC file is used. pi-heif is not used, because it is discontinued.
+  - Note: Test also with one real HEIC photo from an iPhone without private content. The developer gives the photo for a local check; it never goes into the repository.
 
-- [ ] **T-136** **[Check K-12, K-14]** · ClamAV in the worker
+- [x] **T-136** **[Check K-12, K-14]** · ClamAV in the worker
   - Part: backend
   - Done when: Memory need and the signature update method are known; daemon or per-file scanning chosen; result in MEMORY.md
   - Depends on: T-124
   - Read: ARCHITECTURE §13.5; SECURITY §8
   - Learn: Running a virus scanner in a container
+  - Note: Done on 2026-12-23. The daemon `clamd` in a service of its own, not in the worker; freshclam in a second service. Memory measured. Result in MEMORY D-214; K-14 closed, the ClamAV part of K-12 answered; the hosting is open (K-98).
 
-- [ ] **T-137** · ClamAV in the image
+- [x] **T-137** · ClamAV as its own service
   - Part: backend
-  - Done when: ClamAV and signature updates are part of the worker image; the scanner starts in Compose
+  - Done when: ClamAV and signature updates run as their own services, not in the worker image; the scanner starts in Compose
   - Depends on: T-136, T-029
   - Read: SECURITY §8
-  - Learn: System packages in Docker images
+  - Learn: Separate networks for containers
+  - Note: Done on 2026-12-23. The image is in `server_side/clamav/`. `clamav` scans in an internal network, `clamav-updater` downloads the signatures; the CI job `docker` builds and starts the image. Two faults were found in real checks and corrected: a separate network hid only names, and clamd started with only one of the three signature files (MEMORY D-214).
 
-- [ ] **T-138** · Malware scanner adapter
+- [x] **T-138** · Malware scanner adapter
   - Part: backend
   - Done when: Adapter and fake; the EICAR test file is detected; scanner unavailable → retry, never pass (fail closed); tests
   - Depends on: T-137
   - Read: SECURITY §8 step 6
   - Learn: Fail-closed security checks
+  - Note: Done on 2026-12-23. `ClamdMalwareScannerAdapter` returns clean, infected or not fully scanned, or raises `MalwareScannerUnavailableError`, which is a `TemporaryError`. Nothing calls it yet; that is T-219. The EICAR text was tested by hand from memory with the real scanner and is in no file (MEMORY D-214).
 
 - [ ] **T-139** · One-time download tokens
   - Part: backend
@@ -2184,6 +2188,7 @@ Total: 456 tasks.
   - Learn: Multi-step tasks with status updates
   - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
   - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273). In both cases, child rows of the letter are written only at the end of the work or in short transactions of their own, because saving a child row locks the letter weakly until the commit, and a user who deletes the letter would wait for the AI work; a test deletes the letter while the work runs.
+  - Note: The scan uses `ClamdMalwareScannerAdapter` (T-138, MEMORY D-214). An infected file is deleted and the letter fails with `malware_detected`. The delays between the retries must together be longer than a restart and a reload of the scanner (measured: 7 s and 11 s) and than the first download of the signatures (23 s with a fast connection, minutes with a slow one). A file that is "not fully scanned" is handled like a refused file, never like a clean one; proposal: `letter_unreadable`, to be confirmed in this task.
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -3650,3 +3655,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.57 | T-432 done: the API requires the second factor of a user with 2FA on every user endpoint, and the password reset asks for the code (MEMORY D-211, K-92). Next: T-128 |
 | 2026-12-23 | 1.58 | T-128, T-129, T-130 and T-131 done (one package, §1): the private buckets, the storage adapter and the encrypted file storage (MEMORY D-212); Notes in T-140, T-216 (files without a row) and T-340 (size limit of one file, K-94). Next: T-132 |
 | 2026-12-23 | 1.59 | T-132 and T-133 done (one package, §1): the checks of uploaded files (MEMORY D-213); T-134 and T-135 wait for a fixed Pillow (K-96); Notes in T-134, T-135, T-215 and T-220. Next: T-136 + T-137 + T-138 |
+| 2026-12-23 | 1.60 | T-136, T-137 and T-138 done (one package, §1): the malware scanner as two services and its adapter (MEMORY D-214); T-137 has a new title and "Done when", because ClamAV is not in the worker image; Notes in T-135 and T-219 |

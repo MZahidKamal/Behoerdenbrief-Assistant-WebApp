@@ -72,10 +72,14 @@ updates:
     commit-message:
       prefix: ci(ci)
 
-  # Base images in the two Dockerfiles.
+  # Base images in the three Dockerfiles.
+  # For ClamAV only the digest is updated, for new Linux packages in the same
+  # version. Dependabot cannot read "1.5.5_base" as a version, so a new version
+  # is changed by hand (MEMORY D-214).
   - package-ecosystem: docker
     directories:
       - /server_side
+      - /server_side/clamav
       - /client_side
     schedule:
       interval: weekly

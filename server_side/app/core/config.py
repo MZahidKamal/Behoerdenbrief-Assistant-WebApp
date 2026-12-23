@@ -251,6 +251,12 @@ class Settings(BaseSettings):
             base64 text of 32 random bytes. It must not be equal to
             `identity_hash_key`, `rate_limit_ip_hash_key` or any encryption
             key. Kept as a secret.
+        malware_scanner_host: The host name of the malware scanner (clamd),
+            without a port (SECURITY §8, MEMORY D-214). Optional, the default
+            is `clamav`, the name of the service in `docker-compose.yml`.
+        malware_scanner_port: The TCP port of the malware scanner. Optional,
+            the default is 3310, the usual port of clamd. Must be a port from
+            1 to 65535.
     """
 
     model_config = SettingsConfigDict(
@@ -323,6 +329,10 @@ class Settings(BaseSettings):
     # This field comes after the other hash keys, so its check can compare it
     # with all of them (MEMORY D-196).
     reactivation_code_hash_key: SecretBytes
+    # Only a host name. An address with a scheme or a port would fail at every
+    # scan, so it stops the start instead.
+    malware_scanner_host: str = Field(default="clamav", pattern=r"^[A-Za-z0-9._-]+$")
+    malware_scanner_port: int = Field(default=3310, ge=1, le=65535)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
