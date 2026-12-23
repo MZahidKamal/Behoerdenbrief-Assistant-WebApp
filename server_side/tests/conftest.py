@@ -92,7 +92,7 @@ from app.core.database import (  # noqa: E402
     create_database_engine,
     create_session_factory,
 )
-from app.core.rate_limit import create_redis_client  # noqa: E402
+from app.core.redis_client import create_redis_client  # noqa: E402
 from app.main import create_app  # noqa: E402
 from app.worker.task_base import (  # noqa: E402
     start_worker_runtime,

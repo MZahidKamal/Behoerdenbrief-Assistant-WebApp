@@ -18,12 +18,9 @@ from app.core.encryption import EncryptionKeys
 from app.core.exceptions import register_exception_handlers
 from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
 from app.core.logging import RequestIdMiddleware, configure_logging
-from app.core.rate_limit import (
-    RateLimiter,
-    RedisRateLimitCounterStore,
-    create_redis_client,
-)
+from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
 from app.core.rate_limit_groups import build_rate_limit_groups
+from app.core.redis_client import create_redis_client
 from app.core.request_size_limit import RequestSizeLimitMiddleware
 from app.core.security import (
     SupabaseAccessTokenVerifier,
