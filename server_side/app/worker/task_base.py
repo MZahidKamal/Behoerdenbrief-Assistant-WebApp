@@ -23,7 +23,12 @@ from pydantic import SecretStr
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.config import get_settings
-from app.core.database import create_database_engine, create_session_factory
+from app.core.database import (
+    commit_and_run_after_commit_callbacks,
+    create_database_engine,
+    create_session_factory,
+    discard_after_commit_callbacks,
+)
 
 EVENT_LOOP_THREAD_NAME = "worker-event-loop"
 
@@ -143,16 +148,21 @@ def run_async[ResultType](
 ) -> ResultType:
     """Run an async service function on the event loop and wait for its result.
 
-    When the time limit is reached, the work is cancelled first, and then the
-    error is raised. The same happens when the wait is interrupted, for
-    example by Celery's soft time limit. So old work does not run beside the
-    next task.
+    The task has one session and one transaction (RULES §4.2). It is committed
+    when the service function succeeds, and then the after-commit callbacks
+    run. Any error rolls everything back.
+
+    When the time limit is reached, the work is cancelled and rolled back
+    first, and then the error is raised. The same happens when the wait is
+    interrupted, for example by Celery's soft time limit. So old work does not
+    run beside the next task.
 
     Args:
         service_function: Gets the session of this task. Other arguments are
             bound before, for example with a `lambda`.
-        timeout_seconds: The time limit of the whole work. It has no default,
-            because each task must choose its own limit.
+        timeout_seconds: The time limit of the whole work, also of the commit
+            and the callbacks. After the commit, the rows stay saved. It has no
+            default, because each task must choose its own limit.
 
     Returns:
         The result of the service function.
@@ -207,8 +217,8 @@ async def _run_with_time_limit[ResultType](
 ) -> ResultType:
     time_limit = asyncio.timeout(timeout_seconds)
     try:
-        async with time_limit, session_factory() as session:
-            return await service_function(session)
+        async with time_limit:
+            return await _run_in_one_transaction(session_factory, service_function)
     except TimeoutError as error:
         # Only `expired` tells our limit from a TimeoutError of the service.
         if time_limit.expired():
@@ -216,6 +226,24 @@ async def _run_with_time_limit[ResultType](
                 f"The task reached its limit of {timeout_seconds} seconds."
             ) from error
         raise
+
+
+async def _run_in_one_transaction[ResultType](
+    session_factory: async_sessionmaker[AsyncSession],
+    service_function: Callable[[AsyncSession], Awaitable[ResultType]],
+) -> ResultType:
+    # The same rules as `get_database_session` of the API (RULES §4.2).
+    async with session_factory() as session:
+        try:
+            result = await service_function(session)
+            await commit_and_run_after_commit_callbacks(session)
+        except BaseException:
+            # `BaseException`, because a cancellation (time limit, interrupted
+            # wait) is no `Exception`. After a commit, this changes nothing.
+            discard_after_commit_callbacks(session)
+            await session.rollback()
+            raise
+        return result
 
 
 def _cancel_and_wait_for_end[ResultType](

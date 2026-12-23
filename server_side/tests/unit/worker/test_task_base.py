@@ -9,7 +9,6 @@ import asyncio
 import logging
 import threading
 from collections.abc import Iterator
-from concurrent.futures import Future, wait
 
 import allure
 import pytest
@@ -30,6 +29,10 @@ from app.worker.task_base import (
     start_worker_runtime,
     stop_worker_runtime,
 )
+from tests.support.worker_runtime import (
+    GENEROUS_TIMEOUT_SECONDS,
+    interrupt_first_wait,
+)
 
 pytestmark = [allure.feature("server")]
 
@@ -40,9 +43,6 @@ WORKER_RUNTIME_STORY = "ARCHITECTURE §1"
 UNREACHABLE_DATABASE_URL = SecretStr(
     "postgresql://test_user:test_password@127.0.0.1:1/no_database"
 )
-
-# Long enough for every test that must not reach its limit.
-GENEROUS_TIMEOUT_SECONDS = 30.0
 
 # The limit of the tests that must reach it.
 SHORT_TIMEOUT_SECONDS = 0.05
@@ -80,26 +80,6 @@ async def _return_engine(session: AsyncSession) -> object:
 
 async def _wait_forever(session: AsyncSession) -> None:
     await asyncio.Event().wait()
-
-
-def _interrupt_first_wait(
-    monkeypatch: pytest.MonkeyPatch, work_has_started: threading.Event
-) -> None:
-    # Celery raises SoftTimeLimitExceeded in the waiting thread from a Unix
-    # signal, which Windows does not have. So the first wait raises it here,
-    # as soon as the work runs. Every later wait is the real one.
-    waits: list[str] = []
-
-    def interrupted_wait(
-        futures: list[Future[object]], timeout: float | None = None
-    ) -> object:
-        waits.append("wait")
-        if len(waits) == 1:
-            assert work_has_started.wait(GENEROUS_TIMEOUT_SECONDS)
-            raise SoftTimeLimitExceeded()
-        return wait(futures, timeout=timeout)
-
-    monkeypatch.setattr(task_base, "wait_for_futures", interrupted_wait)
 
 
 def test_run_async_returns_result_of_service_function(worker_runtime: None) -> None:
@@ -259,7 +239,7 @@ def test_run_async_cancels_work_when_wait_is_interrupted(
             await asyncio.sleep(0)
             events.append("ended")
 
-    _interrupt_first_wait(monkeypatch, work_has_started)
+    interrupt_first_wait(monkeypatch, work_has_started)
 
     # Act and assert
     with pytest.raises(SoftTimeLimitExceeded):
@@ -285,7 +265,7 @@ def test_run_async_stops_waiting_when_work_ignores_cancellation(
         except asyncio.CancelledError:
             await asyncio.Event().wait()
 
-    _interrupt_first_wait(monkeypatch, work_has_started)
+    interrupt_first_wait(monkeypatch, work_has_started)
 
     # Act and assert: the interruption still arrives, and the log names the
     # problem. The fixture then stops the runtime with the normal limit.
