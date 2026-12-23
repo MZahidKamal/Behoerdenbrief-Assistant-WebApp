@@ -87,6 +87,8 @@ PUBLIC_ROUTES = {
     ("POST", "/api/v1/registrations/verify"),
     ("POST", "/api/v1/registrations/verification-code"),
     ("POST", "/api/v1/password-resets"),
+    # It needs a one-time download token instead of a login (SECURITY §7).
+    ("GET", "/api/v1/downloads/{download_token}"),
 }
 
 

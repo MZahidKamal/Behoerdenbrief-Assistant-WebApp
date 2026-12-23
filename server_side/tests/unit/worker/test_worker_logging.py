@@ -16,7 +16,7 @@ from celery import Celery
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import Settings, get_settings, load_settings
-from app.core.logging import MASKED_DOWNLOAD_TOKEN
+from app.core.download_path import MASKED_DOWNLOAD_TOKEN
 from app.worker.celery_app import celery_app, create_celery_app
 from app.worker.task_base import run_async, start_worker_runtime, stop_worker_runtime
 from tests.support.logging_state import keep_logging_state

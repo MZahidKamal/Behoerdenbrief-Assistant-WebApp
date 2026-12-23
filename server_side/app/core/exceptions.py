@@ -20,10 +20,11 @@ from typing import ClassVar
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, HttpUrl
+from pydantic import BaseModel, HttpUrl, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.core.config import Settings
+from app.core.download_path import mask_download_token
 from app.core.security_headers import SECURITY_HEADERS
 
 # RFC 9457 gives error answers their own media type. So the frontend can see
@@ -210,6 +211,23 @@ class ProblemDetailsResponse(BaseModel):
     code: str
     errors: list[FieldErrorResponse] | None = None
 
+    @field_validator("instance")
+    @classmethod
+    def hide_download_token(cls, instance: str) -> str:
+        """Hide the token of a download path, in every error answer.
+
+        After `429 rate_limited` the token still works, and tools often keep
+        the body of an error (SECURITY §15). The check is here, so no code
+        that builds an error answer can forget it.
+
+        Args:
+            instance: The path of the request.
+
+        Returns:
+            The path, with `***` in place of a download token.
+        """
+        return mask_download_token(instance)
+
 
 def build_problem_type_url(frontend_base_url: HttpUrl, code: str) -> str:
     """Build the `type` link of a problem (API_DESIGN §3.1).
@@ -329,6 +347,30 @@ def create_problem_details_response(
         headers=headers,
         media_type=PROBLEM_DETAILS_MEDIA_TYPE,
     )
+
+
+def describe_problem_answer(description: str) -> dict[str, object]:
+    """Describe an error answer of a route for the API documentation.
+
+    FastAPI would document a `model` as `application/json`. So the schema is
+    written out here under the media type that the API really sends.
+
+    Args:
+        description: When this error happens, for the documentation.
+
+    Returns:
+        One entry for the `responses` of a route.
+    """
+    schema = ProblemDetailsResponse.model_json_schema()
+
+    # `errors` is only in a `422 validation_failed` answer. Without it, the
+    # schema needs no other schema.
+    del schema["properties"]["errors"]
+    del schema["$defs"]
+    return {
+        "description": description,
+        "content": {PROBLEM_DETAILS_MEDIA_TYPE: {"schema": schema}},
+    }
 
 
 def register_exception_handlers(application: FastAPI, settings: Settings) -> None:

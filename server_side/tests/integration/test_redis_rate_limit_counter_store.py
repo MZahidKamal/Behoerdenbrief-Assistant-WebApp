@@ -14,8 +14,8 @@ from redis.exceptions import RedisError
 from app.core.rate_limit import (
     RateLimitStoreUnavailableError,
     RedisRateLimitCounterStore,
-    create_redis_client,
 )
+from app.core.redis_client import create_redis_client
 
 pytestmark = [allure.feature("server")]
 

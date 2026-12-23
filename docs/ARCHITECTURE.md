@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.11
+**Document Version:** 1.12
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -178,6 +178,8 @@ server_side/
 │   │   ├── uploaded_file_checks.py   # Size, real type and page count of uploaded files, with the position of the wrong file (SECURITY §8)
 │   │   ├── pdf_checks.py             # Refuses PDFs with dangerous parts and counts their pages, with limits for the work (SECURITY §8)
 │   │   ├── download_tokens.py        # One-time 15-minute download tokens in Redis (SECURITY §7)
+│   │   ├── download_path.py          # Path of the download endpoint; hides its token in logs and error answers (SECURITY §15)
+│   │   ├── redis_client.py           # Creates the Redis client of the API (rate limits, download tokens)
 │   │   ├── dependencies.py           # get_database_session, get_current_user (with the general rate limit per user), get_active_user, get_plan_user, the route rate limits (authentication, upload, chat, export), require_admin_role
 │   │   ├── exceptions.py             # AppException base + global handlers (RFC 9457 Problem Details, API_DESIGN §3)
 │   │   ├── rate_limit.py             # Redis-backed limiter
@@ -224,6 +226,7 @@ server_side/
 │   │   ├── users/                    # Registration, duplicate check, profile, settings, deletion/reactivation, admin role
 │   │   ├── authorities/              # Authorities (admin CRUD, user list)
 │   │   ├── cases/                    # Cases per user and authority: reference numbers and contact history from confirmed headers
+│   │   ├── downloads/                # Gives out one stored file for a one-time download token
 │   │   ├── knowledge/                # Sources, crawling, ingestion, chunks, retrieval (RAG)
 │   │   ├── letters/                  # Upload and composed letters, pages, extracted text, header versions, translation, explanation, letter chat, deadline correction
 │   │   ├── replies/                  # Bengali preview, reply chat, draft, versions, download, email
@@ -283,6 +286,7 @@ The `knowledge/` feature additionally contains `chunking.py`, `embedding.py` and
 |---|---|---|
 | `users` | Registration with normalised duplicate check (first name + last name + date of birth), profile and profile completion, reminder preferences (email/push on/off, reminder days, default 7/3/1), soft account deletion and reactivation, admin role, data export (H-06), inactivity deletion (H-07), identity data purge after invoice retention | `delete_account_files`, `export_user_data`, `send_inactivity_warnings` (Beat), `delete_inactive_accounts` (Beat), `purge_expired_identity_data` (Beat), `delete_expired_data_exports` (Beat) |
 | `authorities` | Authority records, active flag, other names for recognition; tools `list_authorities`, `get_authority_details` (also on MCP) | — |
+| `downloads` | One endpoint: a one-time download token gives one decrypted file. The feature that creates the token checks the ownership first | — |
 | `cases` | Cases (Vorgänge) per user and authority, found by the HMAC of a reference number (SECURITY §5.6); their reference numbers and contact history, rebuilt from every confirmed header version; the dashboard lookup (PRD C-01–C-05) | — (runs inside the request that confirms or corrects a header) |
 | `knowledge` | Knowledge sources (PDF, text, URL), crawling, chunks, embeddings, retrieval, one global re-crawl interval (admin setting); tool `search_official_sources` (also on MCP); authority catalog for the MCP resource | `ingest_source`, `crawl_source`, `recrawl_due_sources` (Beat, hourly; also picks up new seeded sources), `delete_source_files` |
 | `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan), `delete_letter_files` |
@@ -974,7 +978,6 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `MAX_UPLOAD_MB` | Upload size limit (10) |
 | `MAX_PAGES_PER_LETTER` | Page limit per letter (10) |
 | `MAX_UPLOAD_REQUEST_MB` | Size limit of a whole upload request (30, API_DESIGN §1.8) |
-| `DOWNLOAD_TOKEN_TTL_SECONDS` | Lifetime of one-time download and preview tokens (900) |
 | `ADMIN_SESSION_MAX_HOURS` | Admin session limit (8) |
 | `DATA_EXPORT_RETENTION_DAYS` | Days a data export stays available (7) |
 | `INACTIVITY_DELETION_DAYS` | Days without login before deletion (1095) |
@@ -1376,3 +1379,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.09 | §4.1: `core/file_storage.py` and the package `integrations/storage/`; §8: data exports in Supabase Storage; §11.1: the four `STORAGE_BUCKET_` values removed, the names are an enum; §12.4: how a local Supabase gets the buckets (T-128 – T-131, MEMORY D-212); §13.3: the `backend` job reserves the database ports (MEMORY K-93) |
 | 2026-12-23 | 1.10 | §1: the PDF check of an upload runs in the API in a thread; §3.1: pypdf also checks uploads; §4.1: `core/uploaded_file_checks.py` and `core/pdf_checks.py` (T-132, T-133, MEMORY D-213) |
 | 2026-12-23 | 1.11 | The malware scanner as two services with their own networks, no longer in the worker image: §3.1, §4.1, §11.1 (`MALWARE_SCANNER_HOST`, `MALWARE_SCANNER_PORT` replace `CLAMAV_DATABASE_DIRECTORY`), §12.2, §12.3, §13.3, §13.5 (T-136 – T-138, MEMORY D-214) |
+| 2026-12-23 | 1.12 | §4.1, §4.3: feature `downloads`, `core/download_path.py` and `core/redis_client.py`; §11.1: `DOWNLOAD_TOKEN_TTL_SECONDS` removed, the 15 minutes are a constant (T-139, T-140, MEMORY D-215) |

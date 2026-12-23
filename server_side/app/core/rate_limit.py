@@ -22,7 +22,6 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Final, Protocol
 
-from pydantic import SecretStr
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
@@ -30,10 +29,6 @@ from app.core.date_and_time import Clock
 from app.core.exceptions import AppException, CommonErrorCode
 
 logger = logging.getLogger(__name__)
-
-# Time to connect to Redis and to wait for an answer. A Redis that does not
-# answer must not hold a request for a long time (MEMORY D-180).
-REDIS_TIMEOUT_SECONDS: Final = 1.0
 
 # Every counter key starts with this, so the counters are easy to find in Redis.
 COUNTER_KEY_PREFIX: Final = "rate_limit"
@@ -260,23 +255,3 @@ def _build_counter_key(name: str, window_number: int, identifier: str) -> str:
         For example `rate_limit:general:29000000:user-id`.
     """
     return f"{COUNTER_KEY_PREFIX}:{name}:{window_number}:{identifier}"
-
-
-def create_redis_client(redis_url: SecretStr) -> Redis:
-    """Create the Redis client of the app.
-
-    Creating it does not connect, so the app also starts (and tests run) when
-    Redis is not reachable. Connecting and waiting for an answer take at most
-    `REDIS_TIMEOUT_SECONDS` each.
-
-    Args:
-        redis_url: The Redis address from the settings.
-
-    Returns:
-        The client. The app closes it with `aclose()` when it stops.
-    """
-    return Redis.from_url(
-        redis_url.get_secret_value(),
-        socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
-        socket_timeout=REDIS_TIMEOUT_SECONDS,
-    )

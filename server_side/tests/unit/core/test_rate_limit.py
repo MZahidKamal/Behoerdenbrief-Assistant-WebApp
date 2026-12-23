@@ -9,16 +9,13 @@ from datetime import UTC, datetime, timedelta
 
 import allure
 import pytest
-from pydantic import SecretStr
 
 from app.core.rate_limit import (
-    REDIS_TIMEOUT_SECONDS,
     RateLimit,
     RateLimiter,
     RateLimitExceededError,
     RateLimitServiceUnavailableError,
     RateLimitStoreUnavailableError,
-    create_redis_client,
 )
 from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
@@ -309,21 +306,3 @@ async def test_rate_limit_raises_value_error_when_name_is_empty_or_has_colon(
 
     # Assert
     assert "name" in str(error_information.value)
-
-
-async def test_create_redis_client_uses_database_and_timeouts_when_url_has_path() -> (
-    None
-):
-    allure.dynamic.story(RATE_LIMIT_STORY)
-
-    # Act: creating the client does not connect (nothing listens on port 1).
-    redis_client = create_redis_client(SecretStr("redis://127.0.0.1:1/15"))
-
-    # Assert: the database from the path, and a short wait for Redis (Q5).
-    try:
-        connection_kwargs = redis_client.connection_pool.connection_kwargs
-        assert connection_kwargs.get("db") == 15
-        assert connection_kwargs.get("socket_timeout") == REDIS_TIMEOUT_SECONDS
-        assert connection_kwargs.get("socket_connect_timeout") == REDIS_TIMEOUT_SECONDS
-    finally:
-        await redis_client.aclose()

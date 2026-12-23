@@ -11,6 +11,7 @@ import app.core.config as config_module
 import app.main as main_module
 from app.core.config import InvalidSettingsError, get_settings
 from app.core.date_and_time import SystemClock
+from app.core.download_tokens import RedisDownloadTokenStore
 from app.core.encryption import EncryptionKeys
 from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
 from app.core.logging import RequestIdMiddleware
@@ -21,6 +22,7 @@ from app.integrations.authentication.supabase import SupabaseAuthenticationAdapt
 from app.integrations.leaked_passwords.have_i_been_pwned import (
     HaveIBeenPwnedLeakedPasswordChecker,
 )
+from app.integrations.storage.supabase import SupabaseStorageAdapter
 from app.main import create_app
 
 # Allure groups the results by feature. The app factory belongs to no feature.
@@ -180,6 +182,45 @@ def test_create_app_stores_have_i_been_pwned_checker_in_state() -> None:
         application.state, "leaked_password_checker", None
     )
     assert isinstance(leaked_password_checker, HaveIBeenPwnedLeakedPasswordChecker)
+
+
+def test_create_app_stores_supabase_storage_adapter_when_app_is_built() -> None:
+    allure.dynamic.story("SECURITY §7")
+
+    # Arrange: tests/conftest.py has set SUPABASE_URL and SUPABASE_SECRET_KEY.
+    settings = get_settings()
+
+    # Act
+    application = create_app()
+
+    # Assert: the adapter uses the settings and the real network. The private
+    # values are read only in this test.
+    storage_adapter = getattr(application.state, "storage_adapter", None)
+    assert isinstance(storage_adapter, SupabaseStorageAdapter)
+    assert storage_adapter._supabase_url == "https://supabase.example.test"
+    assert storage_adapter._secret_key == settings.supabase_secret_key
+    assert storage_adapter._http_transport is None
+
+
+def test_create_app_stores_redis_token_store_with_the_shared_client(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story("SECURITY §7")
+
+    # Arrange: `create_app` gets a fake Redis client instead of a real one.
+    fake_redis_client = FakeRedisClient()
+    monkeypatch.setattr(
+        main_module, "create_redis_client", lambda _url: fake_redis_client
+    )
+
+    # Act
+    application = create_app()
+
+    # Assert: the client that `create_app` also closes.
+    download_token_store = getattr(application.state, "download_token_store", None)
+    assert isinstance(download_token_store, RedisDownloadTokenStore)
+    redis_client: object = download_token_store._redis_client
+    assert redis_client is fake_redis_client
 
 
 def test_create_app_stores_identity_hash_key_and_encryption_keys() -> None:

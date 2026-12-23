@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.84
+**Document Version:** 1.86
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -857,6 +857,26 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Tests read `docker-compose.yml` with a small reader of their own, because the project has no YAML package, and compare the lines exactly. In CI one own signature is used; no real signatures are downloaded.
 - Alternatives (not chosen): one container with the known risk; 3 GiB for one container; the database test off; ClamAV 1.4 LTS; signatures in the image; `depends_on` with a health condition.
 - Details: SECURITY §8, §12; ARCHITECTURE §3.1, §11.1, §12.2, §12.3, §13.3, §13.5; RULES §4.3; README; TASKS T-136 – T-138, T-219; MEMORY K-12, K-14, K-98
+
+#### D-215 · 2026-12-23 · T-139, T-140: one-time download tokens and the download endpoint
+- Decision (developer), token: `secrets.token_urlsafe(32)`. Redis holds only its SHA-256 hash in the key `download_token:<hash>`, so somebody who can read Redis cannot use a token. The value has bucket, storage path, content type, file name, `inline` or `attachment` and the end time, and is checked with a strict schema when it is read.
+- Decision (developer), life: one `SET` with an expiry of 15 minutes and one `GETDEL`, so two requests at the same moment can never both win. The end time is also checked with the injected clock. The 15 minutes are a constant, not a setting.
+- Decision (developer), refused at creating, as mistakes in our code: the bucket `sources`, a content type outside API_DESIGN §4.7, a file name outside a strict ASCII pattern, `inline` for a ZIP file. So a file name can never change a header.
+- The function that creates a token does not check the ownership. The caller does it before (Notes in T-216, T-235, T-266, T-267, T-268 and T-339).
+- Decision (developer), order and errors: the token is taken before the file is read, so it is used up also when the storage fails. The same `404 download_token_invalid` for an unknown, malformed, expired or used token and for a deleted file; `503` when Redis or the storage is down; `500` when the file cannot be decrypted or the storage refuses the request.
+- Whole file in one answer, `Accept-Ranges: none`, a `Range` header is ignored. `HEAD` answers `405` and keeps the token.
+- Decision (developer), own small feature `features/downloads/`. The storage adapter is in the app state with a typed dependency.
+- Final header of a successful inline answer: `Content-Security-Policy: default-src 'none'; frame-ancestors <origin of FRONTEND_BASE_URL>`. The middleware needs three things: exactly the download path with one token of the right form, status 200 and `Content-Disposition: inline`. A route cannot ask for a weaker policy.
+- No further directive is needed. Tested on Windows with a visible window: Chrome 158, Edge 159 and Firefox 162 show the page of an inline PDF in a frame of the frontend origin, with one request; all three block another origin. Older reports that Chrome needs `object-src` were not confirmed. Safari: K-100.
+- A blocked frame of another origin still uses up the token, because the browser sends the request before it reads the header. This is harmless: our page asks for a new token.
+- Found in this check: the download button of the viewer in Chrome and Edge sends a new request, gets `404` and saves nothing. Firefox sends none.
+- Pending decision (developer), plan for T-244 and T-276: our page hides the toolbar with `#toolbar=0` and has its own download button and, on every screen size, a link "open in a new tab", so zoom and print stay possible. View, download and new tab each ask for their own new token. Alternative (option B): the page loads the PDF itself and shows it as a `blob:` address; saving from the viewer then works in Chrome and Edge, but with a random file name, and the frontend CSP must allow `blob:` frames.
+- Open points for these tasks: Firefox with `#toolbar=0` is not tested. In the new tab the viewer's own download button has the same problem, so our download button must stay easy to find. The endpoint for an original page gives only `inline` tokens today (API_DESIGN §4.5), so its download button needs an `attachment` token.
+- Also hidden: `instance` of every error answer showed the token. It is `***` now, for all errors, because after `429` the token still works.
+- Measured with a file of 10 MB: 0.8 s, and the server process grows from 117 to at most 169 MB.
+- The API documentation of this route is the first one with Problem Details answers (`describe_problem_answer`). `4XX` stops FastAPI from documenting a `422` that cannot happen.
+- Alternatives (not chosen): the raw token as Redis key; `GET` and then `DEL`; the lifetime as a setting; the route sets its own policy; the token is given back when the storage fails.
+- Details: API_DESIGN §1.8, §4.7; SECURITY §7, §12, §15; ARCHITECTURE §4.1, §4.3; TASKS T-139, T-140; MEMORY D-059, D-111, D-212, K-100
 
 ### 2.4 AI and RAG (D-060 – D-079)
 
@@ -1943,6 +1963,8 @@ Status: `open` until checked; then `done` with result and date.
 | K-97 | pypdf 7.4.0 has no memory limit in its ASCII85 filter; 7.4.1 (2026-12-17) and 7.4.2 (2026-12-19) add and correct it, and were younger than 7 days (D-153). Our check cannot reach the filter: inner parts may only use `FlateDecode`, and page content is never unpacked. Tests with 24 such files show that the filter is never called | Update to 7.4.2 or newer from 2026-12-26 on, together with the next backend package. Needed at the latest before T-178, which unpacks page content (MEMORY D-213) |
 | K-98 | Hosting of the malware scanner costs money every month, and its two services (D-214) need one shared volume. On Render this does not work: "You can't access a service's disk from any other service" (render.com/docs/disks, 2026-12-23). Measured peak memory with file cache: two services 1344 MiB (`clamav`, with several heavy archives at the same time) and 823 MiB (`clamav-updater`, incremental update); one container with both 1624 MiB, that is 79 % of 2 GiB. The ClamAV docs ask for at least 3 GiB and say that 2 GB may not be enough | To decide before the launch, with new numbers and prices. Choice A: one container on Render with clamd and freshclam; then the part that reads hostile files has internet and can perhaps reach other services by address (check the private network of Render). Render has 2 GB for 25 $ and 4 GB for 85 $ per month, no size between them, and a disk for 0.25 $ per GB (2026-12-23). Choice B: a host that runs Compose, with the networks of D-214; the network check of D-214 must then be repeated there |
 | K-99 | Nobody is told about a new ClamAV version: Dependabot updates only the digest of `clamav/clamav:1.5.5_base` (D-214). An old version loses its support and later the download of signatures | Check for a new version at the end of each milestone and before the launch; then change tag and digest in `server_side/clamav/Dockerfile` by hand. The official policy (docs.clamav.net/faq/faq-eol.html, read on 2026-12-23) gives no date for 1.5: patches until 4 months after 1.6 or until 1.7; end of support and of the signature downloads 4 months after 1.7. ClamAV may also block an older patch version 4 months after a newer one. On this day 1.5.5 is the newest patch and 1.6 is not released. 1.4 LTS has dates: support until 2027-08-15, downloads until 2028-08-15 |
+| K-100 | An inline PDF in Safari and on the iPhone is not tested. There are reports that Safari shows no PDF with `default-src 'none'` (D-215) | To check before the launch on a real Mac and iPhone. If the frame stays empty, add only the smallest directive that is needed, only for inline PDF answers, and always together with `frame-ancestors` |
+| K-101 | The client test `test_admin_route_guard_renders_counted_page_with_access` (`AdminRouteGuard.test.tsx`) failed once on 2026-12-23, while other jobs ran beside it; then it passed 5 times alone and once in the full run. The cause is not known | When it fails again, save the failure text first, then look for the cause |
 
 ## 4. Models and Evaluation Results
 
@@ -2185,3 +2207,5 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.82 | D-213 (checks of uploaded files, T-132 and T-133, and the rules for T-134 and T-135); Status line on D-325; K-95 (slow download in the E2E job), K-96 (Pillow) and K-97 (pypdf) new |
 | 2026-12-23 | 1.83 | D-214 (malware scan in two services of its own, T-136 – T-138); K-14 closed, ClamAV part of K-12 answered, result in K-95, K-98 (hosting of the scanner) and K-99 (new ClamAV versions) new |
 | 2026-12-23 | 1.84 | Update line on D-155 (`@types/react` 19.3.4 after Dependabot PR #226) |
+| 2026-12-23 | 1.85 | D-215 (one-time download tokens and the download endpoint, T-139 and T-140); K-100 (inline PDF in Safari and on the iPhone) new |
+| 2026-12-23 | 1.86 | D-215: pending decision about the download button of PDF frames, exact path rule of the frame policy; K-101 (a client test failed once) new |
