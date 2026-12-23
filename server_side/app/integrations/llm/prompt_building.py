@@ -14,17 +14,23 @@ Each text therefore stands in a block with a fixed name:
 The prompt file says that text inside a block is data and never an order. The
 code here makes sure that no text can close its block and open a new one.
 
+The result of a tool stands in such a block too, `tool_result`. It goes back to
+the model in a message of its own, not in the user message.
+
 A page image can also show such an order, and nobody can escape an image.
 There the rule in the prompt, the limited tools and the checks of the answer
 protect the user.
 """
 
+import json
 import re
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import ClassVar, Final
 from uuid import UUID
+
+from pydantic import JsonValue
 
 # Control characters without tab and line break, and the Unicode tag
 # characters. Tag characters are invisible for people, but a model can read
@@ -50,6 +56,7 @@ class DataBlockName(StrEnum):
     REPLY_PREVIEW = "reply_preview"
     CHAT_HISTORY = "chat_history"
     USER_MESSAGE = "user_message"
+    TOOL_RESULT = "tool_result"
 
 
 class ChatMessageRole(StrEnum):
@@ -59,10 +66,12 @@ class ChatMessageRole(StrEnum):
     ASSISTANT = "assistant"
 
 
-# These two have a form of their own, so they are no simple text block.
+# The first two have a form of their own. A tool result is never part of the
+# user message. So these three are no simple text block.
 _TEXT_BLOCK_NAMES: Final = frozenset(DataBlockName) - {
     DataBlockName.KNOWLEDGE,
     DataBlockName.CHAT_HISTORY,
+    DataBlockName.TOOL_RESULT,
 }
 
 
@@ -176,6 +185,37 @@ def build_user_message_text(data_blocks: Sequence[DataBlock]) -> str:
         raise ValueError("Each data block name can be used only once.")
 
     return "\n".join(_build_block(data_block) for data_block in data_blocks)
+
+
+def build_tool_result_text(result_values: Mapping[str, JsonValue]) -> str:
+    """Build the text of one tool result: JSON inside its own data block.
+
+    A result can hold an official text from a website or the text of a user.
+    So it is cleaned and escaped like every other untrusted text.
+
+    Args:
+        result_values: The values of the result.
+
+    Returns:
+        The block. Bengali and German letters stay readable.
+    """
+    # Clean before the change to JSON: JSON writes a control character as a
+    # visible code, and then the cleaning would not find it any more.
+    json_text = json.dumps(_clean_json_value(dict(result_values)), ensure_ascii=False)
+    return _build_element(DataBlockName.TOOL_RESULT, _escape_text(json_text))
+
+
+def _clean_json_value(json_value: JsonValue) -> JsonValue:
+    if isinstance(json_value, str):
+        return _remove_dangerous_characters(json_value)
+    if isinstance(json_value, list):
+        return [_clean_json_value(item) for item in json_value]
+    if isinstance(json_value, dict):
+        return {
+            _remove_dangerous_characters(name): _clean_json_value(value)
+            for name, value in json_value.items()
+        }
+    return json_value
 
 
 def _build_block(data_block: DataBlock) -> str:

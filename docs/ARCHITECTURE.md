@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.13
+**Document Version:** 1.14
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -167,7 +167,7 @@ server_side/
 │   ├── main.py                       # App factory, middleware, router registration, /health, MCP mounted at /mcp
 │   ├── command_line.py               # Developer commands, e.g. promote_user_to_admin, run_mcp_server_local
 │   ├── initial_data_seed.py          # Seed data: checks seed/initial_data.toml, inserts only missing rows (DATA_MODEL §12)
-│   ├── tool_registry.py              # Collects the AI tools from the features' tools.py, each marked public or user_scoped; gives each step its tool list and the MCP server only the public tools
+│   ├── tool_registry.py              # Collects the AI tools from the features' tools.py, each marked public or user_scoped; gives each step its tool list and the MCP server only the public tools; no service imports it (§7.11)
 │   ├── core/                         # Cross-cutting, no business logic
 │   │   ├── config.py                 # Settings from environment variables
 │   │   ├── database.py               # Async engine, session, Base
@@ -203,12 +203,12 @@ server_side/
 │   │   │   ├── fake.py               # In-memory fake for tests
 │   │   │   └── have_i_been_pwned.py  # Have I Been Pwned range API adapter (T-390)
 │   │   ├── llm/
-│   │   │   ├── base.py               # Provider-independent interface: request, result, LlmProvider protocol, errors
+│   │   │   ├── base.py               # Provider-independent interface: request, result, tool calls and tool results, LlmProvider protocol, errors
 │   │   │   ├── providers/            # One file per provider + fake.py for tests (scripted answers)
 │   │   │   ├── client.py             # Model selection, fallback, token usage
 │   │   │   ├── prompt_files.py       # Loads a prompt file by step and version (RAG §7.1)
-│   │   │   ├── prompt_building.py    # Builds the user message from data blocks and escapes untrusted text (RAG §7.2)
-│   │   │   ├── tools.py              # Provider-independent tool definition (name, description, input schema, handler) and result types
+│   │   │   ├── prompt_building.py    # Builds the user message and the tool results as data blocks and escapes untrusted text (RAG §7.2)
+│   │   │   ├── tools.py              # Tool definition (name, description, input class, mark, handler), ToolScope, run_tool (the only way to run a tool), StepTools (the tools of one step)
 │   │   │   ├── tool_calling.py       # Tool-calling loop: model asks for a tool → handler runs → result back → final answer (max rounds)
 │   │   │   └── prompts/              # Prompt templates
 │   │   ├── storage/
@@ -321,7 +321,7 @@ mcp_server ──▶ public handler in features/*/tools.py ──▶ that featur
 | **repository** | Read/write rows of its own feature's tables | DB session | Business rules, external calls |
 | **tasks** | Run an async service function in the background: the work of one row via `create_background_task` from `background_tasks.py`, other tasks via `run_async` from `task_base.py` | Own service | Business logic, creating or managing event loops themselves |
 | **integrations** | Talk to external systems behind a stable interface | External APIs | Business rules, DB access |
-| **tools** | Describe one AI tool and run it: check the input, call the own service with the scope (user, letter, authority) that the caller passes in, return a small result | Own service | Business logic, DB access, choosing their own scope from model input |
+| **tools** | Describe one AI tool and its handler: call the own service with the scope (user, letter, authority) that the caller passes in, return a small result. `run_tool` (`integrations/llm/tools.py`) checks scope and input before it | Own service | Business logic, DB access, choosing their own scope from model input |
 | **mcp_server** | Expose the public tools, the resource and the prompt over MCP; check the access token | Public tool handlers, `mcp_access` service | Any personal data, business logic |
 
 **Cross-feature rule:** features talk to each other only through services, never through repositories or models of another feature.
@@ -721,17 +721,19 @@ then: send the same task again, one WARNING per row
 ### 7.11 Tool-calling loop
 
 ```
-service (letters: reading step · replies: chat) builds the request:
-  prompt + data blocks + the step's tool list from tool_registry + the scope (user, letter, authority)
+Celery task takes the step's tools (StepTools) from tool_registry and passes them to its service
+→ service (letters: reading step · replies: chat) builds the request:
+  prompt + data blocks + the step's tools + the scope (user, letter, authority)
 → integrations/llm/tool_calling.py:
     1. model call with the tool definitions
     2. model returns a final answer → done
-       model asks for one or more tools → for each: tool_registry finds the handler
-         → handler checks the input, calls its feature's service with the caller's scope
-           (never with ids chosen by the model), returns a small JSON result
-         → results sent back to the model → step 1 again
-    3. at most LLM_MAX_TOOL_ROUNDS (5) rounds; then the model must answer without tools
-       (otherwise the step fails with invalid_llm_output)
+       model asks for one or more tools → for each: StepTools finds the tool, only in this step's list
+         → run_tool checks the scope and the input, then calls the handler
+         → handler calls its feature's service with the caller's scope
+           (never with ids chosen by the model), returns a small result
+         → results sent back to the model as JSON in a data block → step 1 again
+    3. at most LLM_MAX_TOOL_ROUNDS (5) rounds; then the model must answer without tools: it still
+       sees the tool definitions, but may not call one (otherwise the step fails with invalid_llm_output)
 → every round's tokens recorded on the transaction (one token_usages row per model call, with its round number)
 → every tool call logged in llm_tool_calls: tool name, round, success, duration; never input or result
 → fallback (§8) works per model call; the loop continues on the fallback model
@@ -741,6 +743,8 @@ service (letters: reading step · replies: chat) builds the request:
 |---|---|---|
 | Authority recognition (reading) | `list_authorities`, `get_authority_details` | Active authorities only |
 | Reply chat | `search_official_sources`, `get_letter_details`, `update_reply_preview` | The letter's user, the letter, the letter's authority |
+
+**Who imports whom:** `tool_registry.py` imports the features' `tools.py`, and these import their service. A service that imports the registry would close a circle, so **no service imports `tool_registry.py`**. The Celery task (or `mcp_server`) takes the tools from the registry and passes them on (MEMORY D-076).
 
 Tool definitions, input schemas and the prompt rules for tool use: RAG.md.
 
@@ -784,7 +788,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 
 **LLM fallback:** `integrations/llm/client.py` calls the primary model; on error, timeout or invalid output it retries once, then switches to the fallback model. Every call returns token usage, which the calling service records on the transaction (knowledge ingestion is recorded on the knowledge source instead, DATA_MODEL §3.4). Changing provider or model is a configuration change by the developer (PRD AI-02).
 
-**Fake integrations:** every adapter in `integrations/` has a fake version that calls no real service (e.g., `llm/providers/fake.py` gives the answers that the test has set, in order; from T-160 on these can also be tool calls; the fake email adapter only records what would have been sent). Which version runs is chosen by configuration (e.g., `LLM_PROVIDER=fake`). Used in automated tests, CI and E2E (see §9 for exceptions).
+**Fake integrations:** every adapter in `integrations/` has a fake version that calls no real service (e.g., `llm/providers/fake.py` gives the answers that the test has set, in order, also tool calls; the fake email adapter only records what would have been sent). Which version runs is chosen by configuration (e.g., `LLM_PROVIDER=fake`). Used in automated tests, CI and E2E (see §9 for exceptions).
 
 What data is sent to each external service and how long they keep it: SECURITY.md.
 
@@ -1383,3 +1387,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.11 | The malware scanner as two services with their own networks, no longer in the worker image: §3.1, §4.1, §11.1 (`MALWARE_SCANNER_HOST`, `MALWARE_SCANNER_PORT` replace `CLAMAV_DATABASE_DIRECTORY`), §12.2, §12.3, §13.3, §13.5 (T-136 – T-138, MEMORY D-214) |
 | 2026-12-23 | 1.12 | §4.1, §4.3: feature `downloads`, `core/download_path.py` and `core/redis_client.py`; §11.1: `DOWNLOAD_TOKEN_TTL_SECONDS` removed, the 15 minutes are a constant (T-139, T-140, MEMORY D-215) |
 | 2026-12-24 | 1.13 | §4.1: `integrations/llm/prompt_files.py` and `prompt_building.py`; §8: the fake LLM provider gives the answers of the test; §11.1: `PROMPT_VERSION_TRANSLATION` and `PROMPT_VERSION_EXPLANATION_CHAT` new, the setting of the reply chat is now `PROMPT_VERSION_REPLY_CHAT_ANSWER`, and when a prompt version setting is added (T-147, T-148, T-154, T-155, MEMORY D-075) |
+| 2026-12-24 | 1.14 | §7.11: the Celery task, not the service, takes the tools of a step from `tool_registry.py`, and why; `run_tool` checks scope and input before the handler; tool definitions stay in the last round; §4.1, §5: `base.py`, `prompt_building.py`, `tools.py` and `tool_registry.py`; §8: the fake can ask for tools (T-159, T-160, T-163, T-164, MEMORY D-076) |

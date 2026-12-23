@@ -10,6 +10,14 @@ three main parts:
 Models count text in tokens. A token is a short piece of a word. We pay for
 the tokens that the model reads and for the tokens that it writes.
 
+A model can also ask for a tool. It never runs the tool itself; our code does:
+
+1. The request has the tool definitions and one user message.
+2. The model answers with tool calls: "run this tool with this input".
+3. Our code runs the tools. The next request has the same user message, then
+   the tool calls of the model, then our tool results in the same order.
+4. The model asks for more tools, or it writes its final answer.
+
 Every provider (`providers/`) has the method of `LlmProvider`. No error type
 of a provider leaves its file (RULES §7). Error messages and log lines never
 hold a prompt, an answer or the error text of the provider (RULES §8).
@@ -21,6 +29,7 @@ object can end up in a log line or in an error report (SECURITY §15).
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from enum import StrEnum
+from itertools import zip_longest
 from typing import Final, Protocol, runtime_checkable
 
 from app.core.exceptions import TemporaryError
@@ -47,6 +56,8 @@ class LlmAnswerEndReason(StrEnum):
     OUTPUT_LIMIT_REACHED = "output_limit_reached"
     # The provider or the model did not want to answer this content.
     REFUSED = "refused"
+    # The model waits for the results of its tool calls.
+    TOOL_CALLS_REQUESTED = "tool_calls_requested"
 
 
 class LlmProviderError(Exception):
@@ -115,6 +126,85 @@ class LlmUserMessage:
 
 
 @dataclass(frozen=True, kw_only=True)
+class LlmToolDefinition:
+    """What the model knows about a tool.
+
+    Attributes:
+        name: The name that the model uses to ask for the tool.
+        description: What the tool does. The model reads it to decide when it
+            needs the tool.
+        input_json_schema: The form of the input as a JSON schema.
+    """
+
+    name: str
+    description: str
+    input_json_schema: Mapping[str, object]
+
+
+@dataclass(frozen=True, kw_only=True)
+class LlmToolCall:
+    """The wish of the model to run one tool.
+
+    Attributes:
+        call_id: Connects the call with its result. It is unique in a request.
+        tool_name: The tool that the model wants. It can be an invented name.
+        tool_input: The input that the model wrote. Nobody has checked it yet.
+    """
+
+    call_id: str
+    tool_name: str
+    tool_input: Mapping[str, object] = field(repr=False)
+
+
+@dataclass(frozen=True, kw_only=True)
+class LlmToolResult:
+    """The result of one tool call, for the model.
+
+    Attributes:
+        call_id: The id of the call that this result belongs to.
+        tool_name: The name from the same call.
+        content: The result as text. The model must read it as data.
+        is_error: Whether the tool could not do its work.
+    """
+
+    call_id: str
+    tool_name: str
+    content: str = field(repr=False)
+    is_error: bool
+
+
+@dataclass(frozen=True, kw_only=True)
+class LlmAssistantMessage:
+    """An earlier answer of the model in which it asked for tools.
+
+    Attributes:
+        text: What the model wrote next to its calls. It is often empty.
+        tool_calls: The calls in the order of the model.
+    """
+
+    text: str = field(repr=False)
+    tool_calls: tuple[LlmToolCall, ...]
+
+    def __post_init__(self) -> None:
+        if not self.tool_calls:
+            raise ValueError("An assistant message needs at least one tool call.")
+
+
+@dataclass(frozen=True, kw_only=True)
+class LlmToolResultsMessage:
+    """Our answer to one assistant message.
+
+    Attributes:
+        tool_results: One result for each call, in the order of the calls.
+    """
+
+    tool_results: tuple[LlmToolResult, ...]
+
+
+type LlmMessage = LlmUserMessage | LlmAssistantMessage | LlmToolResultsMessage
+
+
+@dataclass(frozen=True, kw_only=True)
 class LlmRequest:
     """One call of a model, without the name of the model.
 
@@ -122,30 +212,78 @@ class LlmRequest:
 
     Attributes:
         system_prompt: Our fixed instructions, from a prompt file (RAG §7.1).
-        messages: Exactly one user message for now. It is a tuple, because
-            tool requests and tool results come after it later.
+        messages: First exactly one user message. After it come only pairs: an
+            assistant message with tool calls, then the results of these calls.
         answer_json_schema: The form of the answer as a JSON schema; `None`
             for a free text.
         temperature: How freely the model chooses its words, from 0 to 1. Low
             values give nearly the same answer each time.
         max_output_tokens: The largest number of tokens that the model may
             write. It limits the cost.
+        tools: The tools of the step. They stay in the request in the last
+            round, because the earlier calls name them.
+        tool_calls_allowed: Whether the model may ask for a tool now. `False`
+            in the last round: the model must answer.
     """
 
     system_prompt: str = field(repr=False)
-    messages: tuple[LlmUserMessage, ...]
+    messages: tuple[LlmMessage, ...]
     answer_json_schema: Mapping[str, object] | None
     temperature: float
     max_output_tokens: int
+    tools: tuple[LlmToolDefinition, ...] = ()
+    tool_calls_allowed: bool = False
 
     def __post_init__(self) -> None:
-        if len(self.messages) != 1:
-            raise ValueError("A request needs exactly one user message.")
+        _check_messages(self.messages)
         # Written this way, the check also refuses "not a number".
         if not MIN_TEMPERATURE <= self.temperature <= MAX_TEMPERATURE:
             raise ValueError("The temperature must be from 0 to 1.")
         if self.max_output_tokens < 1:
             raise ValueError("The largest number of output tokens must be at least 1.")
+
+        # With one name twice, nobody knows which tool the model wants.
+        tool_names = [tool.name for tool in self.tools]
+        if len(tool_names) != len(set(tool_names)):
+            raise ValueError("Each tool name can be used only once in a request.")
+        if self.tool_calls_allowed and not self.tools:
+            raise ValueError("Tool calls are allowed only with tools.")
+        if len(self.messages) > 1 and not self.tools:
+            raise ValueError("A request with tool messages needs tools.")
+
+
+def _check_messages(messages: tuple[LlmMessage, ...]) -> None:
+    # The error texts never repeat a value: ids and names come from the model.
+    user_message_count = sum(isinstance(item, LlmUserMessage) for item in messages)
+    if user_message_count != 1 or not isinstance(messages[0], LlmUserMessage):
+        raise ValueError("A request needs exactly one user message, as the first one.")
+
+    # Walk through the other messages in steps of two. `None` stands for the
+    # missing results of the last calls.
+    used_call_ids: list[str] = []
+    for calls_message, results_message in zip_longest(messages[1::2], messages[2::2]):
+        if not isinstance(calls_message, LlmAssistantMessage) or not isinstance(
+            results_message, LlmToolResultsMessage
+        ):
+            raise ValueError(
+                "After the user message come only pairs of tool calls and tool results."
+            )
+
+        # A result under a wrong call would be a wrong fact for the model.
+        expected_results = [
+            (tool_call.call_id, tool_call.tool_name)
+            for tool_call in calls_message.tool_calls
+        ]
+        given_results = [
+            (tool_result.call_id, tool_result.tool_name)
+            for tool_result in results_message.tool_results
+        ]
+        if given_results != expected_results:
+            raise ValueError("The tool results must fit the tool calls before them.")
+        used_call_ids.extend(call_id for call_id, _ in expected_results)
+
+    if len(used_call_ids) != len(set(used_call_ids)):
+        raise ValueError("Each call id can be used only once in a request.")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -162,12 +300,23 @@ class LlmResult:
         output_tokens: The tokens that the model wrote. They include the
             tokens of its hidden thinking, because we pay for them too.
         end_reason: Why the model stopped writing.
+        tool_calls: The tools that the model asks for. Filled exactly when
+            `end_reason` is `TOOL_CALLS_REQUESTED`. A provider never returns a
+            call that the output limit cut off: its input could be half.
     """
 
     text: str = field(repr=False)
     input_tokens: int
     output_tokens: int
     end_reason: LlmAnswerEndReason
+    tool_calls: tuple[LlmToolCall, ...] = ()
+
+    def __post_init__(self) -> None:
+        tool_calls_expected = self.end_reason == LlmAnswerEndReason.TOOL_CALLS_REQUESTED
+        if bool(self.tool_calls) != tool_calls_expected:
+            raise ValueError(
+                "A result has tool calls exactly with the end reason for tool calls."
+            )
 
 
 @runtime_checkable
