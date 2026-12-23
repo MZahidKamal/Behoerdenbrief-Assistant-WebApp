@@ -62,12 +62,14 @@ Total: 456 tasks.
 ### M00 Repository and Tooling
 
 - [x] **T-001** · Root files: `.gitignore`, `.gitattributes`, `README.md`
+  - Part: other
   - Done when: `.gitignore` covers `.idea/`, `.venv/`, `node_modules/`, `.next/`, `.env*` (except `.env.example`), `allure-results/` and coverage output; `.gitattributes` forces LF; `README.md` has a short description and links to `docs/`
   - Depends on: —
   - Read: ARCHITECTURE §2; SECURITY §13
   - Learn: What Git ignores, and why line endings matter between Windows and Linux
 
 - [x] **T-002** · Project instructions for the AI coding assistant
+  - Part: other
   - Done when: The project instructions file gives a short project summary, says which document answers which question, points to RULES.md and TASKS.md, and repeats no rule from another document
   - Depends on: T-001
   - Read: Purpose lines of all documents; RULES §1
@@ -75,6 +77,7 @@ Total: 456 tasks.
   - Note: Since T-383 the file is local only and no longer committed (MEMORY D-036)
 
 - [x] **T-003** **[Check K-29]** · AI coding assistant settings
+  - Part: other
   - Done when: The current format of the permission settings file is confirmed (K-29); the assistant proposes the project permissions (for example: never read `.env` files, allow the check commands), the developer approves, and the file is committed
   - Depends on: T-002
   - Read: RULES §1.6, §1.5; MEMORY D-035
@@ -82,90 +85,105 @@ Total: 456 tasks.
   - Note: Since T-383 the file is local only and no longer committed (MEMORY D-036)
 
 - [x] **T-004** **[Developer]** **[Check K-21]** · GitHub repository and branch protection
+  - Part: other
   - Done when: The repository is on GitHub; `main` is protected (pull request required, no force push); secret scanning and push protection are on if available; K-21 result in MEMORY.md
   - Depends on: T-001
   - Read: RULES §11.1; SECURITY §12
   - Learn: Branch protection and secret scanning
 
 - [x] **T-005** **[Check K-03]** · Python version for Celery
+  - Part: backend
   - Done when: It is confirmed whether Celery supports Python 3.15; the chosen version (3.15 or 3.14) is in MEMORY.md
   - Depends on: —
   - Read: ARCHITECTURE §13.5
   - Learn: Checking library compatibility before choosing a runtime
 
 - [x] **T-006** · `server_side/` project with uv
+  - Part: backend
   - Done when: `uv init` done; `pyproject.toml` with the chosen Python version and the runtime dependencies of ARCHITECTURE §3 that the skeleton needs; `app/` package and the folders of ARCHITECTURE §4 with empty modules that have a docstring; `uv run python -c "import app"` works
   - Depends on: T-005
   - Read: ARCHITECTURE §3–§4
   - Learn: uv projects, virtual environments and `pyproject.toml`
 
 - [x] **T-007** · Ruff configuration
+  - Part: other
   - Done when: Ruff lint (incl. Google docstring rules, datetime rules, missing-docstring rule ignored for test functions) and Ruff format are configured; `uv run ruff check .` and `uv run ruff format --check .` pass
   - Depends on: T-006
   - Read: RULES §3.2, §4.5, §1.5
   - Learn: Linting and formatting with Ruff
 
 - [x] **T-008** · mypy in strict mode
+  - Part: other
   - Done when: mypy strict is configured for `app` and `tests`; `uv run mypy app tests` passes
   - Depends on: T-006
   - Read: RULES §4.6
   - Learn: Static type checking in Python
 
 - [x] **T-009** · pytest configuration
+  - Part: backend
   - Done when: pytest with pytest-asyncio, pytest-cov (80 % threshold) and allure-pytest is configured; one trivial test passes with `uv run pytest --cov=app --alluredir=allure-results`
   - Depends on: T-006
   - Read: RULES §10; ARCHITECTURE §9
   - Learn: How pytest finds and runs tests; coverage
 
 - [x] **T-010** · Pre-commit hooks
+  - Part: other
   - Done when: `.pre-commit-config.yaml` runs `ruff check`, `ruff format`, `mypy`, a block for `.env` files and a large-file check; a commit with a lint error is blocked
   - Depends on: T-007, T-008
   - Read: RULES §11.3
   - Learn: How Git hooks stop bad commits
 
 - [x] **T-011** · Clean up `client_side/`
+  - Part: frontend
   - Done when: create-next-app boilerplate removed; TypeScript strict on; `npm run lint` and `npx tsc --noEmit` pass
   - Depends on: T-001
   - Read: ARCHITECTURE §6; RULES §5
   - Learn: What create-next-app generates and what each file does
 
 - [x] **T-012** · Frontend folder structure
+  - Part: frontend
   - Done when: The folders of ARCHITECTURE §6 exist (`app/`, `features/`, `components/ui/`, `lib/`, `messages/`) with placeholder files that have a JSDoc comment
   - Depends on: T-011
   - Read: ARCHITECTURE §6
   - Learn: Next.js App Router folder conventions
 
 - [x] **T-013** · Vitest and React Testing Library
+  - Part: frontend
   - Done when: Vitest with React Testing Library and V8 coverage (70 % threshold) is configured; one sample component test passes with `npm run test -- --coverage`
   - Depends on: T-012
   - Read: ARCHITECTURE §9.3; RULES §10
   - Learn: Component tests and coverage in the frontend
 
 - [x] **T-383** · Keep the AI assistant's files local
+  - Part: other
   - Done when: The assistant's project instructions and permission settings are no longer tracked by Git but stay on the developer's computer and are excluded in `.git/info/exclude`; `.mcp.json` is excluded in `.gitignore`; RULES, ARCHITECTURE, MEMORY and TASKS no longer say these files are committed (MEMORY D-036)
   - Depends on: T-003
   - Read: RULES §1.6; MEMORY D-036
   - Learn: The difference between `.gitignore` and `.git/info/exclude`, and why `git rm --cached` does not change older commits
 
 - [x] **T-384** · Neutral name for the coding assistant in the documents
+  - Part: other
   - Done when: No document names the coding assistant's product; it is called "the AI coding assistant"; examples of external MCP clients are neutral; names of the product's own AI models stay (MEMORY D-101)
   - Depends on: T-383
   - Read: MEMORY D-036, D-101
   - Learn: Keeping documents consistent when one term changes in many places
 
 - [x] **T-385** · Rename the API design document
+  - Part: other
   - Done when: The API design document is `docs/API_DESIGN.md` (renamed with `git mv`) with a matching title line; every reference says `API_DESIGN.md` or `API_DESIGN §`; a search finds no old reference (MEMORY D-105)
   - Depends on: —
   - Read: MEMORY D-105
   - Learn: How `git mv` keeps a file's history, and how to rename a document safely in many places
 
 - [x] **T-386** · Docstrings only where needed, a comment before each block
+  - Part: backend
   - Done when: RULES §3 and MEMORY D-108 describe the new rule for Python and TypeScript; Ruff ignores D105 and D107; all existing code in `server_side/` follows it without any change in behaviour; all backend checks pass
   - Depends on: —
   - Read: RULES §3; MEMORY D-108
   - Learn: When a docstring helps and when a comment inside the function helps more
 
 - [x] **T-387** · Apply the JSDoc and comment rules to the frontend code
+  - Part: frontend
   - Done when: All existing code in `client_side/` follows RULES §3.3 (JSDoc only on exported code, a comment before each logical block) without any change in behaviour; `npm run lint`, `npx tsc --noEmit` and `npm run test -- --coverage` pass
   - Depends on: T-386
   - Read: RULES §3.3; MEMORY D-108
@@ -175,108 +193,126 @@ Total: 456 tasks.
 ### M01 Backend Skeleton
 
 - [x] **T-014** · Settings class
+  - Part: backend
   - Done when: `core/config.py` reads `APP_ENV` and `LOG_LEVEL` with pydantic-settings; `server_side/.env.example` exists; a missing required value stops the app with a clear message; unit tests
   - Depends on: T-006, T-009
   - Read: ARCHITECTURE §11; RULES §4.1; SECURITY §13
   - Learn: Configuration from environment variables
 
 - [x] **T-015** · App factory
+  - Part: backend
   - Done when: `app/main.py` has `create_app()`; `uv run uvicorn app.main:app --reload` starts the app locally
   - Depends on: T-014
   - Read: ARCHITECTURE §4
   - Learn: How a FastAPI app is created and started with Uvicorn
 
 - [x] **T-016** · `GET /health` and the first API test
+  - Part: backend
   - Done when: `GET /health` returns `200 {"status": "ok"}`; an API test with httpx `AsyncClient` passes
   - Depends on: T-015
   - Read: API_DESIGN §1.1
   - Learn: Routers, path operations and API tests
 
 - [x] **T-017** · API documentation only outside production
+  - Part: backend
   - Done when: `/docs` and `/openapi.json` work locally and return 404 when `APP_ENV=production`; tests
   - Depends on: T-016
   - Read: SECURITY §12; API_DESIGN §1.11
   - Learn: OpenAPI and Swagger UI in FastAPI
 
 - [x] **T-018** · Logging setup
+  - Part: backend
   - Done when: `core/logging.py` writes JSON lines in production and readable text locally, with time, level, logger and message; unit tests
   - Depends on: T-014
   - Read: RULES §8; SECURITY §15
   - Learn: Python logging and structured logs
 
 - [x] **T-019** · Request id in every log line
+  - Part: backend
   - Done when: A middleware creates a request id per request and adds it to log lines; the token part of `/api/v1/downloads/…` is masked in access logs; tests
   - Depends on: T-018, T-016
   - Read: RULES §8; SECURITY §15
   - Learn: Middleware and context variables
 
 - [x] **T-020** · `AppException` and the Problem Details response
+  - Part: backend
   - Done when: `core/exceptions.py` has `AppException` (code, status, title) and a handler that returns `application/problem+json` as in API_DESIGN §3.1; API test with a sample exception
   - Depends on: T-016
   - Read: API_DESIGN §3.1–§3.2; RULES §7
   - Learn: Central error handling and RFC 9457
 
 - [x] **T-021** · Validation and HTTP errors as Problem Details
+  - Part: backend
   - Done when: Pydantic validation errors return `422 validation_failed` with the `errors` list (JSON pointers); `HTTPException` and unknown routes also return Problem Details; tests
   - Depends on: T-020
   - Read: API_DESIGN §3.1, §3.3
   - Learn: How FastAPI validates requests
 
 - [x] **T-022** · Unexpected errors and common error codes
+  - Part: backend
   - Done when: Unexpected exceptions return `500 internal_error` without internal details; the common error codes of API_DESIGN §3.3 exist as an enum; tests
   - Depends on: T-021
   - Read: API_DESIGN §3.2–§3.3, §3.5
   - Learn: Never leaking internals in error responses
 
 - [x] **T-023** · `Cache-Control: no-store` and security headers
+  - Part: backend
   - Done when: Every API response has `Cache-Control: no-store` and the security headers of SECURITY §12; tests
   - Depends on: T-016
   - Read: SECURITY §12; API_DESIGN §1.3
   - Learn: HTTP security headers
 
 - [x] **T-024** · CORS
+  - Part: backend
   - Done when: Only `CORS_ALLOWED_ORIGINS` may call the API from a browser; tests for allowed and blocked origins
   - Depends on: T-023
   - Read: SECURITY §12
   - Learn: What CORS protects and what it does not
 
 - [x] **T-025** · Request size limit
+  - Part: backend
   - Done when: Requests larger than `MAX_UPLOAD_REQUEST_MB` (30) return `413 request_too_large`; test
   - Depends on: T-022
   - Read: API_DESIGN §1.8
   - Learn: Protecting a server from very large requests
 
 - [x] **T-026** · Pagination helper
+  - Part: backend
   - Done when: A generic `PaginatedResponse` schema and a query helper for `page` / `page_size` (limits, empty page beyond the last); unit tests
   - Depends on: T-022
   - Read: API_DESIGN §1.6
   - Learn: Generic Pydantic models and offset pagination
 
 - [x] **T-027** · Developer command module
+  - Part: backend
   - Done when: `python -m app.command_line` lists the available commands and runs one by name; test
   - Depends on: T-015
   - Read: ARCHITECTURE §12.2
   - Learn: Command-line entry points in Python
 
 - [x] **T-028** · Command `export_openapi_schema`
+  - Part: backend
   - Done when: The command writes `client_side/lib/api/openapi.json` without starting the server; test
   - Depends on: T-027, T-017
   - Read: RULES §5; ARCHITECTURE §12.2
   - Learn: The OpenAPI document as a contract
 
 - [x] **T-029** · Server Dockerfile
+  - Part: backend
   - Done when: Multi-stage slim image with a non-root user and the Uvicorn start command; `.dockerignore`; `docker build` succeeds and `docker run` answers `/health`
   - Depends on: T-016
   - Read: ARCHITECTURE §12.2
   - Learn: Images, layers, multi-stage builds and non-root containers
 
 - [x] **T-030** · Docker Compose with Redis
+  - Part: backend
   - Done when: `docker-compose.yml` with the `redis` service and a healthcheck; `docker compose up redis` works and `redis-cli ping` answers
   - Depends on: T-029
   - Read: ARCHITECTURE §12.3
   - Learn: Compose services and healthchecks
 
 - [x] **T-031** · Server in Docker Compose
+  - Part: backend
   - Done when: `server` service with `env_file`, source mounted for reload, healthcheck on `/health`, `depends_on` Redis; `docker compose up` shows the API on port 8000
   - Depends on: T-030
   - Read: ARCHITECTURE §12.3–§12.4
@@ -286,6 +322,7 @@ Total: 456 tasks.
 ### M02 Database Foundation
 
 - [x] **T-032** **[Developer]** **[Check K-10]** · Supabase development project
+  - Part: other
   - Done when: A Supabase project in an EU region (MEMORY D-037); URL, secret API key and Session pooler connection string (MEMORY D-038) in `server_side/.env`; Supabase region part of K-10 in MEMORY.md
   - Depends on: T-014
   - Read: ARCHITECTURE §3, §11
@@ -293,42 +330,49 @@ Total: 456 tasks.
   - Note: Replaced by the local setup (MEMORY D-039, T-388); the cloud project stays unused until T-374 makes it the production project (MEMORY D-054)
 
 - [x] **T-388** **[Check K-39]** · Local Supabase with the Supabase CLI
+  - Part: backend
   - Done when: The Supabase CLI is installed with Scoop (version in the README); `supabase/config.toml` (TOML) has `project_id = "behoerdenbrief_assistant_webapp"` and the Postgres major version of new Supabase cloud projects; `supabase start` runs; local URL, keys and `DATABASE_URL` are in `server_side/.env`; the `server` container reaches the local Supabase; K-39 result in MEMORY.md
   - Depends on: T-031
   - Read: ARCHITECTURE §12; MEMORY D-039, D-117
   - Learn: Running Supabase locally with Docker
 
 - [x] **T-033** · Local test database
+  - Part: backend
   - Done when: `behoerdenbrief_assistant_webapp_testdb` exists in the local Supabase with pgvector available; the command that creates it is in the README; `TEST_DATABASE_URL` is set in `server_side/.env`
   - Depends on: T-388
   - Read: ARCHITECTURE §9.2, §12.4; MEMORY D-039
   - Learn: Why tests need their own database
 
 - [x] **T-034** · Async database engine
+  - Part: backend
   - Done when: `core/database.py` creates the async engine (asyncpg), the session factory and `Base`; settings for the database URLs; a connection test against the test database
   - Depends on: T-033
   - Read: ARCHITECTURE §4; RULES §4.2
   - Learn: SQLAlchemy 2 async engine and sessions
 
 - [x] **T-035** · `get_database_session` with commit and rollback
+  - Part: backend
   - Done when: The dependency commits on success and rolls back on any exception; tests for both cases
   - Depends on: T-034
   - Read: RULES §4.2
   - Learn: Database transactions and FastAPI dependencies with `yield`
 
 - [x] **T-036** · After-commit hook
+  - Part: backend
   - Done when: A helper runs registered callbacks only after a successful commit (for enqueuing tasks later); tests
   - Depends on: T-035
   - Read: RULES §4.2
   - Learn: Why background work starts only after commit
 
 - [x] **T-037** · Alembic setup
+  - Part: backend
   - Done when: Alembic with the async template reads the database URL from settings; an empty migration runs up and down on the test database
   - Depends on: T-034
   - Read: DATA_MODEL §9; RULES §9
   - Learn: What migrations are and why they are versioned
 
 - [x] **T-038** · Base migration
+  - Part: backend
   - Done when: The first migration enables pgvector and creates `set_updated_at()`; downgrade removes them
   - Depends on: T-037
   - Read: DATA_MODEL §1, §6, §9
@@ -336,48 +380,56 @@ Total: 456 tasks.
   - Note: Decide `auto_expose_new_tables` in `supabase/config.toml` (default true: new tables in `public` are open to the roles `anon` and `authenticated`). `false` would be a second lock next to the revoked rights of DATA_MODEL §8. Done: decided in MEMORY D-058.
 
 - [x] **T-039** · Test database fixtures
+  - Part: backend
   - Done when: `tests/conftest.py` runs migrations on the test database, gives each test a session and empties tables between tests; `tests/factories/` exists
   - Depends on: T-038, T-009
   - Read: ARCHITECTURE §9.2; RULES §10.2
   - Learn: pytest fixtures and test isolation
 
 - [x] **T-040** · Migration round-trip test
+  - Part: backend
   - Done when: A test runs all migrations up, down and up again; Allure labels `feature` and `story` are used in it as the example for later tests
   - Depends on: T-039
   - Read: RULES §9, §10.3
   - Learn: Testing migrations and labelling tests for Allure
 
 - [x] **T-041** · AES-256-GCM encryption
+  - Part: backend
   - Done when: `core/encryption.py` encrypts and decrypts bytes with a random nonce and associated data; a changed byte or wrong associated data fails; unit tests
   - Depends on: T-014
   - Read: SECURITY §5.2
   - Learn: Authenticated encryption
 
 - [x] **T-042** · Encryption key versions
+  - Part: backend
   - Done when: `ENCRYPTION_KEYS` and `ENCRYPTION_KEY_CURRENT_VERSION` are read; the stored value starts with the key version; old versions can still decrypt; unit tests
   - Depends on: T-041
   - Read: SECURITY §5.2–§5.3
   - Learn: Key rotation
 
 - [x] **T-043** · Encrypting column values and files
+  - Part: backend
   - Done when: Helpers for text and JSON column values (associated data = table, column, row id) and for files (associated data = bucket and storage path, MEMORY D-122); unit tests
   - Depends on: T-042
   - Read: SECURITY §5.2
   - Learn: Binding encrypted data to its place
 
 - [x] **T-044** · Name normalisation
+  - Part: backend
   - Done when: Normalisation of first name, last name and date of birth (case, spaces, ü/ue, ß/ss) as in ARCHITECTURE §7.8; unit tests with umlaut variants
   - Depends on: T-006
   - Read: ARCHITECTURE §7.8
   - Learn: Comparing names reliably
 
 - [x] **T-045** · Identity hash
+  - Part: backend
   - Done when: HMAC-SHA256 of the normalised identity with `IDENTITY_HASH_KEY`; unit tests
   - Depends on: T-044, T-014
   - Read: SECURITY §5.4
   - Learn: Keyed hashes (HMAC)
 
 - [x] **T-046** · Time helpers
+  - Part: backend
   - Done when: One module gives "now" in UTC through an injectable clock and converts to the Europe/Berlin calendar day and month; unit tests around midnight and daylight-saving changes
   - Depends on: T-006
   - Read: RULES §4.5; DATA_MODEL §1
@@ -387,60 +439,70 @@ Total: 456 tasks.
 ### M03 Frontend Foundation
 
 - [x] **T-047** · Root layout with Tailwind
+  - Part: frontend
   - Done when: Tailwind configured; root layout with a simple header and main area; renders on phone and desktop widths
   - Depends on: T-013
   - Read: ARCHITECTURE §6; RULES §5; UI_DESIGN §3–§7
   - Learn: Layouts in the App Router and Tailwind basics
 
 - [x] **T-048** · Basic UI components
+  - Part: frontend
   - Done when: `components/ui/` has Button, Card, Input and Alert from shadcn/ui (UI_DESIGN §9) with JSDoc; component tests
   - Depends on: T-047
   - Read: RULES §3.3, §5; UI_DESIGN §9, §12
   - Learn: Reusable components and props
 
 - [x] **T-049** · Translations with next-intl
+  - Part: frontend
   - Done when: `messages/en.json` and `messages/bn.json`; the layout text comes from them
   - Depends on: T-047
   - Read: RULES §5; PRD §4
   - Learn: Internationalisation in Next.js
 
 - [x] **T-050** · Language switch and key check
+  - Part: frontend
   - Done when: A language switch in the header; a test fails when the two message files have different keys
   - Depends on: T-049, T-048
   - Read: RULES §5; UI_DESIGN §7, §14
   - Learn: Keeping translations complete
 
 - [x] **T-051** · TanStack Query provider
+  - Part: frontend
   - Done when: `lib/query-client.ts` and a provider in the root layout; a sample query in a test
   - Depends on: T-047
   - Read: ARCHITECTURE §6
   - Learn: Server state and caching with TanStack Query
 
 - [x] **T-052** · API client
+  - Part: frontend
   - Done when: `lib/api/client.ts` sends requests to `NEXT_PUBLIC_API_BASE_URL`, adds the Bearer token when given, and turns Problem Details into one error type with `code`; unit tests with a mocked fetch
   - Depends on: T-051
   - Read: API_DESIGN §3; RULES §5
   - Learn: A typed fetch wrapper
 
 - [x] **T-053** · Error texts by code
+  - Part: frontend
   - Done when: Error messages come from `errors.<code>` in both message files, with a generic fallback; unit tests
   - Depends on: T-052, T-050
   - Read: API_DESIGN §3.5
   - Learn: Translating API errors
 
 - [x] **T-054** · Generated API types
+  - Part: frontend
   - Done when: `npm run generate:api-types` runs `export_openapi_schema` and openapi-typescript; `openapi.json` and `schema.d.ts` are committed; `client.ts` uses the generated types
   - Depends on: T-028, T-052
   - Read: RULES §5; ARCHITECTURE §10
   - Learn: Keeping frontend and backend types in sync
 
 - [x] **T-055** · Supabase auth client
+  - Part: frontend
   - Done when: `lib/supabase.ts` (auth only) with `NEXT_PUBLIC_SUPABASE_URL` and the publishable key (`NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, MEMORY D-052)
   - Depends on: T-052
   - Read: API_DESIGN §2.1; ARCHITECTURE §7.7
   - Learn: Client-side authentication
 
 - [x] **T-056** · Session hook
+  - Part: frontend
   - Done when: A hook gives the current session and access token to the API client and reacts to token refresh and logout; unit tests with a mocked client
   - Depends on: T-055
   - Read: API_DESIGN §2.1
@@ -449,6 +511,7 @@ Total: 456 tasks.
   - Note: Call `getSupabaseAuthClient()` only in an effect or an event handler, never during render; Supabase types such as `Session` are re-exported from `lib/supabase.ts`, because ESLint blocks `@supabase/*` imports everywhere else (MEMORY D-145).
 
 - [x] **T-057** · Polling hook
+  - Part: frontend
   - Done when: A hook polls a query every `NEXT_PUBLIC_POLL_INTERVAL_MS` and stops at `ready` or `failed`; unit tests
   - Depends on: T-051
   - Read: API_DESIGN §1.7; ARCHITECTURE §6
@@ -456,6 +519,7 @@ Total: 456 tasks.
   - Note: The hook stops when no status of the data is `queued`, `pending` or `processing`, not only at `ready` or `failed`, because knowledge sources end in `indexed`, data exports can be `expired`, and a reply state holds many statuses (MEMORY D-147).
 
 - [x] **T-058** · Web app manifest
+  - Part: frontend
   - Done when: `manifest.ts` and icons; Chrome offers to install the app
   - Depends on: T-047
   - Read: PRD P-01–P-02; UI_DESIGN §18.1
@@ -463,6 +527,7 @@ Total: 456 tasks.
   - Note: Hand test on 2026-12-02 in Google Chrome with `npm start`: Chrome offered install through the install icon in the address bar without a service worker. Application → Manifest showed the right name, short name, start URL, colours and three icons, with no installability errors; the maskable mark stayed inside the safe area; the favicon showed in the tab; the app opened in its own window with the right name and icon; uninstall worked. The service worker of T-059 therefore stays push only, without a `fetch` handler (MEMORY D-148).
 
 - [x] **T-059** · Service worker shell
+  - Part: frontend
   - Done when: A registered service worker that handles only push events and never caches API requests
   - Depends on: T-058
   - Read: PRD P-03; RULES §5; API_DESIGN §1.3
@@ -470,6 +535,7 @@ Total: 456 tasks.
   - Note: Hand test on 2026-12-02 in Google Chrome with `npm start`: registered with scope `/`, no request through the worker and empty Cache storage; push with JSON and with broken data (fallback) shown; the click focused the open tab or opened a new one; a foreign URL opened `/`; a changed worker was taken on the first page load. Details in MEMORY D-149.
 
 - [x] **T-060** · Client in Docker Compose
+  - Part: frontend
   - Done when: `client_side/Dockerfile` (development) and the `client` service; `docker compose up` shows the frontend on port 3000
   - Depends on: T-031, T-047
   - Read: ARCHITECTURE §12.2–§12.3
@@ -477,6 +543,7 @@ Total: 456 tasks.
   - Note: Hand test on 2026-12-02 with `docker compose up -d`: `redis`, `server` and `client` healthy; `http://127.0.0.1:3000/` answered 200; the container runs as `node` (uid 1000); the image holds only the two package files, `node_modules` and an empty `.next`. In Google Chrome the landing page loaded, the language switch worked, the service worker was active for `http://localhost:3000/` and the console had no errors. Without polling, a saved change in `messages/en.json` did not appear, not even after a reload; with `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS=1000` it appeared by itself within 1–2 seconds and went back after undo. Details in MEMORY D-126.
 
 - [x] **T-395** · Exact client dev versions and a supported ESLint
+  - Part: other
   - Done when: The five range entries in `client_side/package.json` (`eslint`, `@types/node`, `@types/react`, `@types/react-dom`, `typescript`) have exact versions; ESLint runs on a supported major version; `.github/dependabot.yml` ignores major updates of `typescript` and `@types/node`, with a comment; lint, `tsc`, tests with coverage and build pass
   - Depends on: T-060, T-068
   - Read: ARCHITECTURE §3.2; MEMORY K-41, D-153
@@ -484,6 +551,7 @@ Total: 456 tasks.
   - Note: Proofs on 2026-12-04: `eslint` 10.15.0, not 10.16.0, because 10.16.0 was less than 7 days old (cooldown idea of D-153). Installed with `npm install --save-exact --before 2026-11-27`, after a lock-only check in an empty scratch folder: no ERESOLVE error, only three peer warnings (`eslint-plugin-react`, `eslint-plugin-import` and `eslint-plugin-jsx-a11y` list `eslint` only up to 9), `npm audit` found 0 vulnerabilities. `npm ci`, lint, `next typegen`, `tsc`, 262 tests (lines 98.86 %) and `next build` passed. Rule-firing check through `eslint --stdin`: `react/jsx-key`, `react-hooks/rules-of-hooks`, `jsx-a11y/aria-props`, `import/no-anonymous-default-export` and `@next/next/no-img-element` each reported their probe; a clean control reported nothing. PR #90 is closed by hand; PR #89 is expected to close by itself after the merge; if it does not, it is closed by hand. Details in MEMORY D-155.
 
 - [x] **T-423** · Frontend: Design System v1.1 tokens
+  - Part: frontend
   - Done when: The changed and new tokens of `spec.md` §5 (colour, type h1–h3, radius, shadow, motion) are in `app/globals.css` with the Tailwind utilities; existing components keep working; all checks pass
   - Depends on: T-048
   - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.1/`
@@ -491,6 +559,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-18. `app/globals.css` holds the tokens of Design System v1.1 (first v1.0, then v1.1 after the developer's first look in the app): the colours, h1–h3 from 768 px, radius, shadow and ease in a plain `@theme`, the durations in `:root`. The brand colours follow the tokens (`app/icon.svg`, `lib/brand/app-mark.tsx`, manifest test). 10 token tests in `tests/unit/app/globals-css.test.ts` (values, Tailwind links, WCAG 2.2 AA contrast of the text pairs) with the helper `tests/support/colour-contrast.ts`; all 713 client tests passed. Each of the mutations M1–M7 (v1.0), then M3′, M4′ and M8 (v1.1), failed its target test. No new dependency. Decisions in MEMORY D-244.
 
 - [x] **T-424** · Frontend: Design System v1.1 components
+  - Part: frontend
   - Done when: The 8 existing components in `components/ui/` (Button, Input, Label, Checkbox, Alert, Card, Dropdown Menu, Language switch) match their states in `design.html` (Button variants with pressed and loading, Input with the focus halo, Card with the floating variant). All checks pass. The hand QA at the four widths is done (DESIGN_HANDOFF §9 steps 4–5). The DESIGN_HANDOFF §6 row "Design System" says "Partly implemented v1.1 (T-424; T-425 open)"
   - Depends on: T-423
   - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.1/`
@@ -498,6 +567,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-18. The 8 components use the v1.1 tokens (radius, sizes of `spec.md` §5.7, pressed colours, motion tokens); inputs show a 2 px `--ring` border plus the `--focus-halo`; the language switch has 10 px corners and a spinner while saving. `lib/class-name-merge.ts` builds `cn` with `createCn` and the radius, shadow and font-size tokens; an ESLint `no-restricted-syntax` rule allows the `cn` package only there. `CardAction` and the button size `lg` removed (no use; closes the `card.tsx` coverage gap). No toast; the first task that needs one builds it with Base UI Toast (MEMORY D-245). All 739 client tests passed with 100 % coverage; all 10 type 1 mutations killed (M1–M8, MC, M3 again). No new dependency. Decisions in MEMORY D-245 – D-247.
 
 - [x] **T-425** · Frontend: Design System v1.1 new components
+  - Part: frontend
   - Done when: `components/ui/` has ErrorSummary (2 px `--destructive` border, `rounded-alert`, focus ring), Badge (deadline, success, info, destructive; icon and text, `rounded-pill`), MidnightPanel (`--midnight` with the orbit rings as decoration), Skeleton (stands still with reduce motion) and LoadingText (`role="status"`, spinner and text), each with every state of `design.html`. All checks pass. The hand QA at the four widths is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v1.1"
   - Depends on: T-424
   - Read: DESIGN_HANDOFF §3, §8, §9; `docs/design/design-system/v1.1/`; MEMORY D-246, D-247
@@ -505,6 +575,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-19. Split from T-424 (MEMORY D-247). `components/ui/` has ErrorSummary, LoadingText, Badge, MidnightPanel and Skeleton, written by hand (no shadcn CLI); the 8 forms use the one shared ErrorSummary with their own focus logic, and the 3 loading texts use LoadingText. Badge, MidnightPanel and Skeleton are not placed on pages yet. No toast (MEMORY D-245). All 763 client tests passed with 100 % coverage; 5 of 5 type 1 mutations killed. No new dependency. Decision in MEMORY D-248.
 
 - [x] **T-426** · Frontend: Site header v1.0
+  - Part: frontend
   - Done when: SiteHeader, LanguageSwitch and the Logout button match every state of `design.html` at 1440, 1024, 768 and 375 px, in English and Bengali. Behaviour, focus and texts do not change (DESIGN_HANDOFF §5). All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Site header" says "Implemented v1.0"
   - Depends on: T-425 (DESIGN_HANDOFF §9: Design System first)
   - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v1.0/`; MEMORY D-246, D-247
@@ -512,6 +583,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-19. SiteHeader stays a Server Component with the v1.0 sizes (56 px high, app name 15 px and 16 px from 768 px with `lang="de"`, gaps 4 and 12 px); the button order Logout → language switch is kept (DESIGN_HANDOFF §5). A new client LogoutArea shares one `useLogOut` with LogoutButton and shows the logout error as a compact error Alert under the header, aligned right; it clears the error when no user is logged in. The language switch gets the saving look (enabled, `--border`, `--muted-foreground`); the menu keeps 220 px. No `finalFocus` change: the reported focus loss after Esc did not reproduce in the browser. All 776 client tests passed with 100 % coverage; 4 of 4 type 1 mutations killed. No new dependency. Decision in MEMORY D-249.
 
 - [x] **T-427** · Frontend: Playwright E2E setup, site header and logout tests
+  - Part: frontend
   - Done when: `npm run test:e2e` runs Playwright in Chromium against `next build` plus `next start` on port 3100 with invented public values; `page.route` mocks answer Supabase Auth and the API, and a guard fails every unmocked request; the site header and logout hand tests of T-426 pass, logged out and logged in, with axe on the login page; the `frontend` CI job runs them
   - Depends on: T-426
   - Read: ARCHITECTURE §9.3, §13.3; RULES §10.2; MEMORY D-158
@@ -519,6 +591,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-19. 36 tests, with a guard self-test and two probes (mocked session, pointer coarse); two local runs and one with `CI=1` without a failure; 4 of 4 type 1 mutations killed. New dev packages `@playwright/test` 1.66.0 and `@axe-core/playwright` 4.14.1. Decision in MEMORY D-158.
 
 - [x] **T-428** · Frontend: E2E of the design tokens and components
+  - Part: frontend
   - Done when: The T-423 and T-424 hand tests run in Playwright with mocked services: page colours, focus ring with offset on buttons and links, favicon and app icon, h1–h3 sizes on phones and from 768 px, Bengali not cut at 375 px; buttons 40 px with 10 px corners and 14 px text, darker when pressed, no shrink with reduced motion, Bengali wrap at 375 px; input focus with 2 px border and halo, a red input stays red on focus; links underlined; checkbox 6 px corners and 2 px red border on error; login error alert 12 px corners, no border, red text; profile cards 16 px corners, no shadow, 16 px card text under the h2; the language menu aligned to the end of the trigger; the app name with −0.01 em letter spacing; 44 px touch sizes
   - Depends on: T-427
   - Read: UI_DESIGN §3–§5, §9, §12, §13; MEMORY D-158
@@ -526,6 +599,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-19. `design-system.spec.ts`: 21 tests (25 runs) with mocked services; h3 checked as token values through a probe element (no page uses `text-h3`); links underlined and the 44 px header sizes stay in the login-page, register-page and site-header specs; 28 of 30 type 1 mutations killed. Two are equivalent: M18 (remove `aria-invalid:focus-visible:border-destructive` from `input.tsx`), because in the built CSS the `aria-invalid:border-destructive` rule comes after `focus-visible:border-ring` and shares one selector list with the removed class; M21 (`align="start"` in `LanguageSwitch`), because the trigger sits at the right end of the header and a start-aligned 220 px menu would end past the screen (1461 px at 1440, 496 px at 375), so Base UI flips it to `data-align="end"`. Possible later cleanup: `aria-invalid:focus-visible:border-destructive` and `data-invalid:focus-visible:border-destructive` in `input.tsx` look redundant (the CSS order was checked only for the first). No new dependency.
 
 - [x] **T-429** · Frontend: E2E of forms, loading states, axe and zoom
+  - Part: frontend
   - Done when: On all 8 forms (login, register, verify code, reset request, new password, complete profile, personal data, password change) the error summary takes the focus and every link moves the focus to its field, also in Bengali at 375 px; the three loading texts show the spinner and muted text with slow mocked answers, and reduced motion stops the spinner; axe finds no WCAG 2.2 AA violation on all 8 pages in English and Bengali; no page scrolls sideways at 320 px CSS width
   - Depends on: T-427
   - Read: UI_DESIGN §11, §12; SCREENS; MEMORY D-158
@@ -533,6 +607,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-19. `form-pages.spec.ts`: 38 tests (summary focus and field links at 375 px, axe with the summary shown, no sideways scroll at 320 px, on the 6 forms without E2E so far in English and Bengali, and on login and register in Bengali); `loading-texts.spec.ts`: 6 tests (spinner, muted text, reduced motion of the three loading texts with held mocked answers); 16 of 16 type 1 mutations killed. No new dependency.
 
 - [x] **T-430** · Frontend: S-03 Login and the auth frame v1.0
+  - Part: frontend
   - Done when: `/login` and the auth frame match every state of `docs/design/S-03/v1.0/design.html` at 1440, 1024, 768 and 375 px, in English and Bengali: the card with MidnightPanel (a band below 1024 px, a 320 / 360 px column from 1024 px), the numbered points in place of the check icons, the form, and the legal links under the card. Fields, texts, routes, validation, behaviour and focus do not change (DESIGN_HANDOFF §5). New Playwright tests with mocked services, in the spirit of T-427, cover the S-03 states: form, error summary (focus and field links), wrong login, session ended, password changed, account deleted with the reactivate link, submitting, checking the login, the card width at the four widths, and axe in English and Bengali. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, DESIGN_HANDOFF §6 row "S-03 Login" says "Implemented v1.0", and §3.5 and §7.2 describe the new auth frame
   - Depends on: T-426, T-427
   - Read: DESIGN_HANDOFF §3.5, §5, §7.2, §7.3, §7.4, §9; `docs/design/S-03/v1.0/`; MEMORY D-247, D-248, D-249
@@ -540,6 +615,7 @@ Total: 456 tasks.
   - Note: Conflicts with the design, each kept as built (the approved design stays unchanged; MEMORY D-247, D-249, D-290): (1) the submit spinner sits after the text, not before it as in `spec.md` §3.2; (2) the header stays site header v1.0 as built (trigger enabled while saving, menu at least 220 px), not v1.1 with a disabled saving trigger and a 200 px menu; (3) a wrong login does not move the focus, as `spec.md` §3.3 says, although a `design.html` comment says the alert takes it; (4) MidnightPanel keeps its 3 orbit rings, not the 5 of `design.html`; (5) the info panel stays a `div`, not an `aside`; (6) the title and the links stay outside the `<form>`; (7) the point numbers and texts are 14 px below 1024 px, not 13 px (DESIGN_HANDOFF §4); (8) a button with an end icon keeps the Button rule `has-data-[icon=inline-end]:pr-3`, not the design's `px-4`. The auth frame is shared by S-04 to S-06 (`spec.md` §3.1), so their frame changes too; their own page designs come later.
 
 - [x] **T-431** · Frontend: S-04 Register v1.0
+  - Part: frontend
   - Done when: `/register` matches every state of `docs/design/S-04/v1.0/design.html` at 1440, 1024, 768 and 375 px, in English and Bengali, inside the auth frame built in T-430: 16 px between blocks and 6 px from label to field; the disclaimer as an indented block with `chevron-right` and a `--muted` box with paragraphs; the `external-link` icon after the privacy link; the `arrow-right` icon after the submit text, hidden while loading as on login; the link colour in the existing-account alert; the 14 / 22 px checkbox label. Fields, texts, routes, validation, behaviour and focus do not change (DESIGN_HANDOFF §5). New Playwright tests with mocked services, in the spirit of T-427 and T-430, cover every S-04 state: checking the login, form, disclaimer open and closed, error summary (focus and field links, also for the two checkboxes), submitting, possible existing account (focus, both links), deleted account (focus, reactivate link), general error, the name fields in one row from 768 px and in two rows at 375 px, and axe in English and Bengali. Every hand check is automated in the new spec. All checks pass. After the merge, DESIGN_HANDOFF §6 row "S-04 Register" says "Implemented v1.0"
   - Depends on: T-430, T-427
   - Read: DESIGN_HANDOFF §3.5, §5, §7.2, §7.3, §7.5, §9; `docs/design/S-04/v1.0/`; MEMORY D-247, D-248, D-249, D-290
@@ -547,6 +623,7 @@ Total: 456 tasks.
   - Note: Conflicts with the design, each kept as built (the approved design stays unchanged; MEMORY D-247, D-249, D-290): (1) site header v1.0 as built, not v1.1 (D-290 C2); (2) MidnightPanel keeps its 3 orbit rings, not the 5 of `design.html` (C4); (3) the info panel stays a `div`, not an `aside` (C5); (4) the title and the log-in line stay outside the `<form>` (C6); (5) the point numbers and texts are 14 px below 1024 px, not 13 px (C7); (6) the submit button keeps the Button rule `has-data-[icon=inline-end]:pr-3`, not `px-4` (C8); (7) the points list keeps the built margins, not `mt-2.5 lg:mt-7`, so S-03 stays unchanged; (8) the date of birth field gets no `inputmode="numeric"` and no `autocomplete="bday"`, because a numeric keypad often has no "." key; (9) the privacy link keeps `rel="noopener noreferrer"`, not `noopener`; (10) "Reactivate account" stays a link to `/reactivate`, styled as a secondary button at size sm. After T-431, T-428 and T-429 do not wait for the S-05, S-06 or S-08 designs.
 
 - [x] **T-433** · Frontend: Design System v2.1: tokens, fonts and theme switch
+  - Part: frontend
   - Done when: `app/globals.css` holds the Design System v2.1 tokens for the light theme (`:root, .light`) and the dark theme (`.dark`), linked to Tailwind in `@theme inline` (`docs/design/design-system/v2.1/spec.md` §5.1; of §5.2 only the surface tokens `--card-glass` and `--glass`; §5.4; §5.6); §5.5 has no tokens and stays with T-434; the retired tokens `--midnight`, `--midnight-foreground`, `--midnight-muted` and `--glow` are gone and their uses take the replacements of §5.6; both theme blocks hold `--theme-shadow-menu` and `--theme-shadow-float`, and `shadow-menu` and `shadow-float` read them; the brand background follows `--background`. Tests cover the tokens of both themes, their contrast pairs, the Tailwind links and the shadows. All checks pass. After the merge, DESIGN_HANDOFF §3 describes the v2.1 tokens as built, and the §6 row "Design System" says "Partly implemented v2.1 (T-433; T-436, T-437, T-434, T-435 open)"
   - Depends on: none open
   - Read: DESIGN_HANDOFF §3, §5, §7.1, §9; `docs/design/design-system/v2.1/`; MEMORY D-153, D-244, D-247, D-248, D-294
@@ -555,6 +632,7 @@ Total: 456 tasks.
   - Note (2026-12-20): Split at task start (MEMORY D-297): T-433 builds the tokens, T-436 the fonts and the type scale, T-437 the theme switch. MidnightPanel stays dark navy in both themes (class `dark` on the panel) until the S-03 v2.1 design. The brand background is `#F5F6FA` with `--background`, and the manifest test keeps brand = token. Both theme blocks hold the shadows as `--theme-shadow-menu` and `--theme-shadow-float`, linked in `@theme inline`, so `shadow-menu` and `shadow-float` follow the theme. The dark tokens have no theme switch until T-437; until then only MidnightPanel uses them.
 
 - [x] **T-436** · Frontend: Design System v2.1: fonts and type scale
+  - Part: frontend
   - Done when: `next/font/google` loads Geist (300, 400, 500, 600), Geist Mono (400, 500), Instrument Serif (400, normal and italic), Noto Sans Bengali (300, 400, 500) and Tiro Bangla (400 italic), with no npm package; Noto Sans (Latin) is removed; the type scale of `docs/design/design-system/v2.1/spec.md` §5.3 is in place for English and Bengali, and no Bengali text style goes below line height 1.6 (MEMORY D-294): display 46/74 and 32/52, h1 32/52 and 26/42, h2 22/36 and 20/32, body 14/23 px. Tests cover the font setup and the line heights (unit tests, and Playwright at 375 and 1440 px). All checks pass
   - Depends on: T-433
   - Read: DESIGN_HANDOFF §3.3, §3.4, §3.6, §5; `docs/design/design-system/v2.1/spec.md` §5.3, §6; MEMORY D-294
@@ -562,6 +640,7 @@ Total: 456 tasks.
   - Note (2026-12-20): Built as planned (MEMORY D-298). The title font family and the eyebrow case are plain rules in `@layer utilities`, because a `text-*` token cannot set a font family; the body element reads `text-body` (14 px, weight 300); `text-display`, `text-button` and `text-eyebrow` are defined, and Button keeps 14 px until T-434. `text-small` is now 13/18 px, so the error summary links are `inline-block leading-6` to keep the 24 px target size. `findAxeViolations` waits for a non-empty document title before axe runs (MEMORY K-74). The radius list of `cn` knows `menu-item` and `chip`.
 
 - [x] **T-437** · Frontend: Design System v2.1: theme switch
+  - Part: frontend
   - Done when: the theme switch (Light, Dark, System; default System; `spec.md` §3.1, §3.2) sits in the site header after the language switch, built with an own script (`public/theme-preference.js`, loaded by a blocking `<script src>`; next-themes 0.4.6 failed the check below, MEMORY D-299), stored per browser, with the theme class on `<html>` before the first paint; the `themeSwitch.*` keys are in both message files (DESIGN_HANDOFF §7.1). The task first reads the installed next-themes code and checks for the React script warning in development and for the `<html>` class after a Strict Mode remount; if either fails, it stops and proposes the own-script option of `spec.md` §6. Tests: unit and component tests; Playwright for both themes on the built pages, no theme flash on reload, axe contrast in light and dark, the menu by keyboard, and reduce motion. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5)
   - Depends on: T-436
   - Read: DESIGN_HANDOFF §3.1, §5, §7.1, §9; `docs/design/design-system/v2.1/spec.md` §3.1, §3.2, §4, §6; MEMORY D-153, D-294
@@ -569,6 +648,7 @@ Total: 456 tasks.
   - Note (2026-12-20): next-themes 0.4.6 failed the development check (React logged "Encountered a script tag while rendering React component"), so the own-script option of `spec.md` §6 was built (MEMORY D-299). `lib/ThemePreferenceProvider.tsx` inserts the script tag once through `useServerInsertedHTML`, reads the choice and the system setting with `useSyncExternalStore`, and sets the class again in a layout effect after the Strict Mode remount. The PWA service worker caches nothing, so a changed script reaches the user at the next load. A menu opened by keyboard still focuses its first item, not the checked one (MEMORY K-75, for T-434). The site header tab order now has the theme switch after the language switch; four E2E tab-order tests were updated, and the input focus test focuses the email field by Shift+Tab. Hand QA in the light and the dark theme is the developer's step before the merge.
 
 - [x] **T-434** · Frontend: Design System v2.1: component looks
+  - Part: frontend
   - Done when: every component in `components/ui/` and the own shared components match their looks and states in `spec.md` §3.4 and `design.html` (sections 7 and 8), in light and dark, in English and Bengali; the focus behaviour follows §3.2; the new Button size `lg` (44 px, the full-width main button on auth pages, §3.5); the Badge variants neutral and deadline; the site header is 64 px (§3.5, §5.5) with the header controls of §3.4. Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5). Tests cover the new variants and sizes. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Partly implemented v2.1 (T-433, T-436, T-437, T-434; T-435 open)"
   - Depends on: T-437
   - Read: DESIGN_HANDOFF §3, §5, §7, §9; `docs/design/design-system/v2.1/`; MEMORY D-247, D-248, D-249, D-294, D-299, K-75
@@ -577,12 +657,14 @@ Total: 456 tasks.
   - Note (2026-12-20): For the site header, T-434 builds only the 64 px height and the header controls; the site header v2.0 design with the logo mark is T-439 (MEMORY D-303 Q5).
 
 - [x] **T-435** · Frontend: Design System v2.1: form structure changes
+  - Part: frontend
   - Done when: the form changes of `spec.md` §3.5 are built: the hint sits under the input, and the input keeps `aria-describedby` for the error and the hint; fields that share a row use CSS grid with `subgrid`, so the inputs stay on one line; on auth pages the form title is the page `h1` and the tagline a paragraph. The Playwright specs that find headings change with it (`admin-layout`, `two-factor`, `design-system`, `register-page`, `login-page`, `logout`). DESIGN_HANDOFF §7.2, §7.5, §7.9 and §7.11 describe the new structure. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the built state in the DESIGN_HANDOFF §6 row "Design System" says "Implemented v2.1"; the Design System v2.2 changes follow in T-448 (MEMORY D-305)
   - Depends on: T-434
   - Read: DESIGN_HANDOFF §5, §7, §9; `docs/design/design-system/v2.1/spec.md` §3.4, §3.5; MEMORY D-290, D-291, D-294
   - Learn: An accessible field structure with subgrid and `aria-describedby`
 
 - [x] **T-438** · Frontend: logo v1.0 as favicon and app icons
+  - Part: frontend
   - Done when: the favicon, the Apple touch icon and the web app manifest icons come from the logo v1.0 files (`spec.md` §6: `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`, the app icons 192 and 512 px, the maskable icon with `purpose: "maskable"`), copied from `docs/design/logo/v1.0/` (the design folder stays unchanged); the generated placeholder icons (`app/icon.tsx`, `app/apple-icon.tsx`, `app/icon.svg`) are replaced; the brand tokens of `spec.md` §5 exist in light and dark. Tests check the icon links and the manifest icons. All checks pass. After the merge, the DESIGN_HANDOFF §6 row "Logo" says "Partly implemented v1.0 (T-438; T-439 open)"
   - Depends on: T-450
   - Read: DESIGN_HANDOFF §5, §6, §9; `docs/design/logo/v1.0/`; `docs/design/design-system/v2.2/spec.md` §3.7; MEMORY D-297, D-303, D-305
@@ -590,6 +672,7 @@ Total: 456 tasks.
   - Note: the app files are copies of the approved files without their C2PA provenance block: `app/icon.svg` without the `<metadata>` element and the then-unused `xmlns:c2pa` attribute, the four PNGs without their `caBX` chunk (every other chunk byte for byte); `app/favicon.ico` is a byte copy. The manifest uses the dark tiles at the old `/icons/` addresses. The brand tokens are linked as Tailwind colours now, unused until T-439 (MEMORY D-310)
 
 - [x] **T-439** · Frontend: site header v2.1
+  - Part: frontend
   - Done when: the site header matches `docs/design/site-header/v2.1/` (`design.html`, `spec.md`; not v2.0) in light and dark, in English and Bengali, at the four widths, with the logo mark of logo v1.0 next to the app name (`aria-hidden="true"`, no loop in the header; logo `spec.md` §4). The buttons, their order, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.1). Tests cover the new parts. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 rows "Site header" and "Logo" say "Implemented v2.1" and "Implemented v1.0"
   - Depends on: T-438
   - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v2.1/`; `docs/design/logo/v1.0/spec.md` §4; MEMORY D-249, D-299, D-303, D-304, D-305
@@ -598,6 +681,7 @@ Total: 456 tasks.
   - Note: built on the plain `--background`; the aurora field is T-451. The header, the logout alert and the page content share 1180 px with 16 / 24 / 40 px padding. The mark is copied from the inline SVG of `design.html` (the logo files carry a C2PA block). The hairline is its own element with the alpha in its gradient colours, and the round flags are cut by an SVG clip path: both had changed the screenshots from load to load. All baselines were made again; 216 of 224 changed, the 8 focus clips did not (MEMORY D-311)
 
 - [x] **T-440** · Frontend: S-03 Login v2.1
+  - Part: frontend
   - Done when: `/login` and the auth page shared by S-04 to S-06 match `docs/design/S-03/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths; the MidnightPanel goes away, and the tagline and the points sit in the left column from 1024 px and above the card below 1024 px (S-03 v2.1 `spec.md` §2; MEMORY D-297). The page title wraps its last word in `<em>` (DESIGN_HANDOFF §5 "Rules to come"). Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.2 – §7.4). The 2FA step keeps its design-independent look (not in S-03 v2.1; MEMORY D-292). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-03 Login" says "Implemented v2.1"
   - Depends on: T-439
   - Read: DESIGN_HANDOFF §5, §7.2 – §7.4, §9; `docs/design/S-03/v2.1/`; MEMORY D-290, D-292, D-303, D-305
@@ -606,6 +690,7 @@ Total: 456 tasks.
   - Note: built on the plain `--background`; the aurora field is T-451. Two columns 1.1fr / .9fr from 1024 px, one centred column of at most 480 px below, with the tagline and the points above the card; the orbit rings from 768 px (`aria-hidden`). The MidnightPanel, its test and its theme E2E test are gone. The accent word (`accent-word`, with `line-height: 1`, because the Bengali font of the `<em>` made the Bengali title line 2 px taller) wraps the last title word and the tagline text after its last comma (`lib/accent-text-split.ts`; no accent without a space). The submit button light sweep runs once and stops with reduced motion; the show/hide button is 32 px, 44 px on touch, with `aria-controls` and no `aria-pressed`; the help and legal links are 44 px high on touch. The page unit tests find the frame by `authLayout.pointBengaliHelp`. 120 of 224 baselines changed (the 5 auth pages, 4 states and the 8 focus clips). The hand QA was done by the developer (MEMORY D-312; known issues K-80, K-81, K-82; follow-up T-452)
 
 - [x] **T-441** · Frontend: S-04 Register v2.1
+  - Part: frontend
   - Done when: `/register` matches `docs/design/S-04/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440, with the title rule and the 44 px error summary links on touch of DESIGN_HANDOFF §5 "Rules to come". Fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.5). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-04 Register" says "Implemented v2.1"
   - Depends on: T-440
   - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.5, §9; `docs/design/S-04/v2.1/`; MEMORY D-291, D-303, D-305
@@ -613,6 +698,7 @@ Total: 456 tasks.
   - Note: built in `RegistrationForm.tsx` on the T-440 auth frame; fields, order, texts and validation unchanged. The title wraps its last word in `<em>`; the consent labels are 13/20 px (Bengali 21 px) with weight 300; the 409, privacy and login links are 44 px on touch (`pointer-coarse:min-w-11`, not the shared `tap-target`); the error summary keeps its 44 px links; the submit light sweep runs once; the show/hide button is 32 px, 44 px on touch, with `aria-controls`. 24 register baselines changed. The hand QA was done by the developer (MEMORY D-313; known issues K-81, K-83; open design questions G1 and G2 in DESIGN_HANDOFF §6)
 
 - [x] **T-442** · Frontend: S-05 Verification code v1.1
+  - Part: frontend
   - Done when: `/verify-code` matches `docs/design/S-05/v1.1/` (not v1.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440. After "Send code again" the focus goes to the code field, and the neutral note (`role="status"`) announces the new code (DESIGN_HANDOFF §5 "Rules to come"); the page title follows the title rule there. Otherwise fields, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.6). The reactivation mode is not in S-05 v1.1 and is not built here. Tests and E2E specs follow the new structure, with a test for the new focus. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-05 Verification code" says "Implemented v1.1"
   - Depends on: T-440
   - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.6, §9; `docs/design/S-05/v1.1/`; MEMORY D-303, D-305
@@ -620,6 +706,7 @@ Total: 456 tasks.
   - Note: built in `VerificationCodeForm.tsx` on the T-440 auth frame; fields, texts and validation unchanged. The title wraps its last word in `<em>`; the lead text is muted with the email set apart through the `<emailAddress>` tag in the existing `sentToText` values; the summary, the alerts and the note sit above the form, and the status region is always in the page without adding space (margins); the code field is 200 px, mono 18 px; both buttons are in the form, the submit with the sweep and the arrow; after "Send code again" the focus goes to the code field. 16 verify-code baselines changed. The hand QA was done by the developer (MEMORY D-314; known issue K-81; open design questions G1–G4 in DESIGN_HANDOFF §6)
 
 - [x] **T-443** · Frontend: S-06 Reset password v1.1
+  - Part: frontend
   - Done when: the three steps of `/reset-password` match `docs/design/S-06/v1.1/` (not v1.0) in light and dark, in English and Bengali, at the four widths, on the auth page of T-440, with the title rule of DESIGN_HANDOFF §5 "Rules to come". Fields, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.7). Tests and E2E specs follow the new structure. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-06 Reset password" says "Implemented v1.1"
   - Depends on: T-440
   - Read: DESIGN_HANDOFF §5, §7.2, §7.3, §7.7, §9; `docs/design/S-06/v1.1/`; MEMORY D-303, D-305
@@ -627,6 +714,7 @@ Total: 456 tasks.
   - Note: built in `PasswordResetFlow.tsx`, `PasswordResetRequestForm.tsx` and `NewPasswordForm.tsx` on the T-440 auth frame; fields, texts and validation unchanged. Each step title wraps its last word in `<em>`; the blocks are 20 px apart and the alerts 16 px; a link problem alert sits first in the request form's alert group; both submits have the sweep and the arrow; the "request sent" info alert keeps `role="status"`, has `tabindex="-1"` and takes the focus; the link problem alerts keep `role="alert"` without a tabindex; show/hide keeps the changing label and `aria-controls`; "Back to login" is 44 px on touch. The QA items that Playwright can check are E2E tests in `reset-password-page.spec.ts`; the clip test runs with reduced motion. 32 reset baselines changed. S-06 v1.2 needs no app change. The hand QA was done by the developer (MEMORY D-315; known issue K-81; design answers G1–G3 in DESIGN_HANDOFF §6)
 
 - [x] **T-444** · Frontend: S-08 Complete profile v1.3
+  - Part: frontend
   - Done when: `/complete-profile` and the shared user page states (account check) match `docs/design/S-08/v1.3/` (not an older version) in light and dark, in English and Bengali, at the four widths: the wide user page and the page head of S-13 v2.3 (initials avatar, decorative), the identity line before the intro text, the address sheet, and the account check in one glass status sheet over the full content width. The rules of DESIGN_HANDOFF §5 "Rules to come" are built: the full content width, the postal code field gets `maxlength="5"` (it already has `inputmode="numeric"`), "Try again" is Button `secondary` size `sm`, the title rule, and `lang="de"` on the German words inside the Bengali labels through a rich-text tag in `bn.json`. The street field keeps `autocomplete="address-line1"` (MEMORY D-316 Q9). Otherwise fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.8, §7.9). Tests and E2E specs follow the new structure; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-08 Complete profile" says "Implemented v1.3"
   - Depends on: T-439, T-451, T-454
   - Read: DESIGN_HANDOFF §5, §7.3, §7.8, §7.9, §9; `docs/design/S-08/v1.3/`; `docs/design/S-13/v2.3/spec.md` §2; MEMORY D-303, D-305, D-316
@@ -634,6 +722,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-22. The shared parts `UserPage`, `PageHead` and `StatusSheet`, the initials and the marked address labels are built once for S-13 (MEMORY D-322). The account check in its glass sheet also shows on `/profile` and the admin pages; "Try again" stays in the page, busy and with the focus, while the account loads again. 24 baselines changed (complete profile 16, account check 8) and 8 are new (account error). Hand QA by the developer: S-08 compared by its screenshots with `design.html`, not in the running app, because the page opens only for an account without an address. Found: K-86
 
 - [x] **T-445** · Frontend: S-09 Home v2.2
+  - Part: frontend
   - Done when: `/dashboard` matches `docs/design/S-09/v2.2/` (not an older version) in light and dark, in English and Bengali, at the four widths: the wide user page and the account check sheet of T-444 (shared with S-13 v2.3), the title and the profile link as a link card in the link grid. Only the built part; the planned cards are not built. Texts, routes and behaviour do not change (DESIGN_HANDOFF §5, §7.8, §7.10); the title follows the title rule of §5 "Rules to come". Tests and E2E specs follow the new structure; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-09 Home" says "Implemented v2.2"
   - Depends on: T-444
   - Read: DESIGN_HANDOFF §5, §7.8, §7.10, §9; `docs/design/S-09/v2.2/`; `docs/design/S-13/v2.3/spec.md` §2; MEMORY D-303, D-305, D-316
@@ -641,6 +730,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-22. The title and one link card to the profile on the wide user page (MEMORY D-322); the planned cards are not built. 16 dashboard baselines changed. Hand QA by the developer in the running app passed
 
 - [x] **T-446** · Frontend: S-13 Profile v2.3, without the Security section
+  - Part: frontend
   - Done when: `/profile` matches `docs/design/S-13/v2.3/` (not an older version) in light and dark, in English and Bengali, at the four widths, on the wide user page of T-444: the profile head with the initials avatar (decorative, no picture), the settings sheet with the Account and Personal data sections, and the edit form with its field grid. The rules of DESIGN_HANDOFF §5 "Rules to come" are built: the full content width, first name and last name as two values (`registration.firstNameLabel`, `registration.lastNameLabel`), the email in the head and in Account, the Edit button hidden (not removed) while the form is open, the status text under the Edit button in the status region that is always in the page, the title rule, and `lang="de"` on the German words inside the Bengali labels; `profile.nameLabel` is removed from both message files (MEMORY D-305 Q8). The Security section comes in T-456, in the same pull request (package 3, §1). Between the two tasks the built Security card with the 2FA settings stays on the page under the sheet, with its built look and behaviour (DESIGN_HANDOFF §7.11); this state is not released and gets no baselines of its own. Only the built part; the planned sections are not built. The street field keeps `autocomplete="address-line1"` and the disabled outline button its built text colour (MEMORY D-316 Q9). Otherwise fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.8, §7.11). Tests and E2E specs follow the new structure; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). The DESIGN_HANDOFF §6 row "S-13 Profile" changes with T-456, after the merge of the package
   - Depends on: T-445
   - Read: DESIGN_HANDOFF §5, §7.3, §7.8, §7.11, §9; `docs/design/S-13/v2.3/`; MEMORY D-303, D-305, D-316
@@ -648,6 +738,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-22. The page head and one glass sheet with a title column and a content column from 1024 px (MEMORY D-323). The edit form has one, two (from 768 px) or three (from 1280 px) columns, and the postal code field has `maxlength="5"` as on S-08. `profile.nameLabel` is removed. The baselines and the hand QA are those of the package (T-456)
 
 - [x] **T-447** · Frontend: S-25 Not found v2.1
+  - Part: frontend
   - Done when: the 404 page matches `docs/design/S-25/v2.1/` (not v2.0) in light and dark, in English and Bengali, at the four widths, logged in and logged out. The rules of DESIGN_HANDOFF §5 "Rules to come" are built: "Go to the start page" goes to `/dashboard` when the session is known as logged in, else to `/login`; the title wraps the last word of `notFound.title` in `<em>` (no new key); the decorative "404" and the picture are hidden from screen readers. The motion rule of §5 is built: with "reduce motion" the picture stands still, and its loops stop by themselves after 5 s (MEMORY D-305 Q4). Otherwise texts and behaviour do not change (DESIGN_HANDOFF §5, §7.12). The general error page and the offline banner are not built. The page stands between the site header v2.2 and the site footer v1.0, which win over the older header lines of the S-25 v2.1 `spec.md`. Tests and E2E specs follow the new structure, with tests for both link targets; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-25 Not found" says "Implemented v2.1"
   - Depends on: T-439, T-449
   - Read: DESIGN_HANDOFF §5, §7.12, §9; `docs/design/S-25/v2.1/`; MEMORY D-303, D-305, D-316
@@ -655,12 +746,14 @@ Total: 456 tasks.
   - Note: Done on 2026-12-23 (MEMORY D-324). The picture moves once for 4.8 s and comes to rest, in place of loops that stop after 5 s. Next.js sends this page with every route, which adds about 1.5 KB compressed to the HTML of `/login`. Found and fixed in the same pull request: Bengali vowel signs of the accent word were cut on the 404 and the profile title; 100 Bengali baselines changed, only inside the accent word. 16 not-found baselines changed. Hand QA by the developer in the running app passed, with the Bengali titles and the motion
 
 - [x] **T-448** · Frontend: Design System v2.2 changes
+  - Part: frontend
   - Done when: the changes of Design System v2.2 over v2.1 (`docs/design/design-system/v2.2/spec.md` §3.6, §5.6, §7) are built in `components/ui/` and the own shared components, in light and dark, in English and Bengali: the dark `--accent` `#242B44`; 2 px between menu items; the menu close (`menu-out`, 150 ms, `--ease-exit`, opacity 1 → 0 and 4 px up, the focus back on the trigger at once, no animation with "reduce motion"; K-76); Button ghost pressed (`--foreground` 10 %, scale .98); the disabled link (text with `aria-disabled="true"`, not focusable); the checked and disabled checkbox (K-77); the invalid field with focus (2 px `--destructive` border plus the normal focus halo); badges with an icon and the text (success `circle-check`, info `info`, in progress `loader-circle`, error `circle-alert`, deadline `clock`), the turning icon standing still with "reduce motion" (DESIGN_HANDOFF §5); the glass card padding 24 px (32 px from 768 px) and its light shadow. The admin navigation bar and focus ring come in T-449 (MEMORY D-305 Q12). Fields, texts, routes, validation and behaviour do not change (DESIGN_HANDOFF §5). Tests cover the new states. All checks pass. The hand QA is done in the light and the dark theme (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Design System" says "Implemented v2.2", and MEMORY K-76 and K-77 are done
   - Depends on: T-435
   - Read: DESIGN_HANDOFF §5, §6, §9; `docs/design/design-system/v2.2/`; MEMORY D-304, D-305, K-76, K-77
   - Learn: Closing animations that do not delay the focus
 
 - [x] **T-449** · Frontend: S-16 Admin access gate v1.3
+  - Part: frontend
   - Done when: the admin frame, the admin check states, the 2FA gate and "Log in again" match `docs/design/S-16/v1.3/` (not an older version) in light and dark, in English and Bengali, at the four widths: the navigation rail with the Admin badge, the navigation link of Design System v2.3 (the current-page bar, the focus ring inside the item, the icons `building` and `arrow-left`), the checks and the session ended view in one glass status sheet over the full content width, and the 2FA gate over the full content width with the head of S-13 v2.3 (the 2FA mark in place of the avatar) and the shared 2FA settings of T-456 in a glass card with an `h2` title. Only the built admin links; links of later admin pages come with those pages. The disabled outline button keeps its built text colour (MEMORY D-316 Q9). Routes, texts and behaviour do not change (DESIGN_HANDOFF §5, §7.13). Tests and E2E specs follow the new structure; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-16 Admin access gate" says "Implemented v1.3"
   - Depends on: T-444, T-456
   - Read: DESIGN_HANDOFF §5, §7.8, §7.11, §7.13, §9; `docs/design/S-16/v1.3/`; MEMORY D-293, D-300, D-305, D-316
@@ -668,12 +761,14 @@ Total: 456 tasks.
   - Note: Done on 2026-12-23 (MEMORY D-324). The rail, the check states, the 2FA gate and "Log in again" have the look of S-16 v1.3; who may see an admin page, the redirects and the requests did not change. "Try again" stays in the page, busy and with the focus, with the logic shared with the account check. S-17 keeps its basic look in the new grid. The Authorities icon is `building-2`, as drawn in `design.html`. Four mutations of the guard were each caught by the tests. 32 baselines changed (admin gate, authorities) and 16 are new (admin check error, ended admin session). Hand QA by the developer in the running app passed, with a real authenticator app
 
 - [x] **T-450** · Frontend: visual regression with Playwright screenshot comparison
+  - Part: frontend
   - Done when: Playwright screenshot tests compare the built pages and the Design System states that built pages show with stored baselines, in light and dark, in English and Bengali, at the four widths of DESIGN_HANDOFF §8.1; the motion is off for the screenshots ("reduce motion"); the baselines are stored in the repository and checked in CI; a short guide says how a task updates a baseline after an approved design change. All checks pass
   - Depends on: T-448
   - Read: DESIGN_HANDOFF §8.1, §9; MEMORY D-304, D-305
   - Learn: Visual regression tests with screenshot baselines
 
 - [x] **T-451** · Frontend: aurora background behind the site header
+  - Part: frontend
   - Done when: the aurora field of `docs/design/site-header/v2.2/spec.md` §2 shows behind the site header and the top of the page, in light and dark, in English and Bengali, at the four widths; the site footer has no background of its own, so the field shows through where it reaches the footer (site-footer v1.0 `spec.md` §2); the texts on it keep the contrast of DESIGN_HANDOFF §5; it is decorative (hidden from screen readers). Only the screenshots it reaches change, and they stay stable from load to load (RULES §10.4). Tests cover it; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5)
   - Depends on: T-439, T-454
   - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v2.2/`; `docs/design/site-footer/v1.0/spec.md` §2; `docs/design/design-system/v2.3/`; RULES §10.4; MEMORY D-305, D-311, D-316, D-320
@@ -682,6 +777,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-22. The hand QA (DESIGN_HANDOFF §9 steps 4–5) by the developer passed, in both themes and both languages. The field is its own layer in the root layout behind every page, one window high plus a part that fades out, so the page length never changes it (MEMORY D-321). The measuring found only the footer texts below 4.5:1; they use `--muted-foreground` now. The contrast test (`tests/e2e/aurora-field.spec.ts`) covers every page in `support/built-pages.ts`; a later page task adds its page there. All 224 baselines were renewed
 
 - [x] **T-452** · Frontend: stable screenshots of the admin, complete-profile, dashboard, profile and reset password pages and the language menu
+  - Part: frontend
   - Done when: the screenshots `admin-gate-dark-bn-375`, `admin-gate-light-en-375`, `admin-gate-light-bn-375`, `admin-gate-light-bn-768`, `admin-authorities-dark-bn-768`, `admin-authorities-dark-en-768`, `complete-profile-dark-bn-768`, `complete-profile-light-en-375`, `dashboard-light-bn-375`, `dashboard-light-en-375`, `profile-light-bn-375`, `profile-light-en-375`, `reset-new-password-light-en-768`, `language-menu-light-en-1440` and `login-light-en-1024` (CI: 748 changed pixels, colour step 1, MEMORY K-81) are measured from load to load: it is proven whether the change already happens on `main`, and the cause is found by removing one property at a time on clean copies. The proven cause, the partial redraw of the browser, is turned off in the test browser, the same locally and in CI, never with a higher pixel cap (RULES §10.4, MEMORY D-318). `login-light-en-1024` and `language-menu-light-en-1440` are never noisy locally, so their cause is not proven and they stay open in MEMORY K-81. After the new baselines, a second update with `--update-snapshots=all` changes no file, and several clean full runs pass. The private `getVerticalGap` copies in `tests/e2e/register-page.spec.ts` and `tests/e2e/field-structure.spec.ts` move to the shared helper in `tests/e2e/support/layout-helpers.ts` (MEMORY D-178, D-314). It is done before T-455, so the next page tasks build on stable tests (MEMORY D-317 P14), and before T-454, because the site footer renews every page baseline and an unstable screenshot could then not be told from a real change (MEMORY D-316 Q8). All checks pass
   - Depends on: T-440, T-453
   - Read: RULES §10.4; MEMORY D-311, D-312, D-313, D-314, D-315, D-316, D-317, K-81
@@ -689,6 +785,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-22. The noise was already on `main`: 13 of the 15 shots and seven others had two pictures in 20 loads. Cause: after a late change the browser redraws only a part of a tile, and its edges come out differently. The app does not change; `tests/visual/support/start-browser-server.sh` starts the test browser with `--disable-partial-raster`, locally and in CI. 24 of 224 baselines changed (at most 9 pixels, step 25), none of the focus clips; a second update changed no file, three full runs passed (66 tests each), and 20 loads of 66 shots gave one picture each. A colour token changed by one step still failed all 33 light tests. Open: the cause for `login-light-en-1024` and `language-menu-light-en-1440` is not proven (MEMORY K-81). The private `getVerticalGap` copies are gone. Decisions Q1 – Q5 in MEMORY D-318
 
 - [x] **T-453** · Frontend: site header v2.2 home link
+  - Part: frontend
   - Done when: the logo and the app name in the site header are one link, as in `docs/design/site-header/v2.2/` (`spec.md` §3): it opens `/dashboard` when the session is known as logged in, else `/` (an empty page until S-01 is built, MEMORY K-84); its accessible name is `layout.appName` and the logo stays hidden from screen readers; `aria-current="page"` on the page it opens; the 2 px `--ring` focus outline, no hover change, pressed scale .98 (no scale with "reduce motion"), at least 44 px high on touch screens; it is first in the focus order. It uses `next/link`, because the UI language is in a cookie and not in the URL (MEMORY D-316 Q9). The look at rest does not change, so no screenshot changes. The other header controls keep their order, texts and behaviour (DESIGN_HANDOFF §5, §7.1), with one fix: while one of the header menus is open, a press on another header control only closes that menu and gives the focus to its trigger, as Design System v2.3 asks (MEMORY D-307, D-317 P1 A). Tests cover both targets, `aria-current` and the focus order; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Site header" says "Implemented v2.2"
   - Depends on: T-439
   - Read: DESIGN_HANDOFF §5, §7.1, §9; `docs/design/site-header/v2.2/`; MEMORY D-249, D-311, D-316, K-84
@@ -697,6 +794,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-22. The hand QA (DESIGN_HANDOFF §9 steps 4–5) by the developer passed: the by-eye compare with site-header v2.2 `design.html` (logged out and logged in, light and dark), the focus ring, no hover change, both targets (`/` and `/dashboard`), and a click on Log out with an open menu that only closed the menu. The home link is `SiteHeaderHomeLink` with `next/link`. While a header menu is open, the header lets every press through to the menu's click blocker and only the open trigger takes presses (`closes-open-menu-on-click`); the focus after a press outside a menu now waits for the end of the same kind of press, which fixes a lost focus after a touch tap on the main code. No screenshot changed. Decisions P1 – P17 in MEMORY D-317. The four unstable closing-menu tests were removed and the developer checks the close motion by hand (MEMORY K-85, D-317 P17); two new tests prove the focus after a close by a choice and by a click outside. The login shot noise is in K-81; T-452 did not find its cause, so it stays open there
 
 - [x] **T-454** · Frontend: site footer v1.0
+  - Part: frontend
   - Done when: every page, logged in or out (user, auth and admin pages and the 404 page), ends with the one footer of `docs/design/site-footer/v1.0/` in light and dark, in English and Bengali, at the four widths; on a page shorter than the window it sits at the bottom of the window. It holds the still 20 px logo mark (hidden from screen readers), the copyright line and the links Impressum, Datenschutz and AGB (`lang="de"`, same targets and same tab as today) in a `nav` landmark; it comes last in the focus order. The centred legal links of the auth pages go away. The texts are in the new group `siteFooter` in both message files, and the four `authLayout.footer*` keys are removed (MEMORY D-316 Q4). New text: "© {year} Behördenbrief Assistant. All rights reserved." / "© {year} Behördenbrief Assistant. সর্বস্বত্ব সংরক্ষিত।", with the app name in `lang="de"`. The year is the current year; a unit test proves it. Only the visual test helper sets a fixed year (MEMORY D-316 Q5). Every page baseline is renewed (RULES §10.4), once, together with T-451 (package 1, §1). UI_DESIGN §7 and SCREENS §4 name the footer in place of the links under the card. Tests and E2E specs follow the new structure; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "Site footer" says "Implemented v1.0"
   - Depends on: T-452, T-453, T-455
   - Read: DESIGN_HANDOFF §5, §7.1, §7.2, §9; `docs/design/site-footer/v1.0/`; `docs/design/logo/v1.0/spec.md`; RULES §10.4; MEMORY D-309, D-311, D-312, D-316
@@ -704,6 +802,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-22. The hand QA (DESIGN_HANDOFF §9 steps 4–5) by the developer passed, in both themes and both languages. The footer sits in the root layout after `<main>`. The server keeps the year for up to one hour and the browser clock corrects it; the visual tests stay the same when the server is in another year. The text colour differs from `design.html` on purpose (T-451, MEMORY D-321)
 
 - [x] **T-455** · Frontend: S-03 v2.2, S-04 v2.2 and S-05 v1.2 follow-up
+  - Part: frontend
   - Done when: the built auth pages follow `docs/design/S-03/v2.2/`, `docs/design/S-04/v2.2/` and `docs/design/S-05/v1.2/`. S-04: the consent labels are `text-small` 13/18 px at weight 400 and the open disclaimer text is `text-small` 13/18 px at weight 300 (both Bengali 13/21 px); "Rechtsberatung" has `lang="de"` through a rich-text tag inside the existing values of both message files (the words and the key stay). S-05: the code digits have weight 400. The focused info and success alerts have `role="status"`: S-05 the success alert; S-03 session ended, password changed and account deleted; S-04 the two account alerts (MEMORY D-316 Q1). A wrong login on S-03 still moves no focus (MEMORY D-312 P2 A, D-316 Q2). Nothing else changes: fields, texts, validation and behaviour stay (DESIGN_HANDOFF §5, §7.4 – §7.6). Tests cover each change; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 rows say "Implemented v2.2" (S-03, S-04) and "Implemented v1.2" (S-05)
   - Depends on: T-440, T-441, T-442, T-452, T-453
   - Read: DESIGN_HANDOFF §5, §7.4, §7.5, §7.6, §9; `docs/design/S-03/v2.2/`; `docs/design/S-04/v2.2/`; `docs/design/S-05/v1.2/`; MEMORY D-312, D-313, D-314, D-316
@@ -711,6 +810,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-22. The hand QA of S-04 (DESIGN_HANDOFF §9 steps 4–5) by the developer passed: the consent labels and the open disclaimer next to S-04 v2.2 `design.html`, English dark and Bengali light, at desktop width and 375 px. "Rechtsberatung" is marked with the rich-text tag `<german>`; the six alerts get `role="status"` at the call sites. On the old code 11 unit tests and 15 E2E tests failed on their own assert; the mutations failed only their traced tests. 24 register baselines changed (the older plan expected 32), no S-03 or S-05 shot; a second update changed no file. Unit 1220 passed with 100 % coverage, full E2E 565 passed, visual 66 passed. The CI job `visual` now prints the browser container log after a successful start too. The S-03 gap questions G1 – G3 stay open for the design team. Decisions Q1 – Q4 in MEMORY D-319
 
 - [x] **T-456** · Frontend: S-13 v2.3 Security section and the shared 2FA settings
+  - Part: frontend
   - Done when: the Security section of `/profile` matches `docs/design/S-13/v2.3/` in light and dark, in English and Bengali, at the four widths, as the third section of the settings sheet of T-446: the password change form (the "Change password" button is hidden, not removed, while it is open) and every state of the 2FA settings, with loading, load error and setup in the look of `docs/design/S-16/v1.3/` §2.4 (S-13 v2.3 does not draw them). The submit "Turn off 2FA" is the filled red button of S-13 v2.3 as a new button variant; its name is decided in this task, and the outline `destructive` variant of the Design System stays (MEMORY D-316 Q6). The show/hide buttons keep their changing label and get `aria-controls`, no `aria-pressed` (DESIGN_HANDOFF §5). The 2FA settings stay one shared component, so the admin 2FA gate shows the new look inside its built page until T-449. Fields and their order, texts, validation and behaviour do not change (DESIGN_HANDOFF §5, §7.11). Tests and E2E specs follow the new structure; every QA item that Playwright can check is an E2E test. All checks pass. The hand QA is done (DESIGN_HANDOFF §9 steps 4–5). After the merge, the DESIGN_HANDOFF §6 row "S-13 Profile" says "Implemented v2.3"
   - Depends on: T-446
   - Read: DESIGN_HANDOFF §5, §7.3, §7.11, §7.13, §9; `docs/design/S-13/v2.3/`; `docs/design/S-16/v1.3/spec.md` §2.4; MEMORY D-292, D-300, D-316
@@ -721,6 +821,7 @@ Total: 456 tasks.
 ### M04 Continuous Integration
 
 - [ ] **T-061** **[Developer]** · GitHub secrets for CI
+  - Part: other
   - Done when: The CI secrets of ARCHITECTURE §11.3 needed for E2E (Stripe test mode) are set in GitHub; backend tests need no secret (MEMORY D-116)
   - Depends on: T-004
   - Read: ARCHITECTURE §11; SECURITY §13
@@ -728,6 +829,7 @@ Total: 456 tasks.
   - Note: Partial status: `STRIPE_TEST_SECRET_KEY` (Stripe sandbox, `sk_test_…`) set on 2026-12-03; `STRIPE_TEST_WEBHOOK_SECRET` open, see MEMORY K-43 (decided in T-377).
 
 - [x] **T-062** · CI: backend lint and types
+  - Part: other
   - Done when: `ci.yml` job runs `uv sync --locked`, `ruff check`, `ruff format --check` and `mypy` on every pull request
   - Depends on: T-004, T-010
   - Read: ARCHITECTURE §13; RULES §1.5
@@ -735,6 +837,7 @@ Total: 456 tasks.
   - Note: `.github/workflows/ci.yml`, job `backend` on `ubuntu-26.04` in `server_side/`, 10-minute timeout: `pull_request` and `push` to `main`, `permissions: contents: read`, checkout without stored credentials, a new run cancels the older one except on `main`; `actions/checkout` v7.0.1 and `astral-sh/setup-uv` v10.4.1 pinned to commit SHAs; uv 0.13.6 and Python 3.14.10 as in `server_side/Dockerfile`; uv cache keyed on `server_side/uv.lock`. Failure proof: a mypy error made in the GitHub web editor on a throwaway branch turned the job red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47020641733) (MEMORY D-127).
 
 - [x] **T-063** · CI: backend tests
+  - Part: other
   - Done when: The job starts the database with `supabase/setup-cli` (pinned version) and `supabase db start`, creates the TestDB, runs pytest against it with coverage ≥ 80 % and uploads the Allure results as an artifact (MEMORY D-116)
   - Depends on: T-062, T-040
   - Read: ARCHITECTURE §13; RULES §10
@@ -742,6 +845,7 @@ Total: 456 tasks.
   - Note: Job `backend` in `ci.yml`, timeout 15 minutes: `supabase/setup-cli` v3.2.0 pinned to its commit SHA with Supabase CLI 3.4.0 (as in the README); `supabase db start` from the repository root (38–63 s in CI); TestDB created with the README `docker exec … psql` command; one pytest run with `--cov=app --cov-fail-under=80 --alluredir=allure-results`, `TEST_DATABASE_URL` (public local default, not a secret) only on that step; `actions/upload-artifact` v7.0.2 pinned to its commit SHA, `if: always()`, kept 14 days. Failure proof on the throwaway PR #73 (closed without merging), both changes made in the GitHub web editor: a failing test turned the test step red (run #6, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47028150981; the Allure results were still uploaded), and running only one test file turned it red on the coverage gate alone (run #8, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47029760061; 39.68 %) (MEMORY D-128).
 
 - [x] **T-064** · CI: Python dependency audit
+  - Part: other
   - Done when: `pip-audit` runs in the backend job
   - Depends on: T-062
   - Read: SECURITY §12; ARCHITECTURE §13
@@ -749,6 +853,7 @@ Total: 456 tasks.
   - Note: Step "Audit dependencies (pip-audit)" in job `backend`, right after `uv sync --locked`: `pip-audit` 2.10.1 (dev dependency) checks all packages of `uv.lock` (main and dev, exported with `uv export --quiet --locked`) against OSV with `--require-hashes --disable-pip --strict --aliases on`; any known vulnerability fails the step. Failure proof on the throwaway PR #76 (closed without merging): a `flask==2.2.4` line added in the GitHub web editor turned the audit step red with GHSA-m2qf-hxjv-5gpq and GHSA-68rp-wp8r-4726 (run #13, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47044950088) (MEMORY D-129).
 
 - [x] **T-065** · CI: frontend checks
+  - Part: other
   - Done when: A frontend job runs `npm ci`, ESLint, `tsc --noEmit` and Vitest with coverage ≥ 70 %
   - Depends on: T-062, T-013
   - Read: ARCHITECTURE §13
@@ -756,6 +861,7 @@ Total: 456 tasks.
   - Note: Job `frontend` in `ci.yml` on `ubuntu-26.04` in `client_side/`, 10-minute timeout, in parallel with `backend`: `actions/setup-node` v7.2.0 pinned to its commit SHA with Node.js 26.14.0 as in `client_side/Dockerfile`, npm cache keyed on `client_side/package-lock.json`; `npm ci` → `npm run lint` → `npx next typegen` → `npx tsc --noEmit` → `npm run test -- --coverage` (fails below 70 % line coverage). `next typegen` is needed because Next.js generates `LayoutProps` into `.next/`, which a clean checkout does not have; without it, `tsc` failed with TS2304 in a clean clone. Green run on PR #77 (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47049550456). Failure proofs on the throwaway PR #78 (closed without merging), one isolated change per run, each first checked locally in a clean clone in the `node:26.14.0-trixie-slim` container: (A) a restricted Supabase import turned the lint step red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47050254809); (B) a wrong argument type turned the tsc step red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47050930587); (C) a wrong expected value turned the test step red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47051597117); (D) running only one test file turned it red on the coverage gate alone, 3.77 % with all 16 tests passing (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47053596740) (MEMORY D-150).
 
 - [x] **T-066** · CI: frontend build, audit and type check
+  - Part: other
   - Done when: The job runs `npm audit`, `next build` and fails if `schema.d.ts` changes after `generate:api-types`
   - Depends on: T-065, T-054
   - Read: ARCHITECTURE §10, §13
@@ -763,6 +869,7 @@ Total: 456 tasks.
   - Note: New steps in job `frontend` (timeout stays 10 minutes): `npm audit --audit-level=high` right after `npm ci` (all packages of `package-lock.json`, dev packages too); `npm run build` after the tests, with `NEXT_TELEMETRY_DISABLED=1` and no `NEXT_PUBLIC_*` values; then `astral-sh/setup-uv` v10.4.1 (same SHA as the backend job) with uv 0.13.6 and Python 3.14.10, `uv sync --locked` in `server_side/`, `npm run generate:api-types` with the invented public test values of `server_side/tests/conftest.py` on that step only, and `git diff --exit-code` on `lib/api/openapi.json` and `lib/api/schema.d.ts` only (`next-env.d.ts` is ignored). The first green run took 63 s (the proof runs, which stopped at their red step, took 22–55 s). Green run on PR #80 (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47099365573). Threshold proven lock-only: lodash 4.17.20 (rated high) exits 0 with `--audit-level=critical` and 1 with `--audit-level=high`. Failure proofs on the throwaway PR #79 (closed without merging), one isolated change per run, each first checked locally in a clean clone in the `node:26.14.0-trixie-slim` container: (A) lodash 4.17.20 turned the audit step red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47065440560); (B) `new Date()` in a Server Component turned the build step red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47094617737); (C1) a backend docstring change without new API types turned the API types check red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47096374344); (C2) a hand edit of `schema.d.ts` turned the API types check red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47098075950) (MEMORY D-151).
 
 - [x] **T-067** · CI: Docker build
+  - Part: other
   - Done when: A job builds the server image
   - Depends on: T-062, T-029
   - Read: ARCHITECTURE §13
@@ -770,6 +877,7 @@ Total: 456 tasks.
   - Note: Job `docker` in `ci.yml` on `ubuntu-26.04` in `server_side/`, 10-minute timeout, in parallel with `backend` and `frontend`: checkout as in the other jobs (same SHA, no stored credentials), then plain `docker build --tag behoerdenbrief-server:ci .` (the runner's Docker uses BuildKit, so no new action), then a smoke test: the container starts with `APP_ENV=production` and the invented public test values of `server_side/tests/conftest.py` (on that step only, passed with `--env NAME`), and the step waits up to 30 s for `GET /health`; if it does not answer, the step prints the container log and fails. Nothing is pushed: no registry, no login, no secret; `permissions: contents: read` stays. Green run on PR #82 (run 32, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47118379932). Failure proofs on the throwaway PR #81 (closed without merging), one isolated change per run, each first checked locally in a clean clone with Docker Desktop: (P1) the Dockerfile copies a folder that does not exist, and only the build step turned red (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47106646658); (P2) `app/main.py` imports the dev-only package `pytest`: the build passed, and only the smoke test turned red with `ModuleNotFoundError` (https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47107030674) (MEMORY D-152).
 
 - [x] **T-068** · Dependabot
+  - Part: other
   - Done when: `.github/dependabot.yml` for uv, npm, GitHub Actions, Docker and Docker Compose
   - Depends on: T-062
   - Read: SECURITY §12
@@ -778,6 +886,7 @@ Total: 456 tasks.
   - Note: Check on 2026-12-03 after the merge of PR #83 (commit 108a80a): `.github/dependabot.yml` is on `main`; Dependabot alerts and security updates are on, with no open alert. There was no Dependabot pull request and no version update job yet: the dependency graph still showed commit 4d5ea6d, and the Dependabot tab said "Dependabot version updates aren't configured yet", with no error. Most likely GitHub had not processed the push yet; re-check in MEMORY K-44.
 
 - [x] **T-069** **[Developer]** · Required CI checks on `main`
+  - Part: other
   - Done when: Branch protection requires all CI jobs to pass before merge
   - Depends on: T-063, T-066, T-067
   - Read: RULES §11.1
@@ -788,12 +897,14 @@ Total: 456 tasks.
 ### M05 Users and Authentication
 
 - [x] **T-070** **[Developer]** **[Check K-08]** · Supabase Auth settings
+  - Part: backend
   - Done when: Email signup with code, 30-day user sessions and TOTP MFA are configured in `supabase/config.toml` (MEMORY D-039); the leaked-password check of the production plan is checked; K-08 result in MEMORY.md
   - Depends on: T-388
   - Read: SECURITY §4.1–§4.2
   - Learn: Auth provider settings
 
 - [x] **T-071** **[Check K-04]** · Supabase token verification and claims
+  - Part: backend
   - Done when: The claim names for MFA level and authentication time are confirmed (the verification method is decided in MEMORY D-053), and whether the authentication time stays the same when the token is refreshed (needed for T-393); result in MEMORY.md
   - Depends on: T-070
   - Read: SECURITY §4.2–§4.3; API_DESIGN §2.4
@@ -801,6 +912,7 @@ Total: 456 tasks.
   - Note: Checked on 2026-12-04 with a check script outside the repository against the local Supabase, with one test user that the developer deleted afterwards: email code, password login, two refreshes, TOTP step, two refreshes, second password login. All 8 access tokens have `alg` ES256, the `kid` of the local JWKS key, a valid signature and `aud` `authenticated`. MFA level: `aal`; authentication time: `amr` (`{method, timestamp}`); no `auth_time` claim. A refresh keeps the `amr` timestamps, `session_id` and `aal`, also after TOTP; only `iat` and `exp` change. 46 checks passed; each of the 18 failure variants failed exactly its target checks. Result in MEMORY K-04 and D-172.
 
 - [x] **T-072** **[Check K-05]** · Signup verification code
+  - Part: backend
   - Done when: It is tested in the local Supabase (emails in Mailpit) whether "Confirm signup" can send a 6-digit code and how the backend checks it; the chosen way is in MEMORY.md
   - Depends on: T-070
   - Read: ARCHITECTURE §7.8, §13.5; API_DESIGN §4.2
@@ -808,6 +920,7 @@ Total: 456 tasks.
   - Note: Checked on 2026-12-04 with a check script outside the repository against the local Supabase (emails in Mailpit), with four test users that the developer deleted afterwards: sign-up, password login before confirming, wrong, right and used code, logout of the returned session, refresh and user call after the logout, password login after confirming, resend after 61 seconds, `type` `email`, and a code tried after 10432 seconds. The "Confirm signup" email sends a 6-digit code; `POST /auth/v1/verify` confirms it (`200`); wrong, used and expired codes get `403 otp_expired`; after a resend only the new code works; `type` `signup` and `email` both work. 41 checks passed; each of the 41 failure variants failed only its check. Result in MEMORY K-05 and D-173; new open checks K-47 and K-48.
 
 - [x] **T-073** · Table `users`
+  - Part: backend
   - Done when: Migration and model with all columns, checks, indexes, RLS deny-all and the `updated_at` trigger; downgrade works; integration test
   - Depends on: T-040
   - Read: DATA_MODEL `users`, §1, §7, §8
@@ -815,6 +928,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-05. Migration `702f98213465_add_users_table` (after `36e00defc17a`) creates the customer number sequence, the table with 9 CHECKs, 4 unique constraints, the foreign key with `RESTRICT` and 3 indexes, enables RLS without policies, revokes the rights on the table and the sequence, and attaches `set_updated_at_on_users`; the downgrade drops the table and the owned sequence. Model `User`; `AccountStatus` and `UserRole` in `constants.py`. 52 test cases in `tests/integration/features/users/test_users_table.py`, including the `compare_metadata` test; all 485 tests passed with 100% coverage. Each of the 24 failure variants failed its target test. The file was made with `alembic revision -m`, because autogenerate could not connect from Windows (MEMORY K-49). Decisions in MEMORY D-174.
 
 - [x] **T-074** · Table `authorities`
+  - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-073
   - Read: DATA_MODEL `authorities`
@@ -822,6 +936,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-05. Migration `5e93c88baaae_add_authorities_table` (after `702f98213465`) creates the helper function `text_array_values_are_trimmed_with_length_between`, the table with 6 CHECKs and the unique index on `lower(display_name)`, enables RLS without policies, revokes the rights on the table and `EXECUTE` on the function (also from `PUBLIC`), and attaches `set_updated_at_on_authorities`; the downgrade drops the table and the function. Model `Authority`; `app/database_models.py` imports every feature's `models.py` for `migrations/env.py`. 44 test cases in `tests/integration/features/authorities/test_authorities_table.py`; the `compare_metadata` test of T-073 became the `alembic check` test in `tests/integration/test_database_models.py`; all 529 tests passed with 100% coverage. Each of the 25 failure variants failed its target test. The file was made with `alembic revision -m` (MEMORY K-49). Decisions in MEMORY D-175.
 
 - [x] **T-075** · Token verification
+  - Part: backend
   - Done when: `core/security.py` verifies a Supabase access token with the JWKS public keys (signature, expiry, audience) and reads user id, role, MFA level and authentication time; unit tests with test tokens
   - Depends on: T-071, T-014
   - Read: SECURITY §4.3
@@ -829,6 +944,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-05. `core/security.py` has `SupabaseJsonWebKeySetCache` (keys from `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`, kept 10 minutes, fetch for an unknown `kid` at most every 30 seconds, 30-second wait after a failed fetch, timeout 3 seconds, no retry, one lock) and `SupabaseAccessTokenVerifier` (`verify_access_token` returns `VerifiedAccessToken`; `InvalidTokenError` gives `401 invalid_token`, `TokenVerificationUnavailableError` gives `503 service_unavailable`; the client gets only the general title, the reason only goes into the log). New required setting `SUPABASE_JWT_ISSUER` and new checks for `SUPABASE_URL` in `core/config.py`, with `.env.example`, CI and README "Local development" step 6. Test helper `tests/support/manual_clock.py`. 86 tests in `tests/unit/core/test_security.py` with test tokens signed by a key made in the test, without network; 4 new tests (24 cases) in `test_config.py`; 4 `ManualClock` tests in `test_date_and_time.py`; all 648 tests passed with 100% coverage. Each of the 30 failure variants failed its target test. `pyjwt[crypto]` added and `httpx` moved to the main dependencies in a separate commit. Decisions in MEMORY D-176.
 
 - [x] **T-076** · Current user
+  - Part: backend
   - Done when: `get_current_user` loads the user for the token; missing or invalid token → 401; deleted or purged → `403 account_deleted`; API tests
   - Depends on: T-075, T-073, T-035
   - Read: API_DESIGN §2.2, §3.3
@@ -836,6 +952,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-05. `get_current_user` in `core/dependencies.py` reads the Bearer header with `HTTPBearer(auto_error=False)`, checks the token with the one `SupabaseAccessTokenVerifier` in `app.state`, and loads the account with `get_user_by_id` in `features/users/repository.py`. No Bearer token → `401 authentication_required`; invalid token, no `users` row or status `registered` → `401 invalid_token`; `deleted` or `purged` → `403 account_deleted`. Both `401` answers send `WWW-Authenticate: Bearer` through the new `AppException.headers`. It returns `AuthenticatedUser` (type `CurrentUser`). `create_app` stores one `SystemClock` and one verifier in `app.state`; `get_clock` and `get_access_token_verifier` read them. The token test helpers moved to `tests/support/access_tokens.py`; `test_security.py` still has 86 tests. 23 API test cases in `tests/api/test_current_user.py` on the TestDB with a test-only route that exists only in the fixture, 2 repository integration tests, and new tests in `test_dependencies.py`, `test_main.py` and `test_problem_details.py`; all 680 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 22 failure variants failed its target test. No new dependency. Decisions in MEMORY D-177.
 
 - [x] **T-077** · Access levels Active user and Plan user
+  - Part: backend
   - Done when: Dependencies for Active user (`profile_incomplete`) and Plan user (`account_read_only`, a placeholder that always allows until M11); API tests
   - Depends on: T-076
   - Read: API_DESIGN §2.2
@@ -843,6 +960,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-06. `get_active_user` in `core/dependencies.py` takes `CurrentUser` and lets only `active` pass; any other status (today `verified`) gets `403 profile_incomplete` and one INFO log line without ids. `get_plan_user` takes `ActiveUser`, so a `verified` account also gets `403 profile_incomplete` there; until T-206 adds the subscription check, it lets every active user pass. Routes use the types `ActiveUser` and `PlanUser`. `ProfileIncompleteError` and `AccountReadOnlyError` (both `403`, no `WWW-Authenticate`) are in `core/security.py`; nothing raises `AccountReadOnlyError` before T-206. The shared fixtures of the API tests moved to `tests/api/conftest.py`, and the shared values and helpers to `tests/support/authenticated_requests.py`; all 23 cases of `test_current_user.py` still pass. 15 API test cases in `tests/api/test_access_levels.py`; all 695 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 8 failure variants failed its target tests. No new dependency. Decisions in MEMORY D-178.
 
 - [x] **T-078** · Last activity
+  - Part: backend
   - Done when: An authenticated request sets `last_login_at` when it is older than one day; tests with the injected clock
   - Depends on: T-076, T-046
   - Read: API_DESIGN §2.5
@@ -850,6 +968,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-06. `get_current_user` in `core/dependencies.py` takes the clock from `get_clock` and, after all status checks, writes `last_login_at` when it is empty or older than 24 hours (`LAST_ACTIVITY_UPDATE_INTERVAL` in `features/users/constants.py`); a value exactly 24 hours old is kept. A fresh value sends no query; an outdated one is written with one conditional `UPDATE` by `update_last_login_at` in `features/users/repository.py`. The write is part of the request's transaction, so a request that fails later (for example `403 profile_incomplete`) keeps the old value. `save_user` got `last_login_at`, and the new `read_last_activity` in `tests/support/authenticated_requests.py` reads the row with a new session. 14 API test cases in `tests/api/test_last_activity.py`, including a check that a fresh value sends no `UPDATE`, and 4 repository integration tests; all 713 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 7 failure variants failed its target tests on their own assertions. No new dependency. Decisions in MEMORY D-179.
 
 - [x] **T-393** · 30-day user session limit
+  - Part: backend
   - Done when: `get_current_user` rejects a token whose session started 30 days or more ago with `401 session_expired` and revokes that Supabase session; the session start comes from the claim confirmed in T-071; tests with the injected clock one second before, at and after 30 days, with mutation checks
   - Depends on: T-076, T-071, T-046, T-082
   - Read: SECURITY §4.2; API_DESIGN §2.2, §3.3; MEMORY D-170
@@ -857,6 +976,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-10. `get_current_user` in `core/dependencies.py` checks the session start (`session_started_at`, the smallest `amr` time) after the token check and the general limit per user, before the account is read. 30 days or more (`USER_SESSION_LIFETIME` in `core/security.py`) → `401 session_expired` (`SessionExpiredError`, with `WWW-Authenticate: Bearer`), one INFO line without ids, and the current Supabase session is ended with `revoke_sessions`; a failed end keeps the answer, with one WARNING line with only the error type. `create_app` stores one `SupabaseAuthenticationAdapter` in `app.state`; `get_authentication_adapter` reads it, and the API tests use the fake. 9 API test cases in `tests/api/test_session_limit.py` and new tests in `test_dependencies.py`, `test_main.py` and `test_exceptions.py`; all 1022 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 17 failure variants failed its target tests. No new dependency. K-56 done. Decisions in MEMORY D-184.
 
 - [x] **T-079** · Rate limiter
+  - Part: backend
   - Done when: `core/rate_limit.py` counts requests in Redis per key and window; exceeded → `429 rate_limited` with `Retry-After`; tests
   - Depends on: T-022, T-030
   - Read: SECURITY §11; API_DESIGN §1.9
@@ -864,6 +984,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-09. `core/rate_limit.py` has `RateLimit` (name, limit, window in seconds and the required switch `allow_requests_when_store_unavailable`) and `RateLimiter.check_rate_limit(rate_limit, identifier)`. It counts in fixed windows: the window number comes from the injected clock, and one Redis transaction (`INCR` and `EXPIRE … NX`) changes the counter with the key `rate_limit:<name>:<window>:<identifier>`. Over the limit → `429 rate_limited` with `Retry-After` (seconds until the window ends, rounded up); for this, `AppException` got `get_response_headers()`. If Redis cannot be reached or does not answer within 1 second, the switch of the limit decides: the request passes, or the answer is `503 service_unavailable`; one WARNING line without the identifier. `create_app` stores the limiter in `app.state` (`get_rate_limiter` in `core/dependencies.py`) and closes the Redis client when the app stops. New settings `REDIS_URL` (required) and `TEST_REDIS_URL` (database 1 to 15, never the same as `REDIS_URL`). Only the Redis tests use a real Redis (`docker compose up -d redis` locally, a service container in CI); all other tests use an in-memory counter store. 788 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 26 failure variants failed its target tests, each with at least one failure on its own assertion or `pytest.raises`. New dependency `redis` 8.2.0 (uploaded 2026-11-23). No route uses the limiter yet; T-080 adds the groups. Decisions in MEMORY D-180.
 
 - [x] **T-080** · Rate limit groups
+  - Part: backend
   - Done when: The groups general, authentication, upload, chat and export with the values of SECURITY §11 can be attached to routes; tests
   - Depends on: T-079, T-076
   - Read: SECURITY §11
@@ -871,6 +992,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-09. `core/rate_limit_groups.py` has the six groups (`general_ip`, `general_user`, `authentication`, `upload`, `chat`, `export`). Each has its SECURITY §11 value from an optional setting, a fixed window (export: one day from 00:00 UTC) and a Redis-down rule (the two general groups fail open, the others fail closed). `core/client_ip_address.py` finds the client IP address with the new setting `TRUSTED_PROXY_COUNT` (default 0: the direct connection) and builds an HMAC-SHA256 identifier with the new required secret `RATE_LIMIT_IP_HASH_KEY` (IPv6 per /64). Without an address, the identifier is `unknown`, with one WARNING line. `GeneralRateLimitMiddleware` counts every request except `/health` per IP address; it runs inside CORS, so preflights are not counted. `get_current_user` counts per user after the token check. `core/dependencies.py` has `check_authentication_rate_limit`, `check_upload_rate_limit`, `check_chat_rate_limit` and `check_export_rate_limit` for the routes; no route uses them yet. Uvicorn starts with `--no-proxy-headers` in the Dockerfile and in `docker-compose.yml`. Every test uses an in-memory counter store unless it is marked `real_rate_limit_store`. 893 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 28 failure variants failed its target tests, each with at least one failure on its own assertion or `pytest.raises`. No new dependency. The production value of `TRUSTED_PROXY_COUNT` is checked in MEMORY K-54. Decisions in MEMORY D-181.
 
 - [x] **T-081** · Auth adapter interface and fake
+  - Part: backend
   - Done when: An interface for creating unconfirmed users, checking codes, sending reset emails, setting a user's password, enabling and disabling users and revoking sessions; a fake for tests
   - Depends on: T-072
   - Read: ARCHITECTURE §8; API_DESIGN §2.1
@@ -878,6 +1000,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-10. `app/integrations/authentication/base.py` has `AuthenticationAdapter`, a `@runtime_checkable` protocol with eight async methods: create an unconfirmed user, check and resend the signup code, send the reset email, set a password, disable and enable a user, and revoke sessions with `SessionRevocationScope`. It also has six errors with the base `AuthenticationAdapterError`. `fake.py` has `FakeAuthenticationAdapter`, which keeps everything in memory. Passwords and access tokens are `SecretStr`; the code check ends its session inside the adapter (MEMORY D-173). No app wiring and no new setting. 43 tests in `tests/unit/integrations/authentication/test_fake_authentication_adapter.py`; all 936 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 23 failure variants failed its target tests on their own assertion or `pytest.raises`; for two of them (the returned user id and the first code), other tests also failed, which counts as extra only. No new dependency. Decisions in MEMORY D-182.
 
 - [x] **T-082** · Supabase auth adapter
+  - Part: backend
   - Done when: The real adapter with httpx and the secret API key (`SUPABASE_SECRET_KEY`, `apikey` header); a manual check against the local Supabase works
   - Depends on: T-081
   - Read: ARCHITECTURE §8; SECURITY §13
@@ -885,6 +1008,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-10. `app/integrations/authentication/supabase.py` has `SupabaseAuthenticationAdapter`, which implements the eight methods of T-081 with a new `httpx.AsyncClient` per call (10 seconds, no retry). The public Auth calls (sign-up, code check, new code, reset email, logout) use the new required setting `SUPABASE_PUBLISHABLE_KEY`; the admin calls send `SUPABASE_SECRET_KEY` only in the `apikey` header. Both keys must start with `sb_publishable_` or `sb_secret_`. The answers of Supabase Auth become the T-081 errors; a `429` on resend or reset email and an already ended session count as done, with one INFO line. A manual check against the local Supabase ran in two phases: 28 raw requests first, then 15 steps with the real adapter; every step matched. 67 test cases in `tests/unit/integrations/authentication/test_supabase_authentication_adapter.py` and 6 in `tests/unit/core/test_config.py`; all 1009 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 33 failure variants failed its target tests on their own assertion or `pytest.raises`. No app wiring and no new dependency. Open checks for T-084 (MEMORY K-55) and T-393 (MEMORY K-56). Decisions in MEMORY D-183.
 
 - [x] **T-083** · Users repository
+  - Part: backend
   - Done when: Create, read and update users; names, date of birth and address are encrypted on write and decrypted on read; integration tests
   - Depends on: T-073, T-043, T-045
   - Read: RULES §4.1; DATA_MODEL `users`
@@ -892,6 +1016,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-10. `features/users/repository.py` has `create_user`, `get_decrypted_user_by_id`, `update_user_identity` and `update_user_address`, with the frozen data classes `NewUser`, `UserIdentity`, `UserAddress` and `DecryptedUser`. First name, last name, date of birth (as ISO text) and the three address columns are encrypted with `core/encryption.py` and bound to the table `users`, the column and the row id; the row id is `NewUser.id`, the Supabase Auth user id that the caller gets from the adapter. The keys are passed in as `EncryptionKeys`; no app wiring yet. A write builds its result from the plain values it was given and decrypts only the columns it did not change; a purged account or a missing address gives `None`. The caller computes the identity hash, and database errors are not caught. `get_user_by_id` and `update_last_login_at` are unchanged. 11 integration tests in `tests/integration/features/users/test_users_repository.py` check the stored values with the expected table, column and row id; all 1033 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 30 failure variants failed its target tests on their own assertion. No new dependency. Decisions in MEMORY D-185.
 
 - [x] **T-084** · Registration rules
+  - Part: backend
   - Done when: `users.service` decides for a registration: new account, `possible_existing_account`, `reactivation_available`, or new account without trial after purge; unit tests for every case with fake repositories
   - Depends on: T-083, T-081
   - Read: ARCHITECTURE §7.8; DATA_MODEL §5; PRD A-07, A-10
@@ -899,6 +1024,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-11. `decide_registration` in `features/users/service.py` normalises the names and the date of birth, builds the identity hash and looks it up with the new `get_user_by_identity_hash` in `features/users/repository.py`. A match with a `deleted` account → `409 reactivation_available` (`ReactivationAvailableError`); a match with any other status except `purged` → `409 possible_existing_account` (`PossibleExistingAccountError`); a `purged` match gives its id as `previous_user_id`. Then the lowercase email is checked with the new `get_user_by_email`; a used email → `409 possible_existing_account`. An allowed registration returns `RegistrationDecision` (lowercase email, identity hash, `previous_user_id`); nothing is written and Supabase is not called (T-396 creates the account). Each refusal writes one INFO line with only `refusal_reason`. The service gets the repository as the protocol `UsersRepository`: the real caller passes the module, and the tests pass `FakeUsersRepository` from `tests/support/`. 19 unit tests in `tests/unit/features/users/test_registration_service.py` and 4 repository integration tests; all 1056 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 21 failure variants failed its target tests on their own assertion or with "DID NOT RAISE". No new dependency. Decisions in MEMORY D-186.
 
 - [x] **T-396** · Create the account at registration
+  - Part: backend
   - Done when: `users.service` creates the account after the decision of T-084: first the unconfirmed Supabase Auth user through the auth adapter, then the `users` row with status `registered`; after a purge, the purged row's `identity_hash` is cleared and the new row gets the hash and `previous_user_id`, in one database transaction; the adapter errors become `409 possible_existing_account`, `422 password_rejected` and `503 service_unavailable`; unit tests with the fake repository and the fake adapter, repository integration tests, with mutation checks
   - Depends on: T-084, T-081
   - Read: ARCHITECTURE §7.8; DATA_MODEL §5; API_DESIGN §4.2; MEMORY D-183, D-185, K-55
@@ -906,6 +1032,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-11. `register_user` in `features/users/service.py` runs `decide_registration`, then `create_unconfirmed_user` with the lowercase email, then (after a purge) the new `clear_identity_hash_of_purged_user` in `features/users/repository.py`, then `create_user` with status `registered`, the Supabase user id as row id and one clock time for both consents. The adapter errors become `409 possible_existing_account` (one INFO line with `email_is_registered_in_authentication`), `422 password_rejected` (`PasswordRejectedError`) and `503 service_unavailable` (`RegistrationServiceUnavailableError`). If the insert fails, the request rolls back and the unconfirmed Supabase user stays; the K-55 probe showed that a second sign-up of the same unconfirmed email after 65 seconds returns `200` with the same user id, so a new try heals it. `UsersRepository` and `FakeUsersRepository` have the two new write methods. 19 unit test cases in `tests/unit/features/users/test_account_creation_service.py` and 3 repository integration tests; all 1078 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 21 failure variants failed its target test on its own assertion, with only the planned extras (M14's extras corrected during the run). No new dependency. Decisions in MEMORY D-187.
 
 - [x] **T-390** · Leaked-password check
+  - Part: backend
   - Done when: `integrations/leaked_passwords/` has an interface, an adapter for the Have I Been Pwned range API and a fake; only the first 5 characters of the SHA-1 hash leave the server (k-anonymity), with the header `Add-Padding: true`; a password counts as leaked when its hash suffix appears with a count of at least 1; timeout and outage behaviour as in MEMORY D-170; unit tests with `httpx.MockTransport` for found, not found, padding lines, timeout and error status, with mutation checks
   - Depends on: T-014
   - Read: SECURITY §4.1; ARCHITECTURE §8; MEMORY D-170
@@ -913,6 +1040,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-11. `integrations/leaked_passwords/` has `base.py` (`LeakedPasswordChecker` with `is_password_leaked`), `have_i_been_pwned.py` (`HaveIBeenPwnedLeakedPasswordChecker`: only the 5-character SHA-1 prefix is sent, with `Add-Padding: true`; leaked at a count of 1 or more; 3-second whole-call timeout, no retry; fails open with one WARNING without password data) and `fake.py` (`FakeLeakedPasswordChecker` with a leaked set and a check counter). No app wiring and no new setting; T-085 adds them. 38 unit test cases with `httpx.MockTransport`; all 1116 tests passed with 100% coverage. Each of the 28 failure variants failed its target tests on its own assertion, and pip-audit found no known vulnerabilities. No new dependency. Decisions in MEMORY D-188.
 
 - [x] **T-085** · `POST /registrations`
+  - Part: backend
   - Done when: Validation (field limits, allowed name characters, age ≥ 18, consents), leaked-password check with T-390 (`422 password_rejected`), authentication rate limit, responses and error codes of API_DESIGN §4.2; API tests
   - Depends on: T-084, T-396, T-080, T-390
   - Read: API_DESIGN §1.12, §4.2
@@ -920,6 +1048,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-11. `POST /api/v1/registrations` in `features/users/router.py` with `RegistrationRequest` in `features/users/schemas.py` (`extra="forbid"`). Names allow only Latin letters, the space, the hyphens and apostrophes of D-123 and the period, with at least one Latin letter; the period now becomes a space in `normalise_name` (D-123 step 5). Email is checked with `email-validator` (no DNS, no SMTPUTF8), the password has 12 characters to 72 bytes, and the age check uses today's date in Berlin in the router. The leaked-password check runs after the decision and before Supabase Auth. `create_app` stores the checker and the keys in `app.state`, and new getters in `core/dependencies.py` read them. The same name check applies to the name change in T-092 and to the frontend Zod schema. All 1241 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 40 failure variants (M1 to M38, M39a, M39b) failed its target tests on its own assertion or with "DID NOT RAISE", with only the extras recorded before the run. The M38 API run crashed on the database check `ck_users_email_lowercase`, so M38 was proved with a unit test. New dependency `email-validator` 2.4.0 (with `dnspython` 2.9.2). The open question about a help path moved to T-397. Decisions in MEMORY D-189.
 
 - [x] **T-086** · `POST /registrations/verify`
+  - Part: backend
   - Done when: A correct code sets `account_status = verified`; wrong, expired or used → `invalid_verification_code`; API tests
   - Depends on: T-085
   - Read: API_DESIGN §4.2
@@ -927,6 +1056,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-11. `POST /api/v1/registrations/verify` in `features/users/router.py` (authentication rate limit) calls `verify_registration` in `features/users/service.py`: the lowercase email is read with `get_user_by_email`; the new `update_account_status` in `features/users/repository.py` changes `registered` to `verified` in the request's transaction; then the code is checked with Supabase Auth. No row, another status, or a wrong, expired or used code → `400 invalid_verification_code`, and a refused code rolls the change back; a code that is not exactly 6 ASCII digits → `422 validation_failed`; Supabase Auth down → `503 service_unavailable`. Each refusal writes one INFO line with only `refusal_reason`. The shared API fixtures moved to `tests/api/conftest.py`, and the Problem Details helpers to `tests/support/problem_details.py`. 3 repository integration tests, 11 unit test cases and 21 API test cases; all 1276 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 19 failure variants failed its target test on its own assertion or with "DID NOT RAISE", with only the planned extras. The generated client API types were updated. No new dependency. Open check K-57; protection per email in T-398. Decisions in MEMORY D-190.
 
 - [x] **T-398** · Per-email protection against guessing the signup code
+  - Part: backend
   - Done when: Code checks for one email are limited across all IP addresses (for example a counter per email hash in Redis that fails closed); the answer at the limit is decided and documented; API tests, with mutation checks
   - Depends on: T-086
   - Read: API_DESIGN §4.2; SECURITY §11; MEMORY D-173, D-181, D-190, K-48
@@ -934,6 +1064,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-11. `verify_registration` in `features/users/service.py` checks a limit per email right after the email is lowercased and before `get_user_by_email`: the new group `verification_code_email` (5 per 15 minutes, setting `RATE_LIMIT_VERIFICATION_CODE_PER_15_MINUTES_EMAIL`, fails closed) counts the HMAC-SHA256 of `email:` and the lowercase email with `RATE_LIMIT_IP_HASH_KEY` (new `core/email_rate_limit_identifier.py` and the getter `get_rate_limit_hash_key`). Every request for every email is counted, so `429 rate_limited` with `Retry-After` shows nothing about an account; Redis down → `503 service_unavailable`. The limit per IP address stays. 19 new test cases; all 1295 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 15 failure variants failed its target test on its own assertion or with "DID NOT RAISE"; M1 had one extra that the first trace missed, accepted with the corrected list. The generated client API types were updated (description only). No new dependency. K-48 done; the Supabase Auth limit `token_verifications` per server IP address is the open check K-58. Decisions in MEMORY D-191.
 
 - [x] **T-087** · `POST /registrations/verification-code`
+  - Part: backend
   - Done when: Always 202; a code is sent only for an unverified account; API tests
   - Depends on: T-086
   - Read: API_DESIGN §4.2
@@ -941,6 +1072,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-12. `POST /api/v1/registrations/verification-code` in `features/users/router.py` (authentication rate limit) calls `resend_registration_verification_code` in `features/users/service.py`. It always answers an empty `202`; a new code is sent only for an account with status `registered`. A limit per email is checked before the account is read: the new group `verification_code_resend_email` (3 per 15 minutes, setting `RATE_LIMIT_VERIFICATION_CODE_RESEND_PER_15_MINUTES_EMAIL`, fails closed) uses the same HMAC identifier as T-398 with its own counter. Every request for every email is counted, so `429 rate_limited` with `Retry-After` shows nothing about an account; Redis down → `503 service_unavailable`. Supabase Auth down → still `202`, nothing sent, one WARNING line without the email. Each skip writes one INFO line with only `skip_reason`. The longer answer for a `registered` account is accepted. The test helpers `build_expected_email_counter_key`, `open_client_from_address` and `build_expected_retry_after` moved to `tests/support/`. 29 new test cases (14 unit, 15 API); all 1327 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 19 failure variants failed its target test on its own assertion or with "DID NOT RAISE", with only the planned extras (the extras of M18 were corrected before the run). The generated client API types were updated. No new dependency. Decisions in MEMORY D-192.
 
 - [x] **T-088** · `POST /password-resets`
+  - Part: backend
   - Done when: Always 202; the adapter sends the reset email; rate limited; API test
   - Depends on: T-081, T-080
   - Read: API_DESIGN §4.2; SECURITY §4.1
@@ -948,6 +1080,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-12. `POST /api/v1/password-resets` in `features/users/router.py` (authentication rate limit) calls `request_password_reset` in `features/users/service.py`. It answers an empty `202` for every email that passes the checks; a reset email is sent only for an account with status `verified` or `active` (an allow list). A limit per email is checked before the account is read: the new group `password_reset_email` (3 per 15 minutes, setting `RATE_LIMIT_PASSWORD_RESET_PER_15_MINUTES_EMAIL`, fails closed) uses the same HMAC identifier as T-398 with its own counter. Every request for every email is counted, so `429 rate_limited` with `Retry-After` shows nothing about an account; Redis down → `503 service_unavailable`. Supabase Auth down → still `202`, nothing sent, one WARNING line without the email. Each skip writes one INFO line with only `skip_reason`. The longer answer for a `verified` or `active` account is accepted. The endpoint sets no password (T-391). The test helper `create_login_and_account_row` moved to `tests/support/account_rows.py`. 38 new test cases (17 unit, 18 API, 3 config); all 1365 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 24 failure variants failed its target test on its own assertion or with "DID NOT RAISE", with only the planned extras. The generated client API types were updated. No new dependency. Decisions in MEMORY D-193.
 
 - [x] **T-391** · `POST /me/password`
+  - Part: backend
   - Done when: An authenticated request (normal session or Supabase recovery session) with a new password: length check and leaked-password check (T-390, `422 password_rejected`); the backend sets the password through the Auth adapter and revokes all other sessions (SECURITY §4.2); from a normal session it needs a login within the last 5 minutes (`403 recent_login_required`); authentication rate limit; API tests
   - Depends on: T-390, T-076, T-080, T-082
   - Read: API_DESIGN §2.1, §2.4; SECURITY §4.1–§4.2
@@ -955,6 +1088,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-12. `POST /api/v1/me/password` in `features/users/router.py` (authentication rate limit, access User) calls `change_password` in `features/users/service.py` and answers an empty `204`. It needs a `password` or `otp` entry in `amr` under 5 minutes old, else `403 recent_login_required` (new common code); the password reset link gives an `otp` entry, not `recovery` (hand test). Then the leaked-password check (`422 password_rejected`), `set_user_password` and `revoke_sessions` for the other sessions; the current session stays (SECURITY §4.2 fixed). A missing Supabase user → `401 invalid_token`; Supabase Auth down → `503 service_unavailable`, after a set password with one WARNING line with only the error type. Each refusal writes one INFO line with only `refusal_reason`. `AuthenticatedUser` got `raw_access_token`. The test helper `sign_token_with_authentications` moved to `tests/support/authenticated_requests.py`. 31 new test cases (17 unit, 14 API); all 1396 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 18 failure variants failed its target test on its own assertion or with "DID NOT RAISE", with only the planned extras. The generated client API types were updated. No new dependency. Decisions in MEMORY D-194; open check K-59.
 
 - [x] **T-399** · Reactivation code storage
+  - Part: backend
   - Done when: Table `reactivation_codes` (one row per user: `user_id` unique → `users.id`, `code_hash`, `expires_at`, `used_at`, `failed_attempt_count`, `created_at`) with model, migration (working downgrade, RLS on) and repository; the code hash is an HMAC-SHA-256 with the new secret `REACTIVATION_CODE_HASH_KEY` (32 bytes, not equal to any other key); integration and unit tests
   - Depends on: T-073
   - Read: DATA_MODEL §3.1, §9; MEMORY D-195
@@ -962,18 +1096,21 @@ Total: 456 tasks.
   - Note: Done on 2026-12-13. `core/config.py`: required setting `REACTIVATION_CODE_HASH_KEY` (32 bytes after base64 decoding; must not equal `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY` or any key in `ENCRYPTION_KEYS`). `core/encryption.py`: `build_reactivation_code_hash` (HMAC-SHA-256 of `reactivation:<user_id>:<code>`, lowercase hex). `features/users/models.py`: model `ReactivationCode`. Migration `4319e282d8ab`: table `reactivation_codes` (unique `user_id` → `users.id` with `ON DELETE CASCADE`, CHECKs `code_hash_format`, `failed_attempt_count_not_negative`, `expires_after_created`, RLS on and not forced, rights revoked from `anon`, `authenticated` and `service_role`, trigger `set_updated_at_on_reactivation_codes`; the downgrade drops the table). `features/users/repository.py`: `replace_reactivation_code` (INSERT … ON CONFLICT (user_id) DO UPDATE; resets `used_at` and `failed_attempt_count`) and `get_reactivation_code_by_user_id`. Shared test helpers: the fixture `alembic_configuration_at_head` moved to `tests/integration/conftest.py`; `open_default_rights_at_revision` and `read_relation_exists` in `tests/support/migrations.py`; `read_table_rights` in `tests/support/default_rights.py`; the authorities and users table tests use them, with no copies left. New factory `tests/factories/reactivation_codes.py`; CI sets the public test key in both env blocks and the smoke-test `--env` list. 31 new test cases (11 unit, 20 integration); all 1427 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Each of the 16 failure variants (3 key-equality checks, the length check, the hash prefix, the user id in the hashed text, the REVOKE, RLS, CASCADE, the trigger, the two CHECKs, the unique `user_id`, and the repository's two resets and its user filter) failed its target test on its own assertion or with "DID NOT RAISE", with only the planned extras. No new dependency. Decisions in MEMORY D-196.
 
 - [ ] **T-089** · `POST /reactivations`
+  - Part: backend
   - Done when: Always 202; a code is sent only for a deleted account; API tests
   - Depends on: T-086, T-399, T-270
   - Read: API_DESIGN §4.2; MEMORY D-195
   - Learn: Recovering deleted accounts
 
 - [ ] **T-090** · `POST /reactivations/verify`
+  - Part: backend
   - Done when: A correct code enables the Auth user and sets `verified`; no trial; API tests
   - Depends on: T-089
   - Read: API_DESIGN §4.2; DATA_MODEL §11; MEMORY D-195
   - Learn: Status transitions as rules
 
 - [x] **T-091** · `GET /me`
+  - Part: backend
   - Done when: Returns the account with decrypted values as in API_DESIGN §4.3; API test
   - Depends on: T-076, T-083
   - Read: API_DESIGN §4.3
@@ -981,6 +1118,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-13. `features/users/schemas.py`: `OwnAccountResponse` with `UserAddressResponse` and `NotificationSettingsResponse` (no `is_read_only` before T-206). `features/users/service.py`: `get_own_account` reads the row again with `get_decrypted_user_by_id` (the last-activity UPDATE of `CurrentUser` expires the `updated_at` of the loaded row), returns the dataclass `OwnAccount` (`is_profile_complete` from `account_status = active`, `address` only when all three parts are set) and guards the identity values with `require_account_value`; protocol `OwnAccountRepository`. `features/users/router.py`: `GET /api/v1/me` (operation `get_own_account`, access level User) builds the response with `model_validate(…, from_attributes=True)`. Shared test helper: `build_user_with_encrypted_values`, the test key and the first invented person and address moved to `tests/support/encrypted_account_rows.py`; the repository tests use it, with no copies left. Client API types regenerated. 6 new test cases (1 unit, 5 API); all 1433 tests passed with 100% coverage, pip-audit found no known vulnerabilities, and client lint, test, tsc and build passed. Each of the 6 failure variants (the `is_profile_complete` rule, the address, the name order, the missing-value guard, the access level and an extra `is_read_only` field) failed its target test on its own assertion or with "DID NOT RAISE", with no extras. No new dependency. Decisions in MEMORY D-197.
 
 - [x] **T-092** · `PATCH /me`: name and date of birth
+  - Part: backend
   - Done when: Changing name or date of birth repeats the duplicate check (`possible_existing_account`); API tests
   - Depends on: T-091, T-084
   - Read: API_DESIGN §4.3; DATA_MODEL §5
@@ -988,6 +1126,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-13. `features/users/schemas.py`: `OwnIdentityChangeRequest` with `first_name`, `last_name` and `date_of_birth`, all optional, `extra="forbid"` (the address comes with T-093); a sent `null` is refused with `invalid_format`. `features/users/router.py`: `PATCH /api/v1/me` (operation `update_own_account`, access level User); the 18-year check of the registration moved to `_require_minimum_age` and runs only for a sent date of birth. `features/users/service.py`: `change_own_identity` reads the row again, returns without a write for an empty body, merges the sent and the stored values, builds the hash with `_build_identity_hash_of_identity` (shared with the registration), refuses a match with any other account with `409 possible_existing_account` and one INFO line with only `refusal_reason` (`ProfileChangeRefusalReason`), and otherwise writes with `update_user_identity`, also when only the spelling changes; `_build_own_account` builds the answer of `GET /me` and `PATCH /me`; protocol `OwnIdentityChangeRepository`. Shared test helpers in `tests/support/`: `identity_hashes.py` (own HMAC oracle), `own_account_requests.py` (moved from the T-091 test file, plus `request_own_account_change`) and `service_log_records.py` (moved from the registration service tests); `FakeUsersRepository` got decrypted rows and `update_user_identity`. Client API types regenerated. 26 new test cases (13 unit, 13 API); all 1459 tests passed with 100% coverage, pip-audit found no known vulnerabilities, and client lint, test, tsc and build passed. Each of the 17 failure variants (the own-row exception, the refusal, the three merges, the empty-body return, the log level, the name order and the normalisation of both names in the hash, the address and `is_profile_complete` in the shared answer, the age limit and its call, the `null` refusal, `extra="forbid"` and the passed last name) failed its target test on its own assertion or with "DID NOT RAISE", with only the traced extras. No new dependency. Decisions in MEMORY D-198; open checks K-60, K-61.
 
 - [x] **T-093** · `PATCH /me`: address and profile completion
+  - Part: backend
   - Done when: The three address fields only together; the first complete address sets `profile_completed_at` and `active` and calls an empty trial hook (filled in T-205); API tests
   - Depends on: T-092
   - Read: API_DESIGN §4.3; PRD A-04, A-09
@@ -995,6 +1134,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-13. `features/users/schemas.py`: `OwnIdentityChangeRequest` renamed to `OwnAccountChangeRequest`, with `address_line` (1–100 characters), `postal_code` (5 digits `[0-9]`, not `\d`) and `city` (1–50 characters); a sent `null` is refused with `invalid_format` (tested for `address_line`). `features/users/router.py`: `_require_complete_address` gives the field error `required` on each missing address field when only part of the address is sent; the age check runs first. `features/users/service.py`: `change_own_account` runs the unchanged `change_own_identity` first, then the address; a `verified` account is completed with `complete_user_profile`, any other account only gets `update_user_address`; the trial hook runs only when this request changed the row and `profile_completed_at` was empty; protocols `OwnAccountChangeRepository` and `TrialStarter`. `features/users/repository.py`: `complete_user_profile` with one conditional UPDATE (`account_status = verified`) that writes the address, `active` and `profile_completed_at` (an existing value is kept), then loads the row for the answer. New `features/billing/service.py` with the empty hook `start_trial_if_eligible` (filled in T-205). Test helpers: `FakeUsersRepository` got `update_user_address`, `complete_user_profile` and a lost-race switch; the account helper in `tests/support/own_account_requests.py` takes `profile_completed_at`. The T-092 API test of a refused address was replaced by a test that the `409` comes before the address is written. Client API types regenerated. 25 new test cases (8 unit, 4 integration, 13 API); all 1484 tests passed with 100% coverage, pip-audit found no known vulnerabilities, and client lint, test, tsc and build passed. Each of the 13 failure variants (the status condition, the kept completion time and the new status in the UPDATE, the completion check before the hook, the status check in the service, the hook call, the partial-address check, its lower bound and its place after the age check, the digit pattern, the two length limits and the `null` refusal of the address line) failed its target test on its own assertion, with only the traced extras; a 14th variant (removing `populate_existing`) had no effect with the session's default sync, so the option was removed. No new dependency. Decisions in MEMORY D-199.
 
 - [x] **T-094** · Table `user_authority_reference_numbers`
+  - Part: backend
   - Done when: Migration and model with the unique index per user and authority; integration test
   - Depends on: T-074
   - Read: DATA_MODEL `user_authority_reference_numbers`, §7
@@ -1003,6 +1143,7 @@ Total: 456 tasks.
   - Superseded: on 2026-12-17 by the letter-header plan (MEMORY D-250); removed by T-401.
 
 - [x] **T-095** · Reference numbers: list and create
+  - Part: backend
   - Done when: `GET` and `POST /me/reference-numbers` with `reference_number_exists` and `authority_not_found`; API tests
   - Depends on: T-094, T-091
   - Read: API_DESIGN §4.3
@@ -1011,6 +1152,7 @@ Total: 456 tasks.
   - Superseded: on 2026-12-17 by the letter-header plan (MEMORY D-250); removed by T-401.
 
 - [x] **T-096** · Reference numbers: update and delete
+  - Part: backend
   - Done when: `PATCH` and `DELETE /me/reference-numbers/{id}`; another user's id → 404; API tests
   - Depends on: T-095
   - Read: API_DESIGN §2.3, §4.3
@@ -1019,6 +1161,7 @@ Total: 456 tasks.
   - Superseded: on 2026-12-17 by the letter-header plan (MEMORY D-250); removed by T-401.
 
 - [x] **T-097** · Frontend: registration form
+  - Part: frontend
   - Done when: Registration page with React Hook Form and Zod using the field limits; consents and disclaimer text; component tests
   - Depends on: T-054, T-053, T-085
   - Read: PRD A-01, A-06, §10; API_DESIGN §1.12; SCREENS S-04
@@ -1026,6 +1169,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-15. Register page `/register` inside the shared auth layout `app/(auth)/layout.tsx`. `features/users/` holds the Zod schema `registration-form-schema.ts`, the hook `useCreateRegistration` and the component `RegistrationForm`. New packages `react-hook-form` 7.93.0, `zod` 4.6.7 and `@hookform/resolvers` 7.0.12. All 305 tests passed, with 100% coverage on every new file; 23/23 mutations killed. Decisions in MEMORY D-230. PR #144.
 
 - [x] **T-098** · Frontend: registration results
+  - Part: frontend
   - Done when: Success leads to the code page; `possible_existing_account` and `reactivation_available` show the right messages; component tests
   - Depends on: T-097
   - Read: PRD A-07, A-10; API_DESIGN §4.2; SCREENS S-04
@@ -1033,6 +1177,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-15. A `201` keeps the email in the module store `features/users/registration-email-store.ts` (memory only, never in the URL or browser storage) and opens `/verify-code` with `router.push` (page in T-099). `409 possible_existing_account` and `409 reactivation_available` show info alerts that take the focus, with links to `/login`, `/reset-password` and `/reactivate`; no email is shown. `422 validation_failed` field errors are mapped by JSON pointer in `getRegistrationFieldErrors` (`features/users/registration-api-errors.ts`) and shown at the fields and in the error summary, which takes the focus; a code without a text shows the `invalid_format` text, and an unknown pointer shows the general alert. `422 password_rejected` shows under the password. New texts `fieldErrors.too_short` and `fieldErrors.password_rejected`. `register-page.test.tsx` got a fake App Router. All 335 tests passed, with 100% coverage on every new or changed file; 18/18 mutations killed (M8 after one added assert). No new dependency. Decisions in MEMORY D-231.
 
 - [x] **T-099** · Frontend: verification code page
+  - Part: frontend
   - Done when: Enter code, resend code; success leads to login; component tests
   - Depends on: T-098, T-087
   - Read: PRD A-08; SCREENS S-05
@@ -1040,6 +1185,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-15. `/verify-code` (`VerificationCodeForm`, `features/users/`) shows "We sent a code to <email>" with the email from `registration-email-store.ts`, or an email field when none is in memory (reload, direct visit); the code is one numeric field (`inputMode="numeric"`, `autocomplete="one-time-code"`, 6 digits). `200` forgets the email and shows "Email confirmed" with the focus and a link to `/login`; `400 invalid_verification_code` and every other error show one alert; `422` field errors are mapped by JSON pointer in `getVerificationFieldErrors` (`invalid_format` at `/code` shows `fieldErrors.six_digits_required`) with the error summary and focus. "Send code again" shows a neutral notice in a `role="status"` area and waits 60 s; each action hides the answer of the other. `lib/api/client.ts` now gives `undefined` for a `202` without a body (type and run time); a `202` with a body is still read as JSON. The email rule is shared as `emailSchema`. All 375 tests passed, with 100% coverage on every new or changed file; 20/20 mutations killed. No new dependency. Decisions in MEMORY D-232; Retry-After is open check K-62.
 
 - [x] **T-100** · Frontend: login
+  - Part: frontend
   - Done when: Login with Supabase Auth; one general error message; component tests
   - Depends on: T-056, T-099
   - Read: API_DESIGN §2.1; SECURITY §4.1; SCREENS S-03
@@ -1047,6 +1193,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-15. `/login` (`LoginForm`, `features/users/`) logs in with `signInWithPassword` of Supabase Auth in the browser; the session stays in `localStorage` (SECURITY §4.2). Every refused login (4xx except 429, also `email_not_confirmed` and `user_banned`) shows one general message; `429` shows `errors.rate_limited`, status 0 `errors.network_error`, any other error `errors.service_unavailable`. After the login, `GET /me` picks the page: `/complete-profile` for a `verified` account without a complete profile, else the `next` path (`getSafeNextPath`: exactly one leading `/`, same origin after `new URL`, never `/login`) or `/dashboard`, with `router.replace`. A failed `GET /me` signs out with scope `local`; `403 account_deleted` shows an info alert with the focus and a link to `/reactivate`. Links to `/reset-password`, `/register` and `/verify-code`. All 423 tests passed, with 100% coverage on every new file; 28/28 mutations killed (M5 by the expected tsc error). No new dependency. Decisions in MEMORY D-233.
 
 - [x] **T-101** · Frontend: logout and expired sessions
+  - Part: frontend
   - Done when: Logout button; an expired or revoked session, or `401 session_expired` from the API, signs the user out and leads to the login page; component tests
   - Depends on: T-100, T-393
   - Read: SECURITY §4.2; SCREENS §1.1, §2.3
@@ -1054,6 +1201,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-16. A Logout button (`LogoutButton`, `features/users/`) shows in the site header while a user is logged in; it calls `signOut({ scope: "local" })`, which removes the session from the browser before the server call, so an `error` in the answer is not shown; only a thrown error shows `logout.errorText`. `ExpiredSessionHandler` (`lib/`, mounted once in the root layout) signs out with scope `local` on every API `401` of a query or a mutation, except on `/login`. When the status changes from `authenticated` to `unauthenticated` (Logout, logout in another tab, a refused token refresh, or the 401), it calls `router.replace`: `/login` after the Logout button, else `/login?next=<path>&reason=session_ended`; the login page then shows the info "Please log in again" with the focus. New text `errors.session_expired`. All 458 tests passed, with 100% coverage on every new and changed file; 22/22 mutations killed. No new dependency. Decisions in MEMORY D-234.
 
 - [x] **T-400** · Frontend: own not-found page
+  - Part: frontend
   - Done when: `app/not-found.tsx` shows "Page not found", a short text and a link to the start page in the UI language, inside the root layout, with its own page title; the built-in Next.js not-found page and its dark-mode body style are no longer used (MEMORY K-64); component tests
   - Depends on: T-101
   - Read: SCREENS S-25, §1.1; UI_DESIGN §7.4, §12, §14; MEMORY K-64
@@ -1061,6 +1209,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-16. `app/not-found.tsx` (Server Component) shows "Page not found", one sentence and a link styled as a button to `/` ("Go to the start page") in the UI language, inside the root layout with the site header, so a logged-in user still sees the Logout button. `generateMetadata` sets the page title from `notFound.title`. The Turbopack build points `/_not-found` and the root not-found boundary to `app/not-found.tsx`; the built-in not-found page is gone from that route (K-64). New texts `notFound.title`, `notFound.text` and `notFound.startPageLink`. All 463 tests passed, with 100% coverage on the new file; 8/8 mutations killed. No new dependency. Decisions in MEMORY D-235.
 
 - [x] **T-102** · Frontend: password reset
+  - Part: frontend
   - Done when: Request page and new-password page (Supabase recovery link); the new password is sent to `POST /me/password` (T-391), not set with Supabase Auth in the browser; component tests
   - Depends on: T-100, T-088, T-391
   - Read: API_DESIGN §4.2; SCREENS S-06
@@ -1068,12 +1217,14 @@ Total: 456 tasks.
   - Note: Done on 2026-12-16. `/reset-password` (`PasswordResetFlow`, `features/users/components/`) has three steps on one route. Without a link, `PasswordResetRequestForm` sends `POST /password-resets` and always shows the same notice, which never shows the email. The reset email (own template `supabase/templates/recovery.html`) links to `/reset-password?token_hash=…&type=recovery`; the page reads the token hash once, removes it from the URL with `window.history.replaceState`, and checks it once with `verifyOtp` (type `recovery`) in the browser; `detectSessionInUrl` stays `false`. Then `NewPasswordForm` (new password and repeat, each with its own show/hide button) sends the password to `POST /me/password` with the token of the recovery session and ends this browser's session with scope `local`; the login page shows "Password changed". A link that does not work, or a password sent more than 5 minutes after the link was opened (`403 recent_login_required`), leads back to the request form with a message. `supabase/config.toml`: `site_url` `http://localhost:3000` and the recovery template. The password rule is shared as `newPasswordSchema`. New texts: group `passwordReset`, `fieldErrors.passwords_do_not_match`, `login.passwordChangedTitle`, `login.passwordChangedText`. All 518 tests passed, with 100% coverage on every new and changed file; 20/20 mutations killed. No new dependency. Decisions in MEMORY D-236; open check K-65.
 
 - [ ] **T-103** · Frontend: reactivation
+  - Part: frontend
   - Done when: Request and code pages, reached from `reactivation_available`; component tests
   - Depends on: T-100, T-090
   - Read: PRD A-10; SCREENS S-05, S-07
   - Learn: Guiding users through an error state
 
 - [x] **T-104** · Frontend: route protection
+  - Part: frontend
   - Done when: Logged-out users are sent to login; users with incomplete profile are sent to profile completion; component tests
   - Depends on: T-101, T-091
   - Read: API_DESIGN §2.2; SCREENS §1.1
@@ -1081,6 +1232,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-16. `app/(user)/layout.tsx` wraps every user page in `UserRouteGuard` (Client Component, `features/users/components/`), because the session is in `localStorage` (D-145). The guard reads the path with `usePathname` and decides with `getUserRouteDecision` (`features/users/user-route-guard.ts`): while the status loads it shows "Loading your account …"; a user who was never logged in on this page goes to `/login?next=<path, query, hash>`; an ending session stays with `ExpiredSessionHandler` (D-234). `GET /me` runs through `useOwnAccount` (query key `["users","me"]`); a `verified` account with an incomplete profile goes to `/complete-profile`, an `active` account on `/complete-profile` goes to `/dashboard`; another `GET /me` error hides the page and shows an error alert with "Try again". `LoggedInUserRedirect` on `/`, `/login` and `/register` sends a logged-in user to `/dashboard` only when the first known status is logged in, so a login on the page keeps its own redirect. K-63: every `403 account_deleted` signs out this browser (scope `local`, not on `/login`) and leads to `/login?reason=account_deleted`, where the "account deleted" info shows with the focus. `/login` and `/register` show their form only after the browser knows that the user is not logged in ("Checking your login …" until then); the two user pages export `instant = false`. New minimal pages `/dashboard` (h1 "Home") and `/complete-profile` (h1 only; T-105 fills it). The test builder `buildOwnAccount` moved to `tests/support/own-account.ts`. New texts: group `userRouteGuard`, `dashboard.title`, `completeProfile.title`, `loggedInUserRedirect.loadingText`. Every session end loads the login page as a new page, so no hidden page keeps the old login state; the auth pages render their frame through `AuthFrame`. All 562 tests passed, with 100% coverage on every new and changed file; 38/38 mutations killed. No new dependency. Decisions in MEMORY D-237; K-63 done.
 
 - [x] **T-105** · Frontend: profile completion
+  - Part: frontend
   - Done when: Address form; after saving, the app continues to the main page; component tests
   - Depends on: T-104, T-093
   - Read: PRD A-04, A-09; SCREENS S-08
@@ -1088,6 +1240,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-17. `/complete-profile` shows `ProfileCompletionForm` (`features/profile/`; schema `profile-completion-form-schema.ts`, helper `profile-completion-api-errors.ts`, hook `useCompleteProfile`): name and date of birth from `GET /me` (DD.MM.YYYY by `lib/german-date.ts`), street and number, postal code and city with the rules of API_DESIGN §1.12 (lengths in code points, postal code `[0-9]{5}`). `PATCH /me` sends only the three trimmed fields; the answer goes into the `["users","me"]` cache, and `UserRouteGuard` alone replaces the page with `/dashboard`; `onMutate` stops a running `GET /me`, so an older answer cannot overwrite the saved one. 422 field errors show at the fields with the error summary; other errors one alert; `401` and `account_deleted` stay with `ExpiredSessionHandler`. `lib/query-client.ts`: mutations use `networkMode: "always"`, so an offline save fails at once with the error alert instead of waiting and running later by itself (found in the hand test). The trial message of S-08 waits for T-209 (K-66). New texts in group `completeProfile`. All 606 tests passed, 100% coverage on every new and changed file; 21/21 mutations killed (M1–M20 and the `networkMode` mutation). No new dependency. Decisions in MEMORY D-238, D-239.
 
 - [x] **T-106** · Frontend: profile page
+  - Part: frontend
   - Done when: Show and edit name, date of birth and address; customer number shown; component tests
   - Depends on: T-105
   - Read: PRD A-04–A-05; API_DESIGN §4.3; SCREENS S-13
@@ -1095,6 +1248,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-17. `/profile` (`app/(user)/profile/page.tsx`, `instant = false`) shows h1 "Profile" and two cards (`features/profile/components/`): `ProfileAccountCard` (customer number with the A-05 hint, email read-only) and `PersonalDataCard` (read view: name, date of birth DD.MM.YYYY, address with `lang="de"`; "Edit personal data" mounts `PersonalDataForm` with the six fields filled from the `["users","me"]` cache). `getChangedPersonalData` sends only the changed fields (the three address fields together when one changed); with no change nothing is sent, the form closes and says so. Save and Cancel unmount the form, so no old edit shows again (D-237); the focus goes back to the Edit button, and a status text after the Edit button tells the result and clears after 5 seconds or when Edit opens again; Save and Cancel keep the field focus on mousedown, so a blur error cannot lose the click. `422` field errors at the fields with the error summary; `409 possible_existing_account` with its own profile text; other errors one alert; `401` and `account_deleted` stay with `ExpiredSessionHandler`. Shared field rules in `features/users/personal-data-field-schemas.ts` (name length now in code points, like the server); `useCompleteProfile` became `useChangeOwnAccount`; `getOwnAccountChangeFieldErrors` maps all six pointers, and `getProfileCompletionFieldErrors` filters it. `/dashboard` links to `/profile` (K-67). New texts in group `profile` and `dashboard.profileLink`. All 672 tests passed, with 100% coverage on every new and changed file; 34/34 mutations (M1–M27, F1–F7) killed. No new dependency. Decisions in MEMORY D-240; open checks K-67, K-68.
 
 - [x] **T-392** · Frontend: change password in settings
+  - Part: frontend
   - Done when: In S-13, "Change password" asks for the current password again (Supabase login), then the new password twice, and sends it to `POST /me/password`; `password_rejected` and `recent_login_required` are shown; component tests
   - Depends on: T-106, T-391
   - Read: SCREENS S-13; SECURITY §4.1
@@ -1102,6 +1256,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-18: Security card with one form of three fields; the new login uses the email from `GET /me`; the user stays logged in after the change; a wrong current password shows at its field; a test fires `SIGNED_IN` and `TOKEN_REFRESHED` during a change and proves that the form, the cache and the session stay; 704 tests; 7 of 7 mutations killed; no new dependency (MEMORY D-242).
 
 - [-] **T-107** · Frontend: reference numbers
+  - Part: frontend
   - Done when: List, add, edit and delete reference numbers per authority; component tests
   - Depends on: T-106, T-096
   - Read: PRD A-04; SCREENS S-13
@@ -1109,6 +1264,7 @@ Total: 456 tasks.
   - Note: Cancelled on 2026-12-17. The product idea changed: reference numbers come from the confirmed letter headers (MEMORY D-250). The work was built and checked on the local branch `feat/T-107-reference-numbers` and not merged; its shared parts (form helpers, `field-errors.ts`) move to T-402, the rest is dropped (MEMORY D-256). The `requestApi` path parameters wait for the first task that calls a path with parameters (MEMORY D-258).
 
 - [x] **T-401** · Remove manual reference numbers (backend)
+  - Part: backend
   - Done when: The four `/me/reference-numbers` endpoints, their service, repository, schemas, exceptions, error code `reference_number_exists`, the model `UserAuthorityReferenceNumber` and their tests and test helpers are gone; a new forward migration drops `user_authority_reference_numbers` (its downgrade creates it again); `require_active_authority_by_id` stays with its tests; `openapi.json` and `schema.d.ts` regenerated; full suite at 100% coverage
   - Depends on: T-096
   - Read: MEMORY D-250, D-256; DATA_MODEL §3.1, §9; API_DESIGN §4.1
@@ -1116,6 +1272,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-18. Migration `9931febd65f9_drop_user_authority_reference_numbers_table` (after `d02202277414`) drops the table; its downgrade is a word-for-word copy of `ffb515687ccf.upgrade()`, checked by `tests/integration/test_reference_numbers_downgrade.py` (table gone at head, recreated catalog objects, revoked rights). Also removed: `get_authority_summaries_by_ids`, `get_authorities_by_ids`, `FakeAuthorityDirectory` and the en/bn texts `reference_number_exists` and `missing_reference_number`; `openapi.json` and `schema.d.ts` regenerated; 1619 tests, 100% coverage; mutation M1 not run (MEMORY D-257)
 
 - [x] **T-402** · Frontend: shared form helpers and field error mapping
+  - Part: frontend
   - Done when: `lib/form-fields.ts`, `lib/text-field-schemas.ts`, `useFormCloseStatus` and `lib/api/field-errors.ts` (with the `own-account-change-api-errors` refactor) are merged with their tests and without reference-number UI; `form-control-class-name.ts` and the `requestApi` option `pathParameters` are left out, because nothing on main needs them (MEMORY D-258); lint, tsc, tests and build pass
   - Depends on: T-106
   - Read: MEMORY D-144, D-256; API_DESIGN §1.2
@@ -1123,6 +1280,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-18. Taken from the local branch `feat/T-107-reference-numbers`: 22f84c0 without `form-control-class-name.ts` (`Input` keeps its class string), and from c23fa89 only `field-errors.ts`, its test, the `index.ts` exports, the `own-account-change-api-errors` refactor and the tests of `form-fields.ts` and `text-field-schemas.ts`, with neutral test data; `registration-api-errors.ts` also uses `getFieldErrorsByPointer`. fcc0cf4 (`pathParameters`) was not taken; the first task that calls a path with parameters brings it (MEMORY D-258). 681 tests; 6 of 6 mutations failed their target test on its own assert
 
 - [x] **T-108** · Frontend: optional 2FA for users
+  - Part: frontend
   - Done when: Enrol and remove TOTP in settings; login with the second factor; component tests
   - Depends on: T-106
   - Read: PRD A-03; SECURITY §4.1; SCREENS S-03, S-13
@@ -1130,6 +1288,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-19, design-independent: only Design System v1.1 parts, no new visual pattern; the S-03 code step and the S-13 2FA section get their look later (MEMORY D-292). Login: after the password, a user with a verified TOTP factor gets the code step (`SecondFactorStep`); the session status `second_factor_required` comes from the token's `aal` claim and the verified factors. Profile: `TwoFactorSettings` turns 2FA on (QR code as an `<img>` from an encoded `data:` URL, setup key hidden like a password, code check) and off (code check, then the factor is removed). The password change of a 2FA user asks for a code and sends `POST /me/password` with the `aal2` token; Q2 was built as fallback A (the guard keeps the page), because option D failed its proof. 851 Vitest tests with 100% coverage; 12 new E2E tests (6 hand checks in en and bn, axe on each new screen); 13 of 13 mutations failed their target test on its own assert. No new dependency. Backend gap: T-432, K-71.
 
 - [ ] **T-432** · 2FA users: require `aal2` on user endpoints
+  - Part: backend
   - Done when: For an account with a verified TOTP factor, user endpoints (also `POST /me/password`) refuse an `aal1` token with the existing `MfaRequiredError`; accounts without 2FA keep working with `aal1`; API tests
   - Depends on: T-108
   - Read: SECURITY §4.1, §4.2; API_DESIGN §2.2; MEMORY D-172, D-292, K-71
@@ -1141,6 +1300,7 @@ Total: 456 tasks.
 ### M06 Admin Basics and Authorities
 
 - [x] **T-109** · Command `promote_user_to_admin`
+  - Part: backend
   - Done when: The command sets `role = admin` for an email; test
   - Depends on: T-027, T-083
   - Read: ARCHITECTURE §7.7, §12.2
@@ -1148,6 +1308,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-14. Developer command `promote_user_to_admin --email <email>` in `app/command_line.py`: the sync `promote_user_to_admin` reads the settings and runs `_promote_user_to_admin_with_new_engine` with `asyncio.run`; the async `promote_user_to_admin_by_email` finds the account by the lowercased email and calls the new repository function `update_role_of_active_user` (one guarded UPDATE with `id`, the current role and the status `active` in the same WHERE). An unknown email, a status other than `active` and a row changed in between give exit 1; an account that is already an admin gives exit 0 without a write. No message prints the email. New tests: 5 repository, 7 command integration and 4 unit test functions (21 test runs); all 1589 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. Of the 19 failure variants, 18 failed their target test on their own assertion and 1 with "DID NOT RAISE", with only the traced extras. No new dependency. Decisions in MEMORY D-203.
 
 - [x] **T-110** · Admin access dependency
+  - Part: backend
   - Done when: `require_admin_role` checks role, `aal2` and the 8-hour limit (`forbidden`, `mfa_required`, `admin_session_expired`); API tests
   - Depends on: T-076
   - Read: API_DESIGN §2.2; SECURITY §4.2
@@ -1155,6 +1316,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-14. FastAPI dependency `require_admin_role` in `app/core/dependencies.py` with the route type `AdminUser`: it builds on `CurrentUser` and checks, in this order, `users.role = admin` (`403 forbidden`), the MFA level `aal2` (`403 mfa_required`) and a session start (the smallest `amr` time) less than 8 hours ago (8 hours or more → `403 admin_session_expired`, and the session is not revoked); each refusal writes one INFO line without ids. New in `app/core/security.py`: `ADMIN_SESSION_LIFETIME` and the errors `ForbiddenError`, `MfaRequiredError` and `AdminSessionExpiredError`. `save_user` in `tests/support/authenticated_requests.py` takes a `role`; `access_level_client` has the route `/test-only/admin-user`. New tests: 12 API test functions in `tests/api/test_admin_access.py` (14 test runs); all 1603 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. All 18 failure variants failed their target test on their own assertion, with only the traced extras. No new dependency. Decisions in MEMORY D-204.
 
 - [x] **T-111** · Table `admin_audit_logs`
+  - Part: backend
   - Done when: Migration and model with the trigger that blocks deletion before two years; integration test
   - Depends on: T-073
   - Read: DATA_MODEL `admin_audit_logs`, §5
@@ -1162,6 +1324,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-15. Migration `add_admin_audit_logs_table` and model `AdminAuditLog` in `app/features/admin/models.py`, with `AdminAuditActionType` (`create`, `update`, `delete`, `view`) in `app/features/admin/constants.py`; the CHECK is built by the shared helper `build_allowed_values_check`, moved to `app/core/database.py` (also used by `users`). `admin_user_id` → `users.id` with `RESTRICT`; indexes `(admin_user_id, created_at)` and `(target_table, target_id)`. Shared trigger functions `reject_delete_before_retention_period()` (argument `'2 years'`) and `reject_update()` with `search_path = ''`; `EXECUTE` revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; table rights revoked from the three roles; RLS enabled, not forced. New test helper `get_sqlstate_of_statement` in `tests/support/database_errors.py`. New tests: 20 test runs in `tests/integration/features/admin/test_admin_audit_logs_table.py`, 3 in `tests/integration/test_database_errors.py` and 1 in `tests/unit/core/test_database.py`; all 1627 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 17 of 18 failure variants failed their target test with only the traced extras; M11 (table REVOKE removed) is equivalent, because the base migration's default-rights revoke already closes new tables. No new dependency. Decisions in MEMORY D-205.
 
 - [x] **T-112** · Audit log helper
+  - Part: backend
   - Done when: A service function writes an audit entry in the same transaction as the admin change; tests
   - Depends on: T-111, T-110
   - Read: PRD AD-13; DATA_MODEL §5
@@ -1169,6 +1332,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-15. Service function `record_admin_action` in `app/features/admin/service.py`, with the protocol `AdminAuditRepository` and the frozen dataclass `FieldChange`; it takes the model of the target table and stores its `__tablename__`, stores `target_id` as text and the field changes as `{"field": {"old": …, "new": …}}`. Repository function `add_admin_audit_log` with the frozen dataclass `NewAdminAuditLog` in `app/features/admin/repository.py`: add and flush in the caller's session, never commit, so a database error (for example an unknown admin) raises inside the call and the caller's rollback undoes both. The helper cannot tell which field is personal; the caller passes only fields of configuration tables. New tests: 7 in `tests/integration/features/admin/test_admin_audit_service.py`; all 1634 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 7 of 7 failure variants failed their target test with no extras; M1 (flush removed) failed test 7 with "DID NOT RAISE". No new dependency. Decisions in MEMORY D-206.
 
 - [x] **T-113** · `GET /authorities`
+  - Part: backend
   - Done when: Active authorities for users (used when a user changes a letter's authority, not for the upload); API test
   - Depends on: T-074, T-076
   - Read: API_DESIGN §4.4; PRD E-09
@@ -1176,6 +1340,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-15. Route `GET /api/v1/authorities` in the new `app/features/authorities/router.py` (access level User through `CurrentUser`, general rate limit only), with `AuthorityResponse` and `AuthorityListResponse` in the new `schemas.py`. Service function `list_active_authorities` with the frozen dataclass `ActiveAuthority` sorts by `display_name.casefold()`, then by id; repository function `list_active_authorities` loads only active rows. `description` is `null` when empty. Test helpers moved to `tests/support`: `save_and_commit_rows` (`database_rows.py`) and `save_encrypted_user_for_application` (`own_account_requests.py`); `_save_user` in `test_me_reference_numbers.py` became a one-call wrapper. New tests: 6 in `tests/api/test_authorities.py`; all 1640 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 5 of 5 failure variants failed their target test with no extras. The client API types were regenerated. No new dependency. Decisions in MEMORY D-207.
 
 - [x] **T-114** · Admin: list and create authorities
+  - Part: backend
   - Done when: `GET` and `POST /admin/authorities` with `alternative_names` (at most 20, each 1–100 characters, no duplicates), audit entry and `authority_name_exists`; API tests
   - Depends on: T-112, T-113
   - Read: API_DESIGN §5.2, §1.12; RAG §3.1
@@ -1183,6 +1348,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-15. Routes `GET` and `POST /api/v1/admin/authorities` in the new `app/features/authorities/admin_router.py` (access level Admin through `AdminUser`, general rate limit only), included with the prefix `/api/v1/admin`; schemas `AuthorityCreateRequest`, `AdminAuthorityResponse` and `AdminAuthorityListResponse`. Service function `list_all_authorities` sorts by `display_name.casefold()`, then by id; service function `create_authority` raises `AuthorityNameExistsError` (`409 authority_name_exists`) or writes a `create` audit entry with `record_admin_action` in the same transaction. Repository function `create_authority` inserts in a savepoint and returns `None` only when the error names `uq_authorities_display_name_case_insensitive`. Both knowledge source counts are `0` until T-167. Test helpers moved: `server_error_client` to `tests/api/conftest.py`; `sign_admin_token` and `save_user_and_sign_admin_token` to `tests/support/authenticated_requests.py`. New tests: 11 in `tests/api/test_admin_authorities.py` and 1 in `tests/integration/features/authorities/test_authorities_repository.py`; all 1658 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 10 of 10 failure variants failed their target test with no extras. The client API types were regenerated. No new dependency. Decisions in MEMORY D-208.
 
 - [x] **T-115** · Admin: update authorities
+  - Part: backend
   - Done when: `PATCH /admin/authorities/{id}` (edit, other names, activate, deactivate) with audit entry; API tests
   - Depends on: T-114
   - Read: API_DESIGN §5.2
@@ -1190,6 +1356,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-15. Route `PATCH /api/v1/admin/authorities/{authority_id}` in `app/features/authorities/admin_router.py` (access level Admin through `AdminUser`, general rate limit only); schema `AuthorityChangeRequest` (`extra="forbid"`; `null` refused for `display_name`, `alternative_names` and `is_active`; `description: null` removes the description) with the field types `OptionalDescription` and `AlternativeNameList`, which `AuthorityCreateRequest` now shares; `refuse_null_value` moved from `features/users/schemas.py` to the new `app/core/schema_validators.py`. Service function `update_authority` reads the row with `FOR UPDATE`, raises `AuthorityToChangeNotFoundError` (`404 not_found`), saves and logs only the changed fields, writes nothing when no value changes, and raises `AuthorityNameExistsError` (`409 authority_name_exists`) when the repository function `update_authority` returns `None` for the unique name index in a savepoint; the `update` audit entry is written with `record_admin_action` in the same transaction. New tests: 15 in `tests/api/test_admin_authorities.py` and 1 in `tests/integration/features/authorities/test_authorities_repository.py`; all 1682 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 16 of 16 failure variants failed their target test; their extras were recorded before the runs. The client API types were regenerated. No new dependency. Decisions in MEMORY D-209.
 
 - [x] **T-116** · Seed command with the six launch authorities
+  - Part: backend
   - Done when: `seed/initial_data.toml` and `seed_initial_data` insert the six launch authorities with their `alternative_names` only if missing; running twice changes nothing; test
   - Depends on: T-114
   - Read: DATA_MODEL §12; RAG §3.1; MEMORY D-031, D-017
@@ -1197,6 +1364,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-15. Command `seed_initial_data` (option `--seed-file`) in `app/command_line.py`; new `app/initial_data_seed.py` with `InitialAuthority` (`AuthorityCreateRequest` with `extra="forbid"`), `InitialData`, `load_initial_data`, `insert_missing_authorities` and `seed_initial_data_into_database`; new `server_side/seed/initial_data.toml` (TOML read with `tomllib`, so no new dependency) with the six launch authorities of RAG §3.1 and no description. The repository function `create_authority` skips an existing name, case ignored; existing rows are never changed; no admin audit entry; the Dockerfile copies `seed/`. New tests: 6 in `tests/integration/test_seed_initial_data_command.py` and 8 (9 cases) in `tests/unit/test_command_line.py`; all 1697 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 12 of 12 failure variants failed their target test; their extras were recorded before the runs. No new dependency. Decisions in MEMORY D-210.
 
 - [x] **T-117** · Frontend: admin layout
+  - Part: frontend
   - Done when: `/admin` layout with navigation; only for admins; component tests
   - Depends on: T-104, T-110
   - Read: ARCHITECTURE §6; PRD AD-12; SCREENS S-16
@@ -1204,6 +1372,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-19, design-independent: only Design System v1.1 parts, no new visual pattern; S-16 gets its look later (MEMORY D-293). `app/admin/layout.tsx` wraps each admin page in UserRouteGuard, then AdminRouteGuard: the role comes from `GET /me`, so a user goes to `/dashboard` without an admin request; for an admin, `GET /api/v1/admin/authorities` is the access check, and `403 mfa_required` and `403 admin_session_expired` show an alert until T-118. The admin navigation has a visible "Admin" label, the Authorities link and a link back to `/dashboard`; `/admin` redirects to `/admin/authorities`. 882 Vitest tests with 100% coverage (31 new); 20 new E2E tests in en and bn (axe, 320 px, 200 % zoom, keyboard; no hand checks); 9 of 9 mutations failed their target test on its own assert. No new dependency. Open: K-72 (toast), K-73 (user-area "Admin" link).
 
 - [x] **T-118** · Frontend: admin 2FA gate
+  - Part: frontend
   - Done when: Without 2FA the admin sees a page to set it up; `admin_session_expired` asks to log in again; component tests
   - Depends on: T-117, T-108
   - Read: API_DESIGN §2.2; SECURITY §4.2; SCREENS S-16
@@ -1211,6 +1380,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-20, design-independent: only Design System v1.1 parts, no new visual pattern; S-16 gets its look later (MEMORY D-300). AdminRouteGuard also reads the login status. `403 mfa_required` shows the admin 2FA page (title, text and the T-108 TwoFactorSettings with an h2 title); after a good code the access check runs again with the `aal2` token, and the title of the admin page takes the focus. `403 admin_session_expired` shows an alert with "Log in again", which only signs out locally (`signOutForNewAdminLogin`, without the deliberate-logout mark), so ExpiredSessionHandler leads to `/login?next=<admin page>&reason=session_ended`. A session that falls back to `second_factor_required` on an open admin page goes to the login code step. Differences from the plan: `403 mfa_required` always shows the setup (a session with a verified factor already has the status `second_factor_required`); the shown admin page is wrapped in a `<div>` for the title focus; the TwoFactorSettings title keeps the `text-h3` look at level `h2`. 928 Vitest tests with 100% coverage (10 more); 30 new E2E tests in en and bn replace the two alert tests of `admin-layout.spec.ts` (setup up to the admin page, wrong code, new login, axe light and dark, 320, 375 and 640 px, logged-out visitor at 375 px, keyboard; no hand checks); 11 of 11 mutations failed their target test on its own assert. No new dependency.
 
 - [x] **T-119** · Frontend: admin authorities page
+  - Part: frontend
   - Done when: List, add, edit (including other names), activate and deactivate authorities; component tests
   - Depends on: T-118, T-115
   - Read: PRD AD-01; API_DESIGN §5.2; SCREENS S-17
@@ -1221,6 +1391,7 @@ Total: 456 tasks.
 ### M07 Background Worker
 
 - [x] **T-120** · Celery app
+  - Part: backend
   - Done when: `worker/celery_app.py` with Redis as broker; a simple synchronous sample task runs in a local worker
   - Depends on: T-030, T-014
   - Read: ARCHITECTURE §1, §4
@@ -1228,6 +1399,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-18. `app/worker/celery_app.py` with `create_celery_app(settings)`, the module app `celery_app` and the sample task `ping` ("pong"); Redis broker and result backend from the new required settings `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL` (databases 1 and 2 locally; `TEST_REDIS_URL` must differ from both); JSON only; the app refuses to start when `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`, `CELERY_BROKER_WRITE_URL` or `CELERY_RESULT_BACKEND` is set. New packages `celery[redis]==5.7.0` and the dev package `celery-types==0.26.0`. New tests: 9 runs in `tests/unit/worker/test_celery_app.py` and 15 new runs in `tests/unit/core/test_config.py`; all 1643 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 7 of 7 failure variants failed their target test on their own assert; M7 was dropped. The manual worker check in Docker (Q6) passed: a one-off worker in a server container ran `ping`, and a second one-off container got "pong". Decisions in MEMORY D-270.
 
 - [x] **T-121** · Event-loop thread and `run_async`
+  - Part: backend
   - Done when: `worker/task_base.py` starts one event loop on a daemon thread per worker process (`worker_process_init`); `run_async` submits a coroutine and waits for the result; tests
   - Depends on: T-120
   - Read: ARCHITECTURE §1 (principle 8), §5; MEMORY D-024
@@ -1235,6 +1407,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-23 in one package with T-122 and T-123. Each worker process has one runtime with its own event loop thread, started after the fork and stopped at the end of the process. `run_async(service_function, *, timeout_seconds)` cancels work that is too slow or interrupted before it raises the error, and gives a clear error without a runtime or on the loop thread. Checked with a real prefork worker with two processes in Docker. Decisions in MEMORY D-271.
 
 - [x] **T-122** · Database sessions in tasks
+  - Part: backend
   - Done when: Each worker process has its own engine; `run_async` gives the coroutine a session that commits on success and rolls back on error; tests
   - Depends on: T-121, T-035
   - Read: RULES §4.2; ARCHITECTURE §5
@@ -1242,6 +1415,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-23. One transaction per task with the rules of the API: commit and then the after-commit callbacks, or rollback without callbacks, also after the time limit and after an interrupted wait. When only a callback reaches the limit, the rows stay saved. Decisions in MEMORY D-271.
 
 - [x] **T-123** · Task tests in eager mode
+  - Part: backend
   - Done when: Tests run tasks synchronously (eager mode) with the same loop thread; a sample task test passes
   - Depends on: T-122, T-039
   - Read: ARCHITECTURE §9.2
@@ -1249,6 +1423,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-23. A task test in `tests/tasks/` is a synchronous test with the fixture `eager_celery_app`: the runtime of a worker on the empty TestDB, and `delay` runs the task in the test. The sample task with database work is in `tests/support/celery_tasks.py`, not in the app, and is removed after its test. Decisions in MEMORY D-271.
 
 - [x] **T-124** · Worker in Docker Compose
+  - Part: backend
   - Done when: `worker` service (same image, `-B`, exactly one instance); `docker compose up` starts it
   - Depends on: T-120, T-031
   - Read: ARCHITECTURE §12.3
@@ -1256,6 +1431,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-23 in one package with T-125. The service runs two task processes and Beat as the non-root user; a second instance is refused by the fixed container name. The worker writes its log lines like the API, with the task id and without the arguments. Celery does not reload code: after a change of backend code `docker compose restart worker`. Error texts of the database show no values in the log (MEMORY K-90). Decisions in MEMORY D-272.
 
 - [x] **T-125** · Beat schedule
+  - Part: backend
   - Done when: A schedule in `celery_app.py` with one sample periodic task that runs locally
   - Depends on: T-124
   - Read: ARCHITECTURE §4
@@ -1263,6 +1439,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-23. `BEAT_SCHEDULE` sends `ping` every 5 minutes; a run expires after 4 minutes, so runs do not pile up. The schedule uses Berlin time. A run whose time passed while the worker was down is skipped when the container is new, so a daily job selects everything that is due (MEMORY K-89). Decisions in MEMORY D-272.
 
 - [ ] **T-126** · Task retries and error codes
+  - Part: backend
   - Done when: A task base retries temporary errors with backoff and stores an error code when a task finally fails; tasks use `acks_late=True` and `reject_on_worker_lost=True`, so a task whose worker crashed is delivered again; tests
   - Depends on: T-123
   - Read: RULES §7; ARCHITECTURE §8
@@ -1271,12 +1448,14 @@ Total: 456 tasks.
   - Note: A finally failed task stores only an error code, and no error text with personal data reaches the Redis result (MEMORY D-272, K-90)
 
 - [ ] **T-127** · Tasks safe to run twice
+  - Part: backend
   - Done when: A pattern (helper and example) loads the current status first and does nothing when the work is done or the item is gone; tests
   - Depends on: T-126
   - Read: RULES §4.4
   - Learn: Idempotent tasks
 
 - [ ] **T-389** · Restart work stuck in `queued` or `processing`
+  - Part: backend
   - Done when: A periodic Beat task finds rows that are still `queued` (or `pending`) longer than `STUCK_QUEUED_WORK_MINUTES` (setting, default 15), or still `processing` longer than `STUCK_PROCESSING_WORK_MINUTES` (setting, default 60; longer than the longest task), and enqueues their task again; after `MAX_STUCK_WORK_RESTARTS` restarts (setting, default 3) a row is set to `failed` with an error code instead; each kind of queued work registers how to find and restart its rows (this task adds the mechanism and a sample kind); every restart and every give-up is logged at warning level without personal data; tests
   - Depends on: T-125, T-127
   - Read: RULES §4.2, §4.4; ARCHITECTURE §5, §11
@@ -1287,24 +1466,28 @@ Total: 456 tasks.
 ### M08 Files
 
 - [ ] **T-128** · Storage buckets
+  - Part: backend
   - Done when: Private buckets `letters`, `replies`, `sources`, `exports` are defined in `supabase/config.toml` and exist in the local Supabase
   - Depends on: T-388, T-432
   - Read: SECURITY §7
   - Learn: Private object storage
 
 - [ ] **T-129** · Storage adapter interface and fake
+  - Part: backend
   - Done when: Interface for upload, download and delete by path; in-memory fake; tests
   - Depends on: T-006
   - Read: ARCHITECTURE §8
   - Learn: Interfaces for external services
 
 - [ ] **T-130** · Supabase storage adapter
+  - Part: backend
   - Done when: The real adapter; a manual check uploads and downloads a file in the local Supabase
   - Depends on: T-129, T-128
   - Read: ARCHITECTURE §8; SECURITY §7
   - Learn: Object storage APIs
 
 - [ ] **T-131** · Encrypted file storage
+  - Part: backend
   - Done when: A service helper creates paths, encrypts files before upload and decrypts after download; tests with the fake
   - Depends on: T-129, T-043
   - Read: SECURITY §5.2, §7
@@ -1312,54 +1495,63 @@ Total: 456 tasks.
   - Note: Data exports have no letter id, so the path pattern `<user id>/<letter id>/<random uuid>` of SECURITY §7 does not fit them. This task decides their own pattern (for example `<user id>/<random uuid>`) and updates SECURITY §7. The file helpers of T-043 use `file|<bucket>|<storage path>` as associated data (MEMORY D-122).
 
 - [ ] **T-132** · Upload checks: size and type
+  - Part: backend
   - Done when: Size per file and real type by magic bytes (JPEG, PNG, HEIC, PDF); error codes `file_too_large`, `unsupported_file_type`; unit tests with sample files
   - Depends on: T-006
   - Read: SECURITY §8; API_DESIGN §4.5
   - Learn: Never trusting file names or browser types
 
 - [ ] **T-133** · Upload checks: PDF rules and page count
+  - Part: backend
   - Done when: Encrypted PDFs, JavaScript, attachments and forms are rejected (`invalid_pdf`); pages of images and PDFs are counted (`too_many_pages`); unit tests
   - Depends on: T-132
   - Read: SECURITY §8; API_DESIGN §4.5
   - Learn: Dangerous parts of PDF files
 
 - [ ] **T-134** · Image re-encoding
+  - Part: backend
   - Done when: JPEG and PNG are decoded and saved again without metadata, in a thread; unit tests
   - Depends on: T-132
   - Read: SECURITY §8 step 5; RULES §4.3
   - Learn: Removing EXIF data; blocking work in threads
 
 - [ ] **T-135** · HEIC images
+  - Part: backend
   - Done when: HEIC pages are decoded with pillow-heif and stored re-encoded; unit tests
   - Depends on: T-134
   - Read: SECURITY §8
   - Learn: Image formats from iPhones
 
 - [ ] **T-136** **[Check K-12, K-14]** · ClamAV in the worker
+  - Part: backend
   - Done when: Memory need and the signature update method are known; daemon or per-file scanning chosen; result in MEMORY.md
   - Depends on: T-124
   - Read: ARCHITECTURE §13.5; SECURITY §8
   - Learn: Running a virus scanner in a container
 
 - [ ] **T-137** · ClamAV in the image
+  - Part: backend
   - Done when: ClamAV and signature updates are part of the worker image; the scanner starts in Compose
   - Depends on: T-136, T-029
   - Read: SECURITY §8
   - Learn: System packages in Docker images
 
 - [ ] **T-138** · Malware scanner adapter
+  - Part: backend
   - Done when: Adapter and fake; the EICAR test file is detected; scanner unavailable → retry, never pass (fail closed); tests
   - Depends on: T-137
   - Read: SECURITY §8 step 6
   - Learn: Fail-closed security checks
 
 - [ ] **T-139** · One-time download tokens
+  - Part: backend
   - Done when: `core/download_tokens.py` stores a token in Redis with path, file name, `inline` or `attachment` and 15 minutes lifetime; a token works once; tests
   - Depends on: T-079
   - Read: API_DESIGN §1.8; SECURITY §7
   - Learn: Short-lived, single-use tokens
 
 - [ ] **T-140** · `GET /api/v1/downloads/{download_token}`
+  - Part: backend
   - Done when: Checks the token, decrypts the file and returns it whole with the headers of API_DESIGN §4.7; invalid → `404 download_token_invalid`; API tests
   - Depends on: T-139, T-131
   - Read: API_DESIGN §4.7; SECURITY §7
@@ -1370,156 +1562,182 @@ Total: 456 tasks.
 ### M09 LLM Integration
 
 - [ ] **T-141** **[Developer]** · Google Cloud project and Vertex AI
+  - Part: other
   - Done when: A Google Cloud project with Vertex AI enabled, billing set, a service account with the needed role; credentials in `server_side/.env`
   - Depends on: T-014
   - Read: ARCHITECTURE §11; RAG §2
   - Learn: Cloud projects and service accounts
 
 - [ ] **T-142** **[Check K-01, K-02]** · Models and SDK on Vertex AI
+  - Part: backend
   - Done when: Available Gemini models in `europe-west3`, Claude models in EU regions and the current Python SDK are confirmed; chosen models in MEMORY §4.1 and `.env.example`
   - Depends on: T-141
   - Read: RAG §2; ARCHITECTURE §3
   - Learn: Model availability by region
 
 - [ ] **T-143** · Table `transactions`
+  - Part: backend
   - Done when: Migration and model with the number sequence and the delete-protection trigger; integration test
   - Depends on: T-074
   - Read: DATA_MODEL `transactions`, §5
   - Learn: Records that can never be deleted
 
 - [ ] **T-144** · Table `mcp_access_tokens`
+  - Part: backend
   - Done when: Migration and model `McpAccessToken` in `features/mcp_access/models.py` (needed now because `token_usages` and `llm_tool_calls` refer to it); integration test
   - Depends on: T-073, T-038
   - Read: DATA_MODEL `mcp_access_tokens`, §3.11
   - Learn: Storing only a hash of a secret token
 
 - [ ] **T-145** · Table `token_usages`
+  - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-143, T-144
   - Read: DATA_MODEL `token_usages`
   - Learn: Measuring AI cost
 
 - [ ] **T-146** · Recording token usage
+  - Part: backend
   - Done when: A service function stores provider, model, step, prompt version, tool round, tokens and fallback flag in the caller's transaction; tests
   - Depends on: T-145
   - Read: DATA_MODEL `token_usages`; RULES §6
   - Learn: Cost accounting per transaction
 
 - [ ] **T-147** · LLM provider interface
+  - Part: backend
   - Done when: `integrations/llm/base.py` defines requests (text, images, JSON schema, temperature) and results (text, token counts); docstrings explain each part
   - Depends on: T-006
   - Read: ARCHITECTURE §8; RULES §6
   - Learn: What an LLM call contains: messages, temperature, tokens
 
 - [ ] **T-148** · Fake LLM provider
+  - Part: backend
   - Done when: `providers/fake.py` returns configured answers and token counts; tests
   - Depends on: T-147
   - Read: RULES §6
   - Learn: Testing AI code without a real model
 
 - [ ] **T-149** · Gemini provider: text
+  - Part: backend
   - Done when: Text calls with JSON output and timeout through Vertex AI; a manual smoke script (not in CI) gets an answer from the dev project
   - Depends on: T-142, T-147
   - Read: RAG §2, §7.3
   - Learn: Calling a hosted LLM; structured JSON output
 
 - [ ] **T-150** · Gemini provider: images
+  - Part: backend
   - Done when: Image parts (page images in order) in the same provider; manual smoke test with a sample image
   - Depends on: T-149
   - Read: RAG §7.7
   - Learn: Multimodal (vision) models
 
 - [ ] **T-151** · Claude provider
+  - Part: backend
   - Done when: The Vertex AI Claude provider for text and images with the same interface; manual smoke test
   - Depends on: T-150
   - Read: RAG §2
   - Learn: Two providers behind one interface
 
 - [ ] **T-152** · LLM client: model selection
+  - Part: backend
   - Done when: `integrations/llm/client.py` picks provider and model per step from settings and applies the timeout; unit tests with the fake
   - Depends on: T-148
   - Read: RAG §2, §11; RULES §6
   - Learn: Configuration-driven model choice
 
 - [ ] **T-153** · LLM client: retry and fallback
+  - Part: backend
   - Done when: One retry, then the fallback provider, then a clear error (`llm_unavailable`); the result says whether fallback was used; unit tests
   - Depends on: T-152, T-151
   - Read: RAG §2; ARCHITECTURE §8
   - Learn: Retry and fallback strategies
 
 - [ ] **T-154** · Prompt file loading
+  - Part: backend
   - Done when: Prompts are loaded from `integrations/llm/prompts/<step>_v<n>.md` by the configured version; missing file → clear error; unit tests
   - Depends on: T-147
   - Read: RAG §7.1
   - Learn: Versioned prompts
 
 - [ ] **T-155** · Prompt building with data blocks
+  - Part: backend
   - Done when: The user message is built from named blocks; `<` and `>` in untrusted text are escaped; unit tests including an injection example
   - Depends on: T-154
   - Read: RAG §7.2; SECURITY §10
   - Learn: Separating instructions from untrusted data
 
 - [ ] **T-156** **[Check K-23]** · Tool calling on Vertex AI
+  - Part: backend
   - Done when: It is confirmed that the chosen Gemini and Claude models on Vertex AI support tool (function) calling and how tool definitions and tool results are passed in the current SDK; result in MEMORY.md
   - Depends on: T-142
   - Read: RAG §2; ARCHITECTURE §3, §13.5
   - Learn: What tool calling is: the model asks for a tool, our code runs it
 
 - [ ] **T-157** · Table `llm_tool_calls`
+  - Part: backend
   - Done when: Migration and model `LlmToolCall` with the `caller_type` check (`application` needs a transaction, `mcp_http` a token, `mcp_local` neither) and the trigger that rejects deleting rows younger than 1 year; integration tests
   - Depends on: T-143, T-144
   - Read: DATA_MODEL `llm_tool_calls`, §5
   - Learn: Check constraints that tie columns together
 
 - [ ] **T-158** · Recording tool calls
+  - Part: backend
   - Done when: A transactions service function writes one `llm_tool_calls` row (tool name, round, success, error code, duration) and never tool input or results; tests
   - Depends on: T-157, T-146
   - Read: DATA_MODEL §3.4; SECURITY §10a.1; RULES §6a
   - Learn: Logging what happened without storing content
 
 - [ ] **T-159** · LLM provider interface: tools
+  - Part: backend
   - Done when: `integrations/llm/base.py` can send tool definitions, receive tool-call requests (name and input) and send tool results back; docstrings explain the message flow
   - Depends on: T-147
   - Read: ARCHITECTURE §7.11; RAG §7.2
   - Learn: How tool definitions, tool calls and tool results travel between our code and the model
 
 - [ ] **T-160** · Fake LLM provider: scripted tool calls
+  - Part: backend
   - Done when: The fake provider can be scripted to ask for tools in a given order and then answer; tests
   - Depends on: T-159, T-148
   - Read: ARCHITECTURE §8; RULES §6
   - Learn: Testing tool calling without a real model
 
 - [ ] **T-161** · Gemini provider: tool calls
+  - Part: backend
   - Done when: The Gemini provider sends tool definitions and tool results and returns tool-call requests; a manual smoke script calls a dummy tool
   - Depends on: T-159, T-149, T-156
   - Read: RAG §2; ARCHITECTURE §7.11
   - Learn: The provider-specific shape of tool calls
 
 - [ ] **T-162** · Claude provider: tool calls
+  - Part: backend
   - Done when: The Claude provider does the same with the same interface; manual smoke script
   - Depends on: T-161, T-151
   - Read: RAG §2; ARCHITECTURE §7.11
   - Learn: Keeping two providers behind one interface
 
 - [ ] **T-163** · Tool definition format
+  - Part: backend
   - Done when: `integrations/llm/tools.py` defines the tool format: name, description, input schema `<ToolName>ToolInput` (unknown fields rejected) and the mark `public` or `user_scoped`; unit tests with a dummy tool
   - Depends on: T-159
   - Read: ARCHITECTURE §7.11; RAG §7.8; RULES §2, §6a
   - Learn: How a tool is described so that a model can use it
 
 - [ ] **T-164** · Tool registry
+  - Part: backend
   - Done when: `app/tool_registry.py` registers the tools from the features' `tools.py`, finds a handler by name, gives a step its tool list and gives the MCP server only `public` tools; unit tests with dummy tools
   - Depends on: T-163
   - Read: ARCHITECTURE §4.3, §7.11; RULES §6a
   - Learn: One tool, two exposures: the AI steps and MCP use the same handler
 
 - [ ] **T-165** · Tool-calling loop
+  - Part: backend
   - Done when: `integrations/llm/tool_calling.py` runs model call → tool calls with the caller's scope → results back → next round until a final answer; tokens recorded per round and every tool call recorded; unit tests with the fake provider
   - Depends on: T-164, T-160, T-153, T-158
   - Read: ARCHITECTURE §7.11; RAG §7.8; SECURITY §10a.1
   - Learn: The loop that turns a model's tool requests into real results
 
 - [ ] **T-166** · Tool-calling loop: errors, round limit and fallback
+  - Part: backend
   - Done when: Unknown tools and invalid input return error results (`unknown_tool`, `invalid_tool_input`); after `LLM_MAX_TOOL_ROUNDS` the model must answer without tools, otherwise `invalid_llm_output`; the loop continues on the fallback model when the primary fails in the middle; unit tests
   - Depends on: T-165
   - Read: ARCHITECTURE §7.11, §8, §11; RAG §8.1
@@ -1529,6 +1747,7 @@ Total: 456 tasks.
 ### M10 Knowledge Ingestion and Retrieval
 
 - [ ] **T-167** · Table `knowledge_sources`
+  - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-074
   - Read: DATA_MODEL `knowledge_sources`
@@ -1536,192 +1755,224 @@ Total: 456 tasks.
   - Note: Also fill `knowledge_source_count` and `indexed_knowledge_source_count` of the admin authority view (API_DESIGN §5.2); until then T-114 returns `0` for both (MEMORY D-208).
 
 - [ ] **T-168** · Table `knowledge_chunks`
+  - Part: backend
   - Done when: Migration and model with the vector column, the generated German full-text column, HNSW and GIN indexes; integration test
   - Depends on: T-167
   - Read: DATA_MODEL `knowledge_chunks`, §6
   - Learn: pgvector columns and full-text indexes
 
 - [ ] **T-169** · Table `application_settings`
+  - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-038
   - Read: DATA_MODEL `application_settings`
   - Learn: Key-value settings
 
 - [ ] **T-170** · Admin: list and read knowledge sources
+  - Part: backend
   - Done when: `GET /admin/knowledge-sources` (filters, pagination) and `GET /admin/knowledge-sources/{id}`; API tests
   - Depends on: T-167, T-112, T-026
   - Read: API_DESIGN §5.3
   - Learn: List and detail endpoints
 
 - [ ] **T-171** · Admin: create text and URL sources
+  - Part: backend
   - Done when: `POST /admin/knowledge-sources` for `text` and `url` with audit entry; status `pending` (task enqueue added in T-185); API tests
   - Depends on: T-170
   - Read: API_DESIGN §5.3; PRD AD-02
   - Learn: Validating input that depends on a type field
 
 - [ ] **T-172** · Admin: edit and delete sources
+  - Part: backend
   - Done when: `PATCH` (any change → `pending`) and `DELETE` with audit entries; API tests
   - Depends on: T-171
   - Read: API_DESIGN §5.3; PRD AD-05
   - Learn: Edits that trigger reprocessing
 
 - [ ] **T-173** · Admin: PDF sources
+  - Part: backend
   - Done when: `POST /admin/knowledge-sources/pdf-uploads` and `POST …/{id}/pdf-file` with the upload checks and encrypted storage in `sources`; API tests
   - Depends on: T-172, T-133, T-131
   - Read: API_DESIGN §5.3
   - Learn: Multipart uploads
 
 - [ ] **T-174** · Admin: settings
+  - Part: backend
   - Done when: `GET` and `PATCH /admin/settings` for the re-crawl interval (1–365) with audit entry; API tests
   - Depends on: T-169, T-112
   - Read: API_DESIGN §5.4
   - Learn: Global settings
 
 - [ ] **T-175** · Crawler: robots.txt and page fetch
+  - Part: backend
   - Done when: `integrations/crawler.py` checks robots.txt and fetches a page with `CRAWLER_USER_AGENT` and timeout; `robots_disallowed`, `fetch_failed`; fake; tests with recorded responses
   - Depends on: T-006
   - Read: RAG §4 step 1
   - Learn: Polite crawling
 
 - [ ] **T-176** · Crawler: linked PDFs
+  - Part: backend
   - Done when: Up to 10 PDFs linked from the page on the same domain are fetched; tests
   - Depends on: T-175
   - Read: RAG §4 step 1
   - Learn: Following links safely
 
 - [ ] **T-177** · Text extraction from HTML
+  - Part: backend
   - Done when: trafilatura returns the main text with headings, without menus and footers; unit tests with saved pages
   - Depends on: T-006
   - Read: RAG §4 step 2
   - Learn: Boilerplate removal
 
 - [ ] **T-178** · Text extraction from PDFs
+  - Part: backend
   - Done when: pypdf returns text per page; no text layer → `no_text_layer`; unit tests
   - Depends on: T-006
   - Read: RAG §4 step 2
   - Learn: Text layers in PDFs
 
 - [ ] **T-179** · Text cleaning
+  - Part: backend
   - Done when: Unicode and whitespace normalised, hyphenated words joined, repeated headers and page numbers removed, headings and `§` numbers kept; unit tests
   - Depends on: T-177, T-178
   - Read: RAG §4 step 3
   - Learn: Why clean text gives better retrieval
 
 - [ ] **T-180** · Chunking: sections and units
+  - Part: backend
   - Done when: `knowledge/chunking.py` splits text into sections at headings and into paragraphs; legal paragraphs and lists stay one unit; unit tests
   - Depends on: T-179
   - Read: RAG §5.1 steps 1–2
   - Learn: Structure-aware splitting
 
 - [ ] **T-181** · Chunking: sizes, overlap and header
+  - Part: backend
   - Done when: Units are packed to ~500 tokens (max 800), overlap ~75, never across sections; chunk header built; unit tests of RAG §9.5
   - Depends on: T-180
   - Read: RAG §5.1–§5.3
   - Learn: Chunk size and overlap trade-offs
 
 - [ ] **T-182** · Embeddings for chunks
+  - Part: backend
   - Done when: `knowledge/embedding.py` embeds chunks (`RETRIEVAL_DOCUMENT`, title) in batches within 250 texts and 20,000 tokens, `autoTruncate` off; tests with a fake
   - Depends on: T-142, T-147
   - Read: RAG §2
   - Learn: What an embedding is; batching limits
 
 - [ ] **T-183** · Embeddings for queries
+  - Part: backend
   - Done when: Query embeddings with `RETRIEVAL_QUERY`; a fake embedding for tests that gives similar vectors for similar text; tests
   - Depends on: T-182
   - Read: RAG §2, §6.1
   - Learn: Asymmetric retrieval: documents vs. queries
 
 - [ ] **T-184** · Ingestion service
+  - Part: backend
   - Done when: Extract → clean → change check (`content_hash`) → chunk → embed → store in one transaction; status `indexed` or `failed` with error code; ingestion tokens recorded; integration tests
   - Depends on: T-181, T-183, T-168, T-146
   - Read: RAG §4; DATA_MODEL §5
   - Learn: A complete ingestion pipeline
 
 - [ ] **T-185** · Task `ingest_source`
+  - Part: backend
   - Done when: PDF and text sources are ingested in the worker; the admin endpoints enqueue it after commit; safe to run twice; task tests
   - Depends on: T-184, T-127, T-036, T-173
   - Read: ARCHITECTURE §7.3; RULES §4.4
   - Learn: Connecting endpoints and background work
 
 - [ ] **T-186** · Task `crawl_source`
+  - Part: backend
   - Done when: URL sources are crawled and ingested; `next_crawl_at` set from the interval; task tests
   - Depends on: T-185, T-176
   - Read: ARCHITECTURE §7.3; RAG §4
   - Learn: Crawling as a background job
 
 - [ ] **T-187** · Task `delete_source_files`
+  - Part: backend
   - Done when: Deleting a source removes its chunks and stored files; task tests
   - Depends on: T-185
   - Read: ARCHITECTURE §7.3
   - Learn: Cleaning up storage
 
 - [ ] **T-188** · Task `recrawl_due_sources`
+  - Part: backend
   - Done when: Hourly in Beat; sets due URL sources to `pending` and enqueues `crawl_source`; task tests
   - Depends on: T-186, T-125, T-174
   - Read: RAG §10; ARCHITECTURE §4
   - Learn: Periodic refresh of knowledge
 
 - [ ] **T-189** · Admin: re-index now
+  - Part: backend
   - Done when: `POST /admin/knowledge-sources/{id}/reindex` (URL → crawl, others → ingest; `invalid_state` while processing); API tests
   - Depends on: T-186
   - Read: API_DESIGN §5.3; PRD AD-03
   - Learn: Manual triggers
 
 - [ ] **T-190** · Command `reindex_all_sources`
+  - Part: backend
   - Done when: Sets all sources to `pending`; the worker re-indexes them; test
   - Depends on: T-189, T-027
   - Read: RAG §10
   - Learn: Rebuilding an index after a change
 
 - [ ] **T-191** **[Check K-36, K-37]** · Terms of use and robots.txt of the seed sites
+  - Part: other
   - Done when: Terms of use and robots.txt of tk.de, arbeitsagentur.de, bmwsb.bund.de, gesetze-im-internet.de and verwaltung.bund.de are checked for crawling by a commercial product; results in MEMORY.md
   - Depends on: —
   - Read: RAG §3.2
   - Learn: Legal limits of crawling
 
 - [ ] **T-192** · Seed sources of the six launch authorities and the re-crawl interval
+  - Part: backend
   - Done when: The seed adds the URL sources of RAG §3.2 for all six authorities (`pending`, crawl due now) and `recrawl_interval_days = 30` only if missing; locally the worker indexes them
   - Depends on: T-116, T-188, T-191
   - Read: DATA_MODEL §12; RAG §3.2
   - Learn: Bootstrapping a knowledge base
 
 - [ ] **T-193** **[Check K-28]** · Seed pages give enough text
+  - Part: backend
   - Done when: Every seed source is `indexed` after a local crawl; sources that end `empty_content` are replaced by PDF or text sources (with approval); result in MEMORY.md
   - Depends on: T-192
   - Read: RAG §3.2, §4
   - Learn: Checking crawled content before relying on it
 
 - [ ] **T-194** · Search query validation
+  - Part: backend
   - Done when: Digit sequences longer than 4 removed, empty queries dropped; unit tests
   - Depends on: T-006
   - Read: RAG §6.1 step 1
   - Learn: Keeping personal data out of search
 
 - [ ] **T-195** · Retrieval: vector search
+  - Part: backend
   - Done when: `knowledge/retrieval.py` finds the nearest chunks by cosine distance, filtered by authority and indexed sources; integration tests
   - Depends on: T-184, T-194
   - Read: RAG §6.1 steps 2, filter
   - Learn: Vector similarity search with pgvector
 
 - [ ] **T-196** · Retrieval: German full-text search
+  - Part: backend
   - Done when: `websearch_to_tsquery('german', …)` ranked by `ts_rank_cd`, same filters; integration tests
   - Depends on: T-195
   - Read: RAG §6.1 step 3
   - Learn: Keyword search in Postgres
 
 - [ ] **T-197** · Retrieval: fusion and weak retrieval
+  - Part: backend
   - Done when: Reciprocal Rank Fusion, top 6, reading order per source, weak-retrieval rule (similarity and "no indexed source"); unit tests of RAG §9.5
   - Depends on: T-196
   - Read: RAG §6.1 steps 4–6
   - Learn: Hybrid search and Reciprocal Rank Fusion
 
 - [ ] **T-198** · Tool `search_official_sources`
+  - Part: backend
   - Done when: `features/knowledge/tools.py`: one query (at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS`), the authority from the scope in the chat or from the input for MCP (active only), top `TOOL_SEARCH_RESULTS_LIMIT` (4) chunks, `found: false` for weak or no sources; registered as `public`; query never stored or logged; unit and integration tests
   - Depends on: T-197, T-164
   - Read: RAG §6.3, §7.8; SECURITY §10a; ARCHITECTURE §11
   - Learn: Turning a search function into a tool the model can call
 
 - [ ] **T-199** · Frontend: admin source list
+  - Part: frontend
   - Done when: Sources per authority with status, error code and dates; polling while `processing`; component tests
   - Depends on: T-119, T-170, T-057
   - Read: PRD AD-04; API_DESIGN §5.3; SCREENS S-18
@@ -1729,12 +1980,14 @@ Total: 456 tasks.
   - Note: Use `usePollingQuery` (`lib/usePollingQuery.ts`); `getBackgroundStatuses` lists the `indexing_status` of every source on the page, so polling also runs while a source is `pending` (MEMORY D-147).
 
 - [ ] **T-200** · Frontend: add and edit sources
+  - Part: frontend
   - Done when: Forms for URL, text and PDF sources; edit title, text or URL; component tests
   - Depends on: T-199, T-173
   - Read: PRD AD-02, AD-05; SCREENS S-18
   - Learn: File inputs and conditional form fields
 
 - [ ] **T-201** · Frontend: source actions and settings
+  - Part: frontend
   - Done when: Delete with confirmation, re-index, re-crawl interval setting; component tests
   - Depends on: T-200, T-189
   - Read: PRD AD-03, AD-05; API_DESIGN §5.4; SCREENS S-18
@@ -1744,60 +1997,70 @@ Total: 456 tasks.
 ### M11 Plans, Trial and Limits
 
 - [ ] **T-202** · Tables `plans` and `plan_prices`
+  - Part: backend
   - Done when: Migrations and models with the partial unique indexes (one active trial plan, one current price per plan); integration tests
   - Depends on: T-073
   - Read: DATA_MODEL `plans`, `plan_prices`, §5
   - Learn: Partial unique indexes
 
 - [ ] **T-203** · Tables `subscriptions`, `invoices`, `stripe_events`
+  - Part: backend
   - Done when: Migrations and models with checks and indexes; integration tests
   - Depends on: T-202
   - Read: DATA_MODEL `subscriptions`, `invoices`, `stripe_events`
   - Learn: Billing data model
 
 - [ ] **T-204** · Seed plans and prices
+  - Part: backend
   - Done when: The seed adds the free trial and the monthly plan with price (`stripe_sync_status = pending`) only if missing
   - Depends on: T-203, T-116
   - Read: DATA_MODEL §12
   - Learn: Extending seed data safely
 
 - [ ] **T-205** · Trial start
+  - Part: backend
   - Done when: `billing.service` starts the trial once per eligible account (not with `previous_user_id`); the hook from T-093 calls it; unit tests
   - Depends on: T-204, T-093
   - Read: ARCHITECTURE §7.6, §7.8; DATA_MODEL §5; PRD B-01
   - Learn: Cross-feature calls through services
 
 - [ ] **T-206** · Read-only status and the Plan user level
+  - Part: backend
   - Done when: Read-only is computed from subscriptions; the Plan user dependency uses it; `is_read_only` in `GET /me`; tests
   - Depends on: T-205, T-077
   - Read: API_DESIGN §2.2; PRD B-09
   - Learn: Deriving permissions from data
 
 - [ ] **T-207** · Monthly limit counting
+  - Part: backend
   - Done when: Counts `started` and `completed` transactions per Europe/Berlin calendar month, in total or per authority (by `transactions.authority_id`); one check for the upload (total) and one for after recognition and authority changes (per authority); `failed` not counted; unit and integration tests
   - Depends on: T-143, T-202, T-046
   - Read: DATA_MODEL §5; PRD B-07–B-08, E-08
   - Learn: Counting with time zones
 
 - [ ] **T-208** · Trial jobs
+  - Part: backend
   - Done when: `expire_trials` and `send_trial_ending_emails` (sending added in T-314) run daily in Beat; task tests
   - Depends on: T-205, T-125
   - Read: ARCHITECTURE §7.6
   - Learn: Daily business jobs
 
 - [ ] **T-209** · `GET /billing/plans` and `GET /billing/subscription`
+  - Part: backend
   - Done when: Plans with synced prices; current subscription and usage as in API_DESIGN §4.8; API tests
   - Depends on: T-207, T-206
   - Read: API_DESIGN §4.8
   - Learn: Composing a response from several services
 
 - [ ] **T-210** · Frontend: plan and usage
+  - Part: frontend
   - Done when: Subscription page with plan, remaining transactions and renewal date; component tests
   - Depends on: T-209, T-104
   - Read: PRD B-02; SCREENS S-09, S-15
   - Learn: Showing account state
 
 - [ ] **T-211** · Frontend: read-only banner
+  - Part: frontend
   - Done when: A banner and disabled AI actions when `is_read_only`; component tests
   - Depends on: T-210
   - Read: PRD B-09; API_DESIGN §2.2; SCREENS S-09
@@ -1807,246 +2070,287 @@ Total: 456 tasks.
 ### M12 Letters and Explanation
 
 - [ ] **T-212** · Table `letters`
+  - Part: backend
   - Done when: Migration and model with all columns and checks, including `letter_kind` and the step `translating`; no recipient, file-reference or contact columns (MEMORY D-250); integration test
   - Depends on: T-143
   - Read: DATA_MODEL `letters`
   - Learn: One-to-one relation to transactions
 
 - [ ] **T-213** · Table `letter_pages`
+  - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-212
   - Read: DATA_MODEL `letter_pages`
   - Learn: One-to-many relations
 
 - [ ] **T-214** · Table `letter_explanations`
+  - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-212
   - Read: DATA_MODEL `letter_explanations`
   - Learn: Storing AI results
 
 - [ ] **T-404** · Table `letter_header_versions`
+  - Part: backend
   - Done when: Migration and model; unique `(letter_id, version_number)`; trigger allows only `confirmed_at` from `NULL` on an `extracted` version; integration tests
   - Depends on: T-212
   - Read: DATA_MODEL `letter_header_versions`, §7, §8; MEMORY D-251
   - Learn: Append-only versions with a database trigger
 
 - [ ] **T-407** · Table `letter_translations`
+  - Part: backend
   - Done when: Migration and model (one row per letter, `CASCADE`); integration test
   - Depends on: T-212
   - Read: DATA_MODEL `letter_translations`
   - Learn: One-to-one tables for optional results
 
 - [ ] **T-410** · Tables for cases and contact history
+  - Part: backend
   - Done when: Migrations and models of `user_authority_cases` (unique HMAC key), `letter_cases`, `case_reference_numbers`, `case_contact_versions`; required setting `CASE_REFERENCE_HASH_KEY` with its checks; integration tests
   - Depends on: T-404
   - Read: DATA_MODEL §3.12, §4, §7, §8; SECURITY §5.6; ARCHITECTURE §11.1; MEMORY D-252
   - Learn: Matching encrypted values with a keyed hash
 
 - [ ] **T-215** · `POST /letters`: request and checks
+  - Part: backend
   - Done when: Multipart parsing (`pages` only, no authority), Plan user, upload rate limit, file checks, total monthly limit (`transaction_limit_reached`); nothing is stored yet on errors; API tests for all error codes
   - Depends on: T-213, T-207, T-206, T-133, T-080
   - Read: API_DESIGN §4.5; PRD U-08
   - Learn: Validating multipart uploads
 
 - [ ] **T-216** · `POST /letters`: create transaction and letter
+  - Part: backend
   - Done when: Transaction (authority not yet known), letter and pages are created; pages stored encrypted; `process_letter` (empty task for now) enqueued after commit; `202` response; API tests
   - Depends on: T-215, T-131, T-036, T-123
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.1 steps 1–6
   - Learn: Transactions spanning database and storage
 
 - [ ] **T-217** · `GET /letters`
+  - Part: backend
   - Done when: Paginated history items as in API_DESIGN §4.5; API tests
   - Depends on: T-216, T-026
   - Read: API_DESIGN §4.5
   - Learn: List responses
 
 - [ ] **T-218** · `GET /letters/{letter_id}`
+  - Part: backend
   - Done when: Detail response with `authority` (`null` until recognised), `authority_recognition_confidence`, `authority_changed_by_user_at` and explanation (`null` until ready); another user's letter → 404; API tests
   - Depends on: T-217
   - Read: API_DESIGN §4.5, §2.3
   - Learn: Nested response schemas
 
 - [ ] **T-409** · Letter header API
+  - Part: backend
   - Done when: `GET …/header`, `POST …/header/confirmation` (`409 header_already_confirmed`), `POST …/header/versions` (new confirmed version; deadlines copied unchanged from the version before, a sent `deadlines` → `422 validation_failed`); another user's letter → 404; letter not `ready` → `409 invalid_state`; API tests
   - Depends on: T-218, T-405
   - Read: API_DESIGN §4.5; PRD E-11, E-12
   - Learn: Versioned resources in a REST API
 
 - [ ] **T-411** · Build cases from each confirmed header version
+  - Part: backend
   - Done when: In one transaction the rows of the same letter are replaced, cases found or created by HMAC, the receiver never copied, composed letters skipped, cases without a link from an uploaded letter deleted (a composed-letter link never keeps a case); unit and integration tests, including "newest letter date wins", an old letter corrected later and a case with only a composed letter left
   - Depends on: T-409, T-410
   - Read: DATA_MODEL §3.12, §5; PRD C-01, C-02; MEMORY D-252
   - Learn: Rebuilding derived data in one transaction
 
 - [ ] **T-412** · Cases API
+  - Part: backend
   - Done when: `GET /cases` (with `authority_id`) and `GET /cases/{case_id}` with newest contact, current numbers and history (`is_current`); another user's case → 404; API tests
   - Depends on: T-411
   - Read: API_DESIGN §4.4; PRD C-02, C-03
   - Learn: Reading current values from a history table
 
 - [ ] **T-219** · `process_letter`: scanning step
+  - Part: backend
   - Done when: Status `processing` / `scanning`; every page scanned and images re-encoded; infected → `failed` with `malware_detected`; task tests
   - Depends on: T-216, T-138, T-135
   - Read: ARCHITECTURE §7.1 step 7a
   - Learn: Multi-step tasks with status updates
 
 - [ ] **T-220** · PDF pages to images
+  - Part: backend
   - Done when: Uploaded PDF letters are rendered to page images with pypdfium2 in a thread; unit tests
   - Depends on: T-133
   - Read: RAG §7.7
   - Learn: Rendering PDFs
 
 - [ ] **T-221** · Prompt and schema: letter reading
+  - Part: backend
   - Done when: `letter_reading_v1.md` and `LetterReadingResult`; unit tests with the fake provider
   - Depends on: T-155
   - Read: RAG §7.3–§7.5
   - Learn: Writing a prompt with a strict JSON schema
 
 - [ ] **T-403** · Prompt and schema: letter header
+  - Part: backend
   - Done when: `LetterReadingResult.header` (sender with department, officer, phone, email, address; receiver; `letter_date`; `deadlines[]` with quote; `reference_numbers[]` with kind, label and value) validated; unit tests with the fake provider
   - Depends on: T-221
   - Read: RAG §7.5; MEMORY D-250, D-251
   - Learn: Nested structured output
 
 - [ ] **T-222** · `process_letter`: reading step
+  - Part: backend
   - Done when: Text and validated search queries are stored (encrypted); the header is stored by T-405; empty text → `letter_unreadable`; tokens recorded; task tests
   - Depends on: T-219, T-220, T-221, T-153, T-194
   - Read: RAG §6.1, §8.1; ARCHITECTURE §7.1 step 7a2
   - Learn: Turning model output into stored data
 
 - [ ] **T-405** · Reading step stores header version 1
+  - Part: backend
   - Done when: `process_letter` stores version 1 (`extracted`, not confirmed) and sets `letters.letter_date`; task tests
   - Depends on: T-222, T-403, T-404
   - Read: ARCHITECTURE §7.1; DATA_MODEL `letter_header_versions`
   - Learn: Keeping the AI result next to the user's corrections
 
 - [ ] **T-406** · Prompt and schema: translation
+  - Part: backend
   - Done when: `translation_v1.md` and `LetterTranslationResult` (paragraphs, segments with `reference_value`); unit tests with the fake provider
   - Depends on: T-155
   - Read: RAG §7.4, §7.5; MEMORY D-253
   - Learn: Marking exact values inside generated text
 
 - [ ] **T-408** · `process_letter`: translation step
+  - Part: backend
   - Done when: Step `translating`; translation stored; guardrail on `reference_value` (in the letter text, equal to `text`); tokens `translation`; task tests
   - Depends on: T-405, T-406, T-407, T-153
   - Read: RAG §1, §7.5, §8.1
   - Learn: Guardrails for marked output
 
 - [ ] **T-223** · Tools `list_authorities` and `get_authority_details`
+  - Part: backend
   - Done when: `features/authorities/tools.py`: active authorities with id, name, other names and description; details with indexed sources; inactive or unknown id → `not_found`; registered as `public`; unit tests
   - Depends on: T-164, T-074, T-167
   - Read: RAG §7.8; SECURITY §10a.1
   - Learn: Tools that only read public data
 
 - [ ] **T-224** · Prompt and schema: authority recognition
+  - Part: backend
   - Done when: `authority_recognition_v1.md` with the tool rules and `AuthorityRecognitionResult` (`authority_id` or `null`, `confidence_level`, `reason`); unit tests with the fake provider
   - Depends on: T-155, T-223
   - Read: RAG §7.1, §7.5, §7.8–§7.9
   - Learn: Writing a prompt that tells the model when to call which tool
 
 - [ ] **T-225** · `process_letter`: authority recognition
+  - Part: backend
   - Done when: After reading, the tool-calling loop runs the recognition prompt with letter text and sender address; for an active authority, `recognised_authority_id`, `authority_id` and `authority_recognition_confidence` are stored; tokens recorded as `authority_recognition`; task tests
   - Depends on: T-224, T-166, T-222
   - Read: ARCHITECTURE §7.1 step 7a2; RAG §7.9; DATA_MODEL `letters`
   - Learn: Letting the model choose, and checking its choice
 
 - [ ] **T-226** · Authority recognition: no authority and invalid answers
+  - Part: backend
   - Done when: `null` → letter `failed` with `authority_not_supported` (not retryable), transaction `failed`; an id that was not in the `list_authorities` result counts as invalid output (retry, fallback, `invalid_llm_output`); task tests
   - Depends on: T-225
   - Read: RAG §7.9, §8.1; API_DESIGN §3.4; PRD E-10
   - Learn: Never trusting a model's answer without checking it
 
 - [ ] **T-227** · `process_letter`: per-authority limit
+  - Part: backend
   - Done when: After recognition, plans with a per-authority limit are checked; reached → `failed` with `transaction_limit_reached`, transaction `failed` (not counted); task tests
   - Depends on: T-226, T-207
   - Read: DATA_MODEL §5; PRD B-07; API_DESIGN §3.4
   - Learn: Checking a limit when the needed information arrives later
 
 - [ ] **T-228** · Prompt and schema: explanation
+  - Part: backend
   - Done when: `explanation_v1.md` and `LetterExplanationResult`; unit tests with the fake
   - Depends on: T-155
   - Read: RAG §7.3–§7.5
   - Learn: Grounded answers with source ids
 
 - [ ] **T-229** · `process_letter`: retrieval
+  - Part: backend
   - Done when: Status step `analysing`; retrieval with the stored queries and the letter's authority; weak flag kept for the explanation; task tests
   - Depends on: T-222, T-197, T-227
   - Read: RAG §6.1
   - Learn: Where retrieval fits in the pipeline
 
 - [ ] **T-230** · `process_letter`: explanation
+  - Part: backend
   - Done when: Explanation call with letter text and chunks; summary, actions, deadline, `reply_needed` with reason and sources stored; tokens recorded; status `ready`; task tests
   - Depends on: T-229, T-228
   - Read: RAG §7; DATA_MODEL `letter_explanations`
   - Learn: Generation step of RAG
 
 - [ ] **T-231** · Guardrails for the explanation
+  - Part: backend
   - Done when: The checks of RAG §8.1 (known source ids, deadline quote in the text, valid deadline date) and the uncertainty flag; unit tests for each rule
   - Depends on: T-230
   - Read: RAG §8.1–§8.2
   - Learn: Guardrails around LLM output
 
 - [ ] **T-232** · Explanation without official sources
+  - Part: backend
   - Done when: When retrieval is weak, no chunks are sent, the model explains only the letter, and `official_sources_found = false` is stored; the detail response returns it; task and API tests
   - Depends on: T-231
   - Read: RAG §8.2; DATA_MODEL `letter_explanations`; PRD E-05
   - Learn: Being honest when the knowledge base has no answer
 
 - [ ] **T-233** · Failed letters and retry
+  - Part: backend
   - Done when: Retryable failures, `authority_not_supported` and `transaction_limit_reached` set the transaction to `failed`; `POST /letters/{id}/retry` only for retryable codes sets it back and restarts; `letter_not_retryable`; API and task tests
   - Depends on: T-231, T-232
   - Read: API_DESIGN §4.5, §3.4; DATA_MODEL §11
   - Learn: Recovering from failures fairly
 
 - [ ] **T-234** · `DELETE /letters/{letter_id}`
+  - Part: backend
   - Done when: Content deleted in any status; a running task stops quietly; `delete_letter_files`; transaction kept; API and task tests
   - Depends on: T-233
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.4
   - Learn: Safe deletion while work is running
 
 - [ ] **T-413** · Deletion and export of headers, translations and cases
+  - Part: backend
   - Done when: Deleting a letter removes its versions, translation, chats, links and case rows and the cases left without a link from an uploaded letter; a composed letter of such a case keeps its header versions and loses only its `letter_cases` row; T-338 and T-340 cover the new tables; tests
   - Depends on: T-411, T-234
   - Read: DATA_MODEL §5; PRD H-04, H-05, H-06; MEMORY D-252
   - Learn: Deleting derived data with its source
 
 - [ ] **T-235** · Original page view
+  - Part: backend
   - Done when: `POST /letters/{id}/pages/{page_id}/download-token` (inline); API test
   - Depends on: T-218, T-140
   - Read: API_DESIGN §4.5, §1.8
   - Learn: Reusing the download-token mechanism
 
 - [ ] **T-236** · `PATCH /letters/{letter_id}`
+  - Part: backend
   - Done when: Correct `user_deadline`; reminder rescheduling wired in T-317; API tests
   - Depends on: T-218
   - Read: API_DESIGN §4.5; PRD E-07, R-03
   - Learn: Partial updates
 
 - [ ] **T-237** · Frontend: add pages
+  - Part: frontend
   - Done when: Add pages by camera, file picker or drag and drop (no authority selection); page list; component tests
   - Depends on: T-211, T-216
   - Read: PRD U-01–U-04, U-08; SCREENS S-10
   - Learn: File inputs and camera capture in the browser
 
 - [ ] **T-238** · Frontend: edit pages
+  - Part: frontend
   - Done when: Reorder, remove, rotate and crop pages; component tests
   - Depends on: T-237
   - Read: PRD U-05–U-06; SCREENS S-10
   - Learn: Image editing with canvas
 
 - [ ] **T-239** · Frontend: compress and submit
+  - Part: frontend
   - Done when: HEIC handling, image compression, size and page checks, submit with progress, limit and read-only messages; component tests
   - Depends on: T-238
   - Read: PRD U-07, U-09; API_DESIGN §4.5; SCREENS S-10
   - Learn: Client-side compression and upload progress
 
 - [ ] **T-240** · Frontend: letter history
+  - Part: frontend
   - Done when: List with status, deadline and reply state; pagination; component tests
   - Depends on: T-239, T-217
   - Read: PRD H-01; SCREENS S-11
   - Learn: Paginated lists
 
 - [ ] **T-241** · Frontend: processing status
+  - Part: frontend
   - Done when: Polling with step display (scanning, reading, analysing); failure message; retry button for retryable failures; for `authority_not_supported` a message that the authority is not supported (the button to pick one comes in T-283); component tests
   - Depends on: T-240, T-233, T-057
   - Read: API_DESIGN §1.7, §4.5; PRD E-08; SCREENS S-12
@@ -2055,30 +2359,35 @@ Total: 456 tasks.
   - Note: Use `usePollingQuery` with `getBackgroundStatuses: (letter) => [letter.processing_status]`. After a retry, put the `202` letter into the cache with `setQueryData`; polling then starts again by itself (MEMORY D-147).
 
 - [ ] **T-242** · Frontend: explanation
+  - Part: frontend
   - Done when: Recognised authority on top (with the check note when confidence is low), deadline, summary, actions, reply needed with reason, sources ("source updated"), the fixed "nothing found" sentence when `official_sources_found` is false, uncertainty message with contact, disclaimer; component tests
   - Depends on: T-241
   - Read: PRD E-01–E-06, E-09, §10; RAG §8.2; API_DESIGN §4.5; SCREENS S-12
   - Learn: Displaying AI results honestly
 
 - [ ] **T-243** · Frontend: deadline correction
+  - Part: frontend
   - Done when: Edit deadline (and remove the correction); component tests
   - Depends on: T-242, T-236
   - Read: PRD E-07, R-03; SCREENS S-12
   - Learn: Inline editing
 
 - [ ] **T-244** · Frontend: original pages and delete
+  - Part: frontend
   - Done when: View original pages; delete letter content with confirmation; component tests
   - Depends on: T-242, T-235, T-234
   - Read: PRD H-02, H-04; SCREENS S-12
   - Learn: Viewing protected files
 
 - [ ] **T-414** · Frontend: header box
+  - Part: frontend
   - Done when: Box above the translation with the current header or "not confirmed yet", Confirm and Edit; Edit turns the same box into a prefilled form (reference rows can be added and removed; deadlines read-only with a link to the deadline correction, E-07); Save saves at once; corrections later; earlier versions listed; component tests
   - Depends on: T-242, T-409
   - Read: PRD E-11, E-12; SCREENS S-12a; API_DESIGN §4.5
   - Learn: Read view and edit form in the same place
 
 - [ ] **T-415** · Frontend: translation with bold reference numbers
+  - Part: frontend
   - Done when: Translation below the header box, `lang="bn"`; segments with `reference_value` in `<strong>`; component tests
   - Depends on: T-414, T-408
   - Read: PRD E-13; SCREENS S-12a; API_DESIGN §4.5
@@ -2088,180 +2397,210 @@ Total: 456 tasks.
 ### M13 Reply
 
 - [ ] **T-245** · Table `reply_previews`
+  - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-212
   - Read: DATA_MODEL `reply_previews`
   - Learn: One preview per letter
 
 - [ ] **T-246** · Table `letter_chat_messages`
+  - Part: backend
   - Done when: Migration and model with `chat_kind` (`explanation`, `reply`); integration test
   - Depends on: T-245
   - Read: DATA_MODEL `letter_chat_messages`; MEMORY D-254
   - Learn: Storing a conversation
 
 - [ ] **T-247** · Table `reply_documents`
+  - Part: backend
   - Done when: Migration and model with the partial unique index (one draft), checks and the trigger that protects locked versions; integration tests
   - Depends on: T-245
   - Read: DATA_MODEL `reply_documents`, §5, §11
   - Learn: Protecting finished records with triggers
 
 - [ ] **T-248** · Prompt and schema: reply preview
+  - Part: backend
   - Done when: `reply_preview_v1.md` and `ReplyPreviewResult`; unit tests with the fake
   - Depends on: T-155
   - Read: RAG §7.3–§7.5
   - Learn: Prompts that build on earlier results
 
 - [ ] **T-249** · Reusing the explanation's chunks
+  - Part: backend
   - Done when: Later steps load the chunks from `source_references`; if one is missing, retrieval runs again with the stored queries; unit tests
   - Depends on: T-231
   - Read: RAG §6.2
   - Learn: Keeping RAG answers consistent over time
 
 - [ ] **T-250** · Task `create_reply_preview`
+  - Part: backend
   - Done when: Creates the Bengali preview with open questions; enqueued by `process_letter` when a reply is needed; tokens recorded; task tests
   - Depends on: T-247, T-248, T-249
   - Read: ARCHITECTURE §7.2 step 1; RAG §7.3
   - Learn: Chaining background tasks
 
 - [ ] **T-251** · `GET /letters/{letter_id}/reply`
+  - Part: backend
   - Done when: The reply state of API_DESIGN §4.6 (preview, chat with `answer_basis` and `sources` per answer, draft, versions; empty state for letters not ready); API tests
   - Depends on: T-250
   - Read: API_DESIGN §4.6
   - Learn: One read endpoint for a whole screen
 
 - [ ] **T-252** · `POST /letters/{letter_id}/reply/preview`
+  - Part: backend
   - Done when: Creates the preview when none exists or the last one failed; Plan user; `invalid_state`; API tests
   - Depends on: T-251
   - Read: API_DESIGN §4.6; PRD R-01
   - Learn: Starting work on demand
 
 - [ ] **T-253** · Prompt and schema: chat answer
+  - Part: backend
   - Done when: `reply_chat_answer_v1.md` with the tool rules and `ReplyChatAnswerResult` (`answer_text`, `answer_basis`, `used_knowledge_ids`; no preview text); last 10 messages in `chat_history`; unit tests
   - Depends on: T-155
   - Read: RAG §7.3–§7.5, §7.8, §8.2–§8.3
   - Learn: Context windows in chat
 
 - [ ] **T-254** · Tools `get_letter_details` and `update_reply_preview`
+  - Part: backend
   - Done when: `features/replies/tools.py`: letter details (summary, actions, deadline, reply needed, open questions) and preview update through `replies.service` with the normal validation, both only for the letter in the scope; registered as `user_scoped`; unit tests
   - Depends on: T-164, T-251
   - Read: RAG §7.8; SECURITY §10a.1; RULES §6a
   - Learn: Tools that read or change the user's own data, and why they must never reach MCP
 
 - [ ] **T-255** · `POST …/reply/chat-messages`
+  - Part: backend
   - Done when: Saves the user message and a queued assistant message; plan chat limit, 1,000 characters, chat rate limit, state rules; API tests
   - Depends on: T-251, T-205
   - Read: API_DESIGN §4.6; PRD R-02, R-12
   - Learn: Limits and validation for chat
 
 - [ ] **T-256** · Task `answer_reply_chat_message`
+  - Part: backend
   - Done when: `answer_reply_chat_message` answers in Bengali through the tool-calling loop with `search_official_sources`, `get_letter_details` and `update_reply_preview`; the answer is stored; topic limits of RAG §8.3; tokens of every round recorded; task tests
   - Depends on: T-255, T-253, T-254, T-198, T-166
   - Read: ARCHITECTURE §7.2 step 2, §7.11; RAG §6.3, §7.8, §8.2–§8.3
   - Learn: Asynchronous chat
 
 - [ ] **T-257** · Chat answers: basis, sources and preview flag
+  - Part: backend
   - Done when: Each answer stores `answer_basis`, the used sources (`source_references`) and `preview_was_updated`; when nothing is found the answer says so (`not_found`); task tests
   - Depends on: T-256
   - Read: RAG §7.5, §8.2; DATA_MODEL `letter_chat_messages`; PRD R-02
   - Learn: Showing where an AI answer comes from
 
 - [ ] **T-258** · Retry a failed chat answer
+  - Part: backend
   - Done when: `POST …/chat-messages/{id}/retry` for failed assistant messages; not counted as a user message; API tests
   - Depends on: T-257
   - Read: API_DESIGN §4.6
   - Learn: Retry without double counting
 
 - [ ] **T-259** **[Check K-15]** · WeasyPrint system packages
+  - Part: backend
   - Done when: Required packages for the slim image are known and added to the Dockerfile; result in MEMORY.md
   - Depends on: T-029
   - Read: ARCHITECTURE §13.5
   - Learn: Native dependencies in containers
 
 - [ ] **T-260** · DIN 5008 letter template
+  - Part: backend
   - Done when: `templates/reply_letter.html` with the parts of RAG §7.6 and sample data; a sample PDF looks correct on A4
   - Depends on: T-259
   - Read: RAG §7.6
   - Learn: The DIN 5008 business letter layout
 
 - [ ] **T-261** · PDF adapter
+  - Part: backend
   - Done when: `integrations/pdf.py` renders the template to PDF in a thread; fake; tests
   - Depends on: T-260
   - Read: RULES §4.3; ARCHITECTURE §8
   - Learn: HTML-to-PDF rendering
 
 - [ ] **T-262** · Prompt and schema: German letter
+  - Part: backend
   - Done when: `german_letter_v1.md` and `GermanLetterResult` (subject, body paragraphs, attachments, placeholders); unit tests
   - Depends on: T-155
   - Read: RAG §7.4–§7.6
   - Learn: Generating formal German with an LLM
 
 - [ ] **T-263** · Placeholder filling
+  - Part: backend
   - Done when: Allowed placeholders `{{SENDER_FULL_NAME}}`, `{{SENDER_ADDRESS}}` and `{{CITY_AND_DATE}}` filled from the decrypted profile; unknown placeholder blocks rendering; unit tests
   - Depends on: T-262
   - Read: SECURITY §9.1; RAG §7.6
   - Learn: Keeping personal data away from the LLM
 
 - [ ] **T-264** · Draft generation
+  - Part: backend
   - Done when: `POST …/reply/draft` and `generate_german_letter`: single draft row, `generation_requested_at`, encrypted PDF in `replies`; tokens recorded; API and task tests
   - Depends on: T-258, T-261, T-263, T-131
   - Read: API_DESIGN §4.6; ARCHITECTURE §7.2 step 4
   - Learn: Replacing a draft safely
 
 - [ ] **T-265** · Outdated draft and chat blocking
+  - Part: backend
   - Done when: `is_outdated` in the reply state; chat blocked while a draft is generated; tests
   - Depends on: T-264
   - Read: API_DESIGN §4.6; PRD R-05
   - Learn: Avoiding race conditions
 
 - [ ] **T-266** · Draft PDF preview
+  - Part: backend
   - Done when: `POST …/reply/draft/preview-token` (inline); `invalid_state` when not ready; API tests
   - Depends on: T-264, T-140
   - Read: API_DESIGN §4.6
   - Learn: Previewing without locking
 
 - [ ] **T-267** · Lock a draft
+  - Part: backend
   - Done when: `POST …/reply/draft/lock` creates the next version, completes the transaction on first lock, returns a download token for `download`; double click → 409; API tests
   - Depends on: T-265
   - Read: API_DESIGN §4.6; DATA_MODEL §5; PRD R-06–R-08
   - Learn: Turning a draft into an unchangeable record
 
 - [ ] **T-268** · Version download and sent date
+  - Part: backend
   - Done when: Version download token (sets `downloaded_at`) and `PATCH` sent date; API tests
   - Depends on: T-267
   - Read: API_DESIGN §4.6; PRD R-09–R-10
   - Learn: Records that keep history
 
 - [ ] **T-269** **[Developer]** **[Check K-17]** · Mailjet account
+  - Part: other
   - Done when: Mailjet account, sending domain with SPF, DKIM and DMARC, API keys in `.env`; EU location and attachment limit confirmed in MEMORY.md
   - Depends on: —
   - Read: ARCHITECTURE §13.5; SECURITY §14a
   - Learn: Email deliverability basics
 
 - [ ] **T-270** · Email adapter
+  - Part: backend
   - Done when: `integrations/email.py` sends plain emails and emails with a PDF attachment through Mailjet; fake; tests
   - Depends on: T-269
   - Read: ARCHITECTURE §8
   - Learn: Transactional email APIs
 
 - [ ] **T-271** · "Email me" delivery
+  - Part: backend
   - Done when: `send_reply_letter_email` sends the locked PDF to the verified email with retries; `email_delivery_status` updated; task tests
   - Depends on: T-267, T-270, T-126
   - Read: API_DESIGN §4.6; SECURITY §14a
   - Learn: Reliable delivery with retries
 
 - [ ] **T-272** · Send a version again
+  - Part: backend
   - Done when: `POST …/versions/{id}/email`; `invalid_state` while queued; API tests
   - Depends on: T-271
   - Read: API_DESIGN §4.6; DATA_MODEL §11
   - Learn: Re-triggering background work
 
 - [ ] **T-273** **[Check K-20]** · PDF preview with one-time tokens
+  - Part: frontend
   - Done when: The draft preview works in Chrome, Firefox, Safari and on mobile with a single-use token; the PDF frame on phones and the "open in a new tab" fallback are also checked; result in MEMORY.md (if not, propose a change)
   - Depends on: T-266
   - Read: SECURITY §7
   - Learn: How browsers load PDFs
 
 - [ ] **T-274** · Frontend: Bengali preview
+  - Part: frontend
   - Done when: Preview with open questions; "create preview" when none exists; polling; component tests
   - Depends on: T-242, T-252
   - Read: PRD R-01, R-11; SCREENS S-12
@@ -2269,54 +2608,63 @@ Total: 456 tasks.
   - Note: Use `usePollingQuery` on the reply state; `getBackgroundStatuses` lists every status: `preview.generation_status`, `draft.generation_status`, the `processing_status` of every chat message and the `email_delivery_status` of every version (MEMORY D-147).
 
 - [ ] **T-275** · Frontend: chat
+  - Part: frontend
   - Done when: Chat box with message list, sources under answers, the "not found in official sources" mark, limit display, waiting state, retry for failed answers, read-only handling; component tests
   - Depends on: T-274, T-258
   - Read: PRD R-02, R-12; SCREENS S-12
   - Learn: Building a chat interface
 
 - [ ] **T-276** · Frontend: generate and preview the German letter
+  - Part: frontend
   - Done when: Address and file reference check, "Generate letter", PDF preview frame, outdated warning; component tests
   - Depends on: T-275, T-266, T-243
   - Read: PRD R-03–R-05; SCREENS S-12
   - Learn: Embedding a PDF
 
 - [ ] **T-277** · Frontend: download with save dialog
+  - Part: frontend
   - Done when: Lock by download; save dialog where supported, normal download elsewhere; component tests
   - Depends on: T-276, T-267
   - Read: PRD R-06; ARCHITECTURE §6; SCREENS S-12
   - Learn: The File System Access API
 
 - [ ] **T-278** · Frontend: "Email me" and versions
+  - Part: frontend
   - Done when: "Email me" with the email warning; versions list with re-download, sent date and "send again"; component tests
   - Depends on: T-277, T-272, T-268
   - Read: PRD R-07–R-10; SCREENS S-12
   - Learn: Lists of immutable records
 
 - [ ] **T-279** **[Check K-19]** · Save dialog support
+  - Part: frontend
   - Done when: `showSaveFilePicker` support confirmed for current browsers and the fallback works; result in MEMORY.md
   - Depends on: T-277
   - Read: ARCHITECTURE §6
   - Learn: Progressive enhancement
 
 - [ ] **T-280** · `POST /letters/{letter_id}/authority-change`: checks
+  - Part: backend
   - Done when: Plan user; allowed for a `ready` letter without a locked version; new authority active and different; per-authority limit; codes `authority_change_not_allowed`, `authority_not_found`, `authority_unchanged`, `transaction_limit_reached`; `can_change_authority` in the detail response; API tests
   - Depends on: T-278, T-227
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.1 step 10; DATA_MODEL §5; PRD E-09
   - Learn: Redoing part of a pipeline safely when the user corrects the AI
 
 - [ ] **T-281** · Authority change: reset and new explanation
+  - Part: backend
   - Done when: Preview, chat messages and draft deleted, `authority_id` and `authority_changed_by_user_at` set, transaction moved to the new authority (same transaction, not counted again), explanation started again (`processing`, step `analysing`); reminders are canceled in T-317; API and task tests
   - Depends on: T-280
   - Read: ARCHITECTURE §7.1 step 10; DATA_MODEL §5; PRD E-09
   - Learn: Redoing part of a pipeline safely when the user corrects the AI
 
 - [ ] **T-282** · Authority change after `authority_not_supported`
+  - Part: backend
   - Done when: The same endpoint also works for a letter failed with `authority_not_supported`: `failed → processing`, transaction `failed → started`; API and task tests
   - Depends on: T-281
   - Read: API_DESIGN §4.5; DATA_MODEL §11; PRD E-10
   - Learn: Allowed status transitions in one place
 
 - [ ] **T-283** · Frontend: change the authority
+  - Part: frontend
   - Done when: A "wrong authority?" action next to the recognised authority and a "pick the authority" action on the unsupported message: list of active authorities, warning that preview, chat and draft are removed, polling after the change; hidden when `can_change_authority` is false; component tests
   - Depends on: T-282, T-242, T-113
   - Read: PRD E-09, E-10; API_DESIGN §4.4–§4.5; SCREENS S-12
@@ -2324,42 +2672,49 @@ Total: 456 tasks.
   - Note: Put the `202` letter of the authority change into the cache with `setQueryData`; `usePollingQuery` then polls again by itself (MEMORY D-147).
 
 - [ ] **T-416** · Letter chat: prompt, task and endpoints
+  - Part: backend
   - Done when: `chat_kind` on `letter_chat_messages`; `explanation_chat_v1.md`; `POST …/explanation/chat-messages` and retry; the task uses `search_official_sources` and `get_letter_details` only; user messages of both chats count together against the plan's chat limit per letter; API and task tests
   - Depends on: T-246, T-253, T-254, T-256
   - Read: API_DESIGN §4.5; RAG §7.5, §7.8; MEMORY D-254
   - Learn: Two chats on one table
 
 - [ ] **T-417** · Reply uses the current header
+  - Part: backend
   - Done when: Reference block (every reference number of the current header, "label: value", one line each) and recipient from the current header; the German letter prompt forbids reference numbers in the body; "Ihr Schreiben vom" only with a letter date; an uploaded letter without a confirmed header → `422 header_not_confirmed`; unit tests
   - Depends on: T-263, T-409
   - Read: RAG §7.6; API_DESIGN §4.6; PRD R-03
   - Learn: One source of truth for letter data
 
 - [ ] **T-418** · Composed letters: data and endpoint
+  - Part: backend
   - Done when: `letter_kind` and `transaction_kind` used; `POST /letters/composed` creates the letter, the transaction (billing per K-70), header version 1 (`case`) and the `letter_cases` link (which never keeps the case alive); another user's case → 404; API tests
   - Depends on: T-412, T-216, T-207
   - Read: API_DESIGN §4.5; DATA_MODEL `letters`, `transactions`; MEMORY D-255, K-70
   - Learn: A second entry point into an existing pipeline
 
 - [ ] **T-419** · Reply pipeline without a source letter
+  - Part: backend
   - Done when: A composed letter starts with an empty preview; the reply chat fills it; `get_letter_details` returns only the header; the German letter has no "Ihr Schreiben vom"; task tests
   - Depends on: T-418, T-250, T-256, T-264
   - Read: RAG §1, §7.6; ARCHITECTURE §7.2
   - Learn: Prompts with optional inputs
 
 - [ ] **T-420** · Frontend: letter chat beside the translation
+  - Part: frontend
   - Done when: Chat panel next to the translation (desktop), after it (tablet), "Letter | Chat" switch (phone); shows what each answer is based on (official sources, the letter, or both), retry, shared counter; component tests
   - Depends on: T-415, T-416, T-275
   - Read: PRD E-14; SCREENS S-12a
   - Learn: Reusing a chat component in a second place
 
 - [ ] **T-421** · Frontend: dashboard lookup
+  - Part: frontend
   - Done when: Authority → case → newest contact with its reference numbers and source letter; older details marked as older; component tests
   - Depends on: T-412, T-104
   - Read: PRD C-03; SCREENS S-09; API_DESIGN §4.4
   - Learn: Master-detail views
 
 - [ ] **T-422** · Frontend: write a new letter from a case
+  - Part: frontend
   - Done when: "Write a new letter" on a case creates the composed letter and opens its reply tab with the prefilled header box; read-only accounts see the reason; component tests
   - Depends on: T-421, T-418, T-419, T-274
   - Read: PRD C-04; SCREENS S-09, S-12b
@@ -2369,102 +2724,119 @@ Total: 456 tasks.
 ### M14 MCP Server
 
 - [ ] **T-284** **[Check K-24]** · MCP Python SDK and specification
+  - Part: backend
   - Done when: It is confirmed how the current official MCP Python SDK (FastMCP) mounts its Streamable HTTP app in FastAPI at `/mcp`, reads the `Authorization` header and runs over stdio, and which specification version it implements; result in MEMORY.md
   - Depends on: T-015
   - Read: ARCHITECTURE §3, §7.12, §13.5; API_DESIGN §6
   - Learn: What MCP is: a standard way for AI clients to use tools, resources and prompts
 
 - [ ] **T-285** **[Check K-25, K-26]** · MCP clients and the `Origin` rule
+  - Part: backend
   - Done when: It is confirmed which MCP clients can send a bearer token to a remote server and what the specification says about `Origin` validation; results in MEMORY.md (propose document changes if needed)
   - Depends on: T-284
   - Read: ARCHITECTURE §13.5; SECURITY §10a.2
   - Learn: Why remote MCP servers must defend against browsers
 
 - [ ] **T-286** · MCP access tokens: service
+  - Part: backend
   - Done when: `features/mcp_access/service.py`: create a token (32 random bytes, URL-safe, returned once), store SHA-256 hash and 8-character prefix, validity check (not revoked, not expired), revoke, update last use; no delete; unit tests
   - Depends on: T-144, T-112
   - Read: SECURITY §10a.2; DATA_MODEL §3.11, §5; RULES §6a
   - Learn: Creating, checking and revoking API tokens safely
 
 - [ ] **T-287** · Admin: MCP access token endpoints
+  - Part: backend
   - Done when: `GET /admin/mcp-access-tokens`, `POST /admin/mcp-access-tokens` (token only in this response) and `POST …/{id}/revoke` (`invalid_state` when already revoked), with audit entries without the token; API tests
   - Depends on: T-286, T-110, T-026
   - Read: API_DESIGN §5.9, §1.12; PRD AD-14
   - Learn: Showing a secret once and never again
 
 - [ ] **T-288** · MCP server with the public tools
+  - Part: backend
   - Done when: `mcp_server/server.py` creates the FastMCP server and registers only the `public` tools from `tool_registry.py`; a test fails if a `user_scoped` tool is listed
   - Depends on: T-284, T-198, T-223
   - Read: ARCHITECTURE §7.12; RAG §7.8; RULES §6a
   - Learn: Exposing the same tools to external AI clients
 
 - [ ] **T-289** · MCP resource and prompt
+  - Part: backend
   - Done when: The authority catalog resource (active authorities with their indexed sources) and the prompt from `mcp_explain_official_topic_v1.md` (version from `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`) with `authority_name` and `topic`; tests
   - Depends on: T-288, T-154
   - Read: RAG §7.1, §7.10; ARCHITECTURE §11; PRD MC-01–MC-02
   - Learn: The difference between MCP tools, resources and prompts
 
 - [ ] **T-290** · MCP over HTTP at `/mcp`
+  - Part: backend
   - Done when: `app/main.py` mounts the MCP app at `/mcp` (Streamable HTTP); a test client from the SDK lists tools against the test app
   - Depends on: T-289
   - Read: ARCHITECTURE §4, §7.12; API_DESIGN §6; PRD MC-03
   - Learn: Mounting a second protocol inside a FastAPI app
 
 - [ ] **T-291** · MCP token check
+  - Part: backend
   - Done when: `mcp_server/access.py` checks `Authorization: Bearer` via `mcp_access.service` on every request; missing, wrong, revoked or expired tokens all get `401 invalid_mcp_access_token` as Problem Details with `WWW-Authenticate: Bearer`; last use updated; API tests
   - Depends on: T-290, T-286
   - Read: SECURITY §10a.2; API_DESIGN §6, §3; PRD MC-05
   - Learn: Authenticating machines instead of people
 
 - [ ] **T-292** · MCP: browser block and rate limits
+  - Part: backend
   - Done when: Requests with an `Origin` header → `403 browser_origin_not_allowed`; no CORS for `/mcp`; rate-limit group `mcp` (30 per minute, 1,000 per day per token, `RATE_LIMIT_MCP_PER_MINUTE_TOKEN`, `RATE_LIMIT_MCP_PER_DAY_TOKEN`); failed token checks use the authentication limit per IP; API tests
   - Depends on: T-291, T-080, T-285
   - Read: SECURITY §10a.2, §11; API_DESIGN §1.9, §6; ARCHITECTURE §11
   - Learn: Protecting an endpoint that costs money per call
 
 - [ ] **T-293** · MCP tool-call log and query tokens
+  - Part: backend
   - Done when: Every MCP tool call writes an `llm_tool_calls` row (`mcp_http` with the token id, `mcp_local` without); the query embedding of each search is recorded in `token_usages` as `mcp_query` with the token id (none for the local command); no input, result or query text; tests
   - Depends on: T-291, T-158, T-146
   - Read: DATA_MODEL `llm_tool_calls`, `token_usages`, §5; SECURITY §10a.2, §15; MEMORY D-050
   - Learn: Usage statistics without content
 
 - [ ] **T-294** · Command `run_mcp_server_local`
+  - Part: backend
   - Done when: `python -m app.command_line run_mcp_server_local` runs the MCP server over stdio for local clients; it refuses to start when `APP_ENV` is `production`; test
   - Depends on: T-289, T-027
   - Read: ARCHITECTURE §7.12; SECURITY §10a.2; RULES §2
   - Learn: Local MCP servers started by the client
 
 - [ ] **T-295** · The AI coding assistant uses our MCP server
+  - Part: other
   - Done when: A local `.mcp.json` at the repository root (not committed, no secrets) starts `run_mcp_server_local`; after the developer approves the server in the assistant, the assistant lists our public tools and searches the official sources of a local authority
   - Depends on: T-294, T-003, T-383
   - Read: RULES §1.6; MEMORY D-036
   - Learn: Being the client of your own MCP server
 
 - [ ] **T-296** · MCP tests over HTTP
+  - Part: backend
   - Done when: `tests/mcp/`: an SDK client over HTTP lists the tools, resource and prompt, calls every tool, and checks that no personal data is returned, that bad tokens get the same 401 and that `Origin` gets 403
   - Depends on: T-292, T-293
   - Read: ARCHITECTURE §9; SECURITY §17; RULES §6a, §10
   - Learn: Testing a server with a real protocol client
 
 - [ ] **T-297** · MCP tests: local command and rate limits
+  - Part: backend
   - Done when: `tests/mcp/`: an SDK client over the local command lists and calls the tools; per-token and failed-token limits return 429; tokens and queries do not appear in logs
   - Depends on: T-296, T-294
   - Read: ARCHITECTURE §9; SECURITY §17; RULES §10
   - Learn: Testing the same server through two transports
 
 - [ ] **T-298** **[Check K-27]** · Manual check with the MCP Inspector
+  - Part: backend
   - Done when: The MCP Inspector connects to the local `/mcp` with a development token and to the local command; tools, resource and prompt work; the current usage is recorded in MEMORY.md
   - Depends on: T-297
   - Read: RULES §1.5
   - Learn: Exploring an MCP server by hand
 
 - [ ] **T-299** · Frontend: admin MCP access tokens
+  - Part: frontend
   - Done when: List with partner, prefix, expiry, last use and validity; create with optional expiry, show the token once with a copy button and a warning; revoke with confirmation; component tests
   - Depends on: T-287, T-118
   - Read: PRD AD-14; API_DESIGN §5.9; SCREENS S-23
   - Learn: UI for secrets that are shown only once
 
 - [ ] **T-300** · README: connecting an MCP client
+  - Part: other
   - Done when: `README.md` explains how a partner connects an MCP client with a token (supported clients from K-25) and how a developer uses the local command
   - Depends on: T-298, T-299
   - Read: ARCHITECTURE §13.5; PRD §6.11
@@ -2474,72 +2846,84 @@ Total: 456 tasks.
 ### M15 Payments
 
 - [ ] **T-301** **[Developer]** **[Check K-16]** · Stripe account in test mode
+  - Part: other
   - Done when: Stripe test account; card, PayPal and SEPA for subscriptions in Germany checked; Customer Portal configured; test keys and webhook secret in `.env`; result in MEMORY.md
   - Depends on: —
   - Read: ARCHITECTURE §7.6, §13.5; SECURITY §14
   - Learn: Stripe products, prices and the Customer Portal
 
 - [ ] **T-302** · Payment adapter
+  - Part: backend
   - Done when: `integrations/payment.py` (products, prices, checkout session, portal session, webhook verification) with fake; tests
   - Depends on: T-301
   - Read: ARCHITECTURE §8; SECURITY §14
   - Learn: Wrapping a payment SDK
 
 - [ ] **T-303** · Task `create_missing_stripe_prices`
+  - Part: backend
   - Done when: Creates Stripe products and prices for `pending` prices (Beat and on demand); `synced` or `failed`; task tests
   - Depends on: T-302, T-204, T-126
   - Read: DATA_MODEL §5, §12; MEMORY D-031
   - Learn: Keeping local records in sync with Stripe
 
 - [ ] **T-304** · `POST /billing/checkout-sessions`
+  - Part: backend
   - Done when: Checkout session for the current price; `subscription_already_active`, `plan_not_available`; API tests
   - Depends on: T-303, T-209
   - Read: API_DESIGN §4.8
   - Learn: Hosted payment pages
 
 - [ ] **T-305** · `POST /billing/portal-sessions`
+  - Part: backend
   - Done when: Portal session; `no_billing_account`; API tests
   - Depends on: T-304
   - Read: API_DESIGN §4.8
   - Learn: Self-service subscription management
 
 - [ ] **T-306** · `GET /billing/invoices`
+  - Part: backend
   - Done when: Own invoices, paginated; API tests
   - Depends on: T-203, T-026, T-076
   - Read: API_DESIGN §4.8; PRD B-06
   - Learn: Showing documents from a provider
 
 - [ ] **T-307** · Webhook: signature and deduplication
+  - Part: backend
   - Done when: `POST /billing/webhook` reads the raw body, verifies the signature, stores each event id once; `invalid_stripe_signature`; API tests
   - Depends on: T-302, T-203
   - Read: SECURITY §14; API_DESIGN §4.8
   - Learn: Webhook security and idempotency
 
 - [ ] **T-308** · Webhook: subscription events
+  - Part: backend
   - Done when: Checkout completed and subscription updated or deleted change the local subscription (`active`, `past_due`, `canceled`) and the payment method type; trial ends on payment; tests
   - Depends on: T-307, T-304
   - Read: ARCHITECTURE §7.6
   - Learn: Webhooks as the source of truth
 
 - [ ] **T-309** · Webhook: invoice events
+  - Part: backend
   - Done when: Invoice events create and update `invoices`; tests
   - Depends on: T-308
   - Read: ARCHITECTURE §7.6; DATA_MODEL §11
   - Learn: Mirroring provider data
 
 - [ ] **T-310** · Task `sync_subscription_status`
+  - Part: backend
   - Done when: Re-reads a subscription from Stripe when needed (e.g., missed event); task tests
   - Depends on: T-309
   - Read: ARCHITECTURE §7.6
   - Learn: Repairing missed events
 
 - [ ] **T-311** · Frontend: choose a plan and pay
+  - Part: frontend
   - Done when: Plan cards, redirect to Checkout, upgrade message at the limit; component tests
   - Depends on: T-210, T-304
   - Read: PRD B-03–B-04, B-07; SCREENS S-15
   - Learn: Payment user experience
 
 - [ ] **T-312** · Frontend: return from Checkout
+  - Part: frontend
   - Done when: Return page waits (polling) until the webhook result is visible; component tests
   - Depends on: T-311, T-308
   - Read: ARCHITECTURE §7.6; SCREENS S-15
@@ -2547,6 +2931,7 @@ Total: 456 tasks.
   - Note: `usePollingQuery` polls only while a status is `queued`, `pending` or `processing`; a subscription status is none of these, so this task must decide how "still waiting for the webhook" maps to the hook (MEMORY D-147).
 
 - [ ] **T-313** · Frontend: manage subscription and invoices
+  - Part: frontend
   - Done when: "Manage subscription" opens the Portal; invoice list with Stripe links; component tests
   - Depends on: T-312, T-305, T-306
   - Read: PRD B-05–B-06; SCREENS S-15
@@ -2556,66 +2941,77 @@ Total: 456 tasks.
 ### M16 Notifications
 
 - [ ] **T-314** · Account emails
+  - Part: backend
   - Done when: Templates with generic text for trial ending, inactivity warnings and other account emails; the trial job from T-208 sends its email; tests
   - Depends on: T-270, T-208
   - Read: SECURITY §14a
   - Learn: Email templates without personal content
 
 - [ ] **T-315** **[Developer]** · Supabase Auth emails through Mailjet
+  - Part: other
   - Done when: Supabase Auth of the production project uses Mailjet as custom SMTP; a verification email arrives (the local Supabase uses Mailpit)
   - Depends on: T-269, T-374
   - Read: ARCHITECTURE §3, §13.5
   - Learn: SMTP relays
 
 - [ ] **T-316** · Table `reminders`
+  - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-212
   - Read: DATA_MODEL `reminders`
   - Learn: Scheduling data
 
 - [ ] **T-317** · Reminder scheduling
+  - Part: backend
   - Done when: Reminders are created and rescheduled when a deadline or the reminder days change; past ones are canceled; scheduled reminders are canceled when the user changes the letter's authority (T-281); unit tests
   - Depends on: T-316, T-236, T-046
   - Read: DATA_MODEL §5; PRD E-07, N-03
   - Learn: Scheduling future events
 
 - [ ] **T-318** · `PATCH /me/notification-settings`
+  - Part: backend
   - Done when: Validation (1–60, distinct) and rescheduling; API tests
   - Depends on: T-317, T-091
   - Read: API_DESIGN §4.3
   - Learn: Settings with side effects
 
 - [ ] **T-319** · Web push adapter
+  - Part: backend
   - Done when: VAPID keys created; `integrations/web_push.py` with pywebpush and fake; tests
   - Depends on: T-014
   - Read: ARCHITECTURE §7.5
   - Learn: The Web Push protocol
 
 - [ ] **T-320** · Push subscription endpoints
+  - Part: backend
   - Done when: `GET`, `POST` (update when the endpoint exists) and `DELETE /me/push-subscriptions`; API tests
   - Depends on: T-319, T-076
   - Read: API_DESIGN §4.3
   - Learn: Storing device subscriptions
 
 - [ ] **T-321** · Task `send_due_reminders`
+  - Part: backend
   - Done when: Daily in Beat; email and push with generic text; invalid push subscriptions removed; never sends twice; task tests
   - Depends on: T-317, T-320, T-314
   - Read: ARCHITECTURE §7.5; SECURITY §14a
   - Learn: Idempotent daily jobs
 
 - [ ] **T-322** · Frontend: reminder settings
+  - Part: frontend
   - Done when: Email and push switches and reminder days; component tests
   - Depends on: T-318, T-106
   - Read: PRD N-01–N-03; SCREENS S-14
   - Learn: Settings pages
 
 - [ ] **T-323** · Frontend: push permission and notifications
+  - Part: frontend
   - Done when: Permission asked only after enabling push; the service worker shows notifications; device list; component tests
   - Depends on: T-322, T-320, T-059
   - Read: PRD N-02, P-03; ARCHITECTURE §6; SCREENS S-14
   - Learn: Browser permissions at the right time
 
 - [ ] **T-324** **[Check K-18]** · Push on iPhone and iPad
+  - Part: frontend
   - Done when: Push works on an installed PWA on iOS, or the current limits are known; result in MEMORY.md
   - Depends on: T-323
   - Read: ARCHITECTURE §13.5
@@ -2626,24 +3022,28 @@ Total: 456 tasks.
 ### M17 Admin Overviews
 
 - [ ] **T-325** · `GET /admin/transactions`
+  - Part: backend
   - Done when: Filters, pagination, tokens per transaction; no content; API tests
   - Depends on: T-145, T-110, T-026
   - Read: API_DESIGN §5.6; PRD AD-06
   - Learn: Joining and aggregating data
 
 - [ ] **T-326** · `GET /admin/statistics`
+  - Part: backend
   - Done when: Default period; counts per authority, user and ingestion tokens, fallback calls, letters with an unsupported or user-changed authority, tool calls per tool, MCP calls and query tokens per token; API tests
   - Depends on: T-325, T-157, T-281
   - Read: API_DESIGN §5.6; PRD AD-07
   - Learn: Aggregation queries
 
 - [ ] **T-327** · `GET /admin/users`
+  - Part: backend
   - Done when: Search by customer number or email; audit entry per view; no encrypted columns except names; API tests
   - Depends on: T-112, T-083
   - Read: API_DESIGN §5.7; PRD AD-08
   - Learn: Privacy-aware admin queries
 
 - [ ] **T-397** · Help path for a person blocked by a false identity match
+  - Part: backend
   - Done when: A real new person whose name and date of birth match another account has a help path, decided and built (for example a contact address in the `409` message and a manual check by an admin); the docs and tests are updated
   - Depends on: T-085, T-110, T-327
   - Read: API_DESIGN §4.2; PRD A-07; MEMORY D-123, D-189
@@ -2651,54 +3051,63 @@ Total: 456 tasks.
   - Open question: A real new person whose name and date of birth match another account (for example a common name with a 01.01 birth date) stays blocked, and the docs give no help path. Decide a help path (for example a contact address in the 409 message and a manual check) in this task.
 
 - [ ] **T-328** · `GET /admin/invoices`
+  - Part: backend
   - Done when: Filters, pagination, payment method type only; audit entry per view; API tests
   - Depends on: T-112, T-203
   - Read: API_DESIGN §5.7; PRD AD-09
   - Learn: Showing only what is allowed
 
 - [ ] **T-329** · Admin: list and create plans
+  - Part: backend
   - Done when: `GET` and `POST /admin/plans` with audit; Stripe sync started for paid plans; API tests
   - Depends on: T-303, T-112
   - Read: API_DESIGN §5.5; PRD AD-11
   - Learn: Admin-configured business values
 
 - [ ] **T-330** · Admin: update plans and set prices
+  - Part: backend
   - Done when: `PATCH /admin/plans/{id}` and `POST /admin/plans/{id}/prices`; `active_trial_plan_exists`, `price_not_allowed_for_trial_plan`; API tests
   - Depends on: T-329
   - Read: API_DESIGN §5.5
   - Learn: Versioned prices
 
 - [ ] **T-331** · `GET /admin/audit-logs`
+  - Part: backend
   - Done when: Filters and pagination; read only; API tests
   - Depends on: T-112, T-026
   - Read: API_DESIGN §5.8
   - Learn: Filtering logs
 
 - [ ] **T-332** · Frontend: admin transactions and statistics
+  - Part: frontend
   - Done when: Tables and period filter, including the recognition, tool and MCP numbers; transactions without an authority shown as such; component tests
   - Depends on: T-118, T-326
   - Read: PRD AD-06–AD-07; SCREENS S-20
   - Learn: Data tables
 
 - [ ] **T-333** · Frontend: admin users and invoices
+  - Part: frontend
   - Done when: Search, tables and pagination; component tests
   - Depends on: T-118, T-327, T-328
   - Read: PRD AD-08–AD-09; SCREENS S-21, S-22
   - Learn: Search UIs
 
 - [ ] **T-334** · Frontend: admin audit log
+  - Part: frontend
   - Done when: Filters and pagination; component tests
   - Depends on: T-118, T-331
   - Read: PRD AD-13; SCREENS S-24
   - Learn: Read-only views
 
 - [ ] **T-335** · Frontend: admin plans
+  - Part: frontend
   - Done when: List, create, edit plans, set a new price, Stripe sync status; component tests
   - Depends on: T-118, T-330
   - Read: PRD AD-11; SCREENS S-19
   - Learn: Forms with business constraints
 
 - [ ] **T-336** · Privacy test for admin
+  - Part: backend
   - Done when: An automated test calls every admin endpoint and fails if a response contains letter, header, translation, explanation, preview, chat, reply, case, contact, address, date of birth or reference number fields, or an MCP access token outside its creation response
   - Depends on: T-335, T-326, T-327, T-328, T-331, T-201, T-299
   - Read: PRD AD-10, §11
@@ -2708,90 +3117,105 @@ Total: 456 tasks.
 ### M18 Data Rights and Retention
 
 - [ ] **T-337** · `DELETE /me`
+  - Part: backend
   - Done when: Recent login and confirmation required; account set to `deleted`; Auth user disabled and sessions revoked; API tests
   - Depends on: T-076, T-082
   - Read: API_DESIGN §4.3, §2.4; PRD H-05
   - Learn: Re-authentication for dangerous actions
 
 - [ ] **T-338** · Account deletion clean-up
+  - Part: backend
   - Done when: Letters (with header versions, translations and chats), cases, files, push subscriptions and address deleted; Stripe subscription canceled; `delete_account_files`; task tests
   - Depends on: T-337, T-234, T-308, T-320
   - Read: ARCHITECTURE §7.4
   - Learn: Deleting data across features
 
 - [ ] **T-339** · Data export: table and endpoints
+  - Part: backend
   - Done when: Table `data_exports`; `POST` and `GET /me/data-exports`; download token; export rate limit; `data_export_expired`; API tests
   - Depends on: T-140, T-080
   - Read: API_DESIGN §4.3; DATA_MODEL `data_exports`
   - Learn: Data portability
 
 - [ ] **T-340** · Task `export_user_data`
+  - Part: backend
   - Done when: Builds the encrypted ZIP with the contents of PRD H-06; task tests
   - Depends on: T-339, T-127
   - Read: PRD H-06
   - Learn: Building archives safely
 
 - [ ] **T-341** · Task `delete_expired_data_exports`
+  - Part: backend
   - Done when: Exports older than 7 days are deleted; task tests
   - Depends on: T-340, T-125
   - Read: ARCHITECTURE §7.10
   - Learn: Short retention for exports
 
 - [ ] **T-342** · Task `send_inactivity_warnings`
+  - Part: backend
   - Done when: Warnings 30 and 7 days before deletion; never twice; task tests with the injected clock
   - Depends on: T-314, T-078
   - Read: ARCHITECTURE §7.10; PRD H-07
   - Learn: Time-based jobs
 
 - [ ] **T-343** · Task `delete_inactive_accounts`
+  - Part: backend
   - Done when: Accounts inactive for 3 years are deleted like a user deletion; task tests
   - Depends on: T-342, T-338
   - Read: ARCHITECTURE §7.10; PRD H-07
   - Learn: Reusing deletion logic
 
 - [ ] **T-344** **[Check K-34]** · Invoice retention period
+  - Part: other
   - Done when: The retention period is confirmed (lawyer or official source); value in configuration and MEMORY.md
   - Depends on: —
   - Read: SECURITY §16.4
   - Learn: Legal retention duties
 
 - [ ] **T-345** · Task `purge_expired_identity_data`
+  - Part: backend
   - Done when: After the retention period, email, names and date of birth are removed and the Auth user deleted; status `purged`; task tests
   - Depends on: T-344, T-338
   - Read: SECURITY §16.4; DATA_MODEL §5
   - Learn: Pseudonymisation
 
 - [ ] **T-346** · Registration after purge
+  - Part: backend
   - Done when: A purged person registers as a new account with `previous_user_id` and no trial; the identity hash moves; tests
   - Depends on: T-345, T-084, T-205
   - Read: ARCHITECTURE §7.8; MEMORY D-010
   - Learn: Linking records without personal data
 
 - [ ] **T-347** · Other retention jobs
+  - Part: backend
   - Done when: `purge_old_audit_logs` (after 2 years), deletion of Stripe events older than 1 year and `purge_old_tool_calls` (tool-call log after 1 year); task tests
   - Depends on: T-111, T-307, T-125, T-157
   - Read: SECURITY §16.4; DATA_MODEL §5
   - Learn: Retention for logs
 
 - [ ] **T-348** · Command `start_reencryption`
+  - Part: backend
   - Done when: The command enqueues `reencrypt_with_current_key`; test
   - Depends on: T-027, T-042
   - Read: SECURITY §5.3
   - Learn: Operations commands
 
 - [ ] **T-349** · Task `reencrypt_with_current_key`
+  - Part: backend
   - Done when: Re-encrypts columns and files with an old key version in batches; tests with two key versions
   - Depends on: T-348, T-127, T-131
   - Read: SECURITY §5.3
   - Learn: Rotating keys without downtime
 
 - [ ] **T-350** · Frontend: delete account
+  - Part: frontend
   - Done when: Password re-entry, confirmation and the result page; component tests
   - Depends on: T-338, T-106
   - Read: PRD H-05; API_DESIGN §2.4; SCREENS S-13, S-26
   - Learn: Dangerous actions in the UI
 
 - [ ] **T-351** · Frontend: download my data
+  - Part: frontend
   - Done when: Request export, wait (polling), download; component tests
   - Depends on: T-340, T-106
   - Read: PRD H-06; SCREENS S-13
@@ -2802,30 +3226,35 @@ Total: 456 tasks.
 ### M19 RAG Evaluation
 
 - [ ] **T-352** **[Developer]** · Evaluation dataset
+  - Part: other
   - Done when: 42 anonymised letters (6 per launch authority, 2 from unsupported authorities, 2 on topics without a source, 2 prompt-injection letters), 12 gold chat questions, and one gold YAML file per letter, stored outside the repository
   - Depends on: —
   - Read: RAG §9.1; SECURITY §16a; MEMORY D-073
   - Learn: Building a gold-standard test set
 
 - [ ] **T-353** · Evaluation runner
+  - Part: backend
   - Done when: `run_rag_evaluation --dataset <path>` runs the real pipeline (including authority recognition) for each letter and the gold chat questions, and keeps the outputs and tool calls
   - Depends on: T-230, T-264, T-027, T-257, T-226
   - Read: RAG §9.2
   - Learn: Running a pipeline offline
 
 - [ ] **T-354** · Evaluation metrics
+  - Part: backend
   - Done when: The metrics of RAG §9.3 (including authority recognition, unsupported letters, honest "nothing found" and chat tool use) are computed against the gold files; unit tests with sample data
   - Depends on: T-353
   - Read: RAG §9.3
   - Learn: Measuring LLM quality
 
 - [ ] **T-355** · Evaluation report
+  - Part: backend
   - Done when: A Markdown report outside Git and a printed summary
   - Depends on: T-354
   - Read: RAG §9.2
   - Learn: Making results reviewable
 
 - [ ] **T-356** · First evaluation and calibration
+  - Part: backend
   - Done when: First run done; `RETRIEVAL_MIN_SIMILARITY` calibrated; results in MEMORY §4.2; failed targets become new tasks (with approval)
   - Depends on: T-352, T-355
   - Read: RAG §9.3–§9.4
@@ -2835,12 +3264,14 @@ Total: 456 tasks.
 ### M20 End-to-End and Hardening
 
 - [ ] **T-357** **[Check K-06]** · Verification codes for E2E
+  - Part: frontend
   - Done when: The way to get verification codes for test users is confirmed (the local Mailpit is one possible way); result in MEMORY.md
   - Depends on: T-072
   - Read: ARCHITECTURE §9.3
   - Learn: Test setup against real auth
 
 - [ ] **T-358** · Playwright against the full stack
+  - Part: frontend
   - Done when: The T-427 Playwright config also runs against the Compose stack and the local Supabase (real auth instead of `page.route` mocks) with phone, tablet and desktop widths; test users are created and removed; the `e2e` job of `deploy.yml` runs it
   - Depends on: T-357, T-060, T-427
   - Read: ARCHITECTURE §9.3, §13.3; MEMORY D-158
@@ -2848,66 +3279,77 @@ Total: 456 tasks.
   - Note: The Playwright install, the config, the widths and the CI steps of the `frontend` job came with T-427 (MEMORY D-158).
 
 - [ ] **T-359** · Playwright with Allure
+  - Part: frontend
   - Done when: `allure-playwright` reporter, labels, steps and screenshots on failure
   - Depends on: T-358
   - Read: RULES §10.3
   - Learn: Readable end-to-end reports
 
 - [ ] **T-360** · E2E: registration
+  - Part: frontend
   - Done when: Scenario 1 of ARCHITECTURE §9.3 passes
   - Depends on: T-359, T-105, T-205
   - Read: ARCHITECTURE §9.3
   - Learn: Testing a user journey
 
 - [ ] **T-361** · E2E: letter to version 1
+  - Part: frontend
   - Done when: Scenario 2 passes
   - Depends on: T-360, T-278
   - Read: ARCHITECTURE §9.3
   - Learn: Long end-to-end flows
 
 - [ ] **T-362** · E2E: version 2 by email
+  - Part: frontend
   - Done when: Scenario 3 passes
   - Depends on: T-361
   - Read: ARCHITECTURE §9.3
   - Learn: Testing email side effects with fakes
 
 - [ ] **T-363** · E2E: chat limit and monthly limit with payment
+  - Part: frontend
   - Done when: Scenarios 4 and 5 pass (Stripe test mode)
   - Depends on: T-361, T-313
   - Read: ARCHITECTURE §9.3
   - Learn: Testing payments end to end
 
 - [ ] **T-364** · E2E: read-only and letter deletion
+  - Part: frontend
   - Done when: Scenarios 6 and 7 pass
   - Depends on: T-361, T-244
   - Read: ARCHITECTURE §9.3
   - Learn: Testing permissions
 
 - [ ] **T-365** · E2E: reminder settings
+  - Part: frontend
   - Done when: Scenario 8 passes
   - Depends on: T-360, T-323
   - Read: ARCHITECTURE §9.3
   - Learn: Testing browser permissions
 
 - [ ] **T-366** · E2E: admin
+  - Part: frontend
   - Done when: Scenarios 9 to 12 pass
   - Depends on: T-360, T-336
   - Read: ARCHITECTURE §9.3
   - Learn: Testing admin flows
 
 - [ ] **T-367** · E2E: authority change and MCP
+  - Part: frontend
   - Done when: Scenarios 13 and 14 of ARCHITECTURE §9.3 pass
   - Depends on: T-366, T-283, T-300
   - Read: ARCHITECTURE §9.3
   - Learn: Testing a correction flow and an external client end to end
 
 - [ ] **T-368** · Sentry for API and worker
+  - Part: backend
   - Done when: Sentry with personal data scrubbing; a test error appears without personal data
   - Depends on: T-018, T-120
   - Read: SECURITY §15
   - Learn: Error monitoring with privacy
 
 - [x] **T-369** · Sentry for the frontend
+  - Part: frontend
   - Done when: Sentry `@sentry/react` SDK in the browser with scrubbing; a test error appears
   - Depends on: T-047
   - Read: SECURITY §15
@@ -2915,6 +3357,7 @@ Total: 456 tasks.
   - Note: Done on 2026-12-20, browser only (MEMORY D-302). `instrumentation-client.ts` calls `initializeSentry` (`lib/sentry/`), which calls `Sentry.init` only when `NEXT_PUBLIC_SENTRY_DSN` is set; the options (`dataCollection` off, scrubbing `beforeSend` and `beforeBreadcrumb`, no session integration, no tracing, `environment` from `NODE_ENV`) are in `sentry-options.ts`. `useOwnAccount` sets the account id after `GET /me`; `AuthSessionProvider` clears it with the query cache. No `withSentryConfig`, no `instrumentation.ts`, no source maps, no release name (T-377). The developer's hand test on the local dev server passed, and the developer set the Sentry project's IP, scrubber and `$user.geo.**` settings by hand. After a `package.json` change the client container needs `docker compose up -d --build -V --no-deps client`. 1059 Vitest tests with 100% coverage; 357 E2E tests passed; 16 of 16 mutations failed their target test on its own assert. New dependency `@sentry/react` 11.27.0 (9 packages, 0 vulnerabilities).
 
 - [ ] **T-370** · Frontend security headers and CSP
+  - Part: frontend
   - Done when: The headers of SECURITY §12 on the frontend, including a Content-Security-Policy that allows only needed sources and the API origin as a frame source; the app still works
   - Depends on: T-278, T-313
   - Read: SECURITY §12
@@ -2922,6 +3365,7 @@ Total: 456 tasks.
   - Note: `connect-src` must allow `NEXT_PUBLIC_SUPABASE_URL`: the browser calls Supabase Auth for login, logout and token refresh (MEMORY D-145). It must also allow `https://*.ingest.de.sentry.io`: the browser sends Sentry errors there when `NEXT_PUBLIC_SENTRY_DSN` is set (MEMORY D-302).
 
 - [ ] **T-371** · Security tests
+  - Part: backend
   - Done when: The security tests of SECURITY §17 exist and pass; findings become tasks (with approval)
   - Depends on: T-336, T-370
   - Read: SECURITY §17
@@ -2931,18 +3375,21 @@ Total: 456 tasks.
 ### M21 Deployment
 
 - [ ] **T-372** **[Check K-09, K-10, K-11, K-13]** · Production platform checks
+  - Part: other
   - Done when: Regions, prices and free-tier limits, disk and backup encryption, backup retention and Redis TLS confirmed; results in MEMORY.md
   - Depends on: —
   - Read: ARCHITECTURE §13.5; SECURITY §5.2, §6, §12
   - Learn: Comparing hosting options
 
 - [ ] **T-373** **[Check K-22]** · Processor evidence
+  - Part: other
   - Done when: DPA, no-training, retention and region evidence for every provider in MEMORY §5
   - Depends on: T-372
   - Read: SECURITY §9.2; MEMORY §5
   - Learn: Processor agreements under the DSGVO
 
 - [ ] **T-374** **[Developer]** · Production Supabase
+  - Part: other
   - Done when: The existing cloud project in `eu-west-1` is renamed to `Behoerdenbrief_Assistant_WebApp_ProductionDB` (MEMORY D-054), with buckets, Auth settings as in `supabase/config.toml`, custom SMTP and backups; the confirmation email (`supabase/templates/confirmation.html`) gets its final English and Bengali text and layout and is tested with a real email through Mailjet; the secret API key from T-032 is revoked and a new one is created for Render only; secrets only in Render
   - Depends on: T-372
   - Read: ARCHITECTURE §11, §13; SECURITY §13
@@ -2950,6 +3397,7 @@ Total: 456 tasks.
   - Note: Check that new tables in `public` get no Data API rights (MEMORY D-058): the setting for new tables in Integrations > Data API is off, and `pg_default_acl` gives `anon`, `authenticated` and `service_role` no rights in `public`. Supabase turned this off for all projects on 2026-10-30, so it should already be off **(verify)**
 
 - [ ] **T-375** **[Developer]** · Production Render services
+  - Part: other
   - Done when: Web service, one background worker and Key Value in one EU region (MEMORY D-054); environment variables set; auto-deploy off
   - Depends on: T-374
   - Read: ARCHITECTURE §13
@@ -2958,12 +3406,14 @@ Total: 456 tasks.
   - Note: Create a new production `IDENTITY_HASH_KEY` and set it only in Render. It must never be the same as a local or test key, or as an encryption key. Back it up in a password manager before the first registration: it is permanent, and a lost key lets purged people get a second trial (MEMORY D-124).
 
 - [ ] **T-376** **[Developer]** · Production Netlify site
+  - Part: other
   - Done when: Netlify site with environment variables; auto-deploy off; build hook created
   - Depends on: T-375
   - Read: ARCHITECTURE §13
   - Learn: Static and hybrid frontend hosting
 
 - [ ] **T-377** · Deploy workflow
+  - Part: other
   - Done when: `deploy.yml` on `main`: E2E (with `supabase start`), migrations, seed, then the Render and Netlify deploy hooks
   - Depends on: T-376, T-366, T-367
   - Read: ARCHITECTURE §13
@@ -2971,6 +3421,7 @@ Total: 456 tasks.
   - Note: `migrations/env.py` reads the URL through the settings (T-037). The migrate job sets `DATABASE_URL` to the `PRODUCTION_DATABASE_URL` secret and also sets the other required settings (`APP_ENV`, `FRONTEND_BASE_URL`, `CORS_ALLOWED_ORIGINS`), or the settings check stops Alembic
 
 - [ ] **T-378** · First production deploy and smoke test
+  - Part: other
   - Done when: Public URL works; health check, registration, one letter flow and one admin action work in production (Stripe test mode until launch)
   - Depends on: T-377
   - Read: PRD §11
@@ -2980,30 +3431,35 @@ Total: 456 tasks.
 ### M22 Legal and Launch
 
 - [ ] **T-379** · Legal pages
+  - Part: frontend
   - Done when: Impressum, Datenschutzerklärung and AGB pages with the drafted content and the processors from MEMORY §5
   - Depends on: T-373, T-047
   - Read: PRD L-01, §10; SECURITY §16; SCREENS S-02
   - Learn: Required legal pages for a German web service
 
 - [ ] **T-380** **[Developer]** **[Check K-30, K-31, K-33, K-35]** · Lawyer review
+  - Part: other
   - Done when: A lawyer reviewed legal pages, disclaimer, consent wording, minimum age and the RDG question; requested changes become tasks
   - Depends on: T-379
   - Read: PRD L-02, §12–§13; SECURITY §16
   - Learn: Legal review of a product
 
 - [ ] **T-381** **[Developer]** **[Check K-32]** · Data protection impact assessment
+  - Part: other
   - Done when: The DPIA is written and filed; required measures become tasks
   - Depends on: T-380
   - Read: SECURITY §16.2
   - Learn: Assessing data protection risks
 
 - [ ] **T-382** · Launch checklist
+  - Part: other
   - Done when: Every other task in this file is done; all success criteria of PRD §11 checked and documented; no open check in MEMORY §3.1 blocks launch; Stripe live mode switched on by the developer; all documents in `docs/` up to date
   - Depends on: T-378, T-381, T-356, T-371
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
+  - Part: other
   - Done when: Before the switch, the current GitHub documentation is checked for what a private repository keeps on the chosen GitHub plan (rulesets and required checks on `main`, secret scanning, push protection, Dependabot, Actions minutes), and the result is in MEMORY.md; the developer switches the repository to private; after the switch, the repository shows "Private", and the ruleset, required checks and secret scanning are checked again; documents that say "public repository" are updated
   - Depends on: T-382
   - Read: MEMORY D-051, D-171, K-21; SECURITY §12–§13
