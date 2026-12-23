@@ -1714,6 +1714,7 @@ Total: 456 tasks.
   - Depends on: T-157, T-146
   - Read: DATA_MODEL §3.4; SECURITY §10a.1; RULES §6a
   - Learn: Logging what happened without storing content
+  - Note: The name of an unknown tool is text from the model, so it is never stored and never logged. The row gets the fixed value `unknown_tool` as `tool_name`, the same word as its `error_code`. It fits DATA_MODEL `llm_tool_calls`: the column is a required text without a fixed list of names (MEMORY D-076)
 
 - [x] **T-159** · LLM provider interface: tools
   - Part: backend
@@ -1737,6 +1738,7 @@ Total: 456 tasks.
   - Depends on: T-159, T-149, T-156
   - Read: RAG §2; ARCHITECTURE §7.11
   - Learn: The provider-specific shape of tool calls
+  - Note: When the provider gives no call id, our adapter makes one. It is unique in the whole request, also over earlier rounds; a test proves it (MEMORY D-076)
 
 - [ ] **T-162** · Claude provider: tool calls
   - Part: backend
@@ -1744,6 +1746,7 @@ Total: 456 tasks.
   - Depends on: T-161, T-151
   - Read: RAG §2; ARCHITECTURE §7.11
   - Learn: Keeping two providers behind one interface
+  - Note: The rule for a missing call id is the same as in T-161: our adapter makes one that is unique in the whole request (MEMORY D-076)
 
 - [x] **T-163** · Tool definition format
   - Part: backend
@@ -1767,7 +1770,7 @@ Total: 456 tasks.
   - Depends on: T-164, T-160, T-153, T-158
   - Read: ARCHITECTURE §7.11; RAG §7.8; SECURITY §10a.1
   - Learn: The loop that turns a model's tool requests into real results
-  - Note: Run every tool with `run_tool` and send `build_text_for_model()` of its result back. The service gets the `StepTools` from the Celery task (MEMORY D-076)
+  - Note: Run every tool with `run_tool` and send `build_text_for_model()` of its result back. The service gets the `StepTools` from the Celery task. With the final answer the loop also returns which tools ran with success, so the chat service can set `preview_was_updated` (MEMORY D-076)
 
 - [ ] **T-166** · Tool-calling loop: errors, round limit and fallback
   - Part: backend
@@ -1775,7 +1778,7 @@ Total: 456 tasks.
   - Depends on: T-165
   - Read: ARCHITECTURE §7.11, §8, §11; RAG §8.1
   - Learn: Why a loop needs limits: cost and manipulated models
-  - Note: `run_tool` already returns `invalid_tool_input` and `not_found`. This task adds only `unknown_tool` (when `StepTools.find_tool` finds nothing), the round limit and the fallback (MEMORY D-076)
+  - Note: `run_tool` already returns `invalid_tool_input` and `not_found`. This task adds only `unknown_tool` (when `StepTools.find_tool` finds nothing), the round limit and the fallback. The unknown name is text from the model: no log line, no error text and no row holds it. `llm_tool_calls` gets the fixed value from T-158 (MEMORY D-076)
 
 
 ### M10 Knowledge Ingestion and Retrieval
@@ -2517,6 +2520,7 @@ Total: 456 tasks.
   - Depends on: T-164, T-251
   - Read: RAG §7.8; SECURITY §10a.1; RULES §6a
   - Learn: Tools that read or change the user's own data, and why they must never reach MCP
+  - Note: The input class of `update_reply_preview` checks the text with the same shared rules as a normal preview update, never with a copy of them. A wrong text gives `invalid_tool_input`; there is no new error code. The tool does not set `preview_was_updated` and `ToolScope` gets no chat message id: the chat service sets the mark (T-257, MEMORY D-076)
 
 - [ ] **T-255** · `POST …/reply/chat-messages`
   - Part: backend
@@ -2540,6 +2544,7 @@ Total: 456 tasks.
   - Depends on: T-256
   - Read: RAG §7.5, §8.2; DATA_MODEL `letter_chat_messages`; PRD R-02
   - Learn: Showing where an AI answer comes from
+  - Note: The chat service sets `preview_was_updated` from the result of the tool-calling loop: `true` when `update_reply_preview` ran with success (T-165, MEMORY D-076)
 
 - [ ] **T-258** · Retry a failed chat answer
   - Part: backend
@@ -3697,4 +3702,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.63 | T-143, T-144, T-145 and T-146 done (one package): tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage (MEMORY D-216); Notes in T-167, T-212 and T-219 |
 | 2026-12-23 | 1.64 | Notes in T-353 (tokens of an evaluation run) and T-406 (inputs and settings of the translation step); §1 "Package": only the rule, no list of finished or next packages |
 | 2026-12-24 | 1.65 | T-147, T-148, T-154 and T-155 done (one package): LLM interface, fake provider, prompt file loading and prompt building with data blocks (MEMORY D-075); Notes in T-142 and T-151 (`temperature`), T-231 and T-408 (comparing with the letter), T-255 and T-416 (empty chat message) |
-| 2026-12-24 | 1.66 | T-159, T-160, T-163 and T-164 done (one package): tools in the LLM interface, scripted tool calls, tool format and tool registry (MEMORY D-076); Notes in T-156 (what to check per model), T-165 and T-166 (`run_tool`) and T-198 (`authority_id` over MCP, ids for the token usage) |
+| 2026-12-24 | 1.66 | T-159, T-160, T-163 and T-164 done (one package): tools in the LLM interface, scripted tool calls, tool format and tool registry (MEMORY D-076); Notes in T-156 (what to check per model), T-158 (name of an unknown tool), T-161 and T-162 (missing call id), T-165 and T-166 (`run_tool`, successful tools, unknown name), T-198 (`authority_id` over MCP, ids for the token usage), T-254 and T-257 (check of the preview text, `preview_was_updated`) |

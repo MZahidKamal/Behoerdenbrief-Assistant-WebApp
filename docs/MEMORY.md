@@ -1020,10 +1020,14 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (developer), registry: all tools and the tool names per `PromptStep`. Refused at the start: two tools with one name, a step with an unknown name. The tools for MCP come only from the mark. The registry is empty now; a test fails when a `features/*/tools.py` is not collected.
 - Decision (developer), imports: a service never imports `tool_registry.py`, because that closes an import circle. The Celery task or `mcp_server` passes the `StepTools` to the service. RULES §6 and ARCHITECTURE §7.11 said that the service takes the list itself; both are corrected.
 - Details of the code: the check for `user_id` and `letter_id` also finds aliases and inner models; `ToolInput` and `ToolOutput` hide their values in `repr`; texts are cleaned before they become JSON, because JSON writes a control character as a visible code; the registry finds every definition of a module in `TOOL_MODULES`, so a feature keeps no list of its own.
+- Decision (developer), preview text: the input class of `update_reply_preview` checks it with the same shared rules as a normal update; a wrong text gives `invalid_tool_input`, no new error code (T-254).
+- Decision (developer), `preview_was_updated`: `ToolScope` gets no chat message id. The loop returns which tools ran with success, and the chat service sets the mark (T-165, T-254, T-257).
+- Decision (developer), unknown tool name: it is text from the model, so it is never logged and never stored; `llm_tool_calls.tool_name` gets a fixed value instead (T-158, T-166). The value in the Note of T-158 is `unknown_tool`, a proposal of the assistant.
+- Decision (developer), missing call id: our adapter makes one that is unique in the request (T-161, T-162).
 - Later tasks: T-156 checks the models; T-165 builds the loop; T-166 adds `unknown_tool`, the round limit and the fallback; T-198 decides about `authority_id` over MCP and the ids for the token usage.
 - Reason: Developer decisions in the task prompt. The model never chooses for whom a tool works, and both ways to a tool have the same checks.
 - Alternatives: not compared.
-- Details: ARCHITECTURE §4.1, §5, §7.11, §8; RAG §7.2, §7.8; SECURITY §10a.1; RULES §6, §6a; TASKS T-156, T-159, T-160, T-163 – T-166, T-198; MEMORY D-033, D-034, D-075
+- Details: ARCHITECTURE §4.1, §5, §7.11, §8; RAG §7.2, §7.8, §8.1; DATA_MODEL `llm_tool_calls`; SECURITY §10a.1; RULES §6, §6a; TASKS T-156, T-158 – T-166, T-198, T-254, T-257; MEMORY D-033, D-034, D-075
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2265,4 +2269,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.86 | D-215: pending decision about the download button of PDF frames, exact path rule of the frame policy; K-101 (a client test failed once) new |
 | 2026-12-23 | 1.87 | D-216 (tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage, T-143 – T-146) |
 | 2026-12-24 | 1.88 | D-075 (LLM interface, fake provider, prompt files and data blocks, T-147, T-148, T-154, T-155); D-216: what happens after 999,999 transaction numbers; K-102 (variation selectors can hide text) new |
-| 2026-12-24 | 1.89 | D-076 (tools in the LLM interface, tool format and tool registry, T-159, T-160, T-163, T-164) |
+| 2026-12-24 | 1.89 | D-076 (tools in the LLM interface, tool format and tool registry, T-159, T-160, T-163, T-164; rules for the preview text, `preview_was_updated`, unknown tool names and missing call ids) |

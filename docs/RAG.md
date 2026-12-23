@@ -386,7 +386,7 @@ The format of a tool lives in `integrations/llm/tools.py`: name (snake_case, at 
 | `get_authority_details` | Recognition; MCP | `authority_id` | `display_name`, `alternative_names`, `description`, its indexed sources (`title`, `source_url`) | Active authorities only; inactive or unknown id → `not_found` |
 | `search_official_sources` | Chat; MCP | `query` (MCP also `authority_id`) | §6.3 | Chat: the letter's authority; MCP: active authorities |
 | `get_letter_details` | Chat | none | The explanation's summary, required actions, deadline (user value first), `reply_needed`, open questions of the preview | The current user's current letter only |
-| `update_reply_preview` | Chat | `preview_text` (complete new Bengali preview) | `{"updated": true}` | The current letter's preview, through `replies.service` with the normal validation; sets `letter_chat_messages.preview_was_updated`; reply chat only |
+| `update_reply_preview` | Chat | `preview_text` (complete new Bengali preview) | `{"updated": true}` | The current letter's preview, through `replies.service`. The input class checks the text with the same shared rules as a normal preview update. The chat service sets `letter_chat_messages.preview_was_updated`, because the loop tells it which tools ran with success; reply chat only |
 
 **Prompt rules for tool use**
 
@@ -434,7 +434,7 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 | Every translation `reference_value` appears in `extracted_text` (spaces ignored) and equals its segment `text` | Invalid output: one retry, then fallback model, then `invalid_llm_output` (PRD E-13) |
 | Recognised `authority_id` was in the `list_authorities` result | Otherwise invalid output (§7.9) |
 | Tool-calling loop stays within `LLM_MAX_TOOL_ROUNDS` | Final call without tools; still no answer → `invalid_llm_output` |
-| `update_reply_preview` text passes the preview validation (length, Bengali) | Error result to the model; the preview is unchanged |
+| `update_reply_preview` text passes the preview validation (length, Bengali) | Error result `invalid_tool_input` to the model; the handler does not run and the preview is unchanged |
 | German letter uses only allowed placeholders | Rendering blocked (SECURITY §9.1) |
 | Text length limits per field | Truncated with a log entry (no content logged) |
 
@@ -563,4 +563,4 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 | 2026-12-18 | 0.9 | §1: letter header and the new translation step 1a, letter chat, composed letters; §7.3: inputs of the letter chat; §7.4: no reference numbers in the German letter body; §7.5: `LetterReadingResult.header`, new `LetterTranslationResult` with marked reference numbers, letter chat on `ReplyChatAnswerResult`; §7.6: recipient and reference block from the current header; §8.1: check of the marked reference numbers; §8.2: contact from the header (MEMORY D-250–D-256) |
 | 2026-12-23 | 0.10 | T-145: §9.3 cost per letter also counts the translation and the query embeddings; §6.1 names `retrieval_query` for the tokens of the search (MEMORY D-216) |
 | 2026-12-24 | 0.11 | §7.1: how a prompt file is loaded and when its setting comes; §7.2: the exact rules for untrusted text, the blocks `header` and `translation`, `knowledge` without a URL; §11: `PROMPT_VERSION_TRANSLATION` and `PROMPT_VERSION_EXPLANATION_CHAT` new, the setting of the reply chat is now `PROMPT_VERSION_REPLY_CHAT_ANSWER` (T-154, T-155, MEMORY D-075) |
-| 2026-12-24 | 0.12 | §7.2: a tool result is JSON in the new block `tool_result`, cleaned and escaped like all untrusted text; §7.8: the format of a tool, and `run_tool` for our own steps and MCP (T-163, MEMORY D-076) |
+| 2026-12-24 | 0.12 | §7.2: a tool result is JSON in the new block `tool_result`, cleaned and escaped like all untrusted text; §7.8: the format of a tool, and `run_tool` for our own steps and MCP; §7.8, §8.1: a wrong preview text gives `invalid_tool_input`, and the chat service sets `preview_was_updated` (T-163, MEMORY D-076) |
