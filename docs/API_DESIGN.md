@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.39
+**Document Version:** 0.40
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -118,7 +118,7 @@ A `page` beyond the last page returns an empty `items` list (not an error). With
    { "download_url": "/api/v1/downloads/3f1c…e9", "expires_at": "2026-11-19T21:58:00Z" }
    ```
 
-2. The browser loads `GET /api/v1/downloads/{download_token}` (no Bearer token needed; the frontend prefixes `NEXT_PUBLIC_API_BASE_URL`). The token is valid once, for 15 minutes.
+2. The browser loads `GET /api/v1/downloads/{download_token}` (no Bearer token needed; the frontend prefixes `NEXT_PUBLIC_API_BASE_URL`). The token is valid once, for 15 minutes. It is used up also when the file cannot be read after that, so the frontend asks for a new token for every view and every download. If Redis is down, creating and using a token answer `503 service_unavailable` (MEMORY D-215).
 
 The token remembers whether the file is shown in the browser (`inline`, PDF preview and page view) or saved (`attachment`). File names never contain personal data:
 
@@ -1019,14 +1019,19 @@ Response `200`: the whole file in one response (no range requests, SECURITY §7)
 | Header | Value |
 |---|---|
 | `Content-Type` | `image/jpeg`, `image/png`, `application/pdf` or `application/zip` |
-| `Content-Disposition` | `inline` or `attachment`, with the file name from §1.8 |
+| `Content-Disposition` | `inline` or `attachment`, with the file name from §1.8; a ZIP file is always `attachment` |
+| `Content-Length` | The size of the whole file |
+| `Accept-Ranges` | `none`; a request with a `Range` header also gets `200` and the whole file |
 | `Cache-Control` | `no-store` |
+| `Content-Security-Policy` | Only for `inline`: the frontend may frame the file (SECURITY §12) |
 
 | Status | `code` | When |
 |---|---|---|
-| 404 | `download_token_invalid` | Token unknown, expired or already used |
+| 404 | `download_token_invalid` | Token unknown, malformed, expired or already used, or its file no longer exists; the answer is the same for all |
+| 500 | `internal_error` | The file cannot be decrypted, or the storage refuses the request |
+| 503 | `service_unavailable` | Redis or the file storage cannot be reached |
 
-The token is never written to access logs (SECURITY §15).
+`HEAD` answers `405` and does not use up the token. The token is never written to access logs, and `instance` of an error answer shows `***` in its place (SECURITY §15).
 
 ### 4.8 Billing
 
@@ -1480,3 +1485,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-23 | 0.37 | §3.4: `internal_error` also for a knowledge source, and when it is set (T-126, T-127, MEMORY D-273) |
 | 2026-12-23 | 0.38 | §2.2, §3.3, §4.3 `POST /me/password`: `403 mfa_required` also for a user with 2FA whose session has no 2FA step (T-432, MEMORY D-211) |
 | 2026-12-23 | 0.39 | §4.5: `invalid_pdf` also for a damaged PDF, and signature fields are allowed (T-133, MEMORY D-213) |
+| 2026-12-23 | 0.40 | §1.8, §4.7: `503` and `500` of the download endpoint, `Accept-Ranges: none`, `HEAD`, the same `404` also for a deleted file, `***` in `instance` (T-139, T-140, MEMORY D-215) |

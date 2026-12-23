@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.60
+**Document Version:** 1.61
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -1558,21 +1558,22 @@ Total: 456 tasks.
   - Learn: Fail-closed security checks
   - Note: Done on 2026-12-23. `ClamdMalwareScannerAdapter` returns clean, infected or not fully scanned, or raises `MalwareScannerUnavailableError`, which is a `TemporaryError`. Nothing calls it yet; that is T-219. The EICAR text was tested by hand from memory with the real scanner and is in no file (MEMORY D-214).
 
-- [ ] **T-139** · One-time download tokens
+- [x] **T-139** · One-time download tokens
   - Part: backend
   - Done when: `core/download_tokens.py` stores a token in Redis with path, file name, `inline` or `attachment` and 15 minutes lifetime; a token works once; tests
   - Depends on: T-079
   - Read: API_DESIGN §1.8; SECURITY §7
   - Learn: Short-lived, single-use tokens
+  - Note: Done on 2026-12-23. `create_download_token` returns `download_url` and `expires_at`; Redis holds only the hash of the token. The caller checks the ownership first (MEMORY D-215)
 
-- [ ] **T-140** · `GET /api/v1/downloads/{download_token}`
+- [x] **T-140** · `GET /api/v1/downloads/{download_token}`
   - Part: backend
   - Done when: Checks the token, decrypts the file and returns it whole with the headers of API_DESIGN §4.7; invalid → `404 download_token_invalid`; API tests
   - Depends on: T-139, T-131
   - Read: API_DESIGN §4.7; SECURITY §7
   - Learn: Streaming files from an API
   - Note: Inline responses send `frame-ancestors` with the frontend origin; attachment responses keep `'none'` (SECURITY §12, MEMORY D-059)
-  - Note: The storage adapter is not in the app state yet. This task or T-216, whichever comes first, puts it there. Files are read with `read_encrypted_file` (MEMORY D-212)
+  - Note: Done on 2026-12-23, in the feature `features/downloads/`. The storage adapter is in the app state since this task (`get_storage_adapter`). Files are read with `read_encrypted_file` (MEMORY D-212). The download button of the PDF viewer in Chrome and Edge gets `404`; the solution is still open (MEMORY D-215)
 
 
 ### M09 LLM Integration
@@ -2144,6 +2145,7 @@ Total: 456 tasks.
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.1 steps 1–6
   - Learn: Transactions spanning database and storage
   - Note: The storage is not part of the database transaction: a file that was uploaded before a rolled back transaction stays without a row. The caller deletes it when the transaction fails. An upload that ends at the time limit can be stored too, although it raised an error. This task decides how leftover files are found (MEMORY D-212)
+  - Note: The storage adapter is already in the app state: use `get_storage_adapter` (T-140). Code that calls `create_download_token` checks the ownership of the file first (MEMORY D-215)
 
 - [ ] **T-217** · `GET /letters`
   - Part: backend
@@ -2337,6 +2339,7 @@ Total: 456 tasks.
   - Depends on: T-218, T-140
   - Read: API_DESIGN §4.5, §1.8
   - Learn: Reusing the download-token mechanism
+  - Note: `create_download_token` does not check the ownership; this endpoint checks it first (MEMORY D-215)
 
 - [ ] **T-236** · `PATCH /letters/{letter_id}`
   - Part: backend
@@ -2574,6 +2577,7 @@ Total: 456 tasks.
   - Depends on: T-264, T-140
   - Read: API_DESIGN §4.6
   - Learn: Previewing without locking
+  - Note: `create_download_token` does not check the ownership; this endpoint checks it first (MEMORY D-215)
 
 - [ ] **T-267** · Lock a draft
   - Part: backend
@@ -2581,6 +2585,7 @@ Total: 456 tasks.
   - Depends on: T-265
   - Read: API_DESIGN §4.6; DATA_MODEL §5; PRD R-06–R-08
   - Learn: Turning a draft into an unchangeable record
+  - Note: `create_download_token` does not check the ownership; this endpoint checks it first (MEMORY D-215)
 
 - [ ] **T-268** · Version download and sent date
   - Part: backend
@@ -2588,6 +2593,7 @@ Total: 456 tasks.
   - Depends on: T-267
   - Read: API_DESIGN §4.6; PRD R-09–R-10
   - Learn: Records that keep history
+  - Note: `create_download_token` does not check the ownership; this endpoint checks it first (MEMORY D-215)
 
 - [ ] **T-269** **[Developer]** **[Check K-17]** · Mailjet account
   - Part: other
@@ -3162,6 +3168,7 @@ Total: 456 tasks.
   - Depends on: T-140, T-080
   - Read: API_DESIGN §4.3; DATA_MODEL `data_exports`
   - Learn: Data portability
+  - Note: `create_download_token` does not check the ownership; this endpoint checks it first (MEMORY D-215)
 
 - [ ] **T-340** · Task `export_user_data`
   - Part: backend
@@ -3656,3 +3663,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.58 | T-128, T-129, T-130 and T-131 done (one package, §1): the private buckets, the storage adapter and the encrypted file storage (MEMORY D-212); Notes in T-140, T-216 (files without a row) and T-340 (size limit of one file, K-94). Next: T-132 |
 | 2026-12-23 | 1.59 | T-132 and T-133 done (one package, §1): the checks of uploaded files (MEMORY D-213); T-134 and T-135 wait for a fixed Pillow (K-96); Notes in T-134, T-135, T-215 and T-220. Next: T-136 + T-137 + T-138 |
 | 2026-12-23 | 1.60 | T-136, T-137 and T-138 done (one package, §1): the malware scanner as two services and its adapter (MEMORY D-214); T-137 has a new title and "Done when", because ClamAV is not in the worker image; Notes in T-135 and T-219 |
+| 2026-12-23 | 1.61 | T-139 and T-140 done (one package, §1): one-time download tokens and the download endpoint (MEMORY D-215); Notes in T-216, T-235, T-266, T-267, T-268 and T-339 |
