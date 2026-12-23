@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.43
+**Document Version:** 0.44
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -250,6 +250,7 @@ Prompt texts and evaluation are documented in RAG.md.
 |---|---|
 | Fixed tool list per step | Authority recognition: `list_authorities`, `get_authority_details`; reply chat: `search_official_sources`, `get_letter_details`, `update_reply_preview` (ARCHITECTURE §7.11). A tool name outside the step's list is answered with the error result `unknown_tool` |
 | Scope from the backend | User, letter and authority come from the service that started the step, **never from the model**. A tool has no input for a user id or letter id; an authority id given by the model is used only by the recognition tools, and only for active authorities |
+| How the scope is enforced | Three checks in code (`integrations/llm/tools.py`, MEMORY D-076): (1) a tool whose input class has a field `user_id` or `letter_id`, also behind an alias or in an inner model, stops the start of the app; (2) the handler gets the ids only in `ToolScope`, which our code fills and nothing can change; (3) `run_tool`, the only way to run a tool, raises an error before the handler runs when a `user_scoped` tool has no user or no letter in its scope. A `user_id` that the model still sends is an unknown field, so `invalid_tool_input` |
 | Input checks | Every tool input is validated with a Pydantic schema (unknown fields rejected); invalid input gets the error result `invalid_tool_input`, never a crash; search queries at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500) |
 | Small results | Results contain only what the model needs (e.g. chunk text, title, URL); never encryption keys, internal settings, other users' rows or profile data |
 | Only one writing tool | `update_reply_preview` changes only the Bengali preview of the current letter, through `replies.service` with the same validation as a normal preview update; it cannot lock a version, create a German letter, send email or delete anything. The user sees every change |
@@ -509,3 +510,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-23 | 0.41 | §8: the rules of the malware scan (what counts as clean, age and completeness of the signatures); §12: the two scanner services, their networks and the known limit of the updater (T-136 – T-138, MEMORY D-214) |
 | 2026-12-23 | 0.42 | §7: Redis holds only the hash of a download token, used with one `GETDEL`; result of the browser check of the PDF viewers; §12: the exact policy of inline downloads, what Redis holds; §15: the token is also hidden in error answers (T-139, T-140, MEMORY D-215) |
 | 2026-12-24 | 0.43 | §10: how untrusted text is escaped, and the known limit of text inside a page image (T-155, MEMORY D-075) |
+| 2026-12-24 | 0.44 | §10a.1: how the scope of a tool is enforced in code (T-163, MEMORY D-076) |

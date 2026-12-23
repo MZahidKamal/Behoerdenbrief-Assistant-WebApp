@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.35
+**Document Version:** 0.36
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -290,17 +290,18 @@ Structure and the general frontend rules: **ARCHITECTURE §6**. In addition:
 | Tokens | Every call records a `token_usages` row (DATA_MODEL §3.4) in the same database transaction as the result |
 | Settings | Model names, temperatures and prompt versions come from configuration (RAG §11), never hard-coded |
 | Tests | Automated tests use the fake provider only (it can script tool calls, ARCHITECTURE §8); real models only in the evaluation (RAG §9) |
-| Tool-calling loop | Only `integrations/llm/tool_calling.py` runs the loop, and it calls models only through `client.py`; services start it with the step's tool list from `tool_registry.py` and the scope (ARCHITECTURE §7.11) |
+| Tool-calling loop | Only `integrations/llm/tool_calling.py` runs the loop, and it calls models only through `client.py`; services start it with the step's tools (`StepTools`) and the scope. A service never imports `tool_registry.py`, because the imports would run in a circle: the Celery task takes the `StepTools` from the registry and passes it to the service (ARCHITECTURE §7.11, MEMORY D-076) |
 
 ## 6a. AI Tool and MCP Rules
 
 | Rule | Detail |
 |---|---|
 | One tool, two exposures | A tool is defined once (`integrations/llm/tools.py`) and has one handler (the feature's `tools.py`); the tool-calling loop and the MCP server both use that same handler through `tool_registry.py`. No second implementation for MCP |
-| Handlers are thin | A handler validates its input schema, calls **its own feature's service** with the scope, and returns a small JSON result. It never calls a repository, another feature's internals or the LLM |
+| Handlers are thin | A handler gets three things from `run_tool`: the checked input, the `ToolScope` and the database session. It calls **its own feature's service** with the scope, and returns a small `ToolOutput` or `not_found`. Nothing else calls a handler: the loop and the MCP server use `run_tool`. It never calls a repository, another feature's internals or the LLM |
 | Scope from the caller | User, letter and authority come from the scope passed by the service or the MCP server, never from the model's input (SECURITY §10a.1). A handler that needs a user or letter cannot run without that scope |
-| Errors as results | Invalid input, unknown tools and missing rows return a result with `error_code` (`invalid_tool_input`, `unknown_tool`, `not_found`, RAG §7.8), never an exception that stops the loop |
-| Public tools only on MCP | `tool_registry.py` marks each tool as `public` or `user_scoped`; `mcp_server/server.py` registers only `public` tools. A test fails if a `user_scoped` tool is listed by the MCP server (SECURITY §10a.2) |
+| Errors as results | Invalid input, unknown tools and missing rows return a result with `error_code` (`invalid_tool_input`, `unknown_tool`, `not_found`, RAG §7.8), never an exception that stops the loop. A mistake in our code (a missing scope, an unexpected error of a handler) is not turned into a result: it is raised (§7) |
+| Adding a tool | After the developer's approval (§1.2): the `ToolDefinition` and its handler in the feature's `tools.py`, the module in `TOOL_MODULES` and the name in `TOOL_NAMES_BY_STEP` (`app/tool_registry.py`). A test fails when a `features/*/tools.py` is missing in `TOOL_MODULES`; a wrong name stops the start of the app |
+| Public tools only on MCP | The definition of a tool marks it as `public` or `user_scoped`; `tool_registry.py` gives `mcp_server/server.py` only the `public` tools, chosen by this mark and never by a second list of names. A test fails if a `user_scoped` tool is listed by the MCP server (SECURITY §10a.2) |
 | No personal data out | Tool results never contain profile data, encryption keys or other users' rows; MCP results only public official information |
 | Logging | Every call writes one `llm_tool_calls` row through the transactions service; never tool input, tool results or MCP queries (DATA_MODEL §3.4, SECURITY §15) |
 | MCP access | Token checks only in `mcp_server/access.py` via `mcp_access.service`; the token is never logged or returned after creation |
@@ -469,3 +470,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-23 | 0.33 | §8: the logger of httpx stays at `WARNING`, because it writes full addresses (T-130, MEMORY D-212) |
 | 2026-12-23 | 0.34 | §8: the logger of pypdf is off, because its warnings can repeat content of a file (T-133, MEMORY D-213) |
 | 2026-12-23 | 0.35 | §4.3: the malware scan is an async network call and needs no thread (T-138, MEMORY D-214) |
+| 2026-12-24 | 0.36 | §6: the Celery task takes the tools of a step from the registry, no service imports it; §6a: what a handler gets from `run_tool`, mistakes in our code are raised, the mark stands in the definition, how a tool is added (T-163, T-164, MEMORY D-076) |

@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.88
+**Document Version:** 1.89
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -1006,6 +1006,24 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decisions in the task prompt. One interface for both providers, no letter content in logs, and no untrusted text that can leave its block.
 - Alternatives: not compared.
 - Details: RAG §7.1–§7.3, §8.1, §11; ARCHITECTURE §4.1, §11.1; SECURITY §10; TASKS T-142, T-147, T-148, T-151, T-154, T-155, T-231, T-255, T-408, T-416; MEMORY D-065, D-216, K-102
+
+#### D-076 · 2026-12-24 · T-159, T-160, T-163, T-164: tools in the LLM interface, tool format and tool registry
+- Decision (developer), parts: a tool definition for the model has name, description and input schema; a tool call has call id, tool name and input; a tool result has call id, tool name, content as text and an error mark. `repr` hides inputs and contents.
+- Decision (developer), messages: exactly one user message, then only pairs: an assistant message (text and at least one call), then its results with the same ids, names and order. Call ids are unique in a request. Everything else is refused.
+- Decision (developer), request: `tools` (default none) and `tool_calls_allowed` (default `False`). Tools with `False` is the last round: the model still sees the tools of the earlier rounds, but must answer. Refused: `True` without tools, tool messages without tools, two tools with one name.
+- Decision (developer), result: `tool_calls` exist exactly with the end reason `tool_calls_requested`. A call that the output limit cut off is never returned.
+- Decision (developer), tool: name, description, input class, mark `public` or `user_scoped`, handler. Refused: a name that is not snake_case or longer than 64 characters, an empty description, another name of input class or handler (RULES §2), an input field `user_id` or `letter_id`.
+- Decision (developer), scope: `ToolScope` is frozen, with user, letter and authority id, each can be `None`, none has a default. The handler gets the checked input, the scope and the database session; the session is not part of the scope.
+- Decision (developer), running: only `run_tool`, for the loop and for MCP. Wrong input gives `invalid_tool_input` without a call of the handler; a handler can return `not_found`. A `user_scoped` tool without user or letter raises an error before the handler runs. Unexpected errors of a handler stay errors. No log line and no error text holds an input or a result.
+- Decision (developer), result for the model: JSON in the new data block `tool_result`, built by `prompt_building.py`. An error has only `error_code`.
+- Decision (developer), step: `StepTools` is a frozen list and finds a tool only in this list, also when the tool exists for another step.
+- Decision (developer), registry: all tools and the tool names per `PromptStep`. Refused at the start: two tools with one name, a step with an unknown name. The tools for MCP come only from the mark. The registry is empty now; a test fails when a `features/*/tools.py` is not collected.
+- Decision (developer), imports: a service never imports `tool_registry.py`, because that closes an import circle. The Celery task or `mcp_server` passes the `StepTools` to the service. RULES §6 and ARCHITECTURE §7.11 said that the service takes the list itself; both are corrected.
+- Details of the code: the check for `user_id` and `letter_id` also finds aliases and inner models; `ToolInput` and `ToolOutput` hide their values in `repr`; texts are cleaned before they become JSON, because JSON writes a control character as a visible code; the registry finds every definition of a module in `TOOL_MODULES`, so a feature keeps no list of its own.
+- Later tasks: T-156 checks the models; T-165 builds the loop; T-166 adds `unknown_tool`, the round limit and the fallback; T-198 decides about `authority_id` over MCP and the ids for the token usage.
+- Reason: Developer decisions in the task prompt. The model never chooses for whom a tool works, and both ways to a tool have the same checks.
+- Alternatives: not compared.
+- Details: ARCHITECTURE §4.1, §5, §7.11, §8; RAG §7.2, §7.8; SECURITY §10a.1; RULES §6, §6a; TASKS T-156, T-159, T-160, T-163 – T-166, T-198; MEMORY D-033, D-034, D-075
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2247,3 +2265,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.86 | D-215: pending decision about the download button of PDF frames, exact path rule of the frame policy; K-101 (a client test failed once) new |
 | 2026-12-23 | 1.87 | D-216 (tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage, T-143 – T-146) |
 | 2026-12-24 | 1.88 | D-075 (LLM interface, fake provider, prompt files and data blocks, T-147, T-148, T-154, T-155); D-216: what happens after 999,999 transaction numbers; K-102 (variation selectors can hide text) new |
+| 2026-12-24 | 1.89 | D-076 (tools in the LLM interface, tool format and tool registry, T-159, T-160, T-163, T-164) |

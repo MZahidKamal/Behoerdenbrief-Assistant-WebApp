@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.65
+**Document Version:** 1.66
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -1699,6 +1699,7 @@ Total: 456 tasks.
   - Depends on: T-142
   - Read: RAG §2; ARCHITECTURE §3, §13.5
   - Learn: What tool calling is: the model asks for a tool, our code runs it
+  - Note: Check for each model: (1) does it need its own extra data back with the tool results, for example signatures of its thinking; (2) does it accept a JSON answer schema together with tools; (3) does it accept tools that may not be called, as in our last round; (4) which parts of a JSON schema does it refuse. If extra data is needed, T-161 and T-162 add a field for it, and the fallback model never gets the data of the other model (MEMORY D-076)
 
 - [ ] **T-157** · Table `llm_tool_calls`
   - Part: backend
@@ -1714,19 +1715,21 @@ Total: 456 tasks.
   - Read: DATA_MODEL §3.4; SECURITY §10a.1; RULES §6a
   - Learn: Logging what happened without storing content
 
-- [ ] **T-159** · LLM provider interface: tools
+- [x] **T-159** · LLM provider interface: tools
   - Part: backend
   - Done when: `integrations/llm/base.py` can send tool definitions, receive tool-call requests (name and input) and send tool results back; docstrings explain the message flow
   - Depends on: T-147
   - Read: ARCHITECTURE §7.11; RAG §7.2
   - Learn: How tool definitions, tool calls and tool results travel between our code and the model
+  - Note: Done on 2026-12-24. After the user message a request has only pairs: tool calls of the model, then their results. In the last round the tools stay in the request, but `tool_calls_allowed` is `False`. No real provider sends tools yet; that comes with T-161 and T-162 (MEMORY D-076)
 
-- [ ] **T-160** · Fake LLM provider: scripted tool calls
+- [x] **T-160** · Fake LLM provider: scripted tool calls
   - Part: backend
   - Done when: The fake provider can be scripted to ask for tools in a given order and then answer; tests
   - Depends on: T-159, T-148
   - Read: ARCHITECTURE §8; RULES §6
   - Learn: Testing tool calling without a real model
+  - Note: Done on 2026-12-24. The fake needed no change, so this task is only tests (MEMORY D-076)
 
 - [ ] **T-161** · Gemini provider: tool calls
   - Part: backend
@@ -1742,19 +1745,21 @@ Total: 456 tasks.
   - Read: RAG §2; ARCHITECTURE §7.11
   - Learn: Keeping two providers behind one interface
 
-- [ ] **T-163** · Tool definition format
+- [x] **T-163** · Tool definition format
   - Part: backend
   - Done when: `integrations/llm/tools.py` defines the tool format: name, description, input schema `<ToolName>ToolInput` (unknown fields rejected) and the mark `public` or `user_scoped`; unit tests with a dummy tool
   - Depends on: T-159
   - Read: ARCHITECTURE §7.11; RAG §7.8; RULES §2, §6a
   - Learn: How a tool is described so that a model can use it
+  - Note: Done on 2026-12-24, with `ToolScope`, `StepTools` and `run_tool`, the one function that checks scope and input and runs a tool. The result for the model stands in the new data block `tool_result` (MEMORY D-076)
 
-- [ ] **T-164** · Tool registry
+- [x] **T-164** · Tool registry
   - Part: backend
   - Done when: `app/tool_registry.py` registers the tools from the features' `tools.py`, finds a handler by name, gives a step its tool list and gives the MCP server only `public` tools; unit tests with dummy tools
   - Depends on: T-163
   - Read: ARCHITECTURE §4.3, §7.11; RULES §6a
   - Learn: One tool, two exposures: the AI steps and MCP use the same handler
+  - Note: Done on 2026-12-24. The registry is empty: each tool task adds its module to `TOOL_MODULES` and the tool name to its step in `TOOL_NAMES_BY_STEP`. The first one replaces the test that the registry is empty. No service imports the registry (MEMORY D-076)
 
 - [ ] **T-165** · Tool-calling loop
   - Part: backend
@@ -1762,6 +1767,7 @@ Total: 456 tasks.
   - Depends on: T-164, T-160, T-153, T-158
   - Read: ARCHITECTURE §7.11; RAG §7.8; SECURITY §10a.1
   - Learn: The loop that turns a model's tool requests into real results
+  - Note: Run every tool with `run_tool` and send `build_text_for_model()` of its result back. The service gets the `StepTools` from the Celery task (MEMORY D-076)
 
 - [ ] **T-166** · Tool-calling loop: errors, round limit and fallback
   - Part: backend
@@ -1769,6 +1775,7 @@ Total: 456 tasks.
   - Depends on: T-165
   - Read: ARCHITECTURE §7.11, §8, §11; RAG §8.1
   - Learn: Why a loop needs limits: cost and manipulated models
+  - Note: `run_tool` already returns `invalid_tool_input` and `not_found`. This task adds only `unknown_tool` (when `StepTools.find_tool` finds nothing), the round limit and the fallback (MEMORY D-076)
 
 
 ### M10 Knowledge Ingestion and Retrieval
@@ -2000,6 +2007,7 @@ Total: 456 tasks.
   - Depends on: T-197, T-164
   - Read: RAG §6.3, §7.8; SECURITY §10a; ARCHITECTURE §11
   - Learn: Turning a search function into a tool the model can call
+  - Note: Two points to decide in this task (MEMORY D-076). (1) RAG §7.8 gives the tool an `authority_id` as input only over MCP, but a tool has one input class. (2) The tool records the tokens of the query embedding, so it needs the transaction id (chat) or the MCP token id, and `ToolScope` does not have them yet
 
 - [ ] **T-199** · Frontend: admin source list
   - Part: frontend
@@ -3689,3 +3697,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.63 | T-143, T-144, T-145 and T-146 done (one package): tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage (MEMORY D-216); Notes in T-167, T-212 and T-219 |
 | 2026-12-23 | 1.64 | Notes in T-353 (tokens of an evaluation run) and T-406 (inputs and settings of the translation step); §1 "Package": only the rule, no list of finished or next packages |
 | 2026-12-24 | 1.65 | T-147, T-148, T-154 and T-155 done (one package): LLM interface, fake provider, prompt file loading and prompt building with data blocks (MEMORY D-075); Notes in T-142 and T-151 (`temperature`), T-231 and T-408 (comparing with the letter), T-255 and T-416 (empty chat message) |
+| 2026-12-24 | 1.66 | T-159, T-160, T-163 and T-164 done (one package): tools in the LLM interface, scripted tool calls, tool format and tool registry (MEMORY D-076); Notes in T-156 (what to check per model), T-165 and T-166 (`run_tool`) and T-198 (`authority_id` over MCP, ids for the token usage) |

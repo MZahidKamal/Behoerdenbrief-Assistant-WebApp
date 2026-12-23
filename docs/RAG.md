@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.11
+**Document Version:** 0.12
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -271,7 +271,17 @@ Prompt files live in `server_side/app/integrations/llm/prompts/`, one file per s
   - Control characters (not tab and line break) and the invisible Unicode tag characters (U+E0000 to U+E007F) are removed. The zero-width joiner and non-joiner stay: Bengali needs them.
   - An empty block, the same block name twice (except `knowledge`) and a message without a block are refused as mistakes in our code. A chat without earlier messages has no `chat_history` block.
 - Images (letter reading) are sent as image parts of the user message, in page order.
-- **Tool definitions** (name, description, input schema) are sent separately in the model request, never inside the prompt text (§7.8). **Tool results** go back to the model as tool-result messages; their content is untrusted data in the same way as the blocks below (SECURITY §10).
+- **Tool definitions** (name, description, input schema) are sent separately in the model request, never inside the prompt text (§7.8). **Tool results** go back to the model as tool-result messages, never in the user message. Their content is untrusted data in the same way as the blocks below (SECURITY §10), so it is JSON inside a block of its own, `tool_result`, with the same cleaning and escaping (MEMORY D-076). Every text inside the result is cleaned before it becomes JSON. Bengali and German letters stay readable. An error has only its code:
+
+  ```
+  <tool_result>
+  {"found": true, "chunks": [{"id": "chunk-uuid", "content": "…"}]}
+  </tool_result>
+
+  <tool_result>
+  {"error_code": "not_found"}
+  </tool_result>
+  ```
 
 Structure of every prompt file:
 
@@ -368,7 +378,7 @@ The app's customer number is never printed (PRD A-05).
 
 ### 7.8 Tools
 
-Tool definitions live in `integrations/llm/tools.py` (name, description, Pydantic input schema); handlers live in the owning feature's `tools.py` and call its service (ARCHITECTURE §4.3, §7.11). Every input is validated (unknown fields rejected); errors come back to the model as a result with an `error_code` (`invalid_tool_input`, `unknown_tool`, `not_found`), never as a crash (SECURITY §10a).
+The format of a tool lives in `integrations/llm/tools.py`: name (snake_case, at most 64 characters), description, input class `<ToolName>ToolInput`, the mark `public` or `user_scoped`, and the handler. The tools themselves, definition and handler, live in the owning feature's `tools.py` and call its service (ARCHITECTURE §4.3, §7.11). `run_tool` runs every tool, for our own steps and for MCP. It checks the scope and validates every input (unknown fields rejected); errors come back to the model as a result with an `error_code` (`invalid_tool_input`, `unknown_tool`, `not_found`), never as a crash (SECURITY §10a).
 
 | Tool | Used by | Input | Result | Scope (set by the backend) |
 |---|---|---|---|---|
@@ -553,3 +563,4 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 | 2026-12-18 | 0.9 | §1: letter header and the new translation step 1a, letter chat, composed letters; §7.3: inputs of the letter chat; §7.4: no reference numbers in the German letter body; §7.5: `LetterReadingResult.header`, new `LetterTranslationResult` with marked reference numbers, letter chat on `ReplyChatAnswerResult`; §7.6: recipient and reference block from the current header; §8.1: check of the marked reference numbers; §8.2: contact from the header (MEMORY D-250–D-256) |
 | 2026-12-23 | 0.10 | T-145: §9.3 cost per letter also counts the translation and the query embeddings; §6.1 names `retrieval_query` for the tokens of the search (MEMORY D-216) |
 | 2026-12-24 | 0.11 | §7.1: how a prompt file is loaded and when its setting comes; §7.2: the exact rules for untrusted text, the blocks `header` and `translation`, `knowledge` without a URL; §11: `PROMPT_VERSION_TRANSLATION` and `PROMPT_VERSION_EXPLANATION_CHAT` new, the setting of the reply chat is now `PROMPT_VERSION_REPLY_CHAT_ANSWER` (T-154, T-155, MEMORY D-075) |
+| 2026-12-24 | 0.12 | §7.2: a tool result is JSON in the new block `tool_result`, cleaned and escaped like all untrusted text; §7.8: the format of a tool, and `run_tool` for our own steps and MCP (T-163, MEMORY D-076) |
