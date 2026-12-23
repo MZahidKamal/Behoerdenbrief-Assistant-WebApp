@@ -91,7 +91,12 @@ jobs:
         run: uv run --no-sync ruff format --check .
 
       - name: Check types (mypy strict)
-        run: uv run --no-sync mypy app tests
+        run: uv run --no-sync mypy app tests scripts
+
+      # docs/TASK.md is built from docs/TASKS.md. The step only compares and
+      # writes nothing (RULES §11.4, MEMORY D-160).
+      - name: Check the task progress view
+        run: uv run --no-sync python scripts/update_task_progress.py --check
 
       # Install the Supabase CLI with the same version as the README
       # (MEMORY D-117). CI needs no Supabase secret (MEMORY D-116).
