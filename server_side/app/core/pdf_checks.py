@@ -15,7 +15,8 @@ The function is plain and synchronous: no database, no storage, no settings.
 It never runs content of the PDF and never unpacks the content of a page.
 """
 
-from collections.abc import Set
+import re
+from collections.abc import Iterator, Set
 from dataclasses import dataclass
 from io import BytesIO
 from typing import Final
@@ -79,6 +80,15 @@ _REFUSED_NAMES_BY_KEY: Final = {
 _FIELD_TYPE_KEY: Final = "/FT"
 _SIGNATURE_FIELD_TYPE: Final = "/Sig"
 
+# The start of an object, such as `12 0 obj`. The `++` never goes back, so the
+# search stays fast in a file that has only digits.
+_OBJECT_START: Final = re.compile(
+    rb"(?<![0-9])([0-9]++)[\x00\t\n\f\r ]++([0-9]++)[\x00\t\n\f\r ]++obj"
+)
+
+# The number and the generation of an object. Together they are its name.
+type _ObjectKey = tuple[int, int]
+
 
 class PdfNotAllowedError(Exception):
     """The PDF is encrypted, damaged, too complex, or has a refused part.
@@ -136,7 +146,9 @@ class _LimitedPdfReader(PdfReader):
 
     def __init__(self, file_content: bytes, budget: _WorkBudget) -> None:
         self._budget = budget
+        self._finished_table_count = 0
         self._unfinished_table_count = 0
+        self._recovered_keys: set[_ObjectKey] = set()
         super().__init__(
             _LimitedStream(file_content, budget),
             strict=True,
@@ -161,14 +173,34 @@ class _LimitedPdfReader(PdfReader):
         ]
         return references
 
-    def is_missing_in_tables(self, reference: IndirectObject) -> bool:
-        """Say whether the object is in the file but in no table."""
-        if reference.idnum in self.xref_objStm:
-            return False
-        if reference.idnum in self.xref.get(reference.generation, {}):
-            return False
-        offset = self._get_object_recovery_offset(reference.idnum, reference.generation)
-        return offset is not None
+    def read_lost_objects(
+        self, listed_keys: Set[_ObjectKey]
+    ) -> Iterator[PdfObject | None]:
+        """Read every object that is in the file but in no table.
+
+        Args:
+            listed_keys: The objects that are in a table.
+
+        Yields:
+            Each lost object, in every version that is in the file.
+        """
+        found_keys = listed_keys - self._recovered_keys
+        self.stream.seek(0)
+        matches = _OBJECT_START.finditer(self.stream.read())
+        for match_count, match in enumerate(matches, start=1):
+            if match_count > MAX_PDF_OBJECTS:
+                raise LimitReachedError("The PDF has too many objects.")
+            if (int(match[1]), int(match[2])) in found_keys:
+                continue
+            self.stream.seek(match.start())
+            self.read_object_header(self.stream)
+            yield read_object(self.stream, self)
+
+    def _get_object_recovery_offset(self, idnum: int, generation: int) -> int | None:
+        # pypdf adds a lost object to its table when something asks for it. It
+        # takes the first version in the file, so remember to check all of them.
+        self._recovered_keys.add((idnum, generation))
+        return super()._get_object_recovery_offset(idnum, generation)
 
     def _handle_encryption(self, password: str | bytes | None) -> None:
         # pypdf would try an empty password here. We refuse every encrypted
@@ -179,6 +211,23 @@ class _LimitedPdfReader(PdfReader):
         # pypdf would guess the objects of a damaged file.
         raise PdfReadError("The PDF is damaged.")
 
+    def _read_xref_other_error(  # type: ignore[override]
+        self, stream: BytesIO, startxref: int
+    ) -> int | None:
+        # Some programs write `/Prev 0` when there is no older table.
+        if startxref == 0:
+            return None
+        return super()._read_xref_other_error(stream, startxref)
+
+    def _try_read_xref_stm(  # type: ignore[override]
+        self, stream: BytesIO, xref_stm: int
+    ) -> None:
+        # pypdf goes on when the address of this extra table is wrong.
+        earlier_count = self._finished_table_count
+        super()._try_read_xref_stm(stream, xref_stm)
+        if self._finished_table_count == earlier_count:
+            raise PdfReadError("An extra table of the PDF cannot be read.")
+
     def _read_pdf15_xref_stream(  # type: ignore[override]
         self, stream: BytesIO
     ) -> StreamObject:
@@ -188,12 +237,19 @@ class _LimitedPdfReader(PdfReader):
         # we unpack it first and count the bytes.
         start = stream.tell()
         stream.seek(-1, 1)
-        self.read_object_header(stream)
+        object_number, generation = self.read_object_header(stream)
         self._unpack(read_object(stream, self))
         stream.seek(start)
         xref_stream = super()._read_pdf15_xref_stream(stream)
 
+        # A later save can use the number of this table again, for its own table
+        # or for any other object. pypdf keeps the table in its cache and would
+        # return it for that number, so the new object stays unseen. So we take
+        # the table out of the cache.
+        self.resolved_objects.pop((generation, object_number), None)
+
         self._unfinished_table_count -= 1
+        self._finished_table_count += 1
         return xref_stream
 
     def _get_object_from_stream(self, indirect_reference: IndirectObject) -> PdfObject:
@@ -321,12 +377,23 @@ def _check_all_objects(reader: _LimitedPdfReader) -> None:
     if len(references) > MAX_PDF_OBJECTS:
         raise LimitReachedError("The PDF has too many objects.")
 
-    _check_object(reader, reader.trailer)
+    _check_object(reader.trailer)
     for reference in references:
-        _check_object(reader, reader.get_object(reference))
+        _check_object(reader.get_object(reference))
+
+    # A file that was saved again can still hold an object that is in no table
+    # any more. Most viewers never use it, but some search the whole file for
+    # it. So a lost object follows the same rules.
+    listed_keys = {(reference.idnum, reference.generation) for reference in references}
+    for lost_object in reader.read_lost_objects(listed_keys):
+        # A name alone, such as `/JavaScript`, only has a meaning at the place
+        # that uses it. No known program writes this.
+        if isinstance(lost_object, NameObject):
+            raise PdfReadError("A name of the PDF is in no table.")
+        _check_object(lost_object)
 
 
-def _check_object(reader: _LimitedPdfReader, pdf_object: PdfObject | None) -> None:
+def _check_object(pdf_object: PdfObject | None) -> None:
     # A list instead of recursion, so a deep object is no problem. A reference
     # is not followed, because every object of the file gets its own turn.
     open_objects = [pdf_object]
@@ -337,12 +404,6 @@ def _check_object(reader: _LimitedPdfReader, pdf_object: PdfObject | None) -> No
             open_objects.extend(current_object.values())
         elif isinstance(current_object, ArrayObject):
             open_objects.extend(current_object)
-
-        # Some viewers find an object that is in no table, others do not. We
-        # never saw its content, so the file is refused.
-        elif isinstance(current_object, IndirectObject):
-            if reader.is_missing_in_tables(current_object):
-                raise PdfReadError("An object of the PDF is in no table.")
 
 
 def _check_dictionary(dictionary: DictionaryObject) -> None:

@@ -8,7 +8,15 @@ from io import BytesIO
 
 import allure
 import pytest
-from pypdf import PdfWriter
+from pypdf import PdfWriter, filters
+from pypdf.annotations import FreeText
+from pypdf.generic import (
+    ArrayObject,
+    DictionaryObject,
+    NameObject,
+    StreamObject,
+    TextStringObject,
+)
 
 from app.core import pdf_checks
 from app.core.pdf_checks import PdfNotAllowedError, count_pages_of_allowed_pdf
@@ -338,24 +346,231 @@ def test_check_hides_every_error_when_pypdf_fails(
     assert (error.__cause__, error.__context__) == (None, None)
 
 
-def test_check_refuses_pdf_when_an_object_is_in_no_table() -> None:
-    allure.dynamic.story(UPLOAD_STORY)
-
-    # Some viewers search the whole file for a missing object and run it.
-    file_content = write_pdf(_in_catalog(b"/OpenAction 900 0 R"))
-    hidden_object = b"900 0 obj\n<</S/JavaScript>>\nendobj\n"
+def _add_lost_objects(file_content: bytes, lost_objects: bytes) -> bytes:
+    # The tables stay as they are, so they do not know the new objects.
     start, end = file_content.split(b"startxref\n")
-    changed_content = start + hidden_object + b"startxref\n" + end
+    return start + lost_objects + b"startxref\n" + end
 
+
+SCRIPT = b"<</S/JavaScript>>"
+REFUSED_LOST_OBJECTS = {
+    "used": (b"/OpenAction 900 0 R", b"900 0 obj%sendobj\n" % SCRIPT),
+    "not_used": (b"", b"900 0 obj%sendobj\n" % SCRIPT),
+    "head_with_line_ends": (b"", b"900\r\n0\nobj%sendobj\n" % SCRIPT),
+    "form_field": (b"", b"900 0 obj<</FT/Tx/T(name)>>endobj\n"),
+    "second_version": (
+        b"/OpenAction 900 0 R",
+        b"900 0 obj<</S/URI>>endobj\n900 0 obj%sendobj\n" % SCRIPT,
+    ),
+    # pypdf looks up this name, finds the first version and is content.
+    "second_version_of_a_name": (
+        b"/OpenAction<</S 900 0 R>>",
+        b"900 0 obj/URI endobj\n900 0 obj/JavaScript endobj\n",
+    ),
+    "found_by_pypdf_first": (
+        b"/OpenAction<</S 900 0 R/Next 900 0 R>>",
+        b"900 0 obj<<>>endobj\n900 0 obj%sendobj\n" % SCRIPT,
+    ),
+    "not_readable": (b"", b"900 0 obj<</Note(without an end>>endobj\n"),
+}
+
+
+@pytest.mark.parametrize("case", list(REFUSED_LOST_OBJECTS))
+def test_check_refuses_pdf_when_an_object_in_no_table_is_dangerous(case: str) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    catalog_entries, lost_objects = REFUSED_LOST_OBJECTS[case]
+    file_content = write_pdf(_in_catalog(catalog_entries))
+
+    error = _catch_error(_add_lost_objects(file_content, lost_objects))
+
+    assert type(error) is PdfNotAllowedError
+
+
+def test_check_reads_every_version_when_an_address_in_the_table_is_wrong() -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    file_content = write_pdf(_in_unused_object(b"<<>>"))
+    address = file_content.index(b"100 0 obj")
+    wrong_content = file_content.replace(b"%010d" % address, b"%010d" % (address + 2))
+    other_version = b"100 0 obj%sendobj\n" % SCRIPT
+
+    # pypdf searches the file and uses the first version.
+    assert _catch_error(wrong_content) is None
+    error = _catch_error(_add_lost_objects(wrong_content, other_version))
+    assert type(error) is PdfNotAllowedError
+
+
+def test_check_refuses_pdf_when_a_table_needs_an_unknown_object() -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    file_content = write_pdf_with_object_streams(build_pdf_objects(), {})
+    start, length_entry, end = file_content.rpartition(b"/Length ")
+    length, rest = end.split(b">>", 1)
+
+    # The length of the table is in an object that no table lists yet. pypdf
+    # cannot search for it at that time, so nobody can choose a wrong version.
+    changed_content = start + length_entry + b"900 0 R>>" + rest
+    changed_content = _add_lost_objects(
+        changed_content, b"900 0 obj %s endobj\n" % length
+    )
+
+    assert _catch_error(file_content) is None
     assert type(_catch_error(changed_content)) is PdfNotAllowedError
 
 
-def test_check_finds_object_when_an_older_table_lists_it() -> None:
+@pytest.mark.parametrize("address", [b"3 0 R", b"9999999", b"-5", b"9", b"(a)"])
+def test_check_refuses_pdf_when_address_of_the_extra_table_is_wrong(
+    address: bytes,
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+
+    file_content = write_pdf(
+        build_pdf_objects(), trailer_entries=b"/XRefStm %s" % address
+    )
+
+    assert type(_catch_error(file_content)) is PdfNotAllowedError
+
+
+@pytest.mark.parametrize(
+    ("packed_object", "expected_error"),
+    [(b"(a)", type(None)), (SCRIPT, PdfNotAllowedError)],
+)
+def test_check_reads_the_extra_table_when_its_address_is_right(
+    packed_object: bytes, expected_error: type[object]
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+
+    # Word writes a table in plain text and a second one for packed objects.
+    row = b"\x02" + (101).to_bytes(4, "big") + bytes(2)
+    extra_table = build_stream(row, b"/Type/XRef/W[1 4 2]/Index[100 1]/Size 103")
+    objects = build_pdf_objects(
+        more_objects={101: build_object_stream({100: packed_object}), 102: extra_table}
+    )
+    address = write_pdf(objects).index(b"102 0 obj")
+    file_content = write_pdf(objects, trailer_entries=b"/XRefStm %d" % address)
+
+    assert type(_catch_error(file_content)) is expected_error
+
+
+def test_check_reads_every_version_when_the_main_object_is_in_no_table() -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    file_content = build_pdf().replace(b"/Root 1 0 R", b"/Root 900 0 R")
+    catalog = b"900 0 obj<</Type/Catalog/Pages 2 0 R%s>>endobj\n"
+    first_version = _add_lost_objects(file_content, catalog % b"")
+    both_versions = _add_lost_objects(
+        file_content, catalog % b"" + catalog % (b"/OpenAction" + SCRIPT)
+    )
+
+    # pypdf uses the first version, other programs may use the last one.
+    assert _catch_error(first_version) is None
+    assert type(_catch_error(both_versions)) is PdfNotAllowedError
+
+
+@pytest.mark.parametrize("page_entries", [b"", b"/Annots[900 0 R]"])
+def test_check_accepts_pdf_when_an_object_in_no_table_is_harmless(
+    page_entries: bytes,
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+
+    # A deleted note: the page can still name it or not.
+    file_content = write_pdf(_in_page(page_entries))
+    note = b"900 0 obj<</Type/Annot/Subtype/Text/Contents(a)/Next 900 0 R>>endobj\n"
+
+    assert _catch_error(_add_lost_objects(file_content, note)) is None
+
+
+def test_check_refuses_pdf_when_too_many_objects_are_in_no_table(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    file_content = _add_lost_objects(build_pdf(), b"900 0 obj<<>>endobj\n" * 10)
+    assert _catch_error(file_content) is None
+
+    monkeypatch.setattr(pdf_checks, "MAX_PDF_OBJECTS", 9)
+
+    assert type(_catch_error(file_content)) is PdfNotAllowedError
+
+
+def _save_again(file_content: bytes, change: Callable[[PdfWriter], None]) -> bytes:
+    # An incremental update: the old bytes stay, the changes go to the end.
+    writer = PdfWriter(BytesIO(file_content), incremental=True)
+    change(writer)
+    output = BytesIO()
+    writer.write(output)
+    return output.getvalue()
+
+
+def _add_note(writer: PdfWriter) -> None:
+    writer.add_annotation(0, FreeText(text="invented", rect=(50, 550, 200, 650)))
+
+
+def _remove_notes(writer: PdfWriter) -> None:
+    writer.pages[0][NameObject("/Annots")] = ArrayObject()
+
+
+def _add_form_field(field_type: str) -> Callable[[PdfWriter], None]:
+    def change(writer: PdfWriter) -> None:
+        field = DictionaryObject(
+            {
+                NameObject("/Subtype"): NameObject("/Widget"),
+                NameObject("/FT"): NameObject(field_type),
+                NameObject("/T"): TextStringObject("Signature"),
+            }
+        )
+        fields = ArrayObject([writer._add_object(field)])
+        form = DictionaryObject({NameObject("/Fields"): fields})
+        writer.root_object[NameObject("/AcroForm")] = form
+        writer.pages[0][NameObject("/Annots")] = fields
+
+    return change
+
+
+@pytest.mark.parametrize("write", WRITERS)
+def test_check_accepts_pdf_when_it_was_saved_often_and_signed_twice(
+    write: WriterFunction,
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    file_content = write(build_pdf_objects(page_count=2))
+
+    # pypdf gives the table of every save the same number, as programs may do.
+    sign = _add_form_field("/Sig")
+    for change in (_add_note, _remove_notes, _add_note, sign, sign):
+        file_content = _save_again(file_content, change)
+
+    assert file_content.count(b"startxref") == 6
+    assert _catch_error(file_content) is None
+    assert count_pages_of_allowed_pdf(file_content) == 2
+
+
+@pytest.mark.parametrize("write", WRITERS)
+def test_check_refuses_pdf_when_a_later_save_adds_a_text_field(
+    write: WriterFunction,
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    file_content = write(build_pdf_objects())
+
+    # The field gets the number that the table of the save before had.
+    for change in (_add_note, _add_form_field("/Tx"), _add_note):
+        file_content = _save_again(file_content, change)
+
+    assert type(_catch_error(file_content)) is PdfNotAllowedError
+
+
+def test_check_accepts_pdf_when_older_table_is_given_as_zero() -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+
+    # Some programs write this when there is no older table.
+    file_content = write_pdf(build_pdf_objects(), trailer_entries=b"/Prev 0")
+
+    assert _catch_error(file_content) is None
+
+
+@pytest.mark.parametrize("wrong_distance", [0, 1, 4])
+def test_check_finds_object_when_an_older_table_lists_it(wrong_distance: int) -> None:
     allure.dynamic.story(UPLOAD_STORY)
     first_version = write_pdf(_in_unused_object(b"<</S/JavaScript>>"))
 
     # A second version at the end changes nothing and points to the first one.
-    first_table = first_version.rindex(b"xref\n0 ")
+    # Some programs give an address that is a few bytes too small.
+    first_table = first_version.rindex(b"xref\n0 ") - wrong_distance
     new_trailer = b"trailer\n<</Size 101/Root 1 0 R/Prev %d>>\n" % first_table
     second_version = first_version + (
         b"xref\n0 0\n%sstartxref\n%d\n%%%%EOF\n" % (new_trailer, len(first_version))
@@ -564,6 +779,108 @@ def test_check_never_unpacks_page_content_when_it_is_a_bomb() -> None:
 
     assert error is None
     assert peak_memory < 5 * ONE_MEGABYTE
+
+
+def _use_slow_filter(stream: bytes, filter_entry: bytes) -> bytes:
+    # `z` stands for four zero bytes, so 8 MB of text become 32 MB.
+    entries = stream[2 : stream.index(b"/Filter/FlateDecode")]
+    content = b"z" * (8 * ONE_MEGABYTE) + b"~>"
+    return b"<<%s/Filter%s/Length %d>>\nstream\n%s\nendstream" % (
+        entries,
+        filter_entry,
+        len(content),
+        content,
+    )
+
+
+def _build_table_with_slow_filter(filter_entry: bytes, place: str) -> bytes:
+    table = _use_slow_filter(
+        build_stream(b"", b"/Type/XRef/W[1 4 2]/Root 1 0 R/Size 9"), filter_entry
+    )
+    first_part = b"%%PDF-1.7\n8 0 obj\n%s\nendobj\n" % table
+    if place == "newest_table":
+        return first_part + b"startxref\n9\n%%EOF\n"
+
+    # A second table in plain text names the slow one.
+    objects = build_pdf_objects()
+    content, offsets = bytearray(first_part), []
+    for number, object_content in objects.items():
+        offsets.append(b"%010d 00000 n \n" % len(content))
+        content += b"%d 0 obj\n%s\nendobj\n" % (number, object_content)
+    entry = {"older_table": b"/Prev 9", "extra_table": b"/XRefStm 9"}[place]
+    table_start = len(content)
+    content += b"xref\n1 3\n%s" % b"".join(offsets)
+    content += b"trailer\n<</Size 9/Root 1 0 R%s>>\n" % entry
+    content += b"startxref\n%d\n%%%%EOF\n" % table_start
+    return bytes(content)
+
+
+@pytest.mark.parametrize(
+    "filter_entry",
+    [
+        b"/ASCII85Decode",
+        b"/A85",
+        b"[/ASCII85Decode]",
+        b"[/FlateDecode/ASCII85Decode]",
+        b"/ASCII#385Decode",
+        b" 3 0 R",
+    ],
+)
+@pytest.mark.parametrize(
+    "place", ["object_stream", "newest_table", "older_table", "extra_table"]
+)
+def test_check_never_runs_ascii85_filter_when_an_inner_part_asks_for_it(
+    monkeypatch: pytest.MonkeyPatch, place: str, filter_entry: bytes
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    if place == "object_stream":
+        object_stream = _use_slow_filter(
+            build_object_stream({100: b"(a)"}), filter_entry
+        )
+        file_content = _write_with_object_stream(object_stream)
+    else:
+        file_content = _build_table_with_slow_filter(filter_entry, place)
+    decoded_lengths: list[int] = []
+
+    def remember(data: bytes, *arguments: object, **options: object) -> bytes:
+        decoded_lengths.append(len(data))
+        return b""
+
+    monkeypatch.setattr(filters.ASCII85Decode, "decode", remember)
+
+    error = _catch_error(file_content)
+
+    # The limit of this filter came with pypdf 7.4.1 (MEMORY K-97).
+    assert type(error) is PdfNotAllowedError
+    assert decoded_lengths == []
+
+
+def test_check_never_runs_ascii85_filter_when_a_page_uses_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    page_content = _use_slow_filter(build_stream(b""), b"/ASCII85Decode")
+    objects = build_pdf_objects(
+        page_entries=b"/Contents 100 0 R", more_objects={100: page_content}
+    )
+    decoded_lengths: list[int] = []
+
+    def remember(data: bytes, *arguments: object, **options: object) -> bytes:
+        decoded_lengths.append(len(data))
+        return b""
+
+    monkeypatch.setattr(filters.ASCII85Decode, "decode", remember)
+
+    error = _catch_error(write_pdf(objects))
+    assert error is None
+    assert decoded_lengths == []
+
+    # The replacement works: pypdf calls it when someone asks for the content.
+    stream = StreamObject.initialize_from_dictionary(
+        {"__streamdata__": b"z~>", NameObject("/Filter"): NameObject("/ASCII85Decode")}
+    )
+    stream.get_data()
+    assert decoded_lengths == [3]
 
 
 def test_check_does_not_repair_packed_data_when_it_is_damaged() -> None:
