@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.10
+**Document Version:** 0.11
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -258,13 +258,18 @@ Prompt files live in `server_side/app/integrations/llm/prompts/`, one file per s
 | MCP prompt (§7.10) | `mcp_explain_official_topic_v1.md` (version from `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`) | — (a prompt template returned to the MCP client) |
 
 - A changed prompt is a **new file** (`_v2`); old versions stay for comparison.
-- The active version per step is set in configuration (`PROMPT_VERSION_<STEP>`), and every LLM call stores it in `token_usages.prompt_version` (DATA_MODEL §3.4).
+- The active version per step is set in configuration (`PROMPT_VERSION_<STEP>`), and every LLM call stores it in `token_usages.prompt_version` in the form `explanation_v1` (DATA_MODEL §3.4). The setting of a step comes with the task that writes its first prompt file (MEMORY D-075).
+- `integrations/llm/prompt_files.py` loads a file by step and version number, once per process. A file that is missing, empty or not UTF-8, and a version below 1, is an error that names the file.
 - A new prompt version becomes active only after the evaluation (§9) passes.
 
 ### 7.2 How a prompt is built
 
 - The **prompt file is the system prompt**: fixed instructions only, no template variables.
-- The **data** is built by code and sent as the user message, in delimited blocks. Text inside the blocks is never followed as instructions (SECURITY §10). Characters that could close a block (`<`, `>`) inside untrusted text are escaped.
+- The **data** is built by code and sent as the user message, in delimited blocks. Text inside the blocks is never followed as instructions (SECURITY §10). Only `integrations/llm/prompt_building.py` builds the blocks (MEMORY D-075):
+  - In every untrusted text `<` becomes `&lt;` and `>` becomes `&gt;`, so no text can close its block. `&` stays as it is, because the model must copy German quotes exactly (§8.1).
+  - In an attribute (`title`, `url`) also `"` becomes `&quot;`, and a line break becomes a space.
+  - Control characters (not tab and line break) and the invisible Unicode tag characters (U+E0000 to U+E007F) are removed. The zero-width joiner and non-joiner stay: Bengali needs them.
+  - An empty block, the same block name twice (except `knowledge`) and a message without a block are refused as mistakes in our code. A chat without earlier messages has no `chat_history` block.
 - Images (letter reading) are sent as image parts of the user message, in page order.
 - **Tool definitions** (name, description, input schema) are sent separately in the model request, never inside the prompt text (§7.8). **Tool results** go back to the model as tool-result messages; their content is untrusted data in the same way as the blocks below (SECURITY §10).
 
@@ -279,13 +284,15 @@ Structure of every prompt file:
 6. Output   "Return only JSON that matches this schema: …"
 ```
 
-Data blocks (user message):
+Data blocks (user message). Each tag stands on its own line, and the blocks come in the order that the step gives:
 
 ```
 <letter_text> … </letter_text>
 <sender_address> … </sender_address>
+<header> … </header>
+<translation> … </translation>
 <explanation> … </explanation>
-<knowledge id="chunk-uuid" title="…" url="…"> … </knowledge>      (one per chunk)
+<knowledge id="chunk-uuid" title="…" url="…"> … </knowledge>      (one per chunk; no url when the source has none)
 <reply_preview> … </reply_preview>
 <chat_history>
   <message role="user|assistant"> … </message>                     (oldest first)
@@ -529,7 +536,7 @@ Explanations already given to users are not regenerated after knowledge changes;
 
 RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 
-`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_FALLBACK_LOCATION`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_QUERY_MAX_CHARACTERS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
+`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_FALLBACK_LOCATION`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_QUERY_MAX_CHARACTERS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
 
 ## 12. Change Log
 
@@ -545,3 +552,4 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 | 2026-12-15 | 0.8 | §3.2: the seed file is `seed/initial_data.toml` (T-116, MEMORY D-210) |
 | 2026-12-18 | 0.9 | §1: letter header and the new translation step 1a, letter chat, composed letters; §7.3: inputs of the letter chat; §7.4: no reference numbers in the German letter body; §7.5: `LetterReadingResult.header`, new `LetterTranslationResult` with marked reference numbers, letter chat on `ReplyChatAnswerResult`; §7.6: recipient and reference block from the current header; §8.1: check of the marked reference numbers; §8.2: contact from the header (MEMORY D-250–D-256) |
 | 2026-12-23 | 0.10 | T-145: §9.3 cost per letter also counts the translation and the query embeddings; §6.1 names `retrieval_query` for the tokens of the search (MEMORY D-216) |
+| 2026-12-24 | 0.11 | §7.1: how a prompt file is loaded and when its setting comes; §7.2: the exact rules for untrusted text, the blocks `header` and `translation`, `knowledge` without a URL; §11: `PROMPT_VERSION_TRANSLATION` and `PROMPT_VERSION_EXPLANATION_CHAT` (T-154, T-155, MEMORY D-075) |

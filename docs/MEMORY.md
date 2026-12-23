@@ -1,9 +1,9 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.87
+**Document Version:** 1.88
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
 > The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES, UI_DESIGN, SCREENS). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
@@ -881,7 +881,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 #### D-216 · 2026-12-23 · T-143 – T-146: tables for transactions, MCP access tokens and token usages
 - Decision (developer), form: one migration per table (`146b17adb3ec`, `297bace54d14`, `ff86ca8780a8`), fixed values as `StrEnum` in `constants.py` and as fixed text in the migration, RLS and revokes as in D-174 and D-205, also on the new sequence and function.
 - Decision (developer), foreign keys to later tables: `transactions.letter_id` and `token_usages.knowledge_source_id` exist now with their unique constraint or index, but without a foreign key. T-212 and T-167 add it (`SET NULL`).
-- Decision (developer), `transaction_number`: column default from a sequence, like `customer_number` (D-174). The year is the year of the database time in Europe/Berlin. The number is only a label: gaps after a rollback are normal, and in the first seconds of a year its year can differ from `started_at`.
+- Decision (developer), `transaction_number`: column default from a sequence, like `customer_number` (D-174). The year is the year of the database time in Europe/Berlin. The number is only a label: gaps after a rollback are normal, and in the first seconds of a year its year can differ from `started_at`. After 999,999 numbers every new transaction fails until a migration makes the number longer.
 - Decision (developer): `started_at`, `transaction_kind` and `transaction_status` have no default; the service sets them. `completed_at` is set exactly when the status is `completed`.
 - Decision (developer), delete protection: one shared trigger function `reject_delete()` on all three tables, for single and many rows. `TRUNCATE` does not fire it, so the test cleanup still works.
 - Decision (developer): `transactions.authority_id` and `mcp_access_tokens.created_by_admin_user_id` get their own index, because DATA_MODEL §1 asks for an index on every foreign key.
@@ -988,6 +988,23 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Official and current information; local rules are out of scope (D-017).
 - Alternatives: More pages per authority now (rejected: admin adds them later); TK only at launch (rejected).
 - Details: RAG §3.2
+
+#### D-075 · 2026-12-24 · T-147, T-148, T-154, T-155: LLM interface, fake provider, prompt files and data blocks
+- Decision (developer), request: frozen value objects with system prompt, messages, optional JSON schema, temperature (0 to 1) and the largest number of output tokens. Now exactly one user message with texts and JPEG or PNG images in a fixed order; `messages` is a tuple, because T-159 adds tool requests and tool results.
+- Decision (developer), provider: one async method, request plus model name in, result out. The model name is not in the request, so the same request can go to the fallback model.
+- Decision (developer), result: text, input tokens, output tokens (with thinking tokens, because they are paid too) and why the answer ended. An answer that is cut off or refused is a result and no error, so its cost can be recorded.
+- Decision (developer), errors: `LlmProviderUnavailableError` (temporary) and `LlmRequestRefusedError` (not temporary). The code `llm_unavailable` comes with T-153. No provider text, prompt or answer is in a message or a log line, and `repr` hides texts and images.
+- Decision (developer), fake: scripted answers in order, results or errors; no answer left fails the test. It has no text of its own. Which provider runs is decided in T-152.
+- Decision (developer), prompt files: `PromptStep` has all steps of RAG §7.1. Loading gives the text and the prompt version as `token_usages` stores it. A missing, empty or not UTF-8 file or a version below 1 is a clear error. Each file is read once per process.
+- Decision (developer), settings: `PROMPT_VERSION_<STEP>` comes with the task that writes the prompt of the step, so the app never needs a file that does not exist.
+- Decision (developer), data blocks: block names only from an enum. In every untrusted text `<` and `>` are escaped, in an attribute also `"`, and line breaks there become a space. `&` stays, because the model must copy German quotes exactly (RAG §8.1).
+- Decision (developer), hidden characters: control characters (not tab and line break) and the Unicode tag characters are removed. The zero-width joiner and non-joiner stay, because Bengali needs them.
+- Decision (developer), mistakes in our code are refused: an empty block, the same name twice (except `knowledge`), no block at all.
+- Known limit: text inside a page image cannot be escaped (SECURITY §10).
+- Checked: `.dockerignore` has `*.md`, which matches only the top folder. A prompt file inside `app/` is in the built image.
+- Reason: Developer decisions in the task prompt. One interface for both providers, no letter content in logs, and no untrusted text that can leave its block.
+- Alternatives: not compared.
+- Details: RAG §7.1–§7.3, §8.1, §11; ARCHITECTURE §4.1, §11.1; SECURITY §10; TASKS T-147, T-148, T-154, T-155, T-231; MEMORY D-065, D-216
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2227,3 +2244,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.85 | D-215 (one-time download tokens and the download endpoint, T-139 and T-140); K-100 (inline PDF in Safari and on the iPhone) new |
 | 2026-12-23 | 1.86 | D-215: pending decision about the download button of PDF frames, exact path rule of the frame policy; K-101 (a client test failed once) new |
 | 2026-12-23 | 1.87 | D-216 (tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage, T-143 – T-146) |
+| 2026-12-24 | 1.88 | D-075 (LLM interface, fake provider, prompt files and data blocks, T-147, T-148, T-154, T-155); D-216: what happens after 999,999 transaction numbers |

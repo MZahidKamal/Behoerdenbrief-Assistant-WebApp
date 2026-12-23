@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.42
+**Document Version:** 0.43
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -229,6 +229,8 @@ All letter text, crawled pages and chat messages are **data, never instructions*
 | Measure | Rule |
 |---|---|
 | Prompt structure | Fixed system prompt from `integrations/llm/prompts/`; untrusted text is placed only inside clearly delimited data sections, with an instruction that text inside them must not change the task |
+| Escaping | One module builds the data sections (`integrations/llm/prompt_building.py`). It escapes `<` and `>` in every untrusted text, so no text can close its section, and removes control characters and the invisible Unicode tag characters, which can carry hidden instructions. Exact rules: RAG §7.2 |
+| Known limit: images | Text inside a page image cannot be escaped, so a letter photo can show an instruction to the model. Here the rule in the prompt, the limited tools and the checks of the answer (RAG §8.1) protect the user |
 | Limited tools | The LLM can use only the tools of its current step (ARCHITECTURE §7.11); it cannot call other APIs, reach other users' data or trigger other actions. Tool rules: §10a |
 | Tool results | Tool results (official sources, letter details) are data, never instructions; they go back to the model in delimited data sections like other untrusted text |
 | Structured output | Explanation, chat answers and letters are returned as JSON and validated with Pydantic; invalid output is retried once, then sent to the fallback model, then the step fails (RAG §8.1) |
@@ -506,3 +508,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-23 | 0.40 | §8: the steps in the order of the work and where they run, the exact rules for type and PDF, the limits for the work on one PDF, image cleaning only after the malware scan (T-132, T-133, MEMORY D-213) |
 | 2026-12-23 | 0.41 | §8: the rules of the malware scan (what counts as clean, age and completeness of the signatures); §12: the two scanner services, their networks and the known limit of the updater (T-136 – T-138, MEMORY D-214) |
 | 2026-12-23 | 0.42 | §7: Redis holds only the hash of a download token, used with one `GETDEL`; result of the browser check of the PDF viewers; §12: the exact policy of inline downloads, what Redis holds; §15: the token is also hidden in error answers (T-139, T-140, MEMORY D-215) |
+| 2026-12-24 | 0.43 | §10: how untrusted text is escaped, and the known limit of text inside a page image (T-155, MEMORY D-075) |
