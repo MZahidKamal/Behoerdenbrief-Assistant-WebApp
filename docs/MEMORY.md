@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.83
+**Document Version:** 1.84
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -1267,7 +1267,8 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: Pin `eslint` 9.39.5 (rejected: unsupported); `eslint` 10.16.0 (not chosen: younger than 7 days on the day of the change); `eslint-config-next` 16.5.0 (not checked; we stay on 16.4.6 with `next` 16.4.6); `overrides` in `package.json` or `--legacy-peer-deps` to hide the peer warnings (rejected: they hide the conflict instead of proving the plugins work); install without `--before` (rejected: two packages younger than 7 days); ignore rule with `versions: [">=6.0.0"]` (not chosen: same effect, and the `update-types` form matches the Docker entry); no ignore rule (rejected: Dependabot would open TypeScript major pull requests that always fail `npm ci`).
 - Update 2026-12-06: Dependabot PR #101 moved `eslint` from 10.15.0 to 10.16.0 (exact pin kept) and `@eslint/config-array` from 0.23.6 to 0.23.7; both were released on 2026-11-27, more than 7 days before the merge (D-153), and `backend`, `frontend` and `docker` passed on the PR head.
 - Update 2026-12-19: Dependabot PR #169 moved `eslint` from 10.16.0 to 10.17.0 and `@types/node` from 26.6.11 to 26.6.12 (exact pins kept); `backend`, `frontend` and `docker` passed on the PR head, and a local check on the PR head passed (`npm ci`, lint, `tsc`, 882 unit tests with 100 % coverage, 233 E2E tests).
-- Details: ARCHITECTURE §3.2; TASKS T-395; K-41, K-46; PR #101, PR #169
+- Update 2026-12-23: Dependabot PR #226 moved `@types/react` from 19.3.3 to 19.3.4 (exact pin kept); all eight CI jobs passed on the PR head.
+- Details: ARCHITECTURE §3.2; TASKS T-395; K-41, K-46; PR #101, PR #169, PR #226
 
 #### D-156 · 2026-12-05 · Dependabot security pull requests do not wait for the cooldown
 - Decision: The 7-day cooldown of D-153 applies only to Dependabot version updates and to packages that we install or update by hand (D-155). A Dependabot security pull request is merged once CI passes and the diff is checked, without waiting for the cooldown.
@@ -2183,3 +2184,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.81 | D-212 (private buckets, storage adapter and encrypted file storage, T-128 – T-131); K-93 (busy database port in CI) and K-94 (size limit of one file) new |
 | 2026-12-23 | 1.82 | D-213 (checks of uploaded files, T-132 and T-133, and the rules for T-134 and T-135); Status line on D-325; K-95 (slow download in the E2E job), K-96 (Pillow) and K-97 (pypdf) new |
 | 2026-12-23 | 1.83 | D-214 (malware scan in two services of its own, T-136 – T-138); K-14 closed, ClamAV part of K-12 answered, result in K-95, K-98 (hosting of the scanner) and K-99 (new ClamAV versions) new |
+| 2026-12-23 | 1.84 | Update line on D-155 (`@types/react` 19.3.4 after Dependabot PR #226) |
