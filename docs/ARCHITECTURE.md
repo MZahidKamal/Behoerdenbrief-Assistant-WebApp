@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.06
+**Document Version:** 1.07
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -228,8 +228,8 @@ server_side/
 │   │   └── access.py                 # Checks the MCP access token on HTTP requests through mcp_access.service; rate limit
 │   ├── worker/
 │   │   ├── background_tasks.py       # create_background_task: retries, final failure, limits and log lines of every feature task (§7.9)
-│   │   ├── celery_app.py             # Celery app, queues, Beat schedule
-│   │   ├── maintenance_tasks.py      # Cross-feature maintenance: reencrypt_with_current_key, retention jobs (SECURITY §16.4)
+│   │   ├── celery_app.py             # Celery app, Beat schedule, TASK_MODULES: the tasks.py files that the worker loads
+│   │   ├── maintenance_tasks.py      # Cross-feature maintenance: restart_stuck_background_work (§7.9), reencrypt_with_current_key, retention jobs (SECURITY §16.4)
 │   │   ├── task_base.py              # Per-process event loop thread, run_async helper, DB engine per worker, error handling
 │   │   └── worker_logging.py         # Log setup of the API for the worker, task id on each line
 │   └── templates/
@@ -683,9 +683,21 @@ message with the id
 
 - **Lock:** a Postgres advisory lock for the kind of work and its id. It ends with the transaction or the connection, so a dead worker never keeps it.
 - **A worker process dies:** Celery puts the message back at once (`acks_late`, `reject_on_worker_lost`), and the row starts again.
-- **The whole worker dies:** Redis gives the message out again after the visibility timeout of 1 hour. A process takes only one message at a time, so none waits behind a long task while this time runs.
+- **The whole worker dies:** the job for stuck work (below) sends the task again after about 15 to 20 minutes. Redis also gives the old message out again, after the visibility timeout of 1 hour. A process takes only one message at a time, so none waits behind a long task while this time runs.
 - **Limits:** our own limit (at most 30 minutes) rolls the work back and sets `failed`. Celery's hard limit, 30 seconds later, only stops a process that hangs.
-- A row can stay in `queued` or `processing`, for example when the database is down at step (c). The clean-up job of T-389 finds it.
+
+**Stuck work** (`restart_stuck_background_work`, every 5 minutes, MEMORY D-274). A row can stay open, for example when Redis is down after the commit, or the database is down at step (c). For each kind of work, the job does this:
+
+```
+one transaction: the 100 oldest rows that are open and were not changed for 15 minutes
+  → try the lock of each row; taken → somebody works on it, leave it alone
+  → free → set only updated_at, commit
+then: send the same task again, one WARNING per row
+```
+
+- The job never changes the status or the start count. The next start at step (a) decides: it works, ends without work, or sets `failed` after 6 starts.
+- A row that only waits in a long queue is sent again too. The second message finds the work done, or finds that another run has the lock, and ends.
+- An error in one kind is one `ERROR`, and the other kinds go on. A row whose message was not sent is found again after 15 minutes.
 
 ### 7.11 Tool-calling loop
 
@@ -1320,3 +1332,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.04 | §12.2, §12.3, §13.1: the real worker command and the Compose service `worker`; §4.1: `worker/worker_logging.py` (T-124, T-125, MEMORY D-272) |
 | 2026-12-23 | 1.05 | §4.1: folder `scripts/` with `update_task_progress.py`; §10, §13.3: the `backend` job checks the progress view `docs/TASK.md` (MEMORY D-160) |
 | 2026-12-23 | 1.06 | §7.9: the steps of one task start, lock, crashes and limits; §4.1: `core/background_work.py`, `worker/background_tasks.py`; §5 row "tasks"; §8, §11.1: task results are ignored; §9.2: the example of background work (T-126, T-127, MEMORY D-273) |
+| 2026-12-23 | 1.07 | §7.9: the job for stuck background work; §4.1: `TASK_MODULES` in `celery_app.py`, `restart_stuck_background_work` in `maintenance_tasks.py` (T-389, MEMORY D-274) |

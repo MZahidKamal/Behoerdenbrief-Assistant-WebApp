@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.31
+**Document Version:** 0.32
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -241,6 +241,10 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
 - Every task is **safe to run twice** (retry, worker restart): at the start it loads the current status and does nothing if the work is already done or failed, the item no longer exists, or another run is working on it. So no double email, no double AI cost, no double version.
 - A task for the work of one row is made only with `create_background_task` (`app/worker/background_tasks.py`). The feature names its `BackgroundWorkKind`, its time limit (at most 30 minutes) and one service function, nothing else. The lock, the start count, the retries, the failure and the log lines come from there (MEMORY D-273).
 - A table with background work has a start count column (`create_work_start_count_column`, DATA_MODEL §11). A service that sends the same work again for the user sets it to 0 together with the waiting status.
+- Work that is stuck is sent again by the job `restart_stuck_background_work` (every 5 minutes, MEMORY D-274). A feature takes part without an extra step, because the job finds every task made with `create_background_task`. It only needs:
+  1. its `tasks.py` in `TASK_MODULES` (`app/worker/celery_app.py`), or the worker does not know the task; a test checks this;
+  2. the column `updated_at` with its trigger in the table, named in the `BackgroundWorkKind`;
+  3. **one task per status column**: two tasks on the same column would both find the same stuck row, and the wrong one could be sent.
 - What a service function does outside our database cannot be rolled back. When the worker dies after an email or a paid call but before the commit, the next start does it again. Such a call gets a fixed key per piece of work, if the provider offers one, so the provider can refuse the second one.
 - A task receives only ids, never whole objects or personal data, as arguments (arguments are stored in Redis).
 - A task returns nothing or only ids, never personal data: Celery writes the return value to its log line (MEMORY D-272). Results and errors are not stored in Redis (D-273); the frontend reads the status from the database.
@@ -459,3 +463,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-23 | 0.29 | §4.4: a task returns nothing or only ids; §4.5: the Beat schedule uses Berlin time, no daily job between 02:00 and 03:00 (T-124, T-125, MEMORY D-272) |
 | 2026-12-23 | 0.30 | §11.4: every pull request that finishes, adds or cancels a task builds the progress view `docs/TASK.md` again, and how its number is set; §1.3, §1.4, §1.5: the view is a generated file with its own check command; §1.5, §4.6: mypy also covers `server_side/scripts` (MEMORY D-160) |
 | 2026-12-23 | 0.31 | §4.2: a background task has several transactions; §4.4: `create_background_task`, the start count, calls outside our database, no results in Redis; §7: which errors of a task are retried (T-126, T-127, MEMORY D-273) |
+| 2026-12-23 | 0.32 | §4.4: stuck background work is sent again, and what a feature needs to take part (T-389, MEMORY D-274) |

@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.27
+**Document Version:** 0.28
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -826,7 +826,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | At most one draft per letter (R-05) | Partial unique index on `reply_documents(letter_id)` where `document_status = 'draft'` |
 | Draft has no version number; locked and sent documents have one (R-08) | `CHECK ((document_status = 'draft') = (version_number IS NULL))` |
 | Version numbers are unique per letter and assigned only on lock: v1, v2, … (R-08) | Unique index on `(letter_id, version_number)`; `replies.service` assigns `MAX + 1` inside the locking transaction |
-| A locked document's text and PDF never change; only `locked → sent`, `sent_on`, `downloaded_at`, `emailed_at`, `email_delivery_status` and `email_delivery_start_count` may change (R-06, R-07, R-09) | Database trigger rejecting other updates; `replies.service` |
+| A locked document's text and PDF never change; only `locked → sent`, `sent_on`, `downloaded_at`, `emailed_at`, `email_delivery_status`, `email_delivery_start_count` and `updated_at` may change, `updated_at` also alone (R-06, R-07, R-09) | Database trigger rejecting other updates; `replies.service` |
 | The German letter is never edited directly; a new generation replaces the draft (R-05) | No API to edit German text; `replies.service` |
 | Effective deadline = `user_deadline` if set, otherwise `extracted_deadline`; changing it reschedules reminders (E-07) | `letters.service` → `notifications.service` |
 | Changing the reminder days in the settings cancels the scheduled reminders of all open deadlines and creates new ones (N-03) | `users.service` → `notifications.service` |
@@ -1002,6 +1002,7 @@ Only these transitions are allowed; services reject all others.
 - Each start adds 1 and is committed before the work, so a crash counts too. After 6 starts, the next one sets the row to `failed` with `internal_error`.
 - Every new request for the work sets it to `0` together with the waiting status: a retry by the user, an edit or re-crawl of a source, a changed authority, "send again".
 - A row in `processing` whose advisory lock is free was left by a worker that died, and it may start again. The lock is no column: Postgres frees it at the end of the transaction or of the connection.
+- Open work whose `updated_at` is older than 15 minutes and whose lock is free is stuck, and its task is sent again (MEMORY D-274). This restart changes only `updated_at`, never the status or the start count. So every table here needs `updated_at` with its trigger (§1); all six have it. The job compares it with the time of the database.
 
 ## 12. Seed Data
 
@@ -1059,3 +1060,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-18 | 0.25 | `user_authority_reference_numbers` removed (T-401); `letters`: `letter_kind`, step `translating`, recipient, file reference and contact moved into the new `letter_header_versions`; new `letter_translations`; new §3.12 cases (`user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions`) with the history rules; `transactions.transaction_kind`; `reply_chat_messages` renamed `letter_chat_messages` with `chat_kind`; ERD, §4, §5, §7, §8, §9, §10 (MEMORY D-250–D-256) |
 | 2026-12-18 | 0.26 | §3.1 note: the T-401 migration `9931febd65f9_drop_user_authority_reference_numbers_table`; §9 backward compatibility: T-401 removed the code and the table in one release (MEMORY D-257) |
 | 2026-12-23 | 0.27 | T-127: start count column in the six tables with background work (two in `reply_documents`), §11 start count and lock; §5: the email status and its start count of a locked document may change; `letter_chat_messages`: `error_code` (MEMORY D-273) |
+| 2026-12-23 | 0.28 | T-389: §11 stuck background work is found with `updated_at` (no new column); §5: `updated_at` of a locked document may change (MEMORY D-274) |

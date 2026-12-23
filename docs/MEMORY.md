@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.78
+**Document Version:** 1.79
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -378,6 +378,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (developer), error texts of the database: the engine hides the parameters, and `app/core/logging.py` hides the texts in which Postgres repeats values, by the exact text of the error and not by a pattern, so values with line breaks are found too (K-90). The Redis result follows in T-126.
 - Alternatives (not chosen): a volume for the schedule file; a healthcheck with `celery inspect ping`; a package that restarts the worker after a code change.
 - Details: ARCHITECTURE §12.2, §12.3, §13.1; RULES §4.4, §4.5, §8; README "Local development"; TASKS T-124, T-125, T-389; MEMORY D-023, D-270, D-271, K-89, K-90
+- Status: in force; the sample `ping` is replaced by the job of T-389 (D-274)
 
 #### D-273 · 2026-12-23 · T-126, T-127: retries, final failure and safe second runs of background tasks
 - Decision (developer):
@@ -398,6 +399,21 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (developer), open points: `letter_chat_messages` gets `error_code` (T-246). For letters (T-219): `processing_step` is saved in its own short transaction on a second session, and a final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` sets the transaction to `failed` together with the letter. Still open, decided before the code of T-219: whether finished AI steps are saved in between, because a temporary error in a late step repeats all earlier ones and their cost.
 - Alternatives (not chosen): Celery's `autoretry_for` and `retry_backoff`; `retry_on_worker_lost` of Celery 5.7; a lock column with an end time.
 - Details: RULES §4.2, §4.4, §7; ARCHITECTURE §7.9; DATA_MODEL §11; TASKS T-126, T-127, T-389; MEMORY D-024, D-057, D-271, D-272, K-90
+- Status: in force; the rows that wait for T-389 are sent again since D-274
+
+#### D-274 · 2026-12-23 · T-389: stuck background work is sent again
+- Decision (developer):
+  - The job `restart_stuck_background_work` (`app/worker/maintenance_tasks.py`) runs every 5 minutes, `expires` 240 s. It replaces the sample task `ping`, which is removed.
+  - Stuck is an open row (waiting or running) that was not changed for 15 minutes and whose advisory lock is free. The lock shows whether somebody works on it, so one time is enough for both statuses, and it can be shorter than the longest task. The age is `updated_at` against the time of the database. The 15 minutes are a constant, because nobody changes them per environment: `STUCK_QUEUED_WORK_MINUTES` and `STUCK_PROCESSING_WORK_MINUTES` are not built.
+  - A restart changes only `updated_at` and sends the same task after the commit. It never changes the status or the start count. `MAX_STUCK_WORK_RESTARTS` is not built: the limit of 6 starts ends restarts in one place, the claim (D-273). A row that only waits in a long queue was never started, so it does not fail.
+  - Per kind of work: one transaction, the oldest rows first, at most 100, `FOR UPDATE SKIP LOCKED`. The lock is tried per row after the choice, because inside a query with a limit Postgres could lock rows that are not returned.
+  - An error in one kind does not stop the others. Logs: one `WARNING` per restarted row, one `ERROR` per kind that failed, nothing when nothing is stuck.
+- Decision (own choices): the kind is the attribute `work_kind` on the task, and `get_background_tasks` reads it from the tasks of the app. The worker loads the modules of `TASK_MODULES` (`celery_app.py`) through Celery's `include`; a test finds a forgotten `tasks.py`. When a message cannot be sent, the job stops with this kind, so an outage of Redis gives one `ERROR` and not one per row. The job has a hard limit of 4 minutes. Rule: one task per status column (RULES §4.4), because two tasks on one column would find the same row.
+- Checked in the source of Celery 5.7.0: a worker imports `include` before its processes start, and an import error stops the start (`celery/loaders/base.py` lines 97–111, 224–229; `celery/worker/worker.py` lines 101, 271).
+- Real worker check (Docker, own queue, TestDB): the worker of a row was killed with SIGKILL and its message deleted → the job sent it again, `ready` at start 2; a row that was being worked on kept its one start; Beat sent the job in the normal worker.
+- Limits that stay: `updated_at` is set at the claim. When work longer than 15 minutes ends with a temporary error, the job can send the task before its own retry (10 to 40 s) comes. The lock still allows only one run at a time, but the retry can count one start more.
+- Alternatives (not chosen): two settings for the two statuses; a restart counter per row; a list where each feature registers its kind; the advisory lock inside the `WHERE`.
+- Details: RULES §4.4; ARCHITECTURE §4.1, §7.9; DATA_MODEL §5, §11; TASKS T-389; MEMORY D-057, D-272, D-273
 
 ### 2.3 Data and Security (D-040 – D-059, D-170 – D-229)
 
@@ -2081,3 +2097,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.76 | D-272 (worker service with embedded Beat, its logs and the schedule, T-124 and T-125); K-89 new; K-90 new and done for the log |
 | 2026-12-23 | 1.77 | D-160 (progress view `docs/TASK.md`, built by a script from the Part line of every task and checked in the job `backend`) |
 | 2026-12-23 | 1.78 | D-273 (retries, final failure and safe second runs of background tasks, T-126 and T-127); K-90 done, also for Redis; K-91 new |
+| 2026-12-23 | 1.79 | D-274 (stuck background work is sent again, T-389); Status lines on D-272 and D-273 |
