@@ -453,8 +453,8 @@ jobs:
           retention-days: 7
           if-no-files-found: warn
 
-  # Server image: proves the production image builds and starts
-  # (ARCHITECTURE §12.2, §13.3, MEMORY D-152). Nothing is pushed.
+  # Server image and malware scanner image: proves that both build and start
+  # (ARCHITECTURE §12.2, §13.3, MEMORY D-152, D-214). Nothing is pushed.
   docker:
     runs-on: ubuntu-26.04
     timeout-minutes: 10
@@ -507,3 +507,41 @@ jobs:
           docker logs server-smoke-test
           echo "::error::The server container did not answer /health within 30 seconds."
           exit 1
+
+      # The malware scanner (MEMORY D-214). No real signatures are downloaded:
+      # one own signature finds one harmless text. The options are the same as
+      # in docker-compose.yml.
+      - name: Build the malware scanner image
+        run: docker build --tag behoerdenbrief-clamav:ci clamav
+
+      - name: Start the malware scanner and scan two texts
+        run: |
+          signature_directory="$(mktemp -d)"
+          chmod 755 "$signature_directory"
+          text="invented text for the scanner"
+          hash="$(printf '%s' "$text" | sha256sum | cut -d ' ' -f 1)"
+          echo "$hash:${#text}:Invented.Test.Signature" \
+            > "$signature_directory/test.hsb"
+          options=(--detach --init --network none --cap-drop ALL
+            --security-opt no-new-privileges:true --read-only
+            --tmpfs /tmp:mode=1777)
+          docker run --name clamav-without-signatures "${options[@]}" \
+            behoerdenbrief-clamav:ci
+          docker run --name clamav-smoke-test "${options[@]}" \
+            --volume "$signature_directory:/var/lib/clamav:ro" \
+            behoerdenbrief-clamav:ci clamd --foreground
+          for attempt in $(seq 1 30); do
+            if docker exec clamav-smoke-test clamdcheck.sh; then break; fi
+            sleep 1
+          done
+          docker logs clamav-smoke-test
+          scan() {
+            docker exec --interactive clamav-smoke-test clamdscan --no-summary -
+          }
+          # clamdscan ends with 1 when it finds something.
+          printf '%s' "$text" | scan > "$RUNNER_TEMP/found.txt" || [ "$?" -eq 1 ]
+          printf 'another text' | scan > "$RUNNER_TEMP/clean.txt"
+          grep "Invented.Test.Signature.* FOUND" "$RUNNER_TEMP/found.txt"
+          grep --line-regexp "stream: OK" "$RUNNER_TEMP/clean.txt"
+          # Without all signature files, clamd must not start.
+          docker logs clamav-without-signatures | grep "Waiting for the signature"

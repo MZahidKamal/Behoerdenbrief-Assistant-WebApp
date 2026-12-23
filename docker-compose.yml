@@ -8,6 +8,8 @@
 #                (-V gives the client a new node_modules volume;
 #                --no-deps leaves the other services running)
 # Only Redis:    docker compose up -d redis
+# Without the malware scanner (it needs about 1 GB of memory):
+#                docker compose up redis server worker client
 # After a change of backend code (Celery does not reload it):
 #                docker compose restart worker
 # Stop all:      docker compose down        (keeps the data volume)
@@ -130,6 +132,82 @@ services:
         condition: service_healthy
     # At a stop, running tasks get this time to end before Docker kills them.
     stop_grace_period: 30s
+    # `default` for Redis, `malware_scan` for the scanner. The worker does not
+    # wait for the scanner at its start: it has other work, and a scan without
+    # a scanner is tried again later (MEMORY D-214).
+    networks:
+      - default
+      - malware_scan
+
+  # The malware scanner ClamAV, built from server_side/clamav (MEMORY D-214).
+  # It reads hostile files, so it gets no settings, no secret and no right that
+  # it does not need. No port is open on this computer, because clamd has no
+  # login and no encryption.
+  # clamd starts when `clamav-updater` has downloaded all signature files
+  # (start-clamd.sh). Until then no file can be scanned.
+  clamav:
+    build: ./server_side/clamav
+    # A tiny init process runs as process 1 and ends together with clamd. Then
+    # the container ends too, and Docker starts it again.
+    init: true
+    restart: unless-stopped
+    # Only this network. It is `internal`, so a hostile file that takes over
+    # clamd reaches no Redis, no API and no internet.
+    networks:
+      - malware_scan
+    # It runs as the user `clamav` (Dockerfile), needs no Linux capability and
+    # can never get more rights.
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    # The container writes only to /tmp. clamd saves every file there while it
+    # scans, so /tmp is in memory: a letter never reaches a disk unencrypted
+    # (SECURITY §5.2).
+    read_only: true
+    tmpfs:
+      - /tmp:size=512m,mode=1777
+    volumes:
+      # Read-only: clamd can never change the signatures.
+      - clamav_signatures:/var/lib/clamav:ro
+    # The signatures need about 1 GB of memory. The two equal values mean: no
+    # swap.
+    mem_limit: 2g
+    memswap_limit: 2g
+    healthcheck:
+      # This script of the image sends PING to clamd and expects PONG.
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      # Time for the first download of the signatures.
+      start_period: 6m
+
+  # Downloads the virus signatures for `clamav` with freshclam, from the same
+  # image. It has internet, but it never sees a letter (MEMORY D-214).
+  clamav-updater:
+    build: ./server_side/clamav
+    # The number of checks per day is in freshclam.conf.
+    command: ["freshclam", "--daemon", "--foreground", "--stdout"]
+    # As in `clamav`: the container ends together with freshclam.
+    init: true
+    restart: unless-stopped
+    # A network of its own, so it finds no other service by name.
+    networks:
+      - malware_signature_download
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    volumes:
+      - clamav_signatures:/var/lib/clamav
+    # Before new signatures replace the old ones, freshclam loads them as a
+    # test. This needs about 600 MB.
+    mem_limit: 1g
+    memswap_limit: 1g
 
   # The web app in development mode, built from client_side/Dockerfile.
   client:
@@ -177,5 +255,16 @@ services:
       # The first page is compiled on the first request, which can take time.
       start_period: 60s
 
+networks:
+  # Only for the worker and the malware scanner. A separate network alone hides
+  # only the names of the other services. `internal` also closes the way to
+  # their addresses, to this computer and to the internet.
+  malware_scan:
+    internal: true
+  # Only for the download of the virus signatures.
+  malware_signature_download:
+
 volumes:
   redis_data:
+  # The virus signatures, so a new container does not download them again.
+  clamav_signatures:
