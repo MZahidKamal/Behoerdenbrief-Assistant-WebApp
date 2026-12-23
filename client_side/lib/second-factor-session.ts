@@ -32,6 +32,16 @@ function readAssuranceLevel(accessToken: string): unknown {
 }
 
 /**
+ * Tell whether the session passed the second factor.
+ *
+ * @param session - The login session from Supabase Auth.
+ * @returns True when the token is at level `aal2`.
+ */
+export function hasTwoFactorAssuranceLevel(session: Session): boolean {
+  return readAssuranceLevel(session.access_token) === twoFactorAssuranceLevel;
+}
+
+/**
  * Tell whether the session still needs the 2FA code: the user has a
  * verified factor, and the token is not at level `aal2`.
  *
@@ -45,5 +55,5 @@ export function isSecondFactorRequired(session: Session): boolean {
   if (!hasVerifiedFactor) {
     return false;
   }
-  return readAssuranceLevel(session.access_token) !== twoFactorAssuranceLevel;
+  return !hasTwoFactorAssuranceLevel(session);
 }

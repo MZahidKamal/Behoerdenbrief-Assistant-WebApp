@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test";
+import type { Page, Route } from "@playwright/test";
 
 import type { components } from "@/lib/api/schema";
 import {
@@ -8,6 +8,7 @@ import {
 import {
   mockUserEmail,
   mockUserId,
+  userHasVerifiedFactor,
 } from "@/tests/e2e/support/mock-supabase-auth";
 
 // The invented API address of playwright.config.ts; requestApi adds the
@@ -52,8 +53,47 @@ export function buildOwnAccountResponse(
   };
 }
 
+// Read the `aal` claim from the bearer token of a request, or undefined.
+// The invented tokens are unsigned JWTs (mock-supabase-auth.ts).
+function readRequestAssuranceLevel(authorizationHeader: string | undefined): unknown {
+  const payloadPart = authorizationHeader?.split(" ")[1]?.split(".")[1];
+  if (payloadPart === undefined) {
+    return undefined;
+  }
+  const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString()) as {
+    aal?: unknown;
+  };
+  return payload.aal;
+}
+
+// Refuse a user request like `get_current_user` (API_DESIGN §2.2, MEMORY
+// D-211): 403 `mfa_required` when the user has a verified factor and the
+// token is not at level `aal2`. Gives true when it answered.
+async function refuseMissingSecondFactor(
+  page: Page,
+  route: Route,
+): Promise<boolean> {
+  const request = route.request();
+  if (
+    request.method() === "OPTIONS" ||
+    !userHasVerifiedFactor(page) ||
+    readRequestAssuranceLevel(request.headers().authorization) === "aal2"
+  ) {
+    return false;
+  }
+  await fulfillJson(route, 403, {
+    type: "about:blank",
+    title: "Invented E2E error",
+    status: 403,
+    detail: "Invented E2E error detail.",
+    code: "mfa_required",
+  });
+  return true;
+}
+
 /**
- * Answer `GET /api/v1/me` (useOwnAccount, useLogIn) with the account.
+ * Answer `GET /api/v1/me` (useOwnAccount, useLogIn) with the account, or
+ * with 403 `mfa_required` like the server.
  * Other methods on the same path fall through to the next handler, and
  * at the end to the guard.
  *
@@ -69,7 +109,9 @@ export async function mockGetOwnAccount(
     async (route) => {
       const method = route.request().method();
       if (method === "GET" || method === "OPTIONS") {
-        await fulfillJson(route, 200, ownAccount);
+        if (!(await refuseMissingSecondFactor(page, route))) {
+          await fulfillJson(route, 200, ownAccount);
+        }
         return;
       }
       await route.fallback();
@@ -99,7 +141,9 @@ export async function mockChangeOwnAccount(
         return;
       }
       requestBodies.push(route.request().postDataJSON());
-      await fulfillJson(route, 200, changedAccount);
+      if (!(await refuseMissingSecondFactor(page, route))) {
+        await fulfillJson(route, 200, changedAccount);
+      }
     },
   );
   return requestBodies;
@@ -122,10 +166,41 @@ export async function mockChangeOwnPassword(page: Page): Promise<string[]> {
       if (request.method() === "POST") {
         authorizationHeaders.push(request.headers()["authorization"] ?? "");
       }
-      await fulfillJson(route, 204);
+      if (!(await refuseMissingSecondFactor(page, route))) {
+        await fulfillJson(route, 204);
+      }
     },
   );
   return authorizationHeaders;
+}
+
+/**
+ * Let `POST /api/v1/me/password` fail with an API error, for example 403
+ * `recent_login_required` when the reset link was opened too long ago.
+ *
+ * @param page - The Playwright page.
+ * @param status - The HTTP status of the error.
+ * @param code - The API error code.
+ */
+export async function mockChangeOwnPasswordError(
+  page: Page,
+  status: number,
+  code: string,
+): Promise<void> {
+  await page.route(
+    (url) => url.href === `${apiBaseUrl}/api/v1/me/password`,
+    async (route) => {
+      if (!(await refuseMissingSecondFactor(page, route))) {
+        await fulfillJson(route, status, {
+          type: "about:blank",
+          title: "Invented E2E error",
+          status,
+          detail: "Invented E2E error detail.",
+          code,
+        });
+      }
+    },
+  );
 }
 
 /**
@@ -202,19 +277,6 @@ export async function mockAdminAccessCheck(
     },
   );
   return () => accessCheckCount;
-}
-
-// Read the `aal` claim from the bearer token of a request, or undefined.
-// The invented tokens are unsigned JWTs (mock-supabase-auth.ts).
-function readRequestAssuranceLevel(authorizationHeader: string | undefined): unknown {
-  const payloadPart = authorizationHeader?.split(" ")[1]?.split(".")[1];
-  if (payloadPart === undefined) {
-    return undefined;
-  }
-  const payload = JSON.parse(Buffer.from(payloadPart, "base64url").toString()) as {
-    aal?: unknown;
-  };
-  return payload.aal;
 }
 
 /**

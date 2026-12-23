@@ -5,6 +5,11 @@ import { getDevelopmentFileWatchPollIntervalInMilliseconds } from "./lib/develop
 const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
+  experimental: {
+    // No upgrade reminders: `next dev` would write a block into AGENTS.md on
+    // every start (MEMORY K-82). `npm audit` and Dependabot report updates.
+    agentUpgrade: false,
+  },
   // Polling only when docker-compose.yml sets the variable (ARCHITECTURE §12.3).
   watchOptions: {
     pollIntervalMs: getDevelopmentFileWatchPollIntervalInMilliseconds(

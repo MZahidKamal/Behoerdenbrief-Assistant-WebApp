@@ -19,8 +19,24 @@ function buildCorsHeaders(route: Route): Record<string, string> {
   };
 }
 
+// Fill `instance` of a Problem Details body with the path of the request,
+// as the real API always does (API_DESIGN §3.1). ExpiredSessionHandler tells
+// an admin endpoint from a user endpoint by it.
+function addProblemInstance(route: Route, body: unknown): unknown {
+  const isProblem =
+    typeof body === "object" &&
+    body !== null &&
+    "type" in body &&
+    body.type === "about:blank";
+  if (!isProblem) {
+    return body;
+  }
+  return { instance: new URL(route.request().url()).pathname, ...body };
+}
+
 /**
  * Answer an intercepted request with JSON, or answer its CORS preflight.
+ * A Problem Details body gets the request path as its `instance`.
  *
  * @param route - The intercepted request.
  * @param status - The HTTP status of the answer.
@@ -39,7 +55,8 @@ export async function fulfillJson(
     status,
     headers: buildCorsHeaders(route),
     contentType: "application/json",
-    body: body === undefined ? "" : JSON.stringify(body),
+    body:
+      body === undefined ? "" : JSON.stringify(addProblemInstance(route, body)),
   });
 }
 

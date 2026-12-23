@@ -35,6 +35,12 @@ export const accountDeletedReason = "account_deleted";
 // The API code of a deleted account (API_DESIGN §2.2).
 const accountDeletedErrorCode = "account_deleted";
 
+// The API code of a session without the needed 2FA step (API_DESIGN §2.2).
+const secondFactorMissingErrorCode = "mfa_required";
+
+// The start of every admin path of the API (API_DESIGN §5).
+const adminApiPathPrefix = "/api/v1/admin/";
+
 // Set when the API answered `403 account_deleted`, just before the logout,
 // and read once by ExpiredSessionHandler. JavaScript memory only.
 let isAccountDeletedLogoutRemembered = false;
@@ -150,6 +156,24 @@ export function buildLoginPathForProtectedPage(
  */
 export function isAccountDeletedError(error: unknown): boolean {
   return error instanceof ApiError && error.code === accountDeletedErrorCode;
+}
+
+/**
+ * Check whether a user endpoint refused the session because the user has
+ * 2FA and the code step is missing (API_DESIGN §2.2, MEMORY D-211). An
+ * admin endpoint gives the same code to an admin without 2FA; the admin
+ * area handles that answer itself (SCREENS S-16).
+ *
+ * @param error - Any error, for example the error of a query.
+ * @returns True for an ApiError with the code `mfa_required` that does not
+ *   come from an admin endpoint.
+ */
+export function isSecondFactorMissingError(error: unknown): boolean {
+  return (
+    error instanceof ApiError &&
+    error.code === secondFactorMissingErrorCode &&
+    !(error.instance ?? "").startsWith(adminApiPathPrefix)
+  );
 }
 
 /**

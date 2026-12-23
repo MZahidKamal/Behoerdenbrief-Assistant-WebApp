@@ -1,12 +1,14 @@
 "use client";
 
 /**
- * The 2FA code step of the login (SCREENS S-03; PRD A-03; SECURITY §4.1):
- * after the password, a user with 2FA enters the 6-digit code from the
- * authenticator app. It uses only Design System v1.1 parts; its own look
- * comes later (MEMORY D-292).
+ * The 2FA code step of the login (SCREENS S-03) and of the password reset
+ * (SCREENS S-06; PRD A-03; SECURITY §4.1): after the password or the reset
+ * link, a user with 2FA enters the 6-digit code from the authenticator app.
+ * It uses only Design System v1.1 parts; its own look comes later (MEMORY
+ * D-292).
  */
 import { zodResolver } from "@hookform/resolvers/zod";
+import type { UseMutationResult } from "@tanstack/react-query";
 import { useTranslations, type Messages } from "next-intl";
 import { useEffect, useRef, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -55,9 +57,7 @@ export type SecondFactorStepProps = {
 };
 
 /**
- * The code step: one code field, the Verify button and Cancel. A wrong
- * code shows at its field and in the error summary; any other error shows
- * in an alert.
+ * The code step of the login.
  *
  * @param props - The component props.
  * @param props.onLoggedIn - Called with the own account after a good code.
@@ -68,11 +68,46 @@ export function SecondFactorStep({
   onLoggedIn,
   onCancelled,
 }: SecondFactorStepProps) {
+  const verifySecondFactor = useVerifySecondFactor();
+  return (
+    <SecondFactorCodeStep
+      verifySecondFactor={verifySecondFactor}
+      onVerified={onLoggedIn}
+      onCancelled={onCancelled}
+    />
+  );
+}
+
+/** Props of the SecondFactorCodeStep component. */
+export type SecondFactorCodeStepProps<Result> = {
+  /** The mutation that checks the code; its variable is the code. */
+  verifySecondFactor: UseMutationResult<Result, Error, string>;
+  /** Called with the result of the mutation after a good code, if given. */
+  onVerified?: (result: Result) => void;
+  /** Called after Cancel ended the session in this browser. */
+  onCancelled: () => void;
+};
+
+/**
+ * The code step that the login and the password reset share: one code
+ * field, the Verify button and Cancel. A wrong code shows at its field and
+ * in the error summary; any other error shows in an alert.
+ *
+ * @param props - The component props.
+ * @param props.verifySecondFactor - The mutation that checks the code.
+ * @param props.onVerified - Called with its result after a good code.
+ * @param props.onCancelled - Called after Cancel ended the session.
+ * @returns The step with its messages.
+ */
+export function SecondFactorCodeStep<Result>({
+  verifySecondFactor,
+  onVerified,
+  onCancelled,
+}: SecondFactorCodeStepProps<Result>) {
   const translateLogin = useTranslations("login");
   const translateFieldError = useTranslations("fieldErrors");
   const translateError = useTranslations("errors");
   const getApiErrorText = useApiErrorText();
-  const verifySecondFactor = useVerifySecondFactor();
   const errorSummaryRef = useRef<HTMLDivElement>(null);
   // The failed submit whose summary already took the focus.
   const focusedFailedSubmitCountRef = useRef(0);
@@ -127,8 +162,8 @@ export function SecondFactorStep({
   // Check the code. A wrong code goes to its field and the summary.
   function sendCode(formValues: SecondFactorCodeFormValues) {
     verifySecondFactor.mutate(formValues.code, {
-      onSuccess: (ownAccount) => {
-        onLoggedIn(ownAccount);
+      onSuccess: (result) => {
+        onVerified?.(result);
       },
       onError: (error) => {
         if (
@@ -142,9 +177,9 @@ export function SecondFactorStep({
     });
   }
 
-  // End the waiting login in this browser only, then show the password
-  // form again.
-  async function cancelLogin() {
+  // End the waiting session in this browser only; the page then decides what
+  // shows next.
+  async function cancelSecondFactor() {
     setIsCancelling(true);
     await getSupabaseAuthClient().signOut({ scope: "local" });
     onCancelled();
@@ -253,7 +288,7 @@ export function SecondFactorStep({
           disabled={verifySecondFactor.isPending}
           isLoading={isCancelling}
           onMouseDown={keepFieldFocusOnMouseDown}
-          onClick={() => void cancelLogin()}
+          onClick={() => void cancelSecondFactor()}
         >
           {translateLogin("secondFactorCancel")}
         </Button>

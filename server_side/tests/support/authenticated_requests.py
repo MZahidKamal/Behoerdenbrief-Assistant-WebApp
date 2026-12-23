@@ -123,6 +123,7 @@ def sign_token_with_authentications(
     user_id: UUID,
     signing_key: ec.EllipticCurvePrivateKey,
     authentications: list[tuple[str, datetime]],
+    mfa_level: str = "aal1",
 ) -> str:
     """Sign a valid access token with exactly these `amr` entries.
 
@@ -130,12 +131,14 @@ def sign_token_with_authentications(
         user_id: The user id for the `sub` claim.
         signing_key: The test signing key.
         authentications: The `(method, time)` pairs of the `amr` claim.
+        mfa_level: The `aal` claim; `aal2` after a 2FA code.
 
     Returns:
         The signed token.
     """
     # A valid token whose `amr` entries are exactly these (method, time) pairs.
     claims = build_claims(user_id)
+    claims["aal"] = mfa_level
     claims["amr"] = [
         {"method": method, "timestamp": int(authenticated_at.timestamp())}
         for method, authenticated_at in authentications

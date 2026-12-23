@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.34
+**Document Version:** 0.35
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -188,6 +188,7 @@ All auth screens share the auth frame of S-03 v2.1 (TASKS T-440, MEMORY D-312), 
 **Password changed:** after a new password from S-06, the page opens with `reason=password_changed` and shows the success info "Password changed" with the focus (T-102, MEMORY D-236).
 **Errors:** every failed login (wrong email or password, email not confirmed yet) → one general message, which never reveals whether an account exists (SECURITY §4.1); too many tries → rate-limit text. A link "Confirm your email with a code" → S-05 is always shown under the form, so unconfirmed users find the code page without a special error.
 **Built so far:** T-108 adds the 2FA code step in the same card, built only from Design System v1.1 parts (its own look comes later): title, text, one code field (6 digits, `one-time-code`), "Verify" and "Cancel". A wrong or expired code shows at the field and in the error summary; Cancel ends the waiting login in this browser and shows the password form again. A reload during the step shows the step again (session status `second_factor_required`, MEMORY D-292).
+**From another page:** when a user endpoint answers `403 mfa_required`, the user comes here with `next=<page>`. If this browser knows the 2FA of the user, for example after a wrong code in the password form of S-13, the code step shows at once. If 2FA was turned on in another browser, this browser logs out first, and the page asks for the password and then the code, with `reason=session_ended`. The answer of an admin endpoint stays with S-16 (T-432, MEMORY D-211).
 
 ```
 ┌──────────────────────────────────────────────┬───────────────────────────────────────────────┐
@@ -247,11 +248,12 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 
 ### S-06 Reset password — `/reset-password`
 
-**Purpose:** PRD A-02. Three states on one route (T-102, MEMORY D-236):
+**Purpose:** PRD A-02. Three states on one route, and a fourth one for users with 2FA (T-102, T-432, MEMORY D-211, D-236):
 
 1. **Request:** email field → `POST /password-resets` → always the same notice ("If an account with this email exists, we sent a link …"), which never shows the email; link "Back to login".
 2. **Link check:** the reset email links to `/reset-password?token_hash=…&type=recovery` (own template `supabase/templates/recovery.html`, valid for 1 hour). The page removes the token hash from the URL, then checks it once with Supabase Auth in the browser (`verifyOtp`, type `recovery`) and shows "Checking the link …". A link that does not work → state 1 with "This link does not work".
-3. **New password:** new password and repeat, each with its own show/hide button; sent to the backend with `POST /me/password` (API_DESIGN §2.1, MEMORY D-170) within 5 minutes after the link was opened (else `403 recent_login_required` → state 1 with "The time is up") → success → this browser's session ends → S-03 with the info "Password changed".
+3. **2FA code, only for a user with 2FA:** the code step of S-03 in the same card. A right code → state 4. A wrong or expired code shows at the field and in the error summary, and the step stays. Cancel ends the session in this browser → S-03. The 5 minutes of state 4 already run from the opened link.
+4. **New password:** new password and repeat, each with its own show/hide button; sent to the backend with `POST /me/password` (API_DESIGN §2.1, MEMORY D-170) within 5 minutes after the link was opened (else `403 recent_login_required` → state 1 with "The time is up") → success → this browser's session ends → S-03 with the info "Password changed".
 
 ### S-07 Reactivate account — `/reactivate`
 
@@ -799,3 +801,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-22 | 0.32 | S-08: layout, "Built so far" and wireframe follow S-08 v1.3 (page head, one card, three address fields in one row); S-09: "Built so far" with the link card to S-13 (TASKS T-444, T-445, MEMORY D-322) |
 | 2026-12-22 | 0.33 | S-13: layout, "Built so far" and wireframe follow S-13 v2.3 (page head, one sheet with three sections, the password form follows the 2FA state) (TASKS T-446, T-456, MEMORY D-323) |
 | 2026-12-23 | 0.34 | S-16: the look follows S-16 v1.3 (navigation rail, status sheet); S-25: the 404 page follows S-25 v2.1, its link goes to `/dashboard` or `/login` (TASKS T-449, T-447, MEMORY D-324) |
+| 2026-12-23 | 0.35 | S-06: a user with 2FA enters the code before the new password; S-03: the way to the login page after `403 mfa_required` (TASKS T-432, MEMORY D-211) |

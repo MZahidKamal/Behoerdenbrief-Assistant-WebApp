@@ -9,6 +9,7 @@ import {
   buildLoginPathAfterSessionEnd,
   buildLoginPathForProtectedPage,
   isEndedSessionError,
+  isSecondFactorMissingError,
   buildLoginPathAfterPasswordChange,
   rememberAccountDeletedLogout,
   rememberDeliberateLogout,
@@ -23,18 +24,43 @@ import {
  *
  * @param status - The HTTP status.
  * @param code - The error code.
+ * @param instance - The path of the failed request, or null for none.
  * @returns The error.
  */
-function buildApiError(status: number, code: string): ApiError {
+function buildApiError(
+  status: number,
+  code: string,
+  instance: string | null = "/api/v1/me",
+): ApiError {
   return new ApiError({
     status,
     code,
     title: "Request failed",
     detail: null,
-    instance: "/api/v1/me",
+    instance,
     fieldErrors: [],
   });
 }
+
+describe("isSecondFactorMissingError", () => {
+  it.each([
+    ["a_user_endpoint", "mfa_required", "/api/v1/me", true],
+    ["no_path", "mfa_required", null, true],
+    ["an_admin_endpoint", "mfa_required", "/api/v1/admin/authorities", false],
+    ["another_code", "forbidden", "/api/v1/me", false],
+  ])(
+    "test_is_second_factor_missing_error_for_%s",
+    (_caseName, code, instance, expectedResult) => {
+      // Act
+      const isMissing = isSecondFactorMissingError(
+        buildApiError(403, code, instance),
+      );
+
+      // Assert
+      expect(isMissing).toBe(expectedResult);
+    },
+  );
+});
 
 describe("isEndedSessionError", () => {
   it("test_is_ended_session_error_returns_true_when_api_error_has_status_401", () => {

@@ -227,6 +227,23 @@ describe("UserRouteGuard", () => {
     expect(fakeNavigation.router.replace).not.toHaveBeenCalled();
   });
 
+  it("test_user_route_guard_shows_no_error_when_second_factor_is_missing", async () => {
+    // Arrange: 2FA was turned on elsewhere; ExpiredSessionHandler leads.
+    fakeApiClient.requestApi.mockRejectedValue(buildApiError(403, "mfa_required"));
+
+    // Act
+    renderUserRouteGuard("authenticated", "/dashboard");
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // Assert: the answer came, and the loading text stays.
+    expect(fakeApiClient.requestApi).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText(userRouteGuardTexts.errorTitle)).toBeNull();
+    expect(screen.queryByText(userRouteGuardTexts.loadingText)).not.toBeNull();
+    expect(screen.queryByText(guardedPageText)).toBeNull();
+  });
+
   it("test_user_route_guard_shows_error_and_retries_when_get_me_fails", async () => {
     // Arrange: the first `GET /me` fails, the second works.
     fakeApiClient.requestApi

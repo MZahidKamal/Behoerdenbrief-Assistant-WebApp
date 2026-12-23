@@ -99,8 +99,13 @@ from app.worker.task_base import (  # noqa: E402
     stop_worker_runtime,
 )
 from tests.support.database_cleanup import empty_application_tables  # noqa: E402
+from tests.support.default_rights import execute_statements  # noqa: E402
 from tests.support.in_memory_rate_limit_counter_store import (  # noqa: E402
     InMemoryRateLimitCounterStoreForApp,
+)
+from tests.support.mfa_factors import (  # noqa: E402
+    CREATE_MFA_FACTORS_STATEMENTS,
+    empty_mfa_factors,
 )
 from tests.support.migrations import (  # noqa: E402
     build_alembic_configuration_for_test_database,
@@ -216,6 +221,11 @@ def migrated_test_database_url(test_database_url: SecretStr) -> SecretStr:
     command.upgrade(
         build_alembic_configuration_for_test_database(test_database_url), "head"
     )
+    # Supabase Auth owns this table, so no migration of ours creates it
+    # (MEMORY D-211).
+    asyncio.run(
+        execute_statements(test_database_url, list(CREATE_MFA_FACTORS_STATEMENTS))
+    )
     return test_database_url
 
 
@@ -240,6 +250,7 @@ async def test_database_session(
         # Empty all tables in its own short transaction, committed at once.
         async with engine.begin() as connection:
             await empty_application_tables(connection)
+            await empty_mfa_factors(connection)
 
         async with create_session_factory(engine)() as session:
             yield session

@@ -6,16 +6,11 @@
  */
 import { useMutation } from "@tanstack/react-query";
 
-import {
-  LoginFailedError,
-  SecondFactorCodeError,
-} from "@/features/users/login-errors";
+import { LoginFailedError } from "@/features/users/login-errors";
 import type { PasswordChangeRequest } from "@/features/users/password-reset-form-schemas";
-import {
-  getVerifiedTotpFactorId,
-  verifyTotpCode,
-} from "@/features/users/totp-verification";
+import { verifyOwnTotpCode } from "@/features/users/totp-verification";
 import { requestApi } from "@/lib/api";
+import { runSessionUpgrade } from "@/lib/session-upgrade";
 import { getSupabaseAuthClient } from "@/lib/supabase";
 
 /** What a password change needs. */
@@ -32,6 +27,38 @@ export type OwnPasswordChange = {
    */
   secondFactorCode?: string;
 };
+
+// Log in again, check the 2FA code when there is one, then send the new
+// password with the token of that login.
+async function changeOwnPassword({
+  email,
+  currentPassword,
+  newPassword,
+  secondFactorCode,
+}: OwnPasswordChange): Promise<void> {
+  const supabaseAuthClient = getSupabaseAuthClient();
+  const { data, error } = await supabaseAuthClient.signInWithPassword({
+    email,
+    password: currentPassword,
+  });
+  if (error) {
+    throw new LoginFailedError(error.status);
+  }
+
+  const accessToken =
+    secondFactorCode === undefined
+      ? data.session.access_token
+      : await verifyOwnTotpCode(supabaseAuthClient, secondFactorCode);
+
+  const passwordChangeRequest: PasswordChangeRequest = {
+    password: newPassword,
+  };
+  await requestApi("/api/v1/me/password", {
+    method: "POST",
+    accessToken,
+    body: passwordChangeRequest,
+  });
+}
 
 /**
  * Give a mutation that logs in again with the current password, then
@@ -51,42 +78,10 @@ export type OwnPasswordChange = {
  */
 export function useChangeOwnPassword() {
   return useMutation({
-    mutationFn: async ({
-      email,
-      currentPassword,
-      newPassword,
-      secondFactorCode,
-    }: OwnPasswordChange): Promise<void> => {
-      const supabaseAuthClient = getSupabaseAuthClient();
-      const { data, error } = await supabaseAuthClient.signInWithPassword({
-        email,
-        password: currentPassword,
-      });
-      if (error) {
-        throw new LoginFailedError(error.status);
-      }
-
-      let accessToken = data.session.access_token;
-      if (secondFactorCode !== undefined) {
-        const factorId = await getVerifiedTotpFactorId(supabaseAuthClient);
-        if (factorId === null) {
-          throw new SecondFactorCodeError(undefined);
-        }
-        accessToken = await verifyTotpCode(
-          supabaseAuthClient,
-          factorId,
-          secondFactorCode,
-        );
-      }
-
-      const passwordChangeRequest: PasswordChangeRequest = {
-        password: newPassword,
-      };
-      await requestApi("/api/v1/me/password", {
-        method: "POST",
-        accessToken,
-        body: passwordChangeRequest,
-      });
-    },
+    // Between the new login and the code check, the session of a user with
+    // 2FA is at `aal1`. ExpiredSessionHandler waits for the end of the whole
+    // change before it judges a `403 mfa_required` (MEMORY D-211).
+    mutationFn: (passwordChange: OwnPasswordChange) =>
+      runSessionUpgrade(() => changeOwnPassword(passwordChange)),
   });
 }

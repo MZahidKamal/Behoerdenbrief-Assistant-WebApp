@@ -45,7 +45,11 @@ from app.features.users.constants import (
     UserRole,
 )
 from app.features.users.models import User
-from app.features.users.repository import get_user_by_id, update_last_login_at
+from app.features.users.repository import (
+    get_user_by_id,
+    update_last_login_at,
+    user_has_verified_mfa_factor,
+)
 from app.integrations.authentication.base import (
     AuthenticationAdapter,
     AuthenticationAdapterError,
@@ -428,6 +432,8 @@ async def get_current_user(
         SessionExpiredError: The session started 30 days ago or earlier
             (`401 session_expired`).
         AccountDeletedError: The account is deleted or purged.
+        MfaRequiredError: The user has 2FA, but the session has no 2FA step
+            (`aal1`).
     """
     if authorization_credentials is None:
         raise AuthenticationRequiredError()
@@ -471,6 +477,16 @@ async def get_current_user(
         reason = "The account is not verified yet."
         _log_refused_request(reason)
         raise InvalidTokenError(reason)
+
+    # A user with 2FA needs the code step on every endpoint (SECURITY §4.1).
+    # The database is asked each time, because a token can be older than the
+    # 2FA setup. A failing query fails the request (MEMORY D-211).
+    if (
+        verified_access_token.mfa_level != MfaLevel.TWO_FACTOR
+        and await user_has_verified_mfa_factor(database_session, user.id)
+    ):
+        _log_refused_request("The user has 2FA, but the session has no 2FA step.")
+        raise MfaRequiredError()
 
     # Only an account that passed every check above gets here. The write is
     # part of the request's transaction, so it is undone if the request
