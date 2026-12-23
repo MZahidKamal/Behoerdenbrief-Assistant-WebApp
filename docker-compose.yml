@@ -8,8 +8,9 @@
 #                (-V gives the client a new node_modules volume;
 #                --no-deps leaves the other services running)
 # Only Redis:    docker compose up -d redis
+# After a change of backend code (Celery does not reload it):
+#                docker compose restart worker
 # Stop all:      docker compose down        (keeps the data volume)
-# A later task adds the service `worker`.
 
 # A fixed project name, so containers, network and volume always get the
 # same names, from any folder.
@@ -95,6 +96,40 @@ services:
       timeout: 3s
       retries: 5
       start_period: 10s
+
+  # The background worker: the same image as the API with another command
+  # (MEMORY D-272). It has no port and no health check, because nothing calls it
+  # or waits for it.
+  worker:
+    build: ./server_side
+    # A fixed name can exist only once, so `--scale worker=2` is refused. There
+    # must be exactly one worker: Beat runs inside it, and a second Beat would
+    # send every planned task twice.
+    container_name: bbaw_worker_container
+    # `--beat`: also run Beat, which sends the planned tasks.
+    # `--concurrency=2`: two processes; the default is one per CPU core.
+    # `--schedule-filename`: Beat writes this file, and the container user
+    # cannot write in /app. The file is lost with the container.
+    # The level of the log lines comes from LOG_LEVEL, as in the API.
+    command:
+      - celery
+      - -A
+      - app.worker.celery_app
+      - worker
+      - --beat
+      - --concurrency=2
+      - --schedule-filename=/tmp/celerybeat-schedule
+    # Settings, host name and code folder: the same as in `server`.
+    env_file: server_side/.env
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - ./server_side/app:/app/app:ro
+    depends_on:
+      redis:
+        condition: service_healthy
+    # At a stop, running tasks get this time to end before Docker kills them.
+    stop_grace_period: 30s
 
   # The web app in development mode, built from client_side/Dockerfile.
   client:

@@ -6,8 +6,9 @@ level, the logger name, the message and the extra fields (RULES §8).
 
 A middleware gives every request its own request id. A log filter adds this
 id to every line that is written during the request, so we can find all lines
-of one request (RULES §8). Another filter hides the token in download paths
-in the access log (SECURITY §15).
+of one request (RULES §8). In the worker, each line of a task has the task id
+in the same way. Another filter hides the token in download paths in the
+access log (SECURITY §15).
 
 This module does not check the messages themselves. The code that writes a
 log line must never pass personal data, letter content, tokens or keys.
@@ -39,6 +40,11 @@ UVICORN_LOGGER_NAMES = ("uvicorn", "uvicorn.error", "uvicorn.access")
 current_request_id: ContextVar[str | None] = ContextVar(
     "current_request_id", default=None
 )
+
+# The id of the Celery task that is running now, or None outside a task. The
+# worker sets it (`app/worker/worker_logging.py`). `run_async` runs the service
+# on another thread, but the value goes with it.
+current_task_id: ContextVar[str | None] = ContextVar("current_task_id", default=None)
 
 # A download token works like a password for one file. So it must never be in
 # the access log (SECURITY §15, API_DESIGN `GET /api/v1/downloads/{token}`).
@@ -215,6 +221,51 @@ class RequestIdLogFilter(logging.Filter):
         return True
 
 
+class TaskIdLogFilter(logging.Filter):
+    """Add the current Celery task id to each log record as `task_id`.
+
+    Outside a task (for example in the API) the record gets no `task_id` field.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Add `task_id` to the record when a task is running.
+
+        Args:
+            record: The log record from Python's logging module.
+
+        Returns:
+            Always True, so the line is still written.
+        """
+        task_id = current_task_id.get()
+        if task_id is not None:
+            record.__dict__["task_id"] = task_id
+        return True
+
+
+class CeleryContextLogFilter(logging.Filter):
+    """Remove the extra field `data` from Celery's own lines.
+
+    Celery puts everything about a task into it: the arguments, the return
+    value and the traceback as text (`celery/app/trace.py` in Celery 5.7.0).
+    Our formatters write every extra field, so without this filter all of it
+    would be in the logs, and the traceback twice.
+    """
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        """Remove `data` from the record when Celery wrote it.
+
+        Args:
+            record: The log record from Python's logging module.
+
+        Returns:
+            Always True, so the line is still written.
+        """
+        # Our own loggers start with `app.`, so their fields stay.
+        if record.name.startswith("celery."):
+            record.__dict__.pop("data", None)
+        return True
+
+
 class DownloadTokenMaskingLogFilter(logging.Filter):
     """Replace the download token in Uvicorn's access lines with `***`."""
 
@@ -266,8 +317,11 @@ def configure_logging(settings: Settings) -> None:
     app_handler.setLevel(settings.log_level)
 
     # Filters on our handler see every line, also the lines that other
-    # loggers pass up to us: add the request id and hide download tokens.
+    # loggers pass up to us: add the request id or the task id, remove Celery's
+    # extra field and hide download tokens.
     app_handler.addFilter(RequestIdLogFilter())
+    app_handler.addFilter(TaskIdLogFilter())
+    app_handler.addFilter(CeleryContextLogFilter())
     app_handler.addFilter(DownloadTokenMaskingLogFilter())
 
     # Remove our handler from an earlier call, so no line is written twice.

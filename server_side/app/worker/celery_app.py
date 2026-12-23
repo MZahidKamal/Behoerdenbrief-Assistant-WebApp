@@ -11,6 +11,7 @@ from celery import Celery
 
 from app.core.config import InvalidSettingsError, Settings, get_settings
 from app.worker.task_base import register_worker_process_signals
+from app.worker.worker_logging import register_worker_logging_signals
 
 # Tasks and their results travel only as JSON. Pickle can run code that an
 # attacker put into Redis, so the worker accepts no other format.
@@ -75,9 +76,11 @@ def create_celery_app(settings: Settings) -> Celery:
 
 celery_app = create_celery_app(get_settings())
 
-# Each worker process starts its event loop and engine after the fork. The API
-# imports this module too, but Celery sends the signals only in a worker.
+# Each worker process starts its event loop and engine after the fork, and the
+# worker writes its log lines like the API. The API imports this module too, but
+# Celery sends these signals only where tasks run.
 register_worker_process_signals()
+register_worker_logging_signals()
 
 
 @celery_app.task(name=PING_TASK_NAME)
