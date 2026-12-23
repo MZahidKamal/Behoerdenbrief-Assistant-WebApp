@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.27
+**Document Version:** 0.28
 **Status:** Draft
-**Last updated:** 2026-12-22
+**Last updated:** 2026-12-23
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -393,7 +393,7 @@ The depth of the tests follows the risk of the task (MEMORY D-320):
 ### 11.1 Branches
 
 - `main` is always deployable and protected: changes only through pull requests with green CI. GitHub enforces this with the branch ruleset `main`: required checks `backend`, `frontend` and `docker` (GitHub Actions), branch up to date with `main`, squash merge only, no force push, no deletion, no bypass (MEMORY D-154).
-- If a job in `ci.yml` is renamed, removed or added, the developer changes the required checks of the ruleset before that pull request is merged; otherwise the old name waits forever and blocks every merge (MEMORY D-154).
+- If a job in `ci.yml` is renamed, removed or added, the developer changes the required checks of the ruleset before that pull request is merged; otherwise the old name waits forever and blocks every merge (MEMORY D-154). Exception: a job that `frontend` needs (`needs` and its result check in `ci.yml`) is covered by the required check `frontend` and needs no change of the ruleset; a new frontend job is added in both places (MEMORY D-325). `visual` is not a required check.
 - One short-lived branch per task or package: **`<type>/<task id>-<short-description>`**, e.g. `feat/T-012-letter-upload` (task ids from TASKS.md). A package names all its task ids, e.g. `feat/T-454-T-451-footer-and-aurora`.
 - The assistant does all Git and GitHub work: creates the branch, commits, pushes, opens the pull request, squash-merges it after the developer's review, checks the merge on GitHub, updates `main` and deletes the branch. **Which of these steps the developer approves by name: §1.2** (MEMORY D-115, D-320).
 - Exception: Dependabot opens its own branches (`dependabot/…`) and pull requests; their titles follow §11.2 through the prefixes in `.github/dependabot.yml`. They are reviewed and squash-merged like any other pull request, only with green CI. If a Docker update changes Python, Node.js or uv, the same version in `ci.yml` is changed in the same pull request (MEMORY D-153).
@@ -447,3 +447,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-22 | 0.25 | Leaner workflow (MEMORY D-320): §1.1 packages, design gaps and new findings; §1.4 test depth, basic pages and packages; §10.4 no baselines for basic pages, when a baseline is renewed; new §10.5 Test depth by risk; §11.1 branch of a package; §11.4 one task or one package per pull request, proof numbers in its text |
 | 2026-12-22 | 0.26 | Open points of MEMORY D-320 settled: §1.2, §11.1 a prompt approves its own steps up to its stop point, and what still needs a named approval; §10.5 longer high-risk list, normal backend work without mutation checks, new look on a high-risk page |
 | 2026-12-22 | 0.27 | §1.1a: no waiting for an OK before the code, as in §1.2; both explanations stay. §1.5: a full E2E run uses the default number of workers, with no other test suite beside it |
+| 2026-12-23 | 0.28 | §11.1: a job that `frontend` needs is covered by this required check and needs no change of the ruleset (MEMORY D-325) |
