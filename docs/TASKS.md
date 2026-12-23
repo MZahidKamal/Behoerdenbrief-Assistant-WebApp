@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.61
+**Document Version:** 1.62
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -2405,6 +2405,7 @@ Total: 456 tasks.
   - Depends on: T-242, T-235, T-234
   - Read: PRD H-02, H-04; SCREENS S-12
   - Learn: Viewing protected files
+  - Note: Plan for a PDF in a frame: `#toolbar=0`, an own download button and a link "open in a new tab" on every screen size; each action asks for its own new token. Open points: MEMORY D-215
 
 - [ ] **T-414** · Frontend: header box
   - Part: frontend
@@ -2651,6 +2652,7 @@ Total: 456 tasks.
   - Depends on: T-275, T-266, T-243
   - Read: PRD R-03–R-05; SCREENS S-12
   - Learn: Embedding a PDF
+  - Note: Plan for the PDF frame: `#toolbar=0`, an own download button and a link "open in a new tab" on every screen size; each action asks for its own new token. Open points: MEMORY D-215
 
 - [ ] **T-277** · Frontend: download with save dialog
   - Part: frontend
@@ -3664,3 +3666,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.59 | T-132 and T-133 done (one package, §1): the checks of uploaded files (MEMORY D-213); T-134 and T-135 wait for a fixed Pillow (K-96); Notes in T-134, T-135, T-215 and T-220. Next: T-136 + T-137 + T-138 |
 | 2026-12-23 | 1.60 | T-136, T-137 and T-138 done (one package, §1): the malware scanner as two services and its adapter (MEMORY D-214); T-137 has a new title and "Done when", because ClamAV is not in the worker image; Notes in T-135 and T-219 |
 | 2026-12-23 | 1.61 | T-139 and T-140 done (one package, §1): one-time download tokens and the download endpoint (MEMORY D-215); Notes in T-216, T-235, T-266, T-267, T-268 and T-339 |
+| 2026-12-23 | 1.62 | Notes in T-244 and T-276: the plan for a PDF in a frame (MEMORY D-215) |
