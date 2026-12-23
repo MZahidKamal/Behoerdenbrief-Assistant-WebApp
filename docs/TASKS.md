@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.64
+**Document Version:** 1.65
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -1591,6 +1591,7 @@ Total: 456 tasks.
   - Depends on: T-141
   - Read: RAG §2; ARCHITECTURE §3
   - Learn: Model availability by region
+  - Note: Check with a real call for each chosen model whether it accepts `temperature`. Some current models refuse a request that has it (MEMORY D-075)
 
 - [x] **T-143** · Table `transactions`
   - Part: backend
@@ -1624,19 +1625,21 @@ Total: 456 tasks.
   - Learn: Cost accounting per transaction
   - Note: Done on 2026-12-23. `record_token_usage` in `features/transactions/service.py` takes a `NewTokenUsage` and never commits. Nothing calls it yet. A rollback of the caller also removes the row; the open point is in T-219 (MEMORY D-216)
 
-- [ ] **T-147** · LLM provider interface
+- [x] **T-147** · LLM provider interface
   - Part: backend
   - Done when: `integrations/llm/base.py` defines requests (text, images, JSON schema, temperature) and results (text, token counts); docstrings explain each part
   - Depends on: T-006
   - Read: ARCHITECTURE §8; RULES §6
   - Learn: What an LLM call contains: messages, temperature, tokens
+  - Note: Done on 2026-12-24. `LlmProvider` has one method, `generate_answer`. A request has exactly one user message; T-159 adds the tool parts. An answer that is not complete is a result with an end reason, not an error (MEMORY D-075)
 
-- [ ] **T-148** · Fake LLM provider
+- [x] **T-148** · Fake LLM provider
   - Part: backend
   - Done when: `providers/fake.py` returns configured answers and token counts; tests
   - Depends on: T-147
   - Read: RULES §6
   - Learn: Testing AI code without a real model
+  - Note: Done on 2026-12-24. The test gives the answers and errors in order; no answer left fails the test. No setting chooses the fake yet; T-152 decides that (MEMORY D-075)
 
 - [ ] **T-149** · Gemini provider: text
   - Part: backend
@@ -1658,6 +1661,7 @@ Total: 456 tasks.
   - Depends on: T-150
   - Read: RAG §2
   - Learn: Two providers behind one interface
+  - Note: For a model that does not accept `temperature` (result of T-142), the provider leaves the value out of its request; a test proves it (MEMORY D-075)
 
 - [ ] **T-152** · LLM client: model selection
   - Part: backend
@@ -1673,19 +1677,21 @@ Total: 456 tasks.
   - Read: RAG §2; ARCHITECTURE §8
   - Learn: Retry and fallback strategies
 
-- [ ] **T-154** · Prompt file loading
+- [x] **T-154** · Prompt file loading
   - Part: backend
   - Done when: Prompts are loaded from `integrations/llm/prompts/<step>_v<n>.md` by the configured version; missing file → clear error; unit tests
   - Depends on: T-147
   - Read: RAG §7.1
   - Learn: Versioned prompts
+  - Note: Done on 2026-12-24. `load_prompt_file` takes the step and the version number. There is no real prompt file and no setting yet: each `PROMPT_VERSION_<STEP>` comes with the task that writes its prompt (MEMORY D-075)
 
-- [ ] **T-155** · Prompt building with data blocks
+- [x] **T-155** · Prompt building with data blocks
   - Part: backend
   - Done when: The user message is built from named blocks; `<` and `>` in untrusted text are escaped; unit tests including an injection example
   - Depends on: T-154
   - Read: RAG §7.2; SECURITY §10
   - Learn: Separating instructions from untrusted data
+  - Note: Done on 2026-12-24. `build_user_message_text` joins the blocks of a step. A knowledge block can have no URL, because a source can have none. Text inside a page image cannot be escaped (SECURITY §10, MEMORY D-075)
 
 - [ ] **T-156** **[Check K-23]** · Tool calling on Vertex AI
   - Part: backend
@@ -2249,6 +2255,7 @@ Total: 456 tasks.
   - Depends on: T-405, T-406, T-407, T-153
   - Read: RAG §1, §7.5, §8.1
   - Learn: Guardrails for marked output
+  - Note: The model reads the letter with `&lt;` and `&gt;` in place of `<` and `>` (RAG §7.2). Before the guardrail compares a `reference_value` with the letter, it turns both back in the model answer (MEMORY D-075)
 
 - [ ] **T-223** · Tools `list_authorities` and `get_authority_details`
   - Part: backend
@@ -2312,6 +2319,7 @@ Total: 456 tasks.
   - Depends on: T-230
   - Read: RAG §8.1–§8.2
   - Learn: Guardrails around LLM output
+  - Note: The model reads the letter with `&lt;` and `&gt;` in place of `<` and `>` (RAG §7.2). Before the quote check compares a quote with the letter, it turns both back in the model answer (MEMORY D-075)
 
 - [ ] **T-232** · Explanation without official sources
   - Part: backend
@@ -2508,6 +2516,7 @@ Total: 456 tasks.
   - Depends on: T-251, T-205
   - Read: API_DESIGN §4.6; PRD R-02, R-12
   - Learn: Limits and validation for chat
+  - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted. Use the cleaning function of `integrations/llm/prompt_building.py` (still private; this task makes it public), not a second one (MEMORY D-075)
 
 - [ ] **T-256** · Task `answer_reply_chat_message`
   - Part: backend
@@ -2719,6 +2728,7 @@ Total: 456 tasks.
   - Read: API_DESIGN §4.5; RAG §7.5, §7.8; MEMORY D-254
   - Learn: Two chats on one table
   - Note: No task of its own: this task only adds the letter chat, with its `chat_kind` and its service function, to the one chat task of T-256, because both chats use `letter_chat_messages.processing_status` (RULES §4.4, MEMORY D-274).
+  - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted, with the same cleaning function as in T-255 (MEMORY D-075)
 
 - [ ] **T-417** · Reply uses the current header
   - Part: backend
@@ -3678,3 +3688,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.62 | Notes in T-244 and T-276: the plan for a PDF in a frame (MEMORY D-215) |
 | 2026-12-23 | 1.63 | T-143, T-144, T-145 and T-146 done (one package): tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage (MEMORY D-216); Notes in T-167, T-212 and T-219 |
 | 2026-12-23 | 1.64 | Notes in T-353 (tokens of an evaluation run) and T-406 (inputs and settings of the translation step); §1 "Package": only the rule, no list of finished or next packages |
+| 2026-12-24 | 1.65 | T-147, T-148, T-154 and T-155 done (one package): LLM interface, fake provider, prompt file loading and prompt building with data blocks (MEMORY D-075); Notes in T-142 and T-151 (`temperature`), T-231 and T-408 (comparing with the letter), T-255 and T-416 (empty chat message) |

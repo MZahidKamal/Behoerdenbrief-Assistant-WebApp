@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.12
+**Document Version:** 1.13
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -203,9 +203,11 @@ server_side/
 │   │   │   ├── fake.py               # In-memory fake for tests
 │   │   │   └── have_i_been_pwned.py  # Have I Been Pwned range API adapter (T-390)
 │   │   ├── llm/
-│   │   │   ├── base.py               # Provider-independent interface
-│   │   │   ├── providers/            # One file per provider + fake.py for tests
+│   │   │   ├── base.py               # Provider-independent interface: request, result, LlmProvider protocol, errors
+│   │   │   ├── providers/            # One file per provider + fake.py for tests (scripted answers)
 │   │   │   ├── client.py             # Model selection, fallback, token usage
+│   │   │   ├── prompt_files.py       # Loads a prompt file by step and version (RAG §7.1)
+│   │   │   ├── prompt_building.py    # Builds the user message from data blocks and escapes untrusted text (RAG §7.2)
 │   │   │   ├── tools.py              # Provider-independent tool definition (name, description, input schema, handler) and result types
 │   │   │   ├── tool_calling.py       # Tool-calling loop: model asks for a tool → handler runs → result back → final answer (max rounds)
 │   │   │   └── prompts/              # Prompt templates
@@ -782,7 +784,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 
 **LLM fallback:** `integrations/llm/client.py` calls the primary model; on error, timeout or invalid output it retries once, then switches to the fallback model. Every call returns token usage, which the calling service records on the transaction (knowledge ingestion is recorded on the knowledge source instead, DATA_MODEL §3.4). Changing provider or model is a configuration change by the developer (PRD AI-02).
 
-**Fake integrations:** every adapter in `integrations/` has a fake version that returns fixed responses and calls no real service (e.g., `llm/providers/fake.py` returns a fixed explanation, and can be scripted to ask for given tool calls before answering; the fake email adapter only records what would have been sent). Which version runs is chosen by configuration (e.g., `LLM_PROVIDER=fake`). Used in automated tests, CI and E2E (see §9 for exceptions).
+**Fake integrations:** every adapter in `integrations/` has a fake version that calls no real service (e.g., `llm/providers/fake.py` gives the answers that the test has set, in order; from T-160 on these can also be tool calls; the fake email adapter only records what would have been sent). Which version runs is chosen by configuration (e.g., `LLM_PROVIDER=fake`). Used in automated tests, CI and E2E (see §9 for exceptions).
 
 What data is sent to each external service and how long they keep it: SECURITY.md.
 
@@ -968,7 +970,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS` | Chunking (500 / 800 / 75, RAG §5) |
 | `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RRF_K`, `RETRIEVAL_MIN_SIMILARITY` | Retrieval (6 / 20 / 60 / 0.50, RAG §6) |
 | `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` | Chat messages sent as history (10) and maximum length of a user message (1,000), RAG §7.3, §8.3 |
-| `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` | Active prompt file per step (RAG §7.1) |
+| `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` | Active prompt file per step (RAG §7.1). Each one is added by the task that writes the first prompt file of its step (MEMORY D-075) |
 | `ENCRYPTION_KEYS` | Application-level encryption keys by version (letter content, chat, personal profile data); old versions stay for reading. Format `1:<base64 key>,2:<base64 key>`: version 1–255, each key 32 random bytes in standard base64. Required (MEMORY D-121) |
 | `ENCRYPTION_KEY_CURRENT_VERSION` | Key version used for new encryption; must be one of the versions in `ENCRYPTION_KEYS`. Required. After a change, `reencrypt_with_current_key` converts older values |
 | `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md). One key of 32 random bytes in standard base64, no versions; must not be equal to any key in `ENCRYPTION_KEYS`. Required. Permanent: replaced only if it leaked (SECURITY §5.4, MEMORY D-124) |
@@ -1380,3 +1382,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.10 | §1: the PDF check of an upload runs in the API in a thread; §3.1: pypdf also checks uploads; §4.1: `core/uploaded_file_checks.py` and `core/pdf_checks.py` (T-132, T-133, MEMORY D-213) |
 | 2026-12-23 | 1.11 | The malware scanner as two services with their own networks, no longer in the worker image: §3.1, §4.1, §11.1 (`MALWARE_SCANNER_HOST`, `MALWARE_SCANNER_PORT` replace `CLAMAV_DATABASE_DIRECTORY`), §12.2, §12.3, §13.3, §13.5 (T-136 – T-138, MEMORY D-214) |
 | 2026-12-23 | 1.12 | §4.1, §4.3: feature `downloads`, `core/download_path.py` and `core/redis_client.py`; §11.1: `DOWNLOAD_TOKEN_TTL_SECONDS` removed, the 15 minutes are a constant (T-139, T-140, MEMORY D-215) |
+| 2026-12-24 | 1.13 | §4.1: `integrations/llm/prompt_files.py` and `prompt_building.py`; §8: the fake LLM provider gives the answers of the test; §11.1: `PROMPT_VERSION_TRANSLATION` and `PROMPT_VERSION_EXPLANATION_CHAT` new, the setting of the reply chat is now `PROMPT_VERSION_REPLY_CHAT_ANSWER`, and when a prompt version setting is added (T-147, T-148, T-154, T-155, MEMORY D-075) |
