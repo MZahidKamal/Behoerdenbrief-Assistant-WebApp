@@ -208,6 +208,10 @@ services:
     # test. This needs about 600 MB.
     mem_limit: 1g
     memswap_limit: 1g
+    # The image has a health check that asks clamd, but no clamd runs here. The
+    # adapter notices old signatures itself.
+    healthcheck:
+      disable: true
 
   # The web app in development mode, built from client_side/Dockerfile.
   client:
