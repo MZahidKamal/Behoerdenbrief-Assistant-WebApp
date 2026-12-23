@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.08
+**Document Version:** 1.09
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -174,6 +174,7 @@ server_side/
 │   │   ├── background_work.py        # Steps of background work on one row: claim with lock and start count, work, final failure (§7.9)
 │   │   ├── security.py               # Supabase JWT verification, MFA level check, admin session age
 │   │   ├── encryption.py             # AES-256-GCM with key versions; identity HMAC (SECURITY §5)
+│   │   ├── file_storage.py           # Builds the path, encrypts and stores a personal file, reads it back; public source PDFs as they are (SECURITY §7)
 │   │   ├── download_tokens.py        # One-time 15-minute download tokens in Redis (SECURITY §7)
 │   │   ├── dependencies.py           # get_database_session, get_current_user (with the general rate limit per user), get_active_user, get_plan_user, the route rate limits (authentication, upload, chat, export), require_admin_role
 │   │   ├── exceptions.py             # AppException base + global handlers (RFC 9457 Problem Details, API_DESIGN §3)
@@ -204,7 +205,10 @@ server_side/
 │   │   │   ├── tools.py              # Provider-independent tool definition (name, description, input schema, handler) and result types
 │   │   │   ├── tool_calling.py       # Tool-calling loop: model asks for a tool → handler runs → result back → final answer (max rounds)
 │   │   │   └── prompts/              # Prompt templates
-│   │   ├── storage.py                # Supabase Storage: upload, download, delete (files encrypted before upload)
+│   │   ├── storage/
+│   │   │   ├── base.py               # StorageAdapter protocol (upload, download, delete), the buckets with their limits, path check, errors
+│   │   │   ├── fake.py               # In-memory fake for tests
+│   │   │   └── supabase.py           # Supabase Storage adapter (T-130)
 │   │   ├── email.py                  # Mailjet: plain emails and emails with PDF attachment
 │   │   ├── web_push.py               # Web Push sending (VAPID)
 │   │   ├── payment.py                # Stripe: checkout, portal, prices, invoices, webhook verification
@@ -757,7 +761,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 | Supabase Postgres + pgvector | Business data and vectors (built-in backups) |
 | Supabase Auth | Users, sessions, verification codes, password reset, 2FA |
 | Have I Been Pwned (Pwned Passwords range API) | Leaked-password check at registration and password change; only the first 5 characters of the SHA-1 hash are sent (SECURITY §4.1, MEMORY D-170) |
-| Supabase Storage | Letter pages, reply PDFs, source PDFs |
+| Supabase Storage | Letter pages, reply PDFs, source PDFs, data exports; four private buckets (SECURITY §7, MEMORY D-212) |
 | Redis (Render Key Value) | Celery broker, rate limiting. Task results are ignored: nothing reads them, and no error text gets into Redis (MEMORY D-273) |
 | Stripe | Checkout, Customer Portal, prices, subscriptions, invoices, webhooks |
 | Mailjet | Reminder emails, reply PDFs ("Email me"), trial-end emails, Supabase Auth emails (SMTP) |
@@ -931,10 +935,6 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `SUPABASE_JWT_ISSUER` | The exact `iss` value of Supabase access tokens, `<project address>/auth/v1`, for example `http://127.0.0.1:54321/auth/v1` locally. Required. Its own setting, not built from `SUPABASE_URL` (SECURITY §4.3, MEMORY D-176) |
 | `SUPABASE_SECRET_KEY` | Secret API key (`sb_secret_…`) for server-side Storage and Auth admin access; sent only in the `apikey` header; never exposed to the frontend. Required; must start with `sb_secret_` (MEMORY D-052, D-183) |
 | `SUPABASE_PUBLISHABLE_KEY` | Publishable API key (`sb_publishable_…`) for the public Auth calls of the backend: sign-up, code check, new code, reset email and logout. Required; must start with `sb_publishable_` (MEMORY D-173, D-183) |
-| `STORAGE_BUCKET_LETTERS` | Letter pages bucket |
-| `STORAGE_BUCKET_REPLIES` | Reply drafts and versions bucket |
-| `STORAGE_BUCKET_SOURCES` | Knowledge source PDFs bucket |
-| `STORAGE_BUCKET_EXPORTS` | Data export ZIP bucket |
 | `REDIS_URL` | Redis connection of the rate limiter. Required. Scheme `redis` or `rediss`, a host and a valid port, the database in the path (for example `/0`); kept as a secret. Local values on Windows and in Docker: README "Local development" (MEMORY D-180) |
 | `TEST_REDIS_URL` | Redis database for the Redis tests only. Optional. The path must name a database from 1 to 15, no query, and not the same host, port and database as `REDIS_URL`, `TASK_QUEUE_REDIS_URL` or `TASK_RESULT_REDIS_URL`; the tests empty this database before each test (§9.2, MEMORY D-180, D-270) |
 | `TASK_QUEUE_REDIS_URL` | Redis connection of the Celery task queue (broker). Required. Same form as `REDIS_URL`: scheme `redis` or `rediss`, a host and a valid port, the database in the path; kept as a secret. Locally database 1: `redis://127.0.0.1:6379/1` on Windows, `redis://redis:6379/1` in Docker. Not named `CELERY_BROKER_URL`, because Celery reads that variable itself before the value the app gives it (MEMORY D-270) |
@@ -1100,6 +1100,7 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
 
 **Notes**
 
+- `supabase start` creates the four storage buckets of `supabase/config.toml` only for a new data volume. A local Supabase from before needs `supabase seed buckets` once (README, MEMORY D-212).
 - Celery does not officially support Windows; it always runs inside Docker.
 - Docker Desktop on Windows does not pass file change events into containers, so the `client` service checks the files every second (about 3 % of one CPU core when idle; MEMORY D-126). Running the frontend natively (`npm run dev`) is an acceptable alternative; stop the container first (`docker compose stop client`), because both use port 3000.
 - After a change in `client_side/package.json`, start with `docker compose up --build -V`, so the `client` service gets a new `node_modules` volume.
@@ -1138,7 +1139,8 @@ Workflow files in `.github/workflows/`. Branch strategy and pull request rules: 
 ```
 ci.yml — on every pull request to main and every push to main:
   backend job (runs in server_side/):
-    uv sync --locked
+    reserve the local Supabase ports 54320–54329 on the runner (MEMORY K-93)
+    → uv sync --locked
     → pip-audit on all packages of uv.lock (fails on any known vulnerability)
     → ruff check → ruff format --check → mypy
     → check the task progress view (docs/TASK.md fits docs/TASKS.md, RULES §11.4)
@@ -1338,3 +1340,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.06 | §7.9: the steps of one task start, lock, crashes and limits; §4.1: `core/background_work.py`, `worker/background_tasks.py`; §5 row "tasks"; §8, §11.1: task results are ignored; §9.2: the example of background work (T-126, T-127, MEMORY D-273) |
 | 2026-12-23 | 1.07 | §7.9: the job for stuck background work; §4.1: `TASK_MODULES` in `celery_app.py`, `restart_stuck_background_work` in `maintenance_tasks.py` (T-389, MEMORY D-274) |
 | 2026-12-23 | 1.08 | §7.7: the checks of `get_current_user` in their order, with the second factor of users with 2FA; §9.2: `auth.mfa_factors` in the TestDB (T-432, MEMORY D-211) |
+| 2026-12-23 | 1.09 | §4.1: `core/file_storage.py` and the package `integrations/storage/`; §8: data exports in Supabase Storage; §11.1: the four `STORAGE_BUCKET_` values removed, the names are an enum; §12.4: how a local Supabase gets the buckets (T-128 – T-131, MEMORY D-212); §13.3: the `backend` job reserves the database ports (MEMORY K-93) |

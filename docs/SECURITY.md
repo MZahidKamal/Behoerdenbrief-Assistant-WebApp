@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.38
+**Document Version:** 0.39
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -116,7 +116,7 @@ Registration, verification code, password reset, reactivation request, `/health`
 | Associated data | `table name + column name + row id`, so an encrypted value cannot be copied to another row or column |
 | Stored format | `key version (1 byte) + nonce (12 bytes) + ciphertext + authentication tag (16 bytes)` |
 | Columns | All `*_encrypted` columns (DATA_MODEL §1) |
-| Files | Every letter page, reply PDF and data export is encrypted the same way **before** upload to storage; associated data = storage path |
+| Files | Every letter page, reply PDF and data export is encrypted the same way **before** upload to storage; associated data = bucket and storage path, so a file copied to another path or bucket cannot be opened (MEMORY D-122) |
 | Code location | One helper module `core/encryption.py`; no other code calls the crypto library |
 | Failure | A value that fails authentication is never shown; the error is logged with the row id only |
 
@@ -157,10 +157,11 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 
 | Rule | Detail |
 |---|---|
-| Buckets | `letters`, `replies`, `sources`, `exports` — all **private** |
-| Access | Only the backend with the secret API key (`SUPABASE_SECRET_KEY`); the frontend never accesses storage directly |
-| Content | Letter pages, reply PDFs and exports are encrypted (§5.2); source PDFs (public official documents) are stored as they are |
-| Paths | Generated: `<user id>/<letter id>/<random uuid>`; user file names are never used |
+| Buckets | `letters`, `replies`, `sources`, `exports` — all **private**, defined in `supabase/config.toml`. Limit per file: 11 MiB in `letters` (10 MB plus the encryption), 50 MiB in the others. Allowed content type: `application/octet-stream` for the encrypted buckets, `application/pdf` for `sources` (MEMORY D-212) |
+| Access | Only the backend with the secret API key (`SUPABASE_SECRET_KEY`), sent only in the `apikey` header; the frontend never accesses storage directly |
+| Content | Letter pages, reply PDFs and exports are encrypted (§5.2); source PDFs (public official documents) are stored as they are. Features store files only through `core/file_storage.py`: its encrypted helpers refuse `sources`, and its helpers for public PDFs refuse every other bucket |
+| Paths | Generated; user file names are never used. Letters and replies: `<user id>/<letter id>/<random uuid>`; exports: `<user id>/<random uuid>`; sources: `<authority id>/<random uuid>`. Before every request the path is checked: only two or three lowercase UUIDs joined by `/`, so no path can leave its folder |
+| Overwriting | An upload never overwrites a file; an existing path is an error |
 | Viewing and download | No signed storage URLs. After an ownership check the API issues a **one-time download token valid for 15 minutes**, stored in Redis; the download endpoint checks the token, decrypts the file and streams it with `Content-Disposition` and `Cache-Control: no-store`. The endpoint sends the whole file in one response and does not offer partial (range) requests, so a single-use token works for the PDF preview **(verify with the browsers' PDF viewers)** |
 | PDF preview | The preview frame loads the same token-protected download endpoint. Download responses shown inline (PDF preview, original page view) may be framed only by the frontend origin (`frame-ancestors` with `FRONTEND_BASE_URL`); on phones the screen also offers "open in a new tab" (SCREENS §9 SC-O6) |
 | Deletion | Files are deleted together with their rows (DATA_MODEL §4, ARCHITECTURE §7.4) |
@@ -492,3 +493,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-18 | 0.36 | §2: reference numbers and staff contacts come from letter headers; §5.6 (new): case reference hash with `CASE_REFERENCE_HASH_KEY`; §9.1: translation and letter chat, placeholders without a reference number; §13: the new key; §15: no phone numbers in logs; §16: legal basis of staff contacts (K-69), export, rectification and retention of headers and cases (MEMORY D-250–D-256) |
 | 2026-12-20 | 0.37 | §15: browser Sentry with `@sentry/react`: off without a DSN, `dataCollection` off, the scrub list, no session pings or tracing; Sentry project settings for IP addresses, scrubbers and `$user.geo.**` (T-369, MEMORY D-302) |
 | 2026-12-23 | 0.38 | §4.1, §4.2: the API requires the second factor of a user with 2FA on every endpoint that needs a login, also after a password reset link, and refuses when row level security hides the factors (T-432, MEMORY D-211) |
+| 2026-12-23 | 0.39 | §5.2: the associated data of a file is bucket and path; §7: limits and content types of the buckets, the paths of all buckets and their check, no overwriting, files only through `core/file_storage.py` (T-128 – T-131, MEMORY D-212) |

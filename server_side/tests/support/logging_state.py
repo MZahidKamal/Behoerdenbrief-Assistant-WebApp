@@ -4,12 +4,16 @@ import logging
 from collections.abc import Iterator
 from contextlib import contextmanager
 
-from app.core.logging import UVICORN_LOGGER_NAMES
+from app.core.logging import HTTPX_LOGGER_NAME, UVICORN_LOGGER_NAMES
 
 # The logger of Celery's process pool. The worker changes it too.
 PROCESS_POOL_LOGGER_NAME = "multiprocessing"
 
-CHANGED_LOGGER_NAMES = (*UVICORN_LOGGER_NAMES, PROCESS_POOL_LOGGER_NAME)
+CHANGED_LOGGER_NAMES = (
+    *UVICORN_LOGGER_NAMES,
+    HTTPX_LOGGER_NAME,
+    PROCESS_POOL_LOGGER_NAME,
+)
 
 
 @contextmanager

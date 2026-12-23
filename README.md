@@ -54,6 +54,15 @@ ARCHITECTURE §12.4.
      TestDB is gone too.
    - After either of these two commands, run the command above again.
 
+   The four storage buckets are defined in `supabase/config.toml` (MEMORY
+   D-212). A new local Supabase gets them by itself at the first
+   `supabase start`. A local Supabase from before needs this command once,
+   from the repository root and while it is running. It deletes nothing:
+
+   ```powershell
+   supabase seed buckets
+   ```
+
 5. Add a local encryption key, a local identity hash key and a local rate
    limit IP hash key to `server_side/.env`. The app does not start without
    them (MEMORY D-121, D-124, D-181). In `server_side/`, make a new random key:
@@ -79,7 +88,8 @@ ARCHITECTURE §12.4.
    - `SUPABASE_JWT_ISSUER=http://127.0.0.1:54321/auth/v1`, always this value
      locally, also in Docker (MEMORY D-176).
    - `SUPABASE_SECRET_KEY=<the "Secret key" from supabase status>`. It must
-     start with `sb_secret_`. Only the API uses it, for the admin Auth calls.
+     start with `sb_secret_`. Only the backend uses it, for the admin Auth calls
+     and the file storage.
    - `SUPABASE_PUBLISHABLE_KEY=<the "Publishable key" from supabase status>`.
      It must start with `sb_publishable_`. The API uses it for the public Auth
      calls (sign-up, code check, new code, reset email, logout).

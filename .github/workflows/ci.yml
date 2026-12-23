@@ -53,6 +53,20 @@ jobs:
         with:
           persist-credentials: false
 
+      # Linux takes the port of an outgoing connection from a range that also
+      # holds the local Supabase ports (supabase/config.toml: 54320 to 54329).
+      # Then the database cannot start on its port. A reserved port is never
+      # taken this way, but a program can still ask for it by its number:
+      # https://docs.kernel.org/networking/ip-sysctl.html
+      # Writing replaces the whole list, so ports that are already reserved are
+      # written again. The step runs early, before many connections are opened.
+      - name: Reserve the database ports
+        run: |
+          reserved_ports="$(sysctl -n net.ipv4.ip_local_reserved_ports)"
+          sudo sysctl -w \
+            "net.ipv4.ip_local_reserved_ports=${reserved_ports:+$reserved_ports,}54320-54329"
+          sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports
+
       # Install uv and Python with the same versions as server_side/Dockerfile.
       # The uv cache is keyed on the lock file, so a new lock file gets a new cache.
       - name: Set up uv and Python
