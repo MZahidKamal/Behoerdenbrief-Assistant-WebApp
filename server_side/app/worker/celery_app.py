@@ -1,16 +1,19 @@
-"""The Celery app, its queues and the Beat schedule for periodic jobs.
+"""The Celery app and the Beat schedule for periodic jobs.
 
 The API and the worker share this code: the API sends tasks, and the worker
-runs them with `celery -A app.worker.celery_app worker -B` (ARCHITECTURE §12.2).
-The queues and the Beat schedule come in later tasks.
+runs them. Beat runs inside the worker and sends the planned tasks. The start
+command is in ARCHITECTURE §12.2.
 """
 
 import os
 
 from celery import Celery
+from celery.schedules import crontab
 
 from app.core.config import InvalidSettingsError, Settings, get_settings
+from app.core.date_and_time import BERLIN_TIME_ZONE
 from app.worker.task_base import register_worker_process_signals
+from app.worker.worker_logging import register_worker_logging_signals
 
 # Tasks and their results travel only as JSON. Pickle can run code that an
 # attacker put into Redis, so the worker accepts no other format.
@@ -19,6 +22,20 @@ TASK_AND_RESULT_SERIALIZER = "json"
 
 # The full name of the sample task, so it never clashes with a feature's task.
 PING_TASK_NAME = "app.worker.celery_app.ping"
+
+# The planned tasks that Beat sends (ARCHITECTURE §4). The times are Berlin
+# times. Never plan a daily task between 02:00 and 03:00: on the days of the
+# clock change, this hour is missing or comes twice (RULES §4.5).
+# `expires` (seconds) is shorter than the time between two runs. A run that no
+# worker took in this time is dropped, so runs do not pile up.
+BEAT_SCHEDULE: dict[str, dict[str, object]] = {
+    # A sample, so a manual check can see that Beat works. T-389 replaces it.
+    "ping-every-5-minutes": {
+        "task": PING_TASK_NAME,
+        "schedule": crontab(minute="*/5"),
+        "options": {"expires": 240},
+    },
+}
 
 # Celery reads these variables itself, and they win over the URLs this app
 # gives it (`celery/app/utils.py` in Celery 5.7.0). One of them could send the
@@ -69,15 +86,22 @@ def create_celery_app(settings: Settings) -> Celery:
         result_accept_content=ACCEPTED_CONTENT_TYPES,
         task_serializer=TASK_AND_RESULT_SERIALIZER,
         result_serializer=TASK_AND_RESULT_SERIALIZER,
+        # The schedule uses Berlin time, so a daily task keeps its local time in
+        # summer and winter. The times inside the messages stay in UTC.
+        timezone=BERLIN_TIME_ZONE.key,
+        enable_utc=True,
+        beat_schedule=BEAT_SCHEDULE,
     )
     return configured_celery_app
 
 
 celery_app = create_celery_app(get_settings())
 
-# Each worker process starts its event loop and engine after the fork. The API
-# imports this module too, but Celery sends the signals only in a worker.
+# Each worker process starts its event loop and engine after the fork, and the
+# worker writes its log lines like the API. The API imports this module too, but
+# Celery sends these signals only where tasks run.
 register_worker_process_signals()
+register_worker_logging_signals()
 
 
 @celery_app.task(name=PING_TASK_NAME)

@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import allure
+import asyncpg  # type: ignore[import-untyped]  # the package has no types
 import pytest
 from starlette.types import Message, Receive, Scope, Send
 
@@ -15,14 +16,18 @@ from app.core.logging import (
     APP_LOG_HANDLER_NAME,
     MASKED_DOWNLOAD_TOKEN,
     UVICORN_LOGGER_NAMES,
+    CeleryContextLogFilter,
     DownloadTokenMaskingLogFilter,
     JsonLogFormatter,
     RequestIdLogFilter,
     RequestIdMiddleware,
+    TaskIdLogFilter,
     TextLogFormatter,
     configure_logging,
     current_request_id,
+    current_task_id,
 )
+from tests.support.logging_state import keep_logging_state
 
 # An invented download token. Tests check that it never reaches a log line.
 EXAMPLE_DOWNLOAD_TOKEN = "invented-download-token-123"  # noqa: S105  (test value)
@@ -33,34 +38,13 @@ pytestmark = [allure.feature("server")]
 
 @pytest.fixture(autouse=True)
 def restore_logging_state() -> Iterator[None]:
-    """Save the global logging state and put it back after each test.
-
-    `configure_logging` changes the root logger and the Uvicorn loggers for
-    the whole process. Without this, one test could change the next one.
+    """Put the global logging state back after each test.
 
     Yields:
         Nothing. The test runs between the setup and the clean-up.
     """
-    # Save the root logger and the Uvicorn loggers.
-    root_logger = logging.getLogger()
-    saved_root_handlers = list(root_logger.handlers)
-    saved_root_level = root_logger.level
-    saved_uvicorn_states = {
-        name: (
-            list(logging.getLogger(name).handlers),
-            logging.getLogger(name).propagate,
-        )
-        for name in UVICORN_LOGGER_NAMES
-    }
-
-    yield
-
-    # Put everything back as it was.
-    root_logger.handlers[:] = saved_root_handlers
-    root_logger.setLevel(saved_root_level)
-    for name, (handlers, propagate) in saved_uvicorn_states.items():
-        logging.getLogger(name).handlers[:] = handlers
-        logging.getLogger(name).propagate = propagate
+    with keep_logging_state():
+        yield
 
 
 def _make_log_record(
@@ -248,6 +232,32 @@ def test_text_log_formatter_adds_exception_when_record_has_exception() -> None:
     assert "ValueError: Example error" in line
 
 
+def _make_log_record_with_database_error(*, in_group: bool) -> logging.LogRecord:
+    # The database repeats the value of the row, here one with an empty line.
+    database_error = asyncpg.UniqueViolationError("duplicate key value")
+    database_error.detail = "Key (street)=(Example\n\nStreet) already exists."
+    error = ExceptionGroup("Two errors", [database_error]) if in_group else None
+    try:
+        raise error or database_error
+    except Exception:
+        return logging.makeLogRecord({"msg": "Failed", "exc_info": sys.exc_info()})
+
+
+@pytest.mark.parametrize("in_group", [False, True])
+def test_text_log_formatter_hides_database_detail_when_value_has_empty_line(
+    in_group: bool,
+) -> None:
+    # Arrange
+    record = _make_log_record_with_database_error(in_group=in_group)
+
+    # Act
+    line = TextLogFormatter().format(record)
+
+    # Assert
+    assert "Street" not in line
+    assert "UniqueViolationError: duplicate key value" in line
+
+
 def test_configure_logging_uses_json_formatter_when_app_env_is_production() -> None:
     # Arrange
     settings = Settings(app_env="production", log_level="INFO")
@@ -383,6 +393,58 @@ def test_request_id_log_filter_adds_no_request_id_when_no_request_is_running() -
     # Assert
     assert is_written is True
     assert "request_id" not in record.__dict__
+
+
+def test_task_id_log_filter_adds_task_id_when_task_is_running() -> None:
+    # Arrange
+    record = _make_log_record()
+    reset_token = current_task_id.set("example-task-id")
+
+    # Act
+    try:
+        is_written = TaskIdLogFilter().filter(record)
+    finally:
+        current_task_id.reset(reset_token)
+
+    # Assert
+    assert is_written is True
+    assert record.__dict__.get("task_id") == "example-task-id"
+
+
+def test_task_id_log_filter_adds_no_task_id_when_no_task_is_running() -> None:
+    # Arrange: no task id is set.
+    record = _make_log_record()
+
+    # Act
+    is_written = TaskIdLogFilter().filter(record)
+
+    # Assert
+    assert is_written is True
+    assert "task_id" not in record.__dict__
+
+
+def test_celery_context_log_filter_removes_data_when_logger_is_celery() -> None:
+    # Arrange: Celery adds the arguments and the return value as `data`.
+    record = _make_log_record(name="celery.app.trace", data={"args": "('x',)"})
+
+    # Act
+    is_written = CeleryContextLogFilter().filter(record)
+
+    # Assert
+    assert is_written is True
+    assert "data" not in record.__dict__
+
+
+def test_celery_context_log_filter_keeps_data_when_logger_is_our_own() -> None:
+    # Arrange
+    record = _make_log_record(data="example")
+
+    # Act
+    is_written = CeleryContextLogFilter().filter(record)
+
+    # Assert
+    assert is_written is True
+    assert record.__dict__.get("data") == "example"
 
 
 @pytest.mark.parametrize(

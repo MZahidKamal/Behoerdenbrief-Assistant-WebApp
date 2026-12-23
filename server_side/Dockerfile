@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# One image for the API and, later, the worker (ARCHITECTURE §12.2).
+# One image for the API and the worker (ARCHITECTURE §12.2).
 # Build it in `server_side/`:  docker build -t behoerdenbrief-server .
 # Settings come as environment variables when the container starts; the
 # image itself never contains secrets or a `.env` file.

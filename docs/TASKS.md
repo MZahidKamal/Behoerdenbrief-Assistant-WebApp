@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.52
+**Document Version:** 1.53
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -15,7 +15,7 @@
 | Rule | Detail |
 |---|---|
 | Order | Work through the milestones in order and inside a milestone from top to bottom, unless "Depends on" allows otherwise. One task or one package at a time (RULES §1.1) |
-| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123 (done on 2026-12-23), next T-124. T-432 comes after M07 and before T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
+| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123 and T-124 + T-125 (both done on 2026-12-23), next T-126. T-432 comes after M07 and before T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
 | Basic pages | A frontend task for a page without an approved design builds a basic page, together with its backend, feature by feature (SCREENS §2.4) |
 | Size | One task = **one idea** = one pull request, or a part of the pull request of its package, readable in about 30–60 minutes, usually under ~150 changed lines including tests. If a task turns out bigger, the AI coding assistant proposes to split it (RULES §1.2) |
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
@@ -1248,17 +1248,19 @@ Total: 456 tasks.
   - Learn: Testing background work
   - Note: Done on 2026-12-23. A task test in `tests/tasks/` is a synchronous test with the fixture `eager_celery_app`: the runtime of a worker on the empty TestDB, and `delay` runs the task in the test. The sample task with database work is in `tests/support/celery_tasks.py`, not in the app, and is removed after its test. Decisions in MEMORY D-271.
 
-- [ ] **T-124** · Worker in Docker Compose
+- [x] **T-124** · Worker in Docker Compose
   - Done when: `worker` service (same image, `-B`, exactly one instance); `docker compose up` starts it
   - Depends on: T-120, T-031
   - Read: ARCHITECTURE §12.3
   - Learn: Running several roles from one image
+  - Note: Done on 2026-12-23 in one package with T-125. The service runs two task processes and Beat as the non-root user; a second instance is refused by the fixed container name. The worker writes its log lines like the API, with the task id and without the arguments. Celery does not reload code: after a change of backend code `docker compose restart worker`. Error texts of the database show no values in the log (MEMORY K-90). Decisions in MEMORY D-272.
 
-- [ ] **T-125** · Beat schedule
+- [x] **T-125** · Beat schedule
   - Done when: A schedule in `celery_app.py` with one sample periodic task that runs locally
   - Depends on: T-124
   - Read: ARCHITECTURE §4
   - Learn: Scheduled tasks with Celery Beat
+  - Note: Done on 2026-12-23. `BEAT_SCHEDULE` sends `ping` every 5 minutes; a run expires after 4 minutes, so runs do not pile up. The schedule uses Berlin time. A run whose time passed while the worker was down is skipped when the container is new, so a daily job selects everything that is due (MEMORY K-89). Decisions in MEMORY D-272.
 
 - [ ] **T-126** · Task retries and error codes
   - Done when: A task base retries temporary errors with backoff and stores an error code when a task finally fails; tasks use `acks_late=True` and `reject_on_worker_lost=True`, so a task whose worker crashed is delivered again; tests
@@ -1266,6 +1268,7 @@ Total: 456 tasks.
   - Read: RULES §7; ARCHITECTURE §8
   - Learn: Retries with exponential backoff
   - Note: A hard time limit of Celery (`time_limit`) must be more than 10 seconds above the `timeout_seconds` of `run_async`, because the clean-up after our limit can take up to 10 seconds (MEMORY D-271)
+  - Note: A finally failed task stores only an error code, and no error text with personal data reaches the Redis result (MEMORY D-272, K-90)
 
 - [ ] **T-127** · Tasks safe to run twice
   - Done when: A pattern (helper and example) loads the current status first and does nothing when the work is done or the item is gone; tests
@@ -1278,7 +1281,7 @@ Total: 456 tasks.
   - Depends on: T-125, T-127
   - Read: RULES §4.2, §4.4; ARCHITECTURE §5, §11
   - Learn: Recovering background work that was never started or never finished
-  - Note: Later tasks that enqueue after commit register their kind here: letters (`process_letter`), reply previews, drafts, chat answers, data exports, knowledge sources (MEMORY D-057). Where the restart count is stored (a column per table or Redis) and the error code name are decided in this task, with an update of DATA_MODEL and API_DESIGN §3.4 if needed.
+  - Note: Later tasks that enqueue after commit register their kind here: letters (`process_letter`), reply previews, drafts, chat answers, data exports, knowledge sources (MEMORY D-057). Where the restart count is stored (a column per table or Redis) and the error code name are decided in this task, with an update of DATA_MODEL and API_DESIGN §3.4 if needed. The periodic task replaces the sample entry `ping-every-5-minutes` in `BEAT_SCHEDULE` (`celery_app.py`), with an `expires` shorter than its interval (MEMORY D-272).
 
 
 ### M08 Files
@@ -3162,3 +3165,4 @@ Total: 456 tasks.
 | 2026-12-22 | 1.50 | T-446 and T-456 done (package 3, §1): S-13 Profile v2.3 with the Security section and the shared 2FA settings (MEMORY D-323, K-86 done). Next: package 4, T-449 + T-447 |
 | 2026-12-23 | 1.51 | T-449 and T-447 done (package 4, §1): S-16 Admin access gate v1.3 and S-25 Not found v2.1 (MEMORY D-324). The approved page designs are built and the design work pauses (MEMORY D-320). Next: M07 from T-121 |
 | 2026-12-23 | 1.52 | T-121, T-122 and T-123 done (one package, §1): the event loop thread, one transaction per task and task tests in eager mode (MEMORY D-271). Next: T-124 |
+| 2026-12-23 | 1.53 | T-124 and T-125 done (one package, §1): the Compose service `worker` with embedded Beat and the Beat schedule with a sample task (MEMORY D-272); Notes in T-126 and T-389. Next: T-126 |
