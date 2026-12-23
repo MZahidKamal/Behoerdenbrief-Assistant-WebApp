@@ -21,8 +21,9 @@ htmlcov/
 allure-results/
 allure-report/
 
-# Tests are not needed to run the app.
+# Tests and repository scripts are not needed to run the app.
 tests/
+scripts/
 
 # IDE folders, Git data and text documents.
 .idea/

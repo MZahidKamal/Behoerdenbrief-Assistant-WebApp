@@ -25,7 +25,7 @@ repos:
 
       - id: mypy
         name: mypy (strict)
-        entry: uv run --directory server_side mypy app tests
+        entry: uv run --directory server_side mypy app tests scripts
         language: system
         files: ^server_side/(.*\.py|pyproject\.toml)$
         pass_filenames: false

@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.04
+**Document Version:** 1.05
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -235,6 +235,8 @@ server_side/
 ├── migrations/                       # Alembic
 ├── seed/
 │   └── initial_data.toml             # Seed data (DATA_MODEL §12)
+├── scripts/                          # Repository scripts, standard library only; not part of the Docker image
+│   └── update_task_progress.py       # Builds the progress view docs/TASK.md from docs/TASKS.md (RULES §11.4)
 ├── tests/                            # Mirrors app/ structure (see §9)
 ├── Dockerfile                        # One image for API and worker (§12.2)
 ├── .dockerignore
@@ -869,6 +871,7 @@ Run manually with the real LLM against a fixed set of anonymised letters of all 
 | TypeScript lint | ESLint | CI (and IDE) |
 | TypeScript types | `tsc --noEmit` (strict) | CI |
 | API types in sync | Regenerate `openapi.json` and `schema.d.ts`; CI fails if either changed | CI |
+| Progress view in sync | `update_task_progress.py --check`; CI fails if `docs/TASK.md` does not fit `docs/TASKS.md` | CI |
 | Docker image builds | `docker build` of `server_side` | CI |
 | Coverage | pytest-cov ≥ 80 % backend, Vitest coverage ≥ 70 % frontend (RULES §10.1) | CI (fails below) |
 
@@ -1100,6 +1103,7 @@ ci.yml — on every pull request to main and every push to main:
     uv sync --locked
     → pip-audit on all packages of uv.lock (fails on any known vulnerability)
     → ruff check → ruff format --check → mypy
+    → check the task progress view (docs/TASK.md fits docs/TASKS.md, RULES §11.4)
     → supabase db start (pinned Supabase CLI) → create TestDB
     → Redis service container (same image version as docker-compose.yml);
       TEST_REDIS_URL names its database 15
@@ -1292,3 +1296,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.02 | §9.1, §13.3: the `frontend` job is split into `frontend-checks`, `frontend-e2e` (3 shards) and the last job `frontend`, which stays the required check (MEMORY D-325) |
 | 2026-12-23 | 1.03 | §1 principle 8: the Celery version is 5.7.0; it still has no native async tasks (T-121, MEMORY D-271) |
 | 2026-12-23 | 1.04 | §12.2, §12.3, §13.1: the real worker command and the Compose service `worker`; §4.1: `worker/worker_logging.py` (T-124, T-125, MEMORY D-272) |
+| 2026-12-23 | 1.05 | §4.1: folder `scripts/` with `update_task_progress.py`; §10, §13.3: the `backend` job checks the progress view `docs/TASK.md` (MEMORY D-160) |

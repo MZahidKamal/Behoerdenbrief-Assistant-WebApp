@@ -65,7 +65,8 @@ convention = "google"
 quote-style = "double"
 line-ending = "lf"
 
-# mypy: static type checks in strict mode for `app` and `tests`. RULES §4.6, MEMORY D-103.
+# mypy: static type checks in strict mode for `app`, `tests` and `scripts`.
+# RULES §4.6, MEMORY D-103.
 [tool.mypy]
 python_version = "3.14"
 strict = true

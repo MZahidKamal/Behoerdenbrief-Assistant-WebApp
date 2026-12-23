@@ -153,4 +153,5 @@ reload changed code. After a change of backend code, run
 - [DESIGN_HANDOFF](docs/DESIGN_HANDOFF.md) — handoff to the design team: rules, page status, output format
 - [RULES](docs/RULES.md) — development rules
 - [TASKS](docs/TASKS.md) — build plan
+- [TASK](docs/TASK.md) — progress view of all tasks, built from TASKS
 - [MEMORY](docs/MEMORY.md) — decisions and open checks
