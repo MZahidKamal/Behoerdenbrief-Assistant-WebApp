@@ -31,11 +31,15 @@ from tests.factories.transactions import (
     OPERATIONS_WITHOUT_TRANSACTION,
     build_token_usage,
     build_token_usage_column_values,
-    build_transaction,
 )
 from tests.support.database_cleanup import empty_application_tables
 from tests.support.database_errors import get_sqlstate_of_statement
-from tests.support.database_rows import add_and_flush, add_new_user
+from tests.support.database_rows import (
+    add_and_flush,
+    add_new_transaction,
+    add_new_user,
+    count_rows,
+)
 from tests.support.default_rights import DATA_API_ROLE_NAMES, read_table_rights
 from tests.support.migrations import (
     open_default_rights_at_revision,
@@ -74,13 +78,6 @@ EXPECTED_TOKEN_USAGES_INDEX_DEFINITIONS = [
 ]
 
 
-async def _add_transaction_id(session: AsyncSession) -> UUID:
-    user = await add_new_user(session)
-    transaction = build_transaction(user.id)
-    await add_and_flush(session, transaction)
-    return transaction.id
-
-
 async def _add_mcp_access_token_id(session: AsyncSession) -> UUID:
     admin_user = await add_new_user(session)
     mcp_access_token = build_mcp_access_token(admin_user.id)
@@ -93,15 +90,10 @@ async def _add_token_usage(
     operation_type: str = TokenUsageOperationType.EXPLANATION,
     **column_values: object,
 ) -> TokenUsage:
-    transaction_id = await _add_transaction_id(session)
-    token_usage = build_token_usage(transaction_id, operation_type, **column_values)
+    transaction = await add_new_transaction(session)
+    token_usage = build_token_usage(transaction.id, operation_type, **column_values)
     await add_and_flush(session, token_usage)
     return token_usage
-
-
-async def _count_token_usages(session: AsyncSession) -> int:
-    count_result = await session.execute(select(func.count()).select_from(TokenUsage))
-    return count_result.scalar_one()
 
 
 async def test_token_usage_saves_with_database_defaults(
@@ -138,7 +130,7 @@ async def test_insert_token_usage_fails_when_required_value_is_missing(
     allure.dynamic.story("DATA_MODEL §3.4")
 
     # Arrange: a plain INSERT without the column.
-    transaction_id = await _add_transaction_id(test_database_session)
+    transaction_id = (await add_new_transaction(test_database_session)).id
     column_values = build_token_usage_column_values(transaction_id)
     del column_values[missing_column_name]
     token_usages_table = Base.metadata.tables["token_usages"]
@@ -159,7 +151,7 @@ async def test_token_usage_accepts_every_operation_in_its_valid_form(
     allure.dynamic.story("RAG §7.1")
 
     # Arrange
-    transaction_id = await _add_transaction_id(test_database_session)
+    transaction_id = (await add_new_transaction(test_database_session)).id
     statement = insert(TokenUsage).values(
         build_token_usage_column_values(transaction_id, operation_type)
     )
@@ -205,7 +197,7 @@ async def test_token_usage_rejects_wrong_transaction_for_operation(
 
     # Arrange: turn the rule around. An operation of a letter gets no
     # transaction, and the two other operations get one.
-    transaction_id = await _add_transaction_id(test_database_session)
+    transaction_id = (await add_new_transaction(test_database_session)).id
     wrong_transaction_id = (
         transaction_id if operation_type in OPERATIONS_WITHOUT_TRANSACTION else None
     )
@@ -359,7 +351,7 @@ async def test_number_columns_accept_their_smallest_value(
     allure.dynamic.story("DATA_MODEL §3.4")
 
     # Arrange
-    transaction_id = await _add_transaction_id(test_database_session)
+    transaction_id = (await add_new_transaction(test_database_session)).id
     statement = insert(TokenUsage).values(
         build_token_usage_column_values(transaction_id) | {column_name: smallest_value}
     )
@@ -389,7 +381,7 @@ async def test_number_columns_reject_a_smaller_value(
     allure.dynamic.story("DATA_MODEL §3.4")
 
     # Arrange
-    transaction_id = await _add_transaction_id(test_database_session)
+    transaction_id = (await add_new_transaction(test_database_session)).id
     column_values = build_token_usage_column_values(transaction_id) | {
         column_name: too_small_value
     }
@@ -469,7 +461,7 @@ async def test_delete_token_usage_is_refused_when_one_row_is_deleted(
 
     # Assert
     assert sqlstate == TRIGGER_ERROR_SQLSTATE
-    assert await _count_token_usages(test_database_session) == 1
+    assert await count_rows(test_database_session, TokenUsage) == 1
 
 
 async def test_delete_token_usage_is_refused_when_many_rows_are_deleted(
@@ -488,7 +480,7 @@ async def test_delete_token_usage_is_refused_when_many_rows_are_deleted(
 
     # Assert
     assert sqlstate == TRIGGER_ERROR_SQLSTATE
-    assert await _count_token_usages(test_database_session) == 3
+    assert await count_rows(test_database_session, TokenUsage) == 3
 
 
 async def test_delete_token_usage_error_names_the_table(
@@ -517,7 +509,7 @@ async def test_cleanup_empties_token_usages(
     await empty_application_tables(connection)
 
     # Assert
-    assert await _count_token_usages(test_database_session) == 0
+    assert await count_rows(test_database_session, TokenUsage) == 0
 
 
 async def test_token_usages_table_has_only_the_delete_trigger(

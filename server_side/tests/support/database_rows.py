@@ -3,10 +3,13 @@
 A helper lives here once, never as a private copy in a second test file.
 """
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.database import Base, create_session_factory
+from app.features.transactions.models import Transaction
 from app.features.users.models import User
+from tests.factories.transactions import build_transaction
 from tests.factories.users import build_user
 
 
@@ -33,6 +36,35 @@ async def add_new_user(session: AsyncSession) -> User:
     user = build_user()
     await add_and_flush(session, user)
     return user
+
+
+async def add_new_transaction(session: AsyncSession) -> Transaction:
+    """Save a new transaction of a new user with invented data.
+
+    Args:
+        session: The session of the test.
+
+    Returns:
+        The saved transaction, with the values that the database set.
+    """
+    user = await add_new_user(session)
+    transaction = build_transaction(user.id)
+    await add_and_flush(session, transaction)
+    return transaction
+
+
+async def count_rows(session: AsyncSession, model: type[Base]) -> int:
+    """Count all rows of one table, as the session of the test sees them.
+
+    Args:
+        session: The session of the test.
+        model: The model of the table.
+
+    Returns:
+        The number of rows.
+    """
+    count_result = await session.execute(select(func.count()).select_from(model))
+    return count_result.scalar_one()
 
 
 async def save_and_commit_rows(engine: AsyncEngine, *rows: object) -> None:
