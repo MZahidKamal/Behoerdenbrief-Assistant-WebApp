@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.80
+**Document Version:** 1.81
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -801,6 +801,25 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Limit that stays: the wait of the handler knows only its own tab. When 2FA is turned on in another tab, an old request that ends in the short moment before the new session is saved logs this browser out.
 - Alternatives (not chosen): a claim in the token; a copy in our table; a call to the Auth API per request; the setting `row_security = off`, with which Postgres raises the error itself, because it holds for the whole connection and every table; the check only on single endpoints; no code step in the reset, with support for these users.
 - Details: SECURITY §4.1, §4.2; API_DESIGN §2.2, §4.3; ARCHITECTURE §7.7, §9.2; SCREENS S-03, S-06; TASKS T-432; MEMORY D-172, D-177, D-194, D-236, D-292, K-71, K-92
+
+#### D-212 · 2026-12-23 · T-128 – T-131: private buckets, storage adapter and encrypted file storage
+- Decision (developer), buckets: the four private buckets are in `supabase/config.toml`. `letters` has a limit of 11 MiB, because encryption adds 29 bytes to a file of 10 MB; the others have the general limit of 50 MiB. Content type: `application/octet-stream` for the encrypted buckets, `application/pdf` for `sources`. The names are the enum `StorageBucket`, not settings, because they are the same in every environment; the four `STORAGE_BUCKET_` values are not built. A test compares the enum and the rules with the file.
+- Decision (developer), adapter: `StorageAdapter` has `upload_file`, `download_file` and `delete_files`. An upload never overwrites. A missing file is an own error at the download and counts as deleted at the delete; an empty list sends no request. Only `StorageUnavailableError` is temporary (network, time limit, 5xx, 429). A missing file, an existing path and a refused request are not. No path, key or content is in an error or log line of the adapter.
+- Decision (developer), paths: only two or three lowercase UUIDs joined by "/", checked before every request. Letters and replies `<user id>/<letter id>/<random uuid>`, exports `<user id>/<random uuid>`, sources `<authority id>/<random uuid>`.
+- Decision (developer), encryption: one helper builds the path, encrypts in a thread and uploads; one downloads and decrypts. The associated data binds bucket and path (D-122). The encrypted helpers refuse `sources`, and the helpers for public PDFs accept only `sources`, so personal data cannot be stored unencrypted by mistake. Nothing is in the app state yet (T-140, T-216).
+- Decision (own choices, accepted by the developer):
+  - The helpers are in `app/core/file_storage.py`: four features need them, and `integrations/` has no business rules, such as which bucket is encrypted (ARCHITECTURE §5).
+  - One more error, `StorageFileTooLargeError`, not temporary: a file above the limit of its bucket, at the upload and at the download. A download stops reading at the limit.
+  - Time limits: 10 s per step and 60 s per request. No redirects, so the key never goes to another address.
+  - The new error is raised outside the `except` block and has no httpx error attached, because an httpx text can hold a header and so the key.
+  - The logger of httpx is set to `WARNING` in `configure_logging`. It wrote the full address of every request at `INFO`, so also the user id of an admin call to Supabase Auth and every storage path.
+  - The log line of a failed decryption keeps bucket and path (D-122). The path holds only ids.
+- Answers of the Storage API, read in the source of v1.98.8 and all confirmed with the local Supabase: most errors have the HTTP status 400; the real status and a `code` are in the JSON body (`statusCode`, `code`, `error`, `message`). `NoSuchKey` 404, `KeyAlreadyExists` 409, `EntityTooLarge` 413, `InvalidMimeType` 415, `NoSuchBucket` 404 (counts as refused, because then the setup is wrong). From the source only: `LockTimeout` is a 503 inside a 400. A delete answers 200 with only the files that were really there, at most 1000 paths per request.
+- Real check in the server container: 49 of 49 points right, among them the secret key in `apikey` alone, encrypted bytes in the bucket, the refusals for the publishable key, for no key and for the public address, and a log at `DEBUG` without ids or keys. All buckets were empty after it.
+- Limits that stay: a file uploaded before a rolled back transaction has no row (T-216). An upload that ends at the time limit can still be stored. With the publishable key a delete answers 200 with an empty list and deletes nothing; the app cannot meet this, because `SUPABASE_SECRET_KEY` must start with `sb_secret_`.
+- An existing local Supabase gets the buckets with `supabase seed buckets`; it deletes no bucket of ours and no file. `supabase start` creates them only for a new data volume.
+- Alternatives (not chosen): bucket names as settings; the HTTP status alone as the reason of an error; an upload that overwrites; one helper with a switch for encryption; the helpers in `integrations/storage/`.
+- Details: SECURITY §5.2, §7; ARCHITECTURE §4.1, §8, §11.1, §12.4; RULES §8; README "Local development"; TASKS T-128 – T-131, T-140, T-216, T-340; MEMORY D-122, D-183, D-273, K-93, K-94
 
 ### 2.4 AI and RAG (D-060 – D-079)
 
@@ -1878,6 +1897,8 @@ Status: `open` until checked; then `done` with result and date.
 | K-90 | The error text of a failed SQL statement can hold its values (T-124) | Done. Log: `hide_parameters=True` in `create_database_engine`, and the log formatters hide what Postgres and asyncpg repeat themselves: the DETAIL line of a violation, and the main text of a `DataError` (a value of the wrong type). The error type, the constraint name and the traceback stay. Redis (T-126): tasks ignore their results, so Celery stores no result and no error, and the message of a retry has no error text (D-273). 2026-12-23 |
 | K-91 | The text of a pydantic `ValidationError` can hold input values and reach the log through a traceback (T-126) | Models that parse AI answers or other personal data set `hide_input_in_errors=True`, as `app/core/config.py` already does; to be done with the first such model |
 | K-92 | A user with 2FA who loses the authenticator app cannot log in and cannot reset the password: both ask for the code, and there are no recovery codes (T-432) | Support removes the factor by hand in Supabase; to be decided before the launch (MEMORY D-211) |
+| K-93 | The job `backend` can fail in "Start the database" because a port of the local Supabase is in use. CI run 51340553492 on `main` (2026-12-23, after #221): `failed to bind host port 0.0.0.0:54322/tcp: address already in use`; no test ran. Who used the port is not proven. Likely cause: the port is in the range 32768 to 60999, from which Linux takes the ports of outgoing connections | The job reserves the ports 54320 to 54329 right after the checkout (`net.ipv4.ip_local_reserved_ports`), so Linux no longer gives them to outgoing connections. A program that asks for such a port by its number still gets it. When the failure comes again, the cause is another one. 2026-12-23 |
+| K-94 | Supabase Storage limits the size of one file: 50 MB on the Free plan, up to 500 GB on paid plans (Supabase docs, checked on 2026-12-23). A data export with many letters can be larger (T-131) | To be decided in T-340, for example several files or a paid plan (MEMORY D-212) |
 
 ## 4. Models and Evaluation Results
 
@@ -2116,3 +2137,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.78 | D-273 (retries, final failure and safe second runs of background tasks, T-126 and T-127); K-90 done, also for Redis; K-91 new |
 | 2026-12-23 | 1.79 | D-274 (stuck background work is sent again, T-389); Status lines on D-272 and D-273; §3.2 review at the end of M07: K-88 closed, K-82 and K-83 planned for the next package that changes `client_side` |
 | 2026-12-23 | 1.80 | D-211 (the API requires the second factor on every user endpoint, T-432); also a refusal when row level security hides the factors; Status line on D-292; K-59, K-71 and K-82 done; K-83 moves to the next package with visual changes; K-92 new |
+| 2026-12-23 | 1.81 | D-212 (private buckets, storage adapter and encrypted file storage, T-128 – T-131); K-93 (busy database port in CI) and K-94 (size limit of one file) new |

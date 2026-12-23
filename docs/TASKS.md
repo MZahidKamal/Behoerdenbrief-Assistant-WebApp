@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.57
+**Document Version:** 1.58
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -15,7 +15,7 @@
 | Rule | Detail |
 |---|---|
 | Order | Work through the milestones in order and inside a milestone from top to bottom, unless "Depends on" allows otherwise. One task or one package at a time (RULES §1.1) |
-| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123, T-124 + T-125, T-126 + T-127 and T-389 (all done on 2026-12-23), so M07 is complete. T-432 is done too (2026-12-23). Next is T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
+| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123, T-124 + T-125, T-126 + T-127 and T-389 (all done on 2026-12-23), so M07 is complete. T-432 is done too (2026-12-23), and so is the first package of M08: T-128 + T-129 + T-130 + T-131 (2026-12-23). Next is T-132. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
 | Basic pages | A frontend task for a page without an approved design builds a basic page, together with its backend, feature by feature (SCREENS §2.4) |
 | Size | One task = **one idea** = one pull request, or a part of the pull request of its package, readable in about 30–60 minutes, usually under ~150 changed lines including tests. If a task turns out bigger, the AI coding assistant proposes to split it (RULES §1.2) |
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
@@ -1467,34 +1467,38 @@ Total: 456 tasks.
 
 ### M08 Files
 
-- [ ] **T-128** · Storage buckets
+- [x] **T-128** · Storage buckets
   - Part: backend
   - Done when: Private buckets `letters`, `replies`, `sources`, `exports` are defined in `supabase/config.toml` and exist in the local Supabase
   - Depends on: T-388, T-432
   - Read: SECURITY §7
   - Learn: Private object storage
+  - Note: Done on 2026-12-23 in one package with T-129, T-130 and T-131. The names are the enum `StorageBucket`, not settings, and a test compares the enum, the limits and the content types with `config.toml`. A local Supabase from before needs `supabase seed buckets` once (README). Decisions in MEMORY D-212.
 
-- [ ] **T-129** · Storage adapter interface and fake
+- [x] **T-129** · Storage adapter interface and fake
   - Part: backend
   - Done when: Interface for upload, download and delete by path; in-memory fake; tests
   - Depends on: T-006
   - Read: ARCHITECTURE §8
   - Learn: Interfaces for external services
+  - Note: Done on 2026-12-23. The interface, the errors and the path check are in `app/integrations/storage/base.py`. The same tests run against the fake and against the real adapter with a simulated Supabase. Decisions in MEMORY D-212.
 
-- [ ] **T-130** · Supabase storage adapter
+- [x] **T-130** · Supabase storage adapter
   - Part: backend
   - Done when: The real adapter; a manual check uploads and downloads a file in the local Supabase
   - Depends on: T-129, T-128
   - Read: ARCHITECTURE §8; SECURITY §7
   - Learn: Object storage APIs
+  - Note: Done on 2026-12-23. The adapter reads the real status and the error code from the JSON body, because the Storage API sends most errors as HTTP 400. httpx no longer writes addresses into the log (RULES §8). The check with the local Supabase passed in the server container. Decisions in MEMORY D-212.
 
-- [ ] **T-131** · Encrypted file storage
+- [x] **T-131** · Encrypted file storage
   - Part: backend
   - Done when: A service helper creates paths, encrypts files before upload and decrypts after download; tests with the fake
   - Depends on: T-129, T-043
   - Read: SECURITY §5.2, §7
   - Learn: Encrypting files at rest
   - Note: Data exports have no letter id, so the path pattern `<user id>/<letter id>/<random uuid>` of SECURITY §7 does not fit them. This task decides their own pattern (for example `<user id>/<random uuid>`) and updates SECURITY §7. The file helpers of T-043 use `file|<bucket>|<storage path>` as associated data (MEMORY D-122).
+  - Note: Done on 2026-12-23. The helpers are in `app/core/file_storage.py`: two for encrypted files and two for public source PDFs, and each pair refuses the buckets of the other. Exports have the path `<user id>/<random uuid>`. No route, service or worker uses them yet. Decisions in MEMORY D-212.
 
 - [ ] **T-132** · Upload checks: size and type
   - Part: backend
@@ -1559,6 +1563,7 @@ Total: 456 tasks.
   - Read: API_DESIGN §4.7; SECURITY §7
   - Learn: Streaming files from an API
   - Note: Inline responses send `frame-ancestors` with the frontend origin; attachment responses keep `'none'` (SECURITY §12, MEMORY D-059)
+  - Note: The storage adapter is not in the app state yet. This task or T-216, whichever comes first, puts it there. Files are read with `read_encrypted_file` (MEMORY D-212)
 
 
 ### M09 LLM Integration
@@ -2128,6 +2133,7 @@ Total: 456 tasks.
   - Depends on: T-215, T-131, T-036, T-123
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.1 steps 1–6
   - Learn: Transactions spanning database and storage
+  - Note: The storage is not part of the database transaction: a file that was uploaded before a rolled back transaction stays without a row. The caller deletes it when the transaction fails. An upload that ends at the time limit can be stored too, although it raised an error. This task decides how leftover files are found (MEMORY D-212)
 
 - [ ] **T-217** · `GET /letters`
   - Part: backend
@@ -3151,6 +3157,7 @@ Total: 456 tasks.
   - Depends on: T-339, T-127
   - Read: PRD H-06
   - Learn: Building archives safely
+  - Note: Supabase Storage limits the size of one file (50 MB on the Free plan), and our bucket `exports` has a limit of 50 MiB. An export with many letters can be larger. This task decides what happens then (MEMORY K-94)
 
 - [ ] **T-341** · Task `delete_expired_data_exports`
   - Part: backend
@@ -3634,3 +3641,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.55 | T-126 and T-127 done (one package, §1): retries, saved failures and safe second runs of background tasks (MEMORY D-273); Notes in T-219 and T-389. Next: T-389 |
 | 2026-12-23 | 1.56 | T-389 done: stuck background work is sent again (MEMORY D-274); its "Done when" text says what was built; one line more in the open point of T-219; Notes in T-185, T-186, T-256 and T-416 (one task per status column). M07 is complete. Next: T-432 |
 | 2026-12-23 | 1.57 | T-432 done: the API requires the second factor of a user with 2FA on every user endpoint, and the password reset asks for the code (MEMORY D-211, K-92). Next: T-128 |
+| 2026-12-23 | 1.58 | T-128, T-129, T-130 and T-131 done (one package, §1): the private buckets, the storage adapter and the encrypted file storage (MEMORY D-212); Notes in T-140, T-216 (files without a row) and T-340 (size limit of one file, K-94). Next: T-132 |

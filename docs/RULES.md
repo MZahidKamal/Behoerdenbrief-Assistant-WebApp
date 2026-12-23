@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.32
+**Document Version:** 0.33
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -328,6 +328,7 @@ What may and may not be logged: **SECURITY §15**. In addition:
 | Format | JSON lines in production, readable text locally; every line has time, level, logger, message, and the request id or task id |
 | Values | Pass ids, statuses and counts as structured fields (`extra={"letter_id": …}`), never formatted into messages |
 | Levels | `DEBUG` local details · `INFO` important state changes (letter ready, version locked, source indexed) · `WARNING` handled problems (retry, fallback model used, weak retrieval) · `ERROR` failed task or request · `CRITICAL` the app cannot work (database or encryption keys missing) |
+| httpx | `configure_logging` sets the logger of httpx to `WARNING`, whatever `LOG_LEVEL` says. At `INFO` it writes the full address of every request, and an address can hold a user id (storage paths, admin calls to Supabase Auth). An integration writes its own line: operation, status and error code, never the address (MEMORY D-212) |
 | Forbidden | Request bodies, model inputs and outputs, decrypted values, tokens and download tokens, email addresses |
 
 ## 9. Database and Migrations
@@ -464,3 +465,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-23 | 0.30 | §11.4: every pull request that finishes, adds or cancels a task builds the progress view `docs/TASK.md` again, and how its number is set; §1.3, §1.4, §1.5: the view is a generated file with its own check command; §1.5, §4.6: mypy also covers `server_side/scripts` (MEMORY D-160) |
 | 2026-12-23 | 0.31 | §4.2: a background task has several transactions; §4.4: `create_background_task`, the start count, calls outside our database, no results in Redis; §7: which errors of a task are retried (T-126, T-127, MEMORY D-273) |
 | 2026-12-23 | 0.32 | §4.4: stuck background work is sent again, and what a feature needs to take part (T-389, MEMORY D-274) |
+| 2026-12-23 | 0.33 | §8: the logger of httpx stays at `WARNING`, because it writes full addresses (T-130, MEMORY D-212) |
