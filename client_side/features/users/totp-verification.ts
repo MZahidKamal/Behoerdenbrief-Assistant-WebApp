@@ -1,10 +1,11 @@
 /**
- * The TOTP steps that the login, the 2FA settings and the password change
- * share (PRD A-03, SECURITY §4.1, MEMORY D-292): find the verified TOTP
- * factor, then send a challenge and check the code from the authenticator
- * app. Supabase Auth saves the new `aal2` session itself.
+ * The TOTP steps that the login, the 2FA settings, the password change and
+ * the password reset share (PRD A-03, SECURITY §4.1, MEMORY D-292): find
+ * the verified TOTP factor, then send a challenge and check the code from
+ * the authenticator app. Supabase Auth saves the new `aal2` session itself.
  */
 import { SecondFactorCodeError } from "@/features/users/login-errors";
+import { runSessionUpgrade } from "@/lib/session-upgrade";
 import type { SupabaseAuthClient } from "@/lib/supabase";
 
 /**
@@ -40,19 +41,44 @@ export async function verifyTotpCode(
   factorId: string,
   code: string,
 ): Promise<string> {
-  const { data: challenge, error: challengeError } =
-    await supabaseAuthClient.mfa.challenge({ factorId });
-  if (challengeError) {
-    throw new SecondFactorCodeError(challengeError.status);
+  // ExpiredSessionHandler waits for the end of this step before it judges a
+  // `403 mfa_required` of an older request (MEMORY D-211).
+  return runSessionUpgrade(async () => {
+    const { data: challenge, error: challengeError } =
+      await supabaseAuthClient.mfa.challenge({ factorId });
+    if (challengeError) {
+      throw new SecondFactorCodeError(challengeError.status);
+    }
+    const { data: verification, error: verificationError } =
+      await supabaseAuthClient.mfa.verify({
+        factorId,
+        challengeId: challenge.id,
+        code,
+      });
+    if (verificationError) {
+      throw new SecondFactorCodeError(verificationError.status);
+    }
+    return verification.access_token;
+  });
+}
+
+/**
+ * Check a 6-digit code for the user's own verified TOTP factor.
+ *
+ * @param supabaseAuthClient - The auth client of the browser.
+ * @param code - The code from the authenticator app.
+ * @returns The access token of the new `aal2` session.
+ * @throws SecondFactorCodeError when no verified factor came back, or when
+ *   Supabase Auth refuses the code or cannot be reached.
+ */
+export async function verifyOwnTotpCode(
+  supabaseAuthClient: SupabaseAuthClient,
+  code: string,
+): Promise<string> {
+  const factorId = await getVerifiedTotpFactorId(supabaseAuthClient);
+  if (factorId === null) {
+    // The session asks for the code, but no verified factor came back.
+    throw new SecondFactorCodeError(undefined);
   }
-  const { data: verification, error: verificationError } =
-    await supabaseAuthClient.mfa.verify({
-      factorId,
-      challengeId: challenge.id,
-      code,
-    });
-  if (verificationError) {
-    throw new SecondFactorCodeError(verificationError.status);
-  }
-  return verification.access_token;
+  return verifyTotpCode(supabaseAuthClient, factorId, code);
 }

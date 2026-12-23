@@ -2,9 +2,10 @@
 
 /**
  * The password reset page content (SCREENS S-06, MEMORY D-236): without a
- * reset link the request form; with a link first the link check, then the
- * new-password form. A link that does not work, or is too old, leads back
- * to the request form with a message.
+ * reset link the request form; with a link first the link check, then for a
+ * user with 2FA the code step (MEMORY D-211), then the new-password form. A
+ * link that does not work, or is too old, leads back to the request form
+ * with a message.
  */
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -16,7 +17,9 @@ import {
   type NewLinkReason,
 } from "@/features/users/components/NewPasswordForm";
 import { PasswordResetRequestForm } from "@/features/users/components/PasswordResetRequestForm";
+import { SecondFactorCodeStep } from "@/features/users/components/SecondFactorStep";
 import { useCheckRecoveryLink } from "@/features/users/hooks/useCheckRecoveryLink";
+import { useVerifyResetSecondFactor } from "@/features/users/hooks/useVerifyResetSecondFactor";
 import {
   getRecoveryLinkErrorKind,
   readRecoveryTokenHash,
@@ -24,6 +27,8 @@ import {
   type RecoveryLinkErrorKind,
 } from "@/features/users/password-reset-errors";
 import { splitTitleAtLastWord } from "@/lib/accent-text-split";
+import { replaceLocation } from "@/lib/browser-navigation";
+import { loginPath } from "@/lib/session-end";
 
 /** The path of the page; the reset link opens it with a query. */
 export const resetPasswordPath = "/reset-password";
@@ -129,6 +134,7 @@ function PasswordResetSteps() {
   const translatePasswordReset = useTranslations("passwordReset");
   const checkRecoveryLink = useCheckRecoveryLink();
   const { mutate: startLinkCheck } = checkRecoveryLink;
+  const verifyResetSecondFactor = useVerifyResetSecondFactor();
   // The token hash is read once; the URL loses it before the check.
   const [recoveryTokenHash] = useState(() =>
     readRecoveryTokenHash(window.location.search),
@@ -166,12 +172,28 @@ function PasswordResetSteps() {
     );
   }
 
-  // The link works: the new-password form.
   if (checkRecoveryLink.isSuccess && newLinkReason === null) {
+    const { isSecondFactorRequired } = checkRecoveryLink.data;
+    // The user has 2FA: the API takes a new password only after the code
+    // (SECURITY §4.1, MEMORY D-211). The step stays until a good code; Cancel
+    // loads the login page, so nothing else shows in between.
+    if (isSecondFactorRequired && !verifyResetSecondFactor.isSuccess) {
+      return (
+        <SecondFactorCodeStep
+          verifySecondFactor={verifyResetSecondFactor}
+          onCancelled={() => replaceLocation(loginPath)}
+        />
+      );
+    }
+    // The link works: the new-password form. After the code step the focus
+    // moves to its first field, because the code field is gone.
     return (
       <div className="flex flex-col gap-5">
         <PasswordResetTitle titleKey="newPasswordTitle" />
-        <NewPasswordForm onNewLinkNeeded={setNewLinkReason} />
+        <NewPasswordForm
+          onNewLinkNeeded={setNewLinkReason}
+          isFocusedWhenShown={isSecondFactorRequired}
+        />
       </div>
     );
   }

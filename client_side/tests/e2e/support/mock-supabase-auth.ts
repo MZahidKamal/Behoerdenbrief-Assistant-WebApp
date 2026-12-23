@@ -252,14 +252,19 @@ export async function holdSupabaseTokenRefresh(page: Page): Promise<void> {
 
 /**
  * Accept the reset link check (GoTrueClient `verifyOtp`: POST /verify)
- * with a new session, so the page shows the new-password form.
+ * with a new session, so the page shows the new-password form, or first the
+ * code step for a user with 2FA.
  *
  * @param page - The Playwright page.
+ * @param options - The `aal` level and the factors of the new session.
  */
-export async function mockSupabaseRecoveryLinkCheck(page: Page): Promise<void> {
+export async function mockSupabaseRecoveryLinkCheck(
+  page: Page,
+  options: MockSupabaseSessionOptions = {},
+): Promise<void> {
   await page.route(
     (url) => url.href.startsWith(`${supabaseAuthBaseUrl}/verify`),
-    (route) => fulfillJson(route, 200, buildMockSupabaseSession()),
+    (route) => fulfillJson(route, 200, buildMockSupabaseSession(options)),
   );
 }
 
@@ -371,7 +376,29 @@ export function buildMockTotpFactor(
 export type MockSupabaseMfaState = {
   factors: MockSupabaseFactor[];
   checkedCodes: string[];
+  /**
+   * When set, the answer to a good code waits for it. The factor is already
+   * verified then, as in the database of the real service.
+   */
+  goodCodeAnswerDelay?: Promise<void>;
 };
+
+// The MFA state of each page, so the API mocks know what the server reads
+// from the database (MEMORY D-211).
+const mfaStateByPage = new WeakMap<Page, MockSupabaseMfaState>();
+
+/**
+ * Tell whether the invented user has a verified factor right now, as the
+ * server reads it from `auth.mfa_factors`. A page without `mockSupabaseMfa`
+ * has a user without 2FA.
+ *
+ * @param page - The Playwright page.
+ * @returns True when a factor is verified.
+ */
+export function userHasVerifiedFactor(page: Page): boolean {
+  const factors = mfaStateByPage.get(page)?.factors ?? [];
+  return factors.some((factor) => factor.status === "verified");
+}
 
 /**
  * Mock the MFA endpoints of Supabase Auth with a small state, so a setup,
@@ -393,6 +420,7 @@ export async function mockSupabaseMfa(
     factors: [...initialFactors],
     checkedCodes: [],
   };
+  mfaStateByPage.set(page, mfaState);
 
   await page.route(
     (url) => url.href === `${supabaseAuthBaseUrl}/user`,
@@ -454,6 +482,7 @@ export async function mockSupabaseMfa(
           return;
         }
         mfaState.factors = [buildMockTotpFactor("verified")];
+        await mfaState.goodCodeAnswerDelay;
         await fulfillJson(
           route,
           200,

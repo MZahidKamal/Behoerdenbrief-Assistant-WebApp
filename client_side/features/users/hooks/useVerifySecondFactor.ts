@@ -5,13 +5,9 @@
  */
 import { useMutation } from "@tanstack/react-query";
 
-import { SecondFactorCodeError } from "@/features/users/login-errors";
 import type { OwnAccount } from "@/features/users/login-redirect";
 import { readOwnAccountAfterLogin } from "@/features/users/read-own-account-after-login";
-import {
-  getVerifiedTotpFactorId,
-  verifyTotpCode,
-} from "@/features/users/totp-verification";
+import { verifyOwnTotpCode } from "@/features/users/totp-verification";
 import { getSupabaseAuthClient } from "@/lib/supabase";
 
 /**
@@ -26,16 +22,7 @@ export function useVerifySecondFactor() {
   return useMutation({
     mutationFn: async (code: string): Promise<OwnAccount> => {
       const supabaseAuthClient = getSupabaseAuthClient();
-      const factorId = await getVerifiedTotpFactorId(supabaseAuthClient);
-      if (factorId === null) {
-        // The session asks for the code, but no verified factor came back.
-        throw new SecondFactorCodeError(undefined);
-      }
-      const accessToken = await verifyTotpCode(
-        supabaseAuthClient,
-        factorId,
-        code,
-      );
+      const accessToken = await verifyOwnTotpCode(supabaseAuthClient, code);
       return readOwnAccountAfterLogin(supabaseAuthClient, accessToken);
     },
   });

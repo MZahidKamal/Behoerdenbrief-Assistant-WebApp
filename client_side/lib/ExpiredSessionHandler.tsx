@@ -14,18 +14,25 @@ import {
 } from "@/lib/AuthSessionProvider";
 import { replaceLocation } from "@/lib/browser-navigation";
 import {
+  hasTwoFactorAssuranceLevel,
+  isSecondFactorRequired,
+} from "@/lib/second-factor-session";
+import {
   buildLoginPathAfterAccountDeleted,
   buildLoginPathAfterPasswordChange,
   buildLoginPathAfterSessionEnd,
+  buildLoginPathForProtectedPage,
   isAccountDeletedError,
   isEndedSessionError,
   isLoginPath,
+  isSecondFactorMissingError,
   loginPath,
   rememberAccountDeletedLogout,
   takeAccountDeletedLogout,
   takeDeliberateLogout,
   takePasswordChangedLogout,
 } from "@/lib/session-end";
+import { waitForSessionUpgrades } from "@/lib/session-upgrade";
 import { getSupabaseAuthClient } from "@/lib/supabase";
 
 /**
@@ -60,6 +67,40 @@ export function ExpiredSessionHandler(): null {
       void getSupabaseAuthClient().signOut({ scope: "local" });
     }
 
+    // A user endpoint refused a session without the 2FA step (SECURITY
+    // §4.1, MEMORY D-211). The answer can be older than the session: while a
+    // code check or a password change runs, wait for its end, then look at
+    // the session of now.
+    async function leadToSecondFactor(error: unknown, loadAgain?: () => void) {
+      if (
+        !isSecondFactorMissingError(error) ||
+        isLoginPath(window.location.pathname)
+      ) {
+        return;
+      }
+      await waitForSessionUpgrades();
+      const supabaseAuthClient = getSupabaseAuthClient();
+      const {
+        data: { session },
+      } = await supabaseAuthClient.getSession();
+      if (session === null) {
+        return;
+      }
+      if (hasTwoFactorAssuranceLevel(session)) {
+        loadAgain?.();
+        return;
+      }
+      // The login page asks a session that knows its factor for the code.
+      if (isSecondFactorRequired(session)) {
+        replaceLocation(buildLoginPathForProtectedPage(window.location));
+        return;
+      }
+      // 2FA was turned on elsewhere, and this older session does not know
+      // it. Only a new login tells Supabase Auth to ask for the code; the
+      // effect below leads to the login page.
+      await supabaseAuthClient.signOut({ scope: "local" });
+    }
+
     const unsubscribeFromQueries = queryClient
       .getQueryCache()
       .subscribe((queryCacheEvent) => {
@@ -67,7 +108,11 @@ export function ExpiredSessionHandler(): null {
           queryCacheEvent.type === "updated" &&
           queryCacheEvent.action.type === "error"
         ) {
+          const { queryKey } = queryCacheEvent.query;
           signOutWhenSessionEnded(queryCacheEvent.action.error);
+          void leadToSecondFactor(queryCacheEvent.action.error, () => {
+            void queryClient.refetchQueries({ queryKey, exact: true });
+          });
         }
       });
     const unsubscribeFromMutations = queryClient
@@ -78,6 +123,8 @@ export function ExpiredSessionHandler(): null {
           mutationCacheEvent.action.type === "error"
         ) {
           signOutWhenSessionEnded(mutationCacheEvent.action.error);
+          // A change is never sent twice by itself; its form shows the error.
+          void leadToSecondFactor(mutationCacheEvent.action.error);
         }
       });
 

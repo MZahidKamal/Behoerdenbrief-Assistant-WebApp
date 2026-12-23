@@ -19,8 +19,16 @@ import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
-const { fakeApiClient, signOutMock, verifyOtpMock } = vi.hoisted(() => ({
+const {
+  fakeApiClient,
+  fakeBrowserNavigation,
+  fakeMfa,
+  signOutMock,
+  verifyOtpMock,
+} = vi.hoisted(() => ({
   fakeApiClient: { requestApi: vi.fn() },
+  fakeBrowserNavigation: { replaceLocation: vi.fn() },
+  fakeMfa: { listFactors: vi.fn(), challenge: vi.fn(), verify: vi.fn() },
   signOutMock: vi.fn(),
   verifyOtpMock: vi.fn(),
 }));
@@ -32,9 +40,15 @@ vi.mock("@/lib/api/client", async (importOriginal) => ({
 
 vi.mock("@/lib/supabase", () => ({
   getSupabaseAuthClient: () => ({
+    mfa: fakeMfa,
     signOut: signOutMock,
     verifyOtp: verifyOtpMock,
   }),
+}));
+
+// jsdom cannot load a new page, so the full page load is a fake.
+vi.mock("@/lib/browser-navigation", () => ({
+  replaceLocation: fakeBrowserNavigation.replaceLocation,
 }));
 
 vi.mock("@/lib/AuthSessionProvider", () => ({
@@ -53,6 +67,54 @@ const errorTexts = englishMessages.errors;
 const testTokenHash = "invented-token-hash";
 const recoveryLinkPath = `/reset-password?token_hash=${testTokenHash}&type=recovery`;
 const testPassword = "a-long-passphrase-2026";
+const testFactorId = "invented-factor-id";
+const testCode = "123456";
+
+// The texts of the code step; it is the one of the login (SCREENS S-03).
+const loginTexts = englishMessages.login;
+
+/**
+ * Build an invented access token. Only its `aal` claim matters.
+ *
+ * @param assuranceLevel - The `aal` claim.
+ * @returns The token.
+ */
+function buildAccessToken(assuranceLevel: "aal1" | "aal2"): string {
+  return `invented.${btoa(JSON.stringify({ aal: assuranceLevel }))}.invented`;
+}
+
+/**
+ * Let the fake Supabase accept the link with a session.
+ *
+ * @param assuranceLevel - The `aal` claim of the session.
+ * @param factorStatuses - The status of each factor of the user.
+ */
+function acceptLink(
+  assuranceLevel: "aal1" | "aal2",
+  factorStatuses: ("verified" | "unverified")[],
+) {
+  const user = {
+    id: "user-id",
+    factors: factorStatuses.map((status) => ({ status })),
+  };
+  verifyOtpMock.mockResolvedValue({
+    data: {
+      user,
+      session: { access_token: buildAccessToken(assuranceLevel), user },
+    },
+    error: null,
+  });
+}
+
+/** Type a code in the code step and press Verify. */
+function sendCode() {
+  fireEvent.change(screen.getByLabelText(loginTexts.secondFactorCodeLabel), {
+    target: { value: testCode },
+  });
+  fireEvent.click(
+    screen.getByRole("button", { name: loginTexts.secondFactorSubmit }),
+  );
+}
 
 /**
  * Let the fake Supabase refuse the link.
@@ -135,11 +197,124 @@ beforeEach(() => {
   signOutMock.mockReset();
   verifyOtpMock.mockReset();
   signOutMock.mockResolvedValue({ error: null });
-  verifyOtpMock.mockResolvedValue({
-    data: { user: { id: "user-id" }, session: { access_token: "token" } },
+  acceptLink("aal1", []);
+  fakeBrowserNavigation.replaceLocation.mockReset();
+  fakeMfa.listFactors.mockReset();
+  fakeMfa.listFactors.mockResolvedValue({
+    data: { totp: [{ id: testFactorId }] },
+    error: null,
+  });
+  fakeMfa.challenge.mockReset();
+  fakeMfa.challenge.mockResolvedValue({
+    data: { id: "invented-challenge-id" },
+    error: null,
+  });
+  fakeMfa.verify.mockReset();
+  fakeMfa.verify.mockResolvedValue({
+    data: { access_token: buildAccessToken("aal2") },
     error: null,
   });
   window.history.replaceState(null, "", recoveryLinkPath);
+});
+
+describe("PasswordResetFlow: second factor", () => {
+  it("test_reset_flow_asks_for_the_code_when_the_user_has_2fa", async () => {
+    // Arrange
+    acceptLink("aal1", ["verified"]);
+
+    // Act
+    render(buildFlowElement());
+
+    // Assert: the code step, and no new-password form yet.
+    await waitForTitle(loginTexts.secondFactorTitle);
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(loginTexts.secondFactorCodeLabel),
+    );
+    expect(
+      screen.queryByLabelText(passwordResetTexts.newPasswordLabel),
+    ).toBeNull();
+  });
+
+  it("test_reset_flow_shows_the_password_form_after_a_right_code", async () => {
+    // Arrange
+    acceptLink("aal1", ["verified"]);
+    render(buildFlowElement());
+    await waitForTitle(loginTexts.secondFactorTitle);
+
+    // Act
+    sendCode();
+
+    // Assert: the focus moves on, because the code field is gone. The page
+    // needs no account, so no `GET /me` is sent.
+    await waitForTitle(passwordResetTexts.newPasswordTitle);
+    expect(fakeMfa.verify).toHaveBeenCalledWith({
+      factorId: testFactorId,
+      challengeId: "invented-challenge-id",
+      code: testCode,
+    });
+    expect(document.activeElement).toBe(
+      screen.getByLabelText(passwordResetTexts.newPasswordLabel),
+    );
+    expect(fakeApiClient.requestApi).not.toHaveBeenCalled();
+  });
+
+  it("test_reset_flow_keeps_the_code_step_after_a_wrong_code", async () => {
+    // Arrange
+    acceptLink("aal1", ["verified"]);
+    fakeMfa.verify.mockResolvedValue({ data: null, error: { status: 422 } });
+    render(buildFlowElement());
+    await waitForTitle(loginTexts.secondFactorTitle);
+
+    // Act
+    sendCode();
+
+    // Assert
+    await waitFor(() =>
+      expect(
+        screen
+          .getByLabelText(loginTexts.secondFactorCodeLabel)
+          .getAttribute("aria-invalid"),
+      ).toBe("true"),
+    );
+    expect(
+      screen.queryByLabelText(passwordResetTexts.newPasswordLabel),
+    ).toBeNull();
+    expect(signOutMock).not.toHaveBeenCalled();
+  });
+
+  it("test_reset_flow_cancel_ends_the_session_and_opens_the_login", async () => {
+    // Arrange
+    acceptLink("aal1", ["verified"]);
+    render(buildFlowElement());
+    await waitForTitle(loginTexts.secondFactorTitle);
+
+    // Act
+    fireEvent.click(
+      screen.getByRole("button", { name: loginTexts.secondFactorCancel }),
+    );
+
+    // Assert: only this browser logs out, and no other form flashes up.
+    await waitFor(() =>
+      expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledTimes(1),
+    );
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledWith("/login");
+    expect(signOutMock).toHaveBeenCalledWith({ scope: "local" });
+    expect(
+      screen.queryByLabelText(passwordResetTexts.newPasswordLabel),
+    ).toBeNull();
+  });
+
+  it("test_reset_flow_skips_the_code_for_an_unfinished_2fa_setup", async () => {
+    // Arrange
+    acceptLink("aal1", ["unverified"]);
+
+    // Act
+    render(buildFlowElement());
+
+    // Assert: the form as before, and the focus stays where it was.
+    await waitForTitle(passwordResetTexts.newPasswordTitle);
+    expect(document.activeElement).toBe(document.body);
+  });
 });
 
 describe("PasswordResetFlow", () => {

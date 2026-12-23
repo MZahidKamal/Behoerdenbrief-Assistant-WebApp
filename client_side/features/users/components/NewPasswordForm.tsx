@@ -88,6 +88,8 @@ function isPasswordRejectedError(error: Error): boolean {
 export type NewPasswordFormProps = {
   /** Called when the link is too old or the session is missing. */
   onNewLinkNeeded: (newLinkReason: NewLinkReason) => void;
+  /** True moves the focus to the first field when the form opens. */
+  isFocusedWhenShown?: boolean;
 };
 
 /**
@@ -97,7 +99,10 @@ export type NewPasswordFormProps = {
  * @param props - See {@link NewPasswordFormProps}.
  * @returns The form with its messages.
  */
-export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
+export function NewPasswordForm({
+  onNewLinkNeeded,
+  isFocusedWhenShown = false,
+}: NewPasswordFormProps) {
   const translatePasswordReset = useTranslations("passwordReset");
   const translateFieldError = useTranslations("fieldErrors");
   const getApiErrorText = useApiErrorText();
@@ -122,6 +127,14 @@ export function NewPasswordForm({ onNewLinkNeeded }: NewPasswordFormProps) {
     mode: "onBlur",
     shouldFocusError: false,
   });
+
+  // After the 2FA code step, whose field is gone, the focus goes to the
+  // first field, once (UI_DESIGN §11).
+  useEffect(() => {
+    if (isFocusedWhenShown) {
+      document.getElementById(fieldIds.password)?.focus();
+    }
+  }, [isFocusedWhenShown]);
 
   // After each failed submit, the focus moves to the error summary once it
   // is on the page. react-hook-form sends the errors to React after

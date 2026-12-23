@@ -24,6 +24,7 @@ import {
   buildLoginPathForProtectedPage,
   isAccountDeletedError,
   isEndedSessionError,
+  isSecondFactorMissingError,
 } from "@/lib/session-end";
 import { useQueryErrorWithRetry } from "@/lib/useQueryErrorWithRetry";
 
@@ -91,14 +92,15 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
     return children;
   }
 
-  // A 401 or a deleted account ends the session in ExpiredSessionHandler,
-  // so only the other errors show here.
+  // After a 401, a deleted account or a missing 2FA step,
+  // ExpiredSessionHandler leads the user, so only the other errors show here.
   const isErrorShown =
     decisionKind === "wait" &&
     status === "authenticated" &&
     ownAccountError !== null &&
     !isEndedSessionError(ownAccountError) &&
-    !isAccountDeletedError(ownAccountError);
+    !isAccountDeletedError(ownAccountError) &&
+    !isSecondFactorMissingError(ownAccountError);
 
   return (
     <UserPage>
