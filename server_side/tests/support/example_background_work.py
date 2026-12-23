@@ -19,7 +19,11 @@ from sqlalchemy import MetaData, delete, insert, select, text
 from sqlalchemy.ext.asyncio import AsyncConnection
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
-from app.core.background_work import BackgroundWorkKind, WorkServiceFunction
+from app.core.background_work import (
+    BackgroundWorkKind,
+    WorkServiceFunction,
+    create_work_start_count_column,
+)
 from app.worker.background_tasks import (
     DEFAULT_RETRY_DELAYS_SECONDS,
     create_background_task,
@@ -56,12 +60,14 @@ class ExampleWork(ExampleBase):
     work_status: Mapped[str]
     error_code: Mapped[str | None]
     result_text: Mapped[str | None]
+    work_start_count: Mapped[int] = create_work_start_count_column()
 
 
 EXAMPLE_WORK_KIND = BackgroundWorkKind(
     name="example_work",
     id_column=ExampleWork.id,
     status_column=ExampleWork.work_status,
+    start_count_column=ExampleWork.work_start_count,
     error_code_column=ExampleWork.error_code,
     error_codes=frozenset(ExampleWorkErrorCode),
 )
@@ -69,11 +75,15 @@ EXAMPLE_WORK_KIND = BackgroundWorkKind(
 
 @dataclass(frozen=True)
 class ExampleWorkRow:
-    """The committed values of one row, read from another connection."""
+    """The committed values of one row, read from another connection.
+
+    Most tests start the work once, so this is the normal start count.
+    """
 
     work_status: str
     error_code: str | None
     result_text: str | None
+    work_start_count: int = 1
 
 
 async def create_example_work_table(connection: AsyncConnection) -> None:
@@ -135,6 +145,7 @@ async def read_example_work(
                 ExampleWork.work_status,
                 ExampleWork.error_code,
                 ExampleWork.result_text,
+                ExampleWork.work_start_count,
             ).where(ExampleWork.id == work_id)
         )
         row = result.one_or_none()

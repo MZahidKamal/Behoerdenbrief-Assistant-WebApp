@@ -116,7 +116,10 @@ def test_background_task_finishes_when_temporary_error_ends(
     assert calls == [work_id, work_id]
     assert state == states.SUCCESS
     assert _read_row(example_work_database, work_id) == ExampleWorkRow(
-        work_status="ready", error_code=None, result_text="Invented result"
+        work_status="ready",
+        error_code=None,
+        result_text="Invented result",
+        work_start_count=2,
     )
 
 
@@ -149,7 +152,10 @@ def test_background_task_fails_when_retries_are_used_up(
     # Assert: the first run and three retries, and no result is saved.
     assert len(calls) == 4
     assert _read_row(example_work_database, work_id) == ExampleWorkRow(
-        work_status="failed", error_code=expected_error_code, result_text=None
+        work_status="failed",
+        error_code=expected_error_code,
+        result_text=None,
+        work_start_count=4,
     )
 
 
@@ -244,7 +250,10 @@ def test_background_task_retries_when_database_connection_is_lost(
     # Assert
     assert len(calls) == 2
     assert _read_row(example_work_database, work_id) == ExampleWorkRow(
-        work_status="ready", error_code=None, result_text="Invented result"
+        work_status="ready",
+        error_code=None,
+        result_text="Invented result",
+        work_start_count=2,
     )
 
 
@@ -406,7 +415,9 @@ def test_background_task_ends_quietly_when_row_is_deleted_during_work(
     # Assert: nothing is saved, no callback runs, and it is no error.
     assert _read_row(example_work_database, work_id) is None
     assert called_names == []
-    assert [record.levelname for record in _get_app_records(caplog)] == ["INFO"]
+    [record] = _get_app_records(caplog)
+    assert record.levelname == "INFO"
+    assert vars(record).get("reason") == "row_deleted"
 
 
 def test_background_task_logs_retry_and_failure_without_error_text(
@@ -548,6 +559,22 @@ def test_create_background_task_refuses_wrong_time_limit(timeout_seconds: int) -
             work_kind=EXAMPLE_WORK_KIND,
             service_function=_save_result,
             timeout_seconds=timeout_seconds,
+        )
+    assert EXAMPLE_TASK_NAME not in celery_app.tasks
+
+
+def test_create_background_task_refuses_more_retries_than_starts() -> None:
+    allure.dynamic.story(RETRY_STORY)
+
+    # Act and assert: six retries need seven starts, but only six are allowed.
+    with pytest.raises(ValueError, match="retry_delays_seconds"):
+        create_background_task(
+            celery_app,
+            name=EXAMPLE_TASK_NAME,
+            work_kind=EXAMPLE_WORK_KIND,
+            service_function=_save_result,
+            timeout_seconds=60,
+            retry_delays_seconds=(1.0,) * 6,
         )
     assert EXAMPLE_TASK_NAME not in celery_app.tasks
 
