@@ -1294,7 +1294,7 @@ Total: 456 tasks.
   - Read: SECURITY §4.1, §4.2; API_DESIGN §2.2; MEMORY D-172, D-292, K-71
   - Learn: Step-up authentication on the server
   - Note: Order: after the last M07 task and before T-128, because M08 brings new user endpoints; T-128 depends on it (MEMORY D-320). High risk (RULES §10.5)
-  - Note: Done on 2026-12-23 (MEMORY D-211). `get_current_user` asks `auth.mfa_factors` for a token that is not `aal2` and refuses it with `403 mfa_required` when the user has a verified factor. With the client changes that this needs: the password reset asks a user with 2FA for the code, and a `403 mfa_required` of a user endpoint leads to the login page. 1850 backend tests with 100% coverage, 1308 Vitest tests, 811 E2E tests; 10 of 10 mutations failed their target test on its own assert; checked with a real account on the local stack. K-71 and K-82 done, K-92 new.
+  - Note: Done on 2026-12-23 (MEMORY D-211). `get_current_user` asks `auth.mfa_factors` for a token that is not `aal2` and refuses it with `403 mfa_required` when the user has a verified factor. With the client changes that this needs: the password reset asks a user with 2FA for the code, and a `403 mfa_required` of a user endpoint leads to the login page. 1852 backend tests with 100% coverage, 1308 Vitest tests, 811 E2E tests; 11 of 11 mutations failed their target test on its own assert; checked with a real account on the local stack. K-59, K-71 and K-82 done, K-92 new.
 
 
 ### M06 Admin Basics and Authorities
