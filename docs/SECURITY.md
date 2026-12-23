@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.39
+**Document Version:** 0.40
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -168,15 +168,15 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 
 ## 8. File Upload
 
-Checked in this order; any failure rejects the upload with an error code.
+Steps 1 to 4 run in the API request, in this order and in a thread; any failure rejects the upload with an error code. The worker does step 6 first and step 5 after it, so no image library reads a file that was not scanned (MEMORY D-213).
 
 | Step | Rule |
 |---|---|
-| 1. Size | At most **10 MB per file**; request body limit enforced by the API |
-| 2. Pages | At most **10 pages per letter** (images and PDF pages counted together) |
-| 3. Type | Allowed: JPEG, PNG, HEIC, PDF; the type is determined from the file's **content (magic bytes)**, not from the name or the browser's content type |
-| 4. PDF checks | Reject encrypted PDFs and PDFs with embedded JavaScript, attachments or forms; count pages |
-| 5. Image cleaning | Images are decoded and re-encoded (Pillow), which removes metadata such as GPS location (EXIF) and broken data |
+| 1. Size | At most **10 files**, at most **10 MB per file**; request body limit enforced by the API |
+| 2. Type | Allowed: JPEG, PNG, HEIC, PDF; the type is determined from the file's **content (magic bytes)**, not from the name or the browser's content type. HEIC also by its brands: AVIF, image sequences and videos are refused |
+| 3. PDF checks | Every object of the file is checked. Refused: encrypted (also with an empty password), damaged or without a page, JavaScript, launch actions, attachments, rich media, XFA, and form fields that a person can fill in. Allowed: signature fields and normal links. The work for one file is limited (objects, reading steps, unpacked bytes), so a hostile file ends after a few seconds |
+| 4. Pages | At most **10 pages per letter** (images and PDF pages counted together) |
+| 5. Image cleaning | Not built yet (T-134, T-135; MEMORY K-96). Images are decoded and re-encoded (Pillow), which removes metadata such as GPS location (EXIF) and broken data |
 | 6. Malware scan | **ClamAV** scans every file in the worker before any other processing; an infected file is deleted and the letter is set to `failed` with error code `malware_detected`. **Fail closed:** if the scanner or its signatures are unavailable, the task retries and the file is never processed unscanned |
 | 7. Storage | Encrypted (§5.2) under a generated path (§7) |
 
@@ -494,3 +494,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-20 | 0.37 | §15: browser Sentry with `@sentry/react`: off without a DSN, `dataCollection` off, the scrub list, no session pings or tracing; Sentry project settings for IP addresses, scrubbers and `$user.geo.**` (T-369, MEMORY D-302) |
 | 2026-12-23 | 0.38 | §4.1, §4.2: the API requires the second factor of a user with 2FA on every endpoint that needs a login, also after a password reset link, and refuses when row level security hides the factors (T-432, MEMORY D-211) |
 | 2026-12-23 | 0.39 | §5.2: the associated data of a file is bucket and path; §7: limits and content types of the buckets, the paths of all buckets and their check, no overwriting, files only through `core/file_storage.py` (T-128 – T-131, MEMORY D-212) |
+| 2026-12-23 | 0.40 | §8: the steps in the order of the work and where they run, the exact rules for type and PDF, the limits for the work on one PDF, image cleaning only after the malware scan (T-132, T-133, MEMORY D-213) |

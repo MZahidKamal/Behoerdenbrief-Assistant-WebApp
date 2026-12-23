@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.58
+**Document Version:** 1.59
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -15,7 +15,7 @@
 | Rule | Detail |
 |---|---|
 | Order | Work through the milestones in order and inside a milestone from top to bottom, unless "Depends on" allows otherwise. One task or one package at a time (RULES §1.1) |
-| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123, T-124 + T-125, T-126 + T-127 and T-389 (all done on 2026-12-23), so M07 is complete. T-432 is done too (2026-12-23), and so is the first package of M08: T-128 + T-129 + T-130 + T-131 (2026-12-23). Next is T-132. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
+| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123, T-124 + T-125, T-126 + T-127 and T-389 (all done on 2026-12-23), so M07 is complete. T-432 is done too (2026-12-23), and so is the first package of M08: T-128 + T-129 + T-130 + T-131 (2026-12-23). T-132 + T-133 (2026-12-23) are done as well. T-134 + T-135 are an own package and wait for a fixed Pillow (MEMORY K-96). Next is the package T-136 + T-137 + T-138. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
 | Basic pages | A frontend task for a page without an approved design builds a basic page, together with its backend, feature by feature (SCREENS §2.4) |
 | Size | One task = **one idea** = one pull request, or a part of the pull request of its package, readable in about 30–60 minutes, usually under ~150 changed lines including tests. If a task turns out bigger, the AI coding assistant proposes to split it (RULES §1.2) |
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
@@ -1500,19 +1500,21 @@ Total: 456 tasks.
   - Note: Data exports have no letter id, so the path pattern `<user id>/<letter id>/<random uuid>` of SECURITY §7 does not fit them. This task decides their own pattern (for example `<user id>/<random uuid>`) and updates SECURITY §7. The file helpers of T-043 use `file|<bucket>|<storage path>` as associated data (MEMORY D-122).
   - Note: Done on 2026-12-23. The helpers are in `app/core/file_storage.py`: two for encrypted files and two for public source PDFs, and each pair refuses the buckets of the other. Exports have the path `<user id>/<random uuid>`. No route, service or worker uses them yet. Decisions in MEMORY D-212.
 
-- [ ] **T-132** · Upload checks: size and type
+- [x] **T-132** · Upload checks: size and type
   - Part: backend
   - Done when: Size per file and real type by magic bytes (JPEG, PNG, HEIC, PDF); error codes `file_too_large`, `unsupported_file_type`; unit tests with sample files
   - Depends on: T-006
   - Read: SECURITY §8; API_DESIGN §4.5
   - Learn: Never trusting file names or browser types
+  - Note: Done on 2026-12-23 in one package with T-133. The checks are in `app/core/uploaded_file_checks.py`, without a package for the file type. HEIC is recognised by its brands, so AVIF and videos are refused. No route uses the checks yet. Decisions in MEMORY D-213.
 
-- [ ] **T-133** · Upload checks: PDF rules and page count
+- [x] **T-133** · Upload checks: PDF rules and page count
   - Part: backend
   - Done when: Encrypted PDFs, JavaScript, attachments and forms are rejected (`invalid_pdf`); pages of images and PDFs are counted (`too_many_pages`); unit tests
   - Depends on: T-132
   - Read: SECURITY §8; API_DESIGN §4.5
   - Learn: Dangerous parts of PDF files
+  - Note: Done on 2026-12-23. `app/core/pdf_checks.py` looks at every object of a PDF with pypdf and limits the work for one file; `check_uploaded_files` checks all files of an upload and counts the pages. PDFs of real programs, saved several times and signed, showed two faults that are fixed with tests. Decisions in MEMORY D-213, update of pypdf in K-97.
 
 - [ ] **T-134** · Image re-encoding
   - Part: backend
@@ -1520,6 +1522,8 @@ Total: 456 tasks.
   - Depends on: T-132
   - Read: SECURITY §8 step 5; RULES §4.3
   - Learn: Removing EXIF data; blocking work in threads
+  - Note: Waits for a Pillow version that fixes GHSA-rr9w-vmjp-9cg9 and is older than 7 days (MEMORY K-96). Pillow and pillow-heif are approved for the package T-134 + T-135, with a clean pip-audit and without an exception. All rules are decided in MEMORY D-213.
+  - Note: To settle in this package or in T-219: the cleaned file gets a new path and the original is deleted, and `content_type` becomes `image/jpeg`. But DATA_MODEL says that `letter_pages` is append-only and has no `updated_at`.
 
 - [ ] **T-135** · HEIC images
   - Part: backend
@@ -1527,6 +1531,7 @@ Total: 456 tasks.
   - Depends on: T-134
   - Read: SECURITY §8
   - Learn: Image formats from iPhones
+  - Note: One package with T-134, and one function for all three image types (MEMORY D-213). Only the main image of a HEIC file is used. pi-heif is not used, because it is discontinued.
 
 - [ ] **T-136** **[Check K-12, K-14]** · ClamAV in the worker
   - Part: backend
@@ -2126,6 +2131,7 @@ Total: 456 tasks.
   - Depends on: T-213, T-207, T-206, T-133, T-080
   - Read: API_DESIGN §4.5; PRD U-08
   - Learn: Validating multipart uploads
+  - Note: Use `check_uploaded_files` of `app/core/uploaded_file_checks.py` in a thread. Its errors have the codes of API_DESIGN §4.5 and `file_position`, the place of the wrong file in the list, counted from 0 (more than 10 files: 10). The API answer does not have the position yet; this task decides how the frontend learns it (MEMORY D-213).
 
 - [ ] **T-216** · `POST /letters`: create transaction and letter
   - Part: backend
@@ -2185,6 +2191,7 @@ Total: 456 tasks.
   - Depends on: T-133
   - Read: RAG §7.7
   - Learn: Rendering PDFs
+  - Note: The PDF is already checked (T-133), but the content of its pages was never unpacked. So this task limits the size in pixels, the time and the memory of each page itself (MEMORY D-213).
 
 - [ ] **T-221** · Prompt and schema: letter reading
   - Part: backend
@@ -3642,3 +3649,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.56 | T-389 done: stuck background work is sent again (MEMORY D-274); its "Done when" text says what was built; one line more in the open point of T-219; Notes in T-185, T-186, T-256 and T-416 (one task per status column). M07 is complete. Next: T-432 |
 | 2026-12-23 | 1.57 | T-432 done: the API requires the second factor of a user with 2FA on every user endpoint, and the password reset asks for the code (MEMORY D-211, K-92). Next: T-128 |
 | 2026-12-23 | 1.58 | T-128, T-129, T-130 and T-131 done (one package, §1): the private buckets, the storage adapter and the encrypted file storage (MEMORY D-212); Notes in T-140, T-216 (files without a row) and T-340 (size limit of one file, K-94). Next: T-132 |
+| 2026-12-23 | 1.59 | T-132 and T-133 done (one package, §1): the checks of uploaded files (MEMORY D-213); T-134 and T-135 wait for a fixed Pillow (K-96); Notes in T-134, T-135, T-215 and T-220. Next: T-136 + T-137 + T-138 |

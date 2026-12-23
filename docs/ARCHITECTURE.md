@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.09
+**Document Version:** 1.10
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -53,7 +53,7 @@
 7. **Feature-based modules**: code is grouped by business domain, not by technical type.
 8. **Asynchronous by default**: all I/O is async: FastAPI endpoints (`async def`), SQLAlchemy async with asyncpg, httpx for external APIs, async Storage and LLM adapters. Exceptions:
    - **Celery tasks** are synchronous: Celery 5.7.0 has no native `async def` task support. Each worker process therefore starts **one persistent asyncio event loop on a dedicated daemon thread** (created in the `worker_process_init` signal, after fork). Tasks are thin sync wrappers that submit the async service function to that loop with `asyncio.run_coroutine_threadsafe` and wait for the result with a timeout. API and worker share one codebase, and each worker process keeps its own database connection pool. `asyncio.run()` per task is **not** used: it fails when an event loop is already running and breaks after Celery forks worker processes.
-   - **CPU-bound libraries** (WeasyPrint, Pillow) are synchronous and run only inside Celery tasks, never in the API request path.
+   - **CPU-bound libraries** (WeasyPrint, Pillow) are synchronous and run only inside Celery tasks, never in the API request path. The only exception is the check of an uploaded PDF with pypdf: it runs in the API in a thread and has limits for its work, because the user needs the answer at once (SECURITY §8, MEMORY D-213).
    - **Alembic** migrations use the async engine through its async environment template.
 9. **AI tools (tool calling):** in two steps the model itself decides which tool to call: **authority recognition** while reading a letter, and the **reply chat**. Our code runs the tool against our database, sends the result back to the model, and the model's answer uses it (§7.11). The explanation's retrieval stays driven by our code, so the main pipeline stays predictable and measurable (RAG §6).
 10. **One tool, two exposures:** each tool is written once, in the `tools.py` of the feature that owns its data, and calls that feature's service. Our own LLM gets the tools it needs, limited by the backend to the current user and letter; the **MCP server** exposes only the tools that return public official information (§7.12, PRD §6.11).
@@ -104,7 +104,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Malware scan | ClamAV (in the worker image) | Scans every uploaded file before processing (SECURITY §8) |
 | HTTP client | httpx | Async calls to external APIs and crawling, and the fetch of the Supabase JWKS keys (main dependency, MEMORY D-176); also used in API tests |
 | Web crawling | httpx + trafilatura | Fetch official pages and linked PDFs; trafilatura extracts the main text without menus and footers; robots.txt respected |
-| PDF text extraction | pypdf | Text layer of knowledge-source PDFs with page numbers (RAG §4) |
+| PDF checks and text extraction | pypdf | Checks uploaded PDFs for dangerous parts and counts their pages (SECURITY §8); text layer of knowledge-source PDFs with page numbers (RAG §4) |
 | PDF page rendering | pypdfium2 | Renders pages of uploaded PDF letters to images before letter reading (RAG §7.7) |
 | Vertex AI client | Google Gen AI / Vertex AI Python SDK **(verify current package)** | Gemini, Claude on Vertex and embeddings through one Google Cloud account |
 | Payments | Stripe (Python SDK) | Card, PayPal, SEPA; subscriptions and invoices; no card data stored by us |
@@ -175,6 +175,8 @@ server_side/
 │   │   ├── security.py               # Supabase JWT verification, MFA level check, admin session age
 │   │   ├── encryption.py             # AES-256-GCM with key versions; identity HMAC (SECURITY §5)
 │   │   ├── file_storage.py           # Builds the path, encrypts and stores a personal file, reads it back; public source PDFs as they are (SECURITY §7)
+│   │   ├── uploaded_file_checks.py   # Size, real type and page count of uploaded files, with the position of the wrong file (SECURITY §8)
+│   │   ├── pdf_checks.py             # Refuses PDFs with dangerous parts and counts their pages, with limits for the work (SECURITY §8)
 │   │   ├── download_tokens.py        # One-time 15-minute download tokens in Redis (SECURITY §7)
 │   │   ├── dependencies.py           # get_database_session, get_current_user (with the general rate limit per user), get_active_user, get_plan_user, the route rate limits (authentication, upload, chat, export), require_admin_role
 │   │   ├── exceptions.py             # AppException base + global handlers (RFC 9457 Problem Details, API_DESIGN §3)
@@ -1341,3 +1343,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.07 | §7.9: the job for stuck background work; §4.1: `TASK_MODULES` in `celery_app.py`, `restart_stuck_background_work` in `maintenance_tasks.py` (T-389, MEMORY D-274) |
 | 2026-12-23 | 1.08 | §7.7: the checks of `get_current_user` in their order, with the second factor of users with 2FA; §9.2: `auth.mfa_factors` in the TestDB (T-432, MEMORY D-211) |
 | 2026-12-23 | 1.09 | §4.1: `core/file_storage.py` and the package `integrations/storage/`; §8: data exports in Supabase Storage; §11.1: the four `STORAGE_BUCKET_` values removed, the names are an enum; §12.4: how a local Supabase gets the buckets (T-128 – T-131, MEMORY D-212); §13.3: the `backend` job reserves the database ports (MEMORY K-93) |
+| 2026-12-23 | 1.10 | §1: the PDF check of an upload runs in the API in a thread; §3.1: pypdf also checks uploads; §4.1: `core/uploaded_file_checks.py` and `core/pdf_checks.py` (T-132, T-133, MEMORY D-213) |
