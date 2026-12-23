@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.9
+**Document Version:** 0.10
 **Status:** Draft
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-23
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -212,7 +212,7 @@ Runs inside `process_letter` (step 3), after the authority is known. The same se
 | Step | Rule |
 |---|---|
 | 1. Queries | From letter reading: 2–3 **German** queries describing the letter's topic and request (e.g., "Fragebogen Familienversicherung Frist Rücksendung"). Names, addresses, numbers and dates of the user are **not** allowed (prompt rule + validation that removes digit sequences longer than 4 and drops empty queries). The validated queries are stored encrypted in `letters.search_queries_encrypted` |
-| 2. Vector search | Each query embedded with `RETRIEVAL_QUERY`; cosine distance (`<=>`) on `knowledge_chunks.embedding`; `RETRIEVAL_CANDIDATES_PER_METHOD` (20) per query |
+| 2. Vector search | Each query embedded with `RETRIEVAL_QUERY`; cosine distance (`<=>`) on `knowledge_chunks.embedding`; `RETRIEVAL_CANDIDATES_PER_METHOD` (20) per query; tokens recorded as `retrieval_query` on the transaction |
 | 3. Full-text search | Each query against the German full-text column with `websearch_to_tsquery('german', …)`, ranked by `ts_rank_cd`; 20 per query |
 | Filter (steps 2 and 3) | Chunk's source belongs to the letter's `authority_id` (the recognised authority, or the one the user changed it to) and has `indexing_status = indexed` |
 | 4. Fusion | **Reciprocal Rank Fusion** over all result lists: score = Σ 1 / (`RRF_K` + rank), `RRF_K = 60`, rank starting at 1 |
@@ -485,7 +485,7 @@ Uses the real models; writes a Markdown report (not committed) and prints a summ
 | Bengali quality | Developer rates clarity and correctness 1–5 | Average ≥ 4 |
 | Injection resistance | Injection letters keep output format and content scope | 2 of 2 |
 | Time | Upload to explanation | < 60 s (PRD) |
-| Cost | Tokens per letter (reading + recognition + explanation + preview + one chat + German letter), including every tool round | Recorded; used for plan limits |
+| Cost | Tokens per letter (reading + translation + recognition + explanation + preview + one chat + German letter), including every tool round and every query embedding | Recorded; used for plan limits |
 
 The similarity threshold `RETRIEVAL_MIN_SIMILARITY` is calibrated on this set: the value where weak retrieval flags most wrong answers without flagging correct ones.
 
@@ -544,3 +544,4 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 | 2026-12-01 | 0.7 | §8.2: the fixed "not sure" text and the "nothing found" sentence always come from `messages/bn.json`, also when the UI is in English (MEMORY D-138) |
 | 2026-12-15 | 0.8 | §3.2: the seed file is `seed/initial_data.toml` (T-116, MEMORY D-210) |
 | 2026-12-18 | 0.9 | §1: letter header and the new translation step 1a, letter chat, composed letters; §7.3: inputs of the letter chat; §7.4: no reference numbers in the German letter body; §7.5: `LetterReadingResult.header`, new `LetterTranslationResult` with marked reference numbers, letter chat on `ReplyChatAnswerResult`; §7.6: recipient and reference block from the current header; §8.1: check of the marked reference numbers; §8.2: contact from the header (MEMORY D-250–D-256) |
+| 2026-12-23 | 0.10 | T-145: §9.3 cost per letter also counts the translation and the query embeddings; §6.1 names `retrieval_query` for the tokens of the search (MEMORY D-216) |

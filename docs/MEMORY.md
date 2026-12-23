@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.86
+**Document Version:** 1.87
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -877,6 +877,23 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - The API documentation of this route is the first one with Problem Details answers (`describe_problem_answer`). `4XX` stops FastAPI from documenting a `422` that cannot happen.
 - Alternatives (not chosen): the raw token as Redis key; `GET` and then `DEL`; the lifetime as a setting; the route sets its own policy; the token is given back when the storage fails.
 - Details: API_DESIGN §1.8, §4.7; SECURITY §7, §12, §15; ARCHITECTURE §4.1, §4.3; TASKS T-139, T-140; MEMORY D-059, D-111, D-212, K-100
+
+#### D-216 · 2026-12-23 · T-143 – T-146: tables for transactions, MCP access tokens and token usages
+- Decision (developer), form: one migration per table (`146b17adb3ec`, `297bace54d14`, `ff86ca8780a8`), fixed values as `StrEnum` in `constants.py` and as fixed text in the migration, RLS and revokes as in D-174 and D-205, also on the new sequence and function.
+- Decision (developer), foreign keys to later tables: `transactions.letter_id` and `token_usages.knowledge_source_id` exist now with their unique constraint or index, but without a foreign key. T-212 and T-167 add it (`SET NULL`).
+- Decision (developer), `transaction_number`: column default from a sequence, like `customer_number` (D-174). The year is the year of the database time in Europe/Berlin. The number is only a label: gaps after a rollback are normal, and in the first seconds of a year its year can differ from `started_at`.
+- Decision (developer): `started_at`, `transaction_kind` and `transaction_status` have no default; the service sets them. `completed_at` is set exactly when the status is `completed`.
+- Decision (developer), delete protection: one shared trigger function `reject_delete()` on all three tables, for single and many rows. `TRUNCATE` does not fire it, so the test cleanup still works.
+- Decision (developer): `transactions.authority_id` and `mcp_access_tokens.created_by_admin_user_id` get their own index, because DATA_MODEL §1 asks for an index on every foreign key.
+- Decision (developer), `mcp_access_tokens`: hash of 64 lowercase hexadecimal characters, prefix of exactly 8 characters, `partner_name` 1–100 characters without outer spaces. No service yet; tokens are created later.
+- Decision (developer), `token_usages`: new operation `translation`. The reply chat and the letter chat both use `chat_answer`; `prompt_version` tells them apart. The CHECKs tie the transaction, the source, the MCP access token and the prompt version to the operation. `used_fallback` has no default.
+- Decision (developer): no trigger against updates on `token_usages`, because the later `SET NULL` of a deleted source is an update. The repository has no update method.
+- Decision (developer), `record_token_usage`: a frozen value object without any text of a prompt or an answer, one insert with a flush, no commit (as D-206). An embedding call has `output_tokens` 0.
+- Compared with RAG §6 and §7.1: only `translation` was missing in the list of operations. RAG §9.3 left out the translation and the query embeddings in the cost per letter; corrected. RAG §9.2 names no transaction for the calls of the evaluation, and without one they do not fit into `token_usages`; the evaluation task decides where it counts its tokens.
+- Open point, for T-219: when the caller rolls back, the usage row is lost although the call cost money. T-219 decides how the cost of failed attempts is kept.
+- Reason: Developer decisions in the task prompt. Usage counting and cost must stay complete, also after a user deletes a letter (PRD H-04), so the database itself refuses a delete and a wrong combination.
+- Alternatives: not compared.
+- Details: DATA_MODEL §1, §3.4, §3.11, §5, §7–§9; RAG §6.1, §9.3; RULES §6; TASKS T-143 – T-146, T-167, T-212, T-219; MEMORY D-058, D-174, D-205, D-206, K-70
 
 ### 2.4 AI and RAG (D-060 – D-079)
 
@@ -2209,3 +2226,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.84 | Update line on D-155 (`@types/react` 19.3.4 after Dependabot PR #226) |
 | 2026-12-23 | 1.85 | D-215 (one-time download tokens and the download endpoint, T-139 and T-140); K-100 (inline PDF in Safari and on the iPhone) new |
 | 2026-12-23 | 1.86 | D-215: pending decision about the download button of PDF frames, exact path rule of the frame policy; K-101 (a client test failed once) new |
+| 2026-12-23 | 1.87 | D-216 (tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage, T-143 – T-146) |
