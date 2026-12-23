@@ -8,8 +8,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Protocol
 
+import httpx
+from pydantic import SecretStr
+
 from app.integrations.storage.base import StorageAdapter, StorageBucket
 from app.integrations.storage.fake import FakeStorageAdapter
+from app.integrations.storage.supabase import SupabaseStorageAdapter
+from tests.support.simulated_supabase_storage import SimulatedSupabaseStorage
+
+# Invented test values (RULES §10.2). The URL ends with "/" like the setting.
+SUPABASE_URL = "https://supabase.example.test/"
+SECRET_KEY = SecretStr("sb_secret_invented_storage_key")
 
 
 class StorageState(Protocol):
@@ -43,7 +52,25 @@ def build_fake_storage() -> StorageUnderTest:
     return StorageUnderTest(adapter=fake_storage_adapter, state=fake_storage_adapter)
 
 
+def build_supabase_storage() -> StorageUnderTest:
+    """Build the real adapter with a simulated Supabase behind it.
+
+    Returns:
+        The real adapter and the simulated storage.
+    """
+    simulated_storage = SimulatedSupabaseStorage(SECRET_KEY.get_secret_value())
+    return StorageUnderTest(
+        adapter=SupabaseStorageAdapter(
+            supabase_url=SUPABASE_URL,
+            secret_key=SECRET_KEY,
+            http_transport=httpx.MockTransport(simulated_storage.handle_request),
+        ),
+        state=simulated_storage,
+    )
+
+
 # Every adapter that must behave the same.
 STORAGE_BUILDERS: dict[str, Callable[[], StorageUnderTest]] = {
     "fake": build_fake_storage,
+    "supabase": build_supabase_storage,
 }

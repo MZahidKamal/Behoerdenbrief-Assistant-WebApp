@@ -37,6 +37,10 @@ APP_LOG_HANDLER_NAME = "app_log_handler"
 # loggers. Their lines should look like all our other lines.
 UVICORN_LOGGER_NAMES = ("uvicorn", "uvicorn.error", "uvicorn.access")
 
+# httpx writes one INFO line with the full address of every request. A storage
+# path and an admin call to Supabase Auth hold a user id (MEMORY D-212).
+HTTPX_LOGGER_NAME = "httpx"
+
 # The id of the request that is running now, or None outside a request.
 # A context variable is like a global variable, but each request has its own
 # value. So two requests at the same time never see each other's id.
@@ -388,3 +392,7 @@ def configure_logging(settings: Settings) -> None:
         uvicorn_logger = logging.getLogger(uvicorn_logger_name)
         uvicorn_logger.handlers.clear()
         uvicorn_logger.propagate = True
+
+    # Our adapters write their own lines without the address, so the INFO line
+    # of httpx is not needed. It stays off at every LOG_LEVEL.
+    logging.getLogger(HTTPX_LOGGER_NAME).setLevel(logging.WARNING)

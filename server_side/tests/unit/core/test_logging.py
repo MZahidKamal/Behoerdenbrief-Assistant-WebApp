@@ -8,6 +8,7 @@ from datetime import UTC, datetime
 
 import allure
 import asyncpg  # type: ignore[import-untyped]  # the package has no types
+import httpx
 import pytest
 from starlette.types import Message, Receive, Scope, Send
 
@@ -365,6 +366,27 @@ def test_configure_logging_hides_download_token_when_uvicorn_writes_access_line(
     output = capsys.readouterr().out
     assert EXAMPLE_DOWNLOAD_TOKEN not in output
     assert f"/api/v1/downloads/{MASKED_DOWNLOAD_TOKEN}" in output
+
+
+@pytest.mark.parametrize("log_level", ["DEBUG", "INFO"])
+def test_configure_logging_hides_address_when_httpx_sends_a_request(
+    capsys: pytest.CaptureFixture[str], log_level: str
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange
+    configure_logging(Settings(app_env="production", log_level=log_level))
+    transport = httpx.MockTransport(lambda request: httpx.Response(200))
+
+    # Act: a storage path holds the id of a user.
+    with httpx.Client(transport=transport) as http_client:
+        http_client.get("https://supabase.example.test/invented-user-id/file")
+    logging.getLogger("app.test").info("The request is done")
+
+    # Assert
+    output = capsys.readouterr().out
+    assert "The request is done" in output
+    assert "invented-user-id" not in output
 
 
 def test_request_id_log_filter_adds_request_id_when_request_is_running() -> None:
