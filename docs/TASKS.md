@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.63
+**Document Version:** 1.64
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -15,7 +15,7 @@
 | Rule | Detail |
 |---|---|
 | Order | Work through the milestones in order and inside a milestone from top to bottom, unless "Depends on" allows otherwise. One task or one package at a time (RULES §1.1) |
-| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123, T-124 + T-125, T-126 + T-127 and T-389 (all done on 2026-12-23), so M07 is complete. T-432 is done too (2026-12-23), and so is the first package of M08: T-128 + T-129 + T-130 + T-131 (2026-12-23). T-132 + T-133 (2026-12-23) are done as well. T-134 + T-135 are an own package and wait for a fixed Pillow (MEMORY K-96). Next is the package T-136 + T-137 + T-138. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
+| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). Finished packages are in the change log (§4) |
 | Basic pages | A frontend task for a page without an approved design builds a basic page, together with its backend, feature by feature (SCREENS §2.4) |
 | Size | One task = **one idea** = one pull request, or a part of the pull request of its package, readable in about 30–60 minutes, usually under ~150 changed lines including tests. If a task turns out bigger, the AI coding assistant proposes to split it (RULES §1.2) |
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
@@ -2241,6 +2241,7 @@ Total: 456 tasks.
   - Depends on: T-155
   - Read: RAG §7.4, §7.5; MEMORY D-253
   - Learn: Marking exact values inside generated text
+  - Note: RAG §7.3 has no input row for the translation step, and the generation settings there do not name it. Decide both in this task and add them to RAG §7.3.
 
 - [ ] **T-408** · `process_letter`: translation step
   - Part: backend
@@ -3281,6 +3282,7 @@ Total: 456 tasks.
   - Depends on: T-230, T-264, T-027, T-257, T-226
   - Read: RAG §9.2
   - Learn: Running a pipeline offline
+  - Note: The model calls of an evaluation run have no transaction, so they do not fit into `token_usages` (T-145). Decide in this task where the run counts its tokens (MEMORY D-216).
 
 - [ ] **T-354** · Evaluation metrics
   - Part: backend
@@ -3675,3 +3677,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.61 | T-139 and T-140 done (one package, §1): one-time download tokens and the download endpoint (MEMORY D-215); Notes in T-216, T-235, T-266, T-267, T-268 and T-339 |
 | 2026-12-23 | 1.62 | Notes in T-244 and T-276: the plan for a PDF in a frame (MEMORY D-215) |
 | 2026-12-23 | 1.63 | T-143, T-144, T-145 and T-146 done (one package): tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage (MEMORY D-216); Notes in T-167, T-212 and T-219 |
+| 2026-12-23 | 1.64 | Notes in T-353 (tokens of an evaluation run) and T-406 (inputs and settings of the translation step); §1 "Package": only the rule, no list of finished or next packages |

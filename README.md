@@ -150,6 +150,10 @@ has no address; `docker compose logs worker` shows what it does. It does not
 reload changed code. After a change of backend code, run
 `docker compose restart worker` (MEMORY D-272).
 
+After a pull that brings a new migration, run
+`docker compose exec server alembic upgrade head`. No service does this by
+itself, so without it the code can expect a table that does not exist yet.
+
 The malware scanner starts with the other services too (MEMORY D-214).
 `clamav-updater` downloads the virus signatures (about 110 MB) at the first
 start and keeps them in a volume; `clamav` waits for them and then scans files
