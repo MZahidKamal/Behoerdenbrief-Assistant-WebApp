@@ -11,9 +11,21 @@ only plain values. Each value is bound to its table, column and row id
 
 from dataclasses import dataclass
 from datetime import date, datetime
+from typing import Final
 from uuid import UUID
 
-from sqlalchemy import func, or_, select, update
+from sqlalchemy import (
+    Text,
+    Uuid,
+    cast,
+    column,
+    exists,
+    func,
+    or_,
+    select,
+    table,
+    update,
+)
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -24,6 +36,13 @@ from app.core.encryption import (
 )
 from app.features.users.constants import AccountStatus, UserRole
 from app.features.users.models import ReactivationCode, User
+
+# The 2FA factors of Supabase Auth. Supabase owns this table; we only read it.
+# `table()` is not part of our metadata, so Alembic never sees it (MEMORY D-211).
+_MFA_FACTORS: Final = table(
+    "mfa_factors", column("user_id", Uuid), column("status"), schema="auth"
+)
+_VERIFIED_FACTOR_STATUS: Final = "verified"
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -169,6 +188,35 @@ async def get_user_by_email(database_session: AsyncSession, email: str) -> User 
         The account, or `None` when no row has this email.
     """
     return await database_session.scalar(select(User).where(User.email == email))
+
+
+async def user_has_verified_mfa_factor(
+    database_session: AsyncSession, user_id: UUID
+) -> bool:
+    """Read from Supabase Auth's own table whether a user has 2FA.
+
+    A user has 2FA when at least one factor is verified, of any type
+    (SECURITY §4.1). A setup that was not finished does not count.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account id, which is also the Supabase Auth user id.
+
+    Returns:
+        `True` when the user has a verified factor.
+    """
+    # The column is a Postgres enum, which does not compare with a text
+    # parameter. So the query compares its text. `scalar_one` raises when there
+    # is no answer: that must never count as "no 2FA" (MEMORY D-211).
+    result = await database_session.execute(
+        select(
+            exists().where(
+                _MFA_FACTORS.c.user_id == user_id,
+                cast(_MFA_FACTORS.c.status, Text) == _VERIFIED_FACTOR_STATUS,
+            )
+        )
+    )
+    return result.scalar_one()
 
 
 async def update_last_login_at(

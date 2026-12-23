@@ -212,10 +212,11 @@ class ForbiddenError(AppException):
 
 
 class MfaRequiredError(AppException):
-    """The endpoint is only for admins, and the session is not `aal2`.
+    """The session is not `aal2`, but this request needs the 2FA step.
 
-    The admin has not finished the 2FA step (API_DESIGN §2.2). A `403` has
-    no login challenge, so there is no `WWW-Authenticate` header.
+    Either the user has 2FA and did not enter the code, or the endpoint is
+    only for admins (API_DESIGN §2.2). A `403` has no login challenge, so
+    there is no `WWW-Authenticate` header.
     """
 
     code = CommonErrorCode.MFA_REQUIRED

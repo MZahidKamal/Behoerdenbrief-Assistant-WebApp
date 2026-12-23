@@ -9,8 +9,6 @@ The tests never trust an object that the app loaded: they read the row again
 with a new session (`read_last_activity`).
 """
 
-from collections.abc import Iterator
-from contextlib import contextmanager
 from datetime import datetime, timedelta
 from uuid import UUID
 
@@ -18,8 +16,6 @@ import allure
 import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
-from sqlalchemy import event
-from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.features.users.constants import AccountStatus
@@ -34,8 +30,13 @@ from tests.support.authenticated_requests import (
     read_last_activity,
     save_user,
 )
+from tests.support.mfa_factors import save_mfa_factor
+from tests.support.sql_statements import record_sql_statements
 
 pytestmark = [allure.feature("server")]
+
+# The start of every statement that changes an account.
+USERS_UPDATE = "UPDATE users "
 
 # The rules these tests check (RULES §10.3, MEMORY D-119).
 LAST_ACTIVITY_STORY = "API_DESIGN §2.5"
@@ -64,30 +65,6 @@ parametrize_fresh_values = pytest.mark.parametrize(
     [EXACTLY_ONE_DAY_OLD, NEWER_THAN_ONE_DAY],
     ids=["exactly_one_day_old", "newer_than_one_day"],
 )
-
-
-@contextmanager
-def _record_users_updates(engine: AsyncEngine) -> Iterator[list[str]]:
-    # Collect every UPDATE on `users` that goes through this engine while
-    # the block runs. So a test can prove that a fresh value costs no query.
-    update_statements: list[str] = []
-
-    def remember_users_update(
-        connection: Connection,
-        cursor: object,
-        statement: str,
-        parameters: object,
-        context: object,
-        executemany: bool,
-    ) -> None:
-        if statement.lstrip().upper().startswith("UPDATE USERS "):
-            update_statements.append(statement)
-
-    event.listen(engine.sync_engine, "before_cursor_execute", remember_users_update)
-    try:
-        yield update_statements
-    finally:
-        event.remove(engine.sync_engine, "before_cursor_execute", remember_users_update)
 
 
 async def _send_request(
@@ -220,7 +197,7 @@ async def test_request_sends_no_update_when_value_is_not_older_than_one_day(
     )
 
     # Act: record the UPDATE statements only while the request runs.
-    with _record_users_updates(test_database_engine) as update_statements:
+    with record_sql_statements(test_database_engine, USERS_UPDATE) as update_statements:
         response = await _send_request(
             access_level_client, CURRENT_USER_ROUTE_PATH, user_id, signing_key
         )
@@ -241,7 +218,7 @@ async def test_two_requests_send_one_update_when_value_is_empty(
     user_id = await save_user(test_database_engine, AccountStatus.ACTIVE)
 
     # Act: two requests, one after the other, at the same clock time.
-    with _record_users_updates(test_database_engine) as update_statements:
+    with record_sql_statements(test_database_engine, USERS_UPDATE) as update_statements:
         first_response = await _send_request(
             access_level_client, CURRENT_USER_ROUTE_PATH, user_id, signing_key
         )
@@ -289,6 +266,34 @@ async def test_request_keeps_last_login_at_when_account_is_refused(
 
     # Assert
     assert response.status_code == expected_status_code
+    last_login_at, _ = await read_last_activity(test_database_engine, user_id)
+    assert last_login_at == OLDER_THAN_ONE_DAY
+
+
+async def test_request_sends_no_update_when_second_factor_is_missing(
+    access_level_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(LAST_ACTIVITY_STORY)
+
+    # Arrange: the stored value is outdated, and the user has 2FA. The token
+    # of `_send_request` is `aal1`, so only the refusal stops the write.
+    user_id = await save_user(
+        test_database_engine, AccountStatus.ACTIVE, last_login_at=OLDER_THAN_ONE_DAY
+    )
+    await save_mfa_factor(test_database_engine, user_id, "verified")
+
+    # Act
+    with record_sql_statements(test_database_engine, USERS_UPDATE) as update_statements:
+        response = await _send_request(
+            access_level_client, CURRENT_USER_ROUTE_PATH, user_id, signing_key
+        )
+
+    # Assert: the refusal rolls the transaction back, so the stored value
+    # alone cannot show a write that came too early. The statements can.
+    assert update_statements == []
+    assert response.status_code == 403
     last_login_at, _ = await read_last_activity(test_database_engine, user_id)
     assert last_login_at == OLDER_THAN_ONE_DAY
 

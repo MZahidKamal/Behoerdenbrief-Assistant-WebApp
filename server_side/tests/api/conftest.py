@@ -63,6 +63,7 @@ from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
 )
 from tests.support.manual_clock import ManualClock
+from tests.support.mfa_factors import empty_mfa_factors
 
 
 def _describe_authenticated_user(
@@ -117,6 +118,7 @@ async def test_database_engine(
     try:
         async with engine.begin() as connection:
             await empty_application_tables(connection)
+            await empty_mfa_factors(connection)
         yield engine
     finally:
         await engine.dispose()
