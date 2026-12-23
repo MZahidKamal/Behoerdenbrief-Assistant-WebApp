@@ -35,7 +35,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 
 from app.core.date_and_time import Clock
-from app.core.download_path import DOWNLOAD_PATH_PREFIX
+from app.core.download_path import DOWNLOAD_PATH_PREFIX, DOWNLOAD_TOKEN_FORM
 from app.core.exceptions import AppException, CommonErrorCode
 from app.core.file_storage import PUBLIC_FILE_BUCKET
 from app.integrations.storage.base import STORAGE_PATH_PATTERN, StorageBucket
@@ -49,9 +49,8 @@ DOWNLOAD_TOKEN_LIFETIME: Final = timedelta(minutes=15)
 # Every key starts with this, so the tokens are easy to find in Redis.
 DOWNLOAD_TOKEN_KEY_PREFIX: Final = "download_token"  # noqa: S105  (a key name)
 
-# 32 random bytes are always 43 characters in URL-safe base64.
+# `DOWNLOAD_TOKEN_FORM` fits only this number of bytes.
 DOWNLOAD_TOKEN_RANDOM_BYTES: Final = 32
-_DOWNLOAD_TOKEN_FORM: Final = re.compile("[A-Za-z0-9_-]{43}")
 
 ZIP_CONTENT_TYPE: Final = "application/zip"
 
@@ -329,7 +328,7 @@ async def take_file_download(
             (`503 service_unavailable`).
     """
     # A text that can never be a token does not reach Redis.
-    if _DOWNLOAD_TOKEN_FORM.fullmatch(download_token) is None:
+    if DOWNLOAD_TOKEN_FORM.fullmatch(download_token) is None:
         return None
 
     stored_value = await download_token_store.take_value(

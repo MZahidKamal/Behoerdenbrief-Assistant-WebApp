@@ -17,7 +17,7 @@ from pydantic import HttpUrl
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from app.core.download_path import DOWNLOAD_PATH_PREFIX
+from app.core.download_path import is_download_path
 
 # The header with the content rules. Swagger UI cannot work with it.
 CONTENT_SECURITY_POLICY_HEADER = "Content-Security-Policy"
@@ -64,10 +64,10 @@ def build_origin(url: HttpUrl) -> str:
 
 
 def _is_inline_download(path: str, status_code: int, headers: MutableHeaders) -> bool:
-    # All three must fit: the path of the download endpoint, a good answer,
-    # and a file that is shown and not saved.
+    # All three must fit: the path of the download endpoint with exactly one
+    # token, a good answer, and a file that is shown and not saved.
     return (
-        path.startswith(DOWNLOAD_PATH_PREFIX)
+        is_download_path(path)
         and status_code == HTTPStatus.OK
         and headers.get("Content-Disposition", "").startswith("inline;")
     )

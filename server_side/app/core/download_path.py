@@ -18,6 +18,28 @@ _DOWNLOAD_TOKEN_PATTERN: Final = re.compile(
     rf"({re.escape(DOWNLOAD_PATH_PREFIX)})[^/?#\s]+"
 )
 
+# A real token is 32 random bytes, always 43 characters in URL-safe base64.
+DOWNLOAD_TOKEN_FORM: Final = re.compile("[A-Za-z0-9_-]{43}")
+
+
+def is_download_path(path: str) -> bool:
+    """Tell if a path is the download endpoint with one token.
+
+    The check is exact: a longer path below it, or a last part that can never
+    be a token, does not count.
+
+    Args:
+        path: The path of a request, without the query.
+
+    Returns:
+        True only for the prefix and then one text in the form of a token.
+    """
+    return (
+        path.startswith(DOWNLOAD_PATH_PREFIX)
+        and DOWNLOAD_TOKEN_FORM.fullmatch(path.removeprefix(DOWNLOAD_PATH_PREFIX))
+        is not None
+    )
+
 
 def mask_download_token(text: str) -> str:
     """Hide the token of every download path in a text.
