@@ -34,7 +34,7 @@ jobs:
     # Redis answers.
     services:
       redis:
-        image: redis:8.12.0-alpine
+        image: redis:8.12.2-alpine
         ports:
           - 6379:6379
         options: >-

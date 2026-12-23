@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.51
+**Document Version:** 1.52
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -15,7 +15,7 @@
 | Rule | Detail |
 |---|---|
 | Order | Work through the milestones in order and inside a milestone from top to bottom, unless "Depends on" allows otherwise. One task or one package at a time (RULES §1.1) |
-| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07 with T-121. T-432 comes after M07 and before T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
+| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123 (done on 2026-12-23), next T-124. T-432 comes after M07 and before T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
 | Basic pages | A frontend task for a page without an approved design builds a basic page, together with its backend, feature by feature (SCREENS §2.4) |
 | Size | One task = **one idea** = one pull request, or a part of the pull request of its package, readable in about 30–60 minutes, usually under ~150 changed lines including tests. If a task turns out bigger, the AI coding assistant proposes to split it (RULES §1.2) |
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
@@ -1227,23 +1227,26 @@ Total: 456 tasks.
   - Learn: Message queues, workers and tasks
   - Note: Done on 2026-12-18. `app/worker/celery_app.py` with `create_celery_app(settings)`, the module app `celery_app` and the sample task `ping` ("pong"); Redis broker and result backend from the new required settings `TASK_QUEUE_REDIS_URL` and `TASK_RESULT_REDIS_URL` (databases 1 and 2 locally; `TEST_REDIS_URL` must differ from both); JSON only; the app refuses to start when `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`, `CELERY_BROKER_WRITE_URL` or `CELERY_RESULT_BACKEND` is set. New packages `celery[redis]==5.7.0` and the dev package `celery-types==0.26.0`. New tests: 9 runs in `tests/unit/worker/test_celery_app.py` and 15 new runs in `tests/unit/core/test_config.py`; all 1643 tests passed with 100% coverage, and pip-audit found no known vulnerabilities. 7 of 7 failure variants failed their target test on their own assert; M7 was dropped. The manual worker check in Docker (Q6) passed: a one-off worker in a server container ran `ping`, and a second one-off container got "pong". Decisions in MEMORY D-270.
 
-- [ ] **T-121** · Event-loop thread and `run_async`
+- [x] **T-121** · Event-loop thread and `run_async`
   - Done when: `worker/task_base.py` starts one event loop on a daemon thread per worker process (`worker_process_init`); `run_async` submits a coroutine and waits for the result; tests
   - Depends on: T-120
   - Read: ARCHITECTURE §1 (principle 8), §5; MEMORY D-024
   - Learn: Running async code from synchronous Celery tasks
+  - Note: Done on 2026-12-23 in one package with T-122 and T-123. Each worker process has one runtime with its own event loop thread, started after the fork and stopped at the end of the process. `run_async(service_function, *, timeout_seconds)` cancels work that is too slow or interrupted before it raises the error, and gives a clear error without a runtime or on the loop thread. Checked with a real prefork worker with two processes in Docker. Decisions in MEMORY D-271.
 
-- [ ] **T-122** · Database sessions in tasks
+- [x] **T-122** · Database sessions in tasks
   - Done when: Each worker process has its own engine; `run_async` gives the coroutine a session that commits on success and rolls back on error; tests
   - Depends on: T-121, T-035
   - Read: RULES §4.2; ARCHITECTURE §5
   - Learn: Why each process needs its own connections
+  - Note: Done on 2026-12-23. One transaction per task with the rules of the API: commit and then the after-commit callbacks, or rollback without callbacks, also after the time limit and after an interrupted wait. When only a callback reaches the limit, the rows stay saved. Decisions in MEMORY D-271.
 
-- [ ] **T-123** · Task tests in eager mode
+- [x] **T-123** · Task tests in eager mode
   - Done when: Tests run tasks synchronously (eager mode) with the same loop thread; a sample task test passes
   - Depends on: T-122, T-039
   - Read: ARCHITECTURE §9.2
   - Learn: Testing background work
+  - Note: Done on 2026-12-23. A task test in `tests/tasks/` is a synchronous test with the fixture `eager_celery_app`: the runtime of a worker on the empty TestDB, and `delay` runs the task in the test. The sample task with database work is in `tests/support/celery_tasks.py`, not in the app, and is removed after its test. Decisions in MEMORY D-271.
 
 - [ ] **T-124** · Worker in Docker Compose
   - Done when: `worker` service (same image, `-B`, exactly one instance); `docker compose up` starts it
@@ -1262,6 +1265,7 @@ Total: 456 tasks.
   - Depends on: T-123
   - Read: RULES §7; ARCHITECTURE §8
   - Learn: Retries with exponential backoff
+  - Note: A hard time limit of Celery (`time_limit`) must be more than 10 seconds above the `timeout_seconds` of `run_async`, because the clean-up after our limit can take up to 10 seconds (MEMORY D-271)
 
 - [ ] **T-127** · Tasks safe to run twice
   - Done when: A pattern (helper and example) loads the current status first and does nothing when the work is done or the item is gone; tests
@@ -3157,3 +3161,4 @@ Total: 456 tasks.
 | 2026-12-22 | 1.49 | T-444 and T-445 done (package 2, §1): S-08 Complete profile v1.3 and S-09 Home v2.2 on the wide user page (MEMORY D-322, K-86). Next: package 3, T-446 + T-456 |
 | 2026-12-22 | 1.50 | T-446 and T-456 done (package 3, §1): S-13 Profile v2.3 with the Security section and the shared 2FA settings (MEMORY D-323, K-86 done). Next: package 4, T-449 + T-447 |
 | 2026-12-23 | 1.51 | T-449 and T-447 done (package 4, §1): S-16 Admin access gate v1.3 and S-25 Not found v2.1 (MEMORY D-324). The approved page designs are built and the design work pauses (MEMORY D-320). Next: M07 from T-121 |
+| 2026-12-23 | 1.52 | T-121, T-122 and T-123 done (one package, §1): the event loop thread, one transaction per task and task tests in eager mode (MEMORY D-271). Next: T-124 |

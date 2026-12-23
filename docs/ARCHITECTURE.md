@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.02
+**Document Version:** 1.03
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -52,7 +52,7 @@
 6. **All user data stays in the EU.**
 7. **Feature-based modules**: code is grouped by business domain, not by technical type.
 8. **Asynchronous by default**: all I/O is async: FastAPI endpoints (`async def`), SQLAlchemy async with asyncpg, httpx for external APIs, async Storage and LLM adapters. Exceptions:
-   - **Celery tasks** are synchronous: Celery 5.6 (current stable) has no native `async def` task support. Each worker process therefore starts **one persistent asyncio event loop on a dedicated daemon thread** (created in the `worker_process_init` signal, after fork). Tasks are thin sync wrappers that submit the async service function to that loop with `asyncio.run_coroutine_threadsafe` and wait for the result with a timeout. API and worker share one codebase, and each worker process keeps its own database connection pool. `asyncio.run()` per task is **not** used: it fails when an event loop is already running and breaks after Celery forks worker processes.
+   - **Celery tasks** are synchronous: Celery 5.7.0 has no native `async def` task support. Each worker process therefore starts **one persistent asyncio event loop on a dedicated daemon thread** (created in the `worker_process_init` signal, after fork). Tasks are thin sync wrappers that submit the async service function to that loop with `asyncio.run_coroutine_threadsafe` and wait for the result with a timeout. API and worker share one codebase, and each worker process keeps its own database connection pool. `asyncio.run()` per task is **not** used: it fails when an event loop is already running and breaks after Celery forks worker processes.
    - **CPU-bound libraries** (WeasyPrint, Pillow) are synchronous and run only inside Celery tasks, never in the API request path.
    - **Alembic** migrations use the async engine through its async environment template.
 9. **AI tools (tool calling):** in two steps the model itself decides which tool to call: **authority recognition** while reading a letter, and the **reply chat**. Our code runs the tool against our database, sends the result back to the model, and the model's answer uses it (§7.11). The explanation's retrieval stays driven by our code, so the main pipeline stays predictable and measurable (RAG §6).
@@ -1289,3 +1289,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-22 | 1.00 | §13.3: the `frontend` job has 15 minutes, its E2E tests run with the default 2 workers (MEMORY D-323) |
 | 2026-12-23 | 1.01 | §9.3: 90 visual tests with 272 baselines, two new states of the admin gate (T-449, MEMORY D-324) |
 | 2026-12-23 | 1.02 | §9.1, §13.3: the `frontend` job is split into `frontend-checks`, `frontend-e2e` (3 shards) and the last job `frontend`, which stays the required check (MEMORY D-325) |
+| 2026-12-23 | 1.03 | §1 principle 8: the Celery version is 5.7.0; it still has no native async tasks (T-121, MEMORY D-271) |

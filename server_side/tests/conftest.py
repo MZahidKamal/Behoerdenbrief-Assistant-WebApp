@@ -2,7 +2,7 @@
 
 import asyncio
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 
 import pytest
 from alembic import command
@@ -94,6 +94,10 @@ from app.core.database import (  # noqa: E402
 )
 from app.core.rate_limit import create_redis_client  # noqa: E402
 from app.main import create_app  # noqa: E402
+from app.worker.task_base import (  # noqa: E402
+    start_worker_runtime,
+    stop_worker_runtime,
+)
 from tests.support.database_cleanup import empty_application_tables  # noqa: E402
 from tests.support.in_memory_rate_limit_counter_store import (  # noqa: E402
     InMemoryRateLimitCounterStoreForApp,
@@ -104,6 +108,7 @@ from tests.support.migrations import (  # noqa: E402
 from tests.support.redis_test_database import (  # noqa: E402
     empty_test_redis_database,
 )
+from tests.support.worker_runtime import empty_test_database  # noqa: E402
 
 # The name from T-033 and ARCHITECTURE §9.2.
 TEST_DATABASE_NAME = "behoerdenbrief_assistant_webapp_testdb"
@@ -240,6 +245,29 @@ async def test_database_session(
             yield session
     finally:
         await engine.dispose()
+
+
+@pytest.fixture
+def worker_runtime_on_test_database(
+    migrated_test_database_url: SecretStr,
+) -> Iterator[SecretStr]:
+    """Start the runtime of a worker process on the TestDB, with empty tables.
+
+    It is the same start as in a real worker process, only with another
+    database (ARCHITECTURE §9.2). It works for synchronous tests.
+
+    Args:
+        migrated_test_database_url: The TestDB URL after the migrations.
+
+    Yields:
+        The TestDB URL, to check the saved rows from another connection.
+    """
+    empty_test_database(migrated_test_database_url)
+    start_worker_runtime(migrated_test_database_url)
+    try:
+        yield migrated_test_database_url
+    finally:
+        stop_worker_runtime()
 
 
 @pytest.fixture(scope="session")

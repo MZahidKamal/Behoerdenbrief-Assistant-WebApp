@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.74
+**Document Version:** 1.75
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -342,6 +342,24 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: The developer approved the new packages (Q5 B, typing option A); the reviewer chose Q1 A, Q2 B, Q3 A, Q4 A, Q6 A, Q7 A, M7-1, R1 and T1 on 2026-12-18. Celery reads `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` from the environment before its own config value (`celery/app/utils.py` lines 113 and 120; also `CELERY_BROKER_READ_URL` line 97 and `CELERY_BROKER_WRITE_URL` line 105), so with the first names M1 survived and the checked values could be skipped. Celery 5.7.0 has no `py.typed`; strict mypy failed with `import-untyped` and `untyped-decorator` and passed with `celery-types`. Tests: 1643 passed with 100% coverage; pip-audit found no known vulnerabilities; 7 of 7 failure variants (M1–M6, M8) failed their target test on their own assert.
 - Alternatives (all not chosen): Q1: reuse `REDIS_URL`, or optional settings with `REDIS_URL` as default; Q2: all three on database 0; Q3: no result backend now; Q4: Celery's default content settings; Q5: `celery==5.7.0` without the extra; Q6: a worker on Windows with `--pool=solo`; Q7: the sample task in its own file `app/worker/sample_tasks.py`; typing: a mypy override with `ignore_missing_imports`, or `# type: ignore[misc]` on each task; R2: keep the names `CELERY_BROKER_URL` and `CELERY_RESULT_BACKEND` and remove them in the tests; T2: the rename only, with a docs note; T3: remove the variables with `os.environ.pop`.
 - Details: ARCHITECTURE §1, §4.1, §11.1; README "Local development"; TASKS T-120, T-121, T-124; MEMORY D-023, D-024, D-153, D-180
+
+#### D-271 · 2026-12-23 · T-121 – T-123: one runtime per worker process, `run_async` and eager task tests
+- Decision (reviewer):
+  - `app/worker/task_base.py` holds one runtime per worker process: the event loop on a daemon thread, the engine and the session factory. It starts in `worker_process_init` and ends in `worker_process_shutdown`; nothing is created at import time or in the parent process.
+  - Tasks use only `run_async(service_function, *, timeout_seconds)`. The time limit has no default and no setting: each task chooses its own.
+  - The session follows `get_database_session` (D-057). Also a time limit and a cancellation drop the callbacks and roll back.
+  - The limit works inside the loop: the work is rolled back before `TaskTimeLimitExceededError` is raised. The waiting thread has a longer limit for a blocked loop. An interrupted wait (Celery's soft time limit) cancels the work and waits a short time for its end. A `TimeoutError` of the service stays a `TimeoutError`.
+  - `run_async` without a runtime, or on the loop thread, raises a clear error.
+  - Task tests are synchronous and use the fixture `eager_celery_app` (`tests/tasks/conftest.py`): the same runtime on the TestDB, eager mode, errors raised in the test. The sample task lives only in the tests.
+- Decision (own choices): `start_worker_runtime`, `stop_worker_runtime` and `register_worker_process_signals` are public too, for `celery_app.py` and the tests; tasks never call them. One constant, `CLEAN_UP_LIMIT_SECONDS` (5 s), limits every clean-up, so a hard time limit of Celery must be more than 10 s above `timeout_seconds`. The limit also counts the commit and the callbacks; rows stay saved when only a callback is too slow, so a task must be safe to run twice (RULES §4.4). Work that ignores its cancellation cannot be stopped; it is logged as an error.
+- Checked in the source of Celery 5.7.0 and billiard:
+  - An error in a signal handler is only logged (`celery/utils/dispatch/signal.py` lines 280–290). The process goes on, and each task gets the clear error above.
+  - A new process must report within 4 s (`worker_proc_alive_timeout`), else it is killed (`celery/concurrency/asynpool.py` lines 76, 526–529, 705–713; `celery/app/defaults.py` line 364). The handler runs before that report (`billiard/pool.py` lines 290–291), so the start opens no connection.
+  - Signals keep weak references by default (`signal.py` lines 146, 204–207), so the handlers are functions of the module.
+  - `worker_process_shutdown` is sent only from `_do_exit` (`billiard/pool.py` lines 300–305): not after SIGKILL, not after a second terminate signal (`billiard/common.py` lines 124–132), and never by the solo pool (`celery/concurrency/solo.py` line 22 sends only the start). Then the connections end with the process.
+  - `@app.task` adds a task to every app that is finalized later (`celery/app/base.py` lines 685–694), so the sample task uses `shared=False`.
+- Alternatives (not chosen): handlers connected with decorators and an import only for its side effect; `cancel()` on the future alone, because a cancelled future counts as done before the rollback has ended.
+- Details: ARCHITECTURE §1, §5, §9.2; RULES §4.2 – §4.4; TASKS T-121 – T-123; MEMORY D-024, D-057, D-270
 
 ### 2.3 Data and Security (D-040 – D-059, D-170 – D-229)
 
@@ -1115,6 +1133,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Required checks turn RULES §11.1 ("changes only through pull requests with green CI") into a rule that GitHub enforces. The check names are the job ids, because the jobs have no `name:` (proven with the check runs of `main`). Fixing the source to GitHub Actions means no other app can report a green status with the same name. "Up to date" means CI has tested the pull request together with the newest `main`; Dependabot updates its own branches. With one developer, a required approval could never be given. A ruleset, not a classic branch protection rule, because it can be switched off without deleting it and everyone with read access can see it; one ruleset instead of two keeps all rules in one place. With an empty bypass list, the admin also cannot merge a red pull request; switching the ruleset off is logged. A renamed job would leave the old required name waiting forever and block every merge. Failure proof on the throwaway PR #84 (closed without merging, no merge tried): a wrong expected value in a frontend test turned only `frontend` red, and `mergeStateStatus` was `BLOCKED`, not `UNSTABLE` (run https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47192299757). When this task started, secret scanning and push protection were off, against D-051 and SECURITY §12; the developer turned them on again (Secret Protection), proven with the REST repository settings.
 - Alternatives: Classic branch protection rule (rejected, see reason); keeping `protect-main` next to `main` (rejected: two places); repository admin in the bypass list (rejected: could merge a red pull request); "up to date" off (rejected: a pull request could be tested against an old `main`); "Evaluate" mode (not available: GitHub Enterprise only); a draft pull request for the proof (rejected: GitHub reports `DRAFT`, not `BLOCKED`); a merge try or a direct push to `main` as proof (rejected: the change would land on `main` if the ruleset were wrong); a required approval (rejected: one developer).
 - Details: RULES §11.1; ARCHITECTURE §13.3; SECURITY §12; TASKS T-069
+- Status: active, with one exception since D-325: a job that `frontend` needs is covered by the required check `frontend`, so it needs no change of the ruleset
 
 #### D-155 · 2026-12-04 · Exact client dev versions, ESLint 10, TypeScript stays on 5
 - Decision: `client_side/package.json` pins the five former range entries exactly: `eslint` 10.15.0, `@types/node` 26.6.11, `@types/react` 19.3.3, `@types/react-dom` 19.3.0 and `typescript` 5.9.3; now every frontend package has an exact version. The install used `npm install --save-exact --before 2026-11-27`, so every package that npm newly picked for the lock was published at least 7 days earlier. The npm entry in `.github/dependabot.yml` ignores major updates of `typescript` and `@types/node`. Dependabot PR #90 (`typescript` 7.0.2) is closed by hand; PR #89 (`eslint` 10.15.0) is expected to close by itself after the merge; if it does not, it is closed by hand.
@@ -2005,3 +2024,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-22 | 1.72 | D-323: addition on the CI time (`frontend` job 15 minutes, 4 Playwright workers measured and not kept); Status line on D-150 |
 | 2026-12-23 | 1.73 | D-324 (S-16 Admin access gate v1.3, S-25 Not found v2.1 and the whole Bengali accent word, T-449 and T-447); K-87 and K-88 new |
 | 2026-12-23 | 1.74 | D-325 (the E2E tests of the CI run in three shards; `frontend` is the last job and stays the required check); Status lines on D-150, D-158 and D-323 |
+| 2026-12-23 | 1.75 | D-271 (one runtime per worker process, `run_async` and eager task tests, T-121 – T-123); Status line on D-154 (the exception of D-325). The CI now uses `redis:8.12.2-alpine` like Docker Compose (rule of D-180) |
