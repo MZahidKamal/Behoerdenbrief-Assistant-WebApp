@@ -10,8 +10,10 @@ of one request (RULES §8). In the worker, each line of a task has the task id
 in the same way. Another filter hides the token in download paths in the
 access log (SECURITY §15).
 
-This module does not check the messages themselves. The code that writes a
-log line must never pass personal data, letter content, tokens or keys.
+After a database error, the formatters also hide the texts in which Postgres
+repeats the values of a row. Apart from that, this module does not check the
+messages themselves. The code that writes a log line must never pass personal
+data, letter content, tokens or keys.
 """
 
 import json
@@ -22,6 +24,7 @@ from contextvars import ContextVar
 from datetime import UTC, datetime
 from uuid import uuid4
 
+import asyncpg  # type: ignore[import-untyped]  # the package has no types
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from app.core.config import Settings
@@ -53,6 +56,9 @@ current_task_id: ContextVar[str | None] = ContextVar("current_task_id", default=
 _DOWNLOAD_TOKEN_PATTERN = re.compile(r"(/api/v1/downloads/)[^/?#\s]+")
 MASKED_DOWNLOAD_TOKEN = "***"  # noqa: S105  (a placeholder, not a password)
 
+# This text stands in place of a database text that can hold values of a row.
+HIDDEN_DATABASE_VALUES = "[hidden: may contain values]"
+
 # Every log record has these attributes; anything else came from `extra=`.
 # Uvicorn also adds `color_message` (the message with terminal colours),
 # which is only noise in our logs, so we skip it too.
@@ -75,11 +81,52 @@ def _get_utc_time(record: logging.LogRecord) -> datetime:
     return datetime.fromtimestamp(record.created, tz=UTC)
 
 
+def _get_texts_with_database_values(error: BaseException) -> set[str]:
+    # The database repeats the values of a row in the `detail` of its error,
+    # for example "Key (email)=(...) already exists". A `DataError` (a value of
+    # the wrong type) repeats the value in its main text, and so can its cause.
+    # The error can be anywhere in the chain or inside an exception group.
+    texts: set[str] = set()
+    seen_errors: list[BaseException] = []
+    open_errors: list[BaseException | None] = [error]
+    while open_errors:
+        current_error = open_errors.pop()
+        if current_error is None or current_error in seen_errors:
+            continue
+        seen_errors.append(current_error)
+        open_errors += [current_error.__cause__, current_error.__context__]
+        if isinstance(current_error, BaseExceptionGroup):
+            open_errors += current_error.exceptions
+        if isinstance(current_error, asyncpg.PostgresError):
+            texts.add(current_error.detail or "")
+        if isinstance(current_error, asyncpg.DataError):
+            texts |= {str(current_error.args[0]), str(current_error.__cause__ or "")}
+    return texts - {""}
+
+
+def _hide_database_values(text: str, record: logging.LogRecord) -> str:
+    # Only the exact texts are replaced, so the type of the error, the name of
+    # the constraint and the traceback stay (SECURITY §15).
+    error = record.exc_info[1] if record.exc_info else None
+    if error is None:
+        return text
+    # The longest text first, because it can contain a shorter one.
+    for hidden_text in sorted(
+        _get_texts_with_database_values(error), key=len, reverse=True
+    ):
+        # Python starts each line of an exception group with spaces and `|`.
+        line_patterns = [re.escape(line) for line in hidden_text.split("\n")]
+        text = re.sub(r"\n[ |]*".join(line_patterns), HIDDEN_DATABASE_VALUES, text)
+        # Celery writes `repr(error)`, where a line break is written as `\n`.
+        text = text.replace(repr(hidden_text)[1:-1], HIDDEN_DATABASE_VALUES)
+    return text
+
+
 def _get_message(record: logging.LogRecord) -> str:
     # Some messages end with a newline, for example Uvicorn's
     # "Exception in ASGI application\n". Without it, the extra fields
     # (like `request_id`) stay on the same line as the message.
-    return record.getMessage().rstrip()
+    return _hide_database_values(record.getMessage().rstrip(), record)
 
 
 class JsonLogFormatter(logging.Formatter):
@@ -110,7 +157,9 @@ class JsonLogFormatter(logging.Formatter):
 
         # After an error, add the traceback, so we can find the broken line.
         if record.exc_info:
-            log_entry["exception"] = self.formatException(record.exc_info)
+            log_entry["exception"] = _hide_database_values(
+                self.formatException(record.exc_info), record
+            )
 
         # `ensure_ascii=False` keeps "ü" readable. `default=str` turns values
         # like a UUID into text instead of failing.
@@ -145,7 +194,8 @@ class TextLogFormatter(logging.Formatter):
 
         # After an error, add the traceback on the next lines.
         if record.exc_info:
-            line += "\n" + self.formatException(record.exc_info)
+            traceback_text = self.formatException(record.exc_info)
+            line += "\n" + _hide_database_values(traceback_text, record)
 
         return line
 

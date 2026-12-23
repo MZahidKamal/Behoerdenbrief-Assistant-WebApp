@@ -7,6 +7,7 @@ from collections.abc import Iterator
 from datetime import UTC, datetime
 
 import allure
+import asyncpg  # type: ignore[import-untyped]  # the package has no types
 import pytest
 from starlette.types import Message, Receive, Scope, Send
 
@@ -229,6 +230,32 @@ def test_text_log_formatter_adds_exception_when_record_has_exception() -> None:
 
     # Assert
     assert "ValueError: Example error" in line
+
+
+def _make_log_record_with_database_error(*, in_group: bool) -> logging.LogRecord:
+    # The database repeats the value of the row, here one with an empty line.
+    database_error = asyncpg.UniqueViolationError("duplicate key value")
+    database_error.detail = "Key (street)=(Example\n\nStreet) already exists."
+    error = ExceptionGroup("Two errors", [database_error]) if in_group else None
+    try:
+        raise error or database_error
+    except Exception:
+        return logging.makeLogRecord({"msg": "Failed", "exc_info": sys.exc_info()})
+
+
+@pytest.mark.parametrize("in_group", [False, True])
+def test_text_log_formatter_hides_database_detail_when_value_has_empty_line(
+    in_group: bool,
+) -> None:
+    # Arrange
+    record = _make_log_record_with_database_error(in_group=in_group)
+
+    # Act
+    line = TextLogFormatter().format(record)
+
+    # Assert
+    assert "Street" not in line
+    assert "UniqueViolationError: duplicate key value" in line
 
 
 def test_configure_logging_uses_json_formatter_when_app_env_is_production() -> None:

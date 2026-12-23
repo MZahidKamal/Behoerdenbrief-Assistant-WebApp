@@ -95,9 +95,12 @@ def create_database_engine(database_url: SecretStr) -> AsyncEngine:
     """
     # `pool_pre_ping`: test a connection before use, so a connection that the
     # database has closed (restart, idle timeout) is replaced, not used.
+    # `hide_parameters`: the text of a failed statement must not show its
+    # values, because they can be personal data (SECURITY §15).
     return create_async_engine(
         build_async_database_url(database_url),
         pool_pre_ping=True,
+        hide_parameters=True,
     )
 
 
