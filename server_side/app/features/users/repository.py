@@ -9,6 +9,7 @@ only plain values. Each value is bound to its table, column and row id
 (MEMORY D-122).
 """
 
+import logging
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final
@@ -37,11 +38,14 @@ from app.core.encryption import (
 from app.features.users.constants import AccountStatus, UserRole
 from app.features.users.models import ReactivationCode, User
 
+logger = logging.getLogger(__name__)
+
 # The 2FA factors of Supabase Auth. Supabase owns this table; we only read it.
 # `table()` is not part of our metadata, so Alembic never sees it (MEMORY D-211).
 _MFA_FACTORS: Final = table(
     "mfa_factors", column("user_id", Uuid), column("status"), schema="auth"
 )
+_MFA_FACTORS_FULL_NAME: Final = "auth.mfa_factors"
 _VERIFIED_FACTOR_STATUS: Final = "verified"
 
 
@@ -204,19 +208,31 @@ async def user_has_verified_mfa_factor(
 
     Returns:
         `True` when the user has a verified factor.
+
+    Raises:
+        RuntimeError: Row level security of the table is active for the
+            database role of the app, so the answer cannot be trusted.
     """
     # The column is a Postgres enum, which does not compare with a text
-    # parameter. So the query compares its text. `scalar_one` raises when there
-    # is no answer: that must never count as "no 2FA" (MEMORY D-211).
+    # parameter. So the query compares its text. `one` raises when there is
+    # no answer: that must never count as "no 2FA" (MEMORY D-211).
     result = await database_session.execute(
         select(
             exists().where(
                 _MFA_FACTORS.c.user_id == user_id,
                 cast(_MFA_FACTORS.c.status, Text) == _VERIFIED_FACTOR_STATUS,
-            )
+            ),
+            func.row_security_active(_MFA_FACTORS_FULL_NAME),
         )
     )
-    return result.scalar_one()
+    has_verified_factor, is_row_security_active = result.one()
+
+    # Active row level security hides rows without an error, so a user with
+    # 2FA would look like a user without it. Then nobody gets an answer.
+    if is_row_security_active:
+        logger.error("Row level security hides the 2FA factors from the app")
+        raise RuntimeError("the app cannot read the 2FA factors of all users")
+    return bool(has_verified_factor)
 
 
 async def update_last_login_at(

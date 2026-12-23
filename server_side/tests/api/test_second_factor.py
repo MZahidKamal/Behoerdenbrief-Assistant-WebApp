@@ -18,7 +18,7 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
 from fastapi.routing import iter_route_contexts
 from pydantic import SecretStr
-from sqlalchemy import text, update
+from sqlalchemy import Connection, event, text, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
@@ -441,6 +441,104 @@ async def test_request_fails_when_2fa_query_fails(
     # Assert: an unknown 2FA state never counts as "no 2FA".
     assert response.status_code == 500
     assert response.json()["code"] == "internal_error"
+
+
+def _switch_role_before_2fa_query(
+    connection: Connection,
+    cursor: object,
+    statement: str,
+    parameters: object,
+    context: object,
+    executemany: bool,
+) -> None:
+    # Only the 2FA query of the app runs as `authenticated`: a role of every
+    # Supabase database that cannot bypass row level security. The role ends
+    # with the transaction of the request (`LOCAL`).
+    if statement.startswith("SELECT") and MFA_FACTORS_TABLE_NAME in statement:
+        connection.exec_driver_sql("SET LOCAL ROLE authenticated")
+
+
+@pytest.fixture
+async def hidden_mfa_factors(test_database_engine: AsyncEngine) -> AsyncIterator[None]:
+    """Let row level security hide the 2FA factors, as in a wrong database setup.
+
+    The role may read the table, but no policy gives it a row. So Postgres
+    returns no rows and no error.
+
+    Args:
+        test_database_engine: The engine for the TestDB.
+
+    Yields:
+        Nothing. The table and the rights are as before after the test.
+    """
+    async with test_database_engine.begin() as connection:
+        for statement in (
+            "GRANT USAGE ON SCHEMA auth TO authenticated",
+            "GRANT SELECT ON auth.mfa_factors TO authenticated",
+            "ALTER TABLE auth.mfa_factors ENABLE ROW LEVEL SECURITY",
+        ):
+            await connection.execute(text(statement))
+    event.listen(
+        test_database_engine.sync_engine,
+        "before_cursor_execute",
+        _switch_role_before_2fa_query,
+    )
+    try:
+        yield
+    finally:
+        event.remove(
+            test_database_engine.sync_engine,
+            "before_cursor_execute",
+            _switch_role_before_2fa_query,
+        )
+        async with test_database_engine.begin() as connection:
+            for statement in (
+                "ALTER TABLE auth.mfa_factors DISABLE ROW LEVEL SECURITY",
+                "REVOKE SELECT ON auth.mfa_factors FROM authenticated",
+                "REVOKE USAGE ON SCHEMA auth FROM authenticated",
+            ):
+                await connection.execute(text(statement))
+
+
+@pytest.mark.parametrize("has_factor", [True, False])
+async def test_request_fails_when_row_security_hides_factors(
+    server_error_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+    caplog: pytest.LogCaptureFixture,
+    hidden_mfa_factors: None,
+    has_factor: bool,
+) -> None:
+    allure.dynamic.story(SECOND_FACTOR_STORY)
+
+    # Arrange: the last activity is fresh, so no later query can fail in
+    # place of the 2FA check.
+    user_id = await save_user(
+        test_database_engine, AccountStatus.ACTIVE, last_login_at=NOW
+    )
+    if has_factor:
+        await save_mfa_factor(test_database_engine, user_id, "verified")
+
+    # Act
+    with caplog.at_level(logging.INFO, logger="app"):
+        response = await server_error_client.get(
+            CURRENT_USER_ROUTE_PATH,
+            headers=_build_password_login_header(user_id, signing_key),
+        )
+
+    # Assert: nobody gets an answer, because the server cannot know who has
+    # 2FA. One ERROR line says why, without a value of the user (RULES §8).
+    assert response.status_code == 500
+    assert response.json()["code"] == "internal_error"
+    error_records = [
+        record for record in caplog.records if record.levelno >= logging.ERROR
+    ]
+    assert [record.getMessage() for record in error_records] == [
+        "Row level security hides the 2FA factors from the app"
+    ]
+    logged_values = " ".join(str(value) for value in vars(error_records[0]).values())
+    assert str(user_id) not in logged_values
+    assert TEST_SESSION_ID not in logged_values
 
 
 @pytest.mark.parametrize(
