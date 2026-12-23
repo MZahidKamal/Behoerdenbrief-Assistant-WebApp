@@ -175,10 +175,12 @@ services:
     mem_limit: 2g
     memswap_limit: 2g
     healthcheck:
-      # This script of the image sends PING to clamd and expects PONG.
-      test: ["CMD", "clamdcheck.sh"]
+      # Asks clamd for the date of its signatures. When clamd has lost them, the
+      # script ends it, so Docker starts the container again.
+      test: ["CMD", "check-clamd.sh"]
       interval: 30s
-      timeout: 10s
+      # Longer than a reload, in which clamd does not answer.
+      timeout: 25s
       retries: 3
       # Time for the first download of the signatures.
       start_period: 6m
