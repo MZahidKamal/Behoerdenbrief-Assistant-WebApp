@@ -456,7 +456,7 @@ def test_background_task_logs_retry_and_failure_without_error_text(
     assert failure_fields.get("work_id") == work_id
     assert failure_fields.get("attempt") == 4
     assert failure_fields.get("error_code") == "llm_unavailable"
-    assert failure_record.exc_info is not None
+    assert isinstance(failure_record.exc_info, tuple)
     assert isinstance(failure_record.exc_info[1], ExampleLlmUnavailableError)
 
     # Assert: no other line has the error, also not one of Celery's lines.

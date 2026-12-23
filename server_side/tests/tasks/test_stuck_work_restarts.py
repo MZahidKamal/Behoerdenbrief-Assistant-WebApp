@@ -376,7 +376,7 @@ def test_job_goes_on_with_next_kind_when_one_kind_fails(
     [record] = _get_app_records(caplog)
     assert record.levelname == "ERROR"
     assert vars(record).get("work_kind") == "broken_work"
-    assert record.exc_info is not None
+    assert isinstance(record.exc_info, tuple)
     assert isinstance(record.exc_info[1], LookupError)
 
 

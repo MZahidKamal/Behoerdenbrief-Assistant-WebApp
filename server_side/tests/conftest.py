@@ -123,7 +123,10 @@ async def _read_current_database_name(database_url: SecretStr) -> str | None:
     engine = create_database_engine(database_url)
     try:
         async with engine.connect() as connection:
-            return await connection.scalar(select(func.current_database()))
+            database_name: str | None = await connection.scalar(
+                select(func.current_database())
+            )
+            return database_name
     finally:
         await engine.dispose()
 
