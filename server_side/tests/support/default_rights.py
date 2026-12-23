@@ -43,6 +43,27 @@ async def execute_statements(database_url: SecretStr, statements: list[str]) -> 
         await engine.dispose()
 
 
+async def _read_rights_by_role(
+    database_url: SecretStr, rights_query: str, object_name: str
+) -> dict[str, bool]:
+    # The query is fixed text of this file, with the two parameters
+    # `:role_name` and `:object_name`.
+    engine = create_database_engine(database_url)
+    try:
+        async with engine.connect() as connection:
+            rights_by_role: dict[str, bool] = {}
+            for role_name in DATA_API_ROLE_NAMES:
+                rights_by_role[role_name] = bool(
+                    await connection.scalar(
+                        text(rights_query),
+                        {"role_name": role_name, "object_name": object_name},
+                    )
+                )
+            return rights_by_role
+    finally:
+        await engine.dispose()
+
+
 async def read_table_rights(
     database_url: SecretStr, table_name: str
 ) -> dict[str, bool]:
@@ -59,21 +80,55 @@ async def read_table_rights(
     Returns:
         For each role name, `True` when the role has any right on the table.
     """
-    engine = create_database_engine(database_url)
-    try:
-        async with engine.connect() as connection:
-            rights_by_role: dict[str, bool] = {}
-            for role_name in DATA_API_ROLE_NAMES:
-                rights_by_role[role_name] = bool(
-                    await connection.scalar(
-                        text(
-                            "SELECT has_table_privilege(:role_name, :table_name, "
-                            "'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, "
-                            "REFERENCES, TRIGGER')"
-                        ),
-                        {"role_name": role_name, "table_name": table_name},
-                    )
-                )
-            return rights_by_role
-    finally:
-        await engine.dispose()
+    return await _read_rights_by_role(
+        database_url,
+        "SELECT has_table_privilege(:role_name, :object_name, "
+        "'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER')",
+        table_name,
+    )
+
+
+async def read_sequence_rights(
+    database_url: SecretStr, sequence_name: str
+) -> dict[str, bool]:
+    """Read whether each Data API role has any right on one sequence.
+
+    Args:
+        database_url: The checked TestDB URL.
+        sequence_name: The sequence with its schema. Fixed text from the
+            tests, never user input.
+
+    Returns:
+        For each role name, `True` when the role has any right on the sequence.
+    """
+    return await _read_rights_by_role(
+        database_url,
+        "SELECT has_sequence_privilege(:role_name, :object_name, "
+        "'USAGE, SELECT, UPDATE')",
+        sequence_name,
+    )
+
+
+async def read_function_rights(
+    database_url: SecretStr, function_signature: str
+) -> dict[str, bool]:
+    """Read whether each Data API role can execute one function.
+
+    The check also counts the right that a role gets through PUBLIC. Postgres
+    gives EXECUTE on a new function to PUBLIC (MEMORY D-175).
+
+    Args:
+        database_url: The checked TestDB URL.
+        function_signature: The function with its schema and its argument
+            types, e.g. `public.reject_delete()`. Fixed text from the tests,
+            never user input.
+
+    Returns:
+        For each role name, `True` when the role can execute the function.
+    """
+    return await _read_rights_by_role(
+        database_url,
+        "SELECT has_function_privilege(:role_name, CAST(:object_name AS text), "
+        "'EXECUTE')",
+        function_signature,
+    )
