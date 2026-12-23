@@ -15,6 +15,11 @@ from app.integrations.llm.base import (
     LlmUserMessage,
 )
 from app.integrations.llm.providers.fake import FakeLlmProvider
+from tests.support.llm_tool_messages import (
+    create_message_pair,
+    create_tool_call,
+    create_tool_request,
+)
 
 pytestmark = [allure.feature("server")]
 
@@ -40,6 +45,16 @@ def _create_result(text: str) -> LlmResult:
         input_tokens=12,
         output_tokens=34,
         end_reason=LlmAnswerEndReason.COMPLETE,
+    )
+
+
+def _create_tool_calls_result(*call_ids: str) -> LlmResult:
+    return LlmResult(
+        text="",
+        input_tokens=12,
+        output_tokens=34,
+        end_reason=LlmAnswerEndReason.TOOL_CALLS_REQUESTED,
+        tool_calls=tuple(create_tool_call(call_id) for call_id in call_ids),
     )
 
 
@@ -113,3 +128,62 @@ async def test_fake_provider_keeps_the_requests_and_model_names() -> None:
 
     assert fake_provider.received_requests == [first_request, second_request]
     assert fake_provider.received_model_names == ["first-model", "second-model"]
+
+
+async def test_fake_provider_asks_for_tools_in_order_and_then_answers() -> None:
+    allure.dynamic.story(FAKE_STORY)
+    script = [
+        _create_tool_calls_result("call-1"),
+        _create_tool_calls_result("call-2"),
+        _create_result("answer"),
+    ]
+    fake_provider = FakeLlmProvider(script)
+    requests = [
+        create_tool_request(),
+        create_tool_request(*create_message_pair("call-1")),
+        create_tool_request(
+            *create_message_pair("call-1"), *create_message_pair("call-2")
+        ),
+    ]
+
+    received_results = [
+        await fake_provider.generate_answer(request, MODEL_NAME) for request in requests
+    ]
+
+    assert received_results == script
+    # Each request keeps its own messages, so a test can check every round.
+    assert [len(item.messages) for item in fake_provider.received_requests] == [1, 3, 5]
+    assert fake_provider.received_requests == requests
+
+
+async def test_fake_provider_asks_for_two_tools_in_one_answer() -> None:
+    allure.dynamic.story(FAKE_STORY)
+    fake_provider = FakeLlmProvider([_create_tool_calls_result("call-1", "call-2")])
+
+    result = await fake_provider.generate_answer(create_tool_request(), MODEL_NAME)
+
+    assert result.end_reason == LlmAnswerEndReason.TOOL_CALLS_REQUESTED
+    assert [tool_call.call_id for tool_call in result.tool_calls] == [
+        "call-1",
+        "call-2",
+    ]
+
+
+async def test_fake_provider_raises_an_error_between_tools_and_answer() -> None:
+    allure.dynamic.story(FAKE_STORY)
+    error = LlmProviderUnavailableError("invented problem")
+    last_result = _create_result("answer")
+    fake_provider = FakeLlmProvider(
+        [_create_tool_calls_result("call-1"), error, last_result]
+    )
+    second_request = create_tool_request(*create_message_pair("call-1"))
+
+    await fake_provider.generate_answer(create_tool_request(), MODEL_NAME)
+    with pytest.raises(LlmProviderUnavailableError) as raised:
+        await fake_provider.generate_answer(second_request, MODEL_NAME)
+    # The fallback model gets the same request with the same tool results.
+    received_last = await fake_provider.generate_answer(second_request, "other-model")
+
+    assert raised.value is error
+    assert received_last == last_result
+    assert fake_provider.received_requests[1:] == [second_request, second_request]
