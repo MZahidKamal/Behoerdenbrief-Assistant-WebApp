@@ -135,6 +135,11 @@ The web app container checks the files every second, so a saved change
 appears after 1–2 seconds (MEMORY D-126). After a change in
 `client_side/package.json`, start with `docker compose up --build -V`.
 
+The background worker (Celery with Beat) starts with the other services and
+has no address; `docker compose logs worker` shows what it does. It does not
+reload changed code. After a change of backend code, run
+`docker compose restart worker` (MEMORY D-272).
+
 ## Documents
 
 - [PRD](docs/PRD.md) — what we build and why

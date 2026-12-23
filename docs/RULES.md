@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.28
+**Document Version:** 0.29
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -238,11 +238,12 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
 
 - Every task is **safe to run twice** (retry, worker restart): at the start it loads the current status and does nothing if the work is already done or the item no longer exists. So no double email, no double AI cost, no double version.
 - A task receives only ids, never whole objects or personal data, as arguments (arguments are stored in Redis).
+- A task returns nothing or only ids, never personal data: Celery writes the return value to its log line and to Redis (MEMORY D-272).
 
 ### 4.5 Dates and times
 
 - Every `datetime` is **timezone-aware UTC** (`datetime.now(UTC)`); naive datetimes are not allowed (Ruff's datetime rules are on).
-- Europe/Berlin is used only to find a calendar day or month: monthly limits, deadlines and reminder days (DATA_MODEL §1). The conversion happens in one helper module, not spread over the code.
+- Europe/Berlin is used only to find a calendar day or month: monthly limits, deadlines and reminder days (DATA_MODEL §1). The conversion happens in one helper module, not spread over the code. The Beat schedule also uses Europe/Berlin, so a daily job keeps its local time in summer and winter; no daily job is planned between 02:00 and 03:00, because this hour is missing or comes twice when the clock changes (MEMORY D-272).
 - Dates without time (deadlines, letter date, `sent_on`) use `date`.
 
 ### 4.6 Type checking
@@ -448,3 +449,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-22 | 0.26 | Open points of MEMORY D-320 settled: §1.2, §11.1 a prompt approves its own steps up to its stop point, and what still needs a named approval; §10.5 longer high-risk list, normal backend work without mutation checks, new look on a high-risk page |
 | 2026-12-22 | 0.27 | §1.1a: no waiting for an OK before the code, as in §1.2; both explanations stay. §1.5: a full E2E run uses the default number of workers, with no other test suite beside it |
 | 2026-12-23 | 0.28 | §11.1: a job that `frontend` needs is covered by this required check and needs no change of the ruleset (MEMORY D-325) |
+| 2026-12-23 | 0.29 | §4.4: a task returns nothing or only ids; §4.5: the Beat schedule uses Berlin time, no daily job between 02:00 and 03:00 (T-124, T-125, MEMORY D-272) |

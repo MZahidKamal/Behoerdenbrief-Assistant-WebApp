@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.75
+**Document Version:** 1.76
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -360,6 +360,24 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
   - `@app.task` adds a task to every app that is finalized later (`celery/app/base.py` lines 685–694), so the sample task uses `shared=False`.
 - Alternatives (not chosen): handlers connected with decorators and an import only for its side effect; `cancel()` on the future alone, because a cancelled future counts as done before the rollback has ended.
 - Details: ARCHITECTURE §1, §5, §9.2; RULES §4.2 – §4.4; TASKS T-121 – T-123; MEMORY D-024, D-057, D-270
+
+#### D-272 · 2026-12-23 · T-124, T-125: worker service with embedded Beat, its logs and the schedule
+- Decision (developer):
+  - Service `worker` in `docker-compose.yml`: built like `server`, the same `env_file`, `extra_hosts` and read-only code folder, no port, `--beat`, `--concurrency=2` (the default is one process per CPU core), `stop_grace_period` 30 s. The fixed `container_name` makes `--scale worker=2` fail, because a second Beat would send every planned task twice. No healthcheck, because nothing waits for the worker.
+  - Beat writes its schedule file to `/tmp/celerybeat-schedule`, locally and in production, because the container user cannot write to `/app`.
+  - The worker logs with `configure_logging`, connected to Celery's signal `setup_logging`. A task returns nothing or only ids (RULES §4.4).
+  - Celery's `timezone` is Europe/Berlin with `enable_utc` on. No daily job between 02:00 and 03:00 (RULES §4.5).
+  - The schedule is the constant `BEAT_SCHEDULE` with one sample: `ping` every 5 minutes, `expires` 240 s. T-389 replaces it. After a change of backend code: `docker compose restart worker`; no package for a reload.
+- Decision (own choices): `crontab(minute="*/5")` and not an interval, so the runs have fixed clock times. No `--loglevel` in the command: with our setup only `LOG_LEVEL` decides. Each line of a task has its `task_id`, also a line of the service on the event loop thread (RULES §8). A filter removes the extra field `data` of Celery's lines. The logger of the process pool passes its warnings and errors to our handler, else the line about a crashed process would have another format.
+- Checked in the source of Celery 5.7.0 and billiard:
+  - A new schedule file has no last run, so Beat counts from "now" (`celery/beat.py` line 133): **a run whose time passed while the worker was down is skipped when the container is new** (each deploy, `up` after a change). With the old file (`restart`) it is made up once (`celery/schedules.py` lines 701–704; no deadline by default, `celery/app/defaults.py` line 83). So a daily job selects everything that is due, not only "today" (K-89).
+  - A task's success line has the return value (`celery/app/trace.py` lines 59–61, 639–646); it also goes to Redis (line 606), like the error text (line 239). An error line has the error text and the traceback (lines 64–66, 288–290). The arguments are not in the text, only in `data` (`trace.py` lines 129, 276–290; `celery/worker/strategy.py` lines 154–161).
+  - With a receiver on `setup_logging`, Celery adds no handler and does not redirect standard output (`celery/app/log.py` lines 69, 111–140); an error of the receiver stops the start (lines 106–109).
+  - The start banner and the connection lines hide the password (`celery/apps/worker.py` lines 273–274; `celery/backends/base.py` lines 277–284; `kombu/connection.py` lines 799–832). The banner is plain text, not a log line.
+  - Beat adds no entry of its own, because Redis deletes old results itself (`celery/beat.py` lines 274–282; `celery/backends/redis.py` line 488).
+- Decision (developer), error texts of the database: the engine hides the parameters, and `app/core/logging.py` hides the texts in which Postgres repeats values, by the exact text of the error and not by a pattern, so values with line breaks are found too (K-90). The Redis result follows in T-126.
+- Alternatives (not chosen): a volume for the schedule file; a healthcheck with `celery inspect ping`; a package that restarts the worker after a code change.
+- Details: ARCHITECTURE §12.2, §12.3, §13.1; RULES §4.4, §4.5, §8; README "Local development"; TASKS T-124, T-125, T-389; MEMORY D-023, D-270, D-271, K-89, K-90
 
 ### 2.3 Data and Security (D-040 – D-059, D-170 – D-229)
 
@@ -1792,6 +1810,8 @@ Status: `open` until checked; then `done` with result and date.
 | K-86 | A mouse press on the submit button can get lost when the focused field has a wrong value: the blur check shows the error text, the button moves down 20 to 22 px between press and release, and a press in its upper part then ends above it, so no click and no submit. Measured on 2026-12-22 with a Playwright probe on the T-445 code at 1440 and 375 px, holding the press until the error showed: a press 8 px from the upper edge was lost on all six forms without `keepFieldFocusOnMouseDown` (login, register, verify code, reset request, new password, complete profile); a press in the middle of the 44 px button always arrived, held or after 80 ms. The personal data form, which has it, lost no press. Not special to T-444: the other five forms are unchanged by it. Effect: the user presses a second time | Done with T-456 (MEMORY D-323): the submit buttons of all six forms have `keepFieldFocusOnMouseDown`. The probe is now an E2E test (`tests/e2e/submit-button-press.spec.ts`): the press 8 px from the upper edge failed on all six forms before the fix and passes after it, and the blur check still works with Tab and with a click elsewhere. The button that turns 2FA on or off lost its press in the same way below an open password form and has the helper too. After a mouse click the focus stays in the last field. 2026-12-22 |
 | K-87 | In the admin area the app requests `GET /me` a second time; older than T-449 | Not fixed, no task (MEMORY D-324) |
 | K-88 | The slanted accent word of some English titles loses 1 to 10 pixels at its left edge ("Home", "Profile", "password", "2FA", the tagline); older than T-447 | Not fixed, no task (developer decision, MEMORY D-324) |
+| K-89 | Beat skips a planned run when its time passed while the worker was down and the container is new, for example during a deploy (T-125) | Each daily job (reminders, trial end, purges) selects everything that is due, not only "today" (MEMORY D-272) |
+| K-90 | The error text of a failed SQL statement can hold its values (T-124) | Done for the log: `hide_parameters=True` in `create_database_engine`, and the log formatters hide what Postgres and asyncpg repeat themselves: the DETAIL line of a violation, and the main text of a `DataError` (a value of the wrong type). The error type, the constraint name and the traceback stay. Still open for the Redis result of a failed task: `str(error)` of a `DataError` keeps its value; T-126 stores only an error code. 2026-12-23 |
 
 ## 4. Models and Evaluation Results
 
@@ -2025,3 +2045,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.73 | D-324 (S-16 Admin access gate v1.3, S-25 Not found v2.1 and the whole Bengali accent word, T-449 and T-447); K-87 and K-88 new |
 | 2026-12-23 | 1.74 | D-325 (the E2E tests of the CI run in three shards; `frontend` is the last job and stays the required check); Status lines on D-150, D-158 and D-323 |
 | 2026-12-23 | 1.75 | D-271 (one runtime per worker process, `run_async` and eager task tests, T-121 – T-123); Status line on D-154 (the exception of D-325). The CI now uses `redis:8.12.2-alpine` like Docker Compose (rule of D-180) |
+| 2026-12-23 | 1.76 | D-272 (worker service with embedded Beat, its logs and the schedule, T-124 and T-125); K-89 new; K-90 new and done for the log |

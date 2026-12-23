@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.03
+**Document Version:** 1.04
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -228,7 +228,8 @@ server_side/
 │   ├── worker/
 │   │   ├── celery_app.py             # Celery app, queues, Beat schedule
 │   │   ├── maintenance_tasks.py      # Cross-feature maintenance: reencrypt_with_current_key, retention jobs (SECURITY §16.4)
-│   │   └── task_base.py              # Per-process event loop thread, run_async helper, DB engine per worker, error handling
+│   │   ├── task_base.py              # Per-process event loop thread, run_async helper, DB engine per worker, error handling
+│   │   └── worker_logging.py         # Log setup of the API for the worker, task id on each line
 │   └── templates/
 │       └── reply_letter.html         # DIN 5008 template for WeasyPrint (fixed parts: RAG §7.6)
 ├── migrations/                       # Alembic
@@ -1005,7 +1006,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Role | Command |
 |---|---|
 | API | `uvicorn app.main:app --host 0.0.0.0 --port 8000 --no-proxy-headers` (with `--reload` only in local development). The flag stops Uvicorn from reading `X-Forwarded-For` itself; the API reads it with `TRUSTED_PROXY_COUNT` (SECURITY §11, MEMORY D-181). `docker-compose.yml` starts the API with the same flag. |
-| Worker + Beat | `celery -A app.worker.celery_app worker -B --loglevel=info` |
+| Worker + Beat | `celery -A app.worker.celery_app worker --beat --concurrency=2 --schedule-filename=/tmp/celerybeat-schedule`, locally and in production. Two processes, because the default is one per CPU core; the schedule file of Beat is in `/tmp`, because the container user cannot write to `/app`; `LOG_LEVEL` sets the level of the log lines (MEMORY D-272) |
 | Migrations | `alembic upgrade head` |
 | Seed data | `python -m app.command_line seed_initial_data` (DATA_MODEL §12) |
 | Key rotation | `python -m app.command_line start_reencryption` (enqueues `reencrypt_with_current_key`) |
@@ -1026,7 +1027,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 |---|---|---|---|---|
 | `redis` | Official `redis` image | default | 6379 | Healthcheck with `redis-cli ping` |
 | `server` | `./server_side` | API with `--reload` | 8000 | `env_file: server_side/.env`; source code mounted as volume for auto-reload; `depends_on: redis (healthy)`; healthcheck on `/health` |
-| `worker` | `./server_side` (same image) | Celery worker with `-B` (Beat embedded) | — | `env_file: server_side/.env`; source mounted; `depends_on: redis (healthy)`; exactly one instance |
+| `worker` | `./server_side` (same image) | The command of §12.2 (Beat embedded, two processes) | — | `env_file: server_side/.env`; source mounted read-only, no reload: after a change of backend code `docker compose restart worker`; `depends_on: redis (healthy)`; exactly one instance: the fixed `container_name` refuses `--scale worker=2`; `stop_grace_period: 30s`; no healthcheck, because nothing waits for it (MEMORY D-272) |
 | `client` | `./client_side` | `npm run dev` | 3000 | `env_file: client_side/.env.local`; `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS: "1000"` (file polling, MEMORY D-126); port only on `127.0.0.1`; source mounted; `node_modules` and `.next` kept in the container (anonymous volumes); `init: true`; `depends_on: server (healthy)`; healthcheck on `/` with `node` |
 
 The browser on the developer's computer runs the frontend code, so `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_SUPABASE_URL` keep the addresses `http://127.0.0.1:8000` and `http://127.0.0.1:54321`, also when the frontend runs in Docker. The `client` service therefore needs no `host.docker.internal`.
@@ -1072,7 +1073,7 @@ Database, Auth, Storage and Mailpit come from the local Supabase, started with `
 |---|---|---|---|---|
 | Frontend (PWA) | Netlify | Global CDN (no user data stored) | `client_side/` | Netlify Next.js build |
 | API | Render web service (Docker) | Any EU region; API, worker and Key Value in one Render region (MEMORY D-054) | `server_side/Dockerfile` | Uvicorn (§12.2); health check path `/health`; `/docs` and `/openapi.json` disabled in production |
-| Worker + Beat | Render background worker (same Docker image) | Same Render region as the API | `server_side/Dockerfile` | Celery worker with `-B`; **exactly one instance** (Beat must not run twice) |
+| Worker + Beat | Render background worker (same Docker image) | Same Render region as the API | `server_side/Dockerfile` | The worker command of §12.2; **exactly one instance** (Beat must not run twice). A planned run whose time passes during a deploy is skipped (MEMORY D-272, K-89) |
 | Redis | Render Key Value | Same Render region as the API | Managed | — |
 | Database, Auth, Storage | Supabase (production project, built-in backups) | Any EU region; the existing project is in `eu-west-1` (MEMORY D-054) | Managed | — |
 | Payments | Stripe (live mode in production, test mode elsewhere) | — | Managed | — |
@@ -1290,3 +1291,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.01 | §9.3: 90 visual tests with 272 baselines, two new states of the admin gate (T-449, MEMORY D-324) |
 | 2026-12-23 | 1.02 | §9.1, §13.3: the `frontend` job is split into `frontend-checks`, `frontend-e2e` (3 shards) and the last job `frontend`, which stays the required check (MEMORY D-325) |
 | 2026-12-23 | 1.03 | §1 principle 8: the Celery version is 5.7.0; it still has no native async tasks (T-121, MEMORY D-271) |
+| 2026-12-23 | 1.04 | §12.2, §12.3, §13.1: the real worker command and the Compose service `worker`; §4.1: `worker/worker_logging.py` (T-124, T-125, MEMORY D-272) |
