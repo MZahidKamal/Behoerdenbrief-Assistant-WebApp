@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.29
+**Document Version:** 0.30
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -63,7 +63,7 @@ A task prompt from the developer approves its own steps up to its stop point (ME
 ### 1.3 Never
 
 - Commit secrets, `.env` files, real letters or real personal data.
-- Edit generated files by hand (`client_side/lib/api/schema.d.ts`, `uv.lock`, `package-lock.json` except through the tool).
+- Edit generated files by hand (`client_side/lib/api/schema.d.ts`, `uv.lock`, `package-lock.json` except through the tool; the block between the markers in `docs/TASK.md`, §11.4).
 - Weaken, skip or delete a test to make the build pass; never lower a coverage threshold.
 - Bypass hooks or checks (`--no-verify`, `# type: ignore` without a reason comment, `eslint-disable` without a reason comment).
 - Push to `main` or force-push a shared branch; merge a pull request without the developer's permission for that exact command (§11.1).
@@ -77,7 +77,7 @@ A task is done when **all** of these are true:
 3. `ruff check`, `ruff format --check`, `mypy`, ESLint, `tsc --noEmit` pass.
 4. Every new or changed function, class, module, hook and component has documentation as in §3.
 5. API types are regenerated if the API changed (ARCHITECTURE §10).
-6. Approved document updates are included (§1.2); TASKS.md status is updated.
+6. Approved document updates are included (§1.2); TASKS.md status is updated, and the progress view is built again (§11.4).
 7. A pull request for the task or its package is open with the description from §11.4.
 
 ### 1.5 Check commands
@@ -88,7 +88,8 @@ Run before every commit and before saying a task is done:
 |---|---|---|
 | `server_side/` | `uv run ruff check .` | Lint and docstring rules |
 | `server_side/` | `uv run ruff format --check .` | Python formatting |
-| `server_side/` | `uv run mypy app tests` | Types (strict) |
+| `server_side/` | `uv run mypy app tests scripts` | Types (strict) |
+| `server_side/` | `uv run python scripts/update_task_progress.py --check` | The progress view `docs/TASK.md` fits `docs/TASKS.md` (§11.4) |
 | `server_side/` | `uv run pytest --cov=app --cov-fail-under=80 --alluredir=allure-results` | All backend tests (including `tests/mcp/`), coverage, Allure results |
 | `server_side/` | `uv export --quiet --locked --format requirements.txt --no-emit-project --output-file $env:TEMP\locked-requirements.txt`, then `uv run pip-audit --requirement $env:TEMP\locked-requirements.txt --require-hashes --disable-pip --strict --vulnerability-service osv --aliases on` (PowerShell) | Known vulnerabilities in all locked packages; same flags as CI (MEMORY D-129) |
 | `client_side/` | `npm run lint` | ESLint |
@@ -248,7 +249,7 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
 
 ### 4.6 Type checking
 
-- **mypy in strict mode** for `server_side/app` and `server_side/tests`.
+- **mypy in strict mode** for `server_side/app`, `server_side/tests` and `server_side/scripts`.
 - No `Any` in function signatures. `# type: ignore[<code>]` only with a comment that says why.
 
 ## 5. Frontend Code Rules
@@ -416,6 +417,8 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 - One task or one package per pull request (§1.1); title in Conventional Commits form.
 - Description: what changed, why (the task id, for a package every task id), how it was tested, which documents were updated (with the approval noted), open questions. Numbers that prove something (test counts, measurements) go here, not into MEMORY.md (MEMORY D-320).
 - CI must be green before review.
+- **Progress view:** a pull request that finishes, adds or cancels a task also builds the view in `docs/TASK.md` again: `uv run python scripts/update_task_progress.py --pull-request <number>` in `server_side/`. A new task always has its Part line (TASKS §1). The CI job `backend` fails when the view does not fit `docs/TASKS.md` (MEMORY D-160).
+- The number of a pull request is not known before it exists. Before the push, take the next free number of the repository (issues and pull requests share the numbers). After the creation, check it; only when it differs, correct it with the same command in one small commit.
 
 ## 12. Change Log
 
@@ -450,3 +453,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-22 | 0.27 | §1.1a: no waiting for an OK before the code, as in §1.2; both explanations stay. §1.5: a full E2E run uses the default number of workers, with no other test suite beside it |
 | 2026-12-23 | 0.28 | §11.1: a job that `frontend` needs is covered by this required check and needs no change of the ruleset (MEMORY D-325) |
 | 2026-12-23 | 0.29 | §4.4: a task returns nothing or only ids; §4.5: the Beat schedule uses Berlin time, no daily job between 02:00 and 03:00 (T-124, T-125, MEMORY D-272) |
+| 2026-12-23 | 0.30 | §11.4: every pull request that finishes, adds or cancels a task builds the progress view `docs/TASK.md` again, and how its number is set; §1.3, §1.4, §1.5: the view is a generated file with its own check command; §1.5, §4.6: mypy also covers `server_side/scripts` (MEMORY D-160) |

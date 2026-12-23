@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.76
+**Document Version:** 1.77
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -1187,6 +1187,18 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q1: merge #191 as it is and change `ci.yml` in a second PR; or ask Dependabot to rebase #191 first; or close #191 by hand.
 - Details: ARCHITECTURE §12.2, change log 0.94; DESIGN_HANDOFF §3.1, change log 0.29; MEMORY D-107, D-150
 
+#### D-160 · 2026-12-23 · Progress view of all tasks, built by a script
+- Decision (developer): `docs/TASK.md` shows the progress of the build plan as plain Markdown. `server_side/scripts/update_task_progress.py` (standard library only, not in the Docker image) builds it from `docs/TASKS.md`.
+  - Every task has a Part line directly under its title: `frontend`, `backend` or `other`. With two parts, the part with most of the work counts, decided by the text of the entry.
+  - A cancelled task gets no cell and is in no number.
+  - The script changes only the block between the two marker lines. Percent and bar segments are rounded half up.
+  - `--pull-request <number>` sets the number of the last line; without it, the number in the file stays. `--check` writes nothing and does not depend on the number.
+- How a Part was chosen in close cases: a container or a test setup belongs to the part that it runs or tests (server and worker backend, client and Playwright frontend); linters, hooks, the CI and accounts are `other`; a check or research task belongs to the part that uses its result.
+- The pull request that finishes, adds or cancels a task also runs the script, with the next free number of the repository (RULES §11.4). The step "Check the task progress view" runs in the job `backend`, so it is covered by a required check (D-154).
+- Reason: Developer decision on 2026-12-23. The check needs no new job and no change of the ruleset. No bot pushes to `main`, which is protected.
+- Alternatives (not chosen): a bot that updates the view on `main` after the merge.
+- Details: TASKS §1; RULES §1.5, §11.4; ARCHITECTURE §4.1, §10, §13.3; `.github/workflows/ci.yml`
+
 ### 2.7 User Interface (D-130 – D-149, D-230 – D-249, D-290 – D-309, D-310 – D-329)
 
 #### D-130 · 2026-12-01 · UI components and icons
@@ -2046,3 +2058,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.74 | D-325 (the E2E tests of the CI run in three shards; `frontend` is the last job and stays the required check); Status lines on D-150, D-158 and D-323 |
 | 2026-12-23 | 1.75 | D-271 (one runtime per worker process, `run_async` and eager task tests, T-121 – T-123); Status line on D-154 (the exception of D-325). The CI now uses `redis:8.12.2-alpine` like Docker Compose (rule of D-180) |
 | 2026-12-23 | 1.76 | D-272 (worker service with embedded Beat, its logs and the schedule, T-124 and T-125); K-89 new; K-90 new and done for the log |
+| 2026-12-23 | 1.77 | D-160 (progress view `docs/TASK.md`, built by a script from the Part line of every task and checked in the job `backend`) |

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.53
+**Document Version:** 1.54
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -21,9 +21,9 @@
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
 | Status | `[ ]` open · `[x]` done · `[-]` cancelled (the entry stays with a Note why; the id is never reused). The assistant asks the developer before ticking a box or changing this file (RULES §1.2); ticking happens in the pull request of the task or its package |
 | Kinds | No mark = the assistant writes code. **[Developer]** = only the developer can do it (accounts, secrets, payments, lawyer); the assistant reminds and may prepare step-by-step instructions. **[Check K-xx]** = an open check from MEMORY §3.1; the assistant researches current documentation, the developer confirms, the result goes into MEMORY.md (with approval) |
-| New tasks | A finding does not become a task by itself: it is fixed in the same pull request when it blocks the work, else it gets one line in MEMORY §3.2, and that list is reviewed at the end of each milestone (RULES §1.1). A new task is proposed to the developer, then added with the next free id at the right place. Ids are never reused or renumbered (the renumberings in versions 0.3 and 0.4 happened before any task was started) |
+| New tasks | A finding does not become a task by itself: it is fixed in the same pull request when it blocks the work, else it gets one line in MEMORY §3.2, and that list is reviewed at the end of each milestone (RULES §1.1). A new task is proposed to the developer, then added with the next free id at the right place and always with its Part line. Ids are never reused or renumbered (the renumberings in versions 0.3 and 0.4 happened before any task was started) |
 | Done | "Done when" plus the general definition of done (RULES §1.4: tests, checks, docstrings, documents) |
-| Fields | **Done when** – the visible result · **Depends on** – tasks that must be done first · **Read** – document sections with the rules · **Learn** – the main idea the developer learns in this task |
+| Fields | **Part** – directly under the title, one of three values: `frontend` (app pages, components, UI texts, frontend tests), `backend` (API, database, auth, server, worker, backend tests) or `other` (docs, design, CI, repository tooling, deployment, legal, accounts). A task with two parts gets the one with most of the work. The progress view [TASK.md](TASK.md) is built from it (RULES §11.4, MEMORY D-160) · **Done when** – the visible result · **Depends on** – tasks that must be done first · **Read** – document sections with the rules · **Learn** – the main idea the developer learns in this task |
 
 Starting point: repository root with Git, `docs/`, `client_side/` created with create-next-app, empty `server_side/`.
 
@@ -3622,3 +3622,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.51 | T-449 and T-447 done (package 4, §1): S-16 Admin access gate v1.3 and S-25 Not found v2.1 (MEMORY D-324). The approved page designs are built and the design work pauses (MEMORY D-320). Next: M07 from T-121 |
 | 2026-12-23 | 1.52 | T-121, T-122 and T-123 done (one package, §1): the event loop thread, one transaction per task and task tests in eager mode (MEMORY D-271). Next: T-124 |
 | 2026-12-23 | 1.53 | T-124 and T-125 done (one package, §1): the Compose service `worker` with embedded Beat and the Beat schedule with a sample task (MEMORY D-272); Notes in T-126 and T-389. Next: T-126 |
+| 2026-12-23 | 1.54 | Every task has a Part line (`frontend`, `backend` or `other`); §1: the rows "New tasks" and "Fields" explain it; the progress view TASK.md is built from it (MEMORY D-160). No status changed. Next: T-126 |
