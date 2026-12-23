@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.37
+**Document Version:** 0.38
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -195,7 +195,7 @@ Token verification: SECURITY §4.3.
 | **Download token** | Holder of a valid one-time token (§1.8) | `404 download_token_invalid` |
 | **Stripe signature** | Stripe, verified by `Stripe-Signature` (SECURITY §14) | `400 invalid_stripe_signature` |
 | **MCP token** | External AI client with a valid MCP access token (§6, SECURITY §10a.2) | `401 invalid_mcp_access_token` |
-| **User** | Valid token; `account_status` `verified` or `active` | `401 authentication_required` / `401 invalid_token` (also when no account has the token's user id, or the account is still `registered`) / `401 session_expired` (the session started 30 days ago or earlier, SECURITY §4.2); deleted or purged account → `403 account_deleted` |
+| **User** | Valid token; `account_status` `verified` or `active`; MFA level `aal2` when the user has a verified 2FA factor (SECURITY §4.2, MEMORY D-211) | `401 authentication_required` / `401 invalid_token` (also when no account has the token's user id, or the account is still `registered`) / `401 session_expired` (the session started 30 days ago or earlier, SECURITY §4.2); deleted or purged account → `403 account_deleted`; the user has 2FA, but the session has no 2FA step → `403 mfa_required` |
 | **Active user** | User whose profile is complete (`account_status = active`) | `403 profile_incomplete` |
 | **Plan user** | Active user with a `trialing` or `active` subscription (not read-only, PRD B-09) | `403 account_read_only` |
 | **Admin** | User with `role = admin`, MFA level `aal2`, and login not older than 8 hours (SECURITY §4.2) | Not admin → `403 forbidden`; no 2FA → `403 mfa_required`; too old → `403 admin_session_expired` |
@@ -292,7 +292,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 403 | `profile_incomplete` | Endpoint needs an active user (§2.2) |
 | 403 | `account_read_only` | Endpoint needs a plan user (§2.2) |
 | 403 | `forbidden` | Endpoint needs admin |
-| 403 | `mfa_required` | Admin without completed 2FA |
+| 403 | `mfa_required` | A user with 2FA whose session has no 2FA step, on every endpoint that needs a login; or an admin without completed 2FA on an admin endpoint. `instance` shows the client which kind of endpoint answered |
 | 403 | `admin_session_expired` | Admin login older than 8 hours |
 | 403 | `recent_login_required` | Endpoint needs a login within the last 5 minutes (§2.4) |
 | 404 | `not_found` | Resource missing or owned by another user |
@@ -564,6 +564,7 @@ The backend checks the password against leaked passwords (SECURITY §4.1), sets 
 | Status | `code` | When |
 |---|---|---|
 | 401 | `invalid_token` | Also when Supabase Auth has no user with the token's user id (one INFO line) |
+| 403 | `mfa_required` | The user has 2FA, but the session has no 2FA step, also with the session of a reset link (§2.2); nothing is set. After the code the session keeps its `password` or `otp` entry with the same time |
 | 403 | `recent_login_required` | No `password` or `otp` entry under 5 minutes old; nothing is set |
 | 422 | `password_rejected` | The password is leaked, or Supabase Auth refuses it; nothing is set |
 | 422 | `validation_failed` | Field errors: `required`, `password_too_short`, `too_long`, `invalid_format` (an unknown field) |
@@ -1477,3 +1478,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-15 | 0.35 | §5.2: `PATCH /admin/authorities/{authority_id}` with any subset; `description` `null` or empty removes it; `null` for the other fields and unknown fields give `invalid_format`; an empty body or the same values write nothing; unknown id `404 not_found`; another authority's name `409 authority_name_exists`; audit entry with only the changed fields (T-115, MEMORY D-209) |
 | 2026-12-18 | 0.36 | `/me/reference-numbers` removed (§4.1, §4.3, §1.12); §4.4: `GET /cases` and `GET /cases/{case_id}` with contact history; §4.5: letter header endpoints with versions, letter chat, `POST /letters/composed`, `translation` in the letter detail, `PATCH /letters` for the deadline only (single-field `Request:`); §4.6: `header_not_confirmed`, `missing_reference_number` removed, the delete text covers cases; §5: admin never returns headers, translations, cases or contacts (MEMORY D-250–D-256) |
 | 2026-12-23 | 0.37 | §3.4: `internal_error` also for a knowledge source, and when it is set (T-126, T-127, MEMORY D-273) |
+| 2026-12-23 | 0.38 | §2.2, §3.3, §4.3 `POST /me/password`: `403 mfa_required` also for a user with 2FA whose session has no 2FA step (T-432, MEMORY D-211) |

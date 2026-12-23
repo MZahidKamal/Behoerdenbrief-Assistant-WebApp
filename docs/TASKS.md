@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.56
+**Document Version:** 1.57
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -15,7 +15,7 @@
 | Rule | Detail |
 |---|---|
 | Order | Work through the milestones in order and inside a milestone from top to bottom, unless "Depends on" allows otherwise. One task or one package at a time (RULES §1.1) |
-| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123, T-124 + T-125, T-126 + T-127 and T-389 (all done on 2026-12-23), so M07 is complete. Next is T-432, before T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
+| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123, T-124 + T-125, T-126 + T-127 and T-389 (all done on 2026-12-23), so M07 is complete. T-432 is done too (2026-12-23). Next is T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
 | Basic pages | A frontend task for a page without an approved design builds a basic page, together with its backend, feature by feature (SCREENS §2.4) |
 | Size | One task = **one idea** = one pull request, or a part of the pull request of its package, readable in about 30–60 minutes, usually under ~150 changed lines including tests. If a task turns out bigger, the AI coding assistant proposes to split it (RULES §1.2) |
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
@@ -1287,14 +1287,14 @@ Total: 456 tasks.
   - Learn: TOTP multi-factor authentication
   - Note: Done on 2026-12-19, design-independent: only Design System v1.1 parts, no new visual pattern; the S-03 code step and the S-13 2FA section get their look later (MEMORY D-292). Login: after the password, a user with a verified TOTP factor gets the code step (`SecondFactorStep`); the session status `second_factor_required` comes from the token's `aal` claim and the verified factors. Profile: `TwoFactorSettings` turns 2FA on (QR code as an `<img>` from an encoded `data:` URL, setup key hidden like a password, code check) and off (code check, then the factor is removed). The password change of a 2FA user asks for a code and sends `POST /me/password` with the `aal2` token; Q2 was built as fallback A (the guard keeps the page), because option D failed its proof. 851 Vitest tests with 100% coverage; 12 new E2E tests (6 hand checks in en and bn, axe on each new screen); 13 of 13 mutations failed their target test on its own assert. No new dependency. Backend gap: T-432, K-71.
 
-- [ ] **T-432** · 2FA users: require `aal2` on user endpoints
+- [x] **T-432** · 2FA users: require `aal2` on user endpoints
   - Part: backend
   - Done when: For an account with a verified TOTP factor, user endpoints (also `POST /me/password`) refuse an `aal1` token with the existing `MfaRequiredError`; accounts without 2FA keep working with `aal1`; API tests
   - Depends on: T-108
   - Read: SECURITY §4.1, §4.2; API_DESIGN §2.2; MEMORY D-172, D-292, K-71
   - Learn: Step-up authentication on the server
   - Note: Order: after the last M07 task and before T-128, because M08 brings new user endpoints; T-128 depends on it (MEMORY D-320). High risk (RULES §10.5)
-  - Note: Backend task for PyCharm. How the server knows that a user has a verified factor is open; decide it in the task.
+  - Note: Done on 2026-12-23 (MEMORY D-211). `get_current_user` asks `auth.mfa_factors` for a token that is not `aal2` and refuses it with `403 mfa_required` when the user has a verified factor. With the client changes that this needs: the password reset asks a user with 2FA for the code, and a `403 mfa_required` of a user endpoint leads to the login page. 1850 backend tests with 100% coverage, 1308 Vitest tests, 811 E2E tests; 10 of 10 mutations failed their target test on its own assert; checked with a real account on the local stack. K-71 and K-82 done, K-92 new.
 
 
 ### M06 Admin Basics and Authorities
@@ -3633,3 +3633,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.54 | Every task has a Part line (`frontend`, `backend` or `other`); §1: the rows "New tasks" and "Fields" explain it; the progress view TASK.md is built from it (MEMORY D-160). No status changed. Next: T-126 |
 | 2026-12-23 | 1.55 | T-126 and T-127 done (one package, §1): retries, saved failures and safe second runs of background tasks (MEMORY D-273); Notes in T-219 and T-389. Next: T-389 |
 | 2026-12-23 | 1.56 | T-389 done: stuck background work is sent again (MEMORY D-274); its "Done when" text says what was built; one line more in the open point of T-219; Notes in T-185, T-186, T-256 and T-416 (one task per status column). M07 is complete. Next: T-432 |
+| 2026-12-23 | 1.57 | T-432 done: the API requires the second factor of a user with 2FA on every user endpoint, and the password reset asks for the code (MEMORY D-211, K-92). Next: T-128 |

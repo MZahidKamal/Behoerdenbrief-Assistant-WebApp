@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.07
+**Document Version:** 1.08
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -615,6 +615,9 @@ Webhooks are the single source of truth for subscription status; redirects alone
 Browser logs in via Supabase Auth → JWT
 → every API call: Authorization: Bearer <JWT>
 → core/security.py verifies JWT → current user + role (user / admin) + MFA level
+→ get_current_user, on every endpoint that needs a login: rate limit per user, session age, account status,
+  then 2FA: a token that is not aal2 is refused when the user has a verified factor (auth.mfa_factors in the
+  same Postgres, read only) → 403 mfa_required; only then the last activity is written (MEMORY D-211)
 → admin routes use require_admin_role: admin role AND completed 2FA (MFA level aal2) required
 Stripe webhook endpoint: no JWT; authenticated by Stripe signature only
 
@@ -806,6 +809,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 - Run repositories against a **separate test database** (`behoerdenbrief_assistant_webapp_testdb`) in the local Supabase (in CI: the Supabase database container, MEMORY D-116). It is an exact copy of the application database structure, created by running the same Alembic migrations, with `pgvector` enabled.
 - Tables are emptied **before each test**: the fixture `test_database_session` in `tests/conftest.py` runs one `TRUNCATE … RESTART IDENTITY CASCADE` on all tables in `public` except `alembic_version`. The development database (`postgres`) is never touched by tests.
 - The migrations run once per test run (`upgrade head`). Between two tests the TestDB is always at `head`: migration tests start with `downgrade base` and end with `upgrade head`, so no result depends on the test order (RULES §10.2).
+- The TestDB has no Supabase schema `auth`. After the migrations, the test setup creates `auth.mfa_factors` there with only the columns that the app reads (`tests/support/mfa_factors.py`), and empties it before each test. No app code and no migration knows this table (MEMORY D-211).
 - Postgres and pgvector are needed here, and a Redis for the tests of the Redis code (the rate limiter); Supabase Auth and Storage are not used in integration tests.
 - The Redis tests use the Redis database named in `TEST_REDIS_URL`: a database from 1 to 15, never database 0, which the app uses locally. The check of the settings refuses database 0 and the same host, port and database as `REDIS_URL`. The fixture `test_redis_client` in `tests/conftest.py` empties the database with `FLUSHDB` before each test and refuses again if the database of the client is not 1 to 15. The app itself gets an invented `REDIS_URL` in `tests/conftest.py` that never connects, so only these tests touch a real Redis. Locally you start Redis with `docker compose up -d redis`; in CI it is a service container (MEMORY D-180).
 - Cover: CRUD per repository, vector similarity search with pgvector, migration up/down.
@@ -1333,3 +1337,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.05 | §4.1: folder `scripts/` with `update_task_progress.py`; §10, §13.3: the `backend` job checks the progress view `docs/TASK.md` (MEMORY D-160) |
 | 2026-12-23 | 1.06 | §7.9: the steps of one task start, lock, crashes and limits; §4.1: `core/background_work.py`, `worker/background_tasks.py`; §5 row "tasks"; §8, §11.1: task results are ignored; §9.2: the example of background work (T-126, T-127, MEMORY D-273) |
 | 2026-12-23 | 1.07 | §7.9: the job for stuck background work; §4.1: `TASK_MODULES` in `celery_app.py`, `restart_stuck_background_work` in `maintenance_tasks.py` (T-389, MEMORY D-274) |
+| 2026-12-23 | 1.08 | §7.7: the checks of `get_current_user` in their order, with the second factor of users with 2FA; §9.2: `auth.mfa_factors` in the TestDB (T-432, MEMORY D-211) |
