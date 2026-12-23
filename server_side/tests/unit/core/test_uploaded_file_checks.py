@@ -5,15 +5,23 @@ import inspect
 import allure
 import pytest
 
+from app.core import uploaded_file_checks
 from app.core.exceptions import AppException
 from app.core.uploaded_file_checks import (
+    MAX_LETTER_PAGES,
     MAX_UPLOADED_FILE_BYTES,
+    CheckedFile,
     FileTooLargeError,
+    InvalidPdfError,
+    TooManyPagesError,
     UnsupportedFileTypeError,
+    UploadedFileError,
     UploadedFileType,
     check_file_size_and_type,
+    check_uploaded_files,
     detect_file_type,
 )
+from tests.support.pdf_samples import build_pdf, build_pdf_objects, write_pdf
 from tests.support.uploaded_file_samples import (
     HEIC_START,
     JPEG_START,
@@ -261,9 +269,155 @@ def test_check_raises_too_large_first_when_type_is_wrong_too() -> None:
         check_file_size_and_type(b"x" * (TEN_MEGABYTES + 1), file_position=0)
 
 
-@pytest.mark.parametrize("error_class", [FileTooLargeError, UnsupportedFileTypeError])
+def _catch_upload_error(
+    file_contents: list[bytes], maximum_page_count: int = MAX_LETTER_PAGES
+) -> UploadedFileError | None:
+    try:
+        check_uploaded_files(file_contents, maximum_page_count=maximum_page_count)
+    except UploadedFileError as error:
+        return error
+    return None
+
+
+def test_check_files_returns_type_and_pages_when_all_are_allowed() -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+
+    checked_files = check_uploaded_files(
+        [JPEG_START, build_pdf(page_count=3), PNG_START, HEIC_START]
+    )
+
+    # The order is the order of the request.
+    assert checked_files == [
+        CheckedFile(UploadedFileType.JPEG, page_count=1),
+        CheckedFile(UploadedFileType.PDF, page_count=3),
+        CheckedFile(UploadedFileType.PNG, page_count=1),
+        CheckedFile(UploadedFileType.HEIC, page_count=1),
+    ]
+
+
+@pytest.mark.parametrize("image_count", range(11))
+def test_check_files_accepts_10_pages_when_images_and_pdfs_are_mixed(
+    image_count: int,
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    images = [JPEG_START] * image_count
+    pdf_page_count = 10 - image_count
+    pdfs = [build_pdf(pdf_page_count)] if pdf_page_count else []
+
+    # The place of the PDF makes no difference.
+    assert _catch_upload_error(images + pdfs) is None
+    assert _catch_upload_error(pdfs + images) is None
+
+
+@pytest.mark.parametrize("image_count", range(1, 10))
+def test_check_files_raises_too_many_pages_when_mix_has_11_pages(
+    image_count: int,
+) -> None:
+    allure.dynamic.story(ERROR_STORY)
+    images = [JPEG_START] * image_count
+    pdf = build_pdf(page_count=11 - image_count)
+
+    errors = [_catch_upload_error([*images, pdf]), _catch_upload_error([pdf, *images])]
+
+    # The cause is the file with page 11: the last one, in both orders.
+    assert [type(error) for error in errors] == [TooManyPagesError] * 2
+    assert [error.file_position for error in errors if error] == [image_count] * 2
+
+
+@pytest.mark.parametrize(
+    ("page_counts", "expected_position"),
+    [([11], 0), ([5, 6], 1), ([10, 1], 1), ([4, 4, 4, 1], 2)],
+)
+def test_check_files_names_file_with_page_11_when_only_pdfs_are_sent(
+    page_counts: list[int], expected_position: int
+) -> None:
+    allure.dynamic.story(ERROR_STORY)
+
+    error = _catch_upload_error([build_pdf(count) for count in page_counts])
+
+    assert error is not None
+    assert (error.code, error.status) == ("too_many_pages", 422)
+    assert error.file_position == expected_position
+
+
+def test_check_files_reads_no_pdf_when_there_are_11_files(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    read_files: list[bytes] = []
+
+    def count_pages(file_content: bytes) -> int:
+        read_files.append(file_content)
+        return 1
+
+    monkeypatch.setattr(uploaded_file_checks, "count_pages_of_allowed_pdf", count_pages)
+
+    error = _catch_upload_error([build_pdf()] * 11)
+
+    assert type(error) is TooManyPagesError
+    assert error.file_position == 10
+    assert read_files == []
+
+
+def test_check_files_reads_no_pdf_when_a_later_file_has_a_wrong_type(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    read_files: list[bytes] = []
+
+    def count_pages(file_content: bytes) -> int:
+        read_files.append(file_content)
+        return 1
+
+    monkeypatch.setattr(uploaded_file_checks, "count_pages_of_allowed_pdf", count_pages)
+
+    error = _catch_upload_error([build_pdf(), b"invented text"])
+
+    assert type(error) is UnsupportedFileTypeError
+    assert error.file_position == 1
+    assert read_files == []
+
+
+@pytest.mark.parametrize(
+    ("page_count", "maximum_page_count", "expected_error"),
+    [(40, 40, type(None)), (41, 40, TooManyPagesError), (2, 1, TooManyPagesError)],
+)
+def test_check_files_uses_other_page_limit_when_caller_gives_one(
+    page_count: int, maximum_page_count: int, expected_error: type[object]
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+
+    # A knowledge source is one PDF and can be longer than a letter.
+    error = _catch_upload_error([build_pdf(page_count)], maximum_page_count)
+
+    assert type(error) is expected_error
+
+
+def test_check_files_raises_invalid_pdf_when_one_pdf_is_dangerous() -> None:
+    allure.dynamic.story(ERROR_STORY)
+    dangerous_pdf = write_pdf(
+        build_pdf_objects(catalog_entries=b"/OpenAction<</S/JavaScript>>")
+    )
+
+    error = _catch_upload_error([JPEG_START, build_pdf(), dangerous_pdf])
+
+    assert error is not None
+    assert (error.code, error.status) == ("invalid_pdf", 422)
+    assert error.file_position == 2
+
+
+def test_check_files_returns_nothing_when_list_is_empty() -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+
+    assert check_uploaded_files([]) == []
+
+
+@pytest.mark.parametrize(
+    "error_class",
+    [FileTooLargeError, UnsupportedFileTypeError, TooManyPagesError, InvalidPdfError],
+)
 def test_upload_error_is_an_app_error_and_text_hides_the_position(
-    error_class: type[FileTooLargeError] | type[UnsupportedFileTypeError],
+    error_class: type[UploadedFileError],
 ) -> None:
     allure.dynamic.story(ERROR_STORY)
 
