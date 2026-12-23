@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.62
+**Document Version:** 1.63
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -1592,33 +1592,37 @@ Total: 456 tasks.
   - Read: RAG §2; ARCHITECTURE §3
   - Learn: Model availability by region
 
-- [ ] **T-143** · Table `transactions`
+- [x] **T-143** · Table `transactions`
   - Part: backend
   - Done when: Migration and model with the number sequence and the delete-protection trigger; integration test
   - Depends on: T-074
   - Read: DATA_MODEL `transactions`, §5
   - Learn: Records that can never be deleted
+  - Note: Done on 2026-12-23. The shared trigger function `reject_delete()` is ready for every table whose rows are never deleted. `letter_id` has no foreign key yet; T-212 adds it (MEMORY D-216)
 
-- [ ] **T-144** · Table `mcp_access_tokens`
+- [x] **T-144** · Table `mcp_access_tokens`
   - Part: backend
   - Done when: Migration and model `McpAccessToken` in `features/mcp_access/models.py` (needed now because `token_usages` and `llm_tool_calls` refer to it); integration test
   - Depends on: T-073, T-038
   - Read: DATA_MODEL `mcp_access_tokens`, §3.11
   - Learn: Storing only a hash of a secret token
+  - Note: Done on 2026-12-23. Only the table and the model: no service and no token creation yet. A row can be revoked, but never deleted (MEMORY D-216)
 
-- [ ] **T-145** · Table `token_usages`
+- [x] **T-145** · Table `token_usages`
   - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-143, T-144
   - Read: DATA_MODEL `token_usages`
   - Learn: Measuring AI cost
+  - Note: Done on 2026-12-23, with the new operation `translation`. The database checks which ids and which prompt version fit the operation. `knowledge_source_id` has no foreign key yet; T-167 adds it (MEMORY D-216)
 
-- [ ] **T-146** · Recording token usage
+- [x] **T-146** · Recording token usage
   - Part: backend
   - Done when: A service function stores provider, model, step, prompt version, tool round, tokens and fallback flag in the caller's transaction; tests
   - Depends on: T-145
   - Read: DATA_MODEL `token_usages`; RULES §6
   - Learn: Cost accounting per transaction
+  - Note: Done on 2026-12-23. `record_token_usage` in `features/transactions/service.py` takes a `NewTokenUsage` and never commits. Nothing calls it yet. A rollback of the caller also removes the row; the open point is in T-219 (MEMORY D-216)
 
 - [ ] **T-147** · LLM provider interface
   - Part: backend
@@ -1770,6 +1774,7 @@ Total: 456 tasks.
   - Read: DATA_MODEL `knowledge_sources`
   - Learn: Modelling data sources
   - Note: Also fill `knowledge_source_count` and `indexed_knowledge_source_count` of the admin authority view (API_DESIGN §5.2); until then T-114 returns `0` for both (MEMORY D-208).
+  - Note: The migration also adds the foreign key `token_usages.knowledge_source_id` → `knowledge_sources.id` with `ON DELETE SET NULL`. The column and its index exist since T-145 (MEMORY D-216). A test deletes a source and checks that its usage rows stay.
 
 - [ ] **T-168** · Table `knowledge_chunks`
   - Part: backend
@@ -2094,6 +2099,7 @@ Total: 456 tasks.
   - Depends on: T-143
   - Read: DATA_MODEL `letters`
   - Learn: One-to-one relation to transactions
+  - Note: The migration also adds the foreign key `transactions.letter_id` → `letters.id` with `ON DELETE SET NULL`. The column and its unique constraint exist since T-143 (MEMORY D-216). A test deletes a letter and checks that its transaction and its usage rows stay.
 
 - [ ] **T-213** · Table `letter_pages`
   - Part: backend
@@ -2191,6 +2197,7 @@ Total: 456 tasks.
   - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
   - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273). In both cases, child rows of the letter are written only at the end of the work or in short transactions of their own, because saving a child row locks the letter weakly until the commit, and a user who deletes the letter would wait for the AI work; a test deletes the letter while the work runs.
   - Note: The scan uses `ClamdMalwareScannerAdapter` (T-138, MEMORY D-214). An infected file is deleted and the letter fails with `malware_detected`. The delays between the retries must together be longer than a restart and a reload of the scanner (measured: 7 s and 11 s) and than the first download of the signatures (23 s with a fast connection, minutes with a slow one). A file that is "not fully scanned" is handled like a refused file, never like a clean one; proposal: `letter_unreadable`, to be confirmed in this task.
+  - Note: Open point, to decide in this task: `record_token_usage` (T-146) writes in the caller's transaction. When the work rolls back, the usage row is lost although the model call cost money. Decide how the cost of failed attempts is kept (MEMORY D-216).
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -3667,3 +3674,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.60 | T-136, T-137 and T-138 done (one package, §1): the malware scanner as two services and its adapter (MEMORY D-214); T-137 has a new title and "Done when", because ClamAV is not in the worker image; Notes in T-135 and T-219 |
 | 2026-12-23 | 1.61 | T-139 and T-140 done (one package, §1): one-time download tokens and the download endpoint (MEMORY D-215); Notes in T-216, T-235, T-266, T-267, T-268 and T-339 |
 | 2026-12-23 | 1.62 | Notes in T-244 and T-276: the plan for a PDF in a frame (MEMORY D-215) |
+| 2026-12-23 | 1.63 | T-143, T-144, T-145 and T-146 done (one package): tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage (MEMORY D-216); Notes in T-167, T-212 and T-219 |
