@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.05
+**Document Version:** 1.06
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -171,6 +171,7 @@ server_side/
 │   ├── core/                         # Cross-cutting, no business logic
 │   │   ├── config.py                 # Settings from environment variables
 │   │   ├── database.py               # Async engine, session, Base
+│   │   ├── background_work.py        # Steps of background work on one row: claim with lock and start count, work, final failure (§7.9)
 │   │   ├── security.py               # Supabase JWT verification, MFA level check, admin session age
 │   │   ├── encryption.py             # AES-256-GCM with key versions; identity HMAC (SECURITY §5)
 │   │   ├── download_tokens.py        # One-time 15-minute download tokens in Redis (SECURITY §7)
@@ -226,6 +227,7 @@ server_side/
 │   │   ├── server.py                 # FastMCP instance: public tools from tool_registry, authority catalog resource, explanation prompt
 │   │   └── access.py                 # Checks the MCP access token on HTTP requests through mcp_access.service; rate limit
 │   ├── worker/
+│   │   ├── background_tasks.py       # create_background_task: retries, final failure, limits and log lines of every feature task (§7.9)
 │   │   ├── celery_app.py             # Celery app, queues, Beat schedule
 │   │   ├── maintenance_tasks.py      # Cross-feature maintenance: reencrypt_with_current_key, retention jobs (SECURITY §16.4)
 │   │   ├── task_base.py              # Per-process event loop thread, run_async helper, DB engine per worker, error handling
@@ -301,7 +303,7 @@ mcp_server ──▶ public handler in features/*/tools.py ──▶ that featur
 | **router** | HTTP: auth dependency, input validation via schemas, status codes | Own service | Business logic, DB access, external calls |
 | **service** | Business rules, orchestration, enqueue tasks | Own repository, other features' **services**, integrations | Return HTTP responses, write raw SQL, use another feature's repository |
 | **repository** | Read/write rows of its own feature's tables | DB session | Business rules, external calls |
-| **tasks** | Run an async service function in the background via `run_async` from `task_base.py` | Own service | Business logic, creating or managing event loops themselves |
+| **tasks** | Run an async service function in the background: the work of one row via `create_background_task` from `background_tasks.py`, other tasks via `run_async` from `task_base.py` | Own service | Business logic, creating or managing event loops themselves |
 | **integrations** | Talk to external systems behind a stable interface | External APIs | Business rules, DB access |
 | **tools** | Describe one AI tool and run it: check the input, call the own service with the scope (user, letter, authority) that the caller passes in, return a small result | Own service | Business logic, DB access, choosing their own scope from model input |
 | **mcp_server** | Expose the public tools, the resource and the prompt over MCP; check the access token | Public tool handlers, `mcp_access` service | Any personal data, business logic |
@@ -666,6 +668,25 @@ Reply objects:
 
 Failed tasks store an error code (not the error text with personal data). Retries: automatic for temporary errors (LLM timeout, network, storage, email, push); none for validation errors.
 
+**One start of a task** (`create_background_task`, RULES §4.2, §4.4, MEMORY D-273). Each step is one transaction:
+
+```
+message with the id
+  → (a) claim: take the lock, read the row
+        gone, done, failed, or another run has the lock → end, no error
+        started 6 times already                         → failed, internal_error
+        else: processing, start count + 1, commit
+  → (b) work: take the lock again, call the service function, set the final status, commit
+  → temporary error → the same message again after about 10, 20, 40 seconds
+  → other error, or no retry left → (c) failed + error code
+```
+
+- **Lock:** a Postgres advisory lock for the kind of work and its id. It ends with the transaction or the connection, so a dead worker never keeps it.
+- **A worker process dies:** Celery puts the message back at once (`acks_late`, `reject_on_worker_lost`), and the row starts again.
+- **The whole worker dies:** Redis gives the message out again after the visibility timeout of 1 hour. A process takes only one message at a time, so none waits behind a long task while this time runs.
+- **Limits:** our own limit (at most 30 minutes) rolls the work back and sets `failed`. Celery's hard limit, 30 seconds later, only stops a process that hangs.
+- A row can stay in `queued` or `processing`, for example when the database is down at step (c). The clean-up job of T-389 finds it.
+
 ### 7.11 Tool-calling loop
 
 ```
@@ -722,7 +743,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 | Supabase Auth | Users, sessions, verification codes, password reset, 2FA |
 | Have I Been Pwned (Pwned Passwords range API) | Leaked-password check at registration and password change; only the first 5 characters of the SHA-1 hash are sent (SECURITY §4.1, MEMORY D-170) |
 | Supabase Storage | Letter pages, reply PDFs, source PDFs |
-| Redis (Render Key Value) | Celery broker, results, rate limiting |
+| Redis (Render Key Value) | Celery broker, rate limiting. Task results are ignored: nothing reads them, and no error text gets into Redis (MEMORY D-273) |
 | Stripe | Checkout, Customer Portal, prices, subscriptions, invoices, webhooks |
 | Mailjet | Reminder emails, reply PDFs ("Email me"), trial-end emails, Supabase Auth emails (SMTP) |
 | Web Push services (browser vendors) | Delivering push notifications to installed PWAs |
@@ -806,6 +827,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
   - `sync_subscription_status`: local subscription matches Stripe state.
   - `delete_letter_files`, `delete_source_files`, `delete_account_files`: all stored files removed; retried on storage errors.
   - Failure paths: LLM timeout triggers retry, then fallback; permanent error sets status `failed` with an error code.
+- Retries, lock, start count and final failure are tested once for all tasks, with the example in `tests/support/example_background_work.py`: a real table that the fixture `example_work_database` creates in the TestDB and drops again. It also shows how a feature builds its own task. These tests call `task.apply(..., throw=False)`, so a retry runs at once and does not end the test.
 - Tasks still contain no business logic (§5); these tests verify wiring, status handling and retries.
 
 **MCP tests** (`tests/mcp/`)
@@ -900,7 +922,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `REDIS_URL` | Redis connection of the rate limiter. Required. Scheme `redis` or `rediss`, a host and a valid port, the database in the path (for example `/0`); kept as a secret. Local values on Windows and in Docker: README "Local development" (MEMORY D-180) |
 | `TEST_REDIS_URL` | Redis database for the Redis tests only. Optional. The path must name a database from 1 to 15, no query, and not the same host, port and database as `REDIS_URL`, `TASK_QUEUE_REDIS_URL` or `TASK_RESULT_REDIS_URL`; the tests empty this database before each test (§9.2, MEMORY D-180, D-270) |
 | `TASK_QUEUE_REDIS_URL` | Redis connection of the Celery task queue (broker). Required. Same form as `REDIS_URL`: scheme `redis` or `rediss`, a host and a valid port, the database in the path; kept as a secret. Locally database 1: `redis://127.0.0.1:6379/1` on Windows, `redis://redis:6379/1` in Docker. Not named `CELERY_BROKER_URL`, because Celery reads that variable itself before the value the app gives it (MEMORY D-270) |
-| `TASK_RESULT_REDIS_URL` | Redis connection of the Celery task results (result backend). Required. Same rules as `TASK_QUEUE_REDIS_URL`; locally database 2. `create_celery_app` refuses to start when one of Celery's own variables `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`, `CELERY_BROKER_WRITE_URL` or `CELERY_RESULT_BACKEND` is set, because Celery would use it instead of the checked URLs (fail closed; the message names only the variables) (MEMORY D-270) |
+| `TASK_RESULT_REDIS_URL` | Redis connection of the Celery task results (result backend). Our tasks ignore their results, so nothing is stored there today (MEMORY D-273). Required. Same rules as `TASK_QUEUE_REDIS_URL`; locally database 2. `create_celery_app` refuses to start when one of Celery's own variables `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`, `CELERY_BROKER_WRITE_URL` or `CELERY_RESULT_BACKEND` is set, because Celery would use it instead of the checked URLs (fail closed; the message names only the variables) (MEMORY D-270) |
 | `LLM_PROVIDER` | Primary provider name: `vertex_gemini` (`fake` in tests) |
 | `GOOGLE_CLOUD_PROJECT` | Google Cloud project for Vertex AI |
 | `GOOGLE_CLOUD_LOCATION` | Vertex AI region for primary model and embeddings (`europe-west3`) |
@@ -1297,3 +1319,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.03 | §1 principle 8: the Celery version is 5.7.0; it still has no native async tasks (T-121, MEMORY D-271) |
 | 2026-12-23 | 1.04 | §12.2, §12.3, §13.1: the real worker command and the Compose service `worker`; §4.1: `worker/worker_logging.py` (T-124, T-125, MEMORY D-272) |
 | 2026-12-23 | 1.05 | §4.1: folder `scripts/` with `update_task_progress.py`; §10, §13.3: the `backend` job checks the progress view `docs/TASK.md` (MEMORY D-160) |
+| 2026-12-23 | 1.06 | §7.9: the steps of one task start, lock, crashes and limits; §4.1: `core/background_work.py`, `worker/background_tasks.py`; §5 row "tasks"; §8, §11.1: task results are ignored; §9.2: the example of background work (T-126, T-127, MEMORY D-273) |

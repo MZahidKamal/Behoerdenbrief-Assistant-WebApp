@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.36
+**Document Version:** 0.37
 **Status:** Draft
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-23
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -320,7 +320,7 @@ Background work does not return an HTTP error; the resource gets `failed` and an
 | Letter | `authority_not_supported` | RAG §7.9 | No retry; the user can pick the authority if the AI was wrong (§4.5 authority change), otherwise nothing is counted |
 | Letter | `transaction_limit_reached` | DATA_MODEL §5 (per-authority limit after recognition) | No; not counted; a new upload after the limit resets or after an upgrade |
 | Letter, preview, chat answer, draft | `invalid_llm_output`, `llm_unavailable` | RAG §8.1 | Yes |
-| Letter, preview, chat answer, draft, data export | `internal_error` | this document | Yes |
+| Letter, preview, chat answer, draft, data export, knowledge source | `internal_error` (an unexpected error, our time limit, or 6 starts without an end) | this document | Yes; a knowledge source: Admin edits or re-indexes |
 | Draft | `pdf_rendering_failed` | §4.6 | Yes |
 | Knowledge source | `robots_disallowed`, `fetch_failed`, `no_text_layer`, `empty_content`, `embedding_failed` | RAG §4 | Admin edits or re-indexes |
 | Reply version email | `email_delivery_status = failed` (no code) | §4.6 | Yes ("send again") |
@@ -1476,3 +1476,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-15 | 0.34 | §5.2: `GET /admin/authorities` sorted by `display_name` without case, then `id`; both knowledge source counts `0` until T-167; `POST` requires `display_name` and `is_active`, saves an empty `description` as `null`, refuses `alternative_names` that are equal without case with `invalid_format`, and writes a `create` audit entry; `GET` writes none (T-114, MEMORY D-208) |
 | 2026-12-15 | 0.35 | §5.2: `PATCH /admin/authorities/{authority_id}` with any subset; `description` `null` or empty removes it; `null` for the other fields and unknown fields give `invalid_format`; an empty body or the same values write nothing; unknown id `404 not_found`; another authority's name `409 authority_name_exists`; audit entry with only the changed fields (T-115, MEMORY D-209) |
 | 2026-12-18 | 0.36 | `/me/reference-numbers` removed (§4.1, §4.3, §1.12); §4.4: `GET /cases` and `GET /cases/{case_id}` with contact history; §4.5: letter header endpoints with versions, letter chat, `POST /letters/composed`, `translation` in the letter detail, `PATCH /letters` for the deadline only (single-field `Request:`); §4.6: `header_not_confirmed`, `missing_reference_number` removed, the delete text covers cases; §5: admin never returns headers, translations, cases or contacts (MEMORY D-250–D-256) |
+| 2026-12-23 | 0.37 | §3.4: `internal_error` also for a knowledge source, and when it is set (T-126, T-127, MEMORY D-273) |

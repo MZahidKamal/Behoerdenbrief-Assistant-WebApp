@@ -20,6 +20,11 @@ from app.worker.worker_logging import register_worker_logging_signals
 ACCEPTED_CONTENT_TYPES = ["json"]
 TASK_AND_RESULT_SERIALIZER = "json"
 
+# When a worker does not confirm a message in this time, Redis gives it out
+# again. It is the default of 1 hour, written down because our longest task (30
+# minutes, `background_tasks.py`) must always end before it.
+VISIBILITY_TIMEOUT_SECONDS = 60 * 60
+
 # The full name of the sample task, so it never clashes with a feature's task.
 PING_TASK_NAME = "app.worker.celery_app.ping"
 
@@ -86,6 +91,13 @@ def create_celery_app(settings: Settings) -> Celery:
         result_accept_content=ACCEPTED_CONTENT_TYPES,
         task_serializer=TASK_AND_RESULT_SERIALIZER,
         result_serializer=TASK_AND_RESULT_SERIALIZER,
+        # Nothing reads the results: the frontend asks the database. Celery then
+        # stores no error either, so no error text gets into Redis.
+        task_ignore_result=True,
+        broker_transport_options={"visibility_timeout": VISIBILITY_TIMEOUT_SECONDS},
+        # The time above runs from the moment the worker takes a message. So a
+        # process takes the next message only when it is free.
+        worker_prefetch_multiplier=1,
         # The schedule uses Berlin time, so a daily task keeps its local time in
         # summer and winter. The times inside the messages stay in UTC.
         timezone=BERLIN_TIME_ZONE.key,

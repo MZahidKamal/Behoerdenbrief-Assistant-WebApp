@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.30
+**Document Version:** 0.31
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -225,7 +225,8 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
 
 ### 4.2 Database transactions
 
-- One database transaction per request and per task. `get_database_session` (API) and `run_async` (worker) commit on success and roll back on any exception.
+- One database transaction per request (`get_database_session`) and per `run_async` call in the worker. Both commit on success and roll back on any exception.
+- A background task has several steps, each with its own transaction, because the status `processing` must be visible while the work runs (MEMORY D-273): (a) claim the work and commit; (b) do the work and set the final status; (c) only after a final failure: set `failed` with the error code. `create_background_task` does this for every task.
 - Repositories may `flush` but never `commit`.
 - **Enqueue Celery tasks only after the commit**, so a worker never reads a row that does not exist yet (use the session's after-commit hook in the service).
 
@@ -237,9 +238,12 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
 
 ### 4.4 Background tasks
 
-- Every task is **safe to run twice** (retry, worker restart): at the start it loads the current status and does nothing if the work is already done or the item no longer exists. So no double email, no double AI cost, no double version.
+- Every task is **safe to run twice** (retry, worker restart): at the start it loads the current status and does nothing if the work is already done or failed, the item no longer exists, or another run is working on it. So no double email, no double AI cost, no double version.
+- A task for the work of one row is made only with `create_background_task` (`app/worker/background_tasks.py`). The feature names its `BackgroundWorkKind`, its time limit (at most 30 minutes) and one service function, nothing else. The lock, the start count, the retries, the failure and the log lines come from there (MEMORY D-273).
+- A table with background work has a start count column (`create_work_start_count_column`, DATA_MODEL §11). A service that sends the same work again for the user sets it to 0 together with the waiting status.
+- What a service function does outside our database cannot be rolled back. When the worker dies after an email or a paid call but before the commit, the next start does it again. Such a call gets a fixed key per piece of work, if the provider offers one, so the provider can refuse the second one.
 - A task receives only ids, never whole objects or personal data, as arguments (arguments are stored in Redis).
-- A task returns nothing or only ids, never personal data: Celery writes the return value to its log line and to Redis (MEMORY D-272).
+- A task returns nothing or only ids, never personal data: Celery writes the return value to its log line (MEMORY D-272). Results and errors are not stored in Redis (D-273); the frontend reads the status from the database.
 
 ### 4.5 Dates and times
 
@@ -307,7 +311,7 @@ Structure and the general frontend rules: **ARCHITECTURE §6**. In addition:
 | Unexpected error | Do not catch it in feature code; it reaches the global handler (`500 internal_error`) and Sentry |
 | `except` blocks | Only for specific exception types; never `except Exception: pass`; when re-raising, use `raise … from error` |
 | External services | Integrations turn provider errors into the project's own exceptions (`LlmUnavailableError`, `StorageUnavailableError`, …); no provider exception type leaks into services |
-| Background tasks | A failed task sets `failed` and an `error_code` from API_DESIGN §3.4. Temporary errors (timeouts, network, storage, email, push) are retried with Celery's automatic retry and backoff; validation errors are not retried (ARCHITECTURE §8) |
+| Background tasks | A failed task sets `failed` and an `error_code` from API_DESIGN §3.4. Only temporary errors are retried: 3 times, after about 10, 20 and 40 seconds. Temporary is an error class of an integration that extends `TemporaryError` (`app/core/exceptions.py`; timeouts, network, storage, email, push) and a lost database connection. Not retried: validation and business errors, unexpected errors, and our own time limit, because a second long AI run would cost again. A retry is one `WARNING`, a final failure one `ERROR` with the traceback (MEMORY D-273) |
 | Messages | Exception messages and `detail` are English and never contain personal data or letter content |
 
 ## 8. Logging
@@ -454,3 +458,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-23 | 0.28 | §11.1: a job that `frontend` needs is covered by this required check and needs no change of the ruleset (MEMORY D-325) |
 | 2026-12-23 | 0.29 | §4.4: a task returns nothing or only ids; §4.5: the Beat schedule uses Berlin time, no daily job between 02:00 and 03:00 (T-124, T-125, MEMORY D-272) |
 | 2026-12-23 | 0.30 | §11.4: every pull request that finishes, adds or cancels a task builds the progress view `docs/TASK.md` again, and how its number is set; §1.3, §1.4, §1.5: the view is a generated file with its own check command; §1.5, §4.6: mypy also covers `server_side/scripts` (MEMORY D-160) |
+| 2026-12-23 | 0.31 | §4.2: a background task has several transactions; §4.4: `create_background_task`, the start count, calls outside our database, no results in Redis; §7: which errors of a task are retried (T-126, T-127, MEMORY D-273) |

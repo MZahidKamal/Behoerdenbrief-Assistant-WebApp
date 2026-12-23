@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.54
+**Document Version:** 1.55
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -1438,7 +1438,7 @@ Total: 456 tasks.
   - Learn: Scheduled tasks with Celery Beat
   - Note: Done on 2026-12-23. `BEAT_SCHEDULE` sends `ping` every 5 minutes; a run expires after 4 minutes, so runs do not pile up. The schedule uses Berlin time. A run whose time passed while the worker was down is skipped when the container is new, so a daily job selects everything that is due (MEMORY K-89). Decisions in MEMORY D-272.
 
-- [ ] **T-126** · Task retries and error codes
+- [x] **T-126** · Task retries and error codes
   - Part: backend
   - Done when: A task base retries temporary errors with backoff and stores an error code when a task finally fails; tasks use `acks_late=True` and `reject_on_worker_lost=True`, so a task whose worker crashed is delivered again; tests
   - Depends on: T-123
@@ -1446,13 +1446,15 @@ Total: 456 tasks.
   - Learn: Retries with exponential backoff
   - Note: A hard time limit of Celery (`time_limit`) must be more than 10 seconds above the `timeout_seconds` of `run_async`, because the clean-up after our limit can take up to 10 seconds (MEMORY D-271)
   - Note: A finally failed task stores only an error code, and no error text with personal data reaches the Redis result (MEMORY D-272, K-90)
+  - Note: Done on 2026-12-23 in one package with T-127. `create_background_task` (`app/worker/background_tasks.py`) builds a feature task from its `BackgroundWorkKind`, its time limit and its service function. Temporary errors (`TemporaryError`, lost database connections) are retried 3 times after about 10, 20 and 40 seconds; a final failure saves the error code. Results are ignored, so nothing about a task is stored in Redis. Decisions in MEMORY D-273.
 
-- [ ] **T-127** · Tasks safe to run twice
+- [x] **T-127** · Tasks safe to run twice
   - Part: backend
   - Done when: A pattern (helper and example) loads the current status first and does nothing when the work is done or the item is gone; tests
   - Depends on: T-126
   - Read: RULES §4.4
   - Learn: Idempotent tasks
+  - Note: Done on 2026-12-23. Each start takes a Postgres advisory lock, reads the row, sets `processing` and counts the start before the work; after 6 starts the row fails with `internal_error`. Every table with background work gets a start count column (DATA_MODEL §11); the example is in `tests/support/example_background_work.py`. An email or a paid call just before a crash is made again (RULES §4.4). Decisions in MEMORY D-273.
 
 - [ ] **T-389** · Restart work stuck in `queued` or `processing`
   - Part: backend
@@ -1461,6 +1463,7 @@ Total: 456 tasks.
   - Read: RULES §4.2, §4.4; ARCHITECTURE §5, §11
   - Learn: Recovering background work that was never started or never finished
   - Note: Later tasks that enqueue after commit register their kind here: letters (`process_letter`), reply previews, drafts, chat answers, data exports, knowledge sources (MEMORY D-057). Where the restart count is stored (a column per table or Redis) and the error code name are decided in this task, with an update of DATA_MODEL and API_DESIGN §3.4 if needed. The periodic task replaces the sample entry `ping-every-5-minutes` in `BEAT_SCHEDULE` (`celery_app.py`), with an `expires` shorter than its interval (MEMORY D-272).
+  - Note: Use what T-127 built (MEMORY D-273). The start count is the column from `create_work_start_count_column`; a restart by this job must not set it to 0, so the limit of 6 starts also ends restarts for ever. Decide then if `MAX_STUCK_WORK_RESTARTS` is still needed. A row in `processing` is stuck only when its advisory lock is free (same key as in `app/core/background_work.py`); a row whose lock is taken is being worked on and is left alone. Sending the message a second time is safe. These cases leave a row for this job: the database is down at the final failure, Redis is down when a retry is sent, Celery's hard limit ends a process, and a new delivery that came while the lock of a dead process was still held.
 
 
 ### M08 Files
@@ -2166,6 +2169,8 @@ Total: 456 tasks.
   - Depends on: T-216, T-138, T-135
   - Read: ARCHITECTURE §7.1 step 7a
   - Learn: Multi-step tasks with status updates
+  - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
+  - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273).
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -3623,3 +3628,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.52 | T-121, T-122 and T-123 done (one package, §1): the event loop thread, one transaction per task and task tests in eager mode (MEMORY D-271). Next: T-124 |
 | 2026-12-23 | 1.53 | T-124 and T-125 done (one package, §1): the Compose service `worker` with embedded Beat and the Beat schedule with a sample task (MEMORY D-272); Notes in T-126 and T-389. Next: T-126 |
 | 2026-12-23 | 1.54 | Every task has a Part line (`frontend`, `backend` or `other`); §1: the rows "New tasks" and "Fields" explain it; the progress view TASK.md is built from it (MEMORY D-160). No status changed. Next: T-126 |
+| 2026-12-23 | 1.55 | T-126 and T-127 done (one package, §1): retries, saved failures and safe second runs of background tasks (MEMORY D-273); Notes in T-219 and T-389. Next: T-389 |

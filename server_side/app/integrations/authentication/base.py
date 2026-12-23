@@ -18,6 +18,8 @@ from uuid import UUID
 
 from pydantic import SecretStr
 
+from app.core.exceptions import TemporaryError
+
 
 class SessionRevocationScope(StrEnum):
     """Which sessions `revoke_sessions` ends (SECURITY §4.2)."""
@@ -34,8 +36,11 @@ class AuthenticationAdapterError(Exception):
     """The base of every error that an authentication adapter raises."""
 
 
-class AuthenticationServiceUnavailableError(AuthenticationAdapterError):
-    """The authentication service cannot be reached, is too slow or fails."""
+class AuthenticationServiceUnavailableError(AuthenticationAdapterError, TemporaryError):
+    """The authentication service cannot be reached, is too slow or fails.
+
+    It is temporary, so a background task runs its work again (RULES §7).
+    """
 
 
 class VerificationCodeInvalidError(AuthenticationAdapterError):
