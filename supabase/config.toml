@@ -126,12 +126,32 @@ enabled = true
 # The maximum file size allowed (e.g. "5MB", "500KB").
 file_size_limit = "50MiB"
 
-# Uncomment to configure local storage buckets
-# [storage.buckets.images]
-# public = false
-# file_size_limit = "50MiB"
-# allowed_mime_types = ["image/png", "image/jpeg"]
-# objects_path = "./images"
+# The four private buckets of the app (SECURITY §7, MEMORY D-212). Only the
+# backend uses them, with the secret key. The names and limits are the same as
+# in server_side/app/integrations/storage/base.py; a test compares them.
+# Encrypted files are only bytes, so their type is application/octet-stream.
+
+# Letter pages, encrypted. 11 MiB: a page has at most 10 MB, and encryption
+# adds some bytes. The other buckets keep the general limit from above.
+[storage.buckets.letters]
+public = false
+file_size_limit = "11MiB"
+allowed_mime_types = ["application/octet-stream"]
+
+# PDFs of the German replies, encrypted.
+[storage.buckets.replies]
+public = false
+allowed_mime_types = ["application/octet-stream"]
+
+# PDFs of public official documents, stored as they are.
+[storage.buckets.sources]
+public = false
+allowed_mime_types = ["application/pdf"]
+
+# Data exports of the users (ZIP), encrypted.
+[storage.buckets.exports]
+public = false
+allowed_mime_types = ["application/octet-stream"]
 
 # Allow connections via S3 compatible clients
 [storage.s3_protocol]
