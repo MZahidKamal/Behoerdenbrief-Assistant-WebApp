@@ -11,10 +11,11 @@ The tasks that call them are built in `app/worker/background_tasks.py`.
 
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from datetime import datetime, timedelta
 from enum import StrEnum
 from uuid import UUID
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import Interval, func, select, text, type_coerce, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import InstrumentedAttribute, MappedColumn, mapped_column
 
@@ -30,6 +31,14 @@ WorkServiceFunction = Callable[[AsyncSession, UUID], Awaitable[None]]
 # work that kills its worker would come back for ever. The first run and three
 # retries need four starts, so two starts are left for crashes.
 MAXIMUM_WORK_STARTS = 6
+
+# Open work is stuck when nobody changed its row for this time and nobody holds
+# its lock. The lock protects work that runs, so this time can be shorter than
+# the longest task.
+STUCK_WORK_AGE = timedelta(minutes=15)
+
+# After a long outage, many rows can be stuck. The next run takes the rest.
+MAXIMUM_RESTARTS_PER_RUN = 100
 
 
 class WorkStopReason(StrEnum):
@@ -85,6 +94,8 @@ class BackgroundWorkKind:
         id_column: The primary key of the table.
         status_column: The column with the status of this work.
         start_count_column: The column from `create_work_start_count_column`.
+        updated_at_column: The time of the last change of the row, set by the
+            trigger of the table. It shows how long the work did not move.
         error_code_column: The column for the error code, or `None` when the
             table has none.
         error_codes: The codes that this table may store (API_DESIGN §3.4).
@@ -98,6 +109,7 @@ class BackgroundWorkKind:
     id_column: InstrumentedAttribute[UUID]
     status_column: InstrumentedAttribute[str]
     start_count_column: InstrumentedAttribute[int]
+    updated_at_column: InstrumentedAttribute[datetime]
     error_code_column: InstrumentedAttribute[str | None] | None = None
     error_codes: frozenset[str] = frozenset()
     waiting_status: str = "queued"
@@ -124,6 +136,23 @@ class BackgroundWorkKind:
         if error_code in self.error_codes:
             return str(error_code)
         return CommonErrorCode.INTERNAL_ERROR
+
+
+@dataclass(frozen=True)
+class StuckWork:
+    """One row whose task must be sent again, as it was before.
+
+    Attributes:
+        work_id: The id of the row.
+        status: The status, waiting or running. The restart does not change it.
+        start_count: How often the work was started until now.
+        age: How long the row was not changed.
+    """
+
+    work_id: UUID
+    status: str
+    start_count: int
+    age: timedelta
 
 
 async def claim_background_work(
@@ -267,6 +296,64 @@ async def mark_background_work_failed(
             session, work_kind, work_id, work_kind.failed_status, error_code
         )
     return await _get_status(session, work_kind, work_id) is not None
+
+
+async def prepare_stuck_work_restarts(
+    session: AsyncSession, work_kind: BackgroundWorkKind
+) -> list[StuckWork]:
+    """Choose the stuck rows of one kind and start their waiting time again.
+
+    The caller commits and then sends the task of each row. Only `updated_at`
+    changes here: the next start of the task sets the status, counts the start
+    and ends work that was started too often.
+
+    Args:
+        session: The session of this step.
+        work_kind: The kind of the work.
+
+    Returns:
+        The stuck rows, the oldest first, at most `MAXIMUM_RESTARTS_PER_RUN`.
+
+    Raises:
+        DatabaseUnavailableError: The database cannot be reached.
+    """
+    # The trigger writes `updated_at` with the time of the database, so the age
+    # is counted with the same clock. `skip_locked`: a row that another
+    # transaction holds is in use, and the job never waits for it.
+    await open_database_connection(session)
+    age = type_coerce(func.now() - work_kind.updated_at_column, Interval)
+    result = await session.execute(
+        select(
+            work_kind.id_column,
+            work_kind.status_column,
+            work_kind.start_count_column,
+            age,
+        )
+        .where(
+            work_kind.status_column.in_(work_kind.open_statuses),
+            age > STUCK_WORK_AGE,
+        )
+        .order_by(work_kind.updated_at_column)
+        .limit(MAXIMUM_RESTARTS_PER_RUN)
+        .with_for_update(skip_locked=True)
+    )
+    old_works = [StuckWork(*row) for row in result]
+
+    # Each lock is tried only now. Inside the query, Postgres could also lock
+    # rows that the limit then leaves out.
+    stuck_works = [
+        old_work
+        for old_work in old_works
+        if await _lock_background_work(session, work_kind, old_work.work_id)
+    ]
+    if stuck_works:
+        await session.execute(
+            update(work_kind.id_column.class_)
+            .where(work_kind.id_column.in_([work.work_id for work in stuck_works]))
+            .values({work_kind.updated_at_column: func.now()})
+            .execution_options(synchronize_session=False)
+        )
+    return stuck_works
 
 
 async def _lock_background_work(

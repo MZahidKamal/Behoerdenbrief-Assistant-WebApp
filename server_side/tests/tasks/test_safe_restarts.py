@@ -8,7 +8,6 @@ lock between two runs lives in Postgres.
 import asyncio
 import logging
 import threading
-from collections.abc import Awaitable, Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from functools import partial
@@ -28,7 +27,6 @@ from app.core.background_work import (
     do_background_work,
     mark_background_work_failed,
 )
-from app.core.database import create_database_engine, create_session_factory
 from app.worker import background_tasks
 from app.worker.celery_app import celery_app
 from app.worker.task_base import run_async
@@ -41,6 +39,7 @@ from tests.support.example_background_work import (
     read_example_work,
     register_example_task,
 )
+from tests.support.worker_runtime import use_own_session
 
 pytestmark = [allure.feature("server")]
 
@@ -66,19 +65,6 @@ def _read_row(test_database_url: SecretStr, work_id: UUID) -> ExampleWorkRow | N
 
 def _get_app_records(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
     return [record for record in caplog.records if record.name.startswith("app.")]
-
-
-async def _use_other_session[ResultType](
-    test_database_url: SecretStr,
-    session_function: Callable[[AsyncSession], Awaitable[ResultType]],
-) -> ResultType:
-    # Another connection, like the one of a second worker process.
-    engine = create_database_engine(test_database_url)
-    try:
-        async with create_session_factory(engine)() as session, session.begin():
-            return await session_function(session)
-    finally:
-        await engine.dispose()
 
 
 @pytest.mark.parametrize(
@@ -321,10 +307,10 @@ def test_other_run_cannot_work_or_fail_the_row_while_work_runs(
             ),
         ):
             try:
-                await _use_other_session(example_work_database, step)
+                await use_own_session(example_work_database, step)
             except BackgroundWorkStoppedError as error:
                 stop_reasons.append(error.reason)
-        await _use_other_session(
+        await use_own_session(
             example_work_database,
             lambda other: mark_background_work_failed(
                 other, EXAMPLE_WORK_KIND, work_id, "internal_error"
@@ -362,7 +348,7 @@ def test_lock_holds_only_for_same_kind_and_same_row(
             (other_kind, work_id),
         ):
             claims.append(
-                await _use_other_session(
+                await use_own_session(
                     example_work_database,
                     partial(claim_background_work, work_kind=kind, work_id=id_to_claim),
                 )

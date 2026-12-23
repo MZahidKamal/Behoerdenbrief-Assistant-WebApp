@@ -1,6 +1,8 @@
 """Unit tests for the Celery app in `app/worker/celery_app.py`."""
 
 import copy
+import subprocess
+import sys
 from datetime import UTC, datetime, timedelta
 from functools import partial
 from pathlib import Path
@@ -12,12 +14,7 @@ from celery.beat import PersistentScheduler
 from celery.schedules import crontab
 
 from app.core.config import InvalidSettingsError, load_settings
-from app.worker.celery_app import (
-    PING_TASK_NAME,
-    celery_app,
-    create_celery_app,
-    ping,
-)
+from app.worker.celery_app import TASK_MODULES, celery_app, create_celery_app
 
 # Allure groups the results by feature. The worker belongs to no single feature.
 pytestmark = [allure.feature("server")]
@@ -32,6 +29,17 @@ TASK_DELIVERY_STORY = "RULES §4.4"
 # The rules the tests of the Beat schedule check.
 BEAT_SCHEDULE_STORY = "ARCHITECTURE §4"
 BEAT_TIME_ZONE_STORY = "RULES §4.5"
+
+# The task that Beat sends every 5 minutes.
+RESTART_TASK_NAME = "app.worker.maintenance_tasks.restart_stuck_background_work"
+
+# The first line of the program is what `celery -A app.worker.celery_app` does,
+# the second one is what a worker does at its start.
+WORKER_START_PROGRAM = """
+from app.worker.celery_app import celery_app
+celery_app.loader.init_worker()
+print("\\n".join(celery_app.tasks))
+"""
 
 # Invented addresses with another host and database each, so a mixed-up
 # setting is seen at once.
@@ -135,6 +143,9 @@ def test_create_celery_app_stores_no_results_and_no_errors(
 def test_all_tasks_of_the_app_ignore_their_results() -> None:
     allure.dynamic.story(TASK_RESULT_STORY)
 
+    # Arrange: load all tasks, like a worker at its start.
+    celery_app.loader.import_default_modules()
+
     # Act: a task can have its own option, which wins over the app's setting.
     storing_task_names = [
         name
@@ -144,7 +155,7 @@ def test_all_tasks_of_the_app_ignore_their_results() -> None:
     ]
 
     # Assert
-    assert PING_TASK_NAME in celery_app.tasks
+    assert RESTART_TASK_NAME in celery_app.tasks
     assert storing_task_names == []
 
 
@@ -191,14 +202,37 @@ def test_create_celery_app_refuses_when_celery_url_variable_is_set(
     assert "other.example.test" not in error_message
 
 
-def test_ping_returns_pong() -> None:
-    allure.dynamic.story(CELERY_APP_STORY)
+def test_new_worker_process_knows_the_task_of_the_maintenance_job() -> None:
+    allure.dynamic.story(TASK_DELIVERY_STORY)
 
-    # Act: calling a task directly runs it here, without a worker or Redis.
-    answer = ping()
+    # Act: a new process, because in this one another test may have imported
+    # the task already.
+    result = subprocess.run(  # noqa: S603  (a fixed program of this file)
+        [sys.executable, "-c", WORKER_START_PROGRAM],
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
 
     # Assert
-    assert answer == "pong"
+    assert result.returncode == 0, result.stderr
+    assert RESTART_TASK_NAME in result.stdout.splitlines()
+
+
+def test_worker_loads_the_tasks_module_of_every_feature() -> None:
+    allure.dynamic.story(TASK_DELIVERY_STORY)
+
+    # Act: a worker refuses the messages of a task that it did not load.
+    app_folder = Path(__file__).parents[3] / "app"
+    assert app_folder.is_dir()
+    module_names = {
+        ".".join(("app", *path.relative_to(app_folder).with_suffix("").parts))
+        for path in app_folder.glob("features/*/tasks.py")
+    }
+
+    # Assert
+    assert module_names <= set(TASK_MODULES)
 
 
 def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
@@ -219,8 +253,8 @@ def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
 
     # Assert
     assert planned_entries == {
-        "ping-every-5-minutes": (
-            "app.worker.celery_app.ping",
+        "restart-stuck-background-work-every-5-minutes": (
+            RESTART_TASK_NAME,
             crontab(minute="*/5"),
             (),
             {},
@@ -231,6 +265,9 @@ def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
 
 def test_beat_schedule_names_only_registered_tasks() -> None:
     allure.dynamic.story(BEAT_SCHEDULE_STORY)
+
+    # Arrange: load all tasks, like a worker at its start.
+    celery_app.loader.import_default_modules()
 
     # Act
     planned_task_names = {

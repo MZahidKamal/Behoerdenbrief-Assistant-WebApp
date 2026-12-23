@@ -13,9 +13,9 @@ import pytest
 from celery.exceptions import SoftTimeLimitExceeded
 from pydantic import SecretStr
 from sqlalchemy import func, literal_column, select, table
-from sqlalchemy.ext.asyncio import AsyncConnection
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
-from app.core.database import create_database_engine
+from app.core.database import create_database_engine, create_session_factory
 from app.features.authorities.models import Authority
 from app.worker import task_base
 from tests.support.database_cleanup import empty_application_tables
@@ -68,6 +68,28 @@ async def use_own_connection[ResultType](
     try:
         async with engine.begin() as connection:
             return await database_function(connection)
+    finally:
+        await engine.dispose()
+
+
+async def use_own_session[ResultType](
+    test_database_url: SecretStr,
+    session_function: Callable[[AsyncSession], Awaitable[ResultType]],
+) -> ResultType:
+    """Run a function in a new session, like in a second worker process.
+
+    Args:
+        test_database_url: The checked TestDB URL.
+        session_function: Gets the session. Its transaction is committed at the
+            end, and an error rolls it back.
+
+    Returns:
+        The result of the function.
+    """
+    engine = create_database_engine(test_database_url)
+    try:
+        async with create_session_factory(engine)() as session, session.begin():
+            return await session_function(session)
     finally:
         await engine.dispose()
 

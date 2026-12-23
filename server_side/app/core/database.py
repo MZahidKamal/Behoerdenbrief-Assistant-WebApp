@@ -192,8 +192,8 @@ async def commit_and_run_after_commit_callbacks(session: AsyncSession) -> None:
     `get_database_session` (API) and `run_async` (worker) commit only through
     this function. A failed callback does not undo the commit:
     the data is saved, so it is logged at error level and the next callbacks
-    still run (MEMORY D-057). Rows whose task never started are restarted by
-    T-389.
+    still run (MEMORY D-057). The job `restart_stuck_background_work` sends the
+    task of such a row again (MEMORY D-274).
 
     Args:
         session: The session of the current request or task.

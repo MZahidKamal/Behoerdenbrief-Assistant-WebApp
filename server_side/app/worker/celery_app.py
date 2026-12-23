@@ -25,8 +25,16 @@ TASK_AND_RESULT_SERIALIZER = "json"
 # minutes, `background_tasks.py`) must always end before it.
 VISIBILITY_TIMEOUT_SECONDS = 60 * 60
 
-# The full name of the sample task, so it never clashes with a feature's task.
-PING_TASK_NAME = "app.worker.celery_app.ping"
+# The modules whose tasks the worker loads at its start. A feature with
+# background tasks adds its module here, for example
+# "app.features.letters.tasks". These are names and no imports, because each of
+# these modules imports `celery_app` from this file.
+TASK_MODULES = ("app.worker.maintenance_tasks",)
+
+# The full name of the job, because this file cannot import it.
+RESTART_STUCK_WORK_TASK_NAME = (
+    "app.worker.maintenance_tasks.restart_stuck_background_work"
+)
 
 # The planned tasks that Beat sends (ARCHITECTURE §4). The times are Berlin
 # times. Never plan a daily task between 02:00 and 03:00: on the days of the
@@ -34,9 +42,8 @@ PING_TASK_NAME = "app.worker.celery_app.ping"
 # `expires` (seconds) is shorter than the time between two runs. A run that no
 # worker took in this time is dropped, so runs do not pile up.
 BEAT_SCHEDULE: dict[str, dict[str, object]] = {
-    # A sample, so a manual check can see that Beat works. T-389 replaces it.
-    "ping-every-5-minutes": {
-        "task": PING_TASK_NAME,
+    "restart-stuck-background-work-every-5-minutes": {
+        "task": RESTART_STUCK_WORK_TASK_NAME,
         "schedule": crontab(minute="*/5"),
         "options": {"expires": 240},
     },
@@ -87,6 +94,9 @@ def create_celery_app(settings: Settings) -> Celery:
         backend=settings.task_result_redis_url.get_secret_value(),
     )
     configured_celery_app.conf.update(
+        # A worker imports these modules before its processes start. A module
+        # that cannot be imported stops the start of the worker.
+        include=TASK_MODULES,
         accept_content=ACCEPTED_CONTENT_TYPES,
         result_accept_content=ACCEPTED_CONTENT_TYPES,
         task_serializer=TASK_AND_RESULT_SERIALIZER,
@@ -114,13 +124,3 @@ celery_app = create_celery_app(get_settings())
 # Celery sends these signals only where tasks run.
 register_worker_process_signals()
 register_worker_logging_signals()
-
-
-@celery_app.task(name=PING_TASK_NAME)
-def ping() -> str:
-    """Answer "pong", so a manual check can see that a worker runs tasks.
-
-    Returns:
-        The text "pong".
-    """
-    return "pong"

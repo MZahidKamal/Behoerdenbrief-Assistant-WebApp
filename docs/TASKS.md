@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.55
+**Document Version:** 1.56
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -15,7 +15,7 @@
 | Rule | Detail |
 |---|---|
 | Order | Work through the milestones in order and inside a milestone from top to bottom, unless "Depends on" allows otherwise. One task or one package at a time (RULES §1.1) |
-| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123 and T-124 + T-125 (both done on 2026-12-23), next T-126. T-432 comes after M07 and before T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
+| Package | 2 to 4 small tasks that touch the same files or the same idea. They share one branch and one pull request; each task keeps its id, its entry, its tick and its Note (MEMORY D-320). The last design tasks were four packages, all done: **1.** T-454 + T-451 (footer and aurora field; done on 2026-12-22) · **2.** T-444 + T-445 (S-08 and S-09; done on 2026-12-22) · **3.** T-446 + T-456 (S-13; done on 2026-12-22) · **4.** T-449 + T-447 (S-16 and S-25; done on 2026-12-23). The design work pauses now (DESIGN_HANDOFF §1.2), and the work goes on in M07: T-121 + T-122 + T-123, T-124 + T-125, T-126 + T-127 and T-389 (all done on 2026-12-23), so M07 is complete. Next is T-432, before T-128. T-089 + T-090 + T-103 (reactivation) are one high-risk package directly after T-270 |
 | Basic pages | A frontend task for a page without an approved design builds a basic page, together with its backend, feature by feature (SCREENS §2.4) |
 | Size | One task = **one idea** = one pull request, or a part of the pull request of its package, readable in about 30–60 minutes, usually under ~150 changed lines including tests. If a task turns out bigger, the AI coding assistant proposes to split it (RULES §1.2) |
 | Learning flow | Before coding, the assistant explains the idea and its plan; after coding, it explains what changed, the reading order and how to test by hand (RULES §1.1a) |
@@ -1456,14 +1456,13 @@ Total: 456 tasks.
   - Learn: Idempotent tasks
   - Note: Done on 2026-12-23. Each start takes a Postgres advisory lock, reads the row, sets `processing` and counts the start before the work; after 6 starts the row fails with `internal_error`. Every table with background work gets a start count column (DATA_MODEL §11); the example is in `tests/support/example_background_work.py`. An email or a paid call just before a crash is made again (RULES §4.4). Decisions in MEMORY D-273.
 
-- [ ] **T-389** · Restart work stuck in `queued` or `processing`
+- [x] **T-389** · Restart work stuck in `queued` or `processing`
   - Part: backend
-  - Done when: A periodic Beat task finds rows that are still `queued` (or `pending`) longer than `STUCK_QUEUED_WORK_MINUTES` (setting, default 15), or still `processing` longer than `STUCK_PROCESSING_WORK_MINUTES` (setting, default 60; longer than the longest task), and enqueues their task again; after `MAX_STUCK_WORK_RESTARTS` restarts (setting, default 3) a row is set to `failed` with an error code instead; each kind of queued work registers how to find and restart its rows (this task adds the mechanism and a sample kind); every restart and every give-up is logged at warning level without personal data; tests
+  - Done when: A periodic Beat task finds open rows (waiting or running) that were not changed for 15 minutes and whose advisory lock is free, and sends their task again; the status and the start count stay, so the limit of 6 starts also ends restarts; every kind of work made with `create_background_task` takes part without an extra step; every restart is one warning without personal data; tests
   - Depends on: T-125, T-127
   - Read: RULES §4.2, §4.4; ARCHITECTURE §5, §11
   - Learn: Recovering background work that was never started or never finished
-  - Note: Later tasks that enqueue after commit register their kind here: letters (`process_letter`), reply previews, drafts, chat answers, data exports, knowledge sources (MEMORY D-057). Where the restart count is stored (a column per table or Redis) and the error code name are decided in this task, with an update of DATA_MODEL and API_DESIGN §3.4 if needed. The periodic task replaces the sample entry `ping-every-5-minutes` in `BEAT_SCHEDULE` (`celery_app.py`), with an `expires` shorter than its interval (MEMORY D-272).
-  - Note: Use what T-127 built (MEMORY D-273). The start count is the column from `create_work_start_count_column`; a restart by this job must not set it to 0, so the limit of 6 starts also ends restarts for ever. Decide then if `MAX_STUCK_WORK_RESTARTS` is still needed. A row in `processing` is stuck only when its advisory lock is free (same key as in `app/core/background_work.py`); a row whose lock is taken is being worked on and is left alone. Sending the message a second time is safe. These cases leave a row for this job: the database is down at the final failure, Redis is down when a retry is sent, Celery's hard limit ends a process, and a new delivery that came while the lock of a dead process was still held.
+  - Note: Done on 2026-12-23. The job `restart_stuck_background_work` (`app/worker/maintenance_tasks.py`) runs every 5 minutes and replaces the sample task `ping`. No setting, no new column and no restart counter: `updated_at`, the lock and the start count are enough. A later feature takes part when its `tasks.py` is in `TASK_MODULES` and its kind names `updated_at`, with one task per status column (RULES §4.4). Checked with a killed worker in Docker. Decisions in MEMORY D-274.
 
 
 ### M08 Files
@@ -1882,6 +1881,7 @@ Total: 456 tasks.
   - Depends on: T-184, T-127, T-036, T-173
   - Read: ARCHITECTURE §7.3; RULES §4.4
   - Learn: Connecting endpoints and background work
+  - Note: `ingest_source` and `crawl_source` share `knowledge_sources.indexing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its way by the source type (one task per status column, RULES §4.4, MEMORY D-274). The names in ARCHITECTURE §4.3 and §7.3, RAG and API_DESIGN are changed in this task.
 
 - [ ] **T-186** · Task `crawl_source`
   - Part: backend
@@ -1889,6 +1889,7 @@ Total: 456 tasks.
   - Depends on: T-185, T-176
   - Read: ARCHITECTURE §7.3; RAG §4
   - Learn: Crawling as a background job
+  - Note: No task of its own: crawling is the way for URL sources inside the one task of T-185, because both use `knowledge_sources.indexing_status` (RULES §4.4, MEMORY D-274).
 
 - [ ] **T-187** · Task `delete_source_files`
   - Part: backend
@@ -2170,7 +2171,7 @@ Total: 456 tasks.
   - Read: ARCHITECTURE §7.1 step 7a
   - Learn: Multi-step tasks with status updates
   - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
-  - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273).
+  - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273). In both cases, child rows of the letter are written only at the end of the work or in short transactions of their own, because saving a child row locks the letter weakly until the commit, and a user who deletes the letter would wait for the AI work; a test deletes the letter while the work runs.
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -2484,6 +2485,7 @@ Total: 456 tasks.
   - Depends on: T-255, T-253, T-254, T-198, T-166
   - Read: ARCHITECTURE §7.2 step 2, §7.11; RAG §6.3, §7.8, §8.2–§8.3
   - Learn: Asynchronous chat
+  - Note: Reply chat and letter chat share `letter_chat_messages.processing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its service function by `chat_kind` (one task per status column, RULES §4.4, MEMORY D-274). This task builds it so that T-416 only adds its kind of chat.
 
 - [ ] **T-257** · Chat answers: basis, sources and preview flag
   - Part: backend
@@ -2682,6 +2684,7 @@ Total: 456 tasks.
   - Depends on: T-246, T-253, T-254, T-256
   - Read: API_DESIGN §4.5; RAG §7.5, §7.8; MEMORY D-254
   - Learn: Two chats on one table
+  - Note: No task of its own: this task only adds the letter chat, with its `chat_kind` and its service function, to the one chat task of T-256, because both chats use `letter_chat_messages.processing_status` (RULES §4.4, MEMORY D-274).
 
 - [ ] **T-417** · Reply uses the current header
   - Part: backend
@@ -3629,3 +3632,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.53 | T-124 and T-125 done (one package, §1): the Compose service `worker` with embedded Beat and the Beat schedule with a sample task (MEMORY D-272); Notes in T-126 and T-389. Next: T-126 |
 | 2026-12-23 | 1.54 | Every task has a Part line (`frontend`, `backend` or `other`); §1: the rows "New tasks" and "Fields" explain it; the progress view TASK.md is built from it (MEMORY D-160). No status changed. Next: T-126 |
 | 2026-12-23 | 1.55 | T-126 and T-127 done (one package, §1): retries, saved failures and safe second runs of background tasks (MEMORY D-273); Notes in T-219 and T-389. Next: T-389 |
+| 2026-12-23 | 1.56 | T-389 done: stuck background work is sent again (MEMORY D-274); its "Done when" text says what was built; one line more in the open point of T-219; Notes in T-185, T-186, T-256 and T-416 (one task per status column). M07 is complete. Next: T-432 |
