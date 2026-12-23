@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.26
+**Document Version:** 0.27
 **Status:** Draft
-**Last updated:** 2026-12-18
+**Last updated:** 2026-12-23
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -332,6 +332,7 @@ CHECK constraints of `authorities` (T-074, MEMORY D-175):
 | `content_hash` | text | yes | Hash of the last extracted text; unchanged content keeps existing chunks |
 | `indexing_status` | text | no | `pending`, `processing`, `indexed`, `failed` |
 | `error_code` | text | yes | Set when `failed` |
+| `work_start_count` | integer | no | Starts of the background work, default `0` (§11) |
 | `last_indexed_at` | timestamptz | yes | |
 | `next_crawl_at` | timestamptz | yes | URL sources only; from the global re-crawl interval |
 | `created_at`, `updated_at` | timestamptz | no | |
@@ -434,6 +435,7 @@ One row per tool call, made by our own LLM steps or through the MCP server (ARCH
 | `processing_status` | text | no | `queued`, `processing`, `ready`, `failed` (common status model, ARCHITECTURE §7.9) |
 | `processing_step` | text | yes | While `processing`: `scanning`, `reading`, `translating`, `analysing` |
 | `error_code` | text | yes | Set when `failed`, e.g. `malware_detected`, `letter_unreadable`, `authority_not_supported`, `transaction_limit_reached` (per-authority limit after recognition), `invalid_llm_output`, `llm_unavailable` (API_DESIGN §3.4) |
+| `work_start_count` | integer | no | Starts of the background work, default `0` (§11) |
 | `extracted_text_encrypted` | bytea | yes | Full text read from the pages |
 | `extracted_deadline` | date | yes | Deadline found in the letter by the AI |
 | `user_deadline` | date | yes | Deadline corrected or added by the user; takes precedence |
@@ -508,6 +510,7 @@ Rules: the current header is the confirmed version with the highest `version_num
 | `open_questions_encrypted` | bytea | yes | Information the user should still add (JSON list before encryption, RAG §7.5) |
 | `generation_status` | text | no | `queued`, `processing`, `ready`, `failed` |
 | `error_code` | text | yes | |
+| `work_start_count` | integer | no | Starts of the background work, default `0` (§11) |
 | `created_at`, `updated_at` | timestamptz | no | |
 
 #### `letter_chat_messages`
@@ -520,6 +523,7 @@ Rules: the current header is the confirmed version with the highest `version_num
 | `chat_kind` | text | no | `explanation` (letter chat next to the translation, PRD E-14) or `reply` (reply chat, PRD R-02) |
 | `message_text_encrypted` | bytea | yes | Message; `NULL` while an assistant answer is still being generated |
 | `processing_status` | text | no | `ready` for user messages; `queued`, `processing`, `ready`, `failed` for assistant answers |
+| `work_start_count` | integer | no | Starts of the background work, default `0` (§11); stays `0` for user messages |
 | `preview_was_updated` | boolean | no | `true` if this answer changed the Bengali preview (through the `update_reply_preview` tool); always `false` for `explanation` |
 | `answer_basis` | text | yes | Assistant answers: `official_sources`, `letter`, `both`, `not_found` (RAG §7.5); `NULL` for user messages and unfinished answers |
 | `source_references` | jsonb | no | Assistant answers: knowledge chunk ids, source titles and URLs used (public information); empty list otherwise |
@@ -537,6 +541,7 @@ Holds both the single current **draft** and all **locked versions** of a letter'
 | `version_number` | integer | yes | `NULL` for the draft; 1, 2, 3 … when locked |
 | `generation_status` | text | no | `queued`, `processing`, `ready`, `failed` |
 | `error_code` | text | yes | |
+| `work_start_count` | integer | no | Starts of the generation, default `0` (§11) |
 | `german_text_encrypted` | bytea | yes | German letter text |
 | `pdf_storage_path` | text | yes | Encrypted PDF in the private bucket |
 | `delivery_method` | text | yes | `download`, `email` (how the version was locked) |
@@ -545,6 +550,7 @@ Holds both the single current **draft** and all **locked versions** of a letter'
 | `downloaded_at` | timestamptz | yes | Last download |
 | `emailed_at` | timestamptz | yes | Last successful email |
 | `email_delivery_status` | text | yes | For "Email me" and "send again": `queued`, `sent`, `failed` (retried by the task) |
+| `email_delivery_start_count` | integer | no | Starts of the email sending, default `0` (§11). An own count, because the email is another kind of work than the generation |
 | `sent_on` | date | yes | Sending date entered by the user |
 | `created_at`, `updated_at` | timestamptz | no | |
 
@@ -654,6 +660,7 @@ Makes webhook processing idempotent.
 | `id` | uuid | no | Primary key |
 | `user_id` | uuid | no | → `users.id` |
 | `export_status` | text | no | `queued`, `processing`, `ready`, `failed`, `expired` |
+| `work_start_count` | integer | no | Starts of the background work, default `0` (§11) |
 | `storage_path` | text | yes | Encrypted ZIP in the `exports` bucket |
 | `expires_at` | timestamptz | yes | 7 days after `ready` |
 | `error_code` | text | yes | |
@@ -818,7 +825,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | At most one draft per letter (R-05) | Partial unique index on `reply_documents(letter_id)` where `document_status = 'draft'` |
 | Draft has no version number; locked and sent documents have one (R-08) | `CHECK ((document_status = 'draft') = (version_number IS NULL))` |
 | Version numbers are unique per letter and assigned only on lock: v1, v2, … (R-08) | Unique index on `(letter_id, version_number)`; `replies.service` assigns `MAX + 1` inside the locking transaction |
-| A locked document's text and PDF never change; only `locked → sent`, `sent_on`, `downloaded_at` and `emailed_at` may change (R-06, R-07, R-09) | Database trigger rejecting other updates; `replies.service` |
+| A locked document's text and PDF never change; only `locked → sent`, `sent_on`, `downloaded_at`, `emailed_at`, `email_delivery_status` and `email_delivery_start_count` may change (R-06, R-07, R-09) | Database trigger rejecting other updates; `replies.service` |
 | The German letter is never edited directly; a new generation replaces the draft (R-05) | No API to edit German text; `replies.service` |
 | Effective deadline = `user_deadline` if set, otherwise `extracted_deadline`; changing it reschedules reminders (E-07) | `letters.service` → `notifications.service` |
 | Changing the reminder days in the settings cancels the scheduled reminders of all open deadlines and creates new ones (N-03) | `users.service` → `notifications.service` |
@@ -978,6 +985,23 @@ Only these transitions are allowed; services reject all others.
 | `reminders.reminder_status` | `scheduled → sent`; `scheduled → canceled` |
 | `invoices.invoice_status` | Follows Stripe: `draft → open → paid`; `open → uncollectible → paid`; `draft → void`; `open → void` |
 
+**Background work: start count and lock** (RULES §4.4, MEMORY D-273)
+
+| Table | Status | Start count |
+|---|---|---|
+| `knowledge_sources` | `indexing_status` | `work_start_count` |
+| `letters` | `processing_status` | `work_start_count` |
+| `reply_previews` | `generation_status` | `work_start_count` |
+| `letter_chat_messages` | `processing_status` | `work_start_count` |
+| `reply_documents` | `generation_status` | `work_start_count` |
+| `reply_documents` | `email_delivery_status` (no `processing`: the row stays `queued` while the email is sent) | `email_delivery_start_count` |
+| `data_exports` | `export_status` | `work_start_count` |
+
+- The column comes from `create_work_start_count_column`: integer, not null, default `0`. The migration that creates the table creates it too.
+- Each start adds 1 and is committed before the work, so a crash counts too. After 6 starts, the next one sets the row to `failed` with `internal_error`.
+- Every new request for the work sets it to `0` together with the waiting status: a retry by the user, an edit or re-crawl of a source, a changed authority, "send again".
+- A row in `processing` whose advisory lock is free was left by a worker that died, and it may start again. The lock is no column: Postgres frees it at the end of the transaction or of the connection.
+
 ## 12. Seed Data
 
 Initial data comes from a versioned file and a command, not from migrations.
@@ -1033,3 +1057,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-15 | 0.24 | T-116 seed command: `seed/initial_data.toml` (TOML, not YAML), option `--seed-file`, file checked with the `AuthorityCreateRequest` rules and `extra="forbid"`, authorities matched by `display_name` with case ignored, no admin audit entry; Familienkasse wording aligned with RAG §3.1 (MEMORY D-210) |
 | 2026-12-18 | 0.25 | `user_authority_reference_numbers` removed (T-401); `letters`: `letter_kind`, step `translating`, recipient, file reference and contact moved into the new `letter_header_versions`; new `letter_translations`; new §3.12 cases (`user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions`) with the history rules; `transactions.transaction_kind`; `reply_chat_messages` renamed `letter_chat_messages` with `chat_kind`; ERD, §4, §5, §7, §8, §9, §10 (MEMORY D-250–D-256) |
 | 2026-12-18 | 0.26 | §3.1 note: the T-401 migration `9931febd65f9_drop_user_authority_reference_numbers_table`; §9 backward compatibility: T-401 removed the code and the table in one release (MEMORY D-257) |
+| 2026-12-23 | 0.27 | T-127: start count column in the six tables with background work (two in `reply_documents`), §11 start count and lock; §5: the email status and its start count of a locked document may change (MEMORY D-273) |

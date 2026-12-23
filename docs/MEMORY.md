@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.77
+**Document Version:** 1.78
 **Status:** Draft
 **Last updated:** 2026-12-23
 
@@ -378,6 +378,25 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (developer), error texts of the database: the engine hides the parameters, and `app/core/logging.py` hides the texts in which Postgres repeats values, by the exact text of the error and not by a pattern, so values with line breaks are found too (K-90). The Redis result follows in T-126.
 - Alternatives (not chosen): a volume for the schedule file; a healthcheck with `celery inspect ping`; a package that restarts the worker after a code change.
 - Details: ARCHITECTURE §12.2, §12.3, §13.1; RULES §4.4, §4.5, §8; README "Local development"; TASKS T-124, T-125, T-389; MEMORY D-023, D-270, D-271, K-89, K-90
+
+#### D-273 · 2026-12-23 · T-126, T-127: retries, final failure and safe second runs of background tasks
+- Decision (developer):
+  - Several transactions per task, one per `run_async` call: (a) claim and commit, (b) work and final status, (c) only after a final failure `failed` with the error code. Reason: `processing` must be visible while the work runs.
+  - The claim does nothing, without an error, when the row is gone, done or failed, or another run works on it. "Another run" is `pg_try_advisory_xact_lock` for the kind of work and its id; (b) takes the same lock until its commit. `processing` with a free lock is abandoned and starts again.
+  - Each start is counted in the row and committed before the work. After 6 starts: `failed` with `internal_error`. A new request by the user sets the count to 0.
+  - `acks_late`, `reject_on_worker_lost`, hard limit 30 s above our limit, our limit at most 30 minutes (checked when the task is defined), visibility timeout 1 hour.
+  - 3 retries after about 10, 20 and 40 s with jitter, only for `TemporaryError` and lost database connections. Not for validation, business and unexpected errors, and not for our time limit, because a second long AI run costs again.
+  - Final failure: the `code` of the error when the row's table allows it, else `internal_error`; only while the row is still open. If the database is down then: one `ERROR`, and the row waits for T-389.
+  - Results are ignored, so no error text gets into Redis (K-90).
+- Decision (own choices): one function `create_background_task` and a description `BackgroundWorkKind`, no base class. The lock comes before the read, because a status read before it can be old. The claim has a limit of 4 s and counts as temporary when it reaches it, because no costly work has begun. Jitter is ±20 %, and the delays are a visible list. After a final failure the task ends with `Ignore`, so Celery does not write the error a second time. A deleted row ends as `INFO`, also when the work failed. `worker_prefetch_multiplier` is 1, because the visibility time of a waiting message already runs. Of the existing errors only `AuthenticationServiceUnavailableError` is a `TemporaryError`; its API answer is unchanged.
+- Checked in the source of Celery 5.7.0, kombu and billiard:
+  - An ignored result stores no error either (`celery/app/trace.py` 169–183, 207, 239; `celery/backends/base.py` 293–305). The message of a retry has the same arguments, the id, the counters and the time, but no error (`celery/app/task.py` 191–219, 784–813).
+  - If Redis is down when a retry is sent, the message is dropped (`task.py` 958–961); the row waits for T-389. The same after Celery's hard limit (`celery/worker/request.py` 539–614).
+  - A lost process: the message goes back to the front of the queue (`request.py` 751–762; `kombu/transport/redis.py` 503–508). Celery writes its own `ERROR` for it (`request.py` 804–806); we do not control this line.
+- Real worker check (Docker, own queue, TestDB): killed with SIGKILL in the work → delivered again after about 0.2 s, `ready` at start 2; killed at every start → `failed` after 6 starts in 7 s; temporary error → retries after 9.0, 16.2 and 46.1 s, `ready` at start 4; the same message twice → one run.
+- Limits that stay: Postgres frees the lock of a killed process at once only when no query is running. Otherwise the new delivery sees "another run" and ends, and the row waits for T-389. An email or a paid call just before a crash is made again (RULES §4.4). While (b) runs, its changes, such as `letters.processing_step`, are not visible outside.
+- Alternatives (not chosen): Celery's `autoretry_for` and `retry_backoff`; `retry_on_worker_lost` of Celery 5.7; a lock column with an end time.
+- Details: RULES §4.2, §4.4, §7; ARCHITECTURE §7.9; DATA_MODEL §11; TASKS T-126, T-127, T-389; MEMORY D-024, D-057, D-271, D-272, K-90
 
 ### 2.3 Data and Security (D-040 – D-059, D-170 – D-229)
 
@@ -1823,7 +1842,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-87 | In the admin area the app requests `GET /me` a second time; older than T-449 | Not fixed, no task (MEMORY D-324) |
 | K-88 | The slanted accent word of some English titles loses 1 to 10 pixels at its left edge ("Home", "Profile", "password", "2FA", the tagline); older than T-447 | Not fixed, no task (developer decision, MEMORY D-324) |
 | K-89 | Beat skips a planned run when its time passed while the worker was down and the container is new, for example during a deploy (T-125) | Each daily job (reminders, trial end, purges) selects everything that is due, not only "today" (MEMORY D-272) |
-| K-90 | The error text of a failed SQL statement can hold its values (T-124) | Done for the log: `hide_parameters=True` in `create_database_engine`, and the log formatters hide what Postgres and asyncpg repeat themselves: the DETAIL line of a violation, and the main text of a `DataError` (a value of the wrong type). The error type, the constraint name and the traceback stay. Still open for the Redis result of a failed task: `str(error)` of a `DataError` keeps its value; T-126 stores only an error code. 2026-12-23 |
+| K-90 | The error text of a failed SQL statement can hold its values (T-124) | Done. Log: `hide_parameters=True` in `create_database_engine`, and the log formatters hide what Postgres and asyncpg repeat themselves: the DETAIL line of a violation, and the main text of a `DataError` (a value of the wrong type). The error type, the constraint name and the traceback stay. Redis (T-126): tasks ignore their results, so Celery stores no result and no error, and the message of a retry has no error text (D-273). 2026-12-23 |
 
 ## 4. Models and Evaluation Results
 
@@ -2059,3 +2078,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.75 | D-271 (one runtime per worker process, `run_async` and eager task tests, T-121 – T-123); Status line on D-154 (the exception of D-325). The CI now uses `redis:8.12.2-alpine` like Docker Compose (rule of D-180) |
 | 2026-12-23 | 1.76 | D-272 (worker service with embedded Beat, its logs and the schedule, T-124 and T-125); K-89 new; K-90 new and done for the log |
 | 2026-12-23 | 1.77 | D-160 (progress view `docs/TASK.md`, built by a script from the Part line of every task and checked in the job `backend`) |
+| 2026-12-23 | 1.78 | D-273 (retries, final failure and safe second runs of background tasks, T-126 and T-127); K-90 done, also for Redis |
