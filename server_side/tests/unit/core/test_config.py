@@ -122,6 +122,9 @@ EXAMPLE_RATE_LIMIT_IP_HASH_KEY_TEXT = base64.b64encode(
     EXAMPLE_RATE_LIMIT_IP_HASH_KEY
 ).decode()
 
+# The rule for the address of the malware scanner.
+MALWARE_SCANNER_SETTINGS_STORY = "ARCHITECTURE §11"
+
 # REACTIVATION_CODE_HASH_KEY: an invented key, different from every other
 # example key (MEMORY D-196).
 REACTIVATION_CODE_HASH_KEY_STORY = "SECURITY §5.5"
@@ -1608,6 +1611,67 @@ def test_load_settings_accepts_zero_when_trusted_proxy_count_is_zero(
 
     # Assert
     assert settings.trusted_proxy_count == 0
+
+
+def test_load_settings_uses_compose_scanner_address_when_values_are_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(MALWARE_SCANNER_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.delenv("MALWARE_SCANNER_HOST", raising=False)
+    monkeypatch.delenv("MALWARE_SCANNER_PORT", raising=False)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.malware_scanner_host == "clamav"
+    assert settings.malware_scanner_port == 3310
+
+
+def test_load_settings_reads_malware_scanner_address_when_values_are_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(MALWARE_SCANNER_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("MALWARE_SCANNER_HOST", "scanner-1.example.test")
+    monkeypatch.setenv("MALWARE_SCANNER_PORT", "65535")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.malware_scanner_host == "scanner-1.example.test"
+    assert settings.malware_scanner_port == 65535
+
+
+@pytest.mark.parametrize(
+    ("setting_name", "invalid_value"),
+    [
+        ("MALWARE_SCANNER_HOST", "http://clamav"),
+        ("MALWARE_SCANNER_HOST", "clamav:3310"),
+        ("MALWARE_SCANNER_HOST", "clam av"),
+        ("MALWARE_SCANNER_PORT", "0"),
+        ("MALWARE_SCANNER_PORT", "65536"),
+        ("MALWARE_SCANNER_PORT", "clamd"),
+    ],
+)
+def test_load_settings_raises_invalid_settings_error_when_scanner_address_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, setting_name: str, invalid_value: str
+) -> None:
+    allure.dynamic.story(MALWARE_SCANNER_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(setting_name, invalid_value)
+
+    # Act and assert: the message names the setting.
+    with pytest.raises(InvalidSettingsError, match=setting_name):
+        load_settings(environment_file=None)
 
 
 def test_load_settings_reads_rate_limit_ip_hash_key_when_base64_key_is_set(
