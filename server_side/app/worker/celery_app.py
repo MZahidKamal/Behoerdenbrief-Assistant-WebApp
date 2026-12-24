@@ -10,6 +10,9 @@ import os
 from celery import Celery
 from celery.schedules import crontab
 
+# The worker must know all tables before it saves its first row. The import is
+# only for this effect, so Ruff's unused-import rule is off for this line.
+from app import database_models  # noqa: F401
 from app.core.config import InvalidSettingsError, Settings, get_settings
 from app.core.date_and_time import BERLIN_TIME_ZONE
 from app.worker.task_base import register_worker_process_signals

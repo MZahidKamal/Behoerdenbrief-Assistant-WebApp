@@ -1,7 +1,14 @@
 """Import every table model, so `Base.metadata` holds all tables (DATA_MODEL §10).
 
-`migrations/env.py` imports this module, so Alembic always sees the full set
-of tables. A new table task adds its feature's `models.py` here.
+Three programs import this module at their start: the server (`app/main.py`),
+the worker (`app/worker/celery_app.py`) and Alembic (`migrations/env.py`). A
+foreign key names its target table only as a text, and SQLAlchemy looks for the
+table when it saves a row. So a program that loaded only some models could not
+save, for example, a knowledge source.
+
+A new table task adds its feature's `models.py` here; a test finds a missing
+one. A `models.py` imports only `core`, `integrations` and its own constants,
+never a service or a task. So this import can never run in a circle.
 """
 
 # Each import only puts the feature's tables into `Base.metadata`. The names

@@ -11,6 +11,9 @@ from fastapi import APIRouter, FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
+# The server must know all tables before it saves its first row. The import is
+# only for this effect, so Ruff's unused-import rule is off for this line.
+from app import database_models  # noqa: F401
 from app.core.config import get_settings
 from app.core.database import create_database_engine, create_session_factory
 from app.core.date_and_time import SystemClock
