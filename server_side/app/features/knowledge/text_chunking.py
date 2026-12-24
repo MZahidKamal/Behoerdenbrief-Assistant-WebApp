@@ -5,9 +5,9 @@ together: a paragraph, a list, a table, or a legal paragraph such as "(2)" with
 everything that belongs to it. Only a unit that is too large is split, at the
 best place that there is: blocks, items and rows, sentences, words.
 
-Every text of the blocks except the headings is in the chunks, exactly once
-when the repeated start of each chunk is left out. The headings are in
-`section_title`.
+No text is lost. Every text below a heading is in the chunks, exactly once when
+the repeated start of each chunk is left out. A heading is in `section_title`,
+or in the content when no title shows it in full.
 """
 
 import re
@@ -65,9 +65,9 @@ class TextChunk:
     """One piece of a text for the search.
 
     Attributes:
-        content: The text, without its heading.
+        content: The text, without a heading that the title shows in full.
         section_title: The nearest heading, for example "Voraussetzungen ›
-            Kinder". `None` before the first heading.
+            Kinder". `None` when no heading stands above the text.
         page_number: The page of a PDF where the new text starts, from 1.
         token_count: The estimated number of tokens of the content.
         repeated_character_count: How many characters at the start of the
@@ -121,37 +121,88 @@ def build_chunks(blocks: Sequence[TextBlock], sizes: ChunkSizes) -> list[TextChu
         sizes: The sizes. The settings check that they fit together.
 
     Returns:
-        The chunks in reading order. A heading without text gives none.
+        The chunks in reading order. Every word of the blocks is in the
+        section title or in the content of at least one of them.
     """
     chunks: list[TextChunk] = []
-    for section_title, section_blocks in _iterate_sections(blocks):
-        builder = _SectionChunkBuilder(section_title, sizes)
-        chunks.extend(builder.build(section_blocks))
+    for section in _build_sections(blocks):
+        builder = _SectionChunkBuilder(section.title, sizes)
+        chunks.extend(builder.build(section.blocks))
     return chunks
 
 
-def _iterate_sections(
-    blocks: Sequence[TextBlock],
-) -> Iterator[tuple[str | None, list[ParagraphBlock | ListBlock | TableBlock]]]:
-    section_title: str | None = None
-    second_level_title: str | None = None
-    section_blocks: list[ParagraphBlock | ListBlock | TableBlock] = []
-    for block in blocks:
+@dataclass(frozen=True, kw_only=True)
+class _Section:
+    title: str | None = field(repr=False)
+    blocks: list[ParagraphBlock | ListBlock | TableBlock] = field(repr=False)
+
+
+def _build_sections(blocks: Sequence[TextBlock]) -> list[_Section]:
+    sections: list[_Section] = []
+    # The headings above the current place, from the outside to the inside.
+    path: tuple[HeadingBlock, ...] = ()
+    # The headings of the path that no section has yet.
+    new_headings: list[HeadingBlock] = []
+    previous: TextBlock | None = None
+    for block, following in zip(blocks, [*blocks[1:], None], strict=True):
+        text_block: ParagraphBlock | ListBlock | TableBlock
         if not isinstance(block, HeadingBlock):
-            section_blocks.append(block)
-            continue
-        if section_blocks:
-            yield section_title, section_blocks
-            section_blocks = []
-        section_title = _shorten_title(block.text)
-        if block.level <= 2:
-            second_level_title = section_title if block.level == 2 else None
-        elif second_level_title is not None:
-            section_title = (
-                f"{second_level_title}{SECTION_TITLE_SEPARATOR}{section_title}"
+            text_block = block
+            goes_on = previous is not None and not isinstance(previous, HeadingBlock)
+        else:
+            outer_path = tuple(
+                heading for heading in path if heading.level < block.level
             )
-    if section_blocks:
-        yield section_title, section_blocks
+            if _has_something_below(block, following):
+                path = (*outer_path, block)
+                new_headings.append(block)
+                previous = block
+                continue
+            # Often a short fact and no heading, for example "Frist: ein Monat".
+            # Several in a row share a section while the same heading is above.
+            text_block = _turn_into_paragraph(block)
+            goes_on = (
+                isinstance(previous, HeadingBlock)
+                and not new_headings
+                and outer_path == path
+            )
+            path = outer_path
+        if not goes_on:
+            sections.append(_open_section(path, new_headings))
+            new_headings = []
+        sections[-1].blocks.append(text_block)
+        previous = block
+    return sections
+
+
+def _has_something_below(heading: HeadingBlock, following: TextBlock | None) -> bool:
+    if isinstance(following, HeadingBlock):
+        return following.level > heading.level
+    return following is not None
+
+
+def _open_section(
+    path: Sequence[HeadingBlock], new_headings: Sequence[HeadingBlock]
+) -> _Section:
+    # The nearest heading, with the h2 above it for h3 and h4.
+    title_parts = [
+        _shorten_title(heading.text)
+        for heading in path
+        if heading.level == 2 or heading is path[-1]
+    ]
+    return _Section(
+        title=SECTION_TITLE_SEPARATOR.join(title_parts) or None,
+        # What the title does not show in full stands at the start of the text.
+        blocks=[
+            _turn_into_paragraph(heading)
+            for heading in new_headings
+            if heading.text not in title_parts
+        ],
+    )
+
+
+def _turn_into_paragraph(heading: HeadingBlock) -> ParagraphBlock:
+    return ParagraphBlock(text=heading.text, page_number=heading.page_number)
 
 
 def _shorten_title(title: str) -> str:
