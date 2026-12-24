@@ -1883,13 +1883,14 @@ Total: 457 tasks.
   - Note: The address of a linked PDF follows the same rules as the address of a source: `normalize_public_web_address` first, then the IP check of T-175 (SECURITY §12, MEMORY D-219)
   - Note: Done on 2026-12-24. `crawl_page` gives the page and then each linked PDF, or a `SkippedLinkedPdf` with the reason (MEMORY D-221)
 
-- [ ] **T-177** · Text extraction from HTML
+- [x] **T-177** · Text extraction from HTML
   - Part: backend
-  - Done when: trafilatura returns the main text with headings, without menus and footers; unit tests with saved pages
+  - Done when: our own reader on lxml returns the main text with headings, without menus and footers; unit tests with invented pages in the structure of real ones
   - Depends on: T-006
   - Read: RAG §4 step 2
   - Learn: Boilerplate removal
   - Note: The crawler gives the page as bytes (at most 5 MB) and the charset of the header, which can be missing or wrong. A `<meta charset>` in the page is not read by the crawler. The page comes from outside: extraction needs a time limit and may never open a link (MEMORY D-221)
+  - Note: Done on 2026-12-24: `extract_html_page` in `features/knowledge/html_extraction.py`. trafilatura is not used, because it lost rules on real pages (MEMORY D-078)
 
 - [ ] **T-178** · Text extraction from PDFs
   - Part: backend
@@ -1898,28 +1899,32 @@ Total: 457 tasks.
   - Read: RAG §4 step 2
   - Learn: Text layers in PDFs
   - Note: A crawled PDF comes as bytes (at most 10 MB). The crawler has checked only that it starts with `%PDF-`; the other checks come in T-186, before this extraction reads it (MEMORY D-221)
+  - Note: Give the text of each page as one list, with an empty string for a page without text. The functions exist already: `clean_pages`, then `build_blocks_from_pages`, which keeps the page numbers (MEMORY D-078)
 
-- [ ] **T-179** · Text cleaning
+- [x] **T-179** · Text cleaning
   - Part: backend
   - Done when: Unicode and whitespace normalised, hyphenated words joined, repeated headers and page numbers removed, headings and `§` numbers kept; unit tests
   - Depends on: T-177, T-178
   - Read: RAG §4 step 3
   - Learn: Why clean text gives better retrieval
+  - Note: Done on 2026-12-24, before T-178 (decision of the developer): `clean_blocks`, `clean_text` and `clean_pages` in `features/knowledge/text_cleaning.py` (MEMORY D-078)
 
-- [ ] **T-180** · Chunking: sections and units
+- [x] **T-180** · Chunking: sections and units
   - Part: backend
-  - Done when: `knowledge/chunking.py` splits text into sections at headings and into paragraphs; legal paragraphs and lists stay one unit; unit tests
+  - Done when: `knowledge/text_chunking.py` splits text into sections at headings and into paragraphs; legal paragraphs and lists stay one unit; unit tests
   - Depends on: T-179
   - Read: RAG §5.1 steps 1–2
   - Learn: Structure-aware splitting
+  - Note: Done on 2026-12-24. Plain text becomes blocks in `plain_text_blocks.py`; sections and units are in `text_chunking.py` (MEMORY D-078)
 
-- [ ] **T-181** · Chunking: sizes, overlap and header
+- [x] **T-181** · Chunking: sizes, overlap and header
   - Part: backend
   - Done when: Units are packed to ~500 tokens (max 800), overlap ~75, never across sections; chunk header built; unit tests of RAG §9.5
   - Depends on: T-180
   - Read: RAG §5.1–§5.3
   - Learn: Chunk size and overlap trade-offs
   - Note: The token count (characters ÷ 4) is rounded up, so it is never 0. The database refuses a chunk with 0 tokens (RAG §5.2, MEMORY D-218)
+  - Note: Done on 2026-12-24: `build_chunks` and `build_chunk_header` in `text_chunking.py`, and the three settings (MEMORY D-078)
 
 - [ ] **T-182** · Embeddings for chunks
   - Part: backend
@@ -1927,6 +1932,7 @@ Total: 457 tasks.
   - Depends on: T-142, T-147
   - Read: RAG §2
   - Learn: What an embedding is; batching limits
+  - Note: The text of one embedding is `build_chunk_header(authority name, source title, section title)`, then the content of the chunk. A chunk has at most 1,900 estimated tokens by its setting, and the model takes 2,048, so about 148 are free for the header. Two title parts of 150 characters already need up to 76 of them. The estimate can be too low, so check what happens with a text over the limit (MEMORY D-078)
 
 - [ ] **T-183** · Embeddings for queries
   - Part: backend
@@ -1945,6 +1951,10 @@ Total: 457 tasks.
   - Note: Save `content_hash` and `last_indexed_at` before or together with the status `indexed`, in the same transaction as the chunks. The database refuses `indexed` without them (MEMORY D-218)
   - Note: An admin can delete a source while the worker reads it. The worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (MEMORY D-219)
   - Note: When an admin deletes a PDF source at this moment, its file can be gone before the worker reads it. When the row is gone too, this is no failure: the work ends quietly (MEMORY D-220)
+  - Note: Order of the calls, in a thread. HTML: `extract_html_page`, `clean_blocks`. Text: `clean_text`, `build_blocks_from_text`. PDF: `clean_pages`, `build_blocks_from_pages`. Then for all `build_whole_text` and `build_chunks` (MEMORY D-078)
+  - Note: `content_hash` is built from `build_whole_text`, which holds the headings too. A URL source with linked PDFs has several documents, so its hash needs all of them in a fixed order (MEMORY D-078)
+  - Note: No chunks at all means `empty_content`, also when there are headings without text. Each chunk brings its `page_number`; `document_url` is the address of the linked PDF when the chunk comes from one (MEMORY D-078)
+  - Note: Write a warning into the log when `kept_text_share` is below `MIN_EXPECTED_TEXT_SHARE` (0.8) or `character_count` below `MIN_EXPECTED_CHARACTERS` (500), with the id of the source and the number only. It is no failure (RAG §4, MEMORY D-078)
 
 - [ ] **T-185** · Task `ingest_source`
   - Part: backend
@@ -1966,6 +1976,7 @@ Total: 457 tasks.
   - Note: A crawled PDF gets the same checks as an uploaded one before anything reads it: the checks of the PDF, the limit of 500 pages and the malware scan (SECURITY §8, MEMORY D-220, D-221)
   - Note: A crawl also gives skipped PDFs with their reason. When the reason is temporary (`reason.is_temporary`), the good chunks of this PDF from the last crawl must not be deleted only because of a short failure (MEMORY D-221)
   - Note: One crawl takes at most 10 minutes with all pauses (`MAX_CRAWL_SECONDS`), and the work between two documents counts too. The time limit of the task must be longer than the crawl, the scans and the embeddings together (ARCHITECTURE §7.9, MEMORY D-221)
+  - Note: Extraction, cleaning and chunking of a hostile page of 5 MB took up to 27 seconds and 964 MB of memory, a normal page of this size 1.9 seconds and 136 MB. The memory limit of the worker must leave room for it with all its processes. A thread cannot be stopped from outside, so count this time into the limit of the task (MEMORY D-078)
 
 - [ ] **T-187** · Task `delete_source_files`
   - Part: backend
@@ -2007,6 +2018,7 @@ Total: 457 tasks.
   - Learn: Legal limits of crawling
   - Note: The robots.txt of tk.de and arbeitsagentur.de do not block our seed pages (read as a copy of 2026-12-22). The terms of use stay open (MEMORY K-36, K-37)
   - Note: `CRAWLER_USER_AGENT` needs a web address where the owner of a site can learn about our crawler and reach us. The domain does not exist yet, so this is decided before the launch
+  - Note: Seen on 2026-12-24: robots.txt allows the crawler on all seven pages that were read (MEMORY D-078). The old Wohngeld address of bmwsb.bund.de answers 404; candidates are https://www.bmwsb.bund.de/DE/wohnen/wohngeld/wohngeld-plus/wohngeld-plus_node.html and https://www.bmwsb.bund.de/SharedDocs/faqs/DE/wohnen/wohngeld/wohngeld-faq-liste.html, so check their terms of use too
 
 - [ ] **T-192** · Seed sources of the six launch authorities and the re-crawl interval
   - Part: backend
@@ -2014,6 +2026,7 @@ Total: 457 tasks.
   - Depends on: T-116, T-188, T-191
   - Read: DATA_MODEL §12; RAG §3.2
   - Learn: Bootstrapping a knowledge base
+  - Note: Seen on 2026-12-24 (MEMORY D-078): the Wohngeld address of bmwsb.bund.de in RAG §3.2 is dead, two candidates are in T-191. verwaltung.bund.de has almost no text without JavaScript, so its content comes as a text block or from another official page. The pages of tk.de about the Familienversicherung and the Krankengeld are overviews with short answers; the full answers are on sub pages, which need sources of their own. Check the whole seed list again before the launch
 
 - [ ] **T-193** **[Check K-28]** · Seed pages give enough text
   - Part: backend
@@ -3764,3 +3777,4 @@ Total: 457 tasks.
 | 2026-12-24 | 1.71 | T-215: "Done when" says that no unencrypted page of a letter is ever written to a disk, also not to a temporary file (MEMORY D-220) |
 | 2026-12-24 | 1.72 | T-175 and T-176 done (one package): the crawler for official web pages and their linked PDFs (MEMORY D-221); Notes in T-177 (bytes and charset), T-178 (what is checked), T-186 (checks of crawled PDFs, skipped PDFs, 10 minutes for a crawl) and T-191 (robots.txt of two sites). New task T-457 (cause of the noise in the visual tests of CI, MEMORY K-81) with its first step |
 | 2026-12-24 | 1.73 | Note in T-191: the user agent of the crawler needs an address where the owner of a site can reach us |
+| 2026-12-24 | 1.74 | T-177, T-179, T-180 and T-181 done (one package): own reader on lxml, text cleaning and chunking; T-177: "Done when" without trafilatura; notes in T-178, T-182, T-184, T-186, T-191 and T-192 (MEMORY D-078) |

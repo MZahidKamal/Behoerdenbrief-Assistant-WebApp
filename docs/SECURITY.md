@@ -238,7 +238,7 @@ All letter text, crawled pages and chat messages are **data, never instructions*
 | Structured output | Explanation, chat answers and letters are returned as JSON and validated with Pydantic; invalid output is retried once, then sent to the fallback model, then the step fails (RAG §8.1) |
 | Scope of data | Retrieval only searches public knowledge chunks of the letter's authority; the prompt contains only the current user's current letter |
 | Output handling | Output is rendered as plain text (escaped), never as HTML or code; placeholders filled only from an allowlist (§9.1) |
-| Crawled content | Only text extracted by trafilatura is stored; scripts and HTML are dropped |
+| Crawled content | Only the text that our own reader takes from the page is stored; scripts and HTML are dropped. The page is parsed with the HTML parser of lxml without network, without entities or a DTD from outside and with its limits for huge pages on: it stops at about 255 nested elements. No link is opened and no file is read; tests block both (MEMORY D-078) |
 | Chat limits | Message length limit (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, 1,000) and per-letter message limit (plan setting) |
 | Human control | The user reviews every explanation and letter; the disclaimer is shown (PRD §10) |
 
@@ -518,3 +518,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-24 | 0.45 | §12: rule for web addresses that our server opens, checked when saved (T-171) and before each connection (T-175) (MEMORY D-219) |
 | 2026-12-24 | 0.46 | §7: when files of knowledge sources are deleted; §8: the differences for PDFs of knowledge sources, and that the worker scans them (T-173, MEMORY D-220) |
 | 2026-12-24 | 0.47 | §12: the check of every resolved IP address is built; new row "Requests of the crawler" (T-175, T-176, MEMORY D-221) |
+| 2026-12-24 | 0.48 | §10: how a crawled page is parsed safely, with our own reader on lxml instead of trafilatura (T-177, MEMORY D-078) |
