@@ -1,15 +1,134 @@
-"""Request and response schemas of the `knowledge` feature (API_DESIGN §5.3)."""
+"""Request and response schemas of the `knowledge` feature (API_DESIGN §5.3).
+
+The field limits are in API_DESIGN §1.12.
+"""
 
 from datetime import datetime
+from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
+from pydantic_core import PydanticCustomError
 
+from app.core.exceptions import FieldErrorCode
+from app.core.public_web_address import (
+    PublicWebAddressFormatError,
+    PublicWebAddressTooLongError,
+    normalize_public_web_address,
+)
+from app.core.schema_validators import refuse_nul_character
 from app.features.knowledge.constants import (
     IndexingStatus,
     KnowledgeSourceErrorCode,
     KnowledgeSourceType,
 )
+
+# Field limits of API_DESIGN §1.12.
+TITLE_MAX_CHARACTERS = 300
+TEXT_CONTENT_MAX_CHARACTERS = 200_000
+
+
+def convert_source_url(source_url: str) -> str:
+    """Bring the address of a source into its fixed form (API_DESIGN §5.3).
+
+    Args:
+        source_url: The trimmed address from the request.
+
+    Returns:
+        The address as the database stores it.
+
+    Raises:
+        PydanticCustomError: `invalid_format`: this is no public web page.
+            `too_long`: the fixed form has more than 2,000 characters.
+    """
+    try:
+        return normalize_public_web_address(source_url)
+    except PublicWebAddressFormatError as error:
+        raise PydanticCustomError(
+            FieldErrorCode.INVALID_FORMAT, "The address is no public https page."
+        ) from error
+    except PublicWebAddressTooLongError as error:
+        raise PydanticCustomError(
+            FieldErrorCode.TOO_LONG, "The address is too long."
+        ) from error
+
+
+SourceTitle = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=TITLE_MAX_CHARACTERS
+    ),
+    AfterValidator(refuse_nul_character),
+]
+SourceText = Annotated[
+    str,
+    StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=TEXT_CONTENT_MAX_CHARACTERS
+    ),
+    AfterValidator(refuse_nul_character),
+]
+SourceUrl = Annotated[
+    str,
+    StringConstraints(strip_whitespace=True, min_length=1),
+    AfterValidator(convert_source_url),
+]
+
+# The field that a new source of this type needs.
+_CONTENT_FIELD_NAMES = {
+    KnowledgeSourceType.TEXT: "text_content",
+    KnowledgeSourceType.URL: "source_url",
+}
+
+
+class KnowledgeSourceCreateRequest(BaseModel):
+    """The body of `POST /api/v1/admin/knowledge-sources` (API_DESIGN §5.3).
+
+    Every text is trimmed before its limit is checked. A PDF has its own route,
+    so the type `pdf` is refused here. The service refuses a content that does
+    not fit the type.
+
+    Attributes:
+        authority_id: The authority that owns the source.
+        source_type: `text` or `url`.
+        title: The name of the source, 1-300 characters.
+        source_url: The address of the web page, needed for `url`.
+        text_content: The text, 1-200,000 characters, needed for `text`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    authority_id: UUID
+    # The type comes before the contents, because their check needs it.
+    source_type: Literal[KnowledgeSourceType.TEXT, KnowledgeSourceType.URL]
+    title: SourceTitle
+    source_url: SourceUrl | None = Field(default=None, validate_default=True)
+    text_content: SourceText | None = Field(default=None, validate_default=True)
+
+    @field_validator("source_url", "text_content")
+    @classmethod
+    def require_content_of_type(
+        cls, content: str | None, info: ValidationInfo
+    ) -> str | None:
+        """Refuse a source without the content that its type needs."""
+        # A wrong type is missing in `info.data`, and it has its own error.
+        source_type = info.data.get("source_type")
+        if (
+            content is None
+            and source_type is not None
+            and _CONTENT_FIELD_NAMES[source_type] == info.field_name
+        ):
+            raise PydanticCustomError(
+                FieldErrorCode.REQUIRED, "This type of source needs the field."
+            )
+        return content
 
 
 class KnowledgeSourceResponse(BaseModel):

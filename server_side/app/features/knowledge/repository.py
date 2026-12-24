@@ -4,10 +4,11 @@ from collections.abc import Collection
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, func, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from app.features.knowledge.constants import IndexingStatus
+from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
 from app.features.knowledge.models import KnowledgeChunk, KnowledgeSource
 
 
@@ -128,6 +129,58 @@ async def get_source_by_id(
     return await database_session.scalar(
         select(KnowledgeSource).where(KnowledgeSource.id == knowledge_source_id)
     )
+
+
+_SOURCE_URL_UNIQUE_INDEX_NAME = "uq_knowledge_sources_authority_id_source_url"
+
+
+async def create_source(
+    database_session: AsyncSession,
+    *,
+    authority_id: UUID,
+    source_type: KnowledgeSourceType,
+    title: str,
+    source_url: str | None,
+    text_content: str | None,
+) -> KnowledgeSource | None:
+    """Save a new source that waits for its indexing (API_DESIGN §5.3).
+
+    The unique index decides whether the authority has the address already. A
+    SELECT before could miss a request that runs at the same time. A savepoint
+    holds the INSERT, so the session stays usable (MEMORY D-201).
+
+    Args:
+        database_session: The session of the current request.
+        authority_id: The id of a saved authority.
+        source_type: Where the text comes from.
+        title: The title, already trimmed.
+        source_url: The address in its fixed form, only for a web page.
+        text_content: The text, only for a text source.
+
+    Returns:
+        The new source, or `None` when the authority has this address already.
+
+    Raises:
+        IntegrityError: Another constraint fails.
+    """
+    knowledge_source = KnowledgeSource(
+        authority_id=authority_id,
+        source_type=source_type,
+        title=title,
+        source_url=source_url,
+        text_content=text_content,
+        indexing_status=IndexingStatus.PENDING,
+    )
+    try:
+        async with database_session.begin_nested():
+            database_session.add(knowledge_source)
+            await database_session.flush()
+    except IntegrityError as error:
+        # `error.orig` holds only the database message. Neither text is logged.
+        if _SOURCE_URL_UNIQUE_INDEX_NAME not in str(error.orig):
+            raise
+        return None
+    return knowledge_source
 
 
 async def count_chunks_by_source(

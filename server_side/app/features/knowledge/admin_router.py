@@ -7,7 +7,7 @@ Every route needs an admin with the second factor.
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 
 from app.core.dependencies import AdminUser, DatabaseSession
 from app.core.pagination import (
@@ -15,9 +15,13 @@ from app.core.pagination import (
     PaginationParameters,
     get_pagination_parameters,
 )
+from app.features.admin import repository as admin_repository
 from app.features.knowledge import service
 from app.features.knowledge.constants import IndexingStatus
-from app.features.knowledge.schemas import KnowledgeSourceResponse
+from app.features.knowledge.schemas import (
+    KnowledgeSourceCreateRequest,
+    KnowledgeSourceResponse,
+)
 
 router = APIRouter(tags=["admin"])
 
@@ -88,4 +92,47 @@ async def get_knowledge_source_by_id(
         The source.
     """
     admin_source = await service.get_source(database_session, knowledge_source_id)
+    return KnowledgeSourceResponse.model_validate(admin_source, from_attributes=True)
+
+
+@router.post(
+    "/knowledge-sources",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="create_knowledge_source",
+)
+async def create_knowledge_source(
+    source_create_request: KnowledgeSourceCreateRequest,
+    admin_user: AdminUser,
+    database_session: DatabaseSession,
+) -> KnowledgeSourceResponse:
+    """Add a text or URL source to an authority (API_DESIGN §5.3).
+
+    Access: Admin. The authority may be inactive. The new source is `pending`,
+    and the answer does not repeat the text. The source and its audit entry are
+    saved in the same database transaction (PRD AD-13). An unknown authority
+    gives `422 authority_not_found`, a content of another type gives
+    `422 field_not_allowed_for_source_type`, and an address that the authority
+    has already gives `409 knowledge_source_url_exists`.
+
+    Args:
+        source_create_request: The checked values, with the address in its
+            fixed form.
+        admin_user: The admin account; its id goes into the audit entry.
+        database_session: The session of the request.
+
+    Returns:
+        The new source.
+    """
+    admin_source = await service.create_source(
+        database_session,
+        admin_audit_repository=admin_repository,
+        admin_user_id=admin_user.user.id,
+        new_source=service.NewKnowledgeSource(
+            authority_id=source_create_request.authority_id,
+            source_type=source_create_request.source_type,
+            title=source_create_request.title,
+            source_url=source_create_request.source_url,
+            text_content=source_create_request.text_content,
+        ),
+    )
     return KnowledgeSourceResponse.model_validate(admin_source, from_attributes=True)

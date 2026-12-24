@@ -397,7 +397,27 @@ export interface paths {
          */
         get: operations["list_knowledge_sources"];
         put?: never;
-        post?: never;
+        /**
+         * Create Knowledge Source
+         * @description Add a text or URL source to an authority (API_DESIGN §5.3).
+         *
+         *     Access: Admin. The authority may be inactive. The new source is `pending`,
+         *     and the answer does not repeat the text. The source and its audit entry are
+         *     saved in the same database transaction (PRD AD-13). An unknown authority
+         *     gives `422 authority_not_found`, a content of another type gives
+         *     `422 field_not_allowed_for_source_type`, and an address that the authority
+         *     has already gives `409 knowledge_source_url_exists`.
+         *
+         *     Args:
+         *         source_create_request: The checked values, with the address in its
+         *             fixed form.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The new source.
+         */
+        post: operations["create_knowledge_source"];
         delete?: never;
         options?: never;
         head?: never;
@@ -651,6 +671,39 @@ export interface components {
          * @enum {string}
          */
         IndexingStatus: "pending" | "processing" | "indexed" | "failed";
+        /**
+         * KnowledgeSourceCreateRequest
+         * @description The body of `POST /api/v1/admin/knowledge-sources` (API_DESIGN §5.3).
+         *
+         *     Every text is trimmed before its limit is checked. A PDF has its own route,
+         *     so the type `pdf` is refused here. The service refuses a content that does
+         *     not fit the type.
+         *
+         *     Attributes:
+         *         authority_id: The authority that owns the source.
+         *         source_type: `text` or `url`.
+         *         title: The name of the source, 1-300 characters.
+         *         source_url: The address of the web page, needed for `url`.
+         *         text_content: The text, 1-200,000 characters, needed for `text`.
+         */
+        KnowledgeSourceCreateRequest: {
+            /**
+             * Authority Id
+             * Format: uuid
+             */
+            authority_id: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "text" | "url";
+            /** Title */
+            title: string;
+            /** Source Url */
+            source_url?: string | null;
+            /** Text Content */
+            text_content?: string | null;
+        };
         /**
          * KnowledgeSourceErrorCode
          * @description Why a source could not be indexed (RAG §4, API_DESIGN §3.4).
@@ -1376,6 +1429,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PaginatedResponse_KnowledgeSourceResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_knowledge_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeSourceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
                 };
             };
             /** @description Validation Error */

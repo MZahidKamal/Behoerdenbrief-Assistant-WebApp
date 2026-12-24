@@ -29,6 +29,23 @@ async def get_active_authority_by_id(
     )
 
 
+async def get_authority_by_id(
+    database_session: AsyncSession, authority_id: UUID
+) -> Authority | None:
+    """Load one authority by its id, active or not.
+
+    Args:
+        database_session: The session of the current request.
+        authority_id: The authority id.
+
+    Returns:
+        The authority, or `None` when no row has this id.
+    """
+    return await database_session.scalar(
+        select(Authority).where(Authority.id == authority_id)
+    )
+
+
 async def list_active_authorities(database_session: AsyncSession) -> list[Authority]:
     """Load all active authorities (API_DESIGN §4.4).
 

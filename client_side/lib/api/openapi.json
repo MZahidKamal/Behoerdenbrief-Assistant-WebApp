@@ -545,6 +545,51 @@
             }
           }
         }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create Knowledge Source",
+        "description": "Add a text or URL source to an authority (API_DESIGN §5.3).\n\nAccess: Admin. The authority may be inactive. The new source is `pending`,\nand the answer does not repeat the text. The source and its audit entry are\nsaved in the same database transaction (PRD AD-13). An unknown authority\ngives `422 authority_not_found`, a content of another type gives\n`422 field_not_allowed_for_source_type`, and an address that the authority\nhas already gives `409 knowledge_source_url_exists`.\n\nArgs:\n    source_create_request: The checked values, with the address in its\n        fixed form.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n\nReturns:\n    The new source.",
+        "operationId": "create_knowledge_source",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSourceCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSourceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/admin/knowledge-sources/{knowledge_source_id}": {
@@ -1122,6 +1167,63 @@
         ],
         "title": "IndexingStatus",
         "description": "The state of the background work on a source (DATA_MODEL §11).\n\nThe search uses only sources that are `INDEXED` (RAG §6.1)."
+      },
+      "KnowledgeSourceCreateRequest": {
+        "properties": {
+          "authority_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Authority Id"
+          },
+          "source_type": {
+            "type": "string",
+            "enum": [
+              "text",
+              "url"
+            ],
+            "title": "Source Type"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "text_content": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "authority_id",
+          "source_type",
+          "title"
+        ],
+        "title": "KnowledgeSourceCreateRequest",
+        "description": "The body of `POST /api/v1/admin/knowledge-sources` (API_DESIGN §5.3).\n\nEvery text is trimmed before its limit is checked. A PDF has its own route,\nso the type `pdf` is refused here. The service refuses a content that does\nnot fit the type.\n\nAttributes:\n    authority_id: The authority that owns the source.\n    source_type: `text` or `url`.\n    title: The name of the source, 1-300 characters.\n    source_url: The address of the web page, needed for `url`.\n    text_content: The text, 1-200,000 characters, needed for `text`."
       },
       "KnowledgeSourceErrorCode": {
         "type": "string",

@@ -1,8 +1,9 @@
 """Shared helpers for API tests of the admin knowledge routes (MEMORY D-178)."""
 
+import asyncio
 from uuid import UUID, uuid4
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
@@ -102,6 +103,37 @@ async def read_source(
     """
     async with create_session_factory(engine)() as session:
         return await session.get(KnowledgeSource, knowledge_source_id)
+
+
+async def wait_until_a_statement_waits(engine: AsyncEngine) -> None:
+    """Wait until one statement in the TestDB waits for another transaction.
+
+    So a test knows that two requests really overlap.
+
+    Args:
+        engine: The engine for the TestDB.
+
+    Raises:
+        TimeoutError: No statement waits after 10 seconds.
+    """
+    async with (
+        asyncio.timeout(10),
+        engine.connect() as connection,
+    ):
+        while True:
+            result = await connection.execute(
+                text(
+                    "SELECT count(*) FROM pg_locks AS waiting_lock "
+                    "JOIN pg_stat_activity AS activity USING (pid) "
+                    "WHERE NOT waiting_lock.granted "
+                    "AND activity.datname = current_database()"
+                )
+            )
+            if result.scalar_one() > 0:
+                return
+            # Postgres shows the same activity until the transaction ends.
+            await connection.rollback()
+            await asyncio.sleep(0.02)
 
 
 async def count_chunks(engine: AsyncEngine, knowledge_source_id: UUID) -> int:

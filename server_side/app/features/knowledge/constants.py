@@ -49,3 +49,10 @@ class KnowledgeSourceErrorCode(StrEnum):
     EMPTY_CONTENT = "empty_content"
     EMBEDDING_FAILED = "embedding_failed"
     INTERNAL_ERROR = "internal_error"
+
+
+class KnowledgeErrorCode(StrEnum):
+    """The own error codes of the admin routes (API_DESIGN §5.3)."""
+
+    KNOWLEDGE_SOURCE_URL_EXISTS = "knowledge_source_url_exists"
+    FIELD_NOT_ALLOWED_FOR_SOURCE_TYPE = "field_not_allowed_for_source_type"

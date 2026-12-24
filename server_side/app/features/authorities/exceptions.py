@@ -9,10 +9,10 @@ from app.features.authorities.constants import AuthoritiesErrorCode
 
 
 class AuthorityNotFoundError(AppException):
-    """The authority is unknown or not active (API_DESIGN §4.3).
+    """The authority is unknown or not active (API_DESIGN §4.3, §5.3).
 
     Both cases give the same answer, because API_DESIGN §4.3 lists one code
-    for them.
+    for them. On admin routes, only an unknown authority gives this error.
     """
 
     code = AuthoritiesErrorCode.AUTHORITY_NOT_FOUND

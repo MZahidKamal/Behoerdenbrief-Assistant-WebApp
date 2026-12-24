@@ -58,6 +58,30 @@ async def require_active_authority_by_id(
     return AuthoritySummary(id=authority.id, display_name=authority.display_name)
 
 
+async def require_authority_by_id(
+    database_session: AsyncSession, authority_id: UUID
+) -> AuthoritySummary:
+    """Return the summary of one authority, active or not (API_DESIGN §5.3).
+
+    Only for admin routes: an admin prepares the knowledge sources before the
+    authority is activated. Users may see only active authorities.
+
+    Args:
+        database_session: The session of the current request.
+        authority_id: The authority id.
+
+    Returns:
+        The summary of the authority.
+
+    Raises:
+        AuthorityNotFoundError: The authority is unknown.
+    """
+    authority = await repository.get_authority_by_id(database_session, authority_id)
+    if authority is None:
+        raise AuthorityNotFoundError
+    return AuthoritySummary(id=authority.id, display_name=authority.display_name)
+
+
 @dataclass(frozen=True, kw_only=True)
 class ActiveAuthority:
     """One active authority for the list of users (API_DESIGN §4.4)."""

@@ -4,6 +4,7 @@ The counts for the `authorities` feature are in `source_count_service.py`. That
 module may not import another feature, and this one does (MEMORY D-218).
 """
 
+import hashlib
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
@@ -12,9 +13,20 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import PaginationParameters
+from app.features.admin.constants import AdminAuditActionType
+from app.features.admin.service import (
+    AdminAuditRepository,
+    FieldChange,
+    record_admin_action,
+)
+from app.features.authorities.service import require_authority_by_id
 from app.features.knowledge import repository
-from app.features.knowledge.constants import IndexingStatus
-from app.features.knowledge.exceptions import KnowledgeSourceNotFoundError
+from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
+from app.features.knowledge.exceptions import (
+    FieldNotAllowedForSourceTypeError,
+    KnowledgeSourceNotFoundError,
+    KnowledgeSourceUrlExistsError,
+)
 from app.features.knowledge.models import KnowledgeSource
 
 
@@ -143,3 +155,105 @@ async def get_source(
         raise KnowledgeSourceNotFoundError
     [admin_source] = await _build_admin_sources(database_session, [knowledge_source])
     return replace(admin_source, text_content=knowledge_source.text_content)
+
+
+def _require_fitting_contents(
+    source_type: str, *, source_url: str | None, text_content: str | None
+) -> None:
+    # Only a web page has an address, and only a text source has a text.
+    if source_url is not None and source_type != KnowledgeSourceType.URL:
+        raise FieldNotAllowedForSourceTypeError
+    if text_content is not None and source_type != KnowledgeSourceType.TEXT:
+        raise FieldNotAllowedForSourceTypeError
+
+
+def _describe_text_for_audit_log(text_content: str) -> dict[str, object]:
+    # A text can have 200,000 characters, so the log never gets a copy. Length
+    # and hash still prove which text it was (DATA_MODEL §3.10).
+    return {
+        "character_count": len(text_content),
+        "sha256": hashlib.sha256(text_content.encode("utf-8")).hexdigest(),
+    }
+
+
+@dataclass(frozen=True, kw_only=True)
+class NewKnowledgeSource:
+    """The checked values of a new text or URL source (API_DESIGN §5.3)."""
+
+    authority_id: UUID
+    source_type: KnowledgeSourceType
+    title: str
+    source_url: str | None
+    text_content: str | None
+
+
+async def create_source(
+    database_session: AsyncSession,
+    *,
+    admin_audit_repository: AdminAuditRepository,
+    admin_user_id: UUID,
+    new_source: NewKnowledgeSource,
+) -> AdminKnowledgeSource:
+    """Save a new source and its audit entry together (PRD AD-02, AD-13).
+
+    The source is `pending`. T-185 sends the task that indexes it.
+
+    Args:
+        database_session: The session of the current request.
+        admin_audit_repository: The audit write: the module
+            `app.features.admin.repository` or a fake.
+        admin_user_id: The id of the admin who acts.
+        new_source: The checked values.
+
+    Returns:
+        The new source in the admin view, without its text.
+
+    Raises:
+        FieldNotAllowedForSourceTypeError: A content does not fit the type.
+        AuthorityNotFoundError: No authority has this id.
+        KnowledgeSourceUrlExistsError: The authority has this address already.
+    """
+    _require_fitting_contents(
+        new_source.source_type,
+        source_url=new_source.source_url,
+        text_content=new_source.text_content,
+    )
+    await require_authority_by_id(database_session, new_source.authority_id)
+    knowledge_source = await repository.create_source(
+        database_session,
+        authority_id=new_source.authority_id,
+        source_type=new_source.source_type,
+        title=new_source.title,
+        source_url=new_source.source_url,
+        text_content=new_source.text_content,
+    )
+    if knowledge_source is None:
+        raise KnowledgeSourceUrlExistsError
+
+    # `knowledge_sources` holds only public information, so its values may be
+    # logged (DATA_MODEL §3.10).
+    new_values: dict[str, object] = {
+        "authority_id": str(knowledge_source.authority_id),
+        "source_type": knowledge_source.source_type,
+        "title": knowledge_source.title,
+    }
+    if new_source.source_url is not None:
+        new_values["source_url"] = new_source.source_url
+    if new_source.text_content is not None:
+        new_values["text_content"] = _describe_text_for_audit_log(
+            new_source.text_content
+        )
+    await record_admin_action(
+        database_session,
+        admin_audit_repository=admin_audit_repository,
+        admin_user_id=admin_user_id,
+        action_type=AdminAuditActionType.CREATE,
+        target_model=KnowledgeSource,
+        target_id=knowledge_source.id,
+        field_changes={
+            field_name: FieldChange(old_value=None, new_value=new_value)
+            for field_name, new_value in new_values.items()
+        },
+    )
+    [admin_source] = await _build_admin_sources(database_session, [knowledge_source])
+    return admin_source

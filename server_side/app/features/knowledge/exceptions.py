@@ -5,6 +5,7 @@ Details (API_DESIGN §3.2).
 """
 
 from app.core.exceptions import AppException, CommonErrorCode
+from app.features.knowledge.constants import KnowledgeErrorCode
 
 
 class KnowledgeSourceNotFoundError(AppException):
@@ -13,3 +14,26 @@ class KnowledgeSourceNotFoundError(AppException):
     code = CommonErrorCode.NOT_FOUND
     status = 404
     title = "Knowledge source not found"
+
+
+class KnowledgeSourceUrlExistsError(AppException):
+    """The authority has a source with this address already (API_DESIGN §5.3).
+
+    A double source gives double chunks in the search. The unique index of the
+    table finds it (MEMORY D-218).
+    """
+
+    code = KnowledgeErrorCode.KNOWLEDGE_SOURCE_URL_EXISTS
+    status = 409
+    title = "Knowledge source URL exists"
+
+
+class FieldNotAllowedForSourceTypeError(AppException):
+    """The request has a content that this type of source never has.
+
+    For example a text for a web page (API_DESIGN §5.3).
+    """
+
+    code = KnowledgeErrorCode.FIELD_NOT_ALLOWED_FOR_SOURCE_TYPE
+    status = 422
+    title = "Field not allowed for source type"

@@ -26,6 +26,7 @@ SOURCE_PATH = "/knowledge-sources/{knowledge_source_id}"
 ADMIN_ROUTES: list[tuple[str, str, dict[str, object] | None]] = [
     ("GET", SOURCES_PATH, None),
     ("GET", SOURCE_PATH, None),
+    ("POST", SOURCES_PATH, {"source_type": "text"}),
 ]
 
 
