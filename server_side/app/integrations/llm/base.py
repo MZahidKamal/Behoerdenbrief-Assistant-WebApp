@@ -22,8 +22,9 @@ Every provider (`providers/`) has the method of `LlmProvider`. No error type
 of a provider leaves its file (RULES §7). Error messages and log lines never
 hold a prompt, an answer or the error text of the provider (RULES §8).
 
-The texts and images hold letter content, so `repr` hides them. A printed
-object can end up in a log line or in an error report (SECURITY §15).
+The texts and images hold letter content, so `repr` hides them. The same is
+true for everything that the model writes in a tool call. A printed object can
+end up in a log line or in an error report (SECURITY §15).
 """
 
 from collections.abc import Mapping
@@ -145,20 +146,25 @@ class LlmToolDefinition:
 class LlmToolCall:
     """The wish of the model to run one tool.
 
+    All three values come from the model and can hold text of a letter, so
+    `repr` hides them.
+
     Attributes:
         call_id: Connects the call with its result. It is unique in a request.
         tool_name: The tool that the model wants. It can be an invented name.
         tool_input: The input that the model wrote. Nobody has checked it yet.
     """
 
-    call_id: str
-    tool_name: str
+    call_id: str = field(repr=False)
+    tool_name: str = field(repr=False)
     tool_input: Mapping[str, object] = field(repr=False)
 
 
 @dataclass(frozen=True, kw_only=True)
 class LlmToolResult:
     """The result of one tool call, for the model.
+
+    The id and the name are copies from the call, so `repr` hides them too.
 
     Attributes:
         call_id: The id of the call that this result belongs to.
@@ -167,8 +173,8 @@ class LlmToolResult:
         is_error: Whether the tool could not do its work.
     """
 
-    call_id: str
-    tool_name: str
+    call_id: str = field(repr=False)
+    tool_name: str = field(repr=False)
     content: str = field(repr=False)
     is_error: bool
 

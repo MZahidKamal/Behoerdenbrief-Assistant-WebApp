@@ -133,6 +133,10 @@ class ToolDefinition[InputType: ToolInput]:
                 f"The name of a tool can have at most {MAX_TOOL_NAME_CHARACTERS} "
                 "characters."
             )
+        # `llm_tool_calls` stores this name for every tool that a step does
+        # not have (DATA_MODEL §3.4).
+        if self.name == ToolErrorCode.UNKNOWN_TOOL:
+            raise ValueError(f"A tool must not have the name {self.name}.")
         if not self.description.strip():
             raise ValueError(f"The tool {self.name} needs a description.")
 
