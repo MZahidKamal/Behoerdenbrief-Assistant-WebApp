@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.97
+**Document Version:** 1.98
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -2183,6 +2183,9 @@ Status: `open` until checked; then `done` with result and date.
 | K-102 | Unicode variation selectors (U+FE00 to U+FE0F and U+E0100 to U+E01EF) can also hide text, and the data blocks of a prompt do not remove them (T-155, D-075) | To check with the injection tests of the prompts, before the launch |
 | K-103 | The Allure HTML report shows 3,682 of the 3,811 results of the backend tests (2026-12-24). Two results have the same id; the reason for the rest is unknown | The pytest count is the proof. Not searched further for now |
 | K-104 | E2E tests measured colours while a menu still faded in, so the axe and the contrast check could fail by chance (T-199) | Done: both checks first wait until every motion has ended, also one that starts late; five tests in `guard-self-test.spec.ts` keep it so (D-326). 2026-12-24 |
+| K-105 | On every admin page, a failed reload of the authority list can take the page away when the admin comes back to the window, and an open form loses its typed values. Read in the code on 2026-12-24, not tried in a browser: the list loads again at each window focus; after the last retry a failed reload has the status `error`, although the old list is still there; `getAdminRouteDecision` then shows the error in place of the page, and the form keeps its values only inside the page | To decide before T-201. Proposal: a failed reload in the background keeps the last good answer, and only a 401 or 403 closes the page |
+| K-106 | On `/admin/sources` with a status filter, a poll can remove the card that has the focus, because its status changed (T-199) | To solve with T-201 |
+| K-107 | The words inside the native file field ("Choose File") come in the language of the browser, also on the Bengali page (T-200) | For the final design round |
 
 ## 4. Models and Evaluation Results
 
@@ -2438,3 +2441,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.95 | D-221 (crawler for official web pages and their linked PDFs: checked IP addresses, own reader for robots.txt, limits, pauses, 10 minutes for a whole crawl; T-175, T-176); K-81 also open for `register-light-en-1024`, with the compare of 25 CI runs (T-457) |
 | 2026-12-24 | 1.96 | D-078 (own reader on lxml instead of trafilatura, with the comparison on real pages; cleaning, chunking, chunk settings, measured hostile pages; T-177, T-179 – T-181) |
 | 2026-12-24 | 1.97 | D-326 (admin page for knowledge sources, query parameters and forms in the API client, basic form parts, T-199 and T-200); Status line on D-144; K-104 new and done |
+| 2026-12-24 | 1.98 | K-105 (a failed reload can close an admin page), K-106 (a poll can remove the focused card) and K-107 (words of the file field) new |
