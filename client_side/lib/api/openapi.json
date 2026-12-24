@@ -702,7 +702,7 @@
           "admin"
         ],
         "summary": "Delete Knowledge Source",
-        "description": "Delete a knowledge source with its chunks (API_DESIGN §5.3).\n\nAccess: Admin. It works in every status and cannot be undone. The token\nusages of the source stay. The source is deleted and logged in the same\ndatabase transaction (PRD AD-13). An unknown id gives `404 not_found`.\n\nArgs:\n    knowledge_source_id: The id of the source.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.",
+        "description": "Delete a knowledge source with its chunks (API_DESIGN §5.3).\n\nAccess: Admin. It works in every status and cannot be undone. The token\nusages of the source stay. The source is deleted and logged in the same\ndatabase transaction (PRD AD-13); the file of a PDF source is deleted after\nit. An unknown id gives `404 not_found`.\n\nArgs:\n    knowledge_source_id: The id of the source.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    storage_adapter: Deletes the file of a PDF source.",
         "operationId": "delete_knowledge_source",
         "security": [
           {
@@ -724,6 +724,112 @@
         "responses": {
           "204": {
             "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/knowledge-sources/pdf-uploads": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Upload Knowledge Source Pdf",
+        "description": "Add a PDF source to an authority (API_DESIGN §5.3).\n\nAccess: Admin. The authority may be inactive. The new source is `pending`.\nThe source and its audit entry are saved in the same database transaction\n(PRD AD-13). A file over 10 MB gives `413 file_too_large`, a file that is\nno PDF gives `415 unsupported_file_type`, a PDF that is encrypted, damaged\nor has parts that are not allowed gives `422 invalid_pdf`, and more than\n500 pages give `422 knowledge_source_pdf_too_long`. An unknown authority\ngives `422 authority_not_found`. When the storage is down, nothing is saved\n(`503 service_unavailable`).\n\nArgs:\n    pdf_create_request: The checked text fields and the file.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    storage_adapter: Stores the file.\n\nReturns:\n    The new source.",
+        "operationId": "upload_knowledge_source_pdf",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSourcePdfCreateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSourceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/admin/knowledge-sources/{knowledge_source_id}/pdf-file": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Replace Knowledge Source Pdf",
+        "description": "Replace the PDF of a source and index it again (API_DESIGN §5.3).\n\nAccess: Admin. It is always a real change, also with the same file: the old\nchunks are gone and the source is `pending` again. The change and its audit\nentry are saved in the same database transaction (PRD AD-13); the old file\nis deleted after it. The file has the same checks and errors as a new one.\nAn unknown id gives `404 not_found`, a text or URL source gives\n`422 field_not_allowed_for_source_type`, and a source that is `processing`\ngives `409 invalid_state`. When the storage is down, nothing is saved\n(`503 service_unavailable`).\n\nArgs:\n    knowledge_source_id: The id of the source.\n    pdf_replace_request: The form with the new file.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    storage_adapter: Stores the new file and deletes the old one.\n\nReturns:\n    The source after the change.",
+        "operationId": "replace_knowledge_source_pdf",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Knowledge Source Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSourcePdfReplaceRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSourceResponse"
+                }
+              }
+            }
           },
           "422": {
             "description": "Validation Error",
@@ -1441,6 +1547,53 @@
         ],
         "title": "KnowledgeSourceErrorCode",
         "description": "Why a source could not be indexed (RAG §4, API_DESIGN §3.4).\n\n`INTERNAL_ERROR` has the same value as in `CommonErrorCode`: the background\nwork stores it when no other code fits (MEMORY D-273)."
+      },
+      "KnowledgeSourcePdfCreateRequest": {
+        "properties": {
+          "authority_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Authority Id"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 300,
+            "minLength": 1,
+            "title": "Title"
+          },
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "authority_id",
+          "title",
+          "file"
+        ],
+        "title": "KnowledgeSourcePdfCreateRequest",
+        "description": "The form of `POST /api/v1/admin/knowledge-sources/pdf-uploads`.\n\nThe checks of the file itself are in the service (API_DESIGN §5.3).\n\nAttributes:\n    authority_id: The authority that owns the source.\n    title: The name of the source, 1-300 characters.\n    file: One PDF. Its name and content type are never used, because a\n        client can write anything there (SECURITY §7, §8)."
+      },
+      "KnowledgeSourcePdfReplaceRequest": {
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "File"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "file"
+        ],
+        "title": "KnowledgeSourcePdfReplaceRequest",
+        "description": "The form of `POST /api/v1/admin/knowledge-sources/{id}/pdf-file`.\n\nAttributes:\n    file: The new PDF. Its name and content type are never used."
       },
       "KnowledgeSourceResponse": {
         "properties": {
