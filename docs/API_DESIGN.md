@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.41
+**Document Version:** 0.42
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -172,7 +172,8 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | MCP access token `expires_at` (admin) | Optional; in the future |
 | Knowledge source `title` (admin) | 1–300 characters |
 | Knowledge source `text_content` (admin) | 1–200,000 characters |
-| Knowledge source `source_url` (admin) | `https://` only, at most 2,000 characters |
+| Knowledge source `source_url` (admin) | `https://` only, at most 2,000 characters in the saved form (§5.3) |
+| Setting `recrawl_interval_days` (admin) | Whole number, 1–365 |
 | Plan `display_name` (admin) | 1–100 characters |
 
 ## 2. Authentication and Access
@@ -1228,11 +1229,11 @@ KnowledgeSource:
 }
 ```
 
-`text_content` is returned only by the single-source `GET`; lists return `null`.
+`text_content` is returned only by the single-source `GET`; lists and the answers of `POST` and `PATCH` return `null`. The internal path of a stored PDF is never returned.
 
 | Endpoint | Request | Response |
 |---|---|---|
-| `GET /admin/knowledge-sources?authority_id=&indexing_status=&page=&page_size=` | — | `200` paginated KnowledgeSource |
+| `GET /admin/knowledge-sources?authority_id=&indexing_status=&page=&page_size=` | — | `200` paginated KnowledgeSource, the newest first |
 | `GET /admin/knowledge-sources/{knowledge_source_id}` | — | `200` KnowledgeSource |
 | `POST /admin/knowledge-sources` | `{ "authority_id": "…", "source_type": "url", "title": "…", "source_url": "https://…" }` or `{ …, "source_type": "text", "title": "…", "text_content": "…" }` | `202` KnowledgeSource (`pending`), starts `crawl_source` / `ingest_source` |
 | `POST /admin/knowledge-sources/pdf-uploads` | multipart: `authority_id`, `title`, `file` (one PDF) | `202` KnowledgeSource (`pending`), starts `ingest_source` |
@@ -1243,11 +1244,23 @@ KnowledgeSource:
 
 PDF files pass the same checks as letter uploads (SECURITY §8: size, type, PDF checks, malware scan). Ingestion error codes: RAG §4.
 
-**Form of `source_url`** (T-171, T-172, MEMORY D-218): the database accepts only `https://` and printable ASCII characters without a space, at most 2,000 characters. So the service changes the address into this form before it saves it: the host in IDNA form and in lowercase, path and query percent-encoded, no fragment. The 2,000 characters are counted after this change. Only then the service checks whether the authority already has the address. Without this order, one page could be saved twice, once with an umlaut and once encoded. Two authorities can have the same address.
+**Form of `source_url`** (T-171, T-172, MEMORY D-218): the database accepts only `https://` and printable ASCII characters without a space, at most 2,000 characters. So the address is changed into this form before it is saved (`core/public_web_address.py`): Unicode in NFC, the host in IDNA form and in lowercase, path and query percent-encoded with capital letters, no fragment, no port 443, `/` for an empty path. The 2,000 characters are counted after this change (`too_long`). Without this form, one page could be saved twice, once with an umlaut and once encoded. The unique index of the database decides whether the authority already has the address, also when two requests run at the same time. Two authorities can have the same address.
+
+Refused with `invalid_format`: anything but `https`, a user name or password, another port, an IP address in any form, a host without a dot or with a dot at the end, `localhost`, `.local`, `.internal`, and control characters. The reason is in SECURITY §12.
+
+**Rules** (T-170 – T-172, MEMORY D-219):
+
+- `POST`: the authority must exist, active or not. A missing `source_url` or `text_content` of the type gives the field error `required`. `source_type: "pdf"` gives `invalid_format`, because a PDF has its own route.
+- `PATCH`: a sent `null` and unknown fields, also `authority_id` and `source_type`, give `invalid_format`. A real change, also of the title alone, deletes all chunks and gives the source the status `pending`; `error_code` and `next_crawl_at` become `null`, and `last_indexed_at` stays. The same values or an empty body write nothing and keep the status; the answer is also `202`.
+- `DELETE` works in every status. A second `DELETE` gives `404 not_found`. The token usages of the source stay.
+- A NUL character in `title` or `text_content` gives `invalid_format`.
+- Each of the three writes one audit entry in the same transaction (DATA_MODEL §3.10).
+- The background tasks are started from T-185 on (files of a deleted source: T-187). Until then, a source stays `pending`.
 
 | Status | `code` | When |
 |---|---|---|
-| 409 | `invalid_state` | Re-index or edit while `processing` |
+| 404 | `not_found` | Unknown `knowledge_source_id` |
+| 409 | `invalid_state` | Re-index or edit while `processing`; `detail` names the status (§3.3) |
 | 409 | `knowledge_source_url_exists` | `POST` or `PATCH`: this authority already has a source with this `source_url` |
 | 422 | `field_not_allowed_for_source_type` | E.g., `text_content` on a URL source |
 | 422 | `authority_not_found` | Unknown authority |
@@ -1255,8 +1268,10 @@ PDF files pass the same checks as letter uploads (SECURITY §8: size, type, PDF 
 
 ### 5.4 Settings
 
-- `GET /admin/settings` → `200` `{ "recrawl_interval_days": 30 }`
-- `PATCH /admin/settings` with `{ "recrawl_interval_days": 14 }` (1–365) → `200`. New value applies to the next `next_crawl_at` calculation of each URL source.
+- `GET /admin/settings` → `200` `{ "recrawl_interval_days": 30 }`. Without a saved value, the answer is 30.
+- `PATCH /admin/settings` with `{ "recrawl_interval_days": 14 }` (1–365) → `200` with the settings after the change. New value applies to the next `next_crawl_at` calculation of each URL source.
+- Only a whole number is accepted: a text, `14.0`, `null` and unknown fields give `invalid_format`, a number outside 1–365 gives `out_of_range`. The same value or an empty body writes nothing. A real change writes one audit entry (T-174, MEMORY D-219).
+- A broken value in the database, which only a change by hand can cause, gives `500 internal_error` in both endpoints and is never replaced by 30 silently.
 
 ### 5.5 Plans
 
@@ -1490,3 +1505,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-23 | 0.39 | §4.5: `invalid_pdf` also for a damaged PDF, and signature fields are allowed (T-133, MEMORY D-213) |
 | 2026-12-23 | 0.40 | §1.8, §4.7: `503` and `500` of the download endpoint, `Accept-Ranges: none`, `HEAD`, the same `404` also for a deleted file, `***` in `instance` (T-139, T-140, MEMORY D-215) |
 | 2026-12-24 | 0.41 | §5.2: the two source counts are real; §5.3: the ASCII form of `source_url` and `409 knowledge_source_url_exists` (T-167, MEMORY D-218) |
+| 2026-12-24 | 0.42 | §1.12: limit of `source_url` counted in the saved form, limit of the re-crawl interval; §5.3: full form of `source_url` and the refused addresses, rules of `POST`, `PATCH` and `DELETE`, `404 not_found`, where `text_content` is `null`; §5.4: default 30, strict whole number, broken value (T-170, T-171, T-172, T-174, MEMORY D-219) |

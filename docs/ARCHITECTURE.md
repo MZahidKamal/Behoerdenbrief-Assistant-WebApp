@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.16
+**Document Version:** 1.17
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -180,6 +180,7 @@ server_side/
 │   │   ├── pdf_checks.py             # Refuses PDFs with dangerous parts and counts their pages, with limits for the work (SECURITY §8)
 │   │   ├── download_tokens.py        # One-time 15-minute download tokens in Redis (SECURITY §7)
 │   │   ├── download_path.py          # Path of the download endpoint; hides its token in logs and error answers (SECURITY §15)
+│   │   ├── public_web_address.py     # One fixed form for a web address that our server opens later; refuses local names and IP addresses (SECURITY §12)
 │   │   ├── redis_client.py           # Creates the Redis client of the API (rate limits, download tokens)
 │   │   ├── dependencies.py           # get_database_session, get_current_user (with the general rate limit per user), get_active_user, get_plan_user, the route rate limits (authentication, upload, chat, export), require_admin_role
 │   │   ├── exceptions.py             # AppException base + global handlers (RFC 9457 Problem Details, API_DESIGN §3)
@@ -281,7 +282,7 @@ features/letters/
 └── tools.py           # AI tools of this feature: definitions and handlers that call this feature's service
 ```
 
-The `knowledge/` feature additionally contains `chunking.py`, `embedding.py` and `retrieval.py`. Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218).
+The `knowledge/` feature additionally contains `chunking.py`, `embedding.py` and `retrieval.py`. Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218). The global settings have their own module too, `application_settings_service.py`: the admin routes and the job for the next crawl (T-192) read the re-crawl interval there, with one default of 30 days (MEMORY D-219).
 
 ### 4.3 Feature responsibilities
 
@@ -530,12 +531,15 @@ Re-crawl:     Admin clicks "re-crawl" → enqueue crawl_source
               (one global interval for all URL sources, set by admin)
               Content unchanged → keep chunks; changed → replace chunks
 
-Edit:         Admin changes text, replaces PDF or changes URL → old chunks deleted
+Edit:         Admin changes title or text, replaces PDF or changes URL → old chunks deleted
               → source (pending) → ingest_source / crawl_source → indexed / failed
+              Refused with invalid_state while the source is processing; same values → nothing happens
 
-Delete:       Admin confirms → source and all its chunks deleted immediately
+Delete:       Admin confirms → source and all its chunks deleted immediately, in every status
               → enqueue delete_source_files (removes stored files)
 ```
+
+The admin routes save the source, its chunks and the audit entry in one transaction. They send no task yet: T-185 adds this, after the commit. A source can be deleted while the worker reads it. So the worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (T-184, T-185, MEMORY D-219).
 
 ### 7.4 User deletes letter content or account
 
@@ -1390,3 +1394,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-24 | 1.14 | §7.11: the Celery task, not the service, takes the tools of a step from `tool_registry.py`, and why; `run_tool` checks scope and input before the handler; tool definitions stay in the last round; §4.1, §5: `base.py`, `prompt_building.py`, `tools.py` and `tool_registry.py`; §8: the fake can ask for tools (T-159, T-160, T-163, T-164, MEMORY D-076) |
 | 2026-12-24 | 1.15 | §11.1: `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) exist in the code and are optional until T-149; `fake` is refused in production; §8: authority recognition uses the text model, not the vision model (T-152, MEMORY D-071, D-077) |
 | 2026-12-24 | 1.16 | §3.1: new package pgvector (Python); §4.2: `source_count_service.py` of `knowledge`, without an import circle to `authorities`; §11.1: `EMBEDDING_DIMENSION` is no setting any more, the 768 is a constant in the code (T-167, T-168, MEMORY D-218) |
+| 2026-12-24 | 1.17 | §4.1: `core/public_web_address.py`; §4.2: `application_settings_service.py` of `knowledge`; §7.3: when a source can be changed and deleted, one transaction, and what the worker checks before it saves (T-171, T-172, T-174, MEMORY D-219) |

@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.31
+**Document Version:** 0.32
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -759,6 +759,17 @@ Every admin action, including viewing user and billing overviews. Deleted only b
 | `change_details` | jsonb | yes | Changed field names with old and new values for configuration tables; **never** personal data or letter content |
 | `created_at` | timestamptz | no | |
 
+Entries for `knowledge_sources` and `application_settings` (T-171, T-172, T-174, MEMORY D-219):
+
+| Action | `change_details` |
+|---|---|
+| Source `create` | `authority_id`, `source_type`, `title` and the content of the type |
+| Source `update` | Only the changed fields of `title`, `source_url`, `text_content`; the reset of the indexing state is not listed |
+| Source `delete` | `authority_id`, `source_type`, `title`, `source_url` as old values (`source_url` is `null` for text and PDF) |
+| Setting `update` | `recrawl_interval_days`; `target_id` is the `setting_key`. The first change has the default 30 as the old value |
+
+The text of a source is never copied into the log, because it can have 200,000 characters. `text_content` holds only its length and its hash, as old and new value: `{ "character_count": 27, "sha256": "…" }`. The hash is the SHA-256 of the saved text in UTF-8. It is not the `content_hash`, which belongs to the extracted text.
+
 ### 3.11 Feature `mcp_access`
 
 #### `mcp_access_tokens`
@@ -1063,7 +1074,7 @@ One SQLAlchemy model class per table, in the owning feature's `models.py` (ARCHI
 
 Allowed status values are defined once per feature in `constants.py` and match the CHECK constraints. Relationships between models of different features are declared only by foreign key columns; cross-feature access goes through services (ARCHITECTURE §5).
 
-`app/database_models.py` imports every feature's `models.py`; `migrations/env.py` imports it, so Alembic sees all tables. A new table task adds its feature's `models.py` there (T-074, MEMORY D-175).
+`app/database_models.py` imports every feature's `models.py`; `migrations/env.py` imports it, so Alembic sees all tables. The API (`app/main.py`) and the worker (`app/worker/celery_app.py`) import it too: SQLAlchemy can save a row with a foreign key only when it also knows the model of the other table (MEMORY D-219). A new table task adds its feature's `models.py` there (T-074, MEMORY D-175).
 
 ## 11. Status Transitions
 
@@ -1162,3 +1173,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-23 | 0.29 | T-143 – T-146: tables `transactions`, `mcp_access_tokens` and `token_usages` with their checks (§3.4, §3.11), the operation `translation`, `reject_delete()` (§5, §9), two foreign key indexes (§7), rights (§8), the year of the transaction number (§1); the foreign keys to `letters` and `knowledge_sources` come with T-212 and T-167 (MEMORY D-216) |
 | 2026-12-24 | 0.30 | T-157, T-158: checks of `llm_tool_calls` and the fixed name `unknown_tool` (§3.4), delete protection of 1 year and no updates (§5, §9), rights (§8); `llm_tool_calls` added to the append-only tables (§1) (MEMORY D-217) |
 | 2026-12-24 | 0.31 | T-167 – T-169: checks of `knowledge_sources`, `knowledge_chunks` and `application_settings`, `source_url` only in ASCII form (§3.3); the foreign key of `token_usages.knowledge_source_id` (§3.4); a chunk has one foreign key over its source and authority (§4), so the diagram has no line from `authorities` to `knowledge_chunks` (§2); rules for sources and chunks (§5); the dimension 768 is a constant in the code (§6); indexes (§7), rights (§8), triggers (§9) (MEMORY D-218) |
+| 2026-12-24 | 0.32 | §3.10: audit entries of knowledge sources and settings, the text only as length and hash (T-171, T-172, T-174); §10: the API and the worker load `database_models.py` too (MEMORY D-219) |

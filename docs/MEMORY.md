@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.91
+**Document Version:** 1.92
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -931,6 +931,29 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decisions in the task prompt and in the answers to three questions. A wrong or double chunk would reach the answers for users, so the database itself refuses it.
 - Alternatives (all not chosen): Q1 title: 1–200 characters; Q2 long addresses: at most 2,000 bytes instead of characters or 2,000 characters with a known limit; Q3 authority of a chunk: a second foreign key to `authorities` with `RESTRICT`.
 - Details: DATA_MODEL §3.3, §3.4, §4–§9; RAG §2, §5.2, §11; ARCHITECTURE §3.1, §4.2, §11.1; API_DESIGN §5.2, §5.3; TASKS T-167 – T-169, T-171, T-172, T-174, T-181, T-184, T-192, T-195; MEMORY D-058, D-153, D-175, D-216
+
+#### D-219 · 2026-12-24 · T-170, T-171, T-172, T-174: admin API for knowledge sources and settings
+- Decision (developer), correction: the API and the worker load `database_models.py` at their start. Before, the worker knew no table and the API missed four of eleven, so a row with a foreign key to an unknown table could not be saved. A test starts each of them in its own process; another one finds a `models.py` that is not imported there.
+- Decision (developer), place: `features/knowledge/admin_router.py`, with access, savepoints, audit entries and error classes as in `authorities` (D-208, D-209). The rules are in `service.py`, those of the settings in `application_settings_service.py`, none in `source_count_service.py`. No route returns `storage_path`.
+- Decision (developer), list: `text_content` is `null` and is not even loaded; one query counts the chunks of a page; an unknown authority gives an empty list. Reading writes no audit entry.
+- `text_content` is also `null` in the answers of `POST` and `PATCH`, because API_DESIGN §5.3 gives it only to the `GET` of one source.
+- Decision (developer), authority of a new source: must exist, active or not. An admin prepares the sources first.
+- Decision (developer), wrong content: `422 field_not_allowed_for_source_type` for a content of another type, a normal field error for a missing one, `pdf` refused in this route (T-173).
+- Decision (developer), form of the address: one function, `core/public_web_address.py`, with `httpx.URL` and without an own import of `idna`. Order and form: API_DESIGN §5.3. It is in `core/`, because the crawler in `integrations/` needs it too and may not import a feature. Applied twice, it changes nothing.
+- Decision (developer), refused addresses: the list is in API_DESIGN §5.3. Our worker opens the address later, so it must never point into our own network (SECURITY §12). The check of the resolved IP address comes with the crawler (T-175).
+- Known limit: `%41` and `A` in a path stay two spellings, because the decision names only the case of the percent codes.
+- Decision (developer), change: the row is locked first. `processing` gives `409 invalid_state`. The same values write nothing and keep the status.
+- Decision (developer), real change, also of the title alone, in one transaction: chunks deleted, `pending`, `error_code`, `next_crawl_at` and `content_hash` empty, `work_start_count` 0. `last_indexed_at` stays. With the old hash, the next indexing could think that the text is the same and write no chunks.
+- Decision (developer), delete: in every status, source and chunks at once; the token usages stay.
+- Decision (developer), double address: the unique index decides, without a `SELECT` before, so two requests at the same time give one source and one `409 knowledge_source_url_exists`.
+- Decision (developer), audit: a text is never copied into the log, only its length and SHA-256 (DATA_MODEL §3.10).
+- Decision (developer), NUL character in title or text: `invalid_format`, because Postgres cannot store it (`refuse_nul_character` in `core/schema_validators.py`).
+- Decision (developer), interval: without a row, the default 30 from one constant that T-192 uses too. Strict whole number 1–365. One audit entry only for a real change. A broken value in the database is a loud error (`500`), never a silent 30.
+- A `PATCH` with 30 and no saved row writes nothing, because the value does not change. A `PATCH` does not overwrite a broken value either; it must be corrected in the database.
+- Decision (developer), tasks: no task is sent yet; T-185 adds this after the commit.
+- Reason: Developer decisions in the task prompt. An address opens a way from our server into a network, and an old chunk would reach the answers for users.
+- Alternatives: none, the prompt had no open question.
+- Details: API_DESIGN §1.12, §5.3, §5.4; DATA_MODEL §3.10, §10; SECURITY §12; ARCHITECTURE §4.1, §4.2, §7.3; TASKS T-170 – T-176, T-184, T-185, T-190, T-192; MEMORY D-201, D-208, D-209, D-218
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -2327,3 +2350,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.89 | D-076 (tools in the LLM interface, tool format and tool registry, T-159, T-160, T-163, T-164; rules for the preview text, `preview_was_updated`, unknown tool names and missing call ids) |
 | 2026-12-24 | 1.90 | D-217 (table and recording of tool calls, T-157, T-158); D-077 (LLM client with model selection, T-152; answers of the fake come with T-358); D-076: `unknown_tool` is a developer decision, and `repr` also hides call ids and tool names |
 | 2026-12-24 | 1.91 | D-218 (tables for knowledge sources, chunks and settings, new package pgvector, real source counts of the admin list, T-167 – T-169); §2.4: new numbers D-330 – D-349 for AI and RAG |
+| 2026-12-24 | 1.92 | D-219 (admin API for knowledge sources and settings: list, create, change, delete, re-crawl interval; one fixed form for a source address and which addresses are refused; a text in the audit log only as length and hash; the API and the worker load all table models; T-170, T-171, T-172, T-174) |
