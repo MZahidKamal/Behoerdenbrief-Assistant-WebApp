@@ -951,6 +951,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (developer), interval: without a row, the default 30 from one constant that T-192 uses too. Strict whole number 1–365. One audit entry only for a real change. A broken value in the database is a loud error (`500`), never a silent 30.
 - A `PATCH` with 30 and no saved row writes nothing, because the value does not change. A `PATCH` does not overwrite a broken value either; it must be corrected in the database.
 - Decision (developer), tasks: no task is sent yet; T-185 adds this after the commit.
+- Decision (developer), PDF sources (T-173): public official documents, stored as they are with the helpers for public PDFs (D-212). The words "encrypted storage" in T-173 were wrong and are corrected.
 - Reason: Developer decisions in the task prompt. An address opens a way from our server into a network, and an old chunk would reach the answers for users.
 - Alternatives: none, the prompt had no open question.
 - Details: API_DESIGN §1.12, §5.3, §5.4; DATA_MODEL §3.10, §10; SECURITY §12; ARCHITECTURE §4.1, §4.2, §7.3; TASKS T-170 – T-176, T-184, T-185, T-190, T-192; MEMORY D-201, D-208, D-209, D-218
@@ -2350,4 +2351,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.89 | D-076 (tools in the LLM interface, tool format and tool registry, T-159, T-160, T-163, T-164; rules for the preview text, `preview_was_updated`, unknown tool names and missing call ids) |
 | 2026-12-24 | 1.90 | D-217 (table and recording of tool calls, T-157, T-158); D-077 (LLM client with model selection, T-152; answers of the fake come with T-358); D-076: `unknown_tool` is a developer decision, and `repr` also hides call ids and tool names |
 | 2026-12-24 | 1.91 | D-218 (tables for knowledge sources, chunks and settings, new package pgvector, real source counts of the admin list, T-167 – T-169); §2.4: new numbers D-330 – D-349 for AI and RAG |
-| 2026-12-24 | 1.92 | D-219 (admin API for knowledge sources and settings: list, create, change, delete, re-crawl interval; one fixed form for a source address and which addresses are refused; a text in the audit log only as length and hash; the API and the worker load all table models; T-170, T-171, T-172, T-174) |
+| 2026-12-24 | 1.92 | D-219 (admin API for knowledge sources and settings: list, create, change, delete, re-crawl interval; one fixed form for a source address and which addresses are refused; a text in the audit log only as length and hash; the API and the worker load all table models; PDF sources of T-173 are stored without encryption; T-170, T-171, T-172, T-174) |
