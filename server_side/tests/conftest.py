@@ -113,10 +113,24 @@ from tests.support.migrations import (  # noqa: E402
 from tests.support.redis_test_database import (  # noqa: E402
     empty_test_redis_database,
 )
+from tests.support.report_parameters import (  # noqa: E402
+    refuse_parameters_that_the_report_cannot_store,
+)
 from tests.support.worker_runtime import empty_test_database  # noqa: E402
 
 # The name from T-033 and ARCHITECTURE §9.2.
 TEST_DATABASE_NAME = "behoerdenbrief_assistant_webapp_testdb"
+
+
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Stop before the first test when the report cannot store a parameter.
+
+    pytest calls this function after it has collected the tests.
+
+    Args:
+        items: The collected tests.
+    """
+    refuse_parameters_that_the_report_cannot_store(items)
 
 
 async def _read_current_database_name(database_url: SecretStr) -> str | None:
