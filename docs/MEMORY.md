@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.89
+**Document Version:** 1.90
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -895,6 +895,23 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: not compared.
 - Details: DATA_MODEL §1, §3.4, §3.11, §5, §7–§9; RAG §6.1, §9.3; RULES §6; TASKS T-143 – T-146, T-167, T-212, T-219; MEMORY D-058, D-174, D-205, D-206, K-70
 
+#### D-217 · 2026-12-24 · T-157, T-158: table and recording of tool calls
+- Decision (developer), form: migration `8a57fd44357e`; columns, foreign keys (`RESTRICT`) and indexes as in DATA_MODEL §3.4 and §7; fixed values, RLS, revokes and downgrade as in D-216.
+- Decision (developer), callers: `application` has a transaction, a step and a round from 1, and no token. `mcp_http` has exactly the token, `mcp_local` has none of these. The CHECKs tie each column to the caller.
+- Decision (developer), no free text: the tool name must be snake_case with at most 64 characters, so a sentence never fits. `error_code` has a fixed list. `succeeded` is true exactly without an error code.
+- Decision (developer), unknown tool: the name `unknown_tool` and the error code `unknown_tool` stand only together. So an invented name in snake_case cannot be stored with this code either.
+- Decision (developer), delete protection: the existing functions `reject_delete_before_retention_period()` with 1 year and `reject_update()`. Both stay in the downgrade, because other tables use them.
+- Decision (developer), recording: the frozen value object `NewLlmToolCall` and `record_llm_tool_call`: one insert with a flush, no commit (as D-206). It has no field for an input, a result or an error text, and no field `succeeded`: that value comes from `error_code`.
+- Decision (developer), tool name `None` means "the step does not know this tool"; the repository then writes `unknown_tool`. With another error code the database refuses the row.
+- Decision (developer), `ToolErrorCode` has `unknown_tool` now. `run_tool` never returns it; T-166 uses it. A `ToolDefinition` with this name is refused.
+- Decision (developer), printed objects: `repr` of `LlmToolCall` and `LlmToolResult` also hides the call id and the tool name, because the model writes both (changes D-076).
+- Known limit: the database cannot know which tools exist. An invented name in snake_case with another error code would be stored, so the caller must pass only the name of its own `ToolDefinition` (T-165, T-166).
+- Known limit: the ORM class `LlmToolCall` (`transactions/models.py`) and the message part `LlmToolCall` (`integrations/llm/base.py`) have the same name in two modules.
+- Later tasks: T-165 records each call with the duration of `run_tool`; T-347 deletes the rows after 1 year.
+- Reason: Developer decisions in the task prompt. The log must show what the tools did and must never hold content of a letter, so the database itself refuses a free text.
+- Alternatives: not compared.
+- Details: DATA_MODEL §1, §3.4, §5, §7–§9; RULES §6a; SECURITY §10a.1; TASKS T-157, T-158, T-165, T-166, T-347; MEMORY D-076, D-206, D-216
+
 ### 2.4 AI and RAG (D-060 – D-079)
 
 #### D-060 · 2026-11-19 · Models on Vertex AI in the EU
@@ -1008,7 +1025,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: RAG §7.1–§7.3, §8.1, §11; ARCHITECTURE §4.1, §11.1; SECURITY §10; TASKS T-142, T-147, T-148, T-151, T-154, T-155, T-231, T-255, T-408, T-416; MEMORY D-065, D-216, K-102
 
 #### D-076 · 2026-12-24 · T-159, T-160, T-163, T-164: tools in the LLM interface, tool format and tool registry
-- Decision (developer), parts: a tool definition for the model has name, description and input schema; a tool call has call id, tool name and input; a tool result has call id, tool name, content as text and an error mark. `repr` hides inputs and contents.
+- Decision (developer), parts: a tool definition for the model has name, description and input schema; a tool call has call id, tool name and input; a tool result has call id, tool name, content as text and an error mark. `repr` hides inputs and contents, since D-217 also call ids and tool names.
 - Decision (developer), messages: exactly one user message, then only pairs: an assistant message (text and at least one call), then its results with the same ids, names and order. Call ids are unique in a request. Everything else is refused.
 - Decision (developer), request: `tools` (default none) and `tool_calls_allowed` (default `False`). Tools with `False` is the last round: the model still sees the tools of the earlier rounds, but must answer. Refused: `True` without tools, tool messages without tools, two tools with one name.
 - Decision (developer), result: `tool_calls` exist exactly with the end reason `tool_calls_requested`. A call that the output limit cut off is never returned.
@@ -1022,12 +1039,29 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details of the code: the check for `user_id` and `letter_id` also finds aliases and inner models; `ToolInput` and `ToolOutput` hide their values in `repr`; texts are cleaned before they become JSON, because JSON writes a control character as a visible code; the registry finds every definition of a module in `TOOL_MODULES`, so a feature keeps no list of its own.
 - Decision (developer), preview text: the input class of `update_reply_preview` checks it with the same shared rules as a normal update; a wrong text gives `invalid_tool_input`, no new error code (T-254).
 - Decision (developer), `preview_was_updated`: `ToolScope` gets no chat message id. The loop returns which tools ran with success, and the chat service sets the mark (T-165, T-254, T-257).
-- Decision (developer), unknown tool name: it is text from the model, so it is never logged and never stored; `llm_tool_calls.tool_name` gets a fixed value instead (T-158, T-166). The value in the Note of T-158 is `unknown_tool`, a proposal of the assistant.
+- Decision (developer), unknown tool name: it is text from the model, so it is never logged and never stored; `llm_tool_calls.tool_name` gets a fixed value instead (T-158, T-166). The value is `unknown_tool` (developer decision, D-217).
 - Decision (developer), missing call id: our adapter makes one that is unique in the request (T-161, T-162).
 - Later tasks: T-156 checks the models; T-165 builds the loop; T-166 adds `unknown_tool`, the round limit and the fallback; T-198 decides about `authority_id` over MCP and the ids for the token usage.
 - Reason: Developer decisions in the task prompt. The model never chooses for whom a tool works, and both ways to a tool have the same checks.
 - Alternatives: not compared.
 - Details: ARCHITECTURE §4.1, §5, §7.11, §8; RAG §7.2, §7.8, §8.1; DATA_MODEL `llm_tool_calls`; SECURITY §10a.1; RULES §6, §6a; TASKS T-156, T-158 – T-166, T-198, T-254, T-257; MEMORY D-033, D-034, D-075
+
+#### D-077 · 2026-12-24 · T-152: LLM client with model selection
+- Decision (developer), settings: `LLM_PROVIDER` (`vertex_gemini` or `fake`), `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_TIMEOUT_SECONDS` (above 0, default 60). All are optional now, so the app starts without them. T-149 makes the needed ones required; the settings of the fallback come with T-153.
+- Decision (developer), fake: `LLM_PROVIDER=fake` is refused when `APP_ENV` is `production` (open point of D-075).
+- Decision (developer), model choice: the vision model for `letter_reading`, the text model for every other step. Every `PromptStep` has its own line in one table in `client.py`, and a test fails when a new step has none.
+- Decision (developer), `mcp_explain_official_topic` makes no model call, so the client refuses it (RAG §7.10).
+- Decision (developer), result: `LlmClientResult` with the `LlmResult`, the provider name and the model name, as `token_usages` needs them. T-153 adds the mark for the fallback.
+- Decision (developer), time limit: the client stops a call after `LLM_TIMEOUT_SECONDS` with `LlmProviderUnavailableError`, with a fixed text and without the first error. A cancellation from outside is passed on and never becomes this error.
+- Decision (developer), building: `build_llm_client` names only the missing variables. `vertex_gemini` gives a clear error until T-149 builds it.
+- Decision (developer), scope: one call, no retry, no fallback, no loop. Only services call the client; nothing calls it yet.
+- Detail of the code: a `TimeoutError` that a provider lets through by mistake also becomes `LlmProviderUnavailableError`.
+- Known limit: a client built with `fake` has no answers, so its first call fails. Unit tests give their own fake; an answer for local work and E2E is still open.
+- Known limit: a call that ended by the time limit has no token counts, although it may have cost money (T-153).
+- Open check: 60 seconds is not measured. T-150 measures a real letter with 10 pages and corrects the default.
+- Reason: Developer decisions in the task prompt. One place chooses the model, and a slow provider never blocks a worker.
+- Alternatives: not compared.
+- Details: RAG §2, §7.10, §11; ARCHITECTURE §11.1; RULES §7, §8; TASKS T-149, T-150, T-152, T-153; MEMORY D-060, D-071, D-075
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2270,3 +2304,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.87 | D-216 (tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage, T-143 – T-146) |
 | 2026-12-24 | 1.88 | D-075 (LLM interface, fake provider, prompt files and data blocks, T-147, T-148, T-154, T-155); D-216: what happens after 999,999 transaction numbers; K-102 (variation selectors can hide text) new |
 | 2026-12-24 | 1.89 | D-076 (tools in the LLM interface, tool format and tool registry, T-159, T-160, T-163, T-164; rules for the preview text, `preview_was_updated`, unknown tool names and missing call ids) |
+| 2026-12-24 | 1.90 | D-217 (table and recording of tool calls, T-157, T-158); D-077 (LLM client with model selection, T-152); D-076: `unknown_tool` is a developer decision, and `repr` also hides call ids and tool names |

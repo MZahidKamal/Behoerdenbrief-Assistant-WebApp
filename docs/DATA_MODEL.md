@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.29
+**Document Version:** 0.30
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -23,7 +23,7 @@
 | Money | Integer amount in cents (`price_amount_cents = 499`) plus `currency` (`EUR`) |
 | Fixed values (status, type) | `text` column with a `CHECK` constraint listing the allowed values (no native Postgres enums) |
 | Encrypted columns | Type `bytea`, name ends with `_encrypted`; encrypted and decrypted only in the backend (method: SECURITY.md); never searchable or indexed. Every stored value starts with the **key version** that encrypted it, so keys can be rotated (§5, ARCHITECTURE §11) |
-| Standard columns | Every table has `created_at` (default `now()`); every table whose rows can change also has `updated_at`, set automatically by the shared database trigger function `set_updated_at()` on every update. Append-only tables (`letter_pages`, `letter_explanations`, `knowledge_chunks`, `token_usages`, `stripe_events`, `admin_audit_logs`) have only `created_at` |
+| Standard columns | Every table has `created_at` (default `now()`); every table whose rows can change also has `updated_at`, set automatically by the shared database trigger function `set_updated_at()` on every update. Append-only tables (`letter_pages`, `letter_explanations`, `knowledge_chunks`, `token_usages`, `llm_tool_calls`, `stripe_events`, `admin_audit_logs`) have only `created_at` |
 | Foreign keys | Always indexed; delete behaviour (`CASCADE`, `SET NULL`, `RESTRICT`) stated per relationship (§4) |
 
 ## 2. Entity Relationship Diagram
@@ -433,12 +433,30 @@ One row per tool call, made by our own LLM steps or through the MCP server (ARCH
 | `transaction_id` | uuid | yes | → `transactions.id`; required for `application` |
 | `mcp_access_token_id` | uuid | yes | → `mcp_access_tokens.id`; required for `mcp_http`; `NULL` for `mcp_local` (local, no token) |
 | `operation_type` | text | yes | For `application`: the step, `authority_recognition` or `chat_answer`; `NULL` for MCP |
-| `tool_name` | text | no | E.g. `list_authorities`, `search_official_sources` |
+| `tool_name` | text | no | E.g. `list_authorities`, `search_official_sources`; `unknown_tool` when the step does not know the tool. Never a name that a model invented |
 | `round_number` | smallint | yes | Round of the tool-calling loop (`application` only) |
 | `succeeded` | boolean | no | `false` if the tool returned an error result |
-| `error_code` | text | yes | Error code of a failed call (e.g. `invalid_tool_input`, `unknown_tool`, `not_found`) |
+| `error_code` | text | yes | Error code of a failed call: `invalid_tool_input`, `unknown_tool` or `not_found`; `NULL` after a success |
 | `duration_milliseconds` | integer | no | Time the tool took |
 | `created_at` | timestamptz | no | |
+
+CHECK constraints of `llm_tool_calls` (T-157, MEMORY D-217):
+
+| Name | Rule |
+|---|---|
+| `ck_llm_tool_calls_caller_type_allowed_values` | the three callers |
+| `ck_llm_tool_calls_operation_type_allowed_values` | the two steps |
+| `ck_llm_tool_calls_error_code_allowed_values` | the three error codes |
+| `ck_llm_tool_calls_transaction_id_set_exactly_for_application` | `transaction_id` is set exactly for `application` |
+| `ck_llm_tool_calls_mcp_access_token_id_set_exactly_for_mcp_http` | `mcp_access_token_id` is set exactly for `mcp_http` |
+| `ck_llm_tool_calls_operation_type_set_exactly_for_application` | `operation_type` is set exactly for `application` |
+| `ck_llm_tool_calls_round_number_set_exactly_for_application` | `round_number` is set exactly for `application` |
+| `ck_llm_tool_calls_round_number_at_least_one` | `round_number >= 1` |
+| `ck_llm_tool_calls_duration_milliseconds_not_negative` | `duration_milliseconds >= 0` |
+| `ck_llm_tool_calls_succeeded_exactly_without_error_code` | `succeeded = (error_code IS NULL)` |
+| `ck_llm_tool_calls_tool_name_format` | `tool_name ~ '^[a-z][a-z0-9]*(_[a-z0-9]+)*$'` (snake_case, so a sentence never fits) |
+| `ck_llm_tool_calls_tool_name_at_most_64_characters` | `char_length(tool_name) <= 64` |
+| `ck_llm_tool_calls_tool_name_unknown_exactly_for_unknown_tool` | `tool_name` is `unknown_tool` exactly when `error_code` is `unknown_tool` |
 
 ### 3.5 Feature `letters`
 
@@ -841,8 +859,8 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Per-authority limit reached after recognition → letter `failed` with `transaction_limit_reached`, transaction `failed` (not counted) (B-07) | `letters.service`, `transactions.service` |
 | The user can change the authority of a `ready` letter, or of a letter `failed` with `authority_not_supported`, to another active authority unless a reply version is locked; the change sets `authority_id` and `authority_changed_by_user_at`, moves `transactions.authority_id` to the new authority, deletes the preview, chat messages, draft and scheduled reminders, and creates the explanation again in the same transaction (E-09) | `letters.service` → `replies.service`, `notifications.service`, `transactions.service` |
 | MCP access tokens: only the SHA-256 hash is stored; the token is shown once; revoked or expired tokens are refused; tokens are never deleted (AD-14, MC-05) | `mcp_access.service`; the trigger function `reject_delete()` rejects every `DELETE` (T-144); no delete method in the repository |
-| Tool calls are logged without input or result; `application` calls need a transaction, `mcp_http` calls need a token, `mcp_local` calls have neither | `CHECK` on `llm_tool_calls` (`caller_type` with the matching columns); tool-calling loop and `mcp_server` |
-| Tool calls are kept 1 year | Trigger rejects `DELETE` of rows younger than 1 year; retention job `purge_old_tool_calls` |
+| Tool calls are logged without input or result; `application` calls need a transaction, `mcp_http` calls need a token, `mcp_local` calls have neither | `CHECK` on `llm_tool_calls` (`caller_type` with the matching columns; fixed error codes; `tool_name` only in snake_case, so no text of a model fits); `transactions.service` (`NewLlmToolCall` has no field for a text, T-158); tool-calling loop and `mcp_server` |
+| Tool calls are kept 1 year and never changed (T-157) | The shared trigger function `reject_delete_before_retention_period()` with `'1 year'` rejects `DELETE` of younger rows; `reject_update()` rejects every `UPDATE`; retention job `purge_old_tool_calls` |
 | Chat limit: user messages per letter ≤ `plans.chat_message_limit_per_letter` (R-12) | `replies.service` |
 | Transactions, token usages and invoices are never deleted | The shared trigger function `reject_delete()` rejects every `DELETE` (T-143); no delete method in repositories. Token usages are also never changed by our code (no update method); they have no trigger against updates, because `SET NULL` of a deleted knowledge source is an update (MEMORY D-216) |
 | A transaction has `completed_at` exactly when its status is `completed` | `CHECK ((transaction_status = 'completed') = (completed_at IS NOT NULL))` |
@@ -940,6 +958,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `letter_header_versions`, `letter_translations`, `user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions` | Rights revoked from `anon`, `authenticated` and `service_role`; RLS enabled, not forced (as MEMORY D-200) |
 | `admin_audit_logs` (T-111) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_delete_before_retention_period()` and `reject_update()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-205) |
 | `transactions`, `mcp_access_tokens`, `token_usages` (T-143 – T-145) | Rights on the tables and on `transactions_transaction_number_sequence` are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_delete()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-216) |
+| `llm_tool_calls` (T-157) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; the two trigger functions already have no rights (T-111); RLS is enabled, not forced (MEMORY D-217) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
 
@@ -961,8 +980,8 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` it is `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages` |
-| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). It does not fire on `TRUNCATE`, which only the test cleanup uses |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` it is `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`) |
+| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). It does not fire on `TRUNCATE`, which only the test cleanup uses |
 
 ## 10. ORM Models
 
@@ -1097,3 +1116,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-23 | 0.27 | T-127: start count column in the six tables with background work (two in `reply_documents`), §11 start count and lock; §5: the email status and its start count of a locked document may change; `letter_chat_messages`: `error_code` (MEMORY D-273) |
 | 2026-12-23 | 0.28 | T-389: §11 stuck background work is found with `updated_at` (no new column); §5: `updated_at` of a locked document may change (MEMORY D-274) |
 | 2026-12-23 | 0.29 | T-143 – T-146: tables `transactions`, `mcp_access_tokens` and `token_usages` with their checks (§3.4, §3.11), the operation `translation`, `reject_delete()` (§5, §9), two foreign key indexes (§7), rights (§8), the year of the transaction number (§1); the foreign keys to `letters` and `knowledge_sources` come with T-212 and T-167 (MEMORY D-216) |
+| 2026-12-24 | 0.30 | T-157, T-158: checks of `llm_tool_calls` and the fixed name `unknown_tool` (§3.4), delete protection of 1 year and no updates (§5, §9), rights (§8); `llm_tool_calls` added to the append-only tables (§1) (MEMORY D-217) |
