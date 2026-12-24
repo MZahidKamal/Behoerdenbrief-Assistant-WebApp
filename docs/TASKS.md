@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.71
+**Document Version:** 1.72
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -34,7 +34,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-456 (48) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-457 (49) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402, T-432 (50) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -55,7 +55,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
 
-Total: 456 tasks.
+Total: 457 tasks.
 
 ## 3. Tasks
 
@@ -816,6 +816,14 @@ Total: 456 tasks.
   - Read: DESIGN_HANDOFF §5, §7.3, §7.11, §7.13, §9; `docs/design/S-13/v2.3/`; `docs/design/S-16/v1.3/spec.md` §2.4; MEMORY D-292, D-300, D-316
   - Learn: One shared settings component on two pages
   - Note: Done on 2026-12-22 (MEMORY D-323). The new button variant is `destructive-filled`. The shared 2FA settings already have their glass card on the admin gate; the rest of the gate comes in T-449. Found by the tests and fixed: the password form did not follow a change of the 2FA state, and K-86 (a lost press on the submit button). 32 baselines changed (profile 16, admin gate 16) and 24 are new (personal data form, password form with 2FA, Turn off 2FA). Hand QA by the developer: `/profile` in the running app next to `design.html`, in both themes and in Bengali, with a real authenticator app and real codes, passed. The admin 2FA gate was not part of it; the tests and a picture comparison cover the gate. No screen reader was used. The API part of the 2FA check stays in T-432 (K-71)
+
+- [ ] **T-457** · Frontend: cause of the noise in the visual tests of CI
+  - Part: frontend
+  - Done when: It is proven why the same code sometimes gives a few other pixels in the CI job `visual` (MEMORY K-81: `login-light-en-1024`, `language-menu-light-en-1440`, `theme-menu-light-en-1440`, `register-light-en-1024`), and the cause is fixed, never with a higher pixel cap, a new baseline or a retry that only hides it (RULES §10.4)
+  - Depends on: T-450, T-452
+  - Read: RULES §10.4; MEMORY D-318, K-81
+  - Learn: Finding a cause that is only on another computer
+  - Note: First step built on 2026-12-24, together with T-175 and T-176: the job `visual` prints the processor model and whether it has `avx2` and `avx512f`, before the tests. Next: compare these lines of green and red runs. That the processor is the cause is only a guess until then
 
 
 ### M04 Continuous Integration
@@ -1857,21 +1865,23 @@ Total: 456 tasks.
   - Learn: Global settings
   - Note: Done on 2026-12-24. T-186, T-188 and T-192 read the interval with `get_recrawl_interval_days` and the default with `RECRAWL_INTERVAL_DEFAULT_DAYS`, never with an own 30 (MEMORY D-219)
 
-- [ ] **T-175** · Crawler: robots.txt and page fetch
+- [x] **T-175** · Crawler: robots.txt and page fetch
   - Part: backend
-  - Done when: `integrations/crawler.py` checks robots.txt and fetches a page with `CRAWLER_USER_AGENT` and timeout; `robots_disallowed`, `fetch_failed`; fake; tests with recorded responses
+  - Done when: `integrations/crawler/` checks robots.txt and fetches a page with `CRAWLER_USER_AGENT` and timeout; `robots_disallowed`, `fetch_failed`; fake; tests with recorded responses
   - Depends on: T-006
   - Read: RAG §4 step 1
   - Learn: Polite crawling
   - Note: A normal host name can lead to an internal IP address. So the crawler checks every resolved IP address before it connects, and again for each redirect: only public addresses. It follows redirects only to `https`. T-171 checks only the text of the address (SECURITY §12, MEMORY D-219)
+  - Note: Done on 2026-12-24. The crawler is a package, `integrations/crawler/`. It has an own reader for robots.txt, because `urllib.robotparser` decides some rules wrongly (MEMORY D-221)
 
-- [ ] **T-176** · Crawler: linked PDFs
+- [x] **T-176** · Crawler: linked PDFs
   - Part: backend
   - Done when: Up to 10 PDFs linked from the page on the same domain are fetched; tests
   - Depends on: T-175
   - Read: RAG §4 step 1
   - Learn: Following links safely
   - Note: The address of a linked PDF follows the same rules as the address of a source: `normalize_public_web_address` first, then the IP check of T-175 (SECURITY §12, MEMORY D-219)
+  - Note: Done on 2026-12-24. `crawl_page` gives the page and then each linked PDF, or a `SkippedLinkedPdf` with the reason (MEMORY D-221)
 
 - [ ] **T-177** · Text extraction from HTML
   - Part: backend
@@ -1879,6 +1889,7 @@ Total: 456 tasks.
   - Depends on: T-006
   - Read: RAG §4 step 2
   - Learn: Boilerplate removal
+  - Note: The crawler gives the page as bytes (at most 5 MB) and the charset of the header, which can be missing or wrong. A `<meta charset>` in the page is not read by the crawler. The page comes from outside: extraction needs a time limit and may never open a link (MEMORY D-221)
 
 - [ ] **T-178** · Text extraction from PDFs
   - Part: backend
@@ -1886,6 +1897,7 @@ Total: 456 tasks.
   - Depends on: T-006
   - Read: RAG §4 step 2
   - Learn: Text layers in PDFs
+  - Note: A crawled PDF comes as bytes (at most 10 MB). The crawler has checked only that it starts with `%PDF-`; the other checks come in T-186, before this extraction reads it (MEMORY D-221)
 
 - [ ] **T-179** · Text cleaning
   - Part: backend
@@ -1951,6 +1963,9 @@ Total: 456 tasks.
   - Read: ARCHITECTURE §7.3; RAG §4
   - Learn: Crawling as a background job
   - Note: No task of its own: crawling is the way for URL sources inside the one task of T-185, because both use `knowledge_sources.indexing_status` (RULES §4.4, MEMORY D-274).
+  - Note: A crawled PDF gets the same checks as an uploaded one before anything reads it: the checks of the PDF, the limit of 500 pages and the malware scan (SECURITY §8, MEMORY D-220, D-221)
+  - Note: A crawl also gives skipped PDFs with their reason. When the reason is temporary (`reason.is_temporary`), the good chunks of this PDF from the last crawl must not be deleted only because of a short failure (MEMORY D-221)
+  - Note: One crawl takes at most 10 minutes with all pauses (`MAX_CRAWL_SECONDS`), and the work between two documents counts too. The time limit of the task must be longer than the crawl, the scans and the embeddings together (ARCHITECTURE §7.9, MEMORY D-221)
 
 - [ ] **T-187** · Task `delete_source_files`
   - Part: backend
@@ -1990,6 +2005,7 @@ Total: 456 tasks.
   - Depends on: —
   - Read: RAG §3.2
   - Learn: Legal limits of crawling
+  - Note: The robots.txt of tk.de and arbeitsagentur.de do not block our seed pages (read as a copy of 2026-12-22). The terms of use stay open (MEMORY K-36, K-37)
 
 - [ ] **T-192** · Seed sources of the six launch authorities and the re-crawl interval
   - Part: backend
@@ -3745,3 +3761,4 @@ Total: 456 tasks.
 | 2026-12-24 | 1.69 | T-170, T-171, T-172 and T-174 done (one package): admin API for knowledge sources and settings (MEMORY D-219); Notes in T-173 (rules for a new file, audit entry; its PDFs are stored without encryption, corrected), T-175 (check of every resolved IP address, redirects), T-176 (address of a linked PDF), T-184 and T-185 (lock the row again before saving, send the task after the commit), T-190 (clear `error_code`) |
 | 2026-12-24 | 1.70 | T-173 and T-194 done (one package): PDF sources and the validation of search queries (MEMORY D-220); Notes in T-184 (the file can be gone), T-185 (malware scan before reading, migration of the CHECK), T-187 (what is already deleted), T-200 (limits and texts), T-215 (temporary files on the disk, form read before the login check, repeated fields), T-222 (use of `clean_search_queries`) |
 | 2026-12-24 | 1.71 | T-215: "Done when" says that no unencrypted page of a letter is ever written to a disk, also not to a temporary file (MEMORY D-220) |
+| 2026-12-24 | 1.72 | T-175 and T-176 done (one package): the crawler for official web pages and their linked PDFs (MEMORY D-221); Notes in T-177 (bytes and charset), T-178 (what is checked), T-186 (checks of crawled PDFs, skipped PDFs, 10 minutes for a crawl) and T-191 (robots.txt of two sites). New task T-457 (cause of the noise in the visual tests of CI, MEMORY K-81) with its first step |

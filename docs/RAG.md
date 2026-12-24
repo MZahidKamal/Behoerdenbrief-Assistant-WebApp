@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.15
+**Document Version:** 0.16
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -162,7 +162,7 @@ Runs in the worker: `crawl_source` (URL) or `ingest_source` (PDF, text) — ARCH
 
 | Step | Rule |
 |---|---|
-| 1. Fetch (URL) | httpx with `CRAWLER_USER_AGENT`; robots.txt checked first; follow links to **PDFs on the same domain** found on the page (at most 10 per source); no other link following |
+| 1. Fetch (URL) | httpx with `CRAWLER_USER_AGENT`; robots.txt checked first; follow links to **PDFs on the same domain** found on the page (at most 10 per source); no other link following. The exact rules are below the table |
 | 2. Extract | HTML: trafilatura main text **with headings** (menus, footers, cookie banners dropped). PDF: text layer with **pypdf**, page numbers kept. A PDF without a text layer is marked `failed` with `no_text_layer` (admin adds the text as a text block instead) |
 | 3. Clean | Normalise Unicode and whitespace, join words split by line-end hyphens, remove repeated headers/footers and page numbers, keep headings, lists and paragraph numbers (`§`, `Abs.`) |
 | 4. Change check | SHA-256 of the cleaned text = `content_hash`; unchanged → keep existing chunks, only update `last_indexed_at` and `next_crawl_at` |
@@ -170,6 +170,17 @@ Runs in the worker: `crawl_source` (URL) or `ingest_source` (PDF, text) — ARCH
 | 6. Embed | `RETRIEVAL_DOCUMENT`, batched (§2); input = chunk header + chunk text (§5.3); tokens recorded as `knowledge_ingestion` |
 | 7. Store | One transaction: delete the source's old chunks, insert new ones (`content`, `embedding`, `document_url`, `page_number`, `section_title`, `token_count`); the full-text column is filled by the database (DATA_MODEL §6) |
 | 8. Status | `indexed` with `last_indexed_at`; on any error `failed` with an error code (`robots_disallowed`, `fetch_failed`, `no_text_layer`, `empty_content`, `embedding_failed`) |
+
+Exact rules of step 1 (T-175, T-176, MEMORY D-221); the safety rules are in SECURITY §12:
+
+| Topic | Rule |
+|---|---|
+| robots.txt | Read once per host and crawl, after RFC 9309: the groups with our product name, or else the groups for `*`; the longest rule wins, `Allow` at the same length; `*` and `$` count. `4xx` except `429` allows everything. `429`, `5xx` or no answer: nothing is fetched, temporary error |
+| Pauses | At least 1 second between two requests. A `Crawl-delay` up to 30 seconds is respected. With a longer one only the page is fetched, no linked PDF |
+| Documents | HTML (`text/html`, `application/xhtml+xml`) up to 5 MB, PDF (starts with `%PDF-`) up to 10 MB. The source itself can be a PDF too |
+| Linked PDFs | `<a href>` on an HTML page, `<base href>` respected; the path ends with `.pdf` or the link has `type="application/pdf"`; the same site (`www.` at the start does not count); page order, no repetition, the first 10 |
+| Time | `CRAWLER_TIMEOUT_SECONDS` for one request with its redirects, 10 minutes for a whole crawl with all pauses |
+| Failures | The page fails: `robots_disallowed`, or `fetch_failed`, temporary (network, name lookup, time limit, `429`, `5xx`) or not (all other reasons). A linked PDF fails: it is reported as skipped with its reason, and the crawl goes on |
 
 ## 5. Chunking
 
@@ -571,3 +582,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-24 | 0.13 | §11: `LLM_PROVIDER`, `LLM_MODEL_VISION` and `LLM_MODEL_TEXT` in the list, what is optional until T-149, and which model a step uses (T-152, MEMORY D-077) |
 | 2026-12-24 | 0.14 | §2, §11: the embedding dimension 768 is a constant in the code, not a setting; §5.2: the token estimate is rounded up, so it is never 0 (T-168, MEMORY D-218) |
 | 2026-12-24 | 0.15 | §6.1 step 1: the exact rules of the query validation and what it cannot find (T-194, MEMORY D-220) |
+| 2026-12-24 | 0.16 | §4: the exact rules of step 1: robots.txt, pauses, documents, linked PDFs, time and failures (T-175, T-176, MEMORY D-221) |

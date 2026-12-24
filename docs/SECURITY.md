@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.46
+**Document Version:** 0.47
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -330,7 +330,8 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Cookies (frontend) | The only frontend cookie is `NEXT_LOCALE` (UI language, `en` or `bn`; no personal data). It is set only by a Server Action that accepts only these two values; attributes `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` 1 year, `Secure` in production. Next.js runs a Server Action only when the `Origin` header matches `Host` (or `X-Forwarded-Host`). Whether the cookie is strictly necessary (TDDDG §25(2)) is checked in K-40 (MEMORY D-139) |
 | XSS | React escaping; no `dangerouslySetInnerHTML`; AI output and user text always rendered as text |
 | Input validation | Every request body validated by Pydantic schemas; unknown fields rejected |
-| Addresses that our server opens | An admin saves the address of a web page, and the worker opens it later. Such an address must never lead into our own network, for example to Redis (server-side request forgery). Two checks: (1) when it is saved, `core/public_web_address.py` accepts only `https` and a public host name. It refuses a user name, a port, an IP address in any form, a host without a dot or with a dot at the end, `localhost`, `.local`, `.internal` and control characters (T-171). (2) A normal name can still lead to an internal IP address, so the crawler checks every resolved IP address before it connects, and again for each redirect (T-175, not built yet). Check and crawler use the same parser, `httpx.URL`, so they never read two different hosts in one address (MEMORY D-219) |
+| Addresses that our server opens | An admin saves the address of a web page, and the worker opens it later. Such an address must never lead into our own network, for example to Redis (server-side request forgery). Two checks: (1) when it is saved, `core/public_web_address.py` accepts only `https` and a public host name. It refuses a user name, a port, an IP address in any form, a host without a dot or with a dot at the end, `localhost`, `.local`, `.internal` and control characters (T-171). (2) A normal name can still lead to an internal IP address, so the crawler checks every resolved IP address before each request, also for robots.txt, each redirect and each linked PDF. One address that is not public refuses the host; an IPv6 address with an IPv4 address inside (mapped, NAT64, 6to4, Teredo) is never public (T-175). Check and crawler use the same parser, `httpx.URL`, so they never read two different hosts in one address (MEMORY D-219) |
+| Requests of the crawler | It connects to exactly the checked IP address; the name goes only into the `Host` header and the certificate check, so a changed answer of the name service has no effect. No proxy or other value from the environment, no cookies, no login data, no `Referer`, a new connection for each request. Redirects: at most 5, only `https`, only the same site, all checks again. The size is counted while reading (robots.txt 500 KiB, HTML 5 MB, PDF 10 MB), and a packed answer is refused. Time limits: `CRAWLER_TIMEOUT_SECONDS` for one request, 10 minutes for a crawl. The crawler does not scan a file: that must happen before anything reads it (T-186). Logs hold only host, status and reason (MEMORY D-221) |
 | Error responses | Uniform error format (API_DESIGN.md) with an error code; no stack traces, SQL or internal ids of other users |
 | API documentation | `/docs` and `/openapi.json` disabled in production; ReDoc (`/redoc`) disabled everywhere (MEMORY D-109) |
 | Caching | `Cache-Control: no-store` on every API response; the PWA service worker never caches API requests (API_DESIGN §1.3) |
@@ -516,3 +517,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-24 | 0.44 | §10a.1: how the scope of a tool is enforced in code (T-163, MEMORY D-076) |
 | 2026-12-24 | 0.45 | §12: rule for web addresses that our server opens, checked when saved (T-171) and before each connection (T-175) (MEMORY D-219) |
 | 2026-12-24 | 0.46 | §7: when files of knowledge sources are deleted; §8: the differences for PDFs of knowledge sources, and that the worker scans them (T-173, MEMORY D-220) |
+| 2026-12-24 | 0.47 | §12: the check of every resolved IP address is built; new row "Requests of the crawler" (T-175, T-176, MEMORY D-221) |
