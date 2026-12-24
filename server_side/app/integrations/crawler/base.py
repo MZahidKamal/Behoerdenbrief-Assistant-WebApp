@@ -147,20 +147,38 @@ class CrawledDocument:
     charset: str | None = None
 
 
+@dataclass(frozen=True, kw_only=True)
+class SkippedLinkedPdf:
+    """A PDF that a page links to, but that was not fetched.
+
+    Attributes:
+        address: The address in the link.
+        reason: Why it was not fetched. `reason.is_temporary` tells whether it
+            can work later.
+    """
+
+    address: str = field(repr=False)
+    reason: CrawlFailureReason
+
+
 @runtime_checkable
 class WebCrawler(Protocol):
     """What the backend needs from a crawler."""
 
-    def crawl_page(self, page_address: str) -> AsyncGenerator[CrawledDocument]:
-        """Fetch a page.
+    def crawl_page(
+        self, page_address: str
+    ) -> AsyncGenerator[CrawledDocument | SkippedLinkedPdf]:
+        """Fetch a page and then the PDFs that it links to.
 
-        Nothing is sent before the first document is asked for.
+        Nothing is sent before the first document is asked for. Each PDF is
+        fetched only when the caller asks for the next result. Close the
+        generator when you stop early (`contextlib.aclosing`).
 
         Args:
             page_address: The address of an HTML page or of a PDF.
 
         Returns:
-            The page.
+            First the page, then each linked PDF or why it was skipped.
 
         Raises:
             CrawlFailedError: The page cannot be fetched. A temporary problem

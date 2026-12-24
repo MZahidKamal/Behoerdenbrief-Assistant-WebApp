@@ -49,7 +49,9 @@ TEXT_HEADERS = {"Content-Type": "text/plain"}
 
 async def _fetch_page(web: SimulatedWeb, address: str = PAGE) -> CrawledDocument:
     async with aclosing(web.build_crawler().crawl_page(address)) as documents:
-        return await anext(documents)
+        page = await anext(documents)
+    assert isinstance(page, CrawledDocument)
+    return page
 
 
 async def _fail_page(
@@ -217,12 +219,14 @@ async def test_crawl_page_stops_reading_when_document_is_too_large(
 ) -> None:
     allure.dynamic.story(SAFETY_STORY)
 
-    # Arrange: an endless answer. `Content-Length` is missing or wrong.
-    endless_parts = chain([first_bytes], repeat(b"a" * 64 * 1024))
+    # Arrange: one megabyte too much. `Content-Length` is missing or wrong.
+    part = b"a" * 64 * 1024
+    part_count = (limit_megabytes + 1) * MEGABYTE // len(part)
+    parts = chain([first_bytes], repeat(part, part_count))
     headers = {"Content-Type": "text/html"}
     if content_length is not None:
         headers["Content-Length"] = content_length
-    web = SimulatedWeb({PAGE: WebAnswer(parts=endless_parts, headers=headers)})
+    web = SimulatedWeb({PAGE: WebAnswer(parts=parts, headers=headers)})
 
     # Act
     error = await _fail_page(web)

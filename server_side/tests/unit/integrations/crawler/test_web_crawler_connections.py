@@ -97,9 +97,11 @@ async def _crawl_page() -> CrawledDocument | CrawlFailedError:
     )
     async with aclosing(crawler.crawl_page(PAGE)) as documents:
         try:
-            return await anext(documents)
+            page = await anext(documents)
         except CrawlFailedError as error:
             return error
+    assert isinstance(page, CrawledDocument)
+    return page
 
 
 async def test_crawl_page_returns_page_when_certificate_has_right_name(

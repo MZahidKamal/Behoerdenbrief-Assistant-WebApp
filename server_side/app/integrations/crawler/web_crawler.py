@@ -44,8 +44,10 @@ from app.integrations.crawler.base import (
     CrawledDocumentKind,
     CrawlFailedError,
     CrawlFailureReason,
+    SkippedLinkedPdf,
     create_crawl_error,
 )
+from app.integrations.crawler.linked_pdfs import find_linked_pdfs
 from app.integrations.crawler.public_ip_addresses import (
     HostResolver,
     find_public_ip_addresses,
@@ -159,21 +161,42 @@ class HttpWebCrawler:
             sleep=sleep,
         )
 
-    async def crawl_page(self, page_address: str) -> AsyncGenerator[CrawledDocument]:
-        """Fetch a page.
+    async def crawl_page(
+        self, page_address: str
+    ) -> AsyncGenerator[CrawledDocument | SkippedLinkedPdf]:
+        """Fetch a page and then the PDFs that it links to, one after the other.
 
         Args:
             page_address: The address of an HTML page or of a PDF.
 
         Yields:
-            The page.
+            First the page, then each linked PDF or why it was skipped.
 
         Raises:
             CrawlFailedError: The page cannot be fetched. A temporary problem
                 is a `TemporaryCrawlFailedError`.
         """
         crawl = _Crawl(self._parts)
-        yield await crawl.fetch_document(page_address)
+        normalized_address = _normalize_page_address(page_address)
+        page = await crawl.fetch_page(normalized_address)
+
+        # A PDF has no links that we follow. Reading a big page takes time, so
+        # it runs in a thread and does not stop other work.
+        pdf_addresses: list[str] = []
+        if page.kind == CrawledDocumentKind.HTML:
+            pdf_addresses = await asyncio.to_thread(
+                find_linked_pdfs,
+                page.content,
+                page.charset,
+                page_address=normalized_address,
+                final_address=page.final_address,
+            )
+        yield page
+
+        # Only one document is in memory at a time.
+        del page
+        for pdf_address in pdf_addresses:
+            yield await crawl.fetch_linked_pdf(pdf_address)
 
 
 class _Crawl:
@@ -185,25 +208,39 @@ class _Crawl:
         self._robots_results: dict[str, RobotsRules | CrawlFailedError] = {}
         self._end_seconds = parts.read_clock() + MAX_CRAWL_SECONDS
         self._last_request_end_seconds: float | None = None
+        # The longest pause that a host of this site asks for. With and without
+        # `www.` it is often the same server, so it counts for both.
+        self._crawl_delay_seconds = 0.0
 
-    async def fetch_document(self, address: str) -> CrawledDocument:
-        try:
-            normalized_address = normalize_public_web_address(address)
-        except PublicWebAddressFormatError, PublicWebAddressTooLongError:
-            normalized_address = None
-        if normalized_address is None:
-            # The host is not logged, because this address has no safe form.
-            raise create_crawl_error(CrawlFailureReason.ADDRESS_REFUSED)
+    async def fetch_page(self, address: str) -> CrawledDocument:
+        return await self._fetch_document(address, is_linked_pdf=False)
 
+    async def fetch_linked_pdf(
+        self, address: str
+    ) -> CrawledDocument | SkippedLinkedPdf:
+        # One broken link must not stop the crawl of the others.
         try:
+            return await self._fetch_document(address, is_linked_pdf=True)
+        except CrawlFailedError as error:
+            return SkippedLinkedPdf(address=address, reason=error.reason)
+
+    async def _fetch_document(
+        self, address: str, *, is_linked_pdf: bool
+    ) -> CrawledDocument:
+        try:
+            if is_linked_pdf:
+                self._check_linked_pdfs_allowed()
             final_address, answer = await self._fetch(
-                normalized_address, _read_document, checks_robots=True
+                address,
+                _read_linked_pdf if is_linked_pdf else _read_document,
+                checks_robots=True,
+                is_linked_pdf=is_linked_pdf,
             )
         except CrawlFailedError as error:
             logger.warning(
                 "The crawler could not fetch an address",
                 extra={
-                    "host": get_host(normalized_address),
+                    "host": get_host(address),
                     "status_code": error.status_code,
                     "error_type": error.reason.value,
                 },
@@ -216,27 +253,31 @@ class _Crawl:
             charset=answer.charset,
         )
 
+    def _check_linked_pdfs_allowed(self) -> None:
+        # A site that asks for a very long pause gets only the one page.
+        if self._crawl_delay_seconds > MAX_PAUSE_SECONDS:
+            raise create_crawl_error(CrawlFailureReason.CRAWL_DELAY_TOO_LONG)
+
     async def _fetch[Answer](
         self,
         address: str,
         read_answer: Callable[[httpx.Response], Awaitable[Answer]],
         *,
         checks_robots: bool,
+        is_linked_pdf: bool = False,
     ) -> tuple[str, Answer]:
         # The steps are the same for the first address and after each redirect.
         current_address = address
         used_seconds = 0.0
         for _ in range(MAX_REDIRECTS + 1):
-            pause_seconds = MIN_PAUSE_SECONDS
             if checks_robots:
                 robots_rules = await self._get_robots_rules(get_host(current_address))
+                # A new host can ask for a longer pause than the page did.
+                if is_linked_pdf:
+                    self._check_linked_pdfs_allowed()
                 if not robots_rules.is_allowed(current_address):
                     raise create_crawl_error(CrawlFailureReason.ROBOTS_DISALLOWED)
-                pause_seconds = min(
-                    max(MIN_PAUSE_SECONDS, robots_rules.crawl_delay_seconds),
-                    MAX_PAUSE_SECONDS,
-                )
-            await self._wait_before_request(pause_seconds)
+            await self._wait_before_request()
 
             # The pauses and the reading of robots.txt do not use up the time.
             start_seconds = self._parts.read_clock()
@@ -262,8 +303,12 @@ class _Crawl:
             except CrawlFailedError as error:
                 self._robots_results[host] = error
             else:
-                self._robots_results[host] = await asyncio.to_thread(
+                robots_rules = await asyncio.to_thread(
                     parse_robots_rules, robots_file, self._product_name
+                )
+                self._robots_results[host] = robots_rules
+                self._crawl_delay_seconds = max(
+                    self._crawl_delay_seconds, robots_rules.crawl_delay_seconds
                 )
 
         robots_result = self._robots_results[host]
@@ -271,9 +316,12 @@ class _Crawl:
             raise create_crawl_error(robots_result.reason, robots_result.status_code)
         return robots_result
 
-    async def _wait_before_request(self, pause_seconds: float) -> None:
+    async def _wait_before_request(self) -> None:
         if self._last_request_end_seconds is None:
             return
+        pause_seconds = min(
+            max(MIN_PAUSE_SECONDS, self._crawl_delay_seconds), MAX_PAUSE_SECONDS
+        )
         # A pause that ends after the crawl would be useless waiting.
         next_request_seconds = self._last_request_end_seconds + pause_seconds
         if next_request_seconds >= self._end_seconds:
@@ -388,6 +436,17 @@ def build_web_crawler(settings: Settings) -> HttpWebCrawler:
     return HttpWebCrawler(settings.crawler_user_agent, settings.crawler_timeout_seconds)
 
 
+def _normalize_page_address(address: str) -> str:
+    try:
+        normalized_address = normalize_public_web_address(address)
+    except PublicWebAddressFormatError, PublicWebAddressTooLongError:
+        normalized_address = None
+    if normalized_address is None:
+        # Nothing is logged, because this address has no safe host.
+        raise create_crawl_error(CrawlFailureReason.ADDRESS_REFUSED)
+    return normalized_address
+
+
 async def _take_redirect_link(response: httpx.Response) -> None:
     # httpx reads `Location` even when it does not follow it, and a broken link
     # looks like a network error then. So it never sees the header.
@@ -455,7 +514,13 @@ async def _read_robots_file(response: httpx.Response) -> bytes:
     return bytes(content)
 
 
-async def _read_document(response: httpx.Response) -> _DocumentAnswer:
+async def _read_linked_pdf(response: httpx.Response) -> _DocumentAnswer:
+    return await _read_document(response, needs_pdf=True)
+
+
+async def _read_document(
+    response: httpx.Response, *, needs_pdf: bool = False
+) -> _DocumentAnswer:
     _check_answer(response)
 
     # The size is counted while reading, because `Content-Length` can be wrong
@@ -465,25 +530,26 @@ async def _read_document(response: httpx.Response) -> _DocumentAnswer:
     async for part in response.aiter_raw():
         content += part
         if kind is None and len(content) >= KIND_BYTES:
-            kind = _find_document_kind(content, response)
+            kind = _find_document_kind(content, response, needs_pdf=needs_pdf)
         if kind is not None and len(content) > MAX_DOCUMENT_BYTES[kind]:
             raise create_crawl_error(CrawlFailureReason.TOO_LARGE)
 
     # A very short page has no more bytes than this.
     if kind is None:
-        kind = _find_document_kind(content, response)
+        kind = _find_document_kind(content, response, needs_pdf=needs_pdf)
     charset = _read_charset(response) if kind == CrawledDocumentKind.HTML else None
     return _DocumentAnswer(kind, bytes(content), charset)
 
 
 def _find_document_kind(
-    content: bytearray, response: httpx.Response
+    content: bytearray, response: httpx.Response, *, needs_pdf: bool
 ) -> CrawledDocumentKind:
     # Only its first bytes make a PDF. The content type proves nothing.
     if detect_file_type(bytes(content[:KIND_BYTES])) == UploadedFileType.PDF:
         return CrawledDocumentKind.PDF
+    # A link to a PDF can lead to an HTML page, for example an error page.
     content_type = response.headers.get("Content-Type", "").partition(";")[0]
-    if content_type.strip().lower() in HTML_CONTENT_TYPES:
+    if not needs_pdf and content_type.strip().lower() in HTML_CONTENT_TYPES:
         return CrawledDocumentKind.HTML
     raise create_crawl_error(CrawlFailureReason.WRONG_CONTENT_TYPE)
 
