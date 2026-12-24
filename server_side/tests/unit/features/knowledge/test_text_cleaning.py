@@ -38,7 +38,7 @@ CLEANING_STORY = "RAG §4"
         ("Kranken\u00adkasse", "Krankenkasse"),
         ("Kranken\u200b\u200c\u200d\u2060\ufeffkasse", "Krankenkasse"),
         ("Kranken\x00\x07\x7f\u0090kasse", "Krankenkasse"),
-        ("Kranken\ue000\ud800kasse", "Krankenkasse"),
+        ("Kranken\ue000kasse", "Krankenkasse"),
         # Spaces.
         ("5\u00a0Euro\u2009und\u202f2\u3000Euro\tmehr", "5 Euro und 2 Euro mehr"),
         ("  viel   Platz  ", "viel Platz"),
@@ -54,6 +54,13 @@ def test_clean_text_cleans_the_characters(text: str, cleaned_text: str) -> None:
     allure.dynamic.story(CLEANING_STORY)
 
     assert clean_text(text) == cleaned_text
+
+
+def test_clean_text_removes_half_of_a_surrogate_pair() -> None:
+    allure.dynamic.story(CLEANING_STORY)
+
+    # Not a parameter: the Allure report cannot store it (RULES §10.3).
+    assert clean_text("Kranken\ud800kasse") == "Krankenkasse"
 
 
 @pytest.mark.parametrize(
