@@ -352,6 +352,7 @@
   "fieldErrors": {
     "required": "Please fill in this field.",
     "too_long": "This entry is too long.",
+    "out_of_range": "This number is outside the allowed range.",
     "too_short": "The text is too short.",
     "invalid_format": "This entry has a wrong format.",
     "invalid_date": "This date does not exist.",
