@@ -64,6 +64,7 @@ from tests.support.in_memory_rate_limit_counter_store import (
 )
 from tests.support.manual_clock import ManualClock
 from tests.support.mfa_factors import empty_mfa_factors
+from tests.support.observed_storage_adapter import ObservedStorageAdapter
 
 
 def _describe_authenticated_user(
@@ -157,6 +158,16 @@ def fake_leaked_password_checker() -> FakeLeakedPasswordChecker:
 
 
 @pytest.fixture
+def storage_adapter() -> ObservedStorageAdapter:
+    """Give an empty file storage in memory for the app.
+
+    Returns:
+        The fake. A test can read its files and stop a request in the middle.
+    """
+    return ObservedStorageAdapter()
+
+
+@pytest.fixture
 def registration_application(
     test_database_engine: AsyncEngine,
     rate_limit_counter_store: InMemoryRateLimitCounterStore,
@@ -212,6 +223,7 @@ def access_level_application(
     rate_limit_counter_store: InMemoryRateLimitCounterStore,
     fake_authentication_adapter: FakeAuthenticationAdapter,
     fake_leaked_password_checker: FakeLeakedPasswordChecker,
+    storage_adapter: ObservedStorageAdapter,
 ) -> FastAPI:
     """Give the real app with the test-only routes.
 
@@ -221,6 +233,7 @@ def access_level_application(
         rate_limit_counter_store: The counter store of the rate limiter.
         fake_authentication_adapter: The fake that replaces the Supabase adapter.
         fake_leaked_password_checker: Replaces Have I Been Pwned.
+        storage_adapter: The file storage in memory.
 
     Returns:
         The app. A test can change its state, for example the rate limit groups.
@@ -248,6 +261,9 @@ def access_level_application(
 
     # The route `POST /api/v1/me/password` checks every new password (T-391).
     application.state.leaked_password_checker = fake_leaked_password_checker
+
+    # The admin routes store and delete the PDFs of knowledge sources (T-173).
+    application.state.storage_adapter = storage_adapter
 
     # One route per access level. Each one shows what its dependency gave
     # it (API_DESIGN §2.2).

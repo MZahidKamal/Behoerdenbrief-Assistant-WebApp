@@ -39,12 +39,13 @@ def build_knowledge_source_column_values(
     is_failed = indexing_status == IndexingStatus.FAILED
     unique_name = uuid4().hex
     source_url = f"https://amt.example.test/{unique_name}"
+    storage_path = f"{authority_id}/{uuid4()}"
     invented_column_values: dict[str, object] = {
         "authority_id": authority_id,
         "source_type": source_type,
         "title": "Erfundene Quelle",
         "source_url": source_url if source_type == "url" else None,
-        "storage_path": f"sources/{unique_name}.pdf" if source_type == "pdf" else None,
+        "storage_path": storage_path if source_type == "pdf" else None,
         "text_content": "Ein erfundener Text." if source_type == "text" else None,
         "indexing_status": indexing_status,
         "error_code": "fetch_failed" if is_failed else None,

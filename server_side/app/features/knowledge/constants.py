@@ -58,9 +58,14 @@ RECRAWL_INTERVAL_DEFAULT_DAYS = 30
 RECRAWL_INTERVAL_MIN_DAYS = 1
 RECRAWL_INTERVAL_MAX_DAYS = 365
 
+# The longest PDF of a source. Official brochures are much longer than a
+# letter, which has at most 10 pages (API_DESIGN §5.3, MEMORY D-220).
+MAX_KNOWLEDGE_SOURCE_PDF_PAGES = 500
+
 
 class KnowledgeErrorCode(StrEnum):
     """The own error codes of the admin routes (API_DESIGN §5.3)."""
 
     KNOWLEDGE_SOURCE_URL_EXISTS = "knowledge_source_url_exists"
     FIELD_NOT_ALLOWED_FOR_SOURCE_TYPE = "field_not_allowed_for_source_type"
+    KNOWLEDGE_SOURCE_PDF_TOO_LONG = "knowledge_source_pdf_too_long"

@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
+from fastapi import UploadFile
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -158,6 +159,37 @@ class KnowledgeSourceUpdateRequest(BaseModel):
     def refuse_null(cls, value: object) -> object:
         """Refuse a sent `null` with `refuse_null_value`."""
         return refuse_null_value(value)
+
+
+class KnowledgeSourcePdfCreateRequest(BaseModel):
+    """The form of `POST /api/v1/admin/knowledge-sources/pdf-uploads`.
+
+    The checks of the file itself are in the service (API_DESIGN §5.3).
+
+    Attributes:
+        authority_id: The authority that owns the source.
+        title: The name of the source, 1-300 characters.
+        file: One PDF. Its name and content type are never used, because a
+            client can write anything there (SECURITY §7, §8).
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    authority_id: UUID
+    title: SourceTitle
+    file: UploadFile
+
+
+class KnowledgeSourcePdfReplaceRequest(BaseModel):
+    """The form of `POST /api/v1/admin/knowledge-sources/{id}/pdf-file`.
+
+    Attributes:
+        file: The new PDF. Its name and content type are never used.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    file: UploadFile
 
 
 class ApplicationSettingsUpdateRequest(BaseModel):

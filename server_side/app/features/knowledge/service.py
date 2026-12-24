@@ -2,17 +2,33 @@
 
 The counts for the `authorities` feature are in `source_count_service.py`. That
 module may not import another feature, and this one does (MEMORY D-218).
+
+The storage is not part of the database transaction. A new file is stored
+before its row is written, and an old file is deleted after the commit. So a
+row never misses its file (MEMORY D-220).
 """
 
+import asyncio
 import hashlib
-from collections.abc import Mapping, Sequence
+import logging
+from collections.abc import AsyncIterator, Mapping, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import datetime
+from functools import partial
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.database import run_after_commit
+from app.core.file_storage import store_public_source_file
 from app.core.pagination import PaginationParameters
+from app.core.uploaded_file_checks import (
+    TooManyPagesError,
+    UnsupportedFileTypeError,
+    UploadedFileType,
+    check_uploaded_files,
+)
 from app.features.admin.constants import AdminAuditActionType
 from app.features.admin.service import (
     AdminAuditRepository,
@@ -21,14 +37,28 @@ from app.features.admin.service import (
 )
 from app.features.authorities.service import require_authority_by_id
 from app.features.knowledge import repository
-from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
+from app.features.knowledge.constants import (
+    MAX_KNOWLEDGE_SOURCE_PDF_PAGES,
+    IndexingStatus,
+    KnowledgeSourceType,
+)
 from app.features.knowledge.exceptions import (
     FieldNotAllowedForSourceTypeError,
+    KnowledgeSourceFileTypeError,
     KnowledgeSourceIsProcessingError,
     KnowledgeSourceNotFoundError,
+    KnowledgeSourcePdfTooLongError,
+    KnowledgeSourceStorageUnavailableError,
     KnowledgeSourceUrlExistsError,
 )
 from app.features.knowledge.models import KnowledgeSource
+from app.integrations.storage.base import (
+    StorageAdapter,
+    StorageBucket,
+    StorageUnavailableError,
+)
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -179,13 +209,62 @@ def _describe_text_for_audit_log(text_content: str) -> dict[str, object]:
 
 @dataclass(frozen=True, kw_only=True)
 class NewKnowledgeSource:
-    """The checked values of a new text or URL source (API_DESIGN §5.3)."""
+    """The checked values of a new source (API_DESIGN §5.3).
+
+    Exactly the content of its type is set. A PDF has a storage path, and that
+    path never leaves the service.
+    """
 
     authority_id: UUID
     source_type: KnowledgeSourceType
     title: str
-    source_url: str | None
-    text_content: str | None
+    source_url: str | None = None
+    text_content: str | None = None
+    storage_path: str | None = None
+
+
+async def _save_and_log_new_source(
+    database_session: AsyncSession,
+    *,
+    admin_audit_repository: AdminAuditRepository,
+    admin_user_id: UUID,
+    new_source: NewKnowledgeSource,
+    logged_content: Mapping[str, object],
+) -> AdminKnowledgeSource:
+    knowledge_source = await repository.create_source(
+        database_session,
+        authority_id=new_source.authority_id,
+        source_type=new_source.source_type,
+        title=new_source.title,
+        source_url=new_source.source_url,
+        text_content=new_source.text_content,
+        storage_path=new_source.storage_path,
+    )
+    if knowledge_source is None:
+        raise KnowledgeSourceUrlExistsError
+
+    # `knowledge_sources` holds only public information, so its values may be
+    # logged (DATA_MODEL §3.10).
+    new_values: dict[str, object] = {
+        "authority_id": str(knowledge_source.authority_id),
+        "source_type": knowledge_source.source_type,
+        "title": knowledge_source.title,
+        **logged_content,
+    }
+    await record_admin_action(
+        database_session,
+        admin_audit_repository=admin_audit_repository,
+        admin_user_id=admin_user_id,
+        action_type=AdminAuditActionType.CREATE,
+        target_model=KnowledgeSource,
+        target_id=knowledge_source.id,
+        field_changes={
+            field_name: FieldChange(old_value=None, new_value=new_value)
+            for field_name, new_value in new_values.items()
+        },
+    )
+    [admin_source] = await _build_admin_sources(database_session, [knowledge_source])
+    return admin_source
 
 
 async def create_source(
@@ -220,44 +299,241 @@ async def create_source(
         text_content=new_source.text_content,
     )
     await require_authority_by_id(database_session, new_source.authority_id)
-    knowledge_source = await repository.create_source(
-        database_session,
-        authority_id=new_source.authority_id,
-        source_type=new_source.source_type,
-        title=new_source.title,
-        source_url=new_source.source_url,
-        text_content=new_source.text_content,
-    )
-    if knowledge_source is None:
-        raise KnowledgeSourceUrlExistsError
-
-    # `knowledge_sources` holds only public information, so its values may be
-    # logged (DATA_MODEL §3.10).
-    new_values: dict[str, object] = {
-        "authority_id": str(knowledge_source.authority_id),
-        "source_type": knowledge_source.source_type,
-        "title": knowledge_source.title,
-    }
+    logged_content: dict[str, object] = {}
     if new_source.source_url is not None:
-        new_values["source_url"] = new_source.source_url
+        logged_content["source_url"] = new_source.source_url
     if new_source.text_content is not None:
-        new_values["text_content"] = _describe_text_for_audit_log(
+        logged_content["text_content"] = _describe_text_for_audit_log(
             new_source.text_content
         )
-    await record_admin_action(
+    return await _save_and_log_new_source(
         database_session,
         admin_audit_repository=admin_audit_repository,
         admin_user_id=admin_user_id,
-        action_type=AdminAuditActionType.CREATE,
-        target_model=KnowledgeSource,
-        target_id=knowledge_source.id,
-        field_changes={
-            field_name: FieldChange(old_value=None, new_value=new_value)
-            for field_name, new_value in new_values.items()
-        },
+        new_source=new_source,
+        logged_content=logged_content,
     )
-    [admin_source] = await _build_admin_sources(database_session, [knowledge_source])
-    return admin_source
+
+
+def _check_and_describe_pdf(file_content: bytes) -> dict[str, object]:
+    # Reads the whole file, so the caller runs it in a thread. The result is
+    # for the audit entry: size and hash prove which file it was, and the log
+    # never gets its content (DATA_MODEL §3.10).
+    try:
+        check_uploaded_files(
+            [file_content],
+            maximum_page_count=MAX_KNOWLEDGE_SOURCE_PDF_PAGES,
+            allowed_file_types={UploadedFileType.PDF},
+        )
+    except UnsupportedFileTypeError as error:
+        raise KnowledgeSourceFileTypeError from error
+    except TooManyPagesError as error:
+        raise KnowledgeSourcePdfTooLongError from error
+    return {
+        "byte_count": len(file_content),
+        "sha256": hashlib.sha256(file_content).hexdigest(),
+    }
+
+
+async def _store_pdf(
+    storage_adapter: StorageAdapter, authority_id: UUID, file_content: bytes
+) -> str:
+    try:
+        return await store_public_source_file(
+            file_content,
+            StorageBucket.SOURCES,
+            authority_id=authority_id,
+            storage_adapter=storage_adapter,
+        )
+    except StorageUnavailableError as error:
+        raise KnowledgeSourceStorageUnavailableError from error
+
+
+@asynccontextmanager
+async def _delete_new_file_after_an_error(
+    storage_adapter: StorageAdapter, storage_path: str
+) -> AsyncIterator[None]:
+    # The database takes its rows back after an error, but the storage does
+    # not know about it. `BaseException` also covers a request that is stopped.
+    # Known limit: a commit that fails comes later, so that file stays without
+    # a row. It is a public document (MEMORY D-220).
+    try:
+        yield
+    except BaseException:
+        try:
+            await storage_adapter.delete_files(StorageBucket.SOURCES, [storage_path])
+        except Exception as delete_error:
+            # Only the error type, never the path. The first error is the
+            # important one, so it goes on below.
+            logger.warning(
+                "A new file without a knowledge source could not be deleted (%s)",
+                type(delete_error).__name__,
+            )
+        raise
+
+
+def _delete_file_after_commit(
+    database_session: AsyncSession,
+    storage_adapter: StorageAdapter,
+    storage_path: str | None,
+) -> None:
+    # Before the commit, a rollback would leave a row without its file. When
+    # the delete fails, one ERROR line is written and the file stays. T-187
+    # makes a background task with new tries out of it.
+    if storage_path is not None:
+        run_after_commit(
+            database_session,
+            partial(
+                storage_adapter.delete_files, StorageBucket.SOURCES, [storage_path]
+            ),
+        )
+
+
+async def create_pdf_source(
+    database_session: AsyncSession,
+    *,
+    storage_adapter: StorageAdapter,
+    admin_audit_repository: AdminAuditRepository,
+    admin_user_id: UUID,
+    authority_id: UUID,
+    title: str,
+    file_content: bytes,
+) -> AdminKnowledgeSource:
+    """Store a PDF and save its source and its audit entry (PRD AD-02, AD-13).
+
+    The source is `pending`. T-185 sends the task that indexes it. No malware
+    scan runs here: only the worker reaches the scanner, and it scans the file
+    before it reads it (SECURITY §8).
+
+    Args:
+        database_session: The session of the current request.
+        storage_adapter: Stores the file, without encryption, because it is a
+            public official document.
+        admin_audit_repository: The audit write: the module
+            `app.features.admin.repository` or a fake.
+        admin_user_id: The id of the admin who acts.
+        authority_id: The authority that owns the source.
+        title: The title, already checked and trimmed.
+        file_content: The bytes of the file, not checked yet.
+
+    Returns:
+        The new source in the admin view, without the path of its file.
+
+    Raises:
+        FileTooLargeError: The file is larger than 10 MB.
+        KnowledgeSourceFileTypeError: The file is no PDF.
+        InvalidPdfError: The PDF is encrypted, damaged or not allowed.
+        KnowledgeSourcePdfTooLongError: The PDF has more than 500 pages.
+        AuthorityNotFoundError: No authority has this id.
+        KnowledgeSourceStorageUnavailableError: The storage is down.
+    """
+    file_description = await asyncio.to_thread(_check_and_describe_pdf, file_content)
+    await require_authority_by_id(database_session, authority_id)
+    storage_path = await _store_pdf(storage_adapter, authority_id, file_content)
+    async with _delete_new_file_after_an_error(storage_adapter, storage_path):
+        return await _save_and_log_new_source(
+            database_session,
+            admin_audit_repository=admin_audit_repository,
+            admin_user_id=admin_user_id,
+            new_source=NewKnowledgeSource(
+                authority_id=authority_id,
+                source_type=KnowledgeSourceType.PDF,
+                title=title,
+                storage_path=storage_path,
+            ),
+            logged_content={"file": file_description},
+        )
+
+
+def _require_replaceable_pdf_source(
+    knowledge_source: KnowledgeSource | None,
+) -> KnowledgeSource:
+    if knowledge_source is None:
+        raise KnowledgeSourceNotFoundError
+    if knowledge_source.source_type != KnowledgeSourceType.PDF:
+        raise FieldNotAllowedForSourceTypeError
+    if knowledge_source.indexing_status == IndexingStatus.PROCESSING:
+        raise KnowledgeSourceIsProcessingError
+    return knowledge_source
+
+
+async def replace_pdf_file(
+    database_session: AsyncSession,
+    *,
+    storage_adapter: StorageAdapter,
+    admin_audit_repository: AdminAuditRepository,
+    admin_user_id: UUID,
+    knowledge_source_id: UUID,
+    file_content: bytes,
+) -> AdminKnowledgeSource:
+    """Give a PDF source a new file and index it again (PRD AD-05, AD-13).
+
+    It is always a real change, also with the same bytes: the chunks are
+    deleted and the source is `pending` again. The old file is deleted after
+    the commit.
+
+    Args:
+        database_session: The session of the current request.
+        storage_adapter: Stores the new file and deletes the old one.
+        admin_audit_repository: The audit write: the module
+            `app.features.admin.repository` or a fake.
+        admin_user_id: The id of the admin who acts.
+        knowledge_source_id: The id of the source.
+        file_content: The bytes of the new file, not checked yet.
+
+    Returns:
+        The source in the admin view, without the path of its file.
+
+    Raises:
+        FileTooLargeError: The file is larger than 10 MB.
+        KnowledgeSourceFileTypeError: The file is no PDF.
+        InvalidPdfError: The PDF is encrypted, damaged or not allowed.
+        KnowledgeSourcePdfTooLongError: The PDF has more than 500 pages.
+        KnowledgeSourceNotFoundError: No source has this id.
+        FieldNotAllowedForSourceTypeError: The source is no PDF source.
+        KnowledgeSourceIsProcessingError: The worker reads the source now.
+        KnowledgeSourceStorageUnavailableError: The storage is down.
+    """
+    file_description = await asyncio.to_thread(_check_and_describe_pdf, file_content)
+
+    # The first look has no lock, because an upload can take a minute and
+    # nobody may wait so long for the row.
+    knowledge_source = _require_replaceable_pdf_source(
+        await repository.get_source_by_id(database_session, knowledge_source_id)
+    )
+    new_storage_path = await _store_pdf(
+        storage_adapter, knowledge_source.authority_id, file_content
+    )
+    async with _delete_new_file_after_an_error(storage_adapter, new_storage_path):
+        # Meanwhile, the source can be deleted, started by the worker, or have
+        # another new file. So everything is read and checked again.
+        locked_source = _require_replaceable_pdf_source(
+            await repository.get_source_by_id_for_update(
+                database_session, knowledge_source_id
+            )
+        )
+        old_storage_path = locked_source.storage_path
+        await repository.update_source_and_restart_indexing(
+            database_session,
+            knowledge_source=locked_source,
+            changed_values={"storage_path": new_storage_path},
+        )
+        await repository.delete_chunks_of_source(database_session, knowledge_source_id)
+        await record_admin_action(
+            database_session,
+            admin_audit_repository=admin_audit_repository,
+            admin_user_id=admin_user_id,
+            action_type=AdminAuditActionType.UPDATE,
+            target_model=KnowledgeSource,
+            target_id=knowledge_source_id,
+            # The size and the hash of the old file are in the entry before.
+            field_changes={
+                "file": FieldChange(old_value=None, new_value=file_description)
+            },
+        )
+        _delete_file_after_commit(database_session, storage_adapter, old_storage_path)
+        [admin_source] = await _build_admin_sources(database_session, [locked_source])
+        return admin_source
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -377,6 +653,7 @@ async def change_source(
 async def delete_source(
     database_session: AsyncSession,
     *,
+    storage_adapter: StorageAdapter,
     admin_audit_repository: AdminAuditRepository,
     admin_user_id: UUID,
     knowledge_source_id: UUID,
@@ -384,10 +661,12 @@ async def delete_source(
     """Delete a source with its chunks and log it together (PRD AD-05, AD-13).
 
     It works in every status. A worker that reads the source at this moment
-    finds no row any more when it wants to save (TASKS T-184, T-185).
+    finds no row any more when it wants to save (TASKS T-184, T-185). The file
+    of a PDF source is deleted after the commit.
 
     Args:
         database_session: The session of the current request.
+        storage_adapter: Deletes the file of a PDF source.
         admin_audit_repository: The audit write: the module
             `app.features.admin.repository` or a fake.
         admin_user_id: The id of the admin who acts.
@@ -408,6 +687,8 @@ async def delete_source(
         "title": knowledge_source.title,
         "source_url": knowledge_source.source_url,
     }
+    # The path is lost with the row, and it is never logged.
+    storage_path = knowledge_source.storage_path
     await repository.delete_source(database_session, knowledge_source_id)
     await record_admin_action(
         database_session,
@@ -421,3 +702,4 @@ async def delete_source(
             for field_name, old_value in old_values.items()
         },
     )
+    _delete_file_after_commit(database_session, storage_adapter, storage_path)

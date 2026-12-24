@@ -7,10 +7,12 @@ from datetime import timedelta
 from typing import Any
 from uuid import UUID
 
+import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.features.admin import repository as admin_repository
 from app.features.admin.models import AdminAuditLog
 from app.features.users.constants import UserRole
 from tests.support.authenticated_requests import (
@@ -70,3 +72,16 @@ async def read_audit_rows(
             .order_by(AdminAuditLog.created_at)
         )
         return [dict(row) for row in result.mappings()]
+
+
+def fail_every_audit_entry(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Make every audit entry of the app fail with a `RuntimeError`.
+
+    Args:
+        monkeypatch: Undoes the change after the test.
+    """
+
+    async def fail_to_write(*_arguments: object) -> None:
+        raise RuntimeError("The audit entry cannot be written.")
+
+    monkeypatch.setattr(admin_repository, "add_admin_audit_log", fail_to_write)

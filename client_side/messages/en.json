@@ -72,6 +72,7 @@
     "authority_name_exists": "An authority with this name already exists.",
     "field_not_allowed_for_source_type": "This field cannot be used for this source type.",
     "knowledge_source_url_exists": "This authority already has a source with this address.",
+    "knowledge_source_pdf_too_long": "The PDF may have at most 500 pages.",
     "active_trial_plan_exists": "Another trial plan is already active.",
     "price_not_allowed_for_trial_plan": "A trial plan cannot have a price.",
     "robots_disallowed": "The website does not allow reading this page.",

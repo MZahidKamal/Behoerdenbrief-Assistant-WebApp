@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.17
+**Document Version:** 1.18
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -536,7 +536,13 @@ Edit:         Admin changes title or text, replaces PDF or changes URL → old c
               Refused with invalid_state while the source is processing; same values → nothing happens
 
 Delete:       Admin confirms → source and all its chunks deleted immediately, in every status
-              → enqueue delete_source_files (removes stored files)
+              → after the commit: stored file deleted (T-187: task delete_source_files)
+
+PDF upload:   check file → check authority or source, without a lock → upload
+              → new source: write row and audit entry
+              → new file: lock the source, read and check it again, write; after the commit
+                the old file is deleted
+              An error after the upload → the new file is deleted again
 ```
 
 The admin routes save the source, its chunks and the audit entry in one transaction. They send no task yet: T-185 adds this, after the commit. A source can be deleted while the worker reads it. So the worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (T-184, T-185, MEMORY D-219).
@@ -1395,3 +1401,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-24 | 1.15 | §11.1: `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) exist in the code and are optional until T-149; `fake` is refused in production; §8: authority recognition uses the text model, not the vision model (T-152, MEMORY D-071, D-077) |
 | 2026-12-24 | 1.16 | §3.1: new package pgvector (Python); §4.2: `source_count_service.py` of `knowledge`, without an import circle to `authorities`; §11.1: `EMBEDDING_DIMENSION` is no setting any more, the 768 is a constant in the code (T-167, T-168, MEMORY D-218) |
 | 2026-12-24 | 1.17 | §4.1: `core/public_web_address.py`; §4.2: `application_settings_service.py` of `knowledge`; §7.3: when a source can be changed and deleted, one transaction, and what the worker checks before it saves (T-171, T-172, T-174, MEMORY D-219) |
+| 2026-12-24 | 1.18 | §7.3: the order of a PDF upload, and stored files are deleted after the commit (T-173, MEMORY D-220) |

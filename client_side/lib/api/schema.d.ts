@@ -457,12 +457,14 @@ export interface paths {
          *
          *     Access: Admin. It works in every status and cannot be undone. The token
          *     usages of the source stay. The source is deleted and logged in the same
-         *     database transaction (PRD AD-13). An unknown id gives `404 not_found`.
+         *     database transaction (PRD AD-13); the file of a PDF source is deleted after
+         *     it. An unknown id gives `404 not_found`.
          *
          *     Args:
          *         knowledge_source_id: The id of the source.
          *         admin_user: The admin account; its id goes into the audit entry.
          *         database_session: The session of the request.
+         *         storage_adapter: Deletes the file of a PDF source.
          */
         delete: operations["delete_knowledge_source"];
         options?: never;
@@ -490,6 +492,83 @@ export interface paths {
          *         The source after the change, without its text.
          */
         patch: operations["update_knowledge_source"];
+        trace?: never;
+    };
+    "/api/v1/admin/knowledge-sources/pdf-uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Upload Knowledge Source Pdf
+         * @description Add a PDF source to an authority (API_DESIGN §5.3).
+         *
+         *     Access: Admin. The authority may be inactive. The new source is `pending`.
+         *     The source and its audit entry are saved in the same database transaction
+         *     (PRD AD-13). A file over 10 MB gives `413 file_too_large`, a file that is
+         *     no PDF gives `415 unsupported_file_type`, a PDF that is encrypted, damaged
+         *     or has parts that are not allowed gives `422 invalid_pdf`, and more than
+         *     500 pages give `422 knowledge_source_pdf_too_long`. An unknown authority
+         *     gives `422 authority_not_found`. When the storage is down, nothing is saved
+         *     (`503 service_unavailable`).
+         *
+         *     Args:
+         *         pdf_create_request: The checked text fields and the file.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *         storage_adapter: Stores the file.
+         *
+         *     Returns:
+         *         The new source.
+         */
+        post: operations["upload_knowledge_source_pdf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/knowledge-sources/{knowledge_source_id}/pdf-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Replace Knowledge Source Pdf
+         * @description Replace the PDF of a source and index it again (API_DESIGN §5.3).
+         *
+         *     Access: Admin. It is always a real change, also with the same file: the old
+         *     chunks are gone and the source is `pending` again. The change and its audit
+         *     entry are saved in the same database transaction (PRD AD-13); the old file
+         *     is deleted after it. The file has the same checks and errors as a new one.
+         *     An unknown id gives `404 not_found`, a text or URL source gives
+         *     `422 field_not_allowed_for_source_type`, and a source that is `processing`
+         *     gives `409 invalid_state`. When the storage is down, nothing is saved
+         *     (`503 service_unavailable`).
+         *
+         *     Args:
+         *         knowledge_source_id: The id of the source.
+         *         pdf_replace_request: The form with the new file.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *         storage_adapter: Stores the new file and deletes the old one.
+         *
+         *     Returns:
+         *         The source after the change.
+         */
+        post: operations["replace_knowledge_source_pdf"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/admin/settings": {
@@ -816,6 +895,46 @@ export interface components {
          * @enum {string}
          */
         KnowledgeSourceErrorCode: "robots_disallowed" | "fetch_failed" | "no_text_layer" | "empty_content" | "embedding_failed" | "internal_error";
+        /**
+         * KnowledgeSourcePdfCreateRequest
+         * @description The form of `POST /api/v1/admin/knowledge-sources/pdf-uploads`.
+         *
+         *     The checks of the file itself are in the service (API_DESIGN §5.3).
+         *
+         *     Attributes:
+         *         authority_id: The authority that owns the source.
+         *         title: The name of the source, 1-300 characters.
+         *         file: One PDF. Its name and content type are never used, because a
+         *             client can write anything there (SECURITY §7, §8).
+         */
+        KnowledgeSourcePdfCreateRequest: {
+            /**
+             * Authority Id
+             * Format: uuid
+             */
+            authority_id: string;
+            /** Title */
+            title: string;
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
+        /**
+         * KnowledgeSourcePdfReplaceRequest
+         * @description The form of `POST /api/v1/admin/knowledge-sources/{id}/pdf-file`.
+         *
+         *     Attributes:
+         *         file: The new PDF. Its name and content type are never used.
+         */
+        KnowledgeSourcePdfReplaceRequest: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+        };
         /**
          * KnowledgeSourceResponse
          * @description One knowledge source in the admin view (API_DESIGN §5.3).
@@ -1671,6 +1790,74 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": components["schemas"]["KnowledgeSourceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_knowledge_source_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["KnowledgeSourcePdfCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    replace_knowledge_source_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                knowledge_source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["KnowledgeSourcePdfReplaceRequest"];
             };
         };
         responses: {

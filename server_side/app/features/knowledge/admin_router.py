@@ -4,17 +4,21 @@ The app includes this router with the prefix `/api/v1/admin` (API_DESIGN §5).
 Every route needs an admin with the second factor.
 """
 
-from typing import Annotated
+from collections import Counter
+from typing import Annotated, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Form, Request, UploadFile, status
+from fastapi.exceptions import RequestValidationError
 
-from app.core.dependencies import AdminUser, DatabaseSession
+from app.core.dependencies import AdminUser, DatabaseSession, get_storage_adapter
+from app.core.exceptions import FieldErrorCode
 from app.core.pagination import (
     PaginatedResponse,
     PaginationParameters,
     get_pagination_parameters,
 )
+from app.core.uploaded_file_checks import MAX_UPLOADED_FILE_BYTES
 from app.features.admin import repository as admin_repository
 from app.features.knowledge import application_settings_service, service
 from app.features.knowledge.constants import IndexingStatus
@@ -22,11 +26,55 @@ from app.features.knowledge.schemas import (
     ApplicationSettingsResponse,
     ApplicationSettingsUpdateRequest,
     KnowledgeSourceCreateRequest,
+    KnowledgeSourcePdfCreateRequest,
+    KnowledgeSourcePdfReplaceRequest,
     KnowledgeSourceResponse,
     KnowledgeSourceUpdateRequest,
 )
+from app.integrations.storage.base import StorageAdapter
 
 router = APIRouter(tags=["admin"])
+
+# Only this form type can carry a file. Without it, the API documentation
+# would name the type of a form without files.
+_FORM_WITH_FILE_MEDIA_TYPE: Final = "multipart/form-data"
+
+
+async def refuse_repeated_form_fields(request: Request, admin_user: AdminUser) -> None:
+    """Refuse a form that has the same field more than once.
+
+    FastAPI would silently take the last value. With two files, the admin
+    would not know which one was saved. The access check runs first, so a
+    stranger learns nothing about the form.
+
+    Args:
+        request: The current request. FastAPI has already read its form, so
+            nothing is read a second time.
+        admin_user: Only here so that the access check runs first.
+
+    Raises:
+        RequestValidationError: A field was sent more than once
+            (`422 validation_failed` with the pointer of each such field).
+    """
+    form = await request.form()
+    field_counts = Counter(field_name for field_name, _ in form.multi_items())
+    field_errors = [
+        {
+            "type": FieldErrorCode.INVALID_FORMAT,
+            "loc": ("body", field_name),
+            "msg": "The field was sent more than once.",
+        }
+        for field_name, field_count in field_counts.items()
+        if field_count > 1
+    ]
+    if field_errors:
+        raise RequestValidationError(field_errors)
+
+
+async def _read_file_up_to_the_limit(uploaded_file: UploadFile) -> bytes:
+    # One byte more than allowed is enough for the check to see that the file
+    # is too large. The rest never gets into the memory.
+    return await uploaded_file.read(MAX_UPLOADED_FILE_BYTES + 1)
 
 
 @router.get("/knowledge-sources", operation_id="list_knowledge_sources")
@@ -186,6 +234,99 @@ async def update_knowledge_source(
     return KnowledgeSourceResponse.model_validate(admin_source, from_attributes=True)
 
 
+@router.post(
+    "/knowledge-sources/pdf-uploads",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="upload_knowledge_source_pdf",
+    dependencies=[Depends(refuse_repeated_form_fields)],
+)
+async def upload_knowledge_source_pdf(
+    pdf_create_request: Annotated[
+        KnowledgeSourcePdfCreateRequest, Form(media_type=_FORM_WITH_FILE_MEDIA_TYPE)
+    ],
+    admin_user: AdminUser,
+    database_session: DatabaseSession,
+    storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
+) -> KnowledgeSourceResponse:
+    """Add a PDF source to an authority (API_DESIGN §5.3).
+
+    Access: Admin. The authority may be inactive. The new source is `pending`.
+    The source and its audit entry are saved in the same database transaction
+    (PRD AD-13). A file over 10 MB gives `413 file_too_large`, a file that is
+    no PDF gives `415 unsupported_file_type`, a PDF that is encrypted, damaged
+    or has parts that are not allowed gives `422 invalid_pdf`, and more than
+    500 pages give `422 knowledge_source_pdf_too_long`. An unknown authority
+    gives `422 authority_not_found`. When the storage is down, nothing is saved
+    (`503 service_unavailable`).
+
+    Args:
+        pdf_create_request: The checked text fields and the file.
+        admin_user: The admin account; its id goes into the audit entry.
+        database_session: The session of the request.
+        storage_adapter: Stores the file.
+
+    Returns:
+        The new source.
+    """
+    admin_source = await service.create_pdf_source(
+        database_session,
+        storage_adapter=storage_adapter,
+        admin_audit_repository=admin_repository,
+        admin_user_id=admin_user.user.id,
+        authority_id=pdf_create_request.authority_id,
+        title=pdf_create_request.title,
+        file_content=await _read_file_up_to_the_limit(pdf_create_request.file),
+    )
+    return KnowledgeSourceResponse.model_validate(admin_source, from_attributes=True)
+
+
+@router.post(
+    "/knowledge-sources/{knowledge_source_id}/pdf-file",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="replace_knowledge_source_pdf",
+    dependencies=[Depends(refuse_repeated_form_fields)],
+)
+async def replace_knowledge_source_pdf(
+    knowledge_source_id: UUID,
+    pdf_replace_request: Annotated[
+        KnowledgeSourcePdfReplaceRequest, Form(media_type=_FORM_WITH_FILE_MEDIA_TYPE)
+    ],
+    admin_user: AdminUser,
+    database_session: DatabaseSession,
+    storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
+) -> KnowledgeSourceResponse:
+    """Replace the PDF of a source and index it again (API_DESIGN §5.3).
+
+    Access: Admin. It is always a real change, also with the same file: the old
+    chunks are gone and the source is `pending` again. The change and its audit
+    entry are saved in the same database transaction (PRD AD-13); the old file
+    is deleted after it. The file has the same checks and errors as a new one.
+    An unknown id gives `404 not_found`, a text or URL source gives
+    `422 field_not_allowed_for_source_type`, and a source that is `processing`
+    gives `409 invalid_state`. When the storage is down, nothing is saved
+    (`503 service_unavailable`).
+
+    Args:
+        knowledge_source_id: The id of the source.
+        pdf_replace_request: The form with the new file.
+        admin_user: The admin account; its id goes into the audit entry.
+        database_session: The session of the request.
+        storage_adapter: Stores the new file and deletes the old one.
+
+    Returns:
+        The source after the change.
+    """
+    admin_source = await service.replace_pdf_file(
+        database_session,
+        storage_adapter=storage_adapter,
+        admin_audit_repository=admin_repository,
+        admin_user_id=admin_user.user.id,
+        knowledge_source_id=knowledge_source_id,
+        file_content=await _read_file_up_to_the_limit(pdf_replace_request.file),
+    )
+    return KnowledgeSourceResponse.model_validate(admin_source, from_attributes=True)
+
+
 @router.delete(
     "/knowledge-sources/{knowledge_source_id}",
     status_code=status.HTTP_204_NO_CONTENT,
@@ -195,20 +336,24 @@ async def delete_knowledge_source(
     knowledge_source_id: UUID,
     admin_user: AdminUser,
     database_session: DatabaseSession,
+    storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
 ) -> None:
     """Delete a knowledge source with its chunks (API_DESIGN §5.3).
 
     Access: Admin. It works in every status and cannot be undone. The token
     usages of the source stay. The source is deleted and logged in the same
-    database transaction (PRD AD-13). An unknown id gives `404 not_found`.
+    database transaction (PRD AD-13); the file of a PDF source is deleted after
+    it. An unknown id gives `404 not_found`.
 
     Args:
         knowledge_source_id: The id of the source.
         admin_user: The admin account; its id goes into the audit entry.
         database_session: The session of the request.
+        storage_adapter: Deletes the file of a PDF source.
     """
     await service.delete_source(
         database_session,
+        storage_adapter=storage_adapter,
         admin_audit_repository=admin_repository,
         admin_user_id=admin_user.user.id,
         knowledge_source_id=knowledge_source_id,

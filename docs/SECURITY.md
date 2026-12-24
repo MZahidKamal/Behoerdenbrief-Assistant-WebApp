@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.45
+**Document Version:** 0.46
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -164,7 +164,7 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 | Overwriting | An upload never overwrites a file; an existing path is an error |
 | Viewing and download | No signed storage URLs. After an ownership check the API issues a **one-time download token valid for 15 minutes**, stored in Redis only as its SHA-256 hash; the download endpoint takes the token (one `GETDEL`, so two requests can never both use it), decrypts the file and sends it with `Content-Disposition` and `Cache-Control: no-store`. The file name has only safe ASCII characters. If Redis is down, nothing is given out (`503`). The endpoint sends the whole file in one response and does not offer partial (range) requests, so a single-use token works for the PDF preview: Chrome 158, Edge 159 and Firefox 162 on Windows show the PDF with one request. The download button of the viewer in Chrome and Edge sends a second request and gets `404`; Safari and iPhone are not tested (MEMORY D-215, K-100) |
 | PDF preview | The preview frame loads the same token-protected download endpoint. Download responses shown inline (PDF preview, original page view) may be framed only by the frontend origin (`frame-ancestors` with `FRONTEND_BASE_URL`); on phones the screen also offers "open in a new tab" (SCREENS §9 SC-O6) |
-| Deletion | Files are deleted together with their rows (DATA_MODEL §4, ARCHITECTURE §7.4) |
+| Deletion | Files are deleted together with their rows (DATA_MODEL §4, ARCHITECTURE §7.4). The file of a knowledge source is deleted only after the commit, so a rollback never leaves a row without its file. An error after an upload deletes the new file again. A failed commit can leave a public PDF without a row (accepted, MEMORY D-220) |
 
 ## 8. File Upload
 
@@ -179,6 +179,8 @@ Steps 1 to 4 run in the API request, in this order and in a thread; any failure 
 | 5. Image cleaning | Not built yet (T-134, T-135; MEMORY K-96). Images are decoded and re-encoded (Pillow), which removes metadata such as GPS location (EXIF) and broken data |
 | 6. Malware scan | **ClamAV** scans every file in the worker before any other processing; an infected file is deleted and the letter is set to `failed` with error code `malware_detected`. **Fail closed:** if the scanner or its signatures are unavailable, the task retries and the file is never processed unscanned. The scanner and its adapter are built (T-137, T-138); the letter task uses them from T-219 on |
 | 7. Storage | Encrypted (§5.2) under a generated path (§7) |
+
+PDFs of knowledge sources (T-173, MEMORY D-220) pass steps 1 to 3 with these differences: one file, only the type PDF, at most 500 pages, stored without encryption because they are public documents. The API does not scan them, because only the worker reaches the scanner. The worker scans such a file before it reads it (T-185); until then nothing reads it.
 
 - Uploaded content is never executed, rendered as HTML, or served from the frontend domain.
 
@@ -513,3 +515,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-24 | 0.43 | §10: how untrusted text is escaped, and the known limit of text inside a page image (T-155, MEMORY D-075) |
 | 2026-12-24 | 0.44 | §10a.1: how the scope of a tool is enforced in code (T-163, MEMORY D-076) |
 | 2026-12-24 | 0.45 | §12: rule for web addresses that our server opens, checked when saved (T-171) and before each connection (T-175) (MEMORY D-219) |
+| 2026-12-24 | 0.46 | §7: when files of knowledge sources are deleted; §8: the differences for PDFs of knowledge sources, and that the worker scans them (T-173, MEMORY D-220) |

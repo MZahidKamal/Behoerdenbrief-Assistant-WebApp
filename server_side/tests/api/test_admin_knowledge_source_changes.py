@@ -13,11 +13,11 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
-from app.features.admin import repository as admin_repository
 from app.features.knowledge.models import KnowledgeSource
 from app.features.transactions.models import TokenUsage
 from tests.factories.transactions import build_token_usage
 from tests.support.admin_requests import (
+    fail_every_audit_entry,
     read_audit_rows,
     save_account_and_build_header,
 )
@@ -523,7 +523,7 @@ async def test_change_source_keeps_everything_when_the_audit_entry_fails(
         test_database_engine, signing_key
     )
     source_id = await _save_indexed_url_source(test_database_engine)
-    _fail_every_audit_entry(monkeypatch)
+    fail_every_audit_entry(monkeypatch)
 
     # Act
     response = await server_error_client.patch(
@@ -698,7 +698,7 @@ async def test_delete_source_keeps_it_when_the_audit_entry_fails(
         test_database_engine, signing_key
     )
     source_id = await save_source(test_database_engine, chunk_count=1)
-    _fail_every_audit_entry(monkeypatch)
+    fail_every_audit_entry(monkeypatch)
 
     # Act
     response = await server_error_client.delete(
@@ -709,10 +709,3 @@ async def test_delete_source_keeps_it_when_the_audit_entry_fails(
     assert response.status_code == 500
     assert await read_source(test_database_engine, source_id) is not None
     assert await count_chunks(test_database_engine, source_id) == 1
-
-
-def _fail_every_audit_entry(monkeypatch: pytest.MonkeyPatch) -> None:
-    async def fail_to_write(*_arguments: object) -> None:
-        raise RuntimeError("The audit entry cannot be written.")
-
-    monkeypatch.setattr(admin_repository, "add_admin_audit_log", fail_to_write)

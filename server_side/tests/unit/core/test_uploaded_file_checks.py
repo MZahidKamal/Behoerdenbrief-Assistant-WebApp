@@ -393,6 +393,42 @@ def test_check_files_uses_other_page_limit_when_caller_gives_one(
     assert type(error) is expected_error
 
 
+@pytest.mark.parametrize(
+    "file_type", [UploadedFileType.JPEG, UploadedFileType.PNG, UploadedFileType.HEIC]
+)
+def test_check_files_refuses_images_when_caller_allows_only_pdfs(
+    file_type: UploadedFileType, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+    read_files: list[bytes] = []
+
+    def count_pages(file_content: bytes) -> int:
+        read_files.append(file_content)
+        return 1
+
+    monkeypatch.setattr(uploaded_file_checks, "count_pages_of_allowed_pdf", count_pages)
+
+    with pytest.raises(UnsupportedFileTypeError) as error_information:
+        check_uploaded_files(
+            [build_pdf(), FILE_STARTS[file_type]],
+            allowed_file_types={UploadedFileType.PDF},
+        )
+
+    # Like every wrong type, it is found before a PDF is read.
+    assert error_information.value.file_position == 1
+    assert read_files == []
+
+
+def test_check_files_accepts_a_pdf_when_caller_allows_only_pdfs() -> None:
+    allure.dynamic.story(UPLOAD_STORY)
+
+    checked_files = check_uploaded_files(
+        [build_pdf(page_count=3)], allowed_file_types={UploadedFileType.PDF}
+    )
+
+    assert checked_files == [CheckedFile(UploadedFileType.PDF, page_count=3)]
+
+
 def test_check_files_raises_invalid_pdf_when_one_pdf_is_dangerous() -> None:
     allure.dynamic.story(ERROR_STORY)
     dangerous_pdf = write_pdf(
