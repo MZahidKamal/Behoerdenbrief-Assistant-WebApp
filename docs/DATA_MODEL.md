@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.32
+**Document Version:** 0.33
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -770,6 +770,8 @@ Entries for `knowledge_sources` and `application_settings` (T-171, T-172, T-174,
 
 The text of a source is never copied into the log, because it can have 200,000 characters. `text_content` holds only its length and its hash, as old and new value: `{ "character_count": 27, "sha256": "…" }`. The hash is the SHA-256 of the saved text in UTF-8. It is not the `content_hash`, which belongs to the extracted text.
 
+A PDF is logged as `file` with only its size and hash: `{ "byte_count": 1234, "sha256": "…" }`. A replacement has only the new value.
+
 ### 3.11 Feature `mcp_access`
 
 #### `mcp_access_tokens`
@@ -1174,3 +1176,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-24 | 0.30 | T-157, T-158: checks of `llm_tool_calls` and the fixed name `unknown_tool` (§3.4), delete protection of 1 year and no updates (§5, §9), rights (§8); `llm_tool_calls` added to the append-only tables (§1) (MEMORY D-217) |
 | 2026-12-24 | 0.31 | T-167 – T-169: checks of `knowledge_sources`, `knowledge_chunks` and `application_settings`, `source_url` only in ASCII form (§3.3); the foreign key of `token_usages.knowledge_source_id` (§3.4); a chunk has one foreign key over its source and authority (§4), so the diagram has no line from `authorities` to `knowledge_chunks` (§2); rules for sources and chunks (§5); the dimension 768 is a constant in the code (§6); indexes (§7), rights (§8), triggers (§9) (MEMORY D-218) |
 | 2026-12-24 | 0.32 | §3.10: audit entries of knowledge sources and settings, the text only as length and hash (T-171, T-172, T-174); §10: the API and the worker load `database_models.py` too (MEMORY D-219) |
+| 2026-12-24 | 0.33 | §3.10: a PDF in the audit log only as size and hash (T-173, MEMORY D-220) |

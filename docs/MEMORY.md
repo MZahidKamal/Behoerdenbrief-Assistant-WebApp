@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.93
+**Document Version:** 1.94
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -2121,6 +2121,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-100 | An inline PDF in Safari and on the iPhone is not tested. There are reports that Safari shows no PDF with `default-src 'none'` (D-215) | To check before the launch on a real Mac and iPhone. If the frame stays empty, add only the smallest directive that is needed, only for inline PDF answers, and always together with `frame-ancestors` |
 | K-101 | The client test `test_admin_route_guard_renders_counted_page_with_access` (`AdminRouteGuard.test.tsx`) failed once on 2026-12-23, while other jobs ran beside it; then it passed 5 times alone and once in the full run. It failed once more on 2026-12-24, again beside other jobs. The cause: the tests of this group waited a fixed 20 ms, which is too short on a busy computer; the tests without access could then also pass before anything was finished | Closed on 2026-12-24: no fixed wait is left in this group; each test waits for its own end state, or for the finished answer of the check. 20 of 20 runs passed beside the full backend suite |
 | K-102 | Unicode variation selectors (U+FE00 to U+FE0F and U+E0100 to U+E01EF) can also hide text, and the data blocks of a prompt do not remove them (T-155, D-075) | To check with the injection tests of the prompts, before the launch |
+| K-103 | The Allure HTML report shows 3,682 of the 3,811 results of the backend tests (2026-12-24). Two results have the same id; the reason for the rest is unknown | The pytest count is the proof. Not searched further for now |
 
 ## 4. Models and Evaluation Results
 
@@ -2372,3 +2373,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.91 | D-218 (tables for knowledge sources, chunks and settings, new package pgvector, real source counts of the admin list, T-167 – T-169); §2.4: new numbers D-330 – D-349 for AI and RAG |
 | 2026-12-24 | 1.92 | D-219 (admin API for knowledge sources and settings: list, create, change, delete, re-crawl interval; one fixed form for a source address and which addresses are refused; a text in the audit log only as length and hash; the API and the worker load all table models; PDF sources of T-173 are stored without encryption; T-170, T-171, T-172, T-174); K-81 open again for `theme-menu-light-en-1440`; K-101 closed |
 | 2026-12-24 | 1.93 | D-220 (PDF sources: form rules, 500 pages, order of upload, lock and commit, files after an error; malware scan only in the worker; `python-multipart`; validation of search queries; T-173, T-194) |
+| 2026-12-24 | 1.94 | K-103 new (the Allure HTML report shows fewer results than pytest) |

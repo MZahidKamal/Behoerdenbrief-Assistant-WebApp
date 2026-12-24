@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.70
+**Document Version:** 1.71
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -2187,7 +2187,7 @@ Total: 456 tasks.
 
 - [ ] **T-215** · `POST /letters`: request and checks
   - Part: backend
-  - Done when: Multipart parsing (`pages` only, no authority), Plan user, upload rate limit, file checks, total monthly limit (`transaction_limit_reached`); nothing is stored yet on errors; API tests for all error codes
+  - Done when: Multipart parsing (`pages` only, no authority), Plan user, upload rate limit, file checks, total monthly limit (`transaction_limit_reached`); nothing is stored yet on errors; no unencrypted page of a letter is ever written to a disk, also not to a temporary file, proven by a test; API tests for all error codes
   - Depends on: T-213, T-207, T-206, T-133, T-080
   - Read: API_DESIGN §4.5; PRD U-08
   - Learn: Validating multipart uploads
@@ -3744,3 +3744,4 @@ Total: 456 tasks.
 | 2026-12-24 | 1.68 | T-167, T-168 and T-169 done (one package): tables for knowledge sources, chunks and settings (MEMORY D-218); Notes in T-171 and T-172 (ASCII form of the address, `409 knowledge_source_url_exists`), T-181 (token count rounded up), T-172, T-188 and T-189 (clear `error_code` with `pending`), T-184 (one transaction, hash and time before `indexed`), T-195 (filter and HNSW index) |
 | 2026-12-24 | 1.69 | T-170, T-171, T-172 and T-174 done (one package): admin API for knowledge sources and settings (MEMORY D-219); Notes in T-173 (rules for a new file, audit entry; its PDFs are stored without encryption, corrected), T-175 (check of every resolved IP address, redirects), T-176 (address of a linked PDF), T-184 and T-185 (lock the row again before saving, send the task after the commit), T-190 (clear `error_code`) |
 | 2026-12-24 | 1.70 | T-173 and T-194 done (one package): PDF sources and the validation of search queries (MEMORY D-220); Notes in T-184 (the file can be gone), T-185 (malware scan before reading, migration of the CHECK), T-187 (what is already deleted), T-200 (limits and texts), T-215 (temporary files on the disk, form read before the login check, repeated fields), T-222 (use of `clean_search_queries`) |
+| 2026-12-24 | 1.71 | T-215: "Done when" says that no unencrypted page of a letter is ever written to a disk, also not to a temporary file (MEMORY D-220) |
