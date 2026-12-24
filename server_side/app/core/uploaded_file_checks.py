@@ -11,7 +11,7 @@ The functions are plain and synchronous: no database, no storage, no settings.
 The caller runs them in a thread (RULES §4.3).
 """
 
-from collections.abc import Sequence
+from collections.abc import Sequence, Set
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Final
@@ -83,6 +83,10 @@ class UploadedFileType(StrEnum):
     PNG = "image/png"
     HEIC = "image/heic"
     PDF = "application/pdf"
+
+
+# What a letter may be made of (SECURITY §8).
+LETTER_FILE_TYPES: Final = frozenset(UploadedFileType)
 
 
 class UploadedFileErrorCode(StrEnum):
@@ -162,6 +166,7 @@ def check_uploaded_files(
     file_contents: Sequence[bytes],
     *,
     maximum_page_count: int = MAX_LETTER_PAGES,
+    allowed_file_types: Set[UploadedFileType] = LETTER_FILE_TYPES,
 ) -> list[CheckedFile]:
     """Check all files of one upload and count their pages.
 
@@ -172,6 +177,8 @@ def check_uploaded_files(
         file_contents: The bytes of the files, in the order of the request.
         maximum_page_count: The most pages of all files together. A letter has
             at most 10; the upload of a knowledge source passes its own limit.
+        allowed_file_types: The types that the caller accepts. A letter can be
+            all four; a knowledge source is only a PDF.
 
     Returns:
         The type and the pages of each file, in the same order.
@@ -185,10 +192,12 @@ def check_uploaded_files(
     if len(file_contents) > MAX_UPLOADED_FILES:
         raise TooManyPagesError(file_position=MAX_UPLOADED_FILES)
 
-    file_types = [
-        check_file_size_and_type(file_content, file_position)
-        for file_position, file_content in enumerate(file_contents)
-    ]
+    file_types: list[UploadedFileType] = []
+    for file_position, file_content in enumerate(file_contents):
+        file_type = check_file_size_and_type(file_content, file_position)
+        if file_type not in allowed_file_types:
+            raise UnsupportedFileTypeError(file_position)
+        file_types.append(file_type)
 
     # Stop at the first page over the limit, so later PDFs are not read.
     checked_files: list[CheckedFile] = []

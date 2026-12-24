@@ -5,6 +5,7 @@ Details (API_DESIGN §3.2).
 """
 
 from app.core.exceptions import AppException, CommonErrorCode
+from app.core.uploaded_file_checks import UploadedFileErrorCode
 from app.features.knowledge.constants import KnowledgeErrorCode
 
 
@@ -52,6 +53,42 @@ class FieldNotAllowedForSourceTypeError(AppException):
     code = KnowledgeErrorCode.FIELD_NOT_ALLOWED_FOR_SOURCE_TYPE
     status = 422
     title = "Field not allowed for source type"
+
+
+class KnowledgeSourceFileTypeError(AppException):
+    """The uploaded file of a source is no PDF (API_DESIGN §5.3).
+
+    The code is the one of the letter upload, but a letter can also be a
+    picture, so the title there names more types.
+    """
+
+    code = UploadedFileErrorCode.UNSUPPORTED_FILE_TYPE
+    status = 415
+    title = "File is not a PDF"
+
+
+class KnowledgeSourcePdfTooLongError(AppException):
+    """The PDF of a source has more than 500 pages (API_DESIGN §5.3).
+
+    It has its own code, because the text for `too_many_pages` speaks about a
+    letter with 10 pages.
+    """
+
+    code = KnowledgeErrorCode.KNOWLEDGE_SOURCE_PDF_TOO_LONG
+    status = 422
+    title = "Knowledge source PDF too long"
+
+
+class KnowledgeSourceStorageUnavailableError(AppException):
+    """The file storage cannot be reached, is too slow or fails.
+
+    Nothing was saved, so the admin can try again. The adapter has already
+    written one WARNING line.
+    """
+
+    code = CommonErrorCode.SERVICE_UNAVAILABLE
+    status = 503
+    title = "Service unavailable"
 
 
 class BrokenApplicationSettingError(Exception):

@@ -147,6 +147,7 @@ async def create_source(
     title: str,
     source_url: str | None,
     text_content: str | None,
+    storage_path: str | None = None,
 ) -> KnowledgeSource | None:
     """Save a new source that waits for its indexing (API_DESIGN §5.3).
 
@@ -161,6 +162,7 @@ async def create_source(
         title: The title, already trimmed.
         source_url: The address in its fixed form, only for a web page.
         text_content: The text, only for a text source.
+        storage_path: The path of the stored file, only for a PDF.
 
     Returns:
         The new source, or `None` when the authority has this address already.
@@ -174,6 +176,7 @@ async def create_source(
         title=title,
         source_url=source_url,
         text_content=text_content,
+        storage_path=storage_path,
         indexing_status=IndexingStatus.PENDING,
     )
     try:
@@ -202,12 +205,16 @@ async def get_source_by_id_for_update(
         knowledge_source_id: The id of the source.
 
     Returns:
-        The source, or `None` when no row has this id.
+        The source with its newest saved values, or `None` when no row has
+        this id.
     """
+    # `populate_existing`: the session may have read this row before the lock.
+    # Without it, SQLAlchemy would keep the older values of that object.
     return await database_session.scalar(
         select(KnowledgeSource)
         .where(KnowledgeSource.id == knowledge_source_id)
         .with_for_update()
+        .execution_options(populate_existing=True)
     )
 
 

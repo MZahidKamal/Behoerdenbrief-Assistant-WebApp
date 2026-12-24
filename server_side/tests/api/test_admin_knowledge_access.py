@@ -31,6 +31,9 @@ ADMIN_ROUTES: list[tuple[str, str, dict[str, object] | None]] = [
     ("POST", SOURCES_PATH, {"source_type": "text"}),
     ("PATCH", SOURCE_PATH, {"title": "Neu"}),
     ("DELETE", SOURCE_PATH, None),
+    # With a real file, both are tested in `test_admin_knowledge_pdf_uploads.py`.
+    ("POST", f"{SOURCES_PATH}/pdf-uploads", None),
+    ("POST", f"{SOURCE_PATH}/pdf-file", None),
     ("GET", SETTINGS_PATH, None),
     ("PATCH", SETTINGS_PATH, {"recrawl_interval_days": 7}),
 ]

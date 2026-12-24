@@ -13,6 +13,7 @@ from tests.factories.knowledge import build_knowledge_chunk, build_knowledge_sou
 from tests.support.database_rows import save_and_commit_rows
 
 KNOWLEDGE_SOURCES_ROUTE_PATH = "/api/v1/admin/knowledge-sources"
+PDF_UPLOADS_ROUTE_PATH = f"{KNOWLEDGE_SOURCES_ROUTE_PATH}/pdf-uploads"
 
 
 def build_source_route_path(knowledge_source_id: UUID) -> str:
