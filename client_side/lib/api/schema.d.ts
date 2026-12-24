@@ -369,6 +369,74 @@ export interface paths {
         patch: operations["update_authority"];
         trace?: never;
     };
+    "/api/v1/admin/knowledge-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Knowledge Sources
+         * @description List knowledge sources, the newest first (API_DESIGN §5.3).
+         *
+         *     Access: Admin. `text_content` is always `null` here; the route for one
+         *     source returns it. An unknown authority gives an empty list. This view
+         *     writes no audit entry (API_DESIGN §5).
+         *
+         *     Args:
+         *         admin_user: The admin account and its checked token; only the access
+         *             check needs it.
+         *         database_session: The session of the request.
+         *         pagination: The page that the admin wants.
+         *         authority_id: Only sources of this authority.
+         *         indexing_status: Only sources with this status.
+         *
+         *     Returns:
+         *         One page of the sources.
+         */
+        get: operations["list_knowledge_sources"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/knowledge-sources/{knowledge_source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Knowledge Source By Id
+         * @description Return one knowledge source with its text (API_DESIGN §5.3).
+         *
+         *     Access: Admin. The frontend asks this route again and again while the
+         *     source is `pending` or `processing` (API_DESIGN §1.7). It writes no audit
+         *     entry. An unknown id gives `404 not_found`.
+         *
+         *     Args:
+         *         knowledge_source_id: The id of the source.
+         *         admin_user: The admin account and its checked token; only the access
+         *             check needs it.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The source.
+         */
+        get: operations["get_knowledge_source_by_id"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{download_token}": {
         parameters: {
             query?: never;
@@ -576,6 +644,89 @@ export interface components {
             status: "ok";
         };
         /**
+         * IndexingStatus
+         * @description The state of the background work on a source (DATA_MODEL §11).
+         *
+         *     The search uses only sources that are `INDEXED` (RAG §6.1).
+         * @enum {string}
+         */
+        IndexingStatus: "pending" | "processing" | "indexed" | "failed";
+        /**
+         * KnowledgeSourceErrorCode
+         * @description Why a source could not be indexed (RAG §4, API_DESIGN §3.4).
+         *
+         *     `INTERNAL_ERROR` has the same value as in `CommonErrorCode`: the background
+         *     work stores it when no other code fits (MEMORY D-273).
+         * @enum {string}
+         */
+        KnowledgeSourceErrorCode: "robots_disallowed" | "fetch_failed" | "no_text_layer" | "empty_content" | "embedding_failed" | "internal_error";
+        /**
+         * KnowledgeSourceResponse
+         * @description One knowledge source in the admin view (API_DESIGN §5.3).
+         *
+         *     Attributes:
+         *         id: The id of the source.
+         *         authority_id: The authority that owns the source.
+         *         source_type: Where the text comes from: `pdf`, `text` or `url`.
+         *         title: The name of the source.
+         *         source_url: The address of a web page; `None` for other types.
+         *         text_content: The text of a text source. Only the route for one
+         *             source returns it; every other answer has `None`.
+         *         indexing_status: The state of the background work.
+         *         error_code: Why the last indexing failed, or `None`.
+         *         chunk_count: How many pieces of this source the search has.
+         *         last_indexed_at: When the source was indexed last, or `None`.
+         *         next_crawl_at: When the web page is read again, or `None`.
+         *         created_at: When the source was created.
+         *         updated_at: When the source was changed last.
+         */
+        KnowledgeSourceResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Authority Id
+             * Format: uuid
+             */
+            authority_id: string;
+            source_type: components["schemas"]["KnowledgeSourceType"];
+            /** Title */
+            title: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Text Content */
+            text_content: string | null;
+            indexing_status: components["schemas"]["IndexingStatus"];
+            error_code: components["schemas"]["KnowledgeSourceErrorCode"] | null;
+            /** Chunk Count */
+            chunk_count: number;
+            /** Last Indexed At */
+            last_indexed_at: string | null;
+            /** Next Crawl At */
+            next_crawl_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * KnowledgeSourceType
+         * @description Where the text of a source comes from (RAG §3).
+         *
+         *     `PDF` is an uploaded file, `TEXT` is a text block that an admin wrote, and
+         *     `URL` is a web page that the worker reads again and again.
+         * @enum {string}
+         */
+        KnowledgeSourceType: "pdf" | "text" | "url";
+        /**
          * NotificationSettingsResponse
          * @description The reminder settings in `GET /api/v1/me` (API_DESIGN §4.3).
          *
@@ -674,6 +825,19 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** PaginatedResponse[KnowledgeSourceResponse] */
+        PaginatedResponse_KnowledgeSourceResponse_: {
+            /** Items */
+            items: components["schemas"]["KnowledgeSourceResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Items */
+            total_items: number;
+            /** Total Pages */
+            total_pages: number;
         };
         /**
          * PasswordChangeRequest
@@ -1178,6 +1342,71 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminAuthorityResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_knowledge_sources: {
+        parameters: {
+            query?: {
+                authority_id?: string | null;
+                indexing_status?: components["schemas"]["IndexingStatus"] | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_KnowledgeSourceResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_knowledge_source_by_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                knowledge_source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
                 };
             };
             /** @description Validation Error */

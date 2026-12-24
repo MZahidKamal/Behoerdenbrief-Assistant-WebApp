@@ -452,6 +452,150 @@
         }
       }
     },
+    "/api/v1/admin/knowledge-sources": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Knowledge Sources",
+        "description": "List knowledge sources, the newest first (API_DESIGN §5.3).\n\nAccess: Admin. `text_content` is always `null` here; the route for one\nsource returns it. An unknown authority gives an empty list. This view\nwrites no audit entry (API_DESIGN §5).\n\nArgs:\n    admin_user: The admin account and its checked token; only the access\n        check needs it.\n    database_session: The session of the request.\n    pagination: The page that the admin wants.\n    authority_id: Only sources of this authority.\n    indexing_status: Only sources with this status.\n\nReturns:\n    One page of the sources.",
+        "operationId": "list_knowledge_sources",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "authority_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authority Id"
+            }
+          },
+          {
+            "name": "indexing_status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "$ref": "#/components/schemas/IndexingStatus"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Indexing Status"
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_KnowledgeSourceResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/knowledge-sources/{knowledge_source_id}": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Knowledge Source By Id",
+        "description": "Return one knowledge source with its text (API_DESIGN §5.3).\n\nAccess: Admin. The frontend asks this route again and again while the\nsource is `pending` or `processing` (API_DESIGN §1.7). It writes no audit\nentry. An unknown id gives `404 not_found`.\n\nArgs:\n    knowledge_source_id: The id of the source.\n    admin_user: The admin account and its checked token; only the access\n        check needs it.\n    database_session: The session of the request.\n\nReturns:\n    The source.",
+        "operationId": "get_knowledge_source_by_id",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Knowledge Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSourceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/downloads/{download_token}": {
       "get": {
         "tags": [
@@ -968,6 +1112,152 @@
         "title": "HealthResponse",
         "description": "The answer of the health check.\n\nAttributes:\n    status: Always `ok`. The endpoint is public, so it returns no other\n        data (API_DESIGN §1.1)."
       },
+      "IndexingStatus": {
+        "type": "string",
+        "enum": [
+          "pending",
+          "processing",
+          "indexed",
+          "failed"
+        ],
+        "title": "IndexingStatus",
+        "description": "The state of the background work on a source (DATA_MODEL §11).\n\nThe search uses only sources that are `INDEXED` (RAG §6.1)."
+      },
+      "KnowledgeSourceErrorCode": {
+        "type": "string",
+        "enum": [
+          "robots_disallowed",
+          "fetch_failed",
+          "no_text_layer",
+          "empty_content",
+          "embedding_failed",
+          "internal_error"
+        ],
+        "title": "KnowledgeSourceErrorCode",
+        "description": "Why a source could not be indexed (RAG §4, API_DESIGN §3.4).\n\n`INTERNAL_ERROR` has the same value as in `CommonErrorCode`: the background\nwork stores it when no other code fits (MEMORY D-273)."
+      },
+      "KnowledgeSourceResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "authority_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Authority Id"
+          },
+          "source_type": {
+            "$ref": "#/components/schemas/KnowledgeSourceType"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "text_content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Content"
+          },
+          "indexing_status": {
+            "$ref": "#/components/schemas/IndexingStatus"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/KnowledgeSourceErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chunk_count": {
+            "type": "integer",
+            "title": "Chunk Count"
+          },
+          "last_indexed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Indexed At"
+          },
+          "next_crawl_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Next Crawl At"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Updated At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "authority_id",
+          "source_type",
+          "title",
+          "source_url",
+          "text_content",
+          "indexing_status",
+          "error_code",
+          "chunk_count",
+          "last_indexed_at",
+          "next_crawl_at",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "KnowledgeSourceResponse",
+        "description": "One knowledge source in the admin view (API_DESIGN §5.3).\n\nAttributes:\n    id: The id of the source.\n    authority_id: The authority that owns the source.\n    source_type: Where the text comes from: `pdf`, `text` or `url`.\n    title: The name of the source.\n    source_url: The address of a web page; `None` for other types.\n    text_content: The text of a text source. Only the route for one\n        source returns it; every other answer has `None`.\n    indexing_status: The state of the background work.\n    error_code: Why the last indexing failed, or `None`.\n    chunk_count: How many pieces of this source the search has.\n    last_indexed_at: When the source was indexed last, or `None`.\n    next_crawl_at: When the web page is read again, or `None`.\n    created_at: When the source was created.\n    updated_at: When the source was changed last."
+      },
+      "KnowledgeSourceType": {
+        "type": "string",
+        "enum": [
+          "pdf",
+          "text",
+          "url"
+        ],
+        "title": "KnowledgeSourceType",
+        "description": "Where the text of a source comes from (RAG §3).\n\n`PDF` is an uploaded file, `TEXT` is a text block that an admin wrote, and\n`URL` is a web page that the worker reads again and again."
+      },
       "NotificationSettingsResponse": {
         "properties": {
           "reminder_email_enabled": {
@@ -1153,6 +1443,44 @@
         ],
         "title": "OwnAccountResponse",
         "description": "The answer of `GET /api/v1/me` (API_DESIGN §4.3).\n\n`is_read_only` comes with T-206 (MEMORY D-197).\n\nAttributes:\n    id: The account id.\n    customer_number: Shown in the app only, never on a letter (PRD A-05).\n    email: The login email.\n    first_name: The decrypted first name.\n    last_name: The decrypted last name.\n    date_of_birth: The decrypted date of birth.\n    address: The decrypted address; `None` until the profile is complete.\n    account_status: `verified` or `active`.\n    role: `user` or `admin`.\n    is_profile_complete: `True` when the status is `active`.\n    notification_settings: The reminder settings.\n    created_at: When the account was created."
+      },
+      "PaginatedResponse_KnowledgeSourceResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/KnowledgeSourceResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_items": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Items"
+          },
+          "total_pages": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total_items",
+          "total_pages"
+        ],
+        "title": "PaginatedResponse[KnowledgeSourceResponse]"
       },
       "PasswordChangeRequest": {
         "properties": {

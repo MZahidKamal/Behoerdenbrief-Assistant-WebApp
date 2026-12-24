@@ -3,11 +3,12 @@
 from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import ColumnElement, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import defer
 
 from app.features.knowledge.constants import IndexingStatus
-from app.features.knowledge.models import KnowledgeSource
+from app.features.knowledge.models import KnowledgeChunk, KnowledgeSource
 
 
 async def count_sources_by_authority(
@@ -36,4 +37,116 @@ async def count_sources_by_authority(
     return {
         authority_id: (source_count, indexed_source_count)
         for authority_id, source_count, indexed_source_count in result
+    }
+
+
+def _build_source_filters(
+    authority_id: UUID | None, indexing_status: IndexingStatus | None
+) -> list[ColumnElement[bool]]:
+    # The count and the page use the same filters, so their numbers fit.
+    source_filters: list[ColumnElement[bool]] = []
+    if authority_id is not None:
+        source_filters.append(KnowledgeSource.authority_id == authority_id)
+    if indexing_status is not None:
+        source_filters.append(KnowledgeSource.indexing_status == indexing_status)
+    return source_filters
+
+
+async def count_sources(
+    database_session: AsyncSession,
+    *,
+    authority_id: UUID | None,
+    indexing_status: IndexingStatus | None,
+) -> int:
+    """Count the sources that match the filters (API_DESIGN §5.3).
+
+    Args:
+        database_session: The session of the current request.
+        authority_id: Only sources of this authority; `None` for all.
+        indexing_status: Only sources with this status; `None` for all.
+
+    Returns:
+        The number of sources.
+    """
+    result = await database_session.execute(
+        select(func.count())
+        .select_from(KnowledgeSource)
+        .where(*_build_source_filters(authority_id, indexing_status))
+    )
+    return result.scalar_one()
+
+
+async def list_sources(
+    database_session: AsyncSession,
+    *,
+    authority_id: UUID | None,
+    indexing_status: IndexingStatus | None,
+    offset: int,
+    limit: int,
+) -> list[KnowledgeSource]:
+    """Load one page of the sources, the newest first (API_DESIGN §1.6, §5.3).
+
+    The text and the storage path are not loaded: a text can have 200,000
+    characters, and the list shows neither. Reading one of them raises an error.
+
+    Args:
+        database_session: The session of the current request.
+        authority_id: Only sources of this authority; `None` for all.
+        indexing_status: Only sources with this status; `None` for all.
+        offset: How many sources to skip.
+        limit: How many sources to load at most.
+
+    Returns:
+        The sources of the page. Sources of the same time are sorted by id.
+    """
+    knowledge_sources = await database_session.scalars(
+        select(KnowledgeSource)
+        .options(
+            defer(KnowledgeSource.text_content, raiseload=True),
+            defer(KnowledgeSource.storage_path, raiseload=True),
+        )
+        .where(*_build_source_filters(authority_id, indexing_status))
+        .order_by(KnowledgeSource.created_at.desc(), KnowledgeSource.id)
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(knowledge_sources)
+
+
+async def get_source_by_id(
+    database_session: AsyncSession, knowledge_source_id: UUID
+) -> KnowledgeSource | None:
+    """Load one source with its text (API_DESIGN §5.3).
+
+    Args:
+        database_session: The session of the current request.
+        knowledge_source_id: The id of the source.
+
+    Returns:
+        The source, or `None` when no row has this id.
+    """
+    return await database_session.scalar(
+        select(KnowledgeSource).where(KnowledgeSource.id == knowledge_source_id)
+    )
+
+
+async def count_chunks_by_source(
+    database_session: AsyncSession, knowledge_source_ids: Collection[UUID]
+) -> dict[UUID, int]:
+    """Count the chunks of many sources with one query (API_DESIGN §5.3).
+
+    Args:
+        database_session: The session of the current request.
+        knowledge_source_ids: The sources to count for.
+
+    Returns:
+        The number of chunks by source. A source without a chunk is missing.
+    """
+    result = await database_session.execute(
+        select(KnowledgeChunk.knowledge_source_id, func.count())
+        .where(KnowledgeChunk.knowledge_source_id.in_(knowledge_source_ids))
+        .group_by(KnowledgeChunk.knowledge_source_id)
+    )
+    return {
+        knowledge_source_id: chunk_count for knowledge_source_id, chunk_count in result
     }
