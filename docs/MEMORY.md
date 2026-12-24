@@ -905,8 +905,8 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (developer), tool name `None` means "the step does not know this tool"; the repository then writes `unknown_tool`. With another error code the database refuses the row.
 - Decision (developer), `ToolErrorCode` has `unknown_tool` now. `run_tool` never returns it; T-166 uses it. A `ToolDefinition` with this name is refused.
 - Decision (developer), printed objects: `repr` of `LlmToolCall` and `LlmToolResult` also hides the call id and the tool name, because the model writes both (changes D-076).
-- Known limit: the database cannot know which tools exist. An invented name in snake_case with another error code would be stored, so the caller must pass only the name of its own `ToolDefinition` (T-165, T-166).
-- Known limit: the ORM class `LlmToolCall` (`transactions/models.py`) and the message part `LlmToolCall` (`integrations/llm/base.py`) have the same name in two modules.
+- Known limit: the database cannot know which tools exist. An invented name in snake_case with another error code would be stored, so the caller must pass only the name of its own `ToolDefinition` (T-165, T-166). Decision (developer): a test in T-165 proves it with an invented name in correct snake_case.
+- Decision (developer): the ORM class `LlmToolCall` (`transactions/models.py`) and the message part `LlmToolCall` (`integrations/llm/base.py`) keep their name. A file that needs both imports one with a clear other name.
 - Later tasks: T-165 records each call with the duration of `run_tool`; T-347 deletes the rows after 1 year.
 - Reason: Developer decisions in the task prompt. The log must show what the tools did and must never hold content of a letter, so the database itself refuses a free text.
 - Alternatives: not compared.
@@ -1056,12 +1056,13 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (developer), building: `build_llm_client` names only the missing variables. `vertex_gemini` gives a clear error until T-149 builds it.
 - Decision (developer), scope: one call, no retry, no fallback, no loop. Only services call the client; nothing calls it yet.
 - Detail of the code: a `TimeoutError` that a provider lets through by mistake also becomes `LlmProviderUnavailableError`.
-- Known limit: a client built with `fake` has no answers, so its first call fails. Unit tests give their own fake; an answer for local work and E2E is still open.
+- Decision (developer), fake without answers: a client built with `fake` fails at its first call, and that is right, because it is loud. Unit tests give their own fake. T-358 gives it invented answers per step, also refused in production.
+- Decision (developer): authority recognition uses the text model (D-071). ARCHITECTURE §8 still named the vision model; corrected.
 - Known limit: a call that ended by the time limit has no token counts, although it may have cost money (T-153).
 - Open check: 60 seconds is not measured. T-150 measures a real letter with 10 pages and corrects the default.
 - Reason: Developer decisions in the task prompt. One place chooses the model, and a slow provider never blocks a worker.
 - Alternatives: not compared.
-- Details: RAG §2, §7.10, §11; ARCHITECTURE §11.1; RULES §7, §8; TASKS T-149, T-150, T-152, T-153; MEMORY D-060, D-071, D-075
+- Details: RAG §2, §7.10, §11; ARCHITECTURE §8, §11.1; RULES §7, §8; TASKS T-149, T-150, T-152, T-153, T-358; MEMORY D-060, D-071, D-075
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2304,4 +2305,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-23 | 1.87 | D-216 (tables `transactions`, `mcp_access_tokens` and `token_usages`, and recording token usage, T-143 – T-146) |
 | 2026-12-24 | 1.88 | D-075 (LLM interface, fake provider, prompt files and data blocks, T-147, T-148, T-154, T-155); D-216: what happens after 999,999 transaction numbers; K-102 (variation selectors can hide text) new |
 | 2026-12-24 | 1.89 | D-076 (tools in the LLM interface, tool format and tool registry, T-159, T-160, T-163, T-164; rules for the preview text, `preview_was_updated`, unknown tool names and missing call ids) |
-| 2026-12-24 | 1.90 | D-217 (table and recording of tool calls, T-157, T-158); D-077 (LLM client with model selection, T-152); D-076: `unknown_tool` is a developer decision, and `repr` also hides call ids and tool names |
+| 2026-12-24 | 1.90 | D-217 (table and recording of tool calls, T-157, T-158); D-077 (LLM client with model selection, T-152; answers of the fake come with T-358); D-076: `unknown_tool` is a developer decision, and `repr` also hides call ids and tool names |

@@ -1774,7 +1774,7 @@ Total: 456 tasks.
   - Depends on: T-164, T-160, T-153, T-158
   - Read: ARCHITECTURE §7.11; RAG §7.8; SECURITY §10a.1
   - Learn: The loop that turns a model's tool requests into real results
-  - Note: Run every tool with `run_tool` and send `build_text_for_model()` of its result back. The service gets the `StepTools` from the Celery task. With the final answer the loop also returns which tools ran with success, so the chat service can set `preview_was_updated` (MEMORY D-076). Record each call with `record_llm_tool_call` and the duration of `run_tool`; as `tool_name` pass only the name of the `ToolDefinition`, never the name from the model (MEMORY D-217)
+  - Note: Run every tool with `run_tool` and send `build_text_for_model()` of its result back. The service gets the `StepTools` from the Celery task. With the final answer the loop also returns which tools ran with success, so the chat service can set `preview_was_updated` (MEMORY D-076). Record each call with `record_llm_tool_call` and the duration of `run_tool`; as `tool_name` pass only the name of the `ToolDefinition`, never the name from the model. A test proves it: the model asks for an invented name in correct snake_case, and the row has `unknown_tool` and never this name (MEMORY D-217)
 
 - [ ] **T-166** · Tool-calling loop: errors, round limit and fallback
   - Part: backend
@@ -3349,7 +3349,7 @@ Total: 456 tasks.
   - Depends on: T-357, T-060, T-427
   - Read: ARCHITECTURE §9.3, §13.3; MEMORY D-158
   - Learn: End-to-end test infrastructure
-  - Note: The Playwright install, the config, the widths and the CI steps of the `frontend` job came with T-427 (MEMORY D-158).
+  - Note: The Playwright install, the config, the widths and the CI steps of the `frontend` job came with T-427 (MEMORY D-158). This task also gives `LLM_PROVIDER=fake` its answers: they are invented and chosen per step (`PromptStep`), and this way is refused in production like the setting itself. Until then the first call of such a client fails, so the gap is loud (MEMORY D-077)
 
 - [ ] **T-359** · Playwright with Allure
   - Part: frontend
@@ -3708,4 +3708,4 @@ Total: 456 tasks.
 | 2026-12-23 | 1.64 | Notes in T-353 (tokens of an evaluation run) and T-406 (inputs and settings of the translation step); §1 "Package": only the rule, no list of finished or next packages |
 | 2026-12-24 | 1.65 | T-147, T-148, T-154 and T-155 done (one package): LLM interface, fake provider, prompt file loading and prompt building with data blocks (MEMORY D-075); Notes in T-142 and T-151 (`temperature`), T-231 and T-408 (comparing with the letter), T-255 and T-416 (empty chat message) |
 | 2026-12-24 | 1.66 | T-159, T-160, T-163 and T-164 done (one package): tools in the LLM interface, scripted tool calls, tool format and tool registry (MEMORY D-076); Notes in T-156 (what to check per model), T-158 (name of an unknown tool), T-161 and T-162 (missing call id), T-165 and T-166 (`run_tool`, successful tools, unknown name), T-198 (`authority_id` over MCP, ids for the token usage), T-254 and T-257 (check of the preview text, `preview_was_updated`) |
-| 2026-12-24 | 1.67 | T-157, T-158 and T-152 done (one package): table and recording of tool calls (MEMORY D-217), LLM client with model selection (MEMORY D-077); Notes in T-150 (measure the time limit), T-153 (fallback settings and mark, missing token counts), T-165 (record each call), T-347 (trigger of 1 year) |
+| 2026-12-24 | 1.67 | T-157, T-158 and T-152 done (one package): table and recording of tool calls (MEMORY D-217), LLM client with model selection (MEMORY D-077); Notes in T-150 (measure the time limit), T-153 (fallback settings and mark, missing token counts), T-165 (record each call, test with an invented name), T-347 (trigger of 1 year), T-358 (answers of the fake AI) |

@@ -770,8 +770,8 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 
 | Service | Used for |
 |---|---|
-| LLM provider (vision) | Reading letter photos and PDFs, extracting the sender address, authority recognition with tool calling |
-| LLM provider (text) | Explanation, Bengali preview, chat answers with tool calling, German letter |
+| LLM provider (vision) | Reading letter photos and PDFs, extracting the sender address |
+| LLM provider (text) | Authority recognition with tool calling, explanation, Bengali preview, chat answers with tool calling, German letter |
 | LLM fallback provider | Automatic switch when the primary fails |
 | Embedding model | Vectors for chunks and queries |
 | Supabase Postgres + pgvector | Business data and vectors (built-in backups) |
@@ -1388,4 +1388,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.12 | §4.1, §4.3: feature `downloads`, `core/download_path.py` and `core/redis_client.py`; §11.1: `DOWNLOAD_TOKEN_TTL_SECONDS` removed, the 15 minutes are a constant (T-139, T-140, MEMORY D-215) |
 | 2026-12-24 | 1.13 | §4.1: `integrations/llm/prompt_files.py` and `prompt_building.py`; §8: the fake LLM provider gives the answers of the test; §11.1: `PROMPT_VERSION_TRANSLATION` and `PROMPT_VERSION_EXPLANATION_CHAT` new, the setting of the reply chat is now `PROMPT_VERSION_REPLY_CHAT_ANSWER`, and when a prompt version setting is added (T-147, T-148, T-154, T-155, MEMORY D-075) |
 | 2026-12-24 | 1.14 | §7.11: the Celery task, not the service, takes the tools of a step from `tool_registry.py`, and why; `run_tool` checks scope and input before the handler; tool definitions stay in the last round; §4.1, §5: `base.py`, `prompt_building.py`, `tools.py` and `tool_registry.py`; §8: the fake can ask for tools (T-159, T-160, T-163, T-164, MEMORY D-076) |
-| 2026-12-24 | 1.15 | §11.1: `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) exist in the code and are optional until T-149; `fake` is refused in production (T-152, MEMORY D-077) |
+| 2026-12-24 | 1.15 | §11.1: `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) exist in the code and are optional until T-149; `fake` is refused in production; §8: authority recognition uses the text model, not the vision model (T-152, MEMORY D-071, D-077) |
