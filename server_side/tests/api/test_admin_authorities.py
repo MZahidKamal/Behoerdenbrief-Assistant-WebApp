@@ -1,7 +1,7 @@
 """API tests of the admin routes for authorities (API_DESIGN §5.2)."""
 
 from collections.abc import Collection
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -12,17 +12,15 @@ from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from app.features.admin.models import AdminAuditLog
 from app.features.authorities.models import Authority
 from app.features.users.constants import UserRole
 from tests.factories.authorities import build_authority
 from tests.factories.knowledge import build_knowledge_source
-from tests.support.authenticated_requests import (
-    NOW,
-    assert_problem,
-    build_bearer_header,
-    save_user_and_sign_admin_token,
+from tests.support.admin_requests import (
+    read_audit_rows,
+    save_account_and_build_header,
 )
+from tests.support.authenticated_requests import assert_problem
 from tests.support.database_rows import save_and_commit_rows
 from tests.support.problem_details import read_field_errors
 
@@ -33,8 +31,6 @@ FIELD_LIMITS_STORY = "API_DESIGN §1.12"
 AUDIT_STORY = "PRD AD-13"
 ACCESS_STORY = "API_DESIGN §2.2"
 ADMIN_AUTHORITIES_ROUTE_PATH = "/api/v1/admin/authorities"
-# A two-factor session that started 10 minutes before the test "now".
-FRESH_SESSION_START = NOW - timedelta(minutes=10)
 
 
 async def test_admin_list_authorities_returns_active_and_inactive_sorted(
@@ -47,7 +43,7 @@ async def test_admin_list_authorities_returns_active_and_inactive_sorted(
     # Arrange: "Straße" and "STRASSE" are equal after casefold, so the lower
     # authority id comes first. The higher id is saved first, so a sort
     # without the id keeps the wrong order. The inactive one is listed too.
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     name_suffix = uuid4().hex
@@ -129,7 +125,7 @@ async def test_admin_list_authorities_writes_no_audit_entry(
     allure.dynamic.story(AUDIT_STORY)
 
     # Arrange
-    admin_user_id, admin_header = await _save_account_and_build_header(
+    admin_user_id, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
 
@@ -140,7 +136,7 @@ async def test_admin_list_authorities_writes_no_audit_entry(
 
     # Assert: only changes and the users and invoices views are audited.
     assert response.status_code == 200
-    assert await _read_audit_rows(test_database_engine, admin_user_id) == []
+    assert await read_audit_rows(test_database_engine, admin_user_id) == []
 
 
 async def test_admin_create_authority_returns_201_with_trimmed_values(
@@ -151,7 +147,7 @@ async def test_admin_create_authority_returns_201_with_trimmed_values(
     allure.dynamic.story(ADMIN_AUTHORITIES_STORY)
 
     # Arrange
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     name_suffix = uuid4().hex
@@ -195,7 +191,7 @@ async def test_admin_create_authority_saves_audit_entry_with_field_changes(
     allure.dynamic.story(AUDIT_STORY)
 
     # Arrange
-    admin_user_id, admin_header = await _save_account_and_build_header(
+    admin_user_id, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     request_body = _build_request_body(
@@ -209,7 +205,7 @@ async def test_admin_create_authority_saves_audit_entry_with_field_changes(
 
     # Assert: one `create` entry of this admin with every saved value.
     assert response.status_code == 201
-    assert await _read_audit_rows(test_database_engine, admin_user_id) == [
+    assert await read_audit_rows(test_database_engine, admin_user_id) == [
         {
             "action_type": "create",
             "target_table": "authorities",
@@ -232,7 +228,7 @@ async def test_admin_create_authority_saves_empty_description_as_null(
     allure.dynamic.story(FIELD_LIMITS_STORY)
 
     # Arrange: only spaces, so the text is empty after trimming.
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     request_body = _build_request_body(description="   ")
@@ -255,7 +251,7 @@ async def test_admin_create_authority_returns_409_for_same_name_any_case(
     allure.dynamic.story(ADMIN_AUTHORITIES_STORY)
 
     # Arrange: the same name in capital letters.
-    admin_user_id, admin_header = await _save_account_and_build_header(
+    admin_user_id, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     name_suffix = uuid4().hex
@@ -276,7 +272,7 @@ async def test_admin_create_authority_returns_409_for_same_name_any_case(
     assert await _read_authority_ids_by_name(
         test_database_engine, f"Amt {name_suffix}"
     ) == [existing_authority_id]
-    assert await _read_audit_rows(test_database_engine, admin_user_id) == []
+    assert await read_audit_rows(test_database_engine, admin_user_id) == []
 
 
 async def test_admin_create_authority_returns_422_for_duplicate_names(
@@ -287,7 +283,7 @@ async def test_admin_create_authority_returns_422_for_duplicate_names(
     allure.dynamic.story(FIELD_LIMITS_STORY)
 
     # Arrange: the same other name in another case, with spaces.
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     request_body = _build_request_body(alternative_names=["TK", " tk "])
@@ -330,7 +326,7 @@ async def test_admin_create_authority_returns_422_for_values_over_limits(
     allure.dynamic.story(FIELD_LIMITS_STORY)
 
     # Arrange
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     request_body = _build_request_body(**{field_name: value})
@@ -354,7 +350,7 @@ async def test_admin_create_authority_accepts_values_at_limits(
 
     # Arrange: 100 characters for the name, 1,000 for the description and 20
     # different other names of 100 characters each.
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     display_name = uuid4().hex + "A" * 68
@@ -386,7 +382,7 @@ async def test_admin_create_authority_returns_422_when_is_active_is_missing(
     allure.dynamic.story(ADMIN_AUTHORITIES_STORY)
 
     # Arrange: the database has no default for `is_active` (MEMORY D-175).
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     request_body = _build_request_body()
@@ -412,7 +408,7 @@ async def test_admin_authorities_returns_403_forbidden_for_user_role(
     allure.dynamic.story(ACCESS_STORY)
 
     # Arrange: a user with a fresh two-factor session, but without the role.
-    _, user_header = await _save_account_and_build_header(
+    _, user_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.USER
     )
     request_body = _build_request_body() if method == "POST" else None
@@ -434,7 +430,7 @@ async def test_admin_update_authority_returns_200_with_trimmed_values(
     allure.dynamic.story(ADMIN_AUTHORITIES_STORY)
 
     # Arrange: every field gets a new value, the texts with spaces around them.
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     authority_id = await _save_authority(
@@ -491,7 +487,7 @@ async def test_admin_update_authority_writes_audit_entry_for_changed_fields(
 
     # Arrange: the description is sent with its stored value, so only the
     # name and `is_active` change.
-    admin_user_id, admin_header = await _save_account_and_build_header(
+    admin_user_id, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     old_display_name = f"Altes Amt {uuid4().hex}"
@@ -518,7 +514,7 @@ async def test_admin_update_authority_writes_audit_entry_for_changed_fields(
 
     # Assert: one `update` entry of this admin with the changed fields only.
     assert response.status_code == 200
-    assert await _read_audit_rows(test_database_engine, admin_user_id) == [
+    assert await read_audit_rows(test_database_engine, admin_user_id) == [
         {
             "action_type": "update",
             "target_table": "authorities",
@@ -540,7 +536,7 @@ async def test_admin_update_authority_keeps_fields_that_are_not_sent(
 
     # Arrange: only `is_active` is sent; the authority is deactivated, not
     # deleted.
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     display_name = f"Amt {uuid4().hex}"
@@ -583,7 +579,7 @@ async def test_admin_update_authority_clears_description_with_null_or_empty(
     allure.dynamic.story(FIELD_LIMITS_STORY)
 
     # Arrange: `null` and a text of spaces both remove the description.
-    admin_user_id, admin_header = await _save_account_and_build_header(
+    admin_user_id, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     authority_id = await _save_authority(
@@ -602,7 +598,7 @@ async def test_admin_update_authority_clears_description_with_null_or_empty(
     assert response.json().get("description") is None
     saved_values = await _read_saved_values(test_database_engine, authority_id)
     assert saved_values.get("description") is None
-    audit_rows = await _read_audit_rows(test_database_engine, admin_user_id)
+    audit_rows = await read_audit_rows(test_database_engine, admin_user_id)
     assert [audit_row.get("change_details") for audit_row in audit_rows] == [
         {"description": {"old": "Alte Beschreibung", "new": None}}
     ]
@@ -616,7 +612,7 @@ async def test_admin_update_authority_with_empty_body_changes_nothing(
     allure.dynamic.story(ADMIN_AUTHORITIES_STORY)
 
     # Arrange
-    admin_user_id, admin_header = await _save_account_and_build_header(
+    admin_user_id, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     display_name = f"Amt {uuid4().hex}"
@@ -647,7 +643,7 @@ async def test_admin_update_authority_with_empty_body_changes_nothing(
     }
     updated_at_after = await _read_updated_at(test_database_engine, authority_id)
     assert updated_at_after == updated_at_before
-    assert await _read_audit_rows(test_database_engine, admin_user_id) == []
+    assert await read_audit_rows(test_database_engine, admin_user_id) == []
 
 
 async def test_admin_update_authority_with_same_values_writes_no_audit_entry(
@@ -658,7 +654,7 @@ async def test_admin_update_authority_with_same_values_writes_no_audit_entry(
     allure.dynamic.story(AUDIT_STORY)
 
     # Arrange: every field is sent with its stored value.
-    admin_user_id, admin_header = await _save_account_and_build_header(
+    admin_user_id, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     stored_values: dict[str, object] = {
@@ -681,7 +677,7 @@ async def test_admin_update_authority_with_same_values_writes_no_audit_entry(
     assert response.status_code == 200
     updated_at_after = await _read_updated_at(test_database_engine, authority_id)
     assert updated_at_after == updated_at_before
-    assert await _read_audit_rows(test_database_engine, admin_user_id) == []
+    assert await read_audit_rows(test_database_engine, admin_user_id) == []
 
 
 async def test_admin_update_authority_allows_own_name_in_other_case(
@@ -692,7 +688,7 @@ async def test_admin_update_authority_allows_own_name_in_other_case(
     allure.dynamic.story(ADMIN_AUTHORITIES_STORY)
 
     # Arrange: the own name in capital letters is no clash with another row.
-    admin_user_id, admin_header = await _save_account_and_build_header(
+    admin_user_id, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     name_suffix = uuid4().hex
@@ -711,7 +707,7 @@ async def test_admin_update_authority_allows_own_name_in_other_case(
     # Assert
     assert response.status_code == 200
     assert response.json().get("display_name") == new_display_name
-    audit_rows = await _read_audit_rows(test_database_engine, admin_user_id)
+    audit_rows = await read_audit_rows(test_database_engine, admin_user_id)
     assert [audit_row.get("change_details") for audit_row in audit_rows] == [
         {"display_name": {"old": f"Amt {name_suffix}", "new": new_display_name}}
     ]
@@ -725,7 +721,7 @@ async def test_admin_update_authority_returns_409_for_name_of_other_authority(
     allure.dynamic.story(ADMIN_AUTHORITIES_STORY)
 
     # Arrange: the second authority takes the first one's name in capitals.
-    admin_user_id, admin_header = await _save_account_and_build_header(
+    admin_user_id, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     name_suffix = uuid4().hex
@@ -746,7 +742,7 @@ async def test_admin_update_authority_returns_409_for_name_of_other_authority(
     assert_problem(response, 409, "authority_name_exists", "Authority name exists")
     saved_values = await _read_saved_values(test_database_engine, second_authority_id)
     assert saved_values.get("display_name") == second_display_name
-    assert await _read_audit_rows(test_database_engine, admin_user_id) == []
+    assert await read_audit_rows(test_database_engine, admin_user_id) == []
 
 
 async def test_admin_update_authority_returns_404_for_unknown_id(
@@ -757,7 +753,7 @@ async def test_admin_update_authority_returns_404_for_unknown_id(
     allure.dynamic.story(ADMIN_AUTHORITIES_STORY)
 
     # Arrange: no authority has a new random id.
-    admin_user_id, admin_header = await _save_account_and_build_header(
+    admin_user_id, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
 
@@ -770,7 +766,7 @@ async def test_admin_update_authority_returns_404_for_unknown_id(
 
     # Assert
     assert_problem(response, 404, "not_found", "Authority not found")
-    assert await _read_audit_rows(test_database_engine, admin_user_id) == []
+    assert await read_audit_rows(test_database_engine, admin_user_id) == []
 
 
 @pytest.mark.parametrize(
@@ -785,7 +781,7 @@ async def test_admin_update_authority_returns_422_for_null_values(
     allure.dynamic.story(FIELD_LIMITS_STORY)
 
     # Arrange: only `description` may be `null`.
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     authority_id = await _save_authority(test_database_engine)
@@ -830,7 +826,7 @@ async def test_admin_update_authority_returns_422_for_values_over_limits(
     allure.dynamic.story(FIELD_LIMITS_STORY)
 
     # Arrange
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     authority_id = await _save_authority(test_database_engine)
@@ -856,7 +852,7 @@ async def test_admin_update_authority_accepts_values_at_limits(
 
     # Arrange: 100 characters for the name, 1,000 for the description and 20
     # different other names of 100 characters each.
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     authority_id = await _save_authority(test_database_engine)
@@ -891,7 +887,7 @@ async def test_admin_update_authority_returns_422_for_duplicate_names(
     allure.dynamic.story(FIELD_LIMITS_STORY)
 
     # Arrange: the same other name in another case, with spaces.
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     authority_id = await _save_authority(test_database_engine)
@@ -917,7 +913,7 @@ async def test_admin_update_authority_returns_422_for_unknown_field(
 
     # Arrange: `isActive` is a typo of `is_active`; it must not pass as an
     # empty body that changes nothing.
-    _, admin_header = await _save_account_and_build_header(
+    _, admin_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.ADMIN
     )
     authority_id = await _save_authority(test_database_engine)
@@ -942,7 +938,7 @@ async def test_admin_update_authority_returns_403_forbidden_for_user_role(
     allure.dynamic.story(ACCESS_STORY)
 
     # Arrange: a user with a fresh two-factor session, but without the role.
-    _, user_header = await _save_account_and_build_header(
+    _, user_header = await save_account_and_build_header(
         test_database_engine, signing_key, UserRole.USER
     )
     authority_id = await _save_authority(test_database_engine)
@@ -958,17 +954,6 @@ async def test_admin_update_authority_returns_403_forbidden_for_user_role(
     assert_problem(response, 403, "forbidden", "Forbidden")
     saved_values = await _read_saved_values(test_database_engine, authority_id)
     assert saved_values.get("is_active") is True
-
-
-async def _save_account_and_build_header(
-    engine: AsyncEngine, signing_key: ec.EllipticCurvePrivateKey, role: UserRole
-) -> tuple[UUID, dict[str, str]]:
-    # Save an active account with this role and build the header of a fresh
-    # two-factor session.
-    user_id, access_token = await save_user_and_sign_admin_token(
-        engine, signing_key, role, "aal2", FRESH_SESSION_START
-    )
-    return user_id, build_bearer_header(access_token)
 
 
 def _build_request_body(**changed_values: object) -> dict[str, object]:
@@ -1017,22 +1002,6 @@ async def _read_authority_ids_by_name(
             )
         )
         return list(result.scalars())
-
-
-async def _read_audit_rows(
-    engine: AsyncEngine, admin_user_id: UUID
-) -> list[dict[str, Any]]:
-    # The audit rows of this admin, without the row id and the time.
-    async with engine.connect() as connection:
-        result = await connection.execute(
-            select(
-                AdminAuditLog.action_type,
-                AdminAuditLog.target_table,
-                AdminAuditLog.target_id,
-                AdminAuditLog.change_details,
-            ).where(AdminAuditLog.admin_user_id == admin_user_id)
-        )
-        return [dict(row) for row in result.mappings()]
 
 
 async def _save_authority(engine: AsyncEngine, **column_values: object) -> UUID:

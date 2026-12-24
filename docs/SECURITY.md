@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.44
+**Document Version:** 0.45
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -328,6 +328,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Cookies (frontend) | The only frontend cookie is `NEXT_LOCALE` (UI language, `en` or `bn`; no personal data). It is set only by a Server Action that accepts only these two values; attributes `HttpOnly`, `SameSite=Lax`, `Path=/`, `Max-Age` 1 year, `Secure` in production. Next.js runs a Server Action only when the `Origin` header matches `Host` (or `X-Forwarded-Host`). Whether the cookie is strictly necessary (TDDDG §25(2)) is checked in K-40 (MEMORY D-139) |
 | XSS | React escaping; no `dangerouslySetInnerHTML`; AI output and user text always rendered as text |
 | Input validation | Every request body validated by Pydantic schemas; unknown fields rejected |
+| Addresses that our server opens | An admin saves the address of a web page, and the worker opens it later. Such an address must never lead into our own network, for example to Redis (server-side request forgery). Two checks: (1) when it is saved, `core/public_web_address.py` accepts only `https` and a public host name. It refuses a user name, a port, an IP address in any form, a host without a dot or with a dot at the end, `localhost`, `.local`, `.internal` and control characters (T-171). (2) A normal name can still lead to an internal IP address, so the crawler checks every resolved IP address before it connects, and again for each redirect (T-175, not built yet). Check and crawler use the same parser, `httpx.URL`, so they never read two different hosts in one address (MEMORY D-219) |
 | Error responses | Uniform error format (API_DESIGN.md) with an error code; no stack traces, SQL or internal ids of other users |
 | API documentation | `/docs` and `/openapi.json` disabled in production; ReDoc (`/redoc`) disabled everywhere (MEMORY D-109) |
 | Caching | `Cache-Control: no-store` on every API response; the PWA service worker never caches API requests (API_DESIGN §1.3) |
@@ -511,3 +512,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-23 | 0.42 | §7: Redis holds only the hash of a download token, used with one `GETDEL`; result of the browser check of the PDF viewers; §12: the exact policy of inline downloads, what Redis holds; §15: the token is also hidden in error answers (T-139, T-140, MEMORY D-215) |
 | 2026-12-24 | 0.43 | §10: how untrusted text is escaped, and the known limit of text inside a page image (T-155, MEMORY D-075) |
 | 2026-12-24 | 0.44 | §10a.1: how the scope of a tool is enforced in code (T-163, MEMORY D-076) |
+| 2026-12-24 | 0.45 | §12: rule for web addresses that our server opens, checked when saved (T-171) and before each connection (T-175) (MEMORY D-219) |

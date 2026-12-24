@@ -49,3 +49,18 @@ class KnowledgeSourceErrorCode(StrEnum):
     EMPTY_CONTENT = "empty_content"
     EMBEDDING_FAILED = "embedding_failed"
     INTERNAL_ERROR = "internal_error"
+
+
+# How often the worker reads a web page again, in days (API_DESIGN §5.4). The
+# default holds until an admin saves a value for the first time.
+RECRAWL_INTERVAL_SETTING_KEY = "recrawl_interval_days"
+RECRAWL_INTERVAL_DEFAULT_DAYS = 30
+RECRAWL_INTERVAL_MIN_DAYS = 1
+RECRAWL_INTERVAL_MAX_DAYS = 365
+
+
+class KnowledgeErrorCode(StrEnum):
+    """The own error codes of the admin routes (API_DESIGN §5.3)."""
+
+    KNOWLEDGE_SOURCE_URL_EXISTS = "knowledge_source_url_exists"
+    FIELD_NOT_ALLOWED_FOR_SOURCE_TYPE = "field_not_allowed_for_source_type"

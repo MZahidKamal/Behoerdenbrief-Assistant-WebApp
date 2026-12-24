@@ -369,6 +369,174 @@ export interface paths {
         patch: operations["update_authority"];
         trace?: never;
     };
+    "/api/v1/admin/knowledge-sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Knowledge Sources
+         * @description List knowledge sources, the newest first (API_DESIGN §5.3).
+         *
+         *     Access: Admin. `text_content` is always `null` here; the route for one
+         *     source returns it. An unknown authority gives an empty list. This view
+         *     writes no audit entry (API_DESIGN §5).
+         *
+         *     Args:
+         *         admin_user: The admin account and its checked token; only the access
+         *             check needs it.
+         *         database_session: The session of the request.
+         *         pagination: The page that the admin wants.
+         *         authority_id: Only sources of this authority.
+         *         indexing_status: Only sources with this status.
+         *
+         *     Returns:
+         *         One page of the sources.
+         */
+        get: operations["list_knowledge_sources"];
+        put?: never;
+        /**
+         * Create Knowledge Source
+         * @description Add a text or URL source to an authority (API_DESIGN §5.3).
+         *
+         *     Access: Admin. The authority may be inactive. The new source is `pending`,
+         *     and the answer does not repeat the text. The source and its audit entry are
+         *     saved in the same database transaction (PRD AD-13). An unknown authority
+         *     gives `422 authority_not_found`, a content of another type gives
+         *     `422 field_not_allowed_for_source_type`, and an address that the authority
+         *     has already gives `409 knowledge_source_url_exists`.
+         *
+         *     Args:
+         *         source_create_request: The checked values, with the address in its
+         *             fixed form.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The new source.
+         */
+        post: operations["create_knowledge_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/knowledge-sources/{knowledge_source_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Knowledge Source By Id
+         * @description Return one knowledge source with its text (API_DESIGN §5.3).
+         *
+         *     Access: Admin. The frontend asks this route again and again while the
+         *     source is `pending` or `processing` (API_DESIGN §1.7). It writes no audit
+         *     entry. An unknown id gives `404 not_found`.
+         *
+         *     Args:
+         *         knowledge_source_id: The id of the source.
+         *         admin_user: The admin account and its checked token; only the access
+         *             check needs it.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The source.
+         */
+        get: operations["get_knowledge_source_by_id"];
+        put?: never;
+        post?: never;
+        /**
+         * Delete Knowledge Source
+         * @description Delete a knowledge source with its chunks (API_DESIGN §5.3).
+         *
+         *     Access: Admin. It works in every status and cannot be undone. The token
+         *     usages of the source stay. The source is deleted and logged in the same
+         *     database transaction (PRD AD-13). An unknown id gives `404 not_found`.
+         *
+         *     Args:
+         *         knowledge_source_id: The id of the source.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         */
+        delete: operations["delete_knowledge_source"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Knowledge Source
+         * @description Change a knowledge source and index it again (API_DESIGN §5.3).
+         *
+         *     Access: Admin. Only the sent fields change. After a real change, the old
+         *     chunks are gone and the source is `pending` again. The same values write
+         *     nothing. The change and its audit entry are saved in the same database
+         *     transaction (PRD AD-13). An unknown id gives `404 not_found`, a source that
+         *     is `processing` gives `409 invalid_state`, a content of another type gives
+         *     `422 field_not_allowed_for_source_type`, and an address that the authority
+         *     has already gives `409 knowledge_source_url_exists`.
+         *
+         *     Args:
+         *         knowledge_source_id: The id of the source.
+         *         source_update_request: The checked values, with the address in its
+         *             fixed form.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The source after the change, without its text.
+         */
+        patch: operations["update_knowledge_source"];
+        trace?: never;
+    };
+    "/api/v1/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Application Settings
+         * @description Return the global settings (API_DESIGN §5.4).
+         *
+         *     Access: Admin. Without a saved value, the re-crawl interval is 30 days.
+         *
+         *     Args:
+         *         admin_user: The admin account; the check needs it, the answer does not.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The settings.
+         */
+        get: operations["get_application_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Application Settings
+         * @description Change the global settings (API_DESIGN §5.4).
+         *
+         *     Access: Admin. A new interval applies when the next crawl of a web page is
+         *     planned. The change and its audit entry are saved in the same database
+         *     transaction (PRD AD-13). The same value and an empty body write nothing.
+         *
+         *     Args:
+         *         settings_update_request: The checked values.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The settings after the change.
+         */
+        patch: operations["update_application_settings"];
+        trace?: never;
+    };
     "/api/v1/downloads/{download_token}": {
         parameters: {
             query?: never;
@@ -470,6 +638,29 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * ApplicationSettingsResponse
+         * @description The global settings (API_DESIGN §5.4).
+         *
+         *     Attributes:
+         *         recrawl_interval_days: After how many days a web page is read again.
+         */
+        ApplicationSettingsResponse: {
+            /** Recrawl Interval Days */
+            recrawl_interval_days: number;
+        };
+        /**
+         * ApplicationSettingsUpdateRequest
+         * @description The body of `PATCH /api/v1/admin/settings` (API_DESIGN §5.4).
+         *
+         *     Attributes:
+         *         recrawl_interval_days: After how many days a web page is read again,
+         *             a whole number from 1 to 365. A text or `14.0` is refused.
+         */
+        ApplicationSettingsUpdateRequest: {
+            /** Recrawl Interval Days */
+            recrawl_interval_days?: number | null;
         };
         /**
          * AuthorityChangeRequest
@@ -576,6 +767,143 @@ export interface components {
             status: "ok";
         };
         /**
+         * IndexingStatus
+         * @description The state of the background work on a source (DATA_MODEL §11).
+         *
+         *     The search uses only sources that are `INDEXED` (RAG §6.1).
+         * @enum {string}
+         */
+        IndexingStatus: "pending" | "processing" | "indexed" | "failed";
+        /**
+         * KnowledgeSourceCreateRequest
+         * @description The body of `POST /api/v1/admin/knowledge-sources` (API_DESIGN §5.3).
+         *
+         *     Every text is trimmed before its limit is checked. A PDF has its own route,
+         *     so the type `pdf` is refused here. The service refuses a content that does
+         *     not fit the type.
+         *
+         *     Attributes:
+         *         authority_id: The authority that owns the source.
+         *         source_type: `text` or `url`.
+         *         title: The name of the source, 1-300 characters.
+         *         source_url: The address of the web page, needed for `url`.
+         *         text_content: The text, 1-200,000 characters, needed for `text`.
+         */
+        KnowledgeSourceCreateRequest: {
+            /**
+             * Authority Id
+             * Format: uuid
+             */
+            authority_id: string;
+            /**
+             * Source Type
+             * @enum {string}
+             */
+            source_type: "text" | "url";
+            /** Title */
+            title: string;
+            /** Source Url */
+            source_url?: string | null;
+            /** Text Content */
+            text_content?: string | null;
+        };
+        /**
+         * KnowledgeSourceErrorCode
+         * @description Why a source could not be indexed (RAG §4, API_DESIGN §3.4).
+         *
+         *     `INTERNAL_ERROR` has the same value as in `CommonErrorCode`: the background
+         *     work stores it when no other code fits (MEMORY D-273).
+         * @enum {string}
+         */
+        KnowledgeSourceErrorCode: "robots_disallowed" | "fetch_failed" | "no_text_layer" | "empty_content" | "embedding_failed" | "internal_error";
+        /**
+         * KnowledgeSourceResponse
+         * @description One knowledge source in the admin view (API_DESIGN §5.3).
+         *
+         *     Attributes:
+         *         id: The id of the source.
+         *         authority_id: The authority that owns the source.
+         *         source_type: Where the text comes from: `pdf`, `text` or `url`.
+         *         title: The name of the source.
+         *         source_url: The address of a web page; `None` for other types.
+         *         text_content: The text of a text source. Only the route for one
+         *             source returns it; every other answer has `None`.
+         *         indexing_status: The state of the background work.
+         *         error_code: Why the last indexing failed, or `None`.
+         *         chunk_count: How many pieces of this source the search has.
+         *         last_indexed_at: When the source was indexed last, or `None`.
+         *         next_crawl_at: When the web page is read again, or `None`.
+         *         created_at: When the source was created.
+         *         updated_at: When the source was changed last.
+         */
+        KnowledgeSourceResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Authority Id
+             * Format: uuid
+             */
+            authority_id: string;
+            source_type: components["schemas"]["KnowledgeSourceType"];
+            /** Title */
+            title: string;
+            /** Source Url */
+            source_url: string | null;
+            /** Text Content */
+            text_content: string | null;
+            indexing_status: components["schemas"]["IndexingStatus"];
+            error_code: components["schemas"]["KnowledgeSourceErrorCode"] | null;
+            /** Chunk Count */
+            chunk_count: number;
+            /** Last Indexed At */
+            last_indexed_at: string | null;
+            /** Next Crawl At */
+            next_crawl_at: string | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * KnowledgeSourceType
+         * @description Where the text of a source comes from (RAG §3).
+         *
+         *     `PDF` is an uploaded file, `TEXT` is a text block that an admin wrote, and
+         *     `URL` is a web page that the worker reads again and again.
+         * @enum {string}
+         */
+        KnowledgeSourceType: "pdf" | "text" | "url";
+        /**
+         * KnowledgeSourceUpdateRequest
+         * @description The body of `PATCH /api/v1/admin/knowledge-sources/{id}` (API_DESIGN §5.3).
+         *
+         *     Every field can be left out, but a sent `null` is refused. Authority and
+         *     type never change. The service refuses a content that does not fit the
+         *     type of the source.
+         *
+         *     Attributes:
+         *         title: The name of the source, 1-300 characters.
+         *         source_url: The address of the web page, only for `url`.
+         *         text_content: The text, 1-200,000 characters, only for `text`.
+         */
+        KnowledgeSourceUpdateRequest: {
+            /** Title */
+            title?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** Text Content */
+            text_content?: string | null;
+        };
+        /**
          * NotificationSettingsResponse
          * @description The reminder settings in `GET /api/v1/me` (API_DESIGN §4.3).
          *
@@ -674,6 +1002,19 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /** PaginatedResponse[KnowledgeSourceResponse] */
+        PaginatedResponse_KnowledgeSourceResponse_: {
+            /** Items */
+            items: components["schemas"]["KnowledgeSourceResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Items */
+            total_items: number;
+            /** Total Pages */
+            total_pages: number;
         };
         /**
          * PasswordChangeRequest
@@ -1178,6 +1519,221 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdminAuthorityResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_knowledge_sources: {
+        parameters: {
+            query?: {
+                authority_id?: string | null;
+                indexing_status?: components["schemas"]["IndexingStatus"] | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_KnowledgeSourceResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_knowledge_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeSourceCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_knowledge_source_by_id: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                knowledge_source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_knowledge_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                knowledge_source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_knowledge_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                knowledge_source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeSourceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_application_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationSettingsResponse"];
+                };
+            };
+        };
+    };
+    update_application_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationSettingsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationSettingsResponse"];
                 };
             };
             /** @description Validation Error */

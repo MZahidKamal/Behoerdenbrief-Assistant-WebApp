@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.68
+**Document Version:** 1.69
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -1813,22 +1813,24 @@ Total: 456 tasks.
   - Learn: Key-value settings
   - Note: Done on 2026-12-24. The table is empty: T-192 adds the interval, T-174 checks the value (MEMORY D-218)
 
-- [ ] **T-170** · Admin: list and read knowledge sources
+- [x] **T-170** · Admin: list and read knowledge sources
   - Part: backend
   - Done when: `GET /admin/knowledge-sources` (filters, pagination) and `GET /admin/knowledge-sources/{id}`; API tests
   - Depends on: T-167, T-112, T-026
   - Read: API_DESIGN §5.3
   - Learn: List and detail endpoints
+  - Note: Done on 2026-12-24. The list never loads the texts and counts the chunks of a page with one query. In the same package, the API and the worker load all table models at their start (MEMORY D-219)
 
-- [ ] **T-171** · Admin: create text and URL sources
+- [x] **T-171** · Admin: create text and URL sources
   - Part: backend
   - Done when: `POST /admin/knowledge-sources` for `text` and `url` with audit entry; status `pending` (task enqueue added in T-185); API tests
   - Depends on: T-170
   - Read: API_DESIGN §5.3; PRD AD-02
   - Learn: Validating input that depends on a type field
   - Note: The database accepts a `source_url` only in ASCII form. The service first changes the address into this form (host in IDNA form and lowercase, path and query percent-encoded, no fragment) and only then checks for a double entry. An address that this authority already has gives `409 knowledge_source_url_exists` (API_DESIGN §5.3, MEMORY D-218)
+  - Note: Done on 2026-12-24. The address form is `normalize_public_web_address` in `core/public_web_address.py`; it also refuses IP addresses and local names. The unique index finds a double address, without a check before (MEMORY D-219)
 
-- [ ] **T-172** · Admin: edit and delete sources
+- [x] **T-172** · Admin: edit and delete sources
   - Part: backend
   - Done when: `PATCH` (any change → `pending`) and `DELETE` with audit entries; API tests
   - Depends on: T-171
@@ -1836,20 +1838,23 @@ Total: 456 tasks.
   - Learn: Edits that trigger reprocessing
   - Note: A new `source_url` goes through the same steps as in T-171: first the ASCII form, then the check for a double entry, with `409 knowledge_source_url_exists` (API_DESIGN §5.3, MEMORY D-218)
   - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
+  - Note: Done on 2026-12-24. A real change deletes the chunks and also empties `content_hash`, `next_crawl_at` and the start count. The same values write nothing. While a source is `processing`, a change gives `409 invalid_state`, but a delete works (MEMORY D-219)
 
 - [ ] **T-173** · Admin: PDF sources
   - Part: backend
-  - Done when: `POST /admin/knowledge-sources/pdf-uploads` and `POST …/{id}/pdf-file` with the upload checks and encrypted storage in `sources`; API tests
+  - Done when: `POST /admin/knowledge-sources/pdf-uploads` and `POST …/{id}/pdf-file` with the upload checks and storage in `sources` as they are, without encryption, through the helpers for public PDFs in `core/file_storage.py` (SECURITY §7, MEMORY D-212); API tests
   - Depends on: T-172, T-133, T-131
   - Read: API_DESIGN §5.3
   - Learn: Multipart uploads
+  - Note: The same rules as in T-172 for a new file (row locked, `409 invalid_state`, chunks deleted, all indexing values reset) and for the audit entry. The entry never holds the content of the file, only its length and SHA-256 (DATA_MODEL §3.10, MEMORY D-219)
 
-- [ ] **T-174** · Admin: settings
+- [x] **T-174** · Admin: settings
   - Part: backend
   - Done when: `GET` and `PATCH /admin/settings` for the re-crawl interval (1–365) with audit entry; API tests
   - Depends on: T-169, T-112
   - Read: API_DESIGN §5.4
   - Learn: Global settings
+  - Note: Done on 2026-12-24. T-186, T-188 and T-192 read the interval with `get_recrawl_interval_days` and the default with `RECRAWL_INTERVAL_DEFAULT_DAYS`, never with an own 30 (MEMORY D-219)
 
 - [ ] **T-175** · Crawler: robots.txt and page fetch
   - Part: backend
@@ -1857,6 +1862,7 @@ Total: 456 tasks.
   - Depends on: T-006
   - Read: RAG §4 step 1
   - Learn: Polite crawling
+  - Note: A normal host name can lead to an internal IP address. So the crawler checks every resolved IP address before it connects, and again for each redirect: only public addresses. It follows redirects only to `https`. T-171 checks only the text of the address (SECURITY §12, MEMORY D-219)
 
 - [ ] **T-176** · Crawler: linked PDFs
   - Part: backend
@@ -1864,6 +1870,7 @@ Total: 456 tasks.
   - Depends on: T-175
   - Read: RAG §4 step 1
   - Learn: Following links safely
+  - Note: The address of a linked PDF follows the same rules as the address of a source: `normalize_public_web_address` first, then the IP check of T-175 (SECURITY §12, MEMORY D-219)
 
 - [ ] **T-177** · Text extraction from HTML
   - Part: backend
@@ -1923,6 +1930,7 @@ Total: 456 tasks.
   - Learn: A complete ingestion pipeline
   - Note: Delete the old chunks of the source and write the new ones in one transaction. A chunk can never be updated (MEMORY D-218)
   - Note: Save `content_hash` and `last_indexed_at` before or together with the status `indexed`, in the same transaction as the chunks. The database refuses `indexed` without them (MEMORY D-218)
+  - Note: An admin can delete a source while the worker reads it. The worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (MEMORY D-219)
 
 - [ ] **T-185** · Task `ingest_source`
   - Part: backend
@@ -1931,6 +1939,7 @@ Total: 456 tasks.
   - Read: ARCHITECTURE §7.3; RULES §4.4
   - Learn: Connecting endpoints and background work
   - Note: `ingest_source` and `crawl_source` share `knowledge_sources.indexing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its way by the source type (one task per status column, RULES §4.4, MEMORY D-274). The names in ARCHITECTURE §4.3 and §7.3, RAG and API_DESIGN are changed in this task.
+  - Note: Send the task after the commit of `POST` and of a real change with `PATCH`; both only set `pending` until now. A source can be deleted or changed while the worker works on it, so the worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (MEMORY D-219)
 
 - [ ] **T-186** · Task `crawl_source`
   - Part: backend
@@ -1969,6 +1978,7 @@ Total: 456 tasks.
   - Depends on: T-189, T-027
   - Read: RAG §10
   - Learn: Rebuilding an index after a change
+  - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
 
 - [ ] **T-191** **[Check K-36, K-37]** · Terms of use and robots.txt of the seed sites
   - Part: other
@@ -3722,3 +3732,4 @@ Total: 456 tasks.
 | 2026-12-24 | 1.66 | T-159, T-160, T-163 and T-164 done (one package): tools in the LLM interface, scripted tool calls, tool format and tool registry (MEMORY D-076); Notes in T-156 (what to check per model), T-158 (name of an unknown tool), T-161 and T-162 (missing call id), T-165 and T-166 (`run_tool`, successful tools, unknown name), T-198 (`authority_id` over MCP, ids for the token usage), T-254 and T-257 (check of the preview text, `preview_was_updated`) |
 | 2026-12-24 | 1.67 | T-157, T-158 and T-152 done (one package): table and recording of tool calls (MEMORY D-217), LLM client with model selection (MEMORY D-077); Notes in T-150 (measure the time limit), T-153 (fallback settings and mark, missing token counts), T-165 (record each call, test with an invented name), T-347 (trigger of 1 year), T-358 (answers of the fake AI) |
 | 2026-12-24 | 1.68 | T-167, T-168 and T-169 done (one package): tables for knowledge sources, chunks and settings (MEMORY D-218); Notes in T-171 and T-172 (ASCII form of the address, `409 knowledge_source_url_exists`), T-181 (token count rounded up), T-172, T-188 and T-189 (clear `error_code` with `pending`), T-184 (one transaction, hash and time before `indexed`), T-195 (filter and HNSW index) |
+| 2026-12-24 | 1.69 | T-170, T-171, T-172 and T-174 done (one package): admin API for knowledge sources and settings (MEMORY D-219); Notes in T-173 (rules for a new file, audit entry; its PDFs are stored without encryption, corrected), T-175 (check of every resolved IP address, redirects), T-176 (address of a linked PDF), T-184 and T-185 (lock the row again before saving, send the task after the commit), T-190 (clear `error_code`) |
