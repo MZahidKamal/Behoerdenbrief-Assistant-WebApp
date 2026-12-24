@@ -2,6 +2,7 @@
 
 import asyncio
 import hashlib
+import json
 from uuid import UUID, uuid4
 
 import allure
@@ -376,6 +377,36 @@ async def test_create_text_source_returns_422_for_wrong_text(
     # Assert
     assert response.status_code == 422
     assert read_field_errors(response) == [("/text_content", code)]
+
+
+@pytest.mark.parametrize("field_name", ["title", "text_content"])
+async def test_create_source_returns_422_for_half_of_a_surrogate_pair(
+    field_name: str,
+    server_error_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(FIELD_LIMITS_STORY)
+
+    # Arrange: raw JSON text, so the escape is sent exactly as written here.
+    _, admin_header = await save_account_and_build_header(
+        test_database_engine, signing_key
+    )
+    authority_id = await save_authority(test_database_engine)
+    request_body = _build_text_body(authority_id, **{field_name: "PLACEHOLDER"})
+    raw_body = json.dumps(request_body).replace("PLACEHOLDER", r"A\ud800B")
+
+    # Act
+    response = await server_error_client.post(
+        KNOWLEDGE_SOURCES_ROUTE_PATH,
+        content=raw_body,
+        headers=admin_header | {"Content-Type": "application/json"},
+    )
+
+    # Assert
+    assert response.status_code == 422
+    assert read_field_errors(response) == [(f"/{field_name}", "invalid_format")]
+    assert await _count_sources(test_database_engine) == 0
 
 
 async def test_create_source_accepts_values_at_the_limits(

@@ -133,7 +133,6 @@ REFUSED_ADDRESSES = {
     "tab in the host": "https://amt\t.de/",
     "NUL character": "https://amt.de/a\x00b",
     "control character outside ASCII": "https://amt.de/a\x85b",
-    "half of a surrogate pair": "https://amt.de/a\ud800b",
 }
 
 
@@ -161,6 +160,18 @@ def test_normalize_address_returns_one_form_for_each_address(
 )
 def test_normalize_address_refuses_address_that_we_never_open(address: str) -> None:
     allure.dynamic.story(ADDRESS_STORY)
+
+    # Act and assert
+    with pytest.raises(PublicWebAddressFormatError):
+        normalize_public_web_address(address)
+
+
+def test_normalize_address_refuses_half_of_a_surrogate_pair() -> None:
+    allure.dynamic.story(ADDRESS_STORY)
+
+    # Arrange: not a parameter, because Allure writes every parameter into its
+    # report, and this character cannot be saved as UTF-8.
+    address = "https://amt.de/a\ud800b"
 
     # Act and assert
     with pytest.raises(PublicWebAddressFormatError):

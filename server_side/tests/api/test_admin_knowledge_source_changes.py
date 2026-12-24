@@ -482,6 +482,34 @@ async def test_change_source_returns_422_for_wrong_field(
     assert read_field_errors(response) == [(pointer, code)]
 
 
+@pytest.mark.parametrize("field_name", ["title", "text_content"])
+async def test_change_source_returns_422_for_half_of_a_surrogate_pair(
+    field_name: str,
+    server_error_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(FIELD_LIMITS_STORY)
+
+    # Arrange: raw JSON text, so the escape is sent exactly as written here.
+    _, admin_header = await save_account_and_build_header(
+        test_database_engine, signing_key
+    )
+    source_id = await save_source(test_database_engine, "text")
+    raw_body = rf'{{"{field_name}": "A\ud800B"}}'
+
+    # Act
+    response = await server_error_client.patch(
+        build_source_route_path(source_id),
+        content=raw_body,
+        headers=admin_header | {"Content-Type": "application/json"},
+    )
+
+    # Assert
+    assert response.status_code == 422
+    assert read_field_errors(response) == [(f"/{field_name}", "invalid_format")]
+
+
 async def test_change_source_keeps_everything_when_the_audit_entry_fails(
     monkeypatch: pytest.MonkeyPatch,
     server_error_client: httpx.AsyncClient,
