@@ -4,12 +4,17 @@ from collections.abc import Collection, Mapping
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, delete, func, select
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
 from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
-from app.features.knowledge.models import KnowledgeChunk, KnowledgeSource
+from app.features.knowledge.models import (
+    ApplicationSetting,
+    KnowledgeChunk,
+    KnowledgeSource,
+)
 
 
 async def count_sources_by_authority(
@@ -282,6 +287,54 @@ async def delete_source(
     await database_session.execute(
         delete(KnowledgeSource).where(KnowledgeSource.id == knowledge_source_id)
     )
+
+
+async def get_application_setting(
+    database_session: AsyncSession, setting_key: str
+) -> ApplicationSetting | None:
+    """Load one global setting (API_DESIGN §5.4).
+
+    Args:
+        database_session: The session of the current request or task.
+        setting_key: The name of the setting.
+
+    Returns:
+        The setting, or `None` when nobody has saved it yet.
+    """
+    return await database_session.scalar(
+        select(ApplicationSetting).where(ApplicationSetting.setting_key == setting_key)
+    )
+
+
+async def lock_application_setting(
+    database_session: AsyncSession, setting_key: str, *, default_value: int
+) -> ApplicationSetting:
+    """Lock one global setting before a change; make its row when it is missing.
+
+    A missing row cannot be locked. So the default is saved first, and the
+    second of two parallel requests waits here for the first one.
+
+    Args:
+        database_session: The session of the current request.
+        setting_key: The name of the setting.
+        default_value: The value that holds without a row.
+
+    Returns:
+        The locked setting with its newest saved value.
+    """
+    await database_session.execute(
+        insert(ApplicationSetting)
+        .values(setting_key=setting_key, setting_value=default_value)
+        .on_conflict_do_nothing(index_elements=[ApplicationSetting.setting_key])
+    )
+    # `populate_existing`: the session may know an older value of this row.
+    locked_settings = await database_session.scalars(
+        select(ApplicationSetting)
+        .where(ApplicationSetting.setting_key == setting_key)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return locked_settings.one()
 
 
 async def count_chunks_by_source(

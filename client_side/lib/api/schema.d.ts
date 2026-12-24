@@ -492,6 +492,51 @@ export interface paths {
         patch: operations["update_knowledge_source"];
         trace?: never;
     };
+    "/api/v1/admin/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Application Settings
+         * @description Return the global settings (API_DESIGN §5.4).
+         *
+         *     Access: Admin. Without a saved value, the re-crawl interval is 30 days.
+         *
+         *     Args:
+         *         admin_user: The admin account; the check needs it, the answer does not.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The settings.
+         */
+        get: operations["get_application_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Application Settings
+         * @description Change the global settings (API_DESIGN §5.4).
+         *
+         *     Access: Admin. A new interval applies when the next crawl of a web page is
+         *     planned. The change and its audit entry are saved in the same database
+         *     transaction (PRD AD-13). The same value and an empty body write nothing.
+         *
+         *     Args:
+         *         settings_update_request: The checked values.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The settings after the change.
+         */
+        patch: operations["update_application_settings"];
+        trace?: never;
+    };
     "/api/v1/downloads/{download_token}": {
         parameters: {
             query?: never;
@@ -593,6 +638,29 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * ApplicationSettingsResponse
+         * @description The global settings (API_DESIGN §5.4).
+         *
+         *     Attributes:
+         *         recrawl_interval_days: After how many days a web page is read again.
+         */
+        ApplicationSettingsResponse: {
+            /** Recrawl Interval Days */
+            recrawl_interval_days: number;
+        };
+        /**
+         * ApplicationSettingsUpdateRequest
+         * @description The body of `PATCH /api/v1/admin/settings` (API_DESIGN §5.4).
+         *
+         *     Attributes:
+         *         recrawl_interval_days: After how many days a web page is read again,
+         *             a whole number from 1 to 365. A text or `14.0` is refused.
+         */
+        ApplicationSettingsUpdateRequest: {
+            /** Recrawl Interval Days */
+            recrawl_interval_days?: number | null;
         };
         /**
          * AuthorityChangeRequest
@@ -1613,6 +1681,59 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["KnowledgeSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_application_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationSettingsResponse"];
+                };
+            };
+        };
+    };
+    update_application_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ApplicationSettingsUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApplicationSettingsResponse"];
                 };
             };
             /** @description Validation Error */

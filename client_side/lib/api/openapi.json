@@ -738,6 +738,78 @@
         }
       }
     },
+    "/api/v1/admin/settings": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Get Application Settings",
+        "description": "Return the global settings (API_DESIGN §5.4).\n\nAccess: Admin. Without a saved value, the re-crawl interval is 30 days.\n\nArgs:\n    admin_user: The admin account; the check needs it, the answer does not.\n    database_session: The session of the request.\n\nReturns:\n    The settings.",
+        "operationId": "get_application_settings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationSettingsResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Application Settings",
+        "description": "Change the global settings (API_DESIGN §5.4).\n\nAccess: Admin. A new interval applies when the next crawl of a web page is\nplanned. The change and its audit entry are saved in the same database\ntransaction (PRD AD-13). The same value and an empty body write nothing.\n\nArgs:\n    settings_update_request: The checked values.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n\nReturns:\n    The settings after the change.",
+        "operationId": "update_application_settings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplicationSettingsUpdateRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplicationSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
     "/api/v1/downloads/{download_token}": {
       "get": {
         "tags": [
@@ -1072,6 +1144,41 @@
         ],
         "title": "AdminAuthorityResponse",
         "description": "One authority in the admin view (API_DESIGN §5.2).\n\nAttributes:\n    id: The authority id.\n    display_name: The name of the authority.\n    description: A short text, or `None` when it has none.\n    alternative_names: The other names for the recognition by the AI.\n    is_active: Whether users and the AI see the authority.\n    knowledge_source_count: The number of knowledge sources.\n    indexed_knowledge_source_count: The number of indexed knowledge\n        sources.\n    created_at: When the authority was created.\n    updated_at: When the authority was changed last."
+      },
+      "ApplicationSettingsResponse": {
+        "properties": {
+          "recrawl_interval_days": {
+            "type": "integer",
+            "title": "Recrawl Interval Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "recrawl_interval_days"
+        ],
+        "title": "ApplicationSettingsResponse",
+        "description": "The global settings (API_DESIGN §5.4).\n\nAttributes:\n    recrawl_interval_days: After how many days a web page is read again."
+      },
+      "ApplicationSettingsUpdateRequest": {
+        "properties": {
+          "recrawl_interval_days": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 365.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Recrawl Interval Days"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "ApplicationSettingsUpdateRequest",
+        "description": "The body of `PATCH /api/v1/admin/settings` (API_DESIGN §5.4).\n\nAttributes:\n    recrawl_interval_days: After how many days a web page is read again,\n        a whole number from 1 to 365. A text or `14.0` is refused."
       },
       "AuthorityChangeRequest": {
         "properties": {

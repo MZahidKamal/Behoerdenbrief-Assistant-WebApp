@@ -12,6 +12,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    StrictInt,
     StringConstraints,
     ValidationInfo,
     field_validator,
@@ -26,6 +27,8 @@ from app.core.public_web_address import (
 )
 from app.core.schema_validators import refuse_nul_character, refuse_null_value
 from app.features.knowledge.constants import (
+    RECRAWL_INTERVAL_MAX_DAYS,
+    RECRAWL_INTERVAL_MIN_DAYS,
     IndexingStatus,
     KnowledgeSourceErrorCode,
     KnowledgeSourceType,
@@ -155,6 +158,41 @@ class KnowledgeSourceUpdateRequest(BaseModel):
     def refuse_null(cls, value: object) -> object:
         """Refuse a sent `null` with `refuse_null_value`."""
         return refuse_null_value(value)
+
+
+class ApplicationSettingsUpdateRequest(BaseModel):
+    """The body of `PATCH /api/v1/admin/settings` (API_DESIGN §5.4).
+
+    Attributes:
+        recrawl_interval_days: After how many days a web page is read again,
+            a whole number from 1 to 365. A text or `14.0` is refused.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    recrawl_interval_days: (
+        Annotated[
+            StrictInt,
+            Field(ge=RECRAWL_INTERVAL_MIN_DAYS, le=RECRAWL_INTERVAL_MAX_DAYS),
+        ]
+        | None
+    ) = None
+
+    @field_validator("recrawl_interval_days", mode="before")
+    @classmethod
+    def refuse_null(cls, value: object) -> object:
+        """Refuse a sent `null` with `refuse_null_value`."""
+        return refuse_null_value(value)
+
+
+class ApplicationSettingsResponse(BaseModel):
+    """The global settings (API_DESIGN §5.4).
+
+    Attributes:
+        recrawl_interval_days: After how many days a web page is read again.
+    """
+
+    recrawl_interval_days: int
 
 
 class KnowledgeSourceResponse(BaseModel):

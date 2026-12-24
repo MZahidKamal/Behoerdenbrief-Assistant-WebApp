@@ -312,7 +312,7 @@ async def change_source(
     knowledge_source_id: UUID,
     source_change: KnowledgeSourceChange,
 ) -> AdminKnowledgeSource:
-    """Change a source, delete its chunks and log it together (PRD AD-03, AD-13).
+    """Change a source, delete its chunks and log it together (PRD AD-05, AD-13).
 
     After every real change, also of the title alone, the source is `pending`
     again. T-185 sends the task that indexes it. When no value changes, nothing
@@ -381,7 +381,7 @@ async def delete_source(
     admin_user_id: UUID,
     knowledge_source_id: UUID,
 ) -> None:
-    """Delete a source with its chunks and log it together (PRD AD-03, AD-13).
+    """Delete a source with its chunks and log it together (PRD AD-05, AD-13).
 
     It works in every status. A worker that reads the source at this moment
     finds no row any more when it wants to save (TASKS T-184, T-185).

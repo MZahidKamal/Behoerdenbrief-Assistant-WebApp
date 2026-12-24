@@ -20,15 +20,19 @@ pytestmark = [allure.feature("knowledge")]
 ACCESS_STORY = "API_DESIGN §2.2"
 ADMIN_PATH_PREFIX = "/api/v1/admin"
 
-# Every admin route of the feature: method, path and a valid body.
+# Every admin route of the feature: method, path and body. The POST body is not
+# complete: the access is checked first, so the body never matters here.
 SOURCES_PATH = "/knowledge-sources"
 SOURCE_PATH = "/knowledge-sources/{knowledge_source_id}"
+SETTINGS_PATH = "/settings"
 ADMIN_ROUTES: list[tuple[str, str, dict[str, object] | None]] = [
     ("GET", SOURCES_PATH, None),
     ("GET", SOURCE_PATH, None),
     ("POST", SOURCES_PATH, {"source_type": "text"}),
     ("PATCH", SOURCE_PATH, {"title": "Neu"}),
     ("DELETE", SOURCE_PATH, None),
+    ("GET", SETTINGS_PATH, None),
+    ("PATCH", SETTINGS_PATH, {"recrawl_interval_days": 7}),
 ]
 
 

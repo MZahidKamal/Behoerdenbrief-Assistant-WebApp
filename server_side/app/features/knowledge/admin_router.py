@@ -1,4 +1,4 @@
-"""Admin routes of the `knowledge` feature (API_DESIGN §5.3).
+"""Admin routes of the `knowledge` feature (API_DESIGN §5.3, §5.4).
 
 The app includes this router with the prefix `/api/v1/admin` (API_DESIGN §5).
 Every route needs an admin with the second factor.
@@ -16,9 +16,11 @@ from app.core.pagination import (
     get_pagination_parameters,
 )
 from app.features.admin import repository as admin_repository
-from app.features.knowledge import service
+from app.features.knowledge import application_settings_service, service
 from app.features.knowledge.constants import IndexingStatus
 from app.features.knowledge.schemas import (
+    ApplicationSettingsResponse,
+    ApplicationSettingsUpdateRequest,
     KnowledgeSourceCreateRequest,
     KnowledgeSourceResponse,
     KnowledgeSourceUpdateRequest,
@@ -210,4 +212,61 @@ async def delete_knowledge_source(
         admin_audit_repository=admin_repository,
         admin_user_id=admin_user.user.id,
         knowledge_source_id=knowledge_source_id,
+    )
+
+
+@router.get("/settings", operation_id="get_application_settings")
+async def get_application_settings(
+    admin_user: AdminUser,
+    database_session: DatabaseSession,
+) -> ApplicationSettingsResponse:
+    """Return the global settings (API_DESIGN §5.4).
+
+    Access: Admin. Without a saved value, the re-crawl interval is 30 days.
+
+    Args:
+        admin_user: The admin account; the check needs it, the answer does not.
+        database_session: The session of the request.
+
+    Returns:
+        The settings.
+    """
+    return ApplicationSettingsResponse(
+        recrawl_interval_days=(
+            await application_settings_service.get_recrawl_interval_days(
+                database_session
+            )
+        )
+    )
+
+
+@router.patch("/settings", operation_id="update_application_settings")
+async def update_application_settings(
+    settings_update_request: ApplicationSettingsUpdateRequest,
+    admin_user: AdminUser,
+    database_session: DatabaseSession,
+) -> ApplicationSettingsResponse:
+    """Change the global settings (API_DESIGN §5.4).
+
+    Access: Admin. A new interval applies when the next crawl of a web page is
+    planned. The change and its audit entry are saved in the same database
+    transaction (PRD AD-13). The same value and an empty body write nothing.
+
+    Args:
+        settings_update_request: The checked values.
+        admin_user: The admin account; its id goes into the audit entry.
+        database_session: The session of the request.
+
+    Returns:
+        The settings after the change.
+    """
+    return ApplicationSettingsResponse(
+        recrawl_interval_days=(
+            await application_settings_service.change_recrawl_interval_days(
+                database_session,
+                admin_audit_repository=admin_repository,
+                admin_user_id=admin_user.user.id,
+                new_interval_days=settings_update_request.recrawl_interval_days,
+            )
+        )
     )

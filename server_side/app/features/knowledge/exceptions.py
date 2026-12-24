@@ -52,3 +52,20 @@ class FieldNotAllowedForSourceTypeError(AppException):
     code = KnowledgeErrorCode.FIELD_NOT_ALLOWED_FOR_SOURCE_TYPE
     status = 422
     title = "Field not allowed for source type"
+
+
+class BrokenApplicationSettingError(Exception):
+    """The database holds a value that this setting never allows.
+
+    No request can cause it, so it is no `AppException`: the answer is
+    `500 internal_error`, and the log and Sentry show it. The text names only
+    the setting, not its value.
+    """
+
+    def __init__(self, setting_key: str) -> None:
+        """Build the error.
+
+        Args:
+            setting_key: The name of the setting.
+        """
+        super().__init__(f"The saved value of the setting {setting_key} is broken.")

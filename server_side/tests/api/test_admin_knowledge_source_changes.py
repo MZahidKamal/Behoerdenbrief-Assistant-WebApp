@@ -1,4 +1,4 @@
-"""API tests: an admin changes and deletes a source (API_DESIGN §5.3, PRD AD-03)."""
+"""API tests: an admin changes and deletes a source (API_DESIGN §5.3, PRD AD-05)."""
 
 import asyncio
 import hashlib
@@ -35,7 +35,7 @@ from tests.support.problem_details import read_field_errors
 
 pytestmark = [allure.feature("knowledge")]
 
-CHANGE_STORY = "PRD AD-03"
+CHANGE_STORY = "PRD AD-05"
 SOURCES_STORY = "API_DESIGN §5.3"
 FIELD_LIMITS_STORY = "API_DESIGN §1.12"
 AUDIT_STORY = "PRD AD-13"
