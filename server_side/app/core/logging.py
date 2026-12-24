@@ -42,6 +42,10 @@ UVICORN_LOGGER_NAMES = ("uvicorn", "uvicorn.error", "uvicorn.access")
 # path and an admin call to Supabase Auth hold a user id (MEMORY D-212).
 HTTPX_LOGGER_NAME = "httpx"
 
+# httpcore is the layer under httpx. At DEBUG it writes the IP address of every
+# connection and all headers of the answers (MEMORY D-221).
+HTTPCORE_LOGGER_NAME = "httpcore"
+
 # pypdf writes a warning for every small mistake in a PDF, and the warning can
 # repeat values of the file, so text of a letter (SECURITY §15).
 PYPDF_LOGGER_NAME = "pypdf"
@@ -388,8 +392,10 @@ def configure_logging(settings: Settings) -> None:
         uvicorn_logger.propagate = True
 
     # Our adapters write their own lines without the address, so the INFO line
-    # of httpx is not needed. It stays off at every LOG_LEVEL.
+    # of httpx is not needed. It stays off at every LOG_LEVEL, and so do the
+    # DEBUG lines of the layer under it.
     logging.getLogger(HTTPX_LOGGER_NAME).setLevel(logging.WARNING)
+    logging.getLogger(HTTPCORE_LOGGER_NAME).setLevel(logging.WARNING)
 
     # Our code says in its own words that a PDF is not allowed. pypdf uses no
     # level above ERROR, so this turns its lines off.

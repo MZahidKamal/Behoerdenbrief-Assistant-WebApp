@@ -395,6 +395,25 @@ def test_configure_logging_hides_address_when_httpx_sends_a_request(
     assert "invented-user-id" not in output
 
 
+@pytest.mark.parametrize("logger_name", ["httpcore.connection", "httpcore.http11"])
+def test_configure_logging_hides_ip_address_when_httpcore_writes_debug_lines(
+    capsys: pytest.CaptureFixture[str], logger_name: str
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange
+    configure_logging(Settings(app_env="production", log_level="DEBUG"))
+
+    # Act: the layer under httpx writes the address of each connection.
+    logging.getLogger(logger_name).debug("connect_tcp.started host='203.0.113.7'")
+    logging.getLogger("app.test").debug("The request is done")
+
+    # Assert
+    output = capsys.readouterr().out
+    assert "The request is done" in output
+    assert "203.0.113.7" not in output
+
+
 def test_configure_logging_hides_values_when_pypdf_warns_about_a_file(
     capsys: pytest.CaptureFixture[str],
 ) -> None:

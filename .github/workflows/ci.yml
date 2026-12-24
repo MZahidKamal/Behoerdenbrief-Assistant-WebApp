@@ -432,6 +432,19 @@ jobs:
           docker logs visual-browser
           exit 1
 
+      # Sometimes the same code gives a few other pixels in another run (TASKS
+      # T-457). The log then shows whether the processor was another one.
+      - name: Show the processor
+        run: |
+          grep --max-count=1 '^model name' /proc/cpuinfo || echo "model name: unknown"
+          for feature in avx2 avx512f; do
+            if grep --quiet --word-regexp "$feature" /proc/cpuinfo; then
+              echo "$feature: yes"
+            else
+              echo "$feature: no"
+            fi
+          done
+
       # Builds and starts the app on port 3100 (playwright.config.ts) and
       # compares every screenshot with its baseline.
       - name: Run visual tests (Playwright)

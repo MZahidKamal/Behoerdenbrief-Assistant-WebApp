@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.36
+**Document Version:** 0.37
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -329,7 +329,7 @@ What may and may not be logged: **SECURITY §15**. In addition:
 | Format | JSON lines in production, readable text locally; every line has time, level, logger, message, and the request id or task id |
 | Values | Pass ids, statuses and counts as structured fields (`extra={"letter_id": …}`), never formatted into messages |
 | Levels | `DEBUG` local details · `INFO` important state changes (letter ready, version locked, source indexed) · `WARNING` handled problems (retry, fallback model used, weak retrieval) · `ERROR` failed task or request · `CRITICAL` the app cannot work (database or encryption keys missing) |
-| httpx | `configure_logging` sets the logger of httpx to `WARNING`, whatever `LOG_LEVEL` says. At `INFO` it writes the full address of every request, and an address can hold a user id (storage paths, admin calls to Supabase Auth). An integration writes its own line: operation, status and error code, never the address (MEMORY D-212) |
+| httpx and httpcore | `configure_logging` sets the loggers of httpx and httpcore to `WARNING`, whatever `LOG_LEVEL` says. At `INFO` httpx writes the full address of every request, and an address can hold a user id (storage paths, admin calls to Supabase Auth). At `DEBUG` httpcore writes IP addresses and headers. An integration writes its own line: operation, status and error code, never the address (MEMORY D-212, D-221) |
 | pypdf | `configure_logging` sets the logger of pypdf to `CRITICAL`, whatever `LOG_LEVEL` says. Its warnings can repeat values of the file, so text of a letter. Our code says in its own words that a PDF is not allowed (MEMORY D-213) |
 | Forbidden | Request bodies, model inputs and outputs, decrypted values, tokens and download tokens, email addresses |
 
@@ -471,3 +471,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-23 | 0.34 | §8: the logger of pypdf is off, because its warnings can repeat content of a file (T-133, MEMORY D-213) |
 | 2026-12-23 | 0.35 | §4.3: the malware scan is an async network call and needs no thread (T-138, MEMORY D-214) |
 | 2026-12-24 | 0.36 | §6: the Celery task takes the tools of a step from the registry, no service imports it; §6a: what a handler gets from `run_tool`, mistakes in our code are raised, the mark stands in the definition, how a tool is added (T-163, T-164, MEMORY D-076) |
+| 2026-12-24 | 0.37 | §8: the logger of httpcore stays at `WARNING` too, because at `DEBUG` it writes IP addresses and headers (T-175, MEMORY D-221) |

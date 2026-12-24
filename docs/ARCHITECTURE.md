@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.18
+**Document Version:** 1.20
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -220,7 +220,14 @@ server_side/
 │   │   ├── email.py                  # Mailjet: plain emails and emails with PDF attachment
 │   │   ├── web_push.py               # Web Push sending (VAPID)
 │   │   ├── payment.py                # Stripe: checkout, portal, prices, invoices, webhook verification
-│   │   ├── crawler.py                # Fetch pages and linked PDFs, robots.txt check
+│   │   ├── crawler/                  # Fetch pages and linked PDFs (T-175, T-176)
+│   │   │   ├── base.py               # Interface, results, error codes and reasons
+│   │   │   ├── fake.py               # Fake for tests
+│   │   │   ├── web_crawler.py        # The real crawler: requests, redirects, limits, pauses
+│   │   │   ├── public_ip_addresses.py # Name lookup and check that every IP address is public
+│   │   │   ├── robots_rules.py       # Reads robots.txt (RFC 9309)
+│   │   │   ├── site_addresses.py     # Same site, links of a page
+│   │   │   └── linked_pdfs.py        # Finds the PDFs that a page links to
 │   │   ├── malware_scanner/          # Malware scan behind one interface (T-138)
 │   │   │   ├── base.py               # Interface, results, error
 │   │   │   ├── fake.py               # Fake for tests
@@ -793,7 +800,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 | Stripe | Checkout, Customer Portal, prices, subscriptions, invoices, webhooks |
 | Mailjet | Reminder emails, reply PDFs ("Email me"), trial-end emails, Supabase Auth emails (SMTP) |
 | Web Push services (browser vendors) | Delivering push notifications to installed PWAs |
-| Official websites | Crawled knowledge sources |
+| Official websites | Crawled knowledge sources; only public pages, after the robots.txt check, without cookies or login data (SECURITY §12, MEMORY D-221) |
 | Sentry | Error monitoring (frontend, API, worker) |
 | External AI clients (MCP) | Partners' AI clients that use the public tools, the resource and the prompt through `/mcp` with an access token |
 
@@ -1010,8 +1017,8 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `RATE_LIMIT_EXPORTS_PER_DAY_USER` | Data export requests per user per day (3; optional, above 0) |
 | `TRUSTED_PROXY_COUNT` | How many proxies in front of the API add an entry to `X-Forwarded-For`. Optional, 0 or more, default 0: the address of the direct connection is used and the header is ignored. With N above 0, the client IP address is the N-th entry from the right (SECURITY §11, MEMORY D-181; the production value is checked in K-54) |
 | `RATE_LIMIT_MCP_PER_MINUTE_TOKEN`, `RATE_LIMIT_MCP_PER_DAY_TOKEN` | MCP requests per access token (30 per minute, 1,000 per day), SECURITY §10a.2; failed token checks use `RATE_LIMIT_AUTHENTICATION_PER_15_MINUTES_IP` |
-| `CRAWLER_USER_AGENT` | User agent sent when crawling |
-| `CRAWLER_TIMEOUT_SECONDS` | Timeout per crawled page |
+| `CRAWLER_USER_AGENT` | User agent sent when crawling (`Behoerdenbrief-Assistant/1.0`; optional). It starts with the product name, which is compared with the groups in robots.txt |
+| `CRAWLER_TIMEOUT_SECONDS` | Time for one request of the crawler with name lookup and redirects, without the pauses (20; optional, above 0). The limit for a whole crawl is a constant, 10 minutes (MEMORY D-221) |
 | `STRIPE_SECRET_KEY` | Stripe API key |
 | `STRIPE_WEBHOOK_SECRET` | Webhook signature verification |
 | `VAPID_PUBLIC_KEY` | Web Push public key |
@@ -1212,6 +1219,7 @@ ci.yml — on every pull request to main and every push to main:
     npm ci → start the browser server (official Playwright image, pinned by
       digest, host networking, 127.0.0.1:3200, start-browser-server.sh as on
       the developer's machine) → wait for its port; container log always
+    → print the processor model and whether it has avx2 and avx512f (T-457)
     → npm run test:visual (own build; screenshots compared with the baselines)
     → report and results uploaded on failure, 7 days (RULES §10.4)
   docker job (runs in server_side/, in parallel with the other jobs):
@@ -1402,3 +1410,5 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-24 | 1.16 | §3.1: new package pgvector (Python); §4.2: `source_count_service.py` of `knowledge`, without an import circle to `authorities`; §11.1: `EMBEDDING_DIMENSION` is no setting any more, the 768 is a constant in the code (T-167, T-168, MEMORY D-218) |
 | 2026-12-24 | 1.17 | §4.1: `core/public_web_address.py`; §4.2: `application_settings_service.py` of `knowledge`; §7.3: when a source can be changed and deleted, one transaction, and what the worker checks before it saves (T-171, T-172, T-174, MEMORY D-219) |
 | 2026-12-24 | 1.18 | §7.3: the order of a PDF upload, and stored files are deleted after the commit (T-173, MEMORY D-220) |
+| 2026-12-24 | 1.19 | §4.1: package `integrations/crawler/`; §8: row "Official websites"; §11.1: `CRAWLER_USER_AGENT` and `CRAWLER_TIMEOUT_SECONDS` are optional (T-175, T-176, MEMORY D-221) |
+| 2026-12-24 | 1.20 | §13.3: the `visual` job prints the processor model, `avx2` and `avx512f` before the tests (T-457, MEMORY K-81) |

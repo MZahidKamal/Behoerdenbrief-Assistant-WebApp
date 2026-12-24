@@ -257,6 +257,14 @@ class Settings(BaseSettings):
         malware_scanner_port: The TCP port of the malware scanner. Optional,
             the default is 3310, the usual port of clamd. Must be a port from
             1 to 65535.
+        crawler_user_agent: The name that the crawler sends to a web site.
+            Optional, the default is `Behoerdenbrief-Assistant/1.0`. It starts
+            with the product name (letters, `_` and `-`), then a version and a
+            comment may follow. The rules of a robots.txt are found by the
+            product name (RAG §4).
+        crawler_timeout_seconds: How long one request of the crawler may take
+            with its redirects, without the pauses between requests. Optional,
+            the default is 20. Must be larger than 0.
         llm_provider: The provider of the AI models: `vertex_gemini` or `fake`
             (RAG §11). Optional for now, so the app starts without it;
             `build_llm_client` needs it. `fake` is refused in production.
@@ -342,6 +350,13 @@ class Settings(BaseSettings):
     # scan, so it stops the start instead.
     malware_scanner_host: str = Field(default="clamav", pattern=r"^[A-Za-z0-9._-]+$")
     malware_scanner_port: int = Field(default=3310, ge=1, le=65535)
+    # The product name comes first, because the robots.txt of a site names
+    # crawlers by it. Only ASCII without line breaks fits into a header.
+    crawler_user_agent: str = Field(
+        default="Behoerdenbrief-Assistant/1.0",
+        pattern=r"^[A-Za-z_-]+(/[A-Za-z0-9.]+)?( [ -~]+)?$",
+    )
+    crawler_timeout_seconds: int = Field(default=20, gt=0)
     # Nothing calls a model yet, so a missing value does not stop the start.
     llm_provider: Literal["vertex_gemini", "fake"] | None = None
     llm_model_vision: str | None = None
