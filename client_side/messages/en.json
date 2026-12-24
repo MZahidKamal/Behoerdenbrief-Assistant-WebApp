@@ -71,6 +71,7 @@
     "no_billing_account": "You do not have a subscription yet.",
     "authority_name_exists": "An authority with this name already exists.",
     "field_not_allowed_for_source_type": "This field cannot be used for this source type.",
+    "knowledge_source_url_exists": "This authority already has a source with this address.",
     "active_trial_plan_exists": "Another trial plan is already active.",
     "price_not_allowed_for_trial_plan": "A trial plan cannot have a price.",
     "robots_disallowed": "The website does not allow reading this page.",

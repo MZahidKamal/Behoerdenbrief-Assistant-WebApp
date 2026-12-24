@@ -71,6 +71,7 @@
     "no_billing_account": "আপনার এখনও কোনো সাবস্ক্রিপশন নেই।",
     "authority_name_exists": "এই নামে একটি কর্তৃপক্ষ আগে থেকেই আছে।",
     "field_not_allowed_for_source_type": "এই ধরনের উৎসের জন্য এই ঘরটি ব্যবহার করা যায় না।",
+    "knowledge_source_url_exists": "এই কর্তৃপক্ষের জন্য এই ঠিকানার একটি উৎস আগে থেকেই আছে।",
     "active_trial_plan_exists": "আরেকটি ট্রায়াল প্ল্যান আগে থেকেই চালু আছে।",
     "price_not_allowed_for_trial_plan": "ট্রায়াল প্ল্যানের কোনো দাম থাকতে পারে না।",
     "robots_disallowed": "ওয়েবসাইটটি এই পাতা পড়ার অনুমতি দেয় না।",
