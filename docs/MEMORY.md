@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.92
+**Document Version:** 1.93
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -955,6 +955,25 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decisions in the task prompt. An address opens a way from our server into a network, and an old chunk would reach the answers for users.
 - Alternatives: none, the prompt had no open question.
 - Details: API_DESIGN §1.12, §5.3, §5.4; DATA_MODEL §3.10, §10; SECURITY §12; ARCHITECTURE §4.1, §4.2, §7.3; TASKS T-170 – T-176, T-184, T-185, T-190, T-192; MEMORY D-201, D-208, D-209, D-218
+
+#### D-220 · 2026-12-24 · T-173, T-194: PDF sources and the validation of search queries
+- Decision (developer), package: `python-multipart` 0.0.34 (Apache-2.0). FastAPI needs it for every form.
+- Decision (developer), form: unknown fields, a missing file, a text instead of a file and a repeated field give `422` with the pointer of the field. FastAPI silently takes the last value of a repeated field (tested), so an own dependency counts the fields.
+- Decision (developer), client data: the file name and the content type of the client are never used, stored, logged or returned. At most 10 MB and one byte of the file are read into memory; the checks run in a thread.
+- Decision (developer), limits: only PDF (`415`), at most 500 pages with the own code `knowledge_source_pdf_too_long`, because the text of `too_many_pages` speaks about a letter with 10 pages. `check_uploaded_files` got a parameter for the allowed types; its default is the rule for letters.
+- Decision (developer), order: file check, look at the row without a lock, upload, then lock, read again (`populate_existing`), check again and write. No source is locked during an upload.
+- Decision (developer), replacement: always a real change, also with the same bytes; the source is reset as in D-219.
+- Decision (developer), files: an error after the upload deletes the new file and raises the first error again. An old file is deleted after the commit with `run_after_commit`, also when a source is deleted.
+- Known limits, accepted, because the files are public: a failed commit, or an upload that ends at the time limit, can leave a file without a row; a failed delete after the commit has no new try before T-187.
+- Known limit: the first request of an admin on a day writes `users.last_login_at` in the same transaction (D-179). A second request of the same admin waits until that upload ends. Other accounts do not wait.
+- Decision (developer), audit: a file only as byte count and SHA-256.
+- Decision (developer), malware: no scan in these routes, because only the worker reaches the scanner (D-214). The worker scans before it reads the file (T-185). Until then nothing reads the files.
+- Fact: Starlette 1.10.0 writes an uploaded file of more than 1 MiB to a temporary file on the disk, and FastAPI reads the whole form before the login check. For public PDFs this is accepted. T-215 must solve it for letters.
+- Decision (developer), search queries: `clean_search_queries` in a file of its own: NFKC, digits of every script, groups with one separator, more than 4 digits removed with the letters that touch them, no log line. It cannot find names or addresses.
+- Added in the work: a dot, slash or dash may have a space on each side ("1. 3. 1985"), and one word with more than 4 digits that are not together is removed too, like the number of an identity card.
+- Reason: Developer decisions in the task prompt. The storage is not part of the database transaction, so the order decides whether a row can lose its file.
+- Alternatives: none, the prompt had no open question.
+- Details: API_DESIGN §3.3, §5.3; SECURITY §7, §8; ARCHITECTURE §7.3; RAG §6.1; TASKS T-173, T-184, T-185, T-187, T-194, T-200, T-215, T-222; MEMORY D-179, D-212, D-213, D-214, D-219
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -2352,3 +2371,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.90 | D-217 (table and recording of tool calls, T-157, T-158); D-077 (LLM client with model selection, T-152; answers of the fake come with T-358); D-076: `unknown_tool` is a developer decision, and `repr` also hides call ids and tool names |
 | 2026-12-24 | 1.91 | D-218 (tables for knowledge sources, chunks and settings, new package pgvector, real source counts of the admin list, T-167 – T-169); §2.4: new numbers D-330 – D-349 for AI and RAG |
 | 2026-12-24 | 1.92 | D-219 (admin API for knowledge sources and settings: list, create, change, delete, re-crawl interval; one fixed form for a source address and which addresses are refused; a text in the audit log only as length and hash; the API and the worker load all table models; PDF sources of T-173 are stored without encryption; T-170, T-171, T-172, T-174); K-81 open again for `theme-menu-light-en-1440`; K-101 closed |
+| 2026-12-24 | 1.93 | D-220 (PDF sources: form rules, 500 pages, order of upload, lock and commit, files after an error; malware scan only in the worker; `python-multipart`; validation of search queries; T-173, T-194) |

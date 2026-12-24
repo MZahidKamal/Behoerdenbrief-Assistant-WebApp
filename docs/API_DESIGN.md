@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.42
+**Document Version:** 0.43
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -285,7 +285,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 
 | Status | `code` | When |
 |---|---|---|
-| 400 | `malformed_request` | Body is not valid JSON or multipart |
+| 400 | `malformed_request` | Body is not valid JSON or multipart, for example a form without a boundary |
 | 401 | `authentication_required` | No Bearer token |
 | 401 | `invalid_token` | Token invalid or expired |
 | 401 | `session_expired` | Session started 30 days ago or earlier (SECURITY §4.2) |
@@ -299,7 +299,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 404 | `not_found` | Resource missing or owned by another user |
 | 409 | `invalid_state` | Action not allowed in the resource's current status (the `detail` names the status) |
 | 413 | `request_too_large` | Body larger than the server limit |
-| 422 | `validation_failed` | Field validation failed (`errors` lists the fields) |
+| 422 | `validation_failed` | Field validation failed (`errors` lists the fields). In a form also an unknown field, a text instead of a file and a field sent more than once (`invalid_format`) |
 | 429 | `rate_limited` | Rate limit exceeded (§1.9) |
 | 500 | `internal_error` | Unexpected error |
 | 503 | `service_unavailable` | A required external service (database, storage, Stripe, Supabase Auth) is unreachable; also Redis, for a limit that fails closed (§1.9) |
@@ -1242,7 +1242,7 @@ KnowledgeSource:
 | `POST /admin/knowledge-sources/{knowledge_source_id}/reindex` | — | `202` KnowledgeSource: URL → `crawl_source`; PDF and text → `ingest_source` |
 | `DELETE /admin/knowledge-sources/{knowledge_source_id}` | — | `204`: source and chunks deleted, `delete_source_files` started |
 
-PDF files pass the same checks as letter uploads (SECURITY §8: size, type, PDF checks, malware scan). Ingestion error codes: RAG §4.
+PDF files pass the size and PDF checks of letter uploads (SECURITY §8), but only the type PDF is allowed, and the limit is 500 pages. The malware scan is not part of the request: the worker scans the file before it reads it (T-185). Ingestion error codes: RAG §4.
 
 **Form of `source_url`** (T-171, T-172, MEMORY D-218): the database accepts only `https://` and printable ASCII characters without a space, at most 2,000 characters. So the address is changed into this form before it is saved (`core/public_web_address.py`): Unicode in NFC, the host in IDNA form and in lowercase, path and query percent-encoded with capital letters, no fragment, no port 443, `/` for an empty path. The 2,000 characters are counted after this change (`too_long`). Without this form, one page could be saved twice, once with an umlaut and once encoded. The unique index of the database decides whether the authority already has the address, also when two requests run at the same time. Two authorities can have the same address.
 
@@ -1255,16 +1255,28 @@ Refused with `invalid_format`: anything but `https`, a user name or password, an
 - `DELETE` works in every status. A second `DELETE` gives `404 not_found`. The token usages of the source stay.
 - A NUL character in `title` or `text_content` gives `invalid_format`.
 - Each of the three writes one audit entry in the same transaction (DATA_MODEL §3.10).
-- The background tasks are started from T-185 on (files of a deleted source: T-187). Until then, a source stays `pending`.
+- The background tasks are started from T-185 on. Until then, a source stays `pending`. The file of a deleted source is deleted after the commit; T-187 makes a task with new tries out of it.
+
+**Rules for PDF files** (T-173, MEMORY D-220):
+
+- The form has exactly the fields of the table and one file. The name and content type that the client sends are never used. An empty `title` gives `required`, because a form cannot tell it from a missing one.
+- A new source: the authority is checked before the file is stored. The source is `pending`.
+- A new file is always a real change, also with the same bytes: the rules of `PATCH` above apply. The old file is deleted after the commit.
+- `409 invalid_state` can come before or after the upload, because the source is checked again when its row is locked. The new file is then deleted.
+- When the storage is down or too slow, nothing is saved.
 
 | Status | `code` | When |
 |---|---|---|
 | 404 | `not_found` | Unknown `knowledge_source_id` |
 | 409 | `invalid_state` | Re-index or edit while `processing`; `detail` names the status (§3.3) |
 | 409 | `knowledge_source_url_exists` | `POST` or `PATCH`: this authority already has a source with this `source_url` |
-| 422 | `field_not_allowed_for_source_type` | E.g., `text_content` on a URL source |
+| 422 | `field_not_allowed_for_source_type` | E.g., `text_content` on a URL source, or a file for a text or URL source |
 | 422 | `authority_not_found` | Unknown authority |
-| 413, 415, 422 | `file_too_large`, `unsupported_file_type`, `invalid_pdf` | PDF upload checks |
+| 413 | `file_too_large` | The PDF is larger than 10 MB |
+| 415 | `unsupported_file_type` | The file is not a PDF; also for JPEG, PNG and HEIC |
+| 422 | `invalid_pdf` | Same rule as in §4.5 |
+| 422 | `knowledge_source_pdf_too_long` | The PDF has more than 500 pages |
+| 503 | `service_unavailable` | The file storage cannot be reached or is too slow; nothing is saved |
 
 ### 5.4 Settings
 
@@ -1506,3 +1518,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-23 | 0.40 | §1.8, §4.7: `503` and `500` of the download endpoint, `Accept-Ranges: none`, `HEAD`, the same `404` also for a deleted file, `***` in `instance` (T-139, T-140, MEMORY D-215) |
 | 2026-12-24 | 0.41 | §5.2: the two source counts are real; §5.3: the ASCII form of `source_url` and `409 knowledge_source_url_exists` (T-167, MEMORY D-218) |
 | 2026-12-24 | 0.42 | §1.12: limit of `source_url` counted in the saved form, limit of the re-crawl interval; §5.3: full form of `source_url` and the refused addresses, rules of `POST`, `PATCH` and `DELETE`, `404 not_found`, where `text_content` is `null`; §5.4: default 30, strict whole number, broken value (T-170, T-171, T-172, T-174, MEMORY D-219) |
+| 2026-12-24 | 0.43 | §3.3: `malformed_request` and `validation_failed` for forms; §5.3: rules and errors for PDF files, 500 pages with `knowledge_source_pdf_too_long`, the malware scan is not part of the request, corrected (T-173, MEMORY D-220) |

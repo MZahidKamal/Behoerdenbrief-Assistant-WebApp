@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.69
+**Document Version:** 1.70
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -1840,13 +1840,14 @@ Total: 456 tasks.
   - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
   - Note: Done on 2026-12-24. A real change deletes the chunks and also empties `content_hash`, `next_crawl_at` and the start count. The same values write nothing. While a source is `processing`, a change gives `409 invalid_state`, but a delete works (MEMORY D-219)
 
-- [ ] **T-173** · Admin: PDF sources
+- [x] **T-173** · Admin: PDF sources
   - Part: backend
   - Done when: `POST /admin/knowledge-sources/pdf-uploads` and `POST …/{id}/pdf-file` with the upload checks and storage in `sources` as they are, without encryption, through the helpers for public PDFs in `core/file_storage.py` (SECURITY §7, MEMORY D-212); API tests
   - Depends on: T-172, T-133, T-131
   - Read: API_DESIGN §5.3
   - Learn: Multipart uploads
   - Note: The same rules as in T-172 for a new file (row locked, `409 invalid_state`, chunks deleted, all indexing values reset) and for the audit entry. The entry never holds the content of the file, only its length and SHA-256 (DATA_MODEL §3.10, MEMORY D-219)
+  - Note: Done on 2026-12-24. The limit is 500 pages (`knowledge_source_pdf_too_long`). A new file is stored before its row, and an old file is deleted after the commit, also for `DELETE` of T-172 (MEMORY D-220)
 
 - [x] **T-174** · Admin: settings
   - Part: backend
@@ -1931,6 +1932,7 @@ Total: 456 tasks.
   - Note: Delete the old chunks of the source and write the new ones in one transaction. A chunk can never be updated (MEMORY D-218)
   - Note: Save `content_hash` and `last_indexed_at` before or together with the status `indexed`, in the same transaction as the chunks. The database refuses `indexed` without them (MEMORY D-218)
   - Note: An admin can delete a source while the worker reads it. The worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (MEMORY D-219)
+  - Note: When an admin deletes a PDF source at this moment, its file can be gone before the worker reads it. When the row is gone too, this is no failure: the work ends quietly (MEMORY D-220)
 
 - [ ] **T-185** · Task `ingest_source`
   - Part: backend
@@ -1940,6 +1942,7 @@ Total: 456 tasks.
   - Learn: Connecting endpoints and background work
   - Note: `ingest_source` and `crawl_source` share `knowledge_sources.indexing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its way by the source type (one task per status column, RULES §4.4, MEMORY D-274). The names in ARCHITECTURE §4.3 and §7.3, RAG and API_DESIGN are changed in this task.
   - Note: Send the task after the commit of `POST` and of a real change with `PATCH`; both only set `pending` until now. A source can be deleted or changed while the worker works on it, so the worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (MEMORY D-219)
+  - Note: The upload of a PDF has no malware scan. This task scans the file with the adapter of T-138 before anything reads it, and fails closed: without a clean result the file is not read. The error code `malware_detected` for a source needs a migration of its CHECK. Send the task also after the commit of both PDF routes (SECURITY §8, MEMORY D-220)
 
 - [ ] **T-186** · Task `crawl_source`
   - Part: backend
@@ -1955,6 +1958,7 @@ Total: 456 tasks.
   - Depends on: T-185
   - Read: ARCHITECTURE §7.3
   - Learn: Cleaning up storage
+  - Note: The file of a deleted source and the old file of a replaced PDF are already deleted after the commit (`_delete_file_after_commit` in `knowledge/service.py`), with one try. Missing: new tries when the storage is down, and files without a row. These come from a failed commit, a failed delete, or an upload that ended at the time limit but was stored (MEMORY D-212, D-220)
 
 - [ ] **T-188** · Task `recrawl_due_sources`
   - Part: backend
@@ -2001,12 +2005,13 @@ Total: 456 tasks.
   - Read: RAG §3.2, §4
   - Learn: Checking crawled content before relying on it
 
-- [ ] **T-194** · Search query validation
+- [x] **T-194** · Search query validation
   - Part: backend
   - Done when: Digit sequences longer than 4 removed, empty queries dropped; unit tests
   - Depends on: T-006
   - Read: RAG §6.1 step 1
   - Learn: Keeping personal data out of search
+  - Note: Done on 2026-12-24: `clean_search_queries` in `features/knowledge/search_query_cleaning.py`. It cannot find names or addresses (RAG §6.1, MEMORY D-220)
 
 - [ ] **T-195** · Retrieval: vector search
   - Part: backend
@@ -2052,6 +2057,7 @@ Total: 456 tasks.
   - Depends on: T-199, T-173
   - Read: PRD AD-02, AD-05; SCREENS S-18
   - Learn: File inputs and conditional form fields
+  - Note: A PDF has at most 10 MB and 500 pages; the code `knowledge_source_pdf_too_long` has its text in `messages/`. The text of `unsupported_file_type` also names pictures, which these routes refuse, so the form needs its own words (API_DESIGN §5.3, MEMORY D-220)
 
 - [ ] **T-201** · Frontend: source actions and settings
   - Part: frontend
@@ -2186,6 +2192,9 @@ Total: 456 tasks.
   - Read: API_DESIGN §4.5; PRD U-08
   - Learn: Validating multipart uploads
   - Note: Use `check_uploaded_files` of `app/core/uploaded_file_checks.py` in a thread. Its errors have the codes of API_DESIGN §4.5 and `file_position`, the place of the wrong file in the list, counted from 0 (more than 10 files: 10). The API answer does not have the position yet; this task decides how the frontend learns it (MEMORY D-213).
+  - Note: **Must be solved here:** Starlette (1.10.0) writes an uploaded file of more than 1 MiB to a temporary file on the disk (`MultiPartParser.spool_max_size`). A letter page would then lie on a disk without encryption (SECURITY §5.2). Keep the files in memory, and prove it with a test (MEMORY D-220)
+  - Note: FastAPI reads the whole form before the login and role checks run. So a stranger can make the server read a body. The protection is the limit of 30 MB per request and the general rate limit per IP address. Decide here whether this is enough for letters (MEMORY D-220)
+  - Note: FastAPI silently takes the last value of a repeated field. The admin routes refuse it with `refuse_repeated_form_fields`; here only `pages` may repeat (MEMORY D-220)
 
 - [ ] **T-216** · `POST /letters`: create transaction and letter
   - Part: backend
@@ -2270,6 +2279,7 @@ Total: 456 tasks.
   - Depends on: T-219, T-220, T-221, T-153, T-194
   - Read: RAG §6.1, §8.1; ARCHITECTURE §7.1 step 7a2
   - Learn: Turning model output into stored data
+  - Note: Pass the queries of the model through `clean_search_queries` before they are stored or used. The result can be an empty list. It cannot find names or addresses, so the prompt must keep them out (RAG §6.1, MEMORY D-220)
 
 - [ ] **T-405** · Reading step stores header version 1
   - Part: backend
@@ -3733,3 +3743,4 @@ Total: 456 tasks.
 | 2026-12-24 | 1.67 | T-157, T-158 and T-152 done (one package): table and recording of tool calls (MEMORY D-217), LLM client with model selection (MEMORY D-077); Notes in T-150 (measure the time limit), T-153 (fallback settings and mark, missing token counts), T-165 (record each call, test with an invented name), T-347 (trigger of 1 year), T-358 (answers of the fake AI) |
 | 2026-12-24 | 1.68 | T-167, T-168 and T-169 done (one package): tables for knowledge sources, chunks and settings (MEMORY D-218); Notes in T-171 and T-172 (ASCII form of the address, `409 knowledge_source_url_exists`), T-181 (token count rounded up), T-172, T-188 and T-189 (clear `error_code` with `pending`), T-184 (one transaction, hash and time before `indexed`), T-195 (filter and HNSW index) |
 | 2026-12-24 | 1.69 | T-170, T-171, T-172 and T-174 done (one package): admin API for knowledge sources and settings (MEMORY D-219); Notes in T-173 (rules for a new file, audit entry; its PDFs are stored without encryption, corrected), T-175 (check of every resolved IP address, redirects), T-176 (address of a linked PDF), T-184 and T-185 (lock the row again before saving, send the task after the commit), T-190 (clear `error_code`) |
+| 2026-12-24 | 1.70 | T-173 and T-194 done (one package): PDF sources and the validation of search queries (MEMORY D-220); Notes in T-184 (the file can be gone), T-185 (malware scan before reading, migration of the CHECK), T-187 (what is already deleted), T-200 (limits and texts), T-215 (temporary files on the disk, form read before the login check, repeated fields), T-222 (use of `clean_search_queries`) |

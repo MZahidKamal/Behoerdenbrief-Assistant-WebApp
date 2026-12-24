@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.14
+**Document Version:** 0.15
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -211,7 +211,7 @@ Runs inside `process_letter` (step 3), after the authority is known. The same se
 
 | Step | Rule |
 |---|---|
-| 1. Queries | From letter reading: 2–3 **German** queries describing the letter's topic and request (e.g., "Fragebogen Familienversicherung Frist Rücksendung"). Names, addresses, numbers and dates of the user are **not** allowed (prompt rule + validation that removes digit sequences longer than 4 and drops empty queries). The validated queries are stored encrypted in `letters.search_queries_encrypted` |
+| 1. Queries | From letter reading: 2–3 **German** queries describing the letter's topic and request (e.g., "Fragebogen Familienversicherung Frist Rücksendung"). Names, addresses, numbers and dates of the user are **not** allowed (prompt rule + validation). The validation (`clean_search_queries`, MEMORY D-220) removes numbers with more than 4 digits, also with spaces, dots, slashes or dashes between them, together with the letters that touch them. It counts the digits of every script, and it drops repeated queries and queries without a letter. "§ 28", "SGB 5" and "2026" stay. It cannot find names or addresses; only the prompt rule keeps these out. The validated queries are stored encrypted in `letters.search_queries_encrypted` |
 | 2. Vector search | Each query embedded with `RETRIEVAL_QUERY`; cosine distance (`<=>`) on `knowledge_chunks.embedding`; `RETRIEVAL_CANDIDATES_PER_METHOD` (20) per query; tokens recorded as `retrieval_query` on the transaction |
 | 3. Full-text search | Each query against the German full-text column with `websearch_to_tsquery('german', …)`, ranked by `ts_rank_cd`; 20 per query |
 | Filter (steps 2 and 3) | Chunk's source belongs to the letter's `authority_id` (the recognised authority, or the one the user changed it to) and has `indexing_status = indexed` |
@@ -570,3 +570,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-24 | 0.12 | §7.2: a tool result is JSON in the new block `tool_result`, cleaned and escaped like all untrusted text; §7.8: the format of a tool, and `run_tool` for our own steps and MCP; §7.8, §8.1: a wrong preview text gives `invalid_tool_input`, and the chat service sets `preview_was_updated` (T-163, MEMORY D-076) |
 | 2026-12-24 | 0.13 | §11: `LLM_PROVIDER`, `LLM_MODEL_VISION` and `LLM_MODEL_TEXT` in the list, what is optional until T-149, and which model a step uses (T-152, MEMORY D-077) |
 | 2026-12-24 | 0.14 | §2, §11: the embedding dimension 768 is a constant in the code, not a setting; §5.2: the token estimate is rounded up, so it is never 0 (T-168, MEMORY D-218) |
+| 2026-12-24 | 0.15 | §6.1 step 1: the exact rules of the query validation and what it cannot find (T-194, MEMORY D-220) |
