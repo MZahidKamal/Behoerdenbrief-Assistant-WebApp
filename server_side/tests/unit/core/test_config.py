@@ -47,6 +47,8 @@ SETTING_NAMES = [
     "LLM_MODEL_VISION",
     "LLM_MODEL_TEXT",
     "LLM_TIMEOUT_SECONDS",
+    "CRAWLER_USER_AGENT",
+    "CRAWLER_TIMEOUT_SECONDS",
 ]
 
 # An invented address for the required FRONTEND_BASE_URL.
@@ -128,6 +130,9 @@ EXAMPLE_RATE_LIMIT_IP_HASH_KEY_TEXT = base64.b64encode(
 
 # The rule for the address of the malware scanner.
 MALWARE_SCANNER_SETTINGS_STORY = "ARCHITECTURE §11"
+
+# The rule for the settings of the crawler.
+CRAWLER_SETTINGS_STORY = "ARCHITECTURE §11"
 
 # The rule for the settings of the AI model.
 LLM_SETTINGS_STORY = "ARCHITECTURE §11"
@@ -1671,6 +1676,70 @@ def test_load_settings_raises_invalid_settings_error_when_scanner_address_is_wro
     monkeypatch: pytest.MonkeyPatch, setting_name: str, invalid_value: str
 ) -> None:
     allure.dynamic.story(MALWARE_SCANNER_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(setting_name, invalid_value)
+
+    # Act and assert: the message names the setting.
+    with pytest.raises(InvalidSettingsError, match=setting_name):
+        load_settings(environment_file=None)
+
+
+def test_load_settings_uses_crawler_defaults_when_values_are_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(CRAWLER_SETTINGS_STORY)
+
+    # Arrange: the fixture above removes both settings.
+    _set_other_required_settings(monkeypatch)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.crawler_user_agent == "Behoerdenbrief-Assistant/1.0"
+    assert settings.crawler_timeout_seconds == 20
+
+
+@pytest.mark.parametrize(
+    "user_agent", ["Example_Crawler", "Example/2.1 (+https://example.test/crawler)"]
+)
+def test_load_settings_reads_crawler_settings_when_values_are_set(
+    monkeypatch: pytest.MonkeyPatch, user_agent: str
+) -> None:
+    allure.dynamic.story(CRAWLER_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("CRAWLER_USER_AGENT", user_agent)
+    monkeypatch.setenv("CRAWLER_TIMEOUT_SECONDS", "1")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.crawler_user_agent == user_agent
+    assert settings.crawler_timeout_seconds == 1
+
+
+@pytest.mark.parametrize(
+    ("setting_name", "invalid_value"),
+    [
+        ("CRAWLER_USER_AGENT", "/1.0"),
+        ("CRAWLER_USER_AGENT", "*"),
+        ("CRAWLER_USER_AGENT", "Behördenbrief/1.0"),
+        ("CRAWLER_USER_AGENT", "Example/1.0\r\nX-Other: 1"),
+        ("CRAWLER_USER_AGENT", "Example/1.0\n"),
+        ("CRAWLER_TIMEOUT_SECONDS", "0"),
+        ("CRAWLER_TIMEOUT_SECONDS", "-1"),
+        ("CRAWLER_TIMEOUT_SECONDS", "twenty"),
+    ],
+)
+def test_load_settings_raises_invalid_settings_error_when_crawler_setting_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, setting_name: str, invalid_value: str
+) -> None:
+    allure.dynamic.story(CRAWLER_SETTINGS_STORY)
 
     # Arrange
     _set_other_required_settings(monkeypatch)
