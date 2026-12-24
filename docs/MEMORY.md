@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.95
+**Document Version:** 1.96
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -1145,6 +1145,34 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decisions in the task prompt. One place chooses the model, and a slow provider never blocks a worker.
 - Alternatives: not compared.
 - Details: RAG §2, §7.10, §11; ARCHITECTURE §8, §11.1; RULES §7, §8; TASKS T-149, T-150, T-152, T-153, T-358; MEMORY D-060, D-071, D-075
+
+#### D-078 · 2026-12-24 · T-177, T-179, T-180, T-181: text extraction, cleaning and chunking
+- Decision (developer), own reader: trafilatura, planned until now in RAG §4, is not used. The only new package is lxml 6.2.1 (2026-11-29, BSD-3-Clause). The server image grows from 354 MB to 372 MB, with trafilatura it was 391 MB.
+- Why: trafilatura lost a paragraph with a rule on arbeitsagentur.de, and the heading "§ 27" with all 9 paragraph numbers on the page of the law. A lost rule is worse than a few foreign lines, because the answer then misses it and nobody notices.
+- Comparison on real pages of 2026-12-24, both ways after the same preparation; T is trafilatura, O our own reader:
+
+| Page | Headings T / O | Rule text lost T / O | Foreign lines T / O | Kept share T / O |
+|---|---|---|---|---|
+| arbeitsagentur.de, Kinderzuschlag | 13 / 15 of 15 | 1 paragraph / none | 0 / 10 | 0.86 / 0.93 |
+| tk.de, Familienversicherung | 13 / 13 of 13 | none / none | 3 / 3 | 1.00 / 1.00 |
+| tk.de, Krankengeld | 12 / 12 of 12 | none / none | 5 / 10 | 0.88 / 0.95 |
+| gesetze-im-internet.de, WoFG § 27 | 0 / 1 of 1 | 9 numbers and "§ 27" / none | 1 / 0 | 0.95 / 0.97 |
+| verwaltung.bund.de | 0 / 1 of 1 | none / none | 4 / 5 | 0.90 / 1.00 |
+| bmwsb.bund.de, Wohngeld-Plus | only O: 31 | none | about 12 | 0.96 |
+| bmwsb.bund.de, Wohngeld FAQ | only O: 24 | none | 1 | 0.98 |
+
+- Pages without a main part (only WoFG § 27 is one): the whole page is read without menus and footer. All seven pages were also read with their main part ignored: no text was lost. More foreign lines: 11 on each page of tk.de (cookie box, session box), 3 on verwaltung.bund.de, 1 on each page of bmwsb.bund.de, 0 on the others. The kept share then falls to 0.66 – 0.79 on four pages, because menus count as visible: a warning, not a loss.
+- Decision (developer), safety net: `ExtractedPage` has the share of the visible text that was kept and the number of characters. T-184 warns below 0.8 and below 500 characters. The share is 0 when the parser stopped before the end of a page.
+- Decision (developer), preparation: rules for HTML, ARIA and common names of web components, never the name of a site. A lone link or button is dropped, a link with a full sentence stays.
+- Decision (developer), shape: one list of blocks between all steps, plain synchronous functions. `build_whole_text` gives the text for `content_hash`, so a changed heading changes the hash too.
+- Decision (developer), chunking and settings: RAG §5; the three settings are optional and are checked at the start.
+- Safety of lxml: no network, no `huge_tree`, no DTD and no entities from outside; tests with an external DTD, with nested entities and with a blocked network.
+- Measured with hostile input of 5 MB, in the server image without network, 4 at once, all steps together (extraction, cleaning, chunking): every case under 30 seconds. Slowest: 1.25 million paragraphs after a deep part 27.0 s and 964 MB of memory; the same without the deep part 18.7 s and 964 MB; a deep numbered list 17.5 s and 541 MB; open `<b>` elements 14.6 s and 653 MB; a table with one row 8.8 s and 624 MB; a plain text with 1.25 million list items 7.6 s and 652 MB. A normal page of 5 MB: 1.9 s and 136 MB. One endless line: 0.1 s. Deeper than about 255 elements: the parser stops, no crash.
+- Details of the code (small points): own elements named `…-breadcrumb` count as a menu; raised and lowered digits stay visible ("590¹ Euro"); the numbers that a browser draws in a list become text; "ein- bis zweimal", "EU-weit" and "18-jährig" keep their hyphen; a line with only a number is a page number only when it grows with the pages, because it can be an amount; an `h1` in the middle of a page ends the `h2` title; each part of `section_title` has at most 150 characters.
+- Known limit: a few foreign lines stay (sources of pictures, dates of files). Text that comes only with JavaScript is not in the page.
+- Reason: Developer decisions in the task prompt and in the answers to two questions, after the comparison above.
+- Alternatives (all not chosen): Q1 preparation: only HTML and ARIA rules without names of web components; no preparation; Q2 reader: trafilatura for pages without a main part; both readers and the result with the larger share.
+- Details: RAG §3.2, §4, §5; ARCHITECTURE §3.1, §4.2, §7.3, §11.1; SECURITY §10; TASKS T-177 – T-181, T-182, T-184, T-186, T-191, T-192; MEMORY D-218, D-221
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2394,3 +2422,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.93 | D-220 (PDF sources: form rules, 500 pages, order of upload, lock and commit, files after an error; malware scan only in the worker; `python-multipart`; validation of search queries; T-173, T-194) |
 | 2026-12-24 | 1.94 | K-103 new (the Allure HTML report shows fewer results than pytest) |
 | 2026-12-24 | 1.95 | D-221 (crawler for official web pages and their linked PDFs: checked IP addresses, own reader for robots.txt, limits, pauses, 10 minutes for a whole crawl; T-175, T-176); K-81 also open for `register-light-en-1024`, with the compare of 25 CI runs (T-457) |
+| 2026-12-24 | 1.96 | D-078 (own reader on lxml instead of trafilatura, with the comparison on real pages; cleaning, chunking, chunk settings, measured hostile pages; T-177, T-179 – T-181) |

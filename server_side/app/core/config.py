@@ -274,6 +274,13 @@ class Settings(BaseSettings):
             like `llm_provider`.
         llm_timeout_seconds: How long one model call may take. Optional, the
             default is 60. Must be larger than 0.
+        chunk_max_tokens: The largest size of a chunk, its overlap included
+            (RAG §5.2). Optional, the default is 800. At most 1,900.
+        chunk_target_tokens: The size at which a chunk is full. Optional, the
+            default is 500. Must not be larger than `chunk_max_tokens`.
+        chunk_overlap_tokens: How much of the chunk before is repeated at
+            most. Optional, the default is 75. Must be smaller than
+            `chunk_target_tokens`; 0 turns the overlap off.
     """
 
     model_config = SettingsConfigDict(
@@ -362,6 +369,12 @@ class Settings(BaseSettings):
     llm_model_vision: str | None = None
     llm_model_text: str | None = None
     llm_timeout_seconds: int = Field(default=60, gt=0)
+    # The embedding model reads at most 2,048 tokens, and the chunk header needs
+    # room too. The maximum comes first, so the other two can be compared with
+    # it. `validate_default`: a default can be wrong beside a changed value.
+    chunk_max_tokens: int = Field(default=800, gt=0, le=1900)
+    chunk_target_tokens: int = Field(default=500, gt=0, validate_default=True)
+    chunk_overlap_tokens: int = Field(default=75, ge=0, validate_default=True)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -955,6 +968,52 @@ class Settings(BaseSettings):
         ):
             raise ValueError(f"must start with {SUPABASE_PUBLISHABLE_KEY_PREFIX}")
         return publishable_key
+
+    @field_validator("chunk_target_tokens")
+    @classmethod
+    def check_chunk_target_tokens(
+        cls, target_tokens: int, information: ValidationInfo
+    ) -> int:
+        """Check that the target size fits into the maximum size.
+
+        Args:
+            target_tokens: The size at which a chunk is full.
+            information: The fields that Pydantic has already checked. The
+                maximum comes before this field, so it is there when valid.
+
+        Returns:
+            The same size.
+
+        Raises:
+            ValueError: The target is larger than the maximum.
+        """
+        max_tokens = information.data.get("chunk_max_tokens")
+        if max_tokens is not None and target_tokens > max_tokens:
+            raise ValueError("must not be larger than CHUNK_MAX_TOKENS")
+        return target_tokens
+
+    @field_validator("chunk_overlap_tokens")
+    @classmethod
+    def check_chunk_overlap_tokens(
+        cls, overlap_tokens: int, information: ValidationInfo
+    ) -> int:
+        """Check that a chunk has room for more than its overlap.
+
+        Args:
+            overlap_tokens: How much of the chunk before is repeated.
+            information: The fields that Pydantic has already checked. The
+                target comes before this field, so it is there when valid.
+
+        Returns:
+            The same size.
+
+        Raises:
+            ValueError: The overlap is not smaller than the target.
+        """
+        target_tokens = information.data.get("chunk_target_tokens")
+        if target_tokens is not None and overlap_tokens >= target_tokens:
+            raise ValueError("must be smaller than CHUNK_TARGET_TOKENS")
+        return overlap_tokens
 
     @field_validator("llm_provider")
     @classmethod

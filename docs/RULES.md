@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.37
+**Document Version:** 0.38
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -372,6 +372,7 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 |---|---|
 | Sources | pytest (all backend levels) via `allure-pytest`, Playwright E2E via `allure-playwright`; Vitest uses its own report |
 | Labels | Every test file sets `feature` = feature name (`letters`, `replies`, `mcp_access`, …; `mcp_server` for `tests/mcp/`; `server` for shared code in `core/`, the app setup and migrations). Every test sets `story` with `allure.dynamic.story(...)` inside the test (MEMORY D-104): the PRD id when one applies (`R-06`), otherwise the document rule that the test checks (`RULES §9`, `SECURITY §15`). Example: `tests/integration/test_migration_round_trip.py` |
+| Parameters | A value that cannot be written as UTF-8 (half of a surrogate pair) stands inside the test, never in `parametrize`, because the report cannot store it; `tests/conftest.py` stops the run before the first test |
 | Steps | Longer tests (tasks, E2E) mark their main steps as Allure steps |
 | Attachments | Only test data that contains no personal data; Playwright adds a screenshot on failure |
 | CI | Allure results of each run are uploaded as a workflow artifact (ARCHITECTURE §13) |
@@ -472,3 +473,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-23 | 0.35 | §4.3: the malware scan is an async network call and needs no thread (T-138, MEMORY D-214) |
 | 2026-12-24 | 0.36 | §6: the Celery task takes the tools of a step from the registry, no service imports it; §6a: what a handler gets from `run_tool`, mistakes in our code are raised, the mark stands in the definition, how a tool is added (T-163, T-164, MEMORY D-076) |
 | 2026-12-24 | 0.37 | §8: the logger of httpcore stays at `WARNING` too, because at `DEBUG` it writes IP addresses and headers (T-175, MEMORY D-221) |
+| 2026-12-24 | 0.38 | §10.3: a value that cannot be written as UTF-8 is never a test parameter; `tests/conftest.py` stops the run (T-179) |

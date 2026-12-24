@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.16
+**Document Version:** 0.17
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -46,7 +46,7 @@ MCP SERVER (external AI clients, no personal data)
 
 Each step is a separate prompt with a separate, validated JSON output. Steps 1–4 (with 1a) run in `process_letter`, step 5 in `create_reply_preview`, step 6 in `answer_reply_chat_message` (reply chat and letter chat, §7.8), step 7 in `generate_german_letter` (ARCHITECTURE §7.1, §7.2). Only steps 2 and 6 use tools; the tool-calling loop is ARCHITECTURE §7.11. Retrieval for the explanation (step 3) stays driven by our code, not by the model, so every explanation is based on the same search. A composed letter (PRD C-04) runs only steps 5–7, without letter text.
 
-**Code locations:** retrieval, chunking and embedding in `features/knowledge/` (`retrieval.py`, `chunking.py`, `embedding.py`); model calls, fallback, the tool-calling loop (`tool_calling.py`), tool definitions (`tools.py`) and prompt files in `integrations/llm/`; tool handlers in each feature's `tools.py`, collected by `tool_registry.py`; each step's service in the feature that owns the step (`letters`, `replies`); the MCP server in `mcp_server/`.
+**Code locations:** retrieval, chunking and embedding in `features/knowledge/` (`retrieval.py`, `text_chunking.py`, `embedding.py`); model calls, fallback, the tool-calling loop (`tool_calling.py`), tool definitions (`tools.py`) and prompt files in `integrations/llm/`; tool handlers in each feature's `tools.py`, collected by `tool_registry.py`; each step's service in the feature that owns the step (`letters`, `replies`); the MCP server in `mcp_server/`.
 
 ## 2. Models
 
@@ -144,14 +144,14 @@ These URLs are in `seed/initial_data.toml` (DATA_MODEL §12), one block per auth
 
 | Title | URL |
 |---|---|
-| Wohngeld (Bundesministerium für Wohnen, Stadtentwicklung und Bauwesen) | https://www.bmwsb.bund.de/Webs/BMWSB/DE/themen/stadt-wohnen/wohnraumfoerderung/wohngeld/wohngeld-node.html |
+| Wohngeld (Bundesministerium für Wohnen, Stadtentwicklung und Bauwesen) | https://www.bmwsb.bund.de/Webs/BMWSB/DE/themen/stadt-wohnen/wohnraumfoerderung/wohngeld/wohngeld-node.html — **answers 404 (2026-12-24)**, to be replaced in T-192 |
 | Wohngeldgesetz (WoGG) | https://www.gesetze-im-internet.de/wogg/ |
 
 **Wohnungsamt** (nationwide information on the Wohnberechtigungsschein)
 
 | Title | URL |
 |---|---|
-| Wohnberechtigungsschein beantragen (Verwaltungsportal des Bundes) | https://verwaltung.bund.de/leistungsverzeichnis/de/leistung/99107022012000 |
+| Wohnberechtigungsschein beantragen (Verwaltungsportal des Bundes) | https://verwaltung.bund.de/leistungsverzeichnis/de/leistung/99107022012000 — **almost no text without JavaScript (464 characters, 2026-12-24)**, needs a text block or another official page (T-192) |
 | Wohnraumförderungsgesetz § 27 (Wohnberechtigungsschein) | https://www.gesetze-im-internet.de/wofg/__27.html |
 
 PDF links on these pages (same domain, at most 10 per source) are crawled too (§4). If a page gives too little text after extraction (for example a page built mostly with JavaScript), the source ends as `empty_content` and admin adds the content as a PDF or text block. Admin adds further sources and authorities (later AOK and Ausländerbehörde, PRD §4) in the admin panel.
@@ -163,9 +163,9 @@ Runs in the worker: `crawl_source` (URL) or `ingest_source` (PDF, text) — ARCH
 | Step | Rule |
 |---|---|
 | 1. Fetch (URL) | httpx with `CRAWLER_USER_AGENT`; robots.txt checked first; follow links to **PDFs on the same domain** found on the page (at most 10 per source); no other link following. The exact rules are below the table |
-| 2. Extract | HTML: trafilatura main text **with headings** (menus, footers, cookie banners dropped). PDF: text layer with **pypdf**, page numbers kept. A PDF without a text layer is marked `failed` with `no_text_layer` (admin adds the text as a text block instead) |
+| 2. Extract | HTML: our own reader on lxml takes the main text **with headings** (menus, footers, cookie banners dropped); the exact rules are below. PDF: text layer with **pypdf**, page numbers kept. A PDF without a text layer is marked `failed` with `no_text_layer` (admin adds the text as a text block instead) |
 | 3. Clean | Normalise Unicode and whitespace, join words split by line-end hyphens, remove repeated headers/footers and page numbers, keep headings, lists and paragraph numbers (`§`, `Abs.`) |
-| 4. Change check | SHA-256 of the cleaned text = `content_hash`; unchanged → keep existing chunks, only update `last_indexed_at` and `next_crawl_at` |
+| 4. Change check | SHA-256 of the cleaned text with its headings (`build_whole_text`) = `content_hash`; unchanged → keep existing chunks, only update `last_indexed_at` and `next_crawl_at` |
 | 5. Chunk | §5 |
 | 6. Embed | `RETRIEVAL_DOCUMENT`, batched (§2); input = chunk header + chunk text (§5.3); tokens recorded as `knowledge_ingestion` |
 | 7. Store | One transaction: delete the source's old chunks, insert new ones (`content`, `embedding`, `document_url`, `page_number`, `section_title`, `token_count`); the full-text column is filled by the database (DATA_MODEL §6) |
@@ -182,16 +182,31 @@ Exact rules of step 1 (T-175, T-176, MEMORY D-221); the safety rules are in SECU
 | Time | `CRAWLER_TIMEOUT_SECONDS` for one request with its redirects, 10 minutes for a whole crawl with all pauses |
 | Failures | The page fails: `robots_disallowed`, or `fetch_failed`, temporary (network, name lookup, time limit, `429`, `5xx`) or not (all other reasons). A linked PDF fails: it is reported as skipped with its reason, and the crawl goes on |
 
+Exact rules of step 2 for HTML (T-177, MEMORY D-078). The result is a list of **blocks** in reading order: heading with a level, paragraph, list, table. A lost rule is worse than a few foreign lines, so in doubt a text stays:
+
+| Topic | Rule |
+|---|---|
+| Charset | A byte order mark, then UTF-8 when it fits, then the charset of the header, then the one of the page, then Windows-1252. A wrong charset is never an error |
+| Part that is read | `<main>` or `role="main"` (the longest one), else a single `<article>`, else the whole page without the header of the site |
+| Left out | Scripts and invisible parts; `nav`, `footer`, `aside`, `form`, `dialog` and the same ARIA roles; a link or button alone in its line, when it is no full sentence; a list of only such links. A form that holds the whole page is read |
+| Headings | `h1`–`h6` (`h5` and `h6` count as 4), `role="heading"`, own elements named `…-headline` or `…-heading` with a level. A question in a `<summary>`, in a button that opens an answer, or in an attribute of an accordion element becomes a heading one level below the last real one |
+| Closed answers | The text of a closed accordion is main text and stays |
+| Safety net | `kept_text_share` is the share of the visible text of this part that was kept, `character_count` the number of characters. Below 0.8 or below 500 the source needs a look: the log gets a warning with the id of the source and the number only (T-184) |
+| No main text | An empty list, no error; the source ends as `empty_content` |
+
+Exact rules of step 3 (T-179): Unicode NFC, not NFKC, so `m²` and `½` stay; ligatures become letters; soft hyphens and invisible signs go away. A word that is split at the end of a line is joined; the hyphen stays before a capital letter or a digit ("E-Mail-Adresse") and before `und`, `oder`, `bzw.`, `sowie`, `bis`. On the first and last three lines of a page, a line goes away when it stands on more than half of at least 3 pages (its numbers may change) or when it is a page number. A line with `§` or `Abs.` always stays.
+
 ## 5. Chunking
 
 ### 5.1 Method: structure-aware
 
-1. Split the cleaned text into **sections** at headings (HTML `h1`–`h4`; in PDFs, short lines in title style or numbered headings).
-2. Inside a section, split into **paragraphs**; a numbered legal paragraph (`§ …`, `Abs. …`) or a list stays one unit.
+1. Split the cleaned text into **sections** at headings. HTML gives them (levels 1–4). In plain text and PDFs a heading is a short line without a full stop at its end that is numbered ("2.1 Fristen"), starts with `§` and a title, or stands alone between empty lines; in doubt the line is a paragraph.
+2. Inside a section, the **units** are a paragraph, a whole list, a table, or a numbered legal paragraph (`(1)`, `§ …`, `Abs. …`) with everything until the next one. A paragraph that ends with ":" stays with the list or table after it, when both fit into the maximum. Each row of a table repeats the names of its columns: "Alter: bis 18; Grenze: immer".
 3. Pack consecutive units into a chunk until the **target** size is reached.
-4. A single unit larger than the **maximum** is split at sentence boundaries.
-5. Each chunk repeats the last ~75 tokens of the previous chunk in the same section (**overlap**).
-6. Chunks never cross section boundaries.
+4. A single unit larger than the **maximum** is split at its items or rows, then at sentences, then at words; only one endless word is cut. The sentence split knows German short forms ("Abs.", "z. B.", "18. Geburtstag") and does not split when it is not sure.
+5. Each chunk repeats up to ~75 tokens from the end of the previous chunk in the same section (**overlap**), from the start of a sentence or else of a word. The maximum counts with the overlap: it gets shorter so that a unit stays whole.
+6. Chunks never cross section boundaries, and the overlap does not either.
+7. `section_title` is the nearest heading, for `h3` and `h4` with the `h2` above it: "Voraussetzungen › Kinder". Each of the two parts has at most 150 characters. A heading is not repeated in `content`, and a heading without text gives no chunk. `page_number` is the page where the new text of the chunk starts.
 
 ### 5.2 Sizes
 
@@ -201,6 +216,8 @@ Exact rules of step 1 (T-175, T-176, MEMORY D-221); the safety rules are in SECU
 | Maximum size | 800 tokens | `CHUNK_MAX_TOKENS` |
 | Overlap | ~75 tokens | `CHUNK_OVERLAP_TOKENS` |
 | Token estimate | characters ÷ 4 (German text), rounded up, so it is never 0; stored in `token_count` | — |
+
+The app does not start when the overlap is not smaller than the target, the target is larger than the maximum, or the maximum is over 1,900: the embedding model takes 2,048 tokens, and the header of §5.3 needs room.
 
 **Why:** ~500 tokens holds one rule or topic with its conditions, small enough for precise matching; the maximum keeps chunks well under the 2,048-token embedding limit; overlap keeps conditions that start at the end of one paragraph; keeping sections and legal paragraphs whole avoids answers built on half a rule.
 
@@ -212,7 +229,7 @@ Each chunk is embedded with a short header so that it can be found even when the
 <authority display name> · <source title> · <section title>
 ```
 
-The header is used for embedding and shown in sources; `content` stores the chunk text only.
+The header is used for embedding and shown in sources; `content` stores the chunk text only. `build_chunk_header` builds it; an empty part is left out with its separator.
 
 ## 6. Retrieval
 
@@ -583,3 +600,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-24 | 0.14 | §2, §11: the embedding dimension 768 is a constant in the code, not a setting; §5.2: the token estimate is rounded up, so it is never 0 (T-168, MEMORY D-218) |
 | 2026-12-24 | 0.15 | §6.1 step 1: the exact rules of the query validation and what it cannot find (T-194, MEMORY D-220) |
 | 2026-12-24 | 0.16 | §4: the exact rules of step 1: robots.txt, pauses, documents, linked PDFs, time and failures (T-175, T-176, MEMORY D-221) |
+| 2026-12-24 | 0.17 | §4: our own reader on lxml instead of trafilatura, the exact rules of steps 2 and 3; §5: headings, units, splitting, overlap, `section_title`, checked settings, `build_chunk_header`; §3.2: one dead address and one page without text marked (T-177, T-179 – T-181, MEMORY D-078) |

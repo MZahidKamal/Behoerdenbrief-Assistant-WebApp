@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.20
+**Document Version:** 1.21
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -104,7 +104,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Encryption | `cryptography` (AES-256-GCM) | Application-level encryption of columns and files (SECURITY §5) |
 | Malware scan | ClamAV 1.5, as two small services of its own: `clamav` (scans) and `clamav-updater` (downloads the signatures) | Scans every uploaded file before processing (SECURITY §8, MEMORY D-214) |
 | HTTP client | httpx | Async calls to external APIs and crawling, and the fetch of the Supabase JWKS keys (main dependency, MEMORY D-176); also used in API tests |
-| Web crawling | httpx + trafilatura | Fetch official pages and linked PDFs; trafilatura extracts the main text without menus and footers; robots.txt respected |
+| Web crawling | httpx + lxml | Fetch official pages and linked PDFs, robots.txt respected; lxml parses the HTML, and our own reader takes the main text without menus and footers (RAG §4, MEMORY D-078) |
 | PDF checks and text extraction | pypdf | Checks uploaded PDFs for dangerous parts and counts their pages (SECURITY §8); text layer of knowledge-source PDFs with page numbers (RAG §4) |
 | PDF page rendering | pypdfium2 | Renders pages of uploaded PDF letters to images before letter reading (RAG §7.7) |
 | Vertex AI client | Google Gen AI / Vertex AI Python SDK **(verify current package)** | Gemini, Claude on Vertex and embeddings through one Google Cloud account |
@@ -289,7 +289,7 @@ features/letters/
 └── tools.py           # AI tools of this feature: definitions and handlers that call this feature's service
 ```
 
-The `knowledge/` feature additionally contains `chunking.py`, `embedding.py` and `retrieval.py`. Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218). The global settings have their own module too, `application_settings_service.py`: the admin routes and the job for the next crawl (T-192) read the re-crawl interval there, with one default of 30 days (MEMORY D-219).
+The `knowledge/` feature additionally contains `embedding.py`, `retrieval.py` and the steps from a page to its chunks. These steps are plain, synchronous functions without database and settings, so the caller runs them in a thread. `text_blocks.py` is their common form: headings, paragraphs, lists and tables in reading order. `html_extraction.py` (with `html_page_preparation.py` and `html_block_reading.py`) reads a page into blocks, `text_cleaning.py` cleans blocks, texts and PDF pages, `plain_text_blocks.py` finds the blocks of a plain text, and `text_chunking.py` (with `german_sentences.py`) builds the chunks and their header (MEMORY D-078). Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218). The global settings have their own module too, `application_settings_service.py`: the admin routes and the job for the next crawl (T-192) read the re-crawl interval there, with one default of 30 days (MEMORY D-219).
 
 ### 4.3 Feature responsibilities
 
@@ -529,7 +529,7 @@ Add PDF/text: source (pending) → enqueue ingest_source
               → worker: extract → clean → chunk → embed → store → indexed / failed
 
 Add URL:      source (pending) → enqueue crawl_source
-              → worker: robots.txt check → fetch page and linked PDFs → extract text (trafilatura)
+              → worker: robots.txt check → fetch page and linked PDFs → extract text (own reader on lxml)
               → ingest (as above) → indexed / failed
               → next_crawl_at set from the global re-crawl interval
 
@@ -988,7 +988,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `TOOL_SEARCH_RESULTS_LIMIT` | Chunks returned by `search_official_sources` (4), RAG §6.3 |
 | `TOOL_SEARCH_QUERY_MAX_CHARACTERS` | Maximum length of a search query sent to a tool by the model or an MCP client (500), SECURITY §10a |
 | `EMBEDDING_MODEL` | Embedding model name |
-| `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS` | Chunking (500 / 800 / 75, RAG §5) |
+| `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS` | Chunking (500 / 800 / 75, RAG §5.2). Optional. The app does not start when the overlap is not smaller than the target, the target is larger than the maximum, or the maximum is over 1,900 (MEMORY D-078) |
 | `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RRF_K`, `RETRIEVAL_MIN_SIMILARITY` | Retrieval (6 / 20 / 60 / 0.50, RAG §6) |
 | `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` | Chat messages sent as history (10) and maximum length of a user message (1,000), RAG §7.3, §8.3 |
 | `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` | Active prompt file per step (RAG §7.1). Each one is added by the task that writes the first prompt file of its step (MEMORY D-075) |
@@ -1412,3 +1412,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-24 | 1.18 | §7.3: the order of a PDF upload, and stored files are deleted after the commit (T-173, MEMORY D-220) |
 | 2026-12-24 | 1.19 | §4.1: package `integrations/crawler/`; §8: row "Official websites"; §11.1: `CRAWLER_USER_AGENT` and `CRAWLER_TIMEOUT_SECONDS` are optional (T-175, T-176, MEMORY D-221) |
 | 2026-12-24 | 1.20 | §13.3: the `visual` job prints the processor model, `avx2` and `avx512f` before the tests (T-457, MEMORY K-81) |
+| 2026-12-24 | 1.21 | §3.1, §7.3: our own reader on lxml instead of trafilatura; §4.2: the modules from a page to its chunks; §11.1: the three chunk settings are optional and are checked at the start (T-177, T-179 – T-181, MEMORY D-078) |

@@ -11,6 +11,7 @@ dependencies = [
     "email-validator==2.4.0",
     "fastapi>=0.165.0",
     "httpx>=0.28.1",
+    "lxml==6.2.1",
     "pgvector==0.5.1",
     "pydantic-settings>=2.16.3",
     "pyjwt[crypto]>=2.15.1",
@@ -78,6 +79,11 @@ plugins = ["pydantic.mypy"]
 # Allure has no type hints. Calls into it are allowed; decorators are not,
 # so tests set the story with `allure.dynamic.story(...)` (MEMORY D-104).
 untyped_calls_exclude = ["allure", "allure_commons"]
+
+# lxml has no type hints of its own (MEMORY D-078).
+[[tool.mypy.overrides]]
+module = ["lxml.*"]
+ignore_missing_imports = true
 
 # pytest: finds and runs the tests in `tests/`. RULES §10, ARCHITECTURE §9.
 [tool.pytest.ini_options]
