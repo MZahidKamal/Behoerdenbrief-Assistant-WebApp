@@ -6,6 +6,11 @@ the database (`tests/integration/features/knowledge/`).
 
 from enum import StrEnum
 
+# How many numbers one embedding has. This is no setting, because the column of
+# the database has the same size: another value needs a migration and a new
+# index of all sources (DATA_MODEL §6, MEMORY D-218).
+EMBEDDING_DIMENSION = 768
+
 
 class KnowledgeSourceType(StrEnum):
     """Where the text of a source comes from (RAG §3).

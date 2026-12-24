@@ -8,21 +8,27 @@ exist only there.
 from datetime import datetime
 from uuid import UUID
 
+from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import (
     CheckConstraint,
+    Computed,
     DateTime,
     FetchedValue,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
+    Integer,
     Text,
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.background_work import create_work_start_count_column
 from app.core.database import Base, build_allowed_values_check
 from app.features.knowledge.constants import (
+    EMBEDDING_DIMENSION,
     IndexingStatus,
     KnowledgeSourceErrorCode,
     KnowledgeSourceType,
@@ -144,4 +150,74 @@ class KnowledgeSource(Base):
         DateTime(timezone=True),
         server_default=text("now()"),
         server_onupdate=FetchedValue(),
+    )
+
+
+class KnowledgeChunk(Base):
+    """One piece of the text of a source, ready for the search (DATA_MODEL §6).
+
+    A chunk never changes: the trigger in the migration rejects every UPDATE.
+    Indexing deletes the old chunks of a source and writes new ones.
+    """
+
+    __tablename__ = "knowledge_chunks"
+    __table_args__ = (
+        CheckConstraint("chunk_position >= 0", name="chunk_position_not_negative"),
+        CheckConstraint("page_number >= 1", name="page_number_at_least_one"),
+        CheckConstraint("token_count >= 1", name="token_count_at_least_one"),
+        CheckConstraint("content <> ''", name="content_not_empty"),
+        # The search filters only by the authority of the chunk. With this
+        # pair, a chunk can never show the rules of another authority.
+        ForeignKeyConstraint(
+            ["knowledge_source_id", "authority_id"],
+            ["knowledge_sources.id", "knowledge_sources.authority_id"],
+            ondelete="CASCADE",
+        ),
+        # Explicit name: the naming convention would name only the first
+        # column. The index of this rule also serves the foreign key.
+        UniqueConstraint(
+            "knowledge_source_id",
+            "chunk_position",
+            name="uq_knowledge_chunks_knowledge_source_id_chunk_position",
+        ),
+        # The vector search (`<=>`) and the full-text search (DATA_MODEL §6).
+        Index(
+            "ix_knowledge_chunks_embedding",
+            "embedding",
+            postgresql_using="hnsw",
+            postgresql_with={"m": 16, "ef_construction": 64},
+            postgresql_ops={"embedding": "extensions.vector_cosine_ops"},
+        ),
+        Index(
+            "ix_knowledge_chunks_content_search_vector",
+            "content_search_vector",
+            postgresql_using="gin",
+        ),
+    )
+
+    # `eager_defaults`: INSERT reads the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    knowledge_source_id: Mapped[UUID] = mapped_column()
+    authority_id: Mapped[UUID] = mapped_column(index=True)
+    chunk_position: Mapped[int] = mapped_column(Integer)
+    content: Mapped[str] = mapped_column(Text)
+    embedding: Mapped[list[float]] = mapped_column(VECTOR(EMBEDDING_DIMENSION))
+    # Postgres makes this value from `content`: the German stems of its words.
+    content_search_vector: Mapped[str] = mapped_column(
+        TSVECTOR,
+        Computed(
+            "to_tsvector('pg_catalog.german'::regconfig, content)", persisted=True
+        ),
+    )
+    # The page or the linked PDF where the text comes from.
+    document_url: Mapped[str | None] = mapped_column(Text)
+    page_number: Mapped[int | None] = mapped_column(Integer)
+    section_title: Mapped[str | None] = mapped_column(Text)
+    token_count: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
     )
