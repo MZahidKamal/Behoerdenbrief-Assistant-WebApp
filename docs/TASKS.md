@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.72
+**Document Version:** 1.73
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -2006,6 +2006,7 @@ Total: 457 tasks.
   - Read: RAG §3.2
   - Learn: Legal limits of crawling
   - Note: The robots.txt of tk.de and arbeitsagentur.de do not block our seed pages (read as a copy of 2026-12-22). The terms of use stay open (MEMORY K-36, K-37)
+  - Note: `CRAWLER_USER_AGENT` needs a web address where the owner of a site can learn about our crawler and reach us. The domain does not exist yet, so this is decided before the launch
 
 - [ ] **T-192** · Seed sources of the six launch authorities and the re-crawl interval
   - Part: backend
@@ -3762,3 +3763,4 @@ Total: 457 tasks.
 | 2026-12-24 | 1.70 | T-173 and T-194 done (one package): PDF sources and the validation of search queries (MEMORY D-220); Notes in T-184 (the file can be gone), T-185 (malware scan before reading, migration of the CHECK), T-187 (what is already deleted), T-200 (limits and texts), T-215 (temporary files on the disk, form read before the login check, repeated fields), T-222 (use of `clean_search_queries`) |
 | 2026-12-24 | 1.71 | T-215: "Done when" says that no unencrypted page of a letter is ever written to a disk, also not to a temporary file (MEMORY D-220) |
 | 2026-12-24 | 1.72 | T-175 and T-176 done (one package): the crawler for official web pages and their linked PDFs (MEMORY D-221); Notes in T-177 (bytes and charset), T-178 (what is checked), T-186 (checks of crawled PDFs, skipped PDFs, 10 minutes for a crawl) and T-191 (robots.txt of two sites). New task T-457 (cause of the noise in the visual tests of CI, MEMORY K-81) with its first step |
+| 2026-12-24 | 1.73 | Note in T-191: the user agent of the crawler needs an address where the owner of a site can reach us |

@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.19
+**Document Version:** 1.20
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -1219,6 +1219,7 @@ ci.yml — on every pull request to main and every push to main:
     npm ci → start the browser server (official Playwright image, pinned by
       digest, host networking, 127.0.0.1:3200, start-browser-server.sh as on
       the developer's machine) → wait for its port; container log always
+    → print the processor model and whether it has avx2 and avx512f (T-457)
     → npm run test:visual (own build; screenshots compared with the baselines)
     → report and results uploaded on failure, 7 days (RULES §10.4)
   docker job (runs in server_side/, in parallel with the other jobs):
@@ -1410,3 +1411,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-24 | 1.17 | §4.1: `core/public_web_address.py`; §4.2: `application_settings_service.py` of `knowledge`; §7.3: when a source can be changed and deleted, one transaction, and what the worker checks before it saves (T-171, T-172, T-174, MEMORY D-219) |
 | 2026-12-24 | 1.18 | §7.3: the order of a PDF upload, and stored files are deleted after the commit (T-173, MEMORY D-220) |
 | 2026-12-24 | 1.19 | §4.1: package `integrations/crawler/`; §8: row "Official websites"; §11.1: `CRAWLER_USER_AGENT` and `CRAWLER_TIMEOUT_SECONDS` are optional (T-175, T-176, MEMORY D-221) |
+| 2026-12-24 | 1.20 | §13.3: the `visual` job prints the processor model, `avx2` and `avx512f` before the tests (T-457, MEMORY K-81) |
