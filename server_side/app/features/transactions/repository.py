@@ -2,7 +2,7 @@
 
 The functions take the session of the caller and never commit, so a row is
 written in the caller's transaction (RULES §4.2, §6). There is no function that
-changes or deletes a token usage (DATA_MODEL §5).
+changes or deletes a token usage or a tool call (DATA_MODEL §5).
 """
 
 from dataclasses import dataclass
@@ -10,8 +10,13 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.features.transactions.constants import TokenUsageOperationType
-from app.features.transactions.models import TokenUsage
+from app.features.transactions.constants import (
+    TokenUsageOperationType,
+    ToolCallerType,
+    ToolCallOperationType,
+)
+from app.features.transactions.models import LlmToolCall, TokenUsage
+from app.integrations.llm.tools import ToolErrorCode
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -85,3 +90,73 @@ async def add_token_usage(
     database_session.add(token_usage)
     await database_session.flush()
     return token_usage
+
+
+@dataclass(frozen=True, kw_only=True)
+class NewLlmToolCall:
+    """The values of a new `llm_tool_calls` row (DATA_MODEL §3.4).
+
+    It has no field for the input, the result or an error text, so such a text
+    can never be stored here (SECURITY §10a.1). It also has no field for the
+    success, because that follows from `error_code`. No field has a default:
+    the caller must think about each value.
+
+    Attributes:
+        caller_type: Who ran the tool: our own step or the MCP server.
+        transaction_id: The transaction of the letter; `None` exactly for MCP.
+        mcp_access_token_id: The access token; set exactly for `mcp_http`.
+        operation_type: The step with the tools; `None` exactly for MCP.
+        tool_name: The name from our own `ToolDefinition`, never the name that
+            the model wrote. `None` means that the step does not know this
+            tool; then the error code must be `unknown_tool`.
+        round_number: The round of the tool-calling loop, from 1; `None`
+            exactly for MCP.
+        error_code: Why the tool gave no result; `None` after a success.
+        duration_milliseconds: How long the tool ran.
+    """
+
+    caller_type: ToolCallerType
+    transaction_id: UUID | None
+    mcp_access_token_id: UUID | None
+    operation_type: ToolCallOperationType | None
+    tool_name: str | None
+    round_number: int | None
+    error_code: ToolErrorCode | None
+    duration_milliseconds: int
+
+
+async def add_llm_tool_call(
+    database_session: AsyncSession, new_llm_tool_call: NewLlmToolCall
+) -> LlmToolCall:
+    """Insert one tool-call row in the caller's transaction, without a commit.
+
+    The flush sends the INSERT at once, so a database error raises here, and
+    not later at the commit.
+
+    Args:
+        database_session: The session of the current request or task.
+        new_llm_tool_call: The values of the new row.
+
+    Returns:
+        The new row with the values of the database (`id`, `created_at`).
+    """
+    # The name of an unknown tool is text of the model, so a fixed word takes
+    # its place (MEMORY D-076).
+    tool_name = new_llm_tool_call.tool_name
+    if tool_name is None:
+        tool_name = ToolErrorCode.UNKNOWN_TOOL.value
+
+    llm_tool_call = LlmToolCall(
+        caller_type=new_llm_tool_call.caller_type,
+        transaction_id=new_llm_tool_call.transaction_id,
+        mcp_access_token_id=new_llm_tool_call.mcp_access_token_id,
+        operation_type=new_llm_tool_call.operation_type,
+        tool_name=tool_name,
+        round_number=new_llm_tool_call.round_number,
+        succeeded=new_llm_tool_call.error_code is None,
+        error_code=new_llm_tool_call.error_code,
+        duration_milliseconds=new_llm_tool_call.duration_milliseconds,
+    )
+    database_session.add(llm_tool_call)
+    await database_session.flush()
+    return llm_tool_call

@@ -43,6 +43,10 @@ SETTING_NAMES = [
     "RATE_LIMIT_CHAT_PER_MINUTE_USER",
     "RATE_LIMIT_EXPORTS_PER_DAY_USER",
     "TRUSTED_PROXY_COUNT",
+    "LLM_PROVIDER",
+    "LLM_MODEL_VISION",
+    "LLM_MODEL_TEXT",
+    "LLM_TIMEOUT_SECONDS",
 ]
 
 # An invented address for the required FRONTEND_BASE_URL.
@@ -124,6 +128,9 @@ EXAMPLE_RATE_LIMIT_IP_HASH_KEY_TEXT = base64.b64encode(
 
 # The rule for the address of the malware scanner.
 MALWARE_SCANNER_SETTINGS_STORY = "ARCHITECTURE §11"
+
+# The rule for the settings of the AI model.
+LLM_SETTINGS_STORY = "ARCHITECTURE §11"
 
 # REACTIVATION_CODE_HASH_KEY: an invented key, different from every other
 # example key (MEMORY D-196).
@@ -1671,6 +1678,104 @@ def test_load_settings_raises_invalid_settings_error_when_scanner_address_is_wro
 
     # Act and assert: the message names the setting.
     with pytest.raises(InvalidSettingsError, match=setting_name):
+        load_settings(environment_file=None)
+
+
+def test_load_settings_needs_no_llm_settings(monkeypatch: pytest.MonkeyPatch) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+
+    # Arrange: the fixture above removes all four settings.
+    _set_other_required_settings(monkeypatch)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.llm_provider is None
+    assert settings.llm_model_vision is None
+    assert settings.llm_model_text is None
+    assert settings.llm_timeout_seconds == 60
+
+
+def test_load_settings_reads_llm_settings_when_values_are_set(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+
+    # Arrange: the real provider is also allowed in production.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("LLM_PROVIDER", "vertex_gemini")
+    monkeypatch.setenv("LLM_MODEL_VISION", "example-vision-model")
+    monkeypatch.setenv("LLM_MODEL_TEXT", "example-text-model")
+    monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "1")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.llm_provider == "vertex_gemini"
+    assert settings.llm_model_vision == "example-vision-model"
+    assert settings.llm_model_text == "example-text-model"
+    assert settings.llm_timeout_seconds == 1
+
+
+@pytest.mark.parametrize(
+    ("setting_name", "invalid_value"),
+    [
+        ("LLM_PROVIDER", "another_provider"),
+        ("LLM_TIMEOUT_SECONDS", "0"),
+        ("LLM_TIMEOUT_SECONDS", "-1"),
+        ("LLM_TIMEOUT_SECONDS", "sixty"),
+    ],
+)
+def test_load_settings_raises_invalid_settings_error_when_llm_setting_is_wrong(
+    monkeypatch: pytest.MonkeyPatch, setting_name: str, invalid_value: str
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(setting_name, invalid_value)
+
+    # Act and assert: the message names the setting.
+    with pytest.raises(InvalidSettingsError, match=setting_name):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize("app_environment", ["development", "test"])
+def test_load_settings_allows_fake_llm_provider_outside_production(
+    monkeypatch: pytest.MonkeyPatch, app_environment: str
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("APP_ENV", app_environment)
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.llm_provider == "fake"
+
+
+def test_load_settings_refuses_fake_llm_provider_in_production(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("APP_ENV", "production")
+    monkeypatch.setenv("LLM_PROVIDER", "fake")
+
+    # Act and assert
+    with pytest.raises(
+        InvalidSettingsError,
+        match="LLM_PROVIDER .*must not be fake when APP_ENV is production",
+    ):
         load_settings(environment_file=None)
 
 

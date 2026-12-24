@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.14
+**Document Version:** 1.15
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -770,8 +770,8 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 
 | Service | Used for |
 |---|---|
-| LLM provider (vision) | Reading letter photos and PDFs, extracting the sender address, authority recognition with tool calling |
-| LLM provider (text) | Explanation, Bengali preview, chat answers with tool calling, German letter |
+| LLM provider (vision) | Reading letter photos and PDFs, extracting the sender address |
+| LLM provider (text) | Authority recognition with tool calling, explanation, Bengali preview, chat answers with tool calling, German letter |
 | LLM fallback provider | Automatic switch when the primary fails |
 | Embedding model | Vectors for chunks and queries |
 | Supabase Postgres + pgvector | Business data and vectors (built-in backups) |
@@ -955,17 +955,17 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `TEST_REDIS_URL` | Redis database for the Redis tests only. Optional. The path must name a database from 1 to 15, no query, and not the same host, port and database as `REDIS_URL`, `TASK_QUEUE_REDIS_URL` or `TASK_RESULT_REDIS_URL`; the tests empty this database before each test (§9.2, MEMORY D-180, D-270) |
 | `TASK_QUEUE_REDIS_URL` | Redis connection of the Celery task queue (broker). Required. Same form as `REDIS_URL`: scheme `redis` or `rediss`, a host and a valid port, the database in the path; kept as a secret. Locally database 1: `redis://127.0.0.1:6379/1` on Windows, `redis://redis:6379/1` in Docker. Not named `CELERY_BROKER_URL`, because Celery reads that variable itself before the value the app gives it (MEMORY D-270) |
 | `TASK_RESULT_REDIS_URL` | Redis connection of the Celery task results (result backend). Our tasks ignore their results, so nothing is stored there today (MEMORY D-273). Required. Same rules as `TASK_QUEUE_REDIS_URL`; locally database 2. `create_celery_app` refuses to start when one of Celery's own variables `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`, `CELERY_BROKER_WRITE_URL` or `CELERY_RESULT_BACKEND` is set, because Celery would use it instead of the checked URLs (fail closed; the message names only the variables) (MEMORY D-270) |
-| `LLM_PROVIDER` | Primary provider name: `vertex_gemini` (`fake` in tests) |
+| `LLM_PROVIDER` | Primary provider name: `vertex_gemini` (`fake` in tests and local development; refused when `APP_ENV` is `production`). Optional until T-149, so the app starts without it (MEMORY D-077) |
 | `GOOGLE_CLOUD_PROJECT` | Google Cloud project for Vertex AI |
 | `GOOGLE_CLOUD_LOCATION` | Vertex AI region for primary model and embeddings (`europe-west3`) |
 | `GOOGLE_CLOUD_CREDENTIALS_JSON` | Service account credentials (secret) |
-| `LLM_MODEL_VISION` | Model for reading letters |
-| `LLM_MODEL_TEXT` | Model for explanation, preview, chat and German letter |
+| `LLM_MODEL_VISION` | Model for reading letters. Optional until T-149 (MEMORY D-077) |
+| `LLM_MODEL_TEXT` | Model for every other step: translation, authority recognition, explanation, preview, chats and German letter. Optional until T-149 (MEMORY D-077) |
 | `LLM_FALLBACK_PROVIDER` | Fallback provider name: `vertex_claude` |
 | `LLM_FALLBACK_LOCATION` | Vertex AI EU region where the fallback Claude model is offered |
 | `LLM_FALLBACK_MODEL_VISION` | Fallback model for reading letters |
 | `LLM_FALLBACK_MODEL_TEXT` | Fallback model for text tasks |
-| `LLM_TIMEOUT_SECONDS` | Timeout before retry / fallback |
+| `LLM_TIMEOUT_SECONDS` | Time limit of one model call in seconds, before retry / fallback (T-153). Optional, default 60, must be larger than 0; T-150 measures the right value (MEMORY D-077) |
 | `LLM_MAX_TOOL_ROUNDS` | Maximum tool-calling rounds per AI step (5), §7.11 |
 | `TOOL_SEARCH_RESULTS_LIMIT` | Chunks returned by `search_official_sources` (4), RAG §6.3 |
 | `TOOL_SEARCH_QUERY_MAX_CHARACTERS` | Maximum length of a search query sent to a tool by the model or an MCP client (500), SECURITY §10a |
@@ -1388,3 +1388,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-23 | 1.12 | §4.1, §4.3: feature `downloads`, `core/download_path.py` and `core/redis_client.py`; §11.1: `DOWNLOAD_TOKEN_TTL_SECONDS` removed, the 15 minutes are a constant (T-139, T-140, MEMORY D-215) |
 | 2026-12-24 | 1.13 | §4.1: `integrations/llm/prompt_files.py` and `prompt_building.py`; §8: the fake LLM provider gives the answers of the test; §11.1: `PROMPT_VERSION_TRANSLATION` and `PROMPT_VERSION_EXPLANATION_CHAT` new, the setting of the reply chat is now `PROMPT_VERSION_REPLY_CHAT_ANSWER`, and when a prompt version setting is added (T-147, T-148, T-154, T-155, MEMORY D-075) |
 | 2026-12-24 | 1.14 | §7.11: the Celery task, not the service, takes the tools of a step from `tool_registry.py`, and why; `run_tool` checks scope and input before the handler; tool definitions stay in the last round; §4.1, §5: `base.py`, `prompt_building.py`, `tools.py` and `tool_registry.py`; §8: the fake can ask for tools (T-159, T-160, T-163, T-164, MEMORY D-076) |
+| 2026-12-24 | 1.15 | §11.1: `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) exist in the code and are optional until T-149; `fake` is refused in production; §8: authority recognition uses the text model, not the vision model (T-152, MEMORY D-071, D-077) |

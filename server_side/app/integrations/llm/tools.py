@@ -43,9 +43,16 @@ class ToolExposure(StrEnum):
 
 
 class ToolErrorCode(StrEnum):
-    """Why a tool gave no result. The model gets this code (RAG §7.8)."""
+    """Why a tool gave no result. The model gets this code (RAG §7.8).
+
+    `llm_tool_calls` stores the code, so its CHECK has the same values
+    (DATA_MODEL §3.4).
+    """
 
     INVALID_TOOL_INPUT = "invalid_tool_input"
+    # The step does not have this tool. `run_tool` never returns this code,
+    # because it always gets a tool that was found.
+    UNKNOWN_TOOL = "unknown_tool"
     NOT_FOUND = "not_found"
 
 
@@ -126,6 +133,10 @@ class ToolDefinition[InputType: ToolInput]:
                 f"The name of a tool can have at most {MAX_TOOL_NAME_CHARACTERS} "
                 "characters."
             )
+        # `llm_tool_calls` stores this name for every tool that a step does
+        # not have (DATA_MODEL §3.4).
+        if self.name == ToolErrorCode.UNKNOWN_TOOL:
+            raise ValueError(f"A tool must not have the name {self.name}.")
         if not self.description.strip():
             raise ValueError(f"The tool {self.name} needs a description.")
 

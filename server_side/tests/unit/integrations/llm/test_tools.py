@@ -99,6 +99,15 @@ def test_tool_refuses_a_name_with_65_characters() -> None:
         _create_named_tool("a" * 65)
 
 
+def test_tool_refuses_the_name_that_stands_for_an_unknown_tool() -> None:
+    allure.dynamic.story("DATA_MODEL §3.4")
+
+    # The log of tool calls writes this name for every tool that a step does
+    # not have, so no real tool can use it.
+    with pytest.raises(ValueError, match="must not have the name unknown_tool"):
+        _create_named_tool("unknown_tool")
+
+
 @pytest.mark.parametrize("description", ["", " \n"])
 def test_tool_refuses_an_empty_description(description: str) -> None:
     allure.dynamic.story(FORMAT_STORY)

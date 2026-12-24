@@ -43,3 +43,25 @@ class TokenUsageOperationType(StrEnum):
     RETRIEVAL_QUERY = "retrieval_query"
     KNOWLEDGE_INGESTION = "knowledge_ingestion"
     MCP_QUERY = "mcp_query"
+
+
+class ToolCallerType(StrEnum):
+    """Who ran a tool (DATA_MODEL §3.4).
+
+    `APPLICATION` is a step of our own AI. The other two are the MCP server:
+    over HTTP with an access token, or as a local process without one.
+    """
+
+    APPLICATION = "application"
+    MCP_HTTP = "mcp_http"
+    MCP_LOCAL = "mcp_local"
+
+
+class ToolCallOperationType(StrEnum):
+    """The steps of our own AI that have tools (ARCHITECTURE §7.11).
+
+    The values are the same as in `TokenUsageOperationType`.
+    """
+
+    AUTHORITY_RECOGNITION = "authority_recognition"
+    CHAT_ANSWER = "chat_answer"

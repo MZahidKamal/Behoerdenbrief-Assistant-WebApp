@@ -271,9 +271,13 @@ def test_result_refuses_requested_tool_calls_that_are_missing() -> None:
 
 def test_printed_tool_messages_show_no_content() -> None:
     allure.dynamic.story(PRIVACY_STORY)
-    tool_call = create_tool_call(tool_input={"topic": INVENTED_TEXT})
+    # The model writes the id, the name and the input, so each one can hold
+    # text of a letter.
+    tool_call = create_tool_call(
+        INVENTED_TEXT, tool_name=INVENTED_TEXT, tool_input={"topic": INVENTED_TEXT}
+    )
     tool_result = LlmToolResult(
-        call_id="call-1",
+        call_id=tool_call.call_id,
         tool_name=tool_call.tool_name,
         content=INVENTED_TEXT,
         is_error=False,
@@ -290,4 +294,32 @@ def test_printed_tool_messages_show_no_content() -> None:
 
     assert INVENTED_TEXT not in printed_objects
     # The harmless values stay visible, so an error is still easy to find.
-    assert "call_id='call-1'" in printed_objects
+    assert "LlmToolCall()" in printed_objects
+    assert "LlmToolResult(is_error=False)" in printed_objects
+
+
+@pytest.mark.parametrize(
+    ("result_call_ids", "expected_error"),
+    [
+        pytest.param([INVENTED_TEXT], "must fit the tool calls", id="missing result"),
+        pytest.param([INVENTED_TEXT] * 2, "used only once", id="same call id twice"),
+    ],
+)
+def test_refused_tool_messages_show_no_text_of_the_model_in_the_error(
+    result_call_ids: list[str], expected_error: str
+) -> None:
+    allure.dynamic.story(PRIVACY_STORY)
+    # Two calls with one invented id and one invented name.
+    tool_calls = (create_tool_call(INVENTED_TEXT, tool_name=INVENTED_TEXT),) * 2
+    tool_results = tuple(
+        create_tool_result(call_id, tool_name=INVENTED_TEXT)
+        for call_id in result_call_ids
+    )
+
+    with pytest.raises(ValueError, match=expected_error) as raised:
+        create_tool_request(
+            LlmAssistantMessage(text="", tool_calls=tool_calls),
+            LlmToolResultsMessage(tool_results=tool_results),
+        )
+
+    assert INVENTED_TEXT not in str(raised.value)

@@ -257,6 +257,15 @@ class Settings(BaseSettings):
         malware_scanner_port: The TCP port of the malware scanner. Optional,
             the default is 3310, the usual port of clamd. Must be a port from
             1 to 65535.
+        llm_provider: The provider of the AI models: `vertex_gemini` or `fake`
+            (RAG §11). Optional for now, so the app starts without it;
+            `build_llm_client` needs it. `fake` is refused in production.
+        llm_model_vision: The model that reads the pages of a letter.
+            Optional for now, like `llm_provider`.
+        llm_model_text: The model for every other step. Optional for now,
+            like `llm_provider`.
+        llm_timeout_seconds: How long one model call may take. Optional, the
+            default is 60. Must be larger than 0.
     """
 
     model_config = SettingsConfigDict(
@@ -333,6 +342,11 @@ class Settings(BaseSettings):
     # scan, so it stops the start instead.
     malware_scanner_host: str = Field(default="clamav", pattern=r"^[A-Za-z0-9._-]+$")
     malware_scanner_port: int = Field(default=3310, ge=1, le=65535)
+    # Nothing calls a model yet, so a missing value does not stop the start.
+    llm_provider: Literal["vertex_gemini", "fake"] | None = None
+    llm_model_vision: str | None = None
+    llm_model_text: str | None = None
+    llm_timeout_seconds: int = Field(default=60, gt=0)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -926,6 +940,30 @@ class Settings(BaseSettings):
         ):
             raise ValueError(f"must start with {SUPABASE_PUBLISHABLE_KEY_PREFIX}")
         return publishable_key
+
+    @field_validator("llm_provider")
+    @classmethod
+    def check_llm_provider(
+        cls, llm_provider: str | None, information: ValidationInfo
+    ) -> str | None:
+        """Check that production never uses the fake provider.
+
+        The fake calls no real model, so no user could get a real answer.
+
+        Args:
+            llm_provider: The provider, or `None` when it is not set.
+            information: The fields that Pydantic has already checked.
+                `app_env` comes before this field, so it is there when valid.
+
+        Returns:
+            The same provider.
+
+        Raises:
+            ValueError: The provider is `fake` in production.
+        """
+        if llm_provider == "fake" and information.data.get("app_env") == "production":
+            raise ValueError("must not be fake when APP_ENV is production")
+        return llm_provider
 
 
 def load_settings(environment_file: Path | None = DEFAULT_ENVIRONMENT_FILE) -> Settings:

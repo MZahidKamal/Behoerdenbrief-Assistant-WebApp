@@ -7,8 +7,10 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.database import Base, create_session_factory
+from app.features.mcp_access.models import McpAccessToken
 from app.features.transactions.models import Transaction
 from app.features.users.models import User
+from tests.factories.mcp_access_tokens import build_mcp_access_token
 from tests.factories.transactions import build_transaction
 from tests.factories.users import build_user
 
@@ -51,6 +53,21 @@ async def add_new_transaction(session: AsyncSession) -> Transaction:
     transaction = build_transaction(user.id)
     await add_and_flush(session, transaction)
     return transaction
+
+
+async def add_new_mcp_access_token(session: AsyncSession) -> McpAccessToken:
+    """Save a new MCP access token of a new admin with invented data.
+
+    Args:
+        session: The session of the test.
+
+    Returns:
+        The saved access token, with the values that the database set.
+    """
+    admin_user = await add_new_user(session)
+    mcp_access_token = build_mcp_access_token(admin_user.id)
+    await add_and_flush(session, mcp_access_token)
+    return mcp_access_token
 
 
 async def count_rows(session: AsyncSession, model: type[Base]) -> int:
