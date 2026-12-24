@@ -166,9 +166,10 @@ class TokenUsage(Base):
     transaction_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("transactions.id", ondelete="RESTRICT"), index=True
     )
-    # T-167 creates the table `knowledge_sources` and adds the foreign key
-    # (`SET NULL`).
-    knowledge_source_id: Mapped[UUID | None] = mapped_column(index=True)
+    # A deleted source keeps its usage rows, because the cost stays.
+    knowledge_source_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("knowledge_sources.id", ondelete="SET NULL"), index=True
+    )
     # `None` also for a search through the local MCP command.
     mcp_access_token_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("mcp_access_tokens.id", ondelete="RESTRICT"), index=True

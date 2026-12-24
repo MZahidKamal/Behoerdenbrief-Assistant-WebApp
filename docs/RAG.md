@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.13
+**Document Version:** 0.14
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -65,7 +65,7 @@ Each step is a separate prompt with a separate, validated JSON output. Steps 1�
 
 | Property | Value |
 |---|---|
-| Output dimension | **768** (`EMBEDDING_DIMENSION = 768`) |
+| Output dimension | **768**, the constant `EMBEDDING_DIMENSION` in the code, not a setting (DATA_MODEL §6) |
 | Maximum input | 2,048 tokens per text; `autoTruncate` set to **false**, so an oversized text fails instead of being cut silently |
 | Task type for chunks | `RETRIEVAL_DOCUMENT`, with the source title as the `title` parameter |
 | Task type for queries | `RETRIEVAL_QUERY` |
@@ -189,7 +189,7 @@ Runs in the worker: `crawl_source` (URL) or `ingest_source` (PDF, text) — ARCH
 | Target size | ~500 tokens | `CHUNK_TARGET_TOKENS` |
 | Maximum size | 800 tokens | `CHUNK_MAX_TOKENS` |
 | Overlap | ~75 tokens | `CHUNK_OVERLAP_TOKENS` |
-| Token estimate | characters ÷ 4 (German text); stored in `token_count` | — |
+| Token estimate | characters ÷ 4 (German text), rounded up, so it is never 0; stored in `token_count` | — |
 
 **Why:** ~500 tokens holds one rule or topic with its conditions, small enough for precise matching; the maximum keeps chunks well under the 2,048-token embedding limit; overlap keeps conditions that start at the end of one paragraph; keeping sections and legal paragraphs whole avoids answers built on half a rule.
 
@@ -546,9 +546,11 @@ Explanations already given to users are not regenerated after knowledge changes;
 
 RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 
-`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_FALLBACK_LOCATION`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `EMBEDDING_DIMENSION`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_QUERY_MAX_CHARACTERS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
+`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_FALLBACK_LOCATION`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_QUERY_MAX_CHARACTERS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
 
 `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) are optional until T-149. The LLM client uses the vision model only for `letter_reading` and the text model for every other step; `mcp_explain_official_topic` makes no model call (T-152, MEMORY D-077).
+
+The embedding dimension (768) is not a setting. It is a constant in the code, because the database column has the same size and another value needs a migration (DATA_MODEL §6, MEMORY D-218).
 
 ## 12. Change Log
 
@@ -567,3 +569,4 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 | 2026-12-24 | 0.11 | §7.1: how a prompt file is loaded and when its setting comes; §7.2: the exact rules for untrusted text, the blocks `header` and `translation`, `knowledge` without a URL; §11: `PROMPT_VERSION_TRANSLATION` and `PROMPT_VERSION_EXPLANATION_CHAT` new, the setting of the reply chat is now `PROMPT_VERSION_REPLY_CHAT_ANSWER` (T-154, T-155, MEMORY D-075) |
 | 2026-12-24 | 0.12 | §7.2: a tool result is JSON in the new block `tool_result`, cleaned and escaped like all untrusted text; §7.8: the format of a tool, and `run_tool` for our own steps and MCP; §7.8, §8.1: a wrong preview text gives `invalid_tool_input`, and the chat service sets `preview_was_updated` (T-163, MEMORY D-076) |
 | 2026-12-24 | 0.13 | §11: `LLM_PROVIDER`, `LLM_MODEL_VISION` and `LLM_MODEL_TEXT` in the list, what is optional until T-149, and which model a step uses (T-152, MEMORY D-077) |
+| 2026-12-24 | 0.14 | §2, §11: the embedding dimension 768 is a constant in the code, not a setting; §5.2: the token estimate is rounded up, so it is never 0 (T-168, MEMORY D-218) |

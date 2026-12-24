@@ -18,11 +18,12 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from pydantic import SecretStr
-from sqlalchemy import func, insert, select, text
+from sqlalchemy import delete, func, insert, select, text
 from sqlalchemy.exc import DBAPIError, IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import Base
+from app.features.knowledge.models import KnowledgeSource
 from app.features.transactions.constants import TokenUsageOperationType
 from app.features.transactions.models import TokenUsage
 from tests.factories.transactions import (
@@ -35,6 +36,7 @@ from tests.support.database_cleanup import empty_application_tables
 from tests.support.database_errors import get_sqlstate_of_statement
 from tests.support.database_rows import (
     add_and_flush,
+    add_new_knowledge_source,
     add_new_mcp_access_token,
     add_new_transaction,
     count_rows,
@@ -230,8 +232,10 @@ async def test_knowledge_source_id_is_accepted_for_knowledge_ingestion(
 ) -> None:
     allure.dynamic.story("DATA_MODEL §3.4")
 
-    # Act: no foreign key yet, so any id works until T-167.
-    knowledge_source_id = uuid4()
+    # Arrange
+    knowledge_source_id = (await add_new_knowledge_source(test_database_session)).id
+
+    # Act
     token_usage = await _add_token_usage(
         test_database_session,
         TokenUsageOperationType.KNOWLEDGE_INGESTION,
@@ -264,26 +268,53 @@ async def test_knowledge_source_id_is_rejected_for_every_other_operation(
         )
 
 
-async def test_knowledge_source_id_can_become_null_later(
+async def test_token_usage_stays_without_source_when_source_is_deleted(
     test_database_session: AsyncSession,
 ) -> None:
     allure.dynamic.story("DATA_MODEL §4")
 
     # Arrange
-    await _add_token_usage(
+    knowledge_source = await add_new_knowledge_source(test_database_session)
+    token_usage = await _add_token_usage(
         test_database_session,
         TokenUsageOperationType.KNOWLEDGE_INGESTION,
-        knowledge_source_id=uuid4(),
+        knowledge_source_id=knowledge_source.id,
     )
 
-    # Act: the same change that `SET NULL` makes when a source is deleted.
+    # Act
     sqlstate = await get_sqlstate_of_statement(
         test_database_session,
-        text("UPDATE public.token_usages SET knowledge_source_id = NULL"),
+        delete(KnowledgeSource).where(KnowledgeSource.id == knowledge_source.id),
     )
 
-    # Assert
+    # Assert: the cost stays, only the link to the source is gone.
+    stored_rows = await test_database_session.execute(
+        select(
+            TokenUsage.id,
+            TokenUsage.knowledge_source_id,
+            TokenUsage.input_tokens,
+        )
+    )
     assert sqlstate is None
+    assert [tuple(row) for row in stored_rows] == [
+        (token_usage.id, None, token_usage.input_tokens)
+    ]
+
+
+async def test_insert_token_usage_fails_when_knowledge_source_is_unknown(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story("DATA_MODEL §4")
+
+    # Act and assert: an id that no `knowledge_sources` row has.
+    with pytest.raises(
+        IntegrityError, match="fk_token_usages_knowledge_source_id_knowledge_sources"
+    ):
+        await _add_token_usage(
+            test_database_session,
+            TokenUsageOperationType.KNOWLEDGE_INGESTION,
+            knowledge_source_id=uuid4(),
+        )
 
 
 async def test_mcp_access_token_id_is_accepted_for_mcp_query(

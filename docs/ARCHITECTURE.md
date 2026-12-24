@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.15
+**Document Version:** 1.16
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -92,6 +92,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Validation | Pydantic v2 | Request/response models, settings |
 | ORM | SQLAlchemy 2 (async) | Mature ORM, fits repository layer |
 | Database driver | asyncpg | Async Postgres driver for SQLAlchemy |
+| Vector column type | pgvector (Python), `pgvector==0.5.1` | The type `vector` for the SQLAlchemy models; MIT licence, needs no other package (T-168, MEMORY D-218) |
 | Migrations | Alembic | Versioned schema changes |
 | Background jobs | Celery | Reliable task queue for long LLM, crawling, PDF and email work |
 | Scheduler | Celery Beat (embedded in the worker with `-B`) | Periodic jobs: reminders, re-crawls, trial-end emails |
@@ -280,7 +281,7 @@ features/letters/
 └── tools.py           # AI tools of this feature: definitions and handlers that call this feature's service
 ```
 
-The `knowledge/` feature additionally contains `chunking.py`, `embedding.py` and `retrieval.py`. Pipeline details: RAG.md.
+The `knowledge/` feature additionally contains `chunking.py`, `embedding.py` and `retrieval.py`. Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218).
 
 ### 4.3 Feature responsibilities
 
@@ -970,7 +971,6 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `TOOL_SEARCH_RESULTS_LIMIT` | Chunks returned by `search_official_sources` (4), RAG §6.3 |
 | `TOOL_SEARCH_QUERY_MAX_CHARACTERS` | Maximum length of a search query sent to a tool by the model or an MCP client (500), SECURITY §10a |
 | `EMBEDDING_MODEL` | Embedding model name |
-| `EMBEDDING_DIMENSION` | Vector size (768; must match database column) |
 | `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS` | Chunking (500 / 800 / 75, RAG §5) |
 | `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RRF_K`, `RETRIEVAL_MIN_SIMILARITY` | Retrieval (6 / 20 / 60 / 0.50, RAG §6) |
 | `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` | Chat messages sent as history (10) and maximum length of a user message (1,000), RAG §7.3, §8.3 |
@@ -1389,3 +1389,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-24 | 1.13 | §4.1: `integrations/llm/prompt_files.py` and `prompt_building.py`; §8: the fake LLM provider gives the answers of the test; §11.1: `PROMPT_VERSION_TRANSLATION` and `PROMPT_VERSION_EXPLANATION_CHAT` new, the setting of the reply chat is now `PROMPT_VERSION_REPLY_CHAT_ANSWER`, and when a prompt version setting is added (T-147, T-148, T-154, T-155, MEMORY D-075) |
 | 2026-12-24 | 1.14 | §7.11: the Celery task, not the service, takes the tools of a step from `tool_registry.py`, and why; `run_tool` checks scope and input before the handler; tool definitions stay in the last round; §4.1, §5: `base.py`, `prompt_building.py`, `tools.py` and `tool_registry.py`; §8: the fake can ask for tools (T-159, T-160, T-163, T-164, MEMORY D-076) |
 | 2026-12-24 | 1.15 | §11.1: `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) exist in the code and are optional until T-149; `fake` is refused in production; §8: authority recognition uses the text model, not the vision model (T-152, MEMORY D-071, D-077) |
+| 2026-12-24 | 1.16 | §3.1: new package pgvector (Python); §4.2: `source_count_service.py` of `knowledge`, without an import circle to `authorities`; §11.1: `EMBEDDING_DIMENSION` is no setting any more, the 768 is a constant in the code (T-167, T-168, MEMORY D-218) |

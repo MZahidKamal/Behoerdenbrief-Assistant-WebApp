@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.30
+**Document Version:** 0.31
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -46,7 +46,6 @@ erDiagram
 
     authorities ||--o{ user_authority_cases : "for"
     authorities ||--o{ knowledge_sources : "has"
-    authorities ||--o{ knowledge_chunks : "filters"
     authorities ||--o{ letters : "sent by"
     authorities ||--o{ letters : "recognised by AI"
     authorities ||--o{ transactions : "counted for"
@@ -325,34 +324,64 @@ CHECK constraints of `authorities` (T-074, MEMORY D-175):
 | `id` | uuid | no | Primary key |
 | `authority_id` | uuid | no | → `authorities.id` |
 | `source_type` | text | no | `pdf`, `text`, `url` |
-| `title` | text | no | Name shown in the admin panel and as source in explanations |
-| `source_url` | text | yes | Required when `source_type = url` |
-| `storage_path` | text | yes | Required when `source_type = pdf` (private bucket) |
-| `text_content` | text | yes | Required when `source_type = text` (public official information, not encrypted) |
-| `content_hash` | text | yes | Hash of the last extracted text; unchanged content keeps existing chunks |
-| `indexing_status` | text | no | `pending`, `processing`, `indexed`, `failed` |
-| `error_code` | text | yes | Set when `failed` |
+| `title` | text | no | Name shown in the admin panel and as source in explanations; 1–300 characters, no space at the start or end |
+| `source_url` | text | yes | Set exactly when `source_type = url`; starts with `https://`, only printable ASCII characters without a space, at most 2,000 characters; unique per authority (§7) |
+| `storage_path` | text | yes | Set exactly when `source_type = pdf` (private bucket); never empty |
+| `text_content` | text | yes | Set exactly when `source_type = text` (public official information, not encrypted); never empty |
+| `content_hash` | text | yes | Hash of the last extracted text (64 lowercase hexadecimal characters); unchanged content keeps existing chunks; set when `indexed` |
+| `indexing_status` | text | no | `pending`, `processing`, `indexed`, `failed`; no default |
+| `error_code` | text | yes | Set exactly when `failed`: one of the codes of RAG §4 or `internal_error` |
 | `work_start_count` | integer | no | Starts of the background work, default `0` (§11) |
-| `last_indexed_at` | timestamptz | yes | |
+| `last_indexed_at` | timestamptz | yes | Set when `indexed` |
 | `next_crawl_at` | timestamptz | yes | URL sources only; from the global re-crawl interval |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+CHECK constraints of `knowledge_sources` (T-167, MEMORY D-218):
+
+| Name | Rule |
+|---|---|
+| `ck_knowledge_sources_source_type_allowed_values` | the three types |
+| `ck_knowledge_sources_indexing_status_allowed_values` | the four status values |
+| `ck_knowledge_sources_error_code_allowed_values` | `robots_disallowed`, `fetch_failed`, `no_text_layer`, `empty_content`, `embedding_failed`, `internal_error` |
+| `ck_knowledge_sources_title_length` | `char_length(title) BETWEEN 1 AND 300` |
+| `ck_knowledge_sources_title_trimmed` | `title = btrim(title)` |
+| `ck_knowledge_sources_source_url_set_exactly_for_url` | `(source_url IS NOT NULL) = (source_type = 'url')` |
+| `ck_knowledge_sources_storage_path_set_exactly_for_pdf` | `(storage_path IS NOT NULL) = (source_type = 'pdf')` |
+| `ck_knowledge_sources_text_content_set_exactly_for_text` | `(text_content IS NOT NULL) = (source_type = 'text')` |
+| `ck_knowledge_sources_source_url_format` | `source_url ~ '^https://[!-~]+$'` |
+| `ck_knowledge_sources_source_url_at_most_2000_characters` | `char_length(source_url) <= 2000` |
+| `ck_knowledge_sources_storage_path_not_empty` | `storage_path <> ''` |
+| `ck_knowledge_sources_text_content_not_empty` | `text_content <> ''` |
+| `ck_knowledge_sources_content_hash_format` | `content_hash ~ '^[0-9a-f]{64}$'` |
+| `ck_knowledge_sources_error_code_set_exactly_when_failed` | `(error_code IS NOT NULL) = (indexing_status = 'failed')` |
+| `ck_knowledge_sources_next_crawl_at_only_for_url` | `next_crawl_at IS NULL OR source_type = 'url'` |
+| `ck_knowledge_sources_indexed_has_time_and_content_hash` | `indexing_status <> 'indexed' OR (last_indexed_at IS NOT NULL AND content_hash IS NOT NULL)` |
 
 #### `knowledge_chunks` (vector table)
 
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
-| `knowledge_source_id` | uuid | no | → `knowledge_sources.id` |
-| `authority_id` | uuid | no | → `authorities.id`; copied from the source so retrieval can filter without a join |
-| `chunk_position` | integer | no | Order of the chunk inside the source |
-| `content` | text | no | Chunk text (public official information) |
-| `embedding` | vector(768) | no | Embedding of chunk header + `content` (RAG §5.3); dimension = `EMBEDDING_DIMENSION` (§6) |
-| `content_search_vector` | tsvector | no | Generated column: `to_tsvector('german', content)`; used by full-text search (RAG §6) |
+| `knowledge_source_id` | uuid | no | → `knowledge_sources.id`, together with `authority_id` (§4) |
+| `authority_id` | uuid | no | Copied from the source so retrieval can filter without a join; the database refuses another authority than the one of the source (§4) |
+| `chunk_position` | integer | no | Order of the chunk inside the source, from 0; unique per source |
+| `content` | text | no | Chunk text (public official information); never empty |
+| `embedding` | vector(768) | no | Embedding of chunk header + `content` (RAG §5.3); dimension = the constant `EMBEDDING_DIMENSION` in the code (§6) |
+| `content_search_vector` | tsvector | no | Stored generated column: `to_tsvector('pg_catalog.german', content)`; used by full-text search (RAG §6) |
 | `document_url` | text | yes | Exact document the chunk came from: the page URL or a linked PDF found while crawling (for showing the source) |
-| `page_number` | integer | yes | PDF page, for showing the source |
+| `page_number` | integer | yes | PDF page, for showing the source; from 1 |
 | `section_title` | text | yes | Heading the chunk belongs to, if known |
-| `token_count` | integer | no | Size of the chunk |
+| `token_count` | integer | no | Size of the chunk; from 1 (RAG §5.2) |
 | `created_at` | timestamptz | no | |
+
+CHECK constraints of `knowledge_chunks` (T-168, MEMORY D-218):
+
+| Name | Rule |
+|---|---|
+| `ck_knowledge_chunks_chunk_position_not_negative` | `chunk_position >= 0` |
+| `ck_knowledge_chunks_page_number_at_least_one` | `page_number >= 1` |
+| `ck_knowledge_chunks_token_count_at_least_one` | `token_count >= 1` |
+| `ck_knowledge_chunks_content_not_empty` | `content <> ''` |
 
 #### `application_settings`
 
@@ -360,9 +389,17 @@ Global settings changed by admin.
 
 | Column | Type | Null | Description |
 |---|---|---|---|
-| `setting_key` | text | no | Primary key, e.g. `recrawl_interval_days` |
-| `setting_value` | jsonb | no | E.g. `30` |
+| `setting_key` | text | no | Primary key, e.g. `recrawl_interval_days`; `snake_case`, at most 64 characters |
+| `setting_value` | jsonb | no | E.g. `30`; never the JSON value `null`; the service checks which value a key allows (T-174) |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+CHECK constraints of `application_settings` (T-169, MEMORY D-218):
+
+| Name | Rule |
+|---|---|
+| `ck_application_settings_setting_key_snake_case` | `setting_key ~ '^[a-z][a-z0-9]*(_[a-z0-9]+)*$'` |
+| `ck_application_settings_setting_key_at_most_64_characters` | `char_length(setting_key) <= 64` |
+| `ck_application_settings_setting_value_not_json_null` | `jsonb_typeof(setting_value) <> 'null'` |
 
 ### 3.4 Feature `transactions`
 
@@ -398,7 +435,7 @@ One row per LLM or embedding call. User costs are summed per transaction; knowle
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
 | `transaction_id` | uuid | yes | → `transactions.id`; required for every operation except `knowledge_ingestion` and `mcp_query`, which never have one |
-| `knowledge_source_id` | uuid | yes | → `knowledge_sources.id`; set only for `knowledge_ingestion` (becomes `NULL` if the source is deleted). The foreign key is added by T-167, together with the table `knowledge_sources` |
+| `knowledge_source_id` | uuid | yes | → `knowledge_sources.id`; set only for `knowledge_ingestion` (becomes `NULL` if the source is deleted) |
 | `mcp_access_token_id` | uuid | yes | → `mcp_access_tokens.id`; set for `mcp_query` rows of MCP requests over HTTP; `NULL` for the local MCP command and all other rows |
 | `operation_type` | text | no | `letter_reading`, `translation`, `authority_recognition`, `explanation`, `reply_preview`, `chat_answer` (reply chat and letter chat; `prompt_version` tells them apart), `german_letter`, and the three embedding operations: `retrieval_query` (query embedding of a search for a letter or in its chat), `knowledge_ingestion`, `mcp_query` (query embedding of an MCP search) |
 | `provider_name` | text | no | LLM provider used |
@@ -805,8 +842,7 @@ Insert-only history of a case (PRD C-02). Both tables have:
 | `push_subscriptions.user_id` | `users.id` | n : 1 | `CASCADE` |
 | `reactivation_codes.user_id` | `users.id` | 1 : 0..1 | `CASCADE` |
 | `knowledge_sources.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
-| `knowledge_chunks.knowledge_source_id` | `knowledge_sources.id` | n : 1 | `CASCADE` |
-| `knowledge_chunks.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
+| `knowledge_chunks` (`knowledge_source_id`, `authority_id`) | `knowledge_sources` (`id`, `authority_id`) | n : 1 | `CASCADE`. One foreign key over both columns: a chunk always has the authority of its source. It has no own foreign key to `authorities`, because the source already protects the authority (MEMORY D-218) |
 | `transactions.user_id` | `users.id` | n : 1 | `RESTRICT` |
 | `transactions.authority_id` | `authorities.id` | n : 1 | `RESTRICT` |
 | `transactions.letter_id` | `letters.id` | 1 : 0..1 (unique) | `SET NULL` |
@@ -891,6 +927,10 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Admin views never read encrypted letter, header, translation, explanation, preview, chat, reply, case or contact columns (AD-10) | `admin` feature uses only its own read-only queries; API tests |
 | Admin user overview shows customer number, email and name (AD-08) | `admin` feature (name decrypted only for this view) |
 | Stripe events are processed once | `stripe_events.id` primary key |
+| One authority never has the same `source_url` twice, because a double source gives double chunks in the search; two authorities can have the same page (T-167) | Unique index on `(authority_id, source_url)`. The ASCII form (§3.3) keeps one page from being saved in two spellings; the knowledge service brings the address into this form before it saves (API_DESIGN §5.3) |
+| A chunk always belongs to the authority of its source, because the search filters only by the authority of the chunk (T-168) | Foreign key over both columns (§4) |
+| A chunk is never changed, only deleted and written again (T-168) | The shared trigger function `reject_update()` rejects every `UPDATE` |
+| An `indexed` source has `content_hash` and `last_indexed_at` (T-167) | `CHECK` on `knowledge_sources`; the indexing saves them in the same transaction as the chunks (T-184) |
 
 ## 6. Vector Table
 
@@ -898,8 +938,9 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 |---|---|
 | Extension | `pgvector` (`CREATE EXTENSION vector`), enabled in the first migration |
 | Table | `knowledge_chunks` |
-| Column | `embedding vector(N)` |
-| Dimension | **768** (`text-multilingual-embedding-002`, RAG §2); equals `EMBEDDING_DIMENSION` |
+| Column | `embedding vector(768)` |
+| Dimension | **768** (`text-multilingual-embedding-002`, RAG §2). It is the constant `EMBEDDING_DIMENSION` in `features/knowledge/constants.py`, not a setting, because another value needs a migration (MEMORY D-218) |
+| Schema | The type `vector` and its operator class are in the schema `extensions`. Migrations write this schema in the name and never depend on the `search_path`. Queries find `<=>` without an extra setting, because Supabase gives the role `postgres` a `search_path` with `extensions` |
 | Distance | Cosine distance (`<=>`) |
 | Index | **HNSW** on `embedding` with `vector_cosine_ops`, `m = 16`, `ef_construction = 64` (RAG §6) |
 | Full-text | `content_search_vector` (German) with a **GIN** index, combined with vector search (RAG §6) |
@@ -923,8 +964,9 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `letter_cases` | `case_id` | Cases without a link; letters of a case |
 | `case_reference_numbers`, `case_contact_versions` | `(case_id, source_letter_date DESC)` and `source_letter_id` | Current values; replacing the rows of one letter |
 | `push_subscriptions` | `user_id` | Sending reminders |
-| `knowledge_sources` | `authority_id`; `next_crawl_at` (partial, URL sources) | Admin list; due re-crawls |
-| `knowledge_chunks` | `knowledge_source_id`; `authority_id`; HNSW on `embedding`; GIN on `content_search_vector` | Re-index; vector and full-text retrieval |
+| `knowledge_sources` | `(authority_id, source_url)` (unique); `(id, authority_id)` (unique) | No double page per authority, and also the foreign key index and the admin list, because it starts with `authority_id`; target of the foreign key of the chunks |
+| `knowledge_sources` | `next_crawl_at` (partial, `WHERE source_type = 'url'`) | Due re-crawls |
+| `knowledge_chunks` | `(knowledge_source_id, chunk_position)` (unique); `authority_id`; HNSW on `embedding`; GIN on `content_search_vector` | Order of the chunks, foreign key index and re-index; filter of the search; vector and full-text retrieval |
 | `transactions` | `(user_id, started_at)`; `(user_id, authority_id, started_at)` | Monthly limits (total, per authority) |
 | `transactions` | `transaction_number` (unique); `letter_id` (unique); `started_at` | Lookup; letter link; admin statistics |
 | `transactions` | `authority_id` | Foreign key index; the `RESTRICT` check when an authority is deleted |
@@ -959,6 +1001,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `admin_audit_logs` (T-111) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_delete_before_retention_period()` and `reject_update()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-205) |
 | `transactions`, `mcp_access_tokens`, `token_usages` (T-143 – T-145) | Rights on the tables and on `transactions_transaction_number_sequence` are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_delete()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-216) |
 | `llm_tool_calls` (T-157) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; the two trigger functions already have no rights (T-111); RLS is enabled, not forced (MEMORY D-217) |
+| `knowledge_sources`, `knowledge_chunks`, `application_settings` (T-167 – T-169) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-218) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
 
@@ -980,7 +1023,8 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` it is `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`) |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` it is `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`), on `knowledge_sources` it is `set_updated_at_on_knowledge_sources`, on `knowledge_chunks` it is `reject_update_on_knowledge_chunks` (`BEFORE UPDATE`), on `application_settings` it is `set_updated_at_on_application_settings` |
+| Foreign key to a later table | `add_knowledge_sources_table` (T-167) also adds the foreign key of `token_usages.knowledge_source_id`. Its downgrade removes this key and then sets the column to `NULL`, because the sources are gone and an old id would stop the next upgrade (MEMORY D-218) |
 | Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). It does not fire on `TRUNCATE`, which only the test cleanup uses |
 
 ## 10. ORM Models
@@ -1117,3 +1161,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-23 | 0.28 | T-389: §11 stuck background work is found with `updated_at` (no new column); §5: `updated_at` of a locked document may change (MEMORY D-274) |
 | 2026-12-23 | 0.29 | T-143 – T-146: tables `transactions`, `mcp_access_tokens` and `token_usages` with their checks (§3.4, §3.11), the operation `translation`, `reject_delete()` (§5, §9), two foreign key indexes (§7), rights (§8), the year of the transaction number (§1); the foreign keys to `letters` and `knowledge_sources` come with T-212 and T-167 (MEMORY D-216) |
 | 2026-12-24 | 0.30 | T-157, T-158: checks of `llm_tool_calls` and the fixed name `unknown_tool` (§3.4), delete protection of 1 year and no updates (§5, §9), rights (§8); `llm_tool_calls` added to the append-only tables (§1) (MEMORY D-217) |
+| 2026-12-24 | 0.31 | T-167 – T-169: checks of `knowledge_sources`, `knowledge_chunks` and `application_settings`, `source_url` only in ASCII form (§3.3); the foreign key of `token_usages.knowledge_source_id` (§3.4); a chunk has one foreign key over its source and authority (§4), so the diagram has no line from `authorities` to `knowledge_chunks` (§2); rules for sources and chunks (§5); the dimension 768 is a constant in the code (§6); indexes (§7), rights (§8), triggers (§9) (MEMORY D-218) |

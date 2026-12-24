@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.90
+**Document Version:** 1.91
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -912,7 +912,27 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: not compared.
 - Details: DATA_MODEL §1, §3.4, §5, §7–§9; RULES §6a; SECURITY §10a.1; TASKS T-157, T-158, T-165, T-166, T-347; MEMORY D-076, D-206, D-216
 
-### 2.4 AI and RAG (D-060 – D-079)
+#### D-218 · 2026-12-24 · T-167 – T-169: tables for knowledge sources, chunks and settings
+- Decision (developer), form: migrations `514daad62230`, `df32b4ffde89` and `56a8dce98f12`, one per table, with fixed text, RLS, revokes, triggers and downgrade as in D-216. All three models are in `features/knowledge/models.py`.
+- Decision (developer), new package: `pgvector==0.5.1` (Python). Checked as in D-153: uploaded 2026-10-09, MIT, no known issue, no other package, pip-audit clean.
+- Decision (developer), schema: migrations write `extensions` in the name of the type and the operator class. Checked: the database has pgvector 0.8.2; `<=>` works without a setting in the development database, in the TestDB and in a new container of the database image of CI (Supabase CLI 3.4.0, Postgres 17.12.0.002), because the role `postgres` has `extensions` in its `search_path`.
+- Decision (developer), sources: each type has exactly its own content; `error_code` only and always with `failed`; `indexed` needs `last_indexed_at` and `content_hash`.
+- Decision (developer), title: 1–300 characters, as in API_DESIGN §1.12.
+- Decision (developer), `source_url`: only `https://` and printable ASCII without a space, at most 2,000 characters. Characters and bytes are then the same, so an address always fits into the index (measured: 2,000 characters with umlauts do not fit). One page can also not be saved twice in two spellings. The service makes this form first and then checks for a double address (T-171, T-172).
+- Decision (developer), double address: unique per authority, because a double source gives double chunks. Two authorities can have the same page. The API answers `409 knowledge_source_url_exists`.
+- This unique index starts with `authority_id`, so `knowledge_sources` has no second index only for this column.
+- Decision (developer), usage rows: a deleted source leaves its `token_usages` (`SET NULL`). The downgrade also sets the column to `NULL`, or the next upgrade could not add the foreign key.
+- Decision (developer), authority of a chunk: one foreign key over (`knowledge_source_id`, `authority_id`) with `CASCADE`, and no own foreign key to `authorities`. The search filters only by the authority of the chunk, so a wrong value would show the rules of another authority. The index on `authority_id` stays for this filter.
+- Decision (developer), chunks: never changed, only deleted and written again (`reject_update()`).
+- Decision (developer), dimension: 768 is the constant `EMBEDDING_DIMENSION` in the code, not a setting, because another value needs a migration.
+- Decision (developer), settings: `setting_key` in snake_case with at most 64 characters, `setting_value` never JSON `null`. The migration writes no row; T-192 adds the interval, T-174 checks the value.
+- Decision (developer), counts of the admin list: one grouped query for all authorities, through the service layer of `knowledge`. `authorities` needs `knowledge` and later the other way round, so the counts are in `source_count_service.py`, which imports no other feature. A test follows its imports.
+- Decision (developer), token count: characters ÷ 4, rounded up, so never 0 (T-181). `content_hash`, `last_indexed_at` and the status `indexed` are saved in one transaction with the chunks (T-184).
+- Reason: Developer decisions in the task prompt and in the answers to three questions. A wrong or double chunk would reach the answers for users, so the database itself refuses it.
+- Alternatives (all not chosen): Q1 title: 1–200 characters; Q2 long addresses: at most 2,000 bytes instead of characters or 2,000 characters with a known limit; Q3 authority of a chunk: a second foreign key to `authorities` with `RESTRICT`.
+- Details: DATA_MODEL §3.3, §3.4, §4–§9; RAG §2, §5.2, §11; ARCHITECTURE §3.1, §4.2, §11.1; API_DESIGN §5.2, §5.3; TASKS T-167 – T-169, T-171, T-172, T-174, T-181, T-184, T-192, T-195; MEMORY D-058, D-153, D-175, D-216
+
+### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
 #### D-060 · 2026-11-19 · Models on Vertex AI in the EU
 - Decision: Gemini on Vertex AI in Frankfurt as primary model; Claude on Vertex AI in an EU region as fallback; both through one Google Cloud account.
@@ -2306,3 +2326,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.88 | D-075 (LLM interface, fake provider, prompt files and data blocks, T-147, T-148, T-154, T-155); D-216: what happens after 999,999 transaction numbers; K-102 (variation selectors can hide text) new |
 | 2026-12-24 | 1.89 | D-076 (tools in the LLM interface, tool format and tool registry, T-159, T-160, T-163, T-164; rules for the preview text, `preview_was_updated`, unknown tool names and missing call ids) |
 | 2026-12-24 | 1.90 | D-217 (table and recording of tool calls, T-157, T-158); D-077 (LLM client with model selection, T-152; answers of the fake come with T-358); D-076: `unknown_tool` is a developer decision, and `repr` also hides call ids and tool names |
+| 2026-12-24 | 1.91 | D-218 (tables for knowledge sources, chunks and settings, new package pgvector, real source counts of the admin list, T-167 – T-169); §2.4: new numbers D-330 – D-349 for AI and RAG |

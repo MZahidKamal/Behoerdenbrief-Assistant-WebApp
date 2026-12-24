@@ -8,6 +8,7 @@ of tables. A new table task adds its feature's `models.py` here.
 # are never used, so Ruff's unused-import rule is off for these lines.
 from app.features.admin import models as admin_models  # noqa: F401
 from app.features.authorities import models as authorities_models  # noqa: F401
+from app.features.knowledge import models as knowledge_models  # noqa: F401
 from app.features.mcp_access import models as mcp_access_models  # noqa: F401
 from app.features.transactions import models as transactions_models  # noqa: F401
 from app.features.users import models as users_models  # noqa: F401

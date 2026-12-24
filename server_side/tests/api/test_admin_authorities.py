@@ -16,6 +16,7 @@ from app.features.admin.models import AdminAuditLog
 from app.features.authorities.models import Authority
 from app.features.users.constants import UserRole
 from tests.factories.authorities import build_authority
+from tests.factories.knowledge import build_knowledge_source
 from tests.support.authenticated_requests import (
     NOW,
     assert_problem,
@@ -75,6 +76,8 @@ async def test_admin_list_authorities_returns_active_and_inactive_sorted(
             alternative_names=["Beta", "B"],
             is_active=False,
         ),
+        build_knowledge_source(lower_authority_id, indexing_status="indexed"),
+        build_knowledge_source(lower_authority_id, indexing_status="pending"),
     )
 
     # Act
@@ -103,8 +106,8 @@ async def test_admin_list_authorities_returns_active_and_inactive_sorted(
             "description": "Erstes Amt",
             "alternative_names": ["Straße"],
             "is_active": True,
-            "knowledge_source_count": 0,
-            "indexed_knowledge_source_count": 0,
+            "knowledge_source_count": 2,
+            "indexed_knowledge_source_count": 1,
         },
         {
             "id": str(higher_authority_id),
