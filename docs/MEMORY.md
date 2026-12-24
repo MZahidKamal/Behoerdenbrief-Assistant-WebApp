@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.96
+**Document Version:** 1.97
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -1622,7 +1622,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Frontend and backend types cannot drift: a wrong path, method, body or answer type fails at compile time. `--directory` avoids `cd`, so the script works in `cmd.exe` (the shell npm uses on Windows) and in Git Bash. Both generated files are the same bytes on every run (LF, no timestamp), so running the script again gives no git diff. Parameter support waits until a real endpoint can test it.
 - Alternatives: openapi-fetch (rejected: a second error model next to D-142, and a new package); an untyped path with a response type named by the caller (rejected: the type can drift from the API); exporting `sendApiRequest` from `index.ts` (rejected: features could skip the types); Problem Details types from the schema (not possible yet, K-38).
 - Details: RULES §5; ARCHITECTURE §6, §10; MEMORY D-142, K-38
-- Status: path parameters are callable since T-119 (fcc0cf4, D-258, D-301), with type tests on `PATCH /api/v1/admin/authorities/{authority_id}`; query parameters are still not callable; the rest stands
+- Status: path parameters are callable since T-119 (fcc0cf4, D-258, D-301), with type tests on `PATCH /api/v1/admin/authorities/{authority_id}`; query parameters and forms with a file (`multipartBody`) are callable since T-199 and T-200 (D-326), with type tests on the knowledge source paths; the rest stands
 
 #### D-145 · 2026-12-02 · Supabase auth client
 - Decision: `lib/supabase.ts` (@supabase/supabase-js 2.120.0, exact version) exports `getSupabaseAuthClient()` and the type `SupabaseAuthClient` (`SupabaseClient["auth"]`): only the auth part of the client. It reads `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` written out in full and refuses a key that starts with `sb_secret_`; the error text never contains the key. The client exists only in the browser: on the server (no `window`) the function throws; in the browser one client is created on first use and then kept. Call `getSupabaseAuthClient()` only in effects or event handlers, never during render, because a Client Component is also rendered on the server. Auth options: `persistSession: true` (the session stays in `localStorage`, the supabase-js default), `autoRefreshToken: true`, `detectSessionInUrl: false` (the reset-password task decides how the reset link is handled). ESLint `no-restricted-imports` blocks `@supabase/*` in every file except `lib/supabase.ts`; Supabase types that other files need are re-exported from there. The frontend CSP must allow the Supabase URL in `connect-src` (T-370).
@@ -2053,6 +2053,19 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Status: since 2026-12-23 the shards install the browser without system packages (`playwright install --only-shell chromium`, without `--with-deps`), because their download was slow twice (K-95); the rest stands
 - Details: `.github/workflows/ci.yml`; ARCHITECTURE §9.1, §13.3; RULES §11.1; MEMORY D-150, D-151, D-154, D-158, D-323
 
+#### D-326 · 2026-12-24 · Admin page for knowledge sources (T-199, T-200)
+- Decision (reviewer), API client: `requestApi` takes `queryParameters` (encoded, `undefined` left out) and `multipartBody` (an object; the client builds the form). A file field takes a `File` or `Blob`, the file name is always `source.pdf`, and Content-Type is never set by hand. JSON requests stay as they were.
+- Decision (reviewer), list: basic page `/admin/sources` with cards; the status is always a word; the address is text. Filters for authority (also inactive) and status, "All" first; a new filter starts at page 1; an empty page goes to the last page that exists. A poll never moves the focus, never resets a form and is not read out.
+- Decision (reviewer), forms: "Add source" (type first; another type keeps authority and title), "Edit" (only changed fields; no change, no request; a text source is read first) and "Replace file" as its own form, so each form sends exactly one request. Both change forms say that saving removes the old knowledge. "Edit" stays usable while a source is processed; `409 invalid_state` has its own text and the typed values stay. A 404 loads the list again, a 403 checks the admin access again.
+- Decision (reviewer), focus: into the form, to the error summary, back to the opening button, or to the page title when that button is gone.
+- Decision (reviewer), look: no new package and no visual case; select, textarea, radio button and file field are native elements in `components/ui/` with the look of Input. The 16 existing pictures of the authorities page are updated, because the navigation there shows the new link.
+- Decision (reviewer), E2E tests: `waitForAnimationsToEnd` is one shared helper; the axe and the contrast check call it themselves (K-104).
+- Own choice, authority list after a save: AdminRouteGuard reads this list as the access check, so a reload that fails with a 503 would take the page away. The list is requested beside the query and put into the cache only when it came.
+- Own choices, smaller: a text is compared with `\n` line breaks, because a textarea changes `\r\n`; the address is counted in its saved form; the file is checked when it is chosen, not on blur; a failed poll keeps the list below the error; the helper waits at most 10 s.
+- Reason: the server checks every right and every field again, so the browser checks only help the admin.
+- Alternatives (not chosen): a table; one edit form with the file inside (two requests, half saved); a blocked Edit button while processing (a poll would take the focus away); a change of the guard.
+- Details: `features/admin/`, `components/ui/field-look.ts`, `lib/api/client.ts`; `tests/e2e/admin-knowledge-sources.spec.ts`; SCREENS S-18; DESIGN_HANDOFF §6, §7.3; MEMORY D-144, D-147, D-219, D-220, D-293, D-301, D-320
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -2169,6 +2182,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-101 | The client test `test_admin_route_guard_renders_counted_page_with_access` (`AdminRouteGuard.test.tsx`) failed once on 2026-12-23, while other jobs ran beside it; then it passed 5 times alone and once in the full run. It failed once more on 2026-12-24, again beside other jobs. The cause: the tests of this group waited a fixed 20 ms, which is too short on a busy computer; the tests without access could then also pass before anything was finished | Closed on 2026-12-24: no fixed wait is left in this group; each test waits for its own end state, or for the finished answer of the check. 20 of 20 runs passed beside the full backend suite |
 | K-102 | Unicode variation selectors (U+FE00 to U+FE0F and U+E0100 to U+E01EF) can also hide text, and the data blocks of a prompt do not remove them (T-155, D-075) | To check with the injection tests of the prompts, before the launch |
 | K-103 | The Allure HTML report shows 3,682 of the 3,811 results of the backend tests (2026-12-24). Two results have the same id; the reason for the rest is unknown | The pytest count is the proof. Not searched further for now |
+| K-104 | E2E tests measured colours while a menu still faded in, so the axe and the contrast check could fail by chance (T-199) | Done: both checks first wait until every motion has ended, also one that starts late; five tests in `guard-self-test.spec.ts` keep it so (D-326). 2026-12-24 |
 
 ## 4. Models and Evaluation Results
 
@@ -2423,3 +2437,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.94 | K-103 new (the Allure HTML report shows fewer results than pytest) |
 | 2026-12-24 | 1.95 | D-221 (crawler for official web pages and their linked PDFs: checked IP addresses, own reader for robots.txt, limits, pauses, 10 minutes for a whole crawl; T-175, T-176); K-81 also open for `register-light-en-1024`, with the compare of 25 CI runs (T-457) |
 | 2026-12-24 | 1.96 | D-078 (own reader on lxml instead of trafilatura, with the comparison on real pages; cleaning, chunking, chunk settings, measured hostile pages; T-177, T-179 – T-181) |
+| 2026-12-24 | 1.97 | D-326 (admin page for knowledge sources, query parameters and forms in the API client, basic form parts, T-199 and T-200); Status line on D-144; K-104 new and done |

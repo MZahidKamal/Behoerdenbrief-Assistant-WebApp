@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.75
+**Document Version:** 1.76
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -2073,21 +2073,21 @@ Total: 457 tasks.
   - Learn: Turning a search function into a tool the model can call
   - Note: Two points to decide in this task (MEMORY D-076). (1) RAG §7.8 gives the tool an `authority_id` as input only over MCP, but a tool has one input class. (2) The tool records the tokens of the query embedding, so it needs the transaction id (chat) or the MCP token id, and `ToolScope` does not have them yet
 
-- [ ] **T-199** · Frontend: admin source list
+- [x] **T-199** · Frontend: admin source list
   - Part: frontend
   - Done when: Sources per authority with status, error code and dates; polling while `processing`; component tests
   - Depends on: T-119, T-170, T-057
   - Read: PRD AD-04; API_DESIGN §5.3; SCREENS S-18
   - Learn: Showing background status
-  - Note: Use `usePollingQuery` (`lib/usePollingQuery.ts`); `getBackgroundStatuses` lists the `indexing_status` of every source on the page, so polling also runs while a source is `pending` (MEMORY D-147).
+  - Note: Use `usePollingQuery` (`lib/usePollingQuery.ts`); `getBackgroundStatuses` lists the `indexing_status` of every source on the page, so polling also runs while a source is `pending` (MEMORY D-147). Done: basic page `/admin/sources` with cards, two filters, pages and polling; `requestApi` can send query parameters and forms (MEMORY D-326)
 
-- [ ] **T-200** · Frontend: add and edit sources
+- [x] **T-200** · Frontend: add and edit sources
   - Part: frontend
   - Done when: Forms for URL, text and PDF sources; edit title, text or URL; component tests
   - Depends on: T-199, T-173
   - Read: PRD AD-02, AD-05; SCREENS S-18
   - Learn: File inputs and conditional form fields
-  - Note: A PDF has at most 10 MB and 500 pages; the code `knowledge_source_pdf_too_long` has its text in `messages/`. The text of `unsupported_file_type` also names pictures, which these routes refuse, so the form needs its own words (API_DESIGN §5.3, MEMORY D-220)
+  - Note: A PDF has at most 10 MB and 500 pages; the code `knowledge_source_pdf_too_long` has its text in `messages/`. The text of `unsupported_file_type` also names pictures, which these routes refuse, so the form needs its own words (API_DESIGN §5.3, MEMORY D-220). Done: three forms, "Add source", "Edit" and "Replace file"; each sends one request (MEMORY D-326)
 
 - [ ] **T-201** · Frontend: source actions and settings
   - Part: frontend
@@ -2095,6 +2095,7 @@ Total: 457 tasks.
   - Depends on: T-200, T-189
   - Read: PRD AD-03, AD-05; API_DESIGN §5.4; SCREENS S-18
   - Learn: Confirmation for destructive actions
+  - Note: The page `/admin/sources` exists since T-199 and T-200 (MEMORY D-326). The new buttons go into the card of `KnowledgeSourceList`. `useKnowledgeSourceMutations.ts` has the shared save (token, reload of both lists, 403 and 404), and `refreshKnowledgeSourceLists` reloads the authority list without taking the page away. The texts for `invalid_state` and `not_found` exist (`useKnowledgeSourceErrorText`). After a delete the button is gone, so the focus goes to the page title
 
 
 ### M11 Plans, Trial and Limits
@@ -3780,3 +3781,4 @@ Total: 457 tasks.
 | 2026-12-24 | 1.73 | Note in T-191: the user agent of the crawler needs an address where the owner of a site can reach us |
 | 2026-12-24 | 1.74 | T-177, T-179, T-180 and T-181 done (one package): own reader on lxml, text cleaning and chunking; T-177: "Done when" without trafilatura; notes in T-178, T-182, T-184, T-186, T-191 and T-192 (MEMORY D-078) |
 | 2026-12-24 | 1.75 | Notes in T-184 (the warning also says whether the page had a main part) and T-356 (many very small chunks on overview pages) |
+| 2026-12-24 | 1.76 | T-199 and T-200 done (one package): the admin page for knowledge sources with its list and three forms (MEMORY D-326); Note in T-201 (what already exists) |
