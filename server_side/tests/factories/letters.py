@@ -3,12 +3,18 @@
 from uuid import UUID, uuid4
 
 from app.features.letters.constants import (
+    ExplanationConfidenceLevel,
     LetterErrorCode,
     LetterKind,
     LetterPageContentType,
     LetterProcessingStatus,
 )
-from app.features.letters.models import Letter, LetterPage
+from app.features.letters.models import (
+    Letter,
+    LetterExplanation,
+    LetterPage,
+    LetterTranslation,
+)
 
 # Stands for an encrypted value: the key version 1 and invented bytes. The
 # database never reads it, so no test needs a real key for it.
@@ -107,3 +113,69 @@ def build_letter_page(letter_id: UUID, **column_values: object) -> LetterPage:
         The page. Add it to a session to save it.
     """
     return LetterPage(**build_letter_page_column_values(letter_id, **column_values))
+
+
+def build_letter_explanation_column_values(
+    letter_id: UUID, **column_values: object
+) -> dict[str, object]:
+    """Build the column values of a sure explanation with invented data.
+
+    Args:
+        letter_id: The id of a saved letter.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The values of all required columns.
+    """
+    invented_column_values: dict[str, object] = {
+        "letter_id": letter_id,
+        "summary_encrypted": INVENTED_ENCRYPTED_VALUE,
+        "required_actions_encrypted": INVENTED_ENCRYPTED_VALUE,
+        "confidence_level": ExplanationConfidenceLevel.HIGH,
+        "source_references": [
+            {
+                "knowledge_chunk_id": str(uuid4()),
+                "title": "Invented source",
+                "url": "https://example.invalid/source",
+            }
+        ],
+        "is_uncertain": False,
+        "official_sources_found": True,
+    }
+    return invented_column_values | column_values
+
+
+def build_letter_explanation(
+    letter_id: UUID, **column_values: object
+) -> LetterExplanation:
+    """Build a new, unsaved `LetterExplanation` with invented data.
+
+    Args:
+        letter_id: The id of a saved letter.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The explanation. Add it to a session to save it.
+    """
+    return LetterExplanation(
+        **build_letter_explanation_column_values(letter_id, **column_values)
+    )
+
+
+def build_letter_translation(
+    letter_id: UUID, **column_values: object
+) -> LetterTranslation:
+    """Build a new, unsaved `LetterTranslation` with invented data.
+
+    Args:
+        letter_id: The id of a saved letter.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The translation. Add it to a session to save it.
+    """
+    invented_column_values: dict[str, object] = {
+        "letter_id": letter_id,
+        "translation_encrypted": INVENTED_ENCRYPTED_VALUE,
+    }
+    return LetterTranslation(**(invented_column_values | column_values))

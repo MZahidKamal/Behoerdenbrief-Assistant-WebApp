@@ -9,6 +9,7 @@ writes and reads.
 """
 
 from datetime import date, datetime
+from typing import Any
 from uuid import UUID
 
 from sqlalchemy import (
@@ -24,12 +25,14 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.background_work import create_work_start_count_column
 from app.core.database import Base, build_allowed_values_check
 from app.features.letters.constants import (
     AuthorityRecognitionConfidence,
+    ExplanationConfidenceLevel,
     LetterErrorCode,
     LetterKind,
     LetterPageContentType,
@@ -202,6 +205,78 @@ class LetterPage(Base):
     # share a file, or deleting one letter would take a page from another.
     storage_path: Mapped[str] = mapped_column(Text, unique=True)
     content_type: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class LetterExplanation(Base):
+    """What the AI explains about one letter (DATA_MODEL §3.5).
+
+    A letter has at most one explanation. This table has no trigger against
+    updates, because a new encryption key rewrites every encrypted value
+    (SECURITY §5.3).
+    """
+
+    __tablename__ = "letter_explanations"
+    __table_args__ = (
+        CheckConstraint(
+            build_allowed_values_check("confidence_level", ExplanationConfidenceLevel),
+            name="confidence_level_allowed_values",
+        ),
+        CheckConstraint(
+            "jsonb_typeof(source_references) = 'array'",
+            name="source_references_is_array",
+        ),
+        # The app shows a warning when `is_uncertain` is true. A weak
+        # explanation can never be saved without it.
+        CheckConstraint(
+            "is_uncertain OR (confidence_level <> 'low' AND official_sources_found)",
+            name="uncertain_when_low_or_without_sources",
+        ),
+    )
+
+    # `eager_defaults`: INSERT reads the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    letter_id: Mapped[UUID] = mapped_column(
+        ForeignKey("letters.id", ondelete="CASCADE"), unique=True
+    )
+    summary_encrypted: Mapped[bytes] = mapped_column(LargeBinary)
+    required_actions_encrypted: Mapped[bytes] = mapped_column(LargeBinary)
+    uncertainty_note_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
+    confidence_level: Mapped[str] = mapped_column(Text)
+    # Public information only: chunk ids, titles and links. Never text of the
+    # letter, because this column is not encrypted.
+    source_references: Mapped[list[dict[str, Any]]] = mapped_column(JSONB)
+    reply_needed_reason_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
+    is_uncertain: Mapped[bool] = mapped_column()
+    official_sources_found: Mapped[bool] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class LetterTranslation(Base):
+    """The full translation of one letter (DATA_MODEL §3.5).
+
+    The id of the letter is the primary key, so a letter has at most one
+    translation. This table has no trigger against updates, because a new
+    encryption key rewrites every encrypted value (SECURITY §5.3).
+    """
+
+    __tablename__ = "letter_translations"
+
+    # `eager_defaults`: INSERT reads the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    letter_id: Mapped[UUID] = mapped_column(
+        ForeignKey("letters.id", ondelete="CASCADE"), primary_key=True
+    )
+    translation_encrypted: Mapped[bytes] = mapped_column(LargeBinary)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

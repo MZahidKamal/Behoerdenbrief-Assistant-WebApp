@@ -70,3 +70,11 @@ class LetterPageContentType(StrEnum):
     PNG = "image/png"
     HEIC = "image/heic"
     PDF = "application/pdf"
+
+
+class ExplanationConfidenceLevel(StrEnum):
+    """How sure the AI is about its explanation of a letter (RAG §8.2)."""
+
+    HIGH = "high"
+    MEDIUM = "medium"
+    LOW = "low"
