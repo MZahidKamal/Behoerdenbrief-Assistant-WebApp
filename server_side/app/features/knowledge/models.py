@@ -22,7 +22,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
-from sqlalchemy.dialects.postgresql import TSVECTOR
+from sqlalchemy.dialects.postgresql import JSONB, TSVECTOR
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.core.background_work import create_work_start_count_column
@@ -220,4 +220,43 @@ class KnowledgeChunk(Base):
     token_count: Mapped[int] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class ApplicationSetting(Base):
+    """One global setting that an admin can change (DATA_MODEL §3.3).
+
+    The database checks only the form of a setting. The service checks whether
+    the key is known and whether the value is allowed for it.
+    """
+
+    __tablename__ = "application_settings"
+    __table_args__ = (
+        CheckConstraint(
+            "setting_key ~ '^[a-z][a-z0-9]*(_[a-z0-9]+)*$'",
+            name="setting_key_snake_case",
+        ),
+        CheckConstraint(
+            "char_length(setting_key) <= 64", name="setting_key_at_most_64_characters"
+        ),
+        # NOT NULL does not refuse the JSON value `null`.
+        CheckConstraint(
+            "jsonb_typeof(setting_value) <> 'null'", name="setting_value_not_json_null"
+        ),
+    )
+
+    # `eager_defaults`: INSERT and UPDATE read the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    setting_key: Mapped[str] = mapped_column(Text, primary_key=True)
+    setting_value: Mapped[object] = mapped_column(JSONB, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    # The trigger `set_updated_at_on_application_settings` sets this value on
+    # every update.
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("now()"),
+        server_onupdate=FetchedValue(),
     )
