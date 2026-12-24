@@ -25,7 +25,6 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.database import Base
 from app.features.transactions.constants import TokenUsageOperationType
 from app.features.transactions.models import TokenUsage
-from tests.factories.mcp_access_tokens import build_mcp_access_token
 from tests.factories.transactions import (
     EMBEDDING_OPERATIONS,
     OPERATIONS_WITHOUT_TRANSACTION,
@@ -36,8 +35,8 @@ from tests.support.database_cleanup import empty_application_tables
 from tests.support.database_errors import get_sqlstate_of_statement
 from tests.support.database_rows import (
     add_and_flush,
+    add_new_mcp_access_token,
     add_new_transaction,
-    add_new_user,
     count_rows,
 )
 from tests.support.default_rights import DATA_API_ROLE_NAMES, read_table_rights
@@ -76,13 +75,6 @@ EXPECTED_TOKEN_USAGES_INDEX_DEFINITIONS = [
     "ON public.token_usages USING btree (transaction_id)",
     "CREATE UNIQUE INDEX pk_token_usages ON public.token_usages USING btree (id)",
 ]
-
-
-async def _add_mcp_access_token_id(session: AsyncSession) -> UUID:
-    admin_user = await add_new_user(session)
-    mcp_access_token = build_mcp_access_token(admin_user.id)
-    await add_and_flush(session, mcp_access_token)
-    return mcp_access_token.id
 
 
 async def _add_token_usage(
@@ -300,7 +292,7 @@ async def test_mcp_access_token_id_is_accepted_for_mcp_query(
     allure.dynamic.story("DATA_MODEL §3.4")
 
     # Arrange
-    mcp_access_token_id = await _add_mcp_access_token_id(test_database_session)
+    mcp_access_token_id = (await add_new_mcp_access_token(test_database_session)).id
 
     # Act
     token_usage = await _add_token_usage(
@@ -327,7 +319,7 @@ async def test_mcp_access_token_id_is_rejected_for_every_other_operation(
     allure.dynamic.story("DATA_MODEL §3.4")
 
     # Arrange
-    mcp_access_token_id = await _add_mcp_access_token_id(test_database_session)
+    mcp_access_token_id = (await add_new_mcp_access_token(test_database_session)).id
 
     # Act and assert
     with pytest.raises(

@@ -43,9 +43,16 @@ class ToolExposure(StrEnum):
 
 
 class ToolErrorCode(StrEnum):
-    """Why a tool gave no result. The model gets this code (RAG §7.8)."""
+    """Why a tool gave no result. The model gets this code (RAG §7.8).
+
+    `llm_tool_calls` stores the code, so its CHECK has the same values
+    (DATA_MODEL §3.4).
+    """
 
     INVALID_TOOL_INPUT = "invalid_tool_input"
+    # The step does not have this tool. `run_tool` never returns this code,
+    # because it always gets a tool that was found.
+    UNKNOWN_TOOL = "unknown_tool"
     NOT_FOUND = "not_found"
 
 
