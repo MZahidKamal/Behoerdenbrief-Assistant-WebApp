@@ -3,7 +3,10 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { formatIsoDateAsGermanDate } from "@/lib/german-date";
+import {
+  formatIsoDateAsGermanDate,
+  formatTimeStampAsGermanDate,
+} from "@/lib/german-date";
 
 describe("formatIsoDateAsGermanDate", () => {
   it("test_format_iso_date_as_german_date_gives_day_month_year", () => {
@@ -12,5 +15,16 @@ describe("formatIsoDateAsGermanDate", () => {
 
     // Assert
     expect(germanDate).toBe("14.05.1990");
+  });
+});
+
+describe("formatTimeStampAsGermanDate", () => {
+  it.each([
+    // Berlin is one hour ahead of UTC in winter and two in summer.
+    ["2026-12-18T22:59:59Z", "18.12.2026"],
+    ["2026-12-18T23:00:00Z", "19.12.2026"],
+    ["2026-07-18T22:00:00Z", "19.07.2026"],
+  ])("test_time_stamp_%s_is_the_berlin_day_%s", (timeStamp, germanDate) => {
+    expect(formatTimeStampAsGermanDate(timeStamp)).toBe(germanDate);
   });
 });

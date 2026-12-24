@@ -12,8 +12,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { AdminAuthority } from "@/features/admin/authority-types";
-import { getTodayInBerlin } from "@/lib/berlin-date";
-import { formatIsoDateAsGermanDate } from "@/lib/german-date";
+import { formatTimeStampAsGermanDate } from "@/lib/german-date";
 
 /** Give the id of the Edit button of one authority. */
 export function getEditButtonId(authorityId: string): string {
@@ -36,17 +35,6 @@ type AuthorityListProps = {
   /** Called when the Activate or Deactivate button is pressed. */
   onToggleActive: (authority: AdminAuthority) => void;
 };
-
-/**
- * Give the date of a time stamp as DD.MM.YYYY in Berlin time (the same
- * day the backend uses, MEMORY D-189).
- *
- * @param timeStamp - An ISO date and time from the API.
- * @returns The date, for example `20.12.2026`.
- */
-function formatChangeDate(timeStamp: string): string {
-  return formatIsoDateAsGermanDate(getTodayInBerlin(new Date(timeStamp)));
-}
 
 /**
  * The list of authority cards.
@@ -134,7 +122,7 @@ export function AuthorityList({
                     {translateAuthorities("updatedLabel")}
                   </dt>
                   <dd className="text-body text-foreground">
-                    {formatChangeDate(authority.updated_at)}
+                    {formatTimeStampAsGermanDate(authority.updated_at)}
                   </dd>
                 </div>
               </dl>

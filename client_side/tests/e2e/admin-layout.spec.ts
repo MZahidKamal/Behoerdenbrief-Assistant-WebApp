@@ -238,19 +238,28 @@ for (const locale of endToEndLocales) {
       name: adminNavigationTexts.userAreaLink,
     });
 
-    // Tab order: the authorities link, then the back link, each with the
-    // visible 2px focus ring (UI_DESIGN §12).
+    const sourcesLink = adminNavigation.getByRole("link", {
+      name: adminNavigationTexts.knowledgeSourcesLink,
+    });
+
+    // Tab order: the authorities link, the sources link, then the back link,
+    // each with the visible 2px focus ring (UI_DESIGN §12).
     await authoritiesLink.focus();
+    await page.keyboard.press("Tab");
+    await expect(sourcesLink).toBeFocused();
+    await expect(sourcesLink).toHaveCSS("outline-width", "2px");
     await page.keyboard.press("Tab");
     await expect(userAreaLink).toBeFocused();
     await expect(userAreaLink).toHaveCSS("outline-style", "solid");
     await expect(userAreaLink).toHaveCSS("outline-width", "2px");
+    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
     await expect(authoritiesLink).toBeFocused();
     await expect(authoritiesLink).toHaveCSS("outline-style", "solid");
     await expect(authoritiesLink).toHaveCSS("outline-width", "2px");
 
     // Enter on the back link opens the user area.
+    await page.keyboard.press("Tab");
     await page.keyboard.press("Tab");
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/dashboard$/);

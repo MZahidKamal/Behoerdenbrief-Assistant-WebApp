@@ -73,11 +73,21 @@ describe("AdminNavigation", () => {
     // Act
     renderAdminNavigation("/admin/authorities");
 
-    // Assert: the authorities link and the back link, nothing else.
+    // Assert: the two page links and the back link, nothing else.
     expect(getLink(adminNavigationTexts.authoritiesLink).getAttribute("href")).toBe(
       "/admin/authorities",
     );
-    expect(screen.getAllByRole("link")).toHaveLength(2);
+    expect(screen.getAllByRole("link")).toHaveLength(3);
+  });
+
+  it("test_render_admin_navigation_links_to_sources_page_and_marks_it", () => {
+    // Act
+    renderAdminNavigation("/admin/sources");
+
+    // Assert
+    const sourcesLink = getLink(adminNavigationTexts.knowledgeSourcesLink);
+    expect(sourcesLink.getAttribute("href")).toBe("/admin/sources");
+    expect(sourcesLink.getAttribute("aria-current")).toBe("page");
   });
 
   it("test_render_admin_navigation_marks_open_page_as_current", () => {

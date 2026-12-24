@@ -625,7 +625,9 @@ test("test_admin_rail_links_have_the_designed_states", async ({ page }) => {
     "background-color",
     await getTokenColour(page, "--accent"),
   );
+  // The sources link stands between the open page and the back link.
   await openPageLink.focus();
+  await page.keyboard.press("Tab");
   await page.keyboard.press("Tab");
   await expect(backLink).toBeFocused();
   await expect(backLink).toHaveCSS("outline-width", "2px");
