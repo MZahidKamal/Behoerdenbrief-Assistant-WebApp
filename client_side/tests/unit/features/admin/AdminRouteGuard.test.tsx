@@ -5,13 +5,18 @@
  * English messages. The API client, the App Router and the login status
  * are fakes, so no network call is made.
  */
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import {
+  notifyManager,
+  QueryClient,
+  QueryClientProvider,
+} from "@tanstack/react-query";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import type { ReactNode } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { AdminRouteGuard } from "@/features/admin/components/AdminRouteGuard";
+import { adminAuthorityListQueryKey } from "@/features/admin/hooks/useAdminAccessCheck";
 import type { OwnAccount } from "@/features/users/login-redirect";
 import englishMessages from "@/messages/en.json";
 import { buildApiError } from "@/tests/support/api-error";
@@ -576,59 +581,146 @@ describe("AdminRouteGuard without access", () => {
     return <p>{guardedPageText}</p>;
   }
 
-  /** Render the guard and give every answer time to arrive. */
-  async function renderGuardAndWaitForAnswers(): Promise<void> {
-    renderAdminRouteGuard(<CountedAdminPage />);
-    await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    });
-  }
-
   const allowAccess = async () => ({ items: [] });
   const refuseWith = (status: number, errorCode: string) => async () => {
     throw buildApiError(status, errorCode);
   };
+
+  /**
+   * Wait until React has shown every query result so far. TanStack Query
+   * tells its results in order, so this callback runs after all of them.
+   */
+  async function showAllQueryResults(): Promise<void> {
+    await act(
+      () => new Promise<void>((resolve) => notifyManager.schedule(resolve)),
+    );
+  }
+
+  /** Give a wait for a redirect to a path that starts with the text. */
+  const waitForRedirect = (pathStart: string) => async () => {
+    await waitFor(() => {
+      expect(fakeNavigation.router.replace).toHaveBeenCalledWith(
+        expect.stringMatching(new RegExp(`^${pathStart}`)),
+      );
+    });
+  };
+
+  /** Give a wait for a text on the screen. */
+  const waitForText = (text: string) => async () => {
+    await screen.findByText(text);
+  };
+
+  /** A logged-out browser asks nothing, so only the loading text shows. */
+  async function waitForLoadingTextWithoutRequest(): Promise<void> {
+    await screen.findByText(adminRouteGuardTexts.loadingText);
+    await showAllQueryResults();
+    expect(getRequestedPaths()).toEqual([]);
+  }
+
+  /** This check never answers, so the wait ends when it was called. */
+  async function waitForCalledAccessCheck(): Promise<void> {
+    await waitFor(() => {
+      expect(getRequestedPaths()).toContain(adminAccessCheckPath);
+    });
+    await showAllQueryResults();
+  }
+
+  /** These errors keep the loading text, so wait for the answer itself. */
+  async function waitForRefusedAccessCheck(
+    queryClient: QueryClient,
+  ): Promise<void> {
+    await waitFor(() => {
+      expect(queryClient.getQueryState(adminAuthorityListQueryKey)?.status).toBe(
+        "error",
+      );
+    });
+    await showAllQueryResults();
+  }
 
   beforeEach(() => {
     countPageRender.mockReset();
   });
 
   it("test_admin_route_guard_renders_counted_page_with_access", async () => {
-    // Arrange: proves that the wait is long enough for a page.
+    // Arrange: proves that the counter sees a shown page.
     fakeApiAnswers(adminAccount, allowAccess);
 
     // Act
-    await renderGuardAndWaitForAnswers();
+    renderAdminRouteGuard(<CountedAdminPage />);
 
     // Assert
+    await waitFor(() => {
+      expect(screen.queryByText(guardedPageText)).not.toBeNull();
+    });
     expect(countPageRender).toHaveBeenCalled();
   });
 
   it.each([
-    ["user", "authenticated", buildOwnAccount(), allowAccess],
-    ["code session", "second_factor_required", adminAccount, allowAccess],
-    ["logged out", "unauthenticated", adminAccount, allowAccess],
-    ["open check", "authenticated", adminAccount, () => new Promise(() => {})],
-    ["ended", "authenticated", adminAccount, refuseWith(401, "session_expired")],
-    ["deleted", "authenticated", adminAccount, refuseWith(403, "account_deleted")],
-    ["forbidden", "authenticated", adminAccount, refuseWith(403, "forbidden")],
-    ["no 2FA", "authenticated", adminAccount, refuseWith(403, "mfa_required")],
-    [
-      "8 hours",
-      "authenticated",
-      adminAccount,
-      refuseWith(403, "admin_session_expired"),
-    ],
-    ["error", "authenticated", adminAccount, refuseWith(500, "internal_error")],
+    {
+      caseName: "user",
+      ownAccount: buildOwnAccount(),
+      waitForEndState: waitForRedirect("/dashboard"),
+    },
+    {
+      caseName: "code session",
+      sessionStatus: "second_factor_required",
+      waitForEndState: waitForRedirect("/login"),
+    },
+    {
+      caseName: "logged out",
+      sessionStatus: "unauthenticated",
+      waitForEndState: waitForLoadingTextWithoutRequest,
+    },
+    {
+      caseName: "open check",
+      answerAccessCheck: () => new Promise(() => {}),
+      waitForEndState: waitForCalledAccessCheck,
+    },
+    {
+      caseName: "ended",
+      answerAccessCheck: refuseWith(401, "session_expired"),
+      waitForEndState: waitForRefusedAccessCheck,
+    },
+    {
+      caseName: "deleted",
+      answerAccessCheck: refuseWith(403, "account_deleted"),
+      waitForEndState: waitForRefusedAccessCheck,
+    },
+    {
+      caseName: "forbidden",
+      answerAccessCheck: refuseWith(403, "forbidden"),
+      waitForEndState: waitForRedirect("/dashboard"),
+    },
+    {
+      caseName: "no 2FA",
+      answerAccessCheck: refuseWith(403, "mfa_required"),
+      waitForEndState: waitForText(fakeTwoFactorSettingsText),
+    },
+    {
+      caseName: "8 hours",
+      answerAccessCheck: refuseWith(403, "admin_session_expired"),
+      waitForEndState: waitForText(adminRouteGuardTexts.sessionExpiredTitle),
+    },
+    {
+      caseName: "error",
+      answerAccessCheck: refuseWith(500, "internal_error"),
+      waitForEndState: waitForText(adminRouteGuardTexts.errorTitle),
+    },
   ])(
-    "test_admin_route_guard_never_renders_page_without_access [%s]",
-    async (_caseName, sessionStatus, ownAccount, answerAccessCheck) => {
+    "test_admin_route_guard_never_renders_page_without_access [$caseName]",
+    async ({
+      sessionStatus = "authenticated",
+      ownAccount = adminAccount,
+      answerAccessCheck = allowAccess,
+      waitForEndState,
+    }) => {
       // Arrange
       fakeAuthSession.status = sessionStatus;
       fakeApiAnswers(ownAccount, answerAccessCheck);
 
       // Act
-      await renderGuardAndWaitForAnswers();
+      const queryClient = renderAdminRouteGuard(<CountedAdminPage />);
+      await waitForEndState(queryClient);
 
       // Assert
       expect(countPageRender).not.toHaveBeenCalled();
