@@ -49,6 +49,9 @@ SETTING_NAMES = [
     "LLM_TIMEOUT_SECONDS",
     "CRAWLER_USER_AGENT",
     "CRAWLER_TIMEOUT_SECONDS",
+    "CHUNK_TARGET_TOKENS",
+    "CHUNK_MAX_TOKENS",
+    "CHUNK_OVERLAP_TOKENS",
 ]
 
 # An invented address for the required FRONTEND_BASE_URL.
@@ -133,6 +136,9 @@ MALWARE_SCANNER_SETTINGS_STORY = "ARCHITECTURE §11"
 
 # The rule for the settings of the crawler.
 CRAWLER_SETTINGS_STORY = "ARCHITECTURE §11"
+
+# The rule for the sizes of the chunks.
+CHUNK_SETTINGS_STORY = "RAG §5.2"
 
 # The rule for the settings of the AI model.
 LLM_SETTINGS_STORY = "ARCHITECTURE §11"
@@ -1747,6 +1753,71 @@ def test_load_settings_raises_invalid_settings_error_when_crawler_setting_is_wro
 
     # Act and assert: the message names the setting.
     with pytest.raises(InvalidSettingsError, match=setting_name):
+        load_settings(environment_file=None)
+
+
+def _set_chunk_sizes(monkeypatch: pytest.MonkeyPatch, sizes: dict[str, str]) -> None:
+    for name, size in sizes.items():
+        monkeypatch.setenv(f"CHUNK_{name}_TOKENS", size)
+
+
+@pytest.mark.parametrize(
+    ("sizes", "loaded_sizes"),
+    [
+        ({}, (500, 800, 75)),
+        # The largest maximum, a target equal to it, the largest overlap.
+        ({"MAX": "1900", "TARGET": "1900", "OVERLAP": "1899"}, (1900, 1900, 1899)),
+        ({"MAX": "500", "OVERLAP": "0"}, (500, 500, 0)),
+    ],
+)
+def test_load_settings_reads_the_chunk_sizes(
+    monkeypatch: pytest.MonkeyPatch,
+    sizes: dict[str, str],
+    loaded_sizes: tuple[int, int, int],
+) -> None:
+    allure.dynamic.story(CHUNK_SETTINGS_STORY)
+
+    # Arrange: the fixture above removes all three settings.
+    _set_other_required_settings(monkeypatch)
+    _set_chunk_sizes(monkeypatch, sizes)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert (
+        settings.chunk_target_tokens,
+        settings.chunk_max_tokens,
+        settings.chunk_overlap_tokens,
+    ) == loaded_sizes
+
+
+@pytest.mark.parametrize(
+    ("sizes", "wrong_setting"),
+    [
+        ({"MAX": "1901"}, "CHUNK_MAX_TOKENS"),
+        ({"MAX": "0"}, "CHUNK_MAX_TOKENS"),
+        ({"TARGET": "801"}, "CHUNK_TARGET_TOKENS"),
+        ({"TARGET": "0", "OVERLAP": "0"}, "CHUNK_TARGET_TOKENS"),
+        # The default of the target is larger than the new maximum.
+        ({"MAX": "499"}, "CHUNK_TARGET_TOKENS"),
+        ({"OVERLAP": "500"}, "CHUNK_OVERLAP_TOKENS"),
+        ({"OVERLAP": "-1"}, "CHUNK_OVERLAP_TOKENS"),
+        # The default of the overlap is not smaller than the new target.
+        ({"TARGET": "75"}, "CHUNK_OVERLAP_TOKENS"),
+    ],
+)
+def test_load_settings_refuses_chunk_sizes_that_do_not_fit(
+    monkeypatch: pytest.MonkeyPatch, sizes: dict[str, str], wrong_setting: str
+) -> None:
+    allure.dynamic.story(CHUNK_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    _set_chunk_sizes(monkeypatch, sizes)
+
+    # Act and assert: the message names the setting.
+    with pytest.raises(InvalidSettingsError, match=wrong_setting):
         load_settings(environment_file=None)
 
 
