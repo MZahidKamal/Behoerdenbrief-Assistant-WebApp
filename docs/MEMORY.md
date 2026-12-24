@@ -932,7 +932,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q1 title: 1–200 characters; Q2 long addresses: at most 2,000 bytes instead of characters or 2,000 characters with a known limit; Q3 authority of a chunk: a second foreign key to `authorities` with `RESTRICT`.
 - Details: DATA_MODEL §3.3, §3.4, §4–§9; RAG §2, §5.2, §11; ARCHITECTURE §3.1, §4.2, §11.1; API_DESIGN §5.2, §5.3; TASKS T-167 – T-169, T-171, T-172, T-174, T-181, T-184, T-192, T-195; MEMORY D-058, D-153, D-175, D-216
 
-### 2.4 AI and RAG (D-060 – D-079)
+### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
 #### D-060 · 2026-11-19 · Models on Vertex AI in the EU
 - Decision: Gemini on Vertex AI in Frankfurt as primary model; Claude on Vertex AI in an EU region as fallback; both through one Google Cloud account.
@@ -2326,4 +2326,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.88 | D-075 (LLM interface, fake provider, prompt files and data blocks, T-147, T-148, T-154, T-155); D-216: what happens after 999,999 transaction numbers; K-102 (variation selectors can hide text) new |
 | 2026-12-24 | 1.89 | D-076 (tools in the LLM interface, tool format and tool registry, T-159, T-160, T-163, T-164; rules for the preview text, `preview_was_updated`, unknown tool names and missing call ids) |
 | 2026-12-24 | 1.90 | D-217 (table and recording of tool calls, T-157, T-158); D-077 (LLM client with model selection, T-152; answers of the fake come with T-358); D-076: `unknown_tool` is a developer decision, and `repr` also hides call ids and tool names |
-| 2026-12-24 | 1.91 | D-218 (tables for knowledge sources, chunks and settings, new package pgvector, real source counts of the admin list, T-167 – T-169) |
+| 2026-12-24 | 1.91 | D-218 (tables for knowledge sources, chunks and settings, new package pgvector, real source counts of the admin list, T-167 – T-169); §2.4: new numbers D-330 – D-349 for AI and RAG |

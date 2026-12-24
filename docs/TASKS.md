@@ -1835,6 +1835,7 @@ Total: 456 tasks.
   - Read: API_DESIGN §5.3; PRD AD-05
   - Learn: Edits that trigger reprocessing
   - Note: A new `source_url` goes through the same steps as in T-171: first the ASCII form, then the check for a double entry, with `409 knowledge_source_url_exists` (API_DESIGN §5.3, MEMORY D-218)
+  - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
 
 - [ ] **T-173** · Admin: PDF sources
   - Part: backend
@@ -1952,6 +1953,7 @@ Total: 456 tasks.
   - Depends on: T-186, T-125, T-174
   - Read: RAG §10; ARCHITECTURE §4
   - Learn: Periodic refresh of knowledge
+  - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
 
 - [ ] **T-189** · Admin: re-index now
   - Part: backend
@@ -1959,6 +1961,7 @@ Total: 456 tasks.
   - Depends on: T-186
   - Read: API_DESIGN §5.3; PRD AD-03
   - Learn: Manual triggers
+  - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
 
 - [ ] **T-190** · Command `reindex_all_sources`
   - Part: backend
@@ -3718,4 +3721,4 @@ Total: 456 tasks.
 | 2026-12-24 | 1.65 | T-147, T-148, T-154 and T-155 done (one package): LLM interface, fake provider, prompt file loading and prompt building with data blocks (MEMORY D-075); Notes in T-142 and T-151 (`temperature`), T-231 and T-408 (comparing with the letter), T-255 and T-416 (empty chat message) |
 | 2026-12-24 | 1.66 | T-159, T-160, T-163 and T-164 done (one package): tools in the LLM interface, scripted tool calls, tool format and tool registry (MEMORY D-076); Notes in T-156 (what to check per model), T-158 (name of an unknown tool), T-161 and T-162 (missing call id), T-165 and T-166 (`run_tool`, successful tools, unknown name), T-198 (`authority_id` over MCP, ids for the token usage), T-254 and T-257 (check of the preview text, `preview_was_updated`) |
 | 2026-12-24 | 1.67 | T-157, T-158 and T-152 done (one package): table and recording of tool calls (MEMORY D-217), LLM client with model selection (MEMORY D-077); Notes in T-150 (measure the time limit), T-153 (fallback settings and mark, missing token counts), T-165 (record each call, test with an invented name), T-347 (trigger of 1 year), T-358 (answers of the fake AI) |
-| 2026-12-24 | 1.68 | T-167, T-168 and T-169 done (one package): tables for knowledge sources, chunks and settings (MEMORY D-218); Notes in T-171 and T-172 (ASCII form of the address, `409 knowledge_source_url_exists`), T-181 (token count rounded up), T-184 (one transaction, hash and time before `indexed`), T-195 (filter and HNSW index) |
+| 2026-12-24 | 1.68 | T-167, T-168 and T-169 done (one package): tables for knowledge sources, chunks and settings (MEMORY D-218); Notes in T-171 and T-172 (ASCII form of the address, `409 knowledge_source_url_exists`), T-181 (token count rounded up), T-172, T-188 and T-189 (clear `error_code` with `pending`), T-184 (one transaction, hash and time before `indexed`), T-195 (filter and HNSW index) |

@@ -46,7 +46,6 @@ erDiagram
 
     authorities ||--o{ user_authority_cases : "for"
     authorities ||--o{ knowledge_sources : "has"
-    authorities ||--o{ knowledge_chunks : "filters"
     authorities ||--o{ letters : "sent by"
     authorities ||--o{ letters : "recognised by AI"
     authorities ||--o{ transactions : "counted for"
@@ -1162,4 +1161,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-23 | 0.28 | T-389: §11 stuck background work is found with `updated_at` (no new column); §5: `updated_at` of a locked document may change (MEMORY D-274) |
 | 2026-12-23 | 0.29 | T-143 – T-146: tables `transactions`, `mcp_access_tokens` and `token_usages` with their checks (§3.4, §3.11), the operation `translation`, `reject_delete()` (§5, §9), two foreign key indexes (§7), rights (§8), the year of the transaction number (§1); the foreign keys to `letters` and `knowledge_sources` come with T-212 and T-167 (MEMORY D-216) |
 | 2026-12-24 | 0.30 | T-157, T-158: checks of `llm_tool_calls` and the fixed name `unknown_tool` (§3.4), delete protection of 1 year and no updates (§5, §9), rights (§8); `llm_tool_calls` added to the append-only tables (§1) (MEMORY D-217) |
-| 2026-12-24 | 0.31 | T-167 – T-169: checks of `knowledge_sources`, `knowledge_chunks` and `application_settings`, `source_url` only in ASCII form (§3.3); the foreign key of `token_usages.knowledge_source_id` (§3.4); a chunk has one foreign key over its source and authority (§4); rules for sources and chunks (§5); the dimension 768 is a constant in the code (§6); indexes (§7), rights (§8), triggers (§9) (MEMORY D-218) |
+| 2026-12-24 | 0.31 | T-167 – T-169: checks of `knowledge_sources`, `knowledge_chunks` and `application_settings`, `source_url` only in ASCII form (§3.3); the foreign key of `token_usages.knowledge_source_id` (§3.4); a chunk has one foreign key over its source and authority (§4), so the diagram has no line from `authorities` to `knowledge_chunks` (§2); rules for sources and chunks (§5); the dimension 768 is a constant in the code (§6); indexes (§7), rights (§8), triggers (§9) (MEMORY D-218) |
