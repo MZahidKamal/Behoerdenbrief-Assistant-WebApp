@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.40
+**Document Version:** 0.41
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -1197,7 +1197,7 @@ Authority (admin view):
 - `POST /admin/authorities` with `{ "display_name": "…", "description": "…", "alternative_names": ["…"], "is_active": false }` → `201` Authority. `alternative_names` are given to the AI for recognition (RAG §3.1, §7.8); limits §1.12.
 - `PATCH /admin/authorities/{authority_id}` with any subset → `200` Authority.
 - Authorities are never deleted (letters and transactions refer to them); they are deactivated.
-- `GET /admin/authorities` sorts by `display_name` without case (`casefold()`), then by `id`. `knowledge_source_count` and `indexed_knowledge_source_count` are `0` until T-167 adds the `knowledge_sources` table.
+- `GET /admin/authorities` sorts by `display_name` without case (`casefold()`), then by `id`. `knowledge_source_count` counts all sources of the authority, `indexed_knowledge_source_count` only those with the status `indexed`. One query counts them for all authorities (T-167). `POST` and `PATCH` return the real numbers too.
 - `POST /admin/authorities`: `display_name` and `is_active` are required; `description` (default `null`) and `alternative_names` (default `[]`) are optional. A `description` that is empty after trimming is saved as `null`. Two `alternative_names` that are equal without case (`casefold()`) give the field error `invalid_format` on `alternative_names`.
 - `PATCH /admin/authorities/{authority_id}`: any subset of `display_name`, `description`, `alternative_names` and `is_active`, with the limits of `POST`; a missing field keeps its value. A `description` that is `null` or empty after trimming removes the description (`null`). `null` for one of the other three fields gives the field error `invalid_format`; an unknown field gives `422 validation_failed` with `invalid_format` on that field. An empty body, or values that equal the stored values, return `200` with the stored authority and write nothing. An unknown `authority_id` gives `404 not_found`. A `display_name` that another authority has, case ignored, gives `409 authority_name_exists`; the own name in another case is allowed.
 - `POST` and `PATCH` write an audit entry; `PATCH` logs only the fields that changed (`update`, with the old and the new value of each); `POST` logs `create` with old `null` and the new value of each field; `GET` writes none (§5).
@@ -1243,9 +1243,12 @@ KnowledgeSource:
 
 PDF files pass the same checks as letter uploads (SECURITY §8: size, type, PDF checks, malware scan). Ingestion error codes: RAG §4.
 
+**Form of `source_url`** (T-171, T-172, MEMORY D-218): the database accepts only `https://` and printable ASCII characters without a space, at most 2,000 characters. So the service changes the address into this form before it saves it: the host in IDNA form and in lowercase, path and query percent-encoded, no fragment. The 2,000 characters are counted after this change. Only then the service checks whether the authority already has the address. Without this order, one page could be saved twice, once with an umlaut and once encoded. Two authorities can have the same address.
+
 | Status | `code` | When |
 |---|---|---|
 | 409 | `invalid_state` | Re-index or edit while `processing` |
+| 409 | `knowledge_source_url_exists` | `POST` or `PATCH`: this authority already has a source with this `source_url` |
 | 422 | `field_not_allowed_for_source_type` | E.g., `text_content` on a URL source |
 | 422 | `authority_not_found` | Unknown authority |
 | 413, 415, 422 | `file_too_large`, `unsupported_file_type`, `invalid_pdf` | PDF upload checks |
@@ -1486,3 +1489,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-23 | 0.38 | §2.2, §3.3, §4.3 `POST /me/password`: `403 mfa_required` also for a user with 2FA whose session has no 2FA step (T-432, MEMORY D-211) |
 | 2026-12-23 | 0.39 | §4.5: `invalid_pdf` also for a damaged PDF, and signature fields are allowed (T-133, MEMORY D-213) |
 | 2026-12-23 | 0.40 | §1.8, §4.7: `503` and `500` of the download endpoint, `Accept-Ranges: none`, `HEAD`, the same `404` also for a deleted file, `***` in `instance` (T-139, T-140, MEMORY D-215) |
+| 2026-12-24 | 0.41 | §5.2: the two source counts are real; §5.3: the ASCII form of `source_url` and `409 knowledge_source_url_exists` (T-167, MEMORY D-218) |

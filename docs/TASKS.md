@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.67
+**Document Version:** 1.68
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -1787,7 +1787,7 @@ Total: 456 tasks.
 
 ### M10 Knowledge Ingestion and Retrieval
 
-- [ ] **T-167** · Table `knowledge_sources`
+- [x] **T-167** · Table `knowledge_sources`
   - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-074
@@ -1795,20 +1795,23 @@ Total: 456 tasks.
   - Learn: Modelling data sources
   - Note: Also fill `knowledge_source_count` and `indexed_knowledge_source_count` of the admin authority view (API_DESIGN §5.2); until then T-114 returns `0` for both (MEMORY D-208).
   - Note: The migration also adds the foreign key `token_usages.knowledge_source_id` → `knowledge_sources.id` with `ON DELETE SET NULL`. The column and its index exist since T-145 (MEMORY D-216). A test deletes a source and checks that its usage rows stay.
+  - Note: Done on 2026-12-24. The address of a source is saved only in ASCII form and only once per authority. The admin list gets the real counts with one query, through `source_count_service.py` (MEMORY D-218)
 
-- [ ] **T-168** · Table `knowledge_chunks`
+- [x] **T-168** · Table `knowledge_chunks`
   - Part: backend
   - Done when: Migration and model with the vector column, the generated German full-text column, HNSW and GIN indexes; integration test
   - Depends on: T-167
   - Read: DATA_MODEL `knowledge_chunks`, §6
   - Learn: pgvector columns and full-text indexes
+  - Note: Done on 2026-12-24 with the new package `pgvector==0.5.1`. The database refuses a chunk with another authority than its source, and every change of a chunk. The dimension 768 is a constant, not a setting (MEMORY D-218)
 
-- [ ] **T-169** · Table `application_settings`
+- [x] **T-169** · Table `application_settings`
   - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-038
   - Read: DATA_MODEL `application_settings`
   - Learn: Key-value settings
+  - Note: Done on 2026-12-24. The table is empty: T-192 adds the interval, T-174 checks the value (MEMORY D-218)
 
 - [ ] **T-170** · Admin: list and read knowledge sources
   - Part: backend
@@ -1823,6 +1826,7 @@ Total: 456 tasks.
   - Depends on: T-170
   - Read: API_DESIGN §5.3; PRD AD-02
   - Learn: Validating input that depends on a type field
+  - Note: The database accepts a `source_url` only in ASCII form. The service first changes the address into this form (host in IDNA form and lowercase, path and query percent-encoded, no fragment) and only then checks for a double entry. An address that this authority already has gives `409 knowledge_source_url_exists` (API_DESIGN §5.3, MEMORY D-218)
 
 - [ ] **T-172** · Admin: edit and delete sources
   - Part: backend
@@ -1830,6 +1834,7 @@ Total: 456 tasks.
   - Depends on: T-171
   - Read: API_DESIGN §5.3; PRD AD-05
   - Learn: Edits that trigger reprocessing
+  - Note: A new `source_url` goes through the same steps as in T-171: first the ASCII form, then the check for a double entry, with `409 knowledge_source_url_exists` (API_DESIGN §5.3, MEMORY D-218)
 
 - [ ] **T-173** · Admin: PDF sources
   - Part: backend
@@ -1893,6 +1898,7 @@ Total: 456 tasks.
   - Depends on: T-180
   - Read: RAG §5.1–§5.3
   - Learn: Chunk size and overlap trade-offs
+  - Note: The token count (characters ÷ 4) is rounded up, so it is never 0. The database refuses a chunk with 0 tokens (RAG §5.2, MEMORY D-218)
 
 - [ ] **T-182** · Embeddings for chunks
   - Part: backend
@@ -1914,6 +1920,8 @@ Total: 456 tasks.
   - Depends on: T-181, T-183, T-168, T-146
   - Read: RAG §4; DATA_MODEL §5
   - Learn: A complete ingestion pipeline
+  - Note: Delete the old chunks of the source and write the new ones in one transaction. A chunk can never be updated (MEMORY D-218)
+  - Note: Save `content_hash` and `last_indexed_at` before or together with the status `indexed`, in the same transaction as the chunks. The database refuses `indexed` without them (MEMORY D-218)
 
 - [ ] **T-185** · Task `ingest_source`
   - Part: backend
@@ -1993,6 +2001,7 @@ Total: 456 tasks.
   - Depends on: T-184, T-194
   - Read: RAG §6.1 steps 2, filter
   - Learn: Vector similarity search with pgvector
+  - Note: With the filter on the authority, an HNSW index can return fewer rows than asked, because the filter runs after the index search. Test this with many chunks of another authority, and check the iterative scan of pgvector (`hnsw.iterative_scan`; the database has 0.8.2) (MEMORY D-218)
 
 - [ ] **T-196** · Retrieval: German full-text search
   - Part: backend
@@ -3709,3 +3718,4 @@ Total: 456 tasks.
 | 2026-12-24 | 1.65 | T-147, T-148, T-154 and T-155 done (one package): LLM interface, fake provider, prompt file loading and prompt building with data blocks (MEMORY D-075); Notes in T-142 and T-151 (`temperature`), T-231 and T-408 (comparing with the letter), T-255 and T-416 (empty chat message) |
 | 2026-12-24 | 1.66 | T-159, T-160, T-163 and T-164 done (one package): tools in the LLM interface, scripted tool calls, tool format and tool registry (MEMORY D-076); Notes in T-156 (what to check per model), T-158 (name of an unknown tool), T-161 and T-162 (missing call id), T-165 and T-166 (`run_tool`, successful tools, unknown name), T-198 (`authority_id` over MCP, ids for the token usage), T-254 and T-257 (check of the preview text, `preview_was_updated`) |
 | 2026-12-24 | 1.67 | T-157, T-158 and T-152 done (one package): table and recording of tool calls (MEMORY D-217), LLM client with model selection (MEMORY D-077); Notes in T-150 (measure the time limit), T-153 (fallback settings and mark, missing token counts), T-165 (record each call, test with an invented name), T-347 (trigger of 1 year), T-358 (answers of the fake AI) |
+| 2026-12-24 | 1.68 | T-167, T-168 and T-169 done (one package): tables for knowledge sources, chunks and settings (MEMORY D-218); Notes in T-171 and T-172 (ASCII form of the address, `409 knowledge_source_url_exists`), T-181 (token count rounded up), T-184 (one transaction, hash and time before `indexed`), T-195 (filter and HNSW index) |
