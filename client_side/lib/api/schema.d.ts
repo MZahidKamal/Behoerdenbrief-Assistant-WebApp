@@ -451,10 +451,45 @@ export interface paths {
         get: operations["get_knowledge_source_by_id"];
         put?: never;
         post?: never;
-        delete?: never;
+        /**
+         * Delete Knowledge Source
+         * @description Delete a knowledge source with its chunks (API_DESIGN §5.3).
+         *
+         *     Access: Admin. It works in every status and cannot be undone. The token
+         *     usages of the source stay. The source is deleted and logged in the same
+         *     database transaction (PRD AD-13). An unknown id gives `404 not_found`.
+         *
+         *     Args:
+         *         knowledge_source_id: The id of the source.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         */
+        delete: operations["delete_knowledge_source"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Knowledge Source
+         * @description Change a knowledge source and index it again (API_DESIGN §5.3).
+         *
+         *     Access: Admin. Only the sent fields change. After a real change, the old
+         *     chunks are gone and the source is `pending` again. The same values write
+         *     nothing. The change and its audit entry are saved in the same database
+         *     transaction (PRD AD-13). An unknown id gives `404 not_found`, a source that
+         *     is `processing` gives `409 invalid_state`, a content of another type gives
+         *     `422 field_not_allowed_for_source_type`, and an address that the authority
+         *     has already gives `409 knowledge_source_url_exists`.
+         *
+         *     Args:
+         *         knowledge_source_id: The id of the source.
+         *         source_update_request: The checked values, with the address in its
+         *             fixed form.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The source after the change, without its text.
+         */
+        patch: operations["update_knowledge_source"];
         trace?: never;
     };
     "/api/v1/downloads/{download_token}": {
@@ -779,6 +814,27 @@ export interface components {
          * @enum {string}
          */
         KnowledgeSourceType: "pdf" | "text" | "url";
+        /**
+         * KnowledgeSourceUpdateRequest
+         * @description The body of `PATCH /api/v1/admin/knowledge-sources/{id}` (API_DESIGN §5.3).
+         *
+         *     Every field can be left out, but a sent `null` is refused. Authority and
+         *     type never change. The service refuses a content that does not fit the
+         *     type of the source.
+         *
+         *     Attributes:
+         *         title: The name of the source, 1-300 characters.
+         *         source_url: The address of the web page, only for `url`.
+         *         text_content: The text, 1-200,000 characters, only for `text`.
+         */
+        KnowledgeSourceUpdateRequest: {
+            /** Title */
+            title?: string | null;
+            /** Source Url */
+            source_url?: string | null;
+            /** Text Content */
+            text_content?: string | null;
+        };
         /**
          * NotificationSettingsResponse
          * @description The reminder settings in `GET /api/v1/me` (API_DESIGN §4.3).
@@ -1488,6 +1544,70 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_knowledge_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                knowledge_source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_knowledge_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                knowledge_source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["KnowledgeSourceUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

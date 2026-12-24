@@ -21,6 +21,7 @@ from app.features.knowledge.constants import IndexingStatus
 from app.features.knowledge.schemas import (
     KnowledgeSourceCreateRequest,
     KnowledgeSourceResponse,
+    KnowledgeSourceUpdateRequest,
 )
 
 router = APIRouter(tags=["admin"])
@@ -136,3 +137,77 @@ async def create_knowledge_source(
         ),
     )
     return KnowledgeSourceResponse.model_validate(admin_source, from_attributes=True)
+
+
+@router.patch(
+    "/knowledge-sources/{knowledge_source_id}",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="update_knowledge_source",
+)
+async def update_knowledge_source(
+    knowledge_source_id: UUID,
+    source_update_request: KnowledgeSourceUpdateRequest,
+    admin_user: AdminUser,
+    database_session: DatabaseSession,
+) -> KnowledgeSourceResponse:
+    """Change a knowledge source and index it again (API_DESIGN §5.3).
+
+    Access: Admin. Only the sent fields change. After a real change, the old
+    chunks are gone and the source is `pending` again. The same values write
+    nothing. The change and its audit entry are saved in the same database
+    transaction (PRD AD-13). An unknown id gives `404 not_found`, a source that
+    is `processing` gives `409 invalid_state`, a content of another type gives
+    `422 field_not_allowed_for_source_type`, and an address that the authority
+    has already gives `409 knowledge_source_url_exists`.
+
+    Args:
+        knowledge_source_id: The id of the source.
+        source_update_request: The checked values, with the address in its
+            fixed form.
+        admin_user: The admin account; its id goes into the audit entry.
+        database_session: The session of the request.
+
+    Returns:
+        The source after the change, without its text.
+    """
+    admin_source = await service.change_source(
+        database_session,
+        admin_audit_repository=admin_repository,
+        admin_user_id=admin_user.user.id,
+        knowledge_source_id=knowledge_source_id,
+        source_change=service.KnowledgeSourceChange(
+            title=source_update_request.title,
+            source_url=source_update_request.source_url,
+            text_content=source_update_request.text_content,
+        ),
+    )
+    return KnowledgeSourceResponse.model_validate(admin_source, from_attributes=True)
+
+
+@router.delete(
+    "/knowledge-sources/{knowledge_source_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="delete_knowledge_source",
+)
+async def delete_knowledge_source(
+    knowledge_source_id: UUID,
+    admin_user: AdminUser,
+    database_session: DatabaseSession,
+) -> None:
+    """Delete a knowledge source with its chunks (API_DESIGN §5.3).
+
+    Access: Admin. It works in every status and cannot be undone. The token
+    usages of the source stay. The source is deleted and logged in the same
+    database transaction (PRD AD-13). An unknown id gives `404 not_found`.
+
+    Args:
+        knowledge_source_id: The id of the source.
+        admin_user: The admin account; its id goes into the audit entry.
+        database_session: The session of the request.
+    """
+    await service.delete_source(
+        database_session,
+        admin_audit_repository=admin_repository,
+        admin_user_id=admin_user.user.id,
+        knowledge_source_id=knowledge_source_id,
+    )

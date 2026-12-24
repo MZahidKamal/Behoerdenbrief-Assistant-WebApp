@@ -24,7 +24,7 @@ from app.core.public_web_address import (
     PublicWebAddressTooLongError,
     normalize_public_web_address,
 )
-from app.core.schema_validators import refuse_nul_character
+from app.core.schema_validators import refuse_nul_character, refuse_null_value
 from app.features.knowledge.constants import (
     IndexingStatus,
     KnowledgeSourceErrorCode,
@@ -129,6 +129,32 @@ class KnowledgeSourceCreateRequest(BaseModel):
                 FieldErrorCode.REQUIRED, "This type of source needs the field."
             )
         return content
+
+
+class KnowledgeSourceUpdateRequest(BaseModel):
+    """The body of `PATCH /api/v1/admin/knowledge-sources/{id}` (API_DESIGN §5.3).
+
+    Every field can be left out, but a sent `null` is refused. Authority and
+    type never change. The service refuses a content that does not fit the
+    type of the source.
+
+    Attributes:
+        title: The name of the source, 1-300 characters.
+        source_url: The address of the web page, only for `url`.
+        text_content: The text, 1-200,000 characters, only for `text`.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    title: SourceTitle | None = None
+    source_url: SourceUrl | None = None
+    text_content: SourceText | None = None
+
+    @field_validator("title", "source_url", "text_content", mode="before")
+    @classmethod
+    def refuse_null(cls, value: object) -> object:
+        """Refuse a sent `null` with `refuse_null_value`."""
+        return refuse_null_value(value)
 
 
 class KnowledgeSourceResponse(BaseModel):

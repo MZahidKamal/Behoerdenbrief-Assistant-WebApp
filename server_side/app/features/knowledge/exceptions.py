@@ -28,6 +28,21 @@ class KnowledgeSourceUrlExistsError(AppException):
     title = "Knowledge source URL exists"
 
 
+class KnowledgeSourceIsProcessingError(AppException):
+    """The worker reads the source now, so nobody may change it (API_DESIGN §5.3).
+
+    Otherwise the worker could save chunks of the old content.
+    """
+
+    code = CommonErrorCode.INVALID_STATE
+    status = 409
+    title = "Invalid state"
+
+    def __init__(self) -> None:
+        """Build the error; its detail names the state (API_DESIGN §3.3)."""
+        super().__init__("The knowledge source is in the state processing.")
+
+
 class FieldNotAllowedForSourceTypeError(AppException):
     """The request has a content that this type of source never has.
 

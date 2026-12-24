@@ -5,7 +5,7 @@ module may not import another feature, and this one does (MEMORY D-218).
 """
 
 import hashlib
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
 from uuid import UUID
@@ -24,6 +24,7 @@ from app.features.knowledge import repository
 from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
 from app.features.knowledge.exceptions import (
     FieldNotAllowedForSourceTypeError,
+    KnowledgeSourceIsProcessingError,
     KnowledgeSourceNotFoundError,
     KnowledgeSourceUrlExistsError,
 )
@@ -257,3 +258,166 @@ async def create_source(
     )
     [admin_source] = await _build_admin_sources(database_session, [knowledge_source])
     return admin_source
+
+
+@dataclass(frozen=True, kw_only=True)
+class KnowledgeSourceChange:
+    """The sent values of a change; `None` means not sent (API_DESIGN §5.3)."""
+
+    title: str | None = None
+    source_url: str | None = None
+    text_content: str | None = None
+
+
+def _collect_changed_values(
+    knowledge_source: KnowledgeSource, source_change: KnowledgeSourceChange
+) -> dict[str, str]:
+    # Keep only the sent values that differ from the stored values.
+    sent_values = {
+        "title": source_change.title,
+        "source_url": source_change.source_url,
+        "text_content": source_change.text_content,
+    }
+    return {
+        field_name: new_value
+        for field_name, new_value in sent_values.items()
+        if new_value is not None and new_value != getattr(knowledge_source, field_name)
+    }
+
+
+def _describe_changes_for_audit_log(
+    knowledge_source: KnowledgeSource, changed_values: Mapping[str, str]
+) -> dict[str, FieldChange]:
+    # Call it before the change is saved, because it reads the old values.
+    field_changes = {}
+    for field_name, new_value in changed_values.items():
+        old_value = getattr(knowledge_source, field_name)
+        if field_name == "text_content":
+            field_changes[field_name] = FieldChange(
+                old_value=_describe_text_for_audit_log(old_value),
+                new_value=_describe_text_for_audit_log(new_value),
+            )
+        else:
+            field_changes[field_name] = FieldChange(
+                old_value=old_value, new_value=new_value
+            )
+    return field_changes
+
+
+async def change_source(
+    database_session: AsyncSession,
+    *,
+    admin_audit_repository: AdminAuditRepository,
+    admin_user_id: UUID,
+    knowledge_source_id: UUID,
+    source_change: KnowledgeSourceChange,
+) -> AdminKnowledgeSource:
+    """Change a source, delete its chunks and log it together (PRD AD-03, AD-13).
+
+    After every real change, also of the title alone, the source is `pending`
+    again. T-185 sends the task that indexes it. When no value changes, nothing
+    is written and nothing is logged.
+
+    Args:
+        database_session: The session of the current request.
+        admin_audit_repository: The audit write: the module
+            `app.features.admin.repository` or a fake.
+        admin_user_id: The id of the admin who acts.
+        knowledge_source_id: The id of the source.
+        source_change: The sent values, already checked.
+
+    Returns:
+        The source in the admin view, without its text.
+
+    Raises:
+        KnowledgeSourceNotFoundError: No source has this id.
+        FieldNotAllowedForSourceTypeError: A content does not fit the type.
+        KnowledgeSourceIsProcessingError: The worker reads the source now.
+        KnowledgeSourceUrlExistsError: The authority has the new address
+            already.
+    """
+    knowledge_source = await repository.get_source_by_id_for_update(
+        database_session, knowledge_source_id
+    )
+    if knowledge_source is None:
+        raise KnowledgeSourceNotFoundError
+    _require_fitting_contents(
+        knowledge_source.source_type,
+        source_url=source_change.source_url,
+        text_content=source_change.text_content,
+    )
+    if knowledge_source.indexing_status == IndexingStatus.PROCESSING:
+        raise KnowledgeSourceIsProcessingError
+    changed_values = _collect_changed_values(knowledge_source, source_change)
+    if changed_values:
+        field_changes = _describe_changes_for_audit_log(
+            knowledge_source, changed_values
+        )
+        updated_source = await repository.update_source_and_restart_indexing(
+            database_session,
+            knowledge_source=knowledge_source,
+            changed_values=changed_values,
+        )
+        if updated_source is None:
+            raise KnowledgeSourceUrlExistsError
+        await repository.delete_chunks_of_source(database_session, knowledge_source_id)
+        await record_admin_action(
+            database_session,
+            admin_audit_repository=admin_audit_repository,
+            admin_user_id=admin_user_id,
+            action_type=AdminAuditActionType.UPDATE,
+            target_model=KnowledgeSource,
+            target_id=knowledge_source_id,
+            field_changes=field_changes,
+        )
+    [admin_source] = await _build_admin_sources(database_session, [knowledge_source])
+    return admin_source
+
+
+async def delete_source(
+    database_session: AsyncSession,
+    *,
+    admin_audit_repository: AdminAuditRepository,
+    admin_user_id: UUID,
+    knowledge_source_id: UUID,
+) -> None:
+    """Delete a source with its chunks and log it together (PRD AD-03, AD-13).
+
+    It works in every status. A worker that reads the source at this moment
+    finds no row any more when it wants to save (TASKS T-184, T-185).
+
+    Args:
+        database_session: The session of the current request.
+        admin_audit_repository: The audit write: the module
+            `app.features.admin.repository` or a fake.
+        admin_user_id: The id of the admin who acts.
+        knowledge_source_id: The id of the source.
+
+    Raises:
+        KnowledgeSourceNotFoundError: No source has this id.
+    """
+    knowledge_source = await repository.get_source_by_id_for_update(
+        database_session, knowledge_source_id
+    )
+    if knowledge_source is None:
+        raise KnowledgeSourceNotFoundError
+    # The row is gone afterwards, so the entry must say what it was.
+    old_values = {
+        "authority_id": str(knowledge_source.authority_id),
+        "source_type": knowledge_source.source_type,
+        "title": knowledge_source.title,
+        "source_url": knowledge_source.source_url,
+    }
+    await repository.delete_source(database_session, knowledge_source_id)
+    await record_admin_action(
+        database_session,
+        admin_audit_repository=admin_audit_repository,
+        admin_user_id=admin_user_id,
+        action_type=AdminAuditActionType.DELETE,
+        target_model=KnowledgeSource,
+        target_id=knowledge_source_id,
+        field_changes={
+            field_name: FieldChange(old_value=old_value, new_value=None)
+            for field_name, old_value in old_values.items()
+        },
+    )

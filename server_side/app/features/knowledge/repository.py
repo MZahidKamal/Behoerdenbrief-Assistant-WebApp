@@ -1,9 +1,9 @@
 """Database queries of the `knowledge` feature (ARCHITECTURE §5)."""
 
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, func, select
+from sqlalchemy import ColumnElement, delete, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -181,6 +181,107 @@ async def create_source(
             raise
         return None
     return knowledge_source
+
+
+async def get_source_by_id_for_update(
+    database_session: AsyncSession, knowledge_source_id: UUID
+) -> KnowledgeSource | None:
+    """Load one source and lock its row (API_DESIGN §5.3).
+
+    `FOR UPDATE` holds the row until the transaction of the request ends. So
+    the worker cannot start the source between our check and our change, and
+    the old values of the audit entry are right.
+
+    Args:
+        database_session: The session of the current request.
+        knowledge_source_id: The id of the source.
+
+    Returns:
+        The source, or `None` when no row has this id.
+    """
+    return await database_session.scalar(
+        select(KnowledgeSource)
+        .where(KnowledgeSource.id == knowledge_source_id)
+        .with_for_update()
+    )
+
+
+async def update_source_and_restart_indexing(
+    database_session: AsyncSession,
+    *,
+    knowledge_source: KnowledgeSource,
+    changed_values: Mapping[str, object],
+) -> KnowledgeSource | None:
+    """Save new values and put the source back to `pending` (API_DESIGN §5.3).
+
+    The old hash goes too: with it, the worker could think that the text is
+    the same and keep no chunks at all. `last_indexed_at` stays, because it
+    only tells the admin when the source was indexed last.
+
+    Args:
+        database_session: The session that loaded and locked the source.
+        knowledge_source: The locked source.
+        changed_values: The new values by column name, already checked.
+
+    Returns:
+        The changed source, or `None` when the authority has the new address
+        already.
+
+    Raises:
+        IntegrityError: Another constraint fails.
+    """
+    new_values = {
+        **changed_values,
+        "indexing_status": IndexingStatus.PENDING,
+        "error_code": None,
+        "work_start_count": 0,
+        "next_crawl_at": None,
+        "content_hash": None,
+    }
+    try:
+        async with database_session.begin_nested():
+            for column_name, new_value in new_values.items():
+                setattr(knowledge_source, column_name, new_value)
+            await database_session.flush()
+    except IntegrityError as error:
+        # `error.orig` holds only the database message. Neither text is logged.
+        if _SOURCE_URL_UNIQUE_INDEX_NAME not in str(error.orig):
+            raise
+        return None
+    return knowledge_source
+
+
+async def delete_chunks_of_source(
+    database_session: AsyncSession, knowledge_source_id: UUID
+) -> None:
+    """Delete all chunks of one source, so no search finds the old text.
+
+    Args:
+        database_session: The session that locked the source.
+        knowledge_source_id: The id of the source.
+    """
+    await database_session.execute(
+        delete(KnowledgeChunk).where(
+            KnowledgeChunk.knowledge_source_id == knowledge_source_id
+        )
+    )
+
+
+async def delete_source(
+    database_session: AsyncSession, knowledge_source_id: UUID
+) -> None:
+    """Delete one source (DATA_MODEL §3.3).
+
+    The database deletes its chunks with it. Its token usages stay and lose
+    only the link to the source.
+
+    Args:
+        database_session: The session that locked the source.
+        knowledge_source_id: The id of the source.
+    """
+    await database_session.execute(
+        delete(KnowledgeSource).where(KnowledgeSource.id == knowledge_source_id)
+    )
 
 
 async def count_chunks_by_source(

@@ -639,6 +639,103 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Update Knowledge Source",
+        "description": "Change a knowledge source and index it again (API_DESIGN §5.3).\n\nAccess: Admin. Only the sent fields change. After a real change, the old\nchunks are gone and the source is `pending` again. The same values write\nnothing. The change and its audit entry are saved in the same database\ntransaction (PRD AD-13). An unknown id gives `404 not_found`, a source that\nis `processing` gives `409 invalid_state`, a content of another type gives\n`422 field_not_allowed_for_source_type`, and an address that the authority\nhas already gives `409 knowledge_source_url_exists`.\n\nArgs:\n    knowledge_source_id: The id of the source.\n    source_update_request: The checked values, with the address in its\n        fixed form.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n\nReturns:\n    The source after the change, without its text.",
+        "operationId": "update_knowledge_source",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Knowledge Source Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/KnowledgeSourceUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSourceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Delete Knowledge Source",
+        "description": "Delete a knowledge source with its chunks (API_DESIGN §5.3).\n\nAccess: Admin. It works in every status and cannot be undone. The token\nusages of the source stay. The source is deleted and logged in the same\ndatabase transaction (PRD AD-13). An unknown id gives `404 not_found`.\n\nArgs:\n    knowledge_source_id: The id of the source.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.",
+        "operationId": "delete_knowledge_source",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Knowledge Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/downloads/{download_token}": {
@@ -1359,6 +1456,52 @@
         ],
         "title": "KnowledgeSourceType",
         "description": "Where the text of a source comes from (RAG §3).\n\n`PDF` is an uploaded file, `TEXT` is a text block that an admin wrote, and\n`URL` is a web page that the worker reads again and again."
+      },
+      "KnowledgeSourceUpdateRequest": {
+        "properties": {
+          "title": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Title"
+          },
+          "source_url": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source Url"
+          },
+          "text_content": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200000,
+                "minLength": 1
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Text Content"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "KnowledgeSourceUpdateRequest",
+        "description": "The body of `PATCH /api/v1/admin/knowledge-sources/{id}` (API_DESIGN §5.3).\n\nEvery field can be left out, but a sent `null` is refused. Authority and\ntype never change. The service refuses a content that does not fit the\ntype of the source.\n\nAttributes:\n    title: The name of the source, 1-300 characters.\n    source_url: The address of the web page, only for `url`.\n    text_content: The text, 1-200,000 characters, only for `text`."
       },
       "NotificationSettingsResponse": {
         "properties": {
