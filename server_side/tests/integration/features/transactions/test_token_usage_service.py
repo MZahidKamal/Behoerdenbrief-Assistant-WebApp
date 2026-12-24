@@ -24,6 +24,7 @@ from app.features.transactions.service import record_token_usage
 from tests.factories.mcp_access_tokens import build_mcp_access_token
 from tests.support.database_rows import (
     add_and_flush,
+    add_new_knowledge_source,
     add_new_transaction,
     add_new_user,
     count_rows,
@@ -99,10 +100,11 @@ async def test_record_token_usage_stores_source_of_knowledge_ingestion(
     allure.dynamic.story("DATA_MODEL §3.4")
 
     # Arrange: an embedding call has no prompt and gives no output tokens.
+    knowledge_source = await add_new_knowledge_source(test_database_session)
     new_token_usage = NewTokenUsage(
         operation_type=TokenUsageOperationType.KNOWLEDGE_INGESTION,
         transaction_id=None,
-        knowledge_source_id=uuid4(),
+        knowledge_source_id=knowledge_source.id,
         mcp_access_token_id=None,
         provider_name="invented_provider",
         model_name="invented-embedding-model",

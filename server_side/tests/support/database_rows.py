@@ -7,9 +7,14 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.database import Base, create_session_factory
+from app.features.authorities.models import Authority
+from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
+from app.features.knowledge.models import KnowledgeSource
 from app.features.mcp_access.models import McpAccessToken
 from app.features.transactions.models import Transaction
 from app.features.users.models import User
+from tests.factories.authorities import build_authority
+from tests.factories.knowledge import build_knowledge_source
 from tests.factories.mcp_access_tokens import build_mcp_access_token
 from tests.factories.transactions import build_transaction
 from tests.factories.users import build_user
@@ -68,6 +73,45 @@ async def add_new_mcp_access_token(session: AsyncSession) -> McpAccessToken:
     mcp_access_token = build_mcp_access_token(admin_user.id)
     await add_and_flush(session, mcp_access_token)
     return mcp_access_token
+
+
+async def add_new_authority(session: AsyncSession) -> Authority:
+    """Save a new authority with invented data.
+
+    Args:
+        session: The session of the test.
+
+    Returns:
+        The saved authority, with the values that the database set.
+    """
+    authority = build_authority()
+    await add_and_flush(session, authority)
+    return authority
+
+
+async def add_new_knowledge_source(
+    session: AsyncSession,
+    source_type: str = KnowledgeSourceType.URL,
+    indexing_status: str = IndexingStatus.PENDING,
+    **column_values: object,
+) -> KnowledgeSource:
+    """Save a new, valid knowledge source of a new authority.
+
+    Args:
+        session: The session of the test.
+        source_type: Where the text comes from.
+        indexing_status: The state of the background work.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The saved source, with the values that the database set.
+    """
+    authority = await add_new_authority(session)
+    knowledge_source = build_knowledge_source(
+        authority.id, source_type, indexing_status, **column_values
+    )
+    await add_and_flush(session, knowledge_source)
+    return knowledge_source
 
 
 async def count_rows(session: AsyncSession, model: type[Base]) -> int:

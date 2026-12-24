@@ -22,6 +22,9 @@ from app.features.authorities.exceptions import (
     AuthorityToChangeNotFoundError,
 )
 from app.features.authorities.models import Authority
+from app.features.knowledge.source_count_service import (
+    count_knowledge_sources_by_authority,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -110,20 +113,37 @@ class AdminAuthority:
     updated_at: datetime
 
 
-def _build_admin_authority(authority: Authority) -> AdminAuthority:
-    # The table `knowledge_sources` comes with T-167, so no authority has a
-    # source yet; T-167 fills both counts.
-    return AdminAuthority(
-        id=authority.id,
-        display_name=authority.display_name,
-        description=authority.description,
-        alternative_names=list(authority.alternative_names),
-        is_active=authority.is_active,
-        knowledge_source_count=0,
-        indexed_knowledge_source_count=0,
-        created_at=authority.created_at,
-        updated_at=authority.updated_at,
+async def _build_admin_authorities(
+    database_session: AsyncSession, authorities: list[Authority]
+) -> list[AdminAuthority]:
+    # One query counts the sources of all authorities together. The number of
+    # queries must not grow with the number of authorities (API_DESIGN §5.2).
+    source_counts = await count_knowledge_sources_by_authority(
+        database_session, [authority.id for authority in authorities]
     )
+    return [
+        AdminAuthority(
+            id=authority.id,
+            display_name=authority.display_name,
+            description=authority.description,
+            alternative_names=list(authority.alternative_names),
+            is_active=authority.is_active,
+            knowledge_source_count=source_counts[authority.id].source_count,
+            indexed_knowledge_source_count=(
+                source_counts[authority.id].indexed_source_count
+            ),
+            created_at=authority.created_at,
+            updated_at=authority.updated_at,
+        )
+        for authority in authorities
+    ]
+
+
+async def _build_admin_authority(
+    database_session: AsyncSession, authority: Authority
+) -> AdminAuthority:
+    [admin_authority] = await _build_admin_authorities(database_session, [authority])
+    return admin_authority
 
 
 async def list_all_authorities(database_session: AsyncSession) -> list[AdminAuthority]:
@@ -139,7 +159,7 @@ async def list_all_authorities(database_session: AsyncSession) -> list[AdminAuth
     """
     authorities = await repository.list_all_authorities(database_session)
     return sorted(
-        (_build_admin_authority(authority) for authority in authorities),
+        await _build_admin_authorities(database_session, authorities),
         key=lambda admin_authority: (
             admin_authority.display_name.casefold(),
             admin_authority.id,
@@ -209,7 +229,7 @@ async def create_authority(
             "is_active": FieldChange(old_value=None, new_value=authority.is_active),
         },
     )
-    return _build_admin_authority(authority)
+    return await _build_admin_authority(database_session, authority)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -291,7 +311,7 @@ async def update_authority(
         raise AuthorityToChangeNotFoundError
     field_changes = _collect_field_changes(authority, authority_change)
     if not field_changes:
-        return _build_admin_authority(authority)
+        return await _build_admin_authority(database_session, authority)
     updated_authority = await repository.update_authority(
         database_session,
         authority=authority,
@@ -313,4 +333,4 @@ async def update_authority(
         target_id=authority_id,
         field_changes=field_changes,
     )
-    return _build_admin_authority(updated_authority)
+    return await _build_admin_authority(database_session, updated_authority)
