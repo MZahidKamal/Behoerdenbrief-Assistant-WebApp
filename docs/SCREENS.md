@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.35
+**Document Version:** 0.36
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -658,7 +658,7 @@ Create and edit forms open in a **Sheet** from the right on desktop and tablet, 
 | `403 mfa_required` | Page "Admin access needs 2FA" with the 2FA setup of S-13 (QR code, setup key, code); after a good code the admin page shows, and its title takes the focus (AD-12). A session that still waits for its 2FA code goes to the code step of S-03 instead |
 | `403 admin_session_expired` | Alert "Admin session ended" ("8 hours have passed since your login …") with a "Log in again" button → `/login?next=<admin page>&reason=session_ended` |
 
-Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. The 2FA page and the new login of the table above are built in T-118 (MEMORY D-300), also design-independent from Design System v1.1 parts; a session that falls back to `second_factor_required` on an open admin page goes to `/login?next=<page>` for its code; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The look is S-16 v1.3 since T-449 (MEMORY D-324): the admin navigation (UI_DESIGN §7.3) is a rail with a visible "Admin" label, the Authorities link and a link back to `/dashboard`, above the page on phones and beside it from 768 px; the checks and "Log in again" show in one glass status sheet. The sidebar comes with the app shell (§2.1).
+Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. The 2FA page and the new login of the table above are built in T-118 (MEMORY D-300), also design-independent from Design System v1.1 parts; a session that falls back to `second_factor_required` on an open admin page goes to `/login?next=<page>` for its code; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The look is S-16 v1.3 since T-449 (MEMORY D-324): the admin navigation (UI_DESIGN §7.3) is a rail with a visible "Admin" label, the links Authorities and Sources (since T-199) and a link back to `/dashboard`, above the page on phones and beside it from 768 px; the checks and "Log in again" show in one glass status sheet. The sidebar comes with the app shell (§2.1).
 
 ### S-17 Authorities — `/admin/authorities`
 
@@ -677,6 +677,15 @@ Built in T-119 (MEMORY D-301), design-independent from Design System v1.1 parts:
 - "+ Add source" → Sheet with a type switch (Toggle Group): PDF upload, text block, URL (`https://` only).
 - A failed source shows its `error_code` text (`robots_disallowed`, `fetch_failed`, `no_text_layer`, `empty_content`, `embedding_failed`).
 - Delete → `ConfirmDialog`: the source and all its knowledge are deleted forever.
+
+**Built so far** (T-199, T-200, MEMORY D-326), as a basic page (§2.4):
+
+- A card for each source in place of the table: title, authority, type, status (a Badge with a word), error text, text chunks, last indexed, and for a URL the next crawl and the address as text. 20 sources per page with "Previous", "Page 1 of 3" and "Next".
+- Filters: authority (also inactive ones, marked with a word) and status; the first value is "All". A new filter starts at page 1.
+- States: loading, empty, empty with a filter, error with "Try again". A failed poll keeps the list below the error.
+- The forms open in place of the list. "Add source": first the type (web page, text, PDF), then only its fields. "Edit": the title, and the address or the text. "Replace file": only for a PDF. Both change forms say that saving removes the old knowledge until the source is read again.
+- Own texts: `409 invalid_state` (the typed values stay), `404 not_found` (the list is loaded again), and `unsupported_file_type` without pictures.
+- Open for T-201: delete, re-index and the settings card. The Sheet, the Toggle Group and the table wait for the S-18 design.
 
 ```
 ┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
@@ -802,3 +811,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-22 | 0.33 | S-13: layout, "Built so far" and wireframe follow S-13 v2.3 (page head, one sheet with three sections, the password form follows the 2FA state) (TASKS T-446, T-456, MEMORY D-323) |
 | 2026-12-23 | 0.34 | S-16: the look follows S-16 v1.3 (navigation rail, status sheet); S-25: the 404 page follows S-25 v2.1, its link goes to `/dashboard` or `/login` (TASKS T-449, T-447, MEMORY D-324) |
 | 2026-12-23 | 0.35 | S-06: a user with 2FA enters the code before the new password; S-03: the way to the login page after `403 mfa_required` (TASKS T-432, MEMORY D-211) |
+| 2026-12-24 | 0.36 | S-16: the navigation has the link "Sources"; S-18: "Built so far" with the list and the three forms (TASKS T-199, T-200, MEMORY D-326) |

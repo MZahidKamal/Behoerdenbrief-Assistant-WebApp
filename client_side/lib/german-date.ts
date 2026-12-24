@@ -2,6 +2,7 @@
  * Shows a date from the API in the German form DD.MM.YYYY (UI_DESIGN §14,
  * API_DESIGN §1.4).
  */
+import { getTodayInBerlin } from "@/lib/berlin-date";
 
 /**
  * Turn an ISO date into the German form. The text is only split, never
@@ -14,4 +15,15 @@
 export function formatIsoDateAsGermanDate(isoDate: string): string {
   const [yearText, monthText, dayText] = isoDate.split("-");
   return `${dayText}.${monthText}.${yearText}`;
+}
+
+/**
+ * Give the date of a time stamp in the German form, in Berlin time (the
+ * same day the backend uses, MEMORY D-189).
+ *
+ * @param timeStamp - An ISO date and time from the API.
+ * @returns The date as `DD.MM.YYYY`, for example `20.12.2026`.
+ */
+export function formatTimeStampAsGermanDate(timeStamp: string): string {
+  return formatIsoDateAsGermanDate(getTodayInBerlin(new Date(timeStamp)));
 }

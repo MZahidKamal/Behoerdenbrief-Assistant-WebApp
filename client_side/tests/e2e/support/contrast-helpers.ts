@@ -1,5 +1,7 @@
 import type { Page } from "@playwright/test";
 
+import { waitForAnimationsToEnd } from "@/tests/e2e/support/animation-helpers";
+
 /** The contrast of one text against the worst pixel behind it. */
 export type TextContrast = {
   text: string;
@@ -118,6 +120,8 @@ async function getVisibleTexts(page: Page): Promise<VisibleText[]> {
  * @returns The contrast of each text.
  */
 export async function measureTextContrasts(page: Page): Promise<TextContrast[]> {
+  // A menu that still fades in has pale colours (MEMORY K-104).
+  await waitForAnimationsToEnd(page.locator("html"));
   // Without this a colour fades back in after the hiding style is removed,
   // and the next measurement on the same page reads a see-through colour.
   await page.addStyleTag({

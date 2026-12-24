@@ -21,6 +21,24 @@ export type AdminAuthorityList =
 export const adminAuthorityListQueryKey = ["admin", "authorities"] as const;
 
 /**
+ * Ask the API for the authority list.
+ *
+ * @param accessToken - The access token of the admin.
+ * @param signal - The signal to cancel the request.
+ * @returns The authority list.
+ */
+export function requestAdminAuthorityList(
+  accessToken: string | undefined,
+  signal?: AbortSignal,
+): Promise<AdminAuthorityList> {
+  return requestApi("/api/v1/admin/authorities", {
+    method: "GET",
+    accessToken,
+    signal,
+  });
+}
+
+/**
  * Give the query of the admin access check. It runs only for a logged-in
  * admin, so a user never sends an admin request.
  *
@@ -34,12 +52,8 @@ export function useAdminAccessCheck(isAdmin: boolean, refetchOnMount = true) {
   return useQuery({
     refetchOnMount,
     queryKey: adminAuthorityListQueryKey,
-    queryFn: async ({ signal }): Promise<AdminAuthorityList> =>
-      requestApi("/api/v1/admin/authorities", {
-        method: "GET",
-        accessToken: await getAccessToken(),
-        signal,
-      }),
+    queryFn: async ({ signal }) =>
+      requestAdminAuthorityList(await getAccessToken(), signal),
     enabled: status === "authenticated" && isAdmin,
   });
 }

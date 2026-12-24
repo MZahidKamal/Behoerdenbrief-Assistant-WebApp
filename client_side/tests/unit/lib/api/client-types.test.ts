@@ -8,7 +8,9 @@ import { describe, expectTypeOf, it } from "vitest";
 
 import {
   requestApi,
+  type ApiMultipartBodyOption,
   type ApiPathParametersOption,
+  type ApiQueryParametersOption,
   type ApiRequestBodyOption,
   type ApiSuccessResponseBodyOf,
 } from "@/lib/api/client";
@@ -49,6 +51,33 @@ type OperationWithPathParameter = {
     cookie?: never;
   };
   requestBody?: never;
+  responses: { 204: { headers: unknown; content?: never } };
+};
+type OperationWithOptionalQuery = {
+  parameters: {
+    query?: { page?: number; name?: string | null };
+    header?: never;
+    path?: never;
+    cookie?: never;
+  };
+  requestBody?: never;
+  responses: { 204: { headers: unknown; content?: never } };
+};
+type OperationWithRequiredQuery = {
+  parameters: {
+    query: { page: number };
+    header?: never;
+    path?: never;
+    cookie?: never;
+  };
+  requestBody?: never;
+  responses: { 204: { headers: unknown; content?: never } };
+};
+type OperationWithMultipartBody = {
+  parameters: NoParameters;
+  requestBody: {
+    content: { "multipart/form-data": { title: string; file: string } };
+  };
   responses: { 204: { headers: unknown; content?: never } };
 };
 type OperationWithAcceptedNoContent = {
@@ -181,5 +210,125 @@ describe("requestApi types (checked by npx tsc --noEmit)", () => {
       });
 
     expectTypeOf(listWithPathParameters).toBeFunction();
+  });
+
+  it("test_request_api_types_give_query_parameters_option_from_operation", () => {
+    // A `null` of the generated type cannot be sent in a query, so the
+    // option leaves it out.
+    expectTypeOf<
+      ApiQueryParametersOption<OperationWithOptionalQuery>
+    >().toEqualTypeOf<{ queryParameters?: { page?: number; name?: string } }>();
+    expectTypeOf<
+      ApiQueryParametersOption<OperationWithRequiredQuery>
+    >().toEqualTypeOf<{ queryParameters: { page: number } }>();
+    expectTypeOf<
+      ApiQueryParametersOption<OperationWithNoContent>
+    >().toEqualTypeOf<{ queryParameters?: never }>();
+  });
+
+  it("test_request_api_types_accept_query_parameters_of_a_real_path", () => {
+    const listSources = () =>
+      requestApi("/api/v1/admin/knowledge-sources", {
+        method: "GET",
+        queryParameters: { indexing_status: "failed", page: 2 },
+      });
+
+    expectTypeOf(listSources).returns.resolves.toHaveProperty("total_pages");
+  });
+
+  it("test_request_api_types_reject_a_wrong_query_parameter_value", () => {
+    const listWithWrongStatus = () =>
+      requestApi("/api/v1/admin/knowledge-sources", {
+        method: "GET",
+        // @ts-expect-error "ready" is no status of a knowledge source.
+        queryParameters: { indexing_status: "ready" },
+      });
+
+    expectTypeOf(listWithWrongStatus).toBeFunction();
+  });
+
+  it("test_request_api_types_reject_a_wrong_query_parameter_name", () => {
+    const listWithWrongName = () =>
+      requestApi("/api/v1/admin/knowledge-sources", {
+        method: "GET",
+        // @ts-expect-error The query parameter is indexing_status.
+        queryParameters: { status: "failed" },
+      });
+
+    expectTypeOf(listWithWrongName).toBeFunction();
+  });
+
+  it("test_request_api_types_reject_query_parameters_on_a_path_without", () => {
+    const requestHealthWithQuery = () =>
+      requestApi("/health", {
+        method: "GET",
+        // @ts-expect-error GET /health has no query parameters.
+        queryParameters: { page: 1 },
+      });
+
+    expectTypeOf(requestHealthWithQuery).toBeFunction();
+  });
+
+  it("test_request_api_types_give_multipart_body_option_from_operation", () => {
+    // The generated type calls a file `string`; the option takes a Blob, and
+    // a File is a Blob.
+    expectTypeOf<
+      ApiMultipartBodyOption<OperationWithMultipartBody>
+    >().toEqualTypeOf<{ multipartBody: { title: string; file: Blob } }>();
+    expectTypeOf<
+      ApiRequestBodyOption<OperationWithMultipartBody>
+    >().toEqualTypeOf<{ body?: never }>();
+    expectTypeOf<
+      ApiMultipartBodyOption<OperationWithRequiredBody>
+    >().toEqualTypeOf<{ multipartBody?: never }>();
+  });
+
+  it("test_request_api_types_accept_a_file_in_the_form_of_a_real_path", () => {
+    const uploadSource = (file: File) =>
+      requestApi("/api/v1/admin/knowledge-sources/pdf-uploads", {
+        method: "POST",
+        multipartBody: { authority_id: "9a1b", title: "Merkblatt", file },
+      });
+
+    expectTypeOf(uploadSource).returns.resolves.toHaveProperty(
+      "indexing_status",
+    );
+  });
+
+  it("test_request_api_types_reject_a_text_in_a_file_field", () => {
+    const uploadText = () =>
+      requestApi("/api/v1/admin/knowledge-sources/pdf-uploads", {
+        method: "POST",
+        multipartBody: {
+          authority_id: "9a1b",
+          title: "Merkblatt",
+          // @ts-expect-error A file field takes a File or a Blob.
+          file: "the text of a file",
+        },
+      });
+
+    expectTypeOf(uploadText).toBeFunction();
+  });
+
+  it("test_request_api_types_reject_a_form_without_a_required_field", () => {
+    const uploadWithoutTitle = (file: File) =>
+      requestApi("/api/v1/admin/knowledge-sources/pdf-uploads", {
+        method: "POST",
+        // @ts-expect-error The title is missing.
+        multipartBody: { authority_id: "9a1b", file },
+      });
+
+    expectTypeOf(uploadWithoutTitle).toBeFunction();
+  });
+
+  it("test_request_api_types_reject_a_json_body_on_a_form_path", () => {
+    const uploadJson = (file: File) =>
+      requestApi("/api/v1/admin/knowledge-sources/pdf-uploads", {
+        method: "POST",
+        // @ts-expect-error This path takes a form, not JSON.
+        body: { authority_id: "9a1b", title: "Merkblatt", file },
+      });
+
+    expectTypeOf(uploadJson).toBeFunction();
   });
 });

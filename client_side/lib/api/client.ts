@@ -26,6 +26,11 @@ export type ApiRequestOptions = {
   method?: ApiRequestMethod;
   /** Request body; it is sent as JSON. */
   body?: unknown;
+  /**
+   * The fields of a form with a file, instead of `body`; they are sent as
+   * `multipart/form-data`. A field that is `undefined` is left out.
+   */
+  multipartBody?: Readonly<Record<string, string | Blob | undefined>>;
   /** Supabase access token; when given, it is sent as a Bearer token. */
   accessToken?: string;
   /** Signal to cancel the request (TanStack Query gives one). */
@@ -37,6 +42,15 @@ type JsonContent<ContentBody> = {
   content: { "application/json": ContentBody };
 };
 
+// The form content of a request body in the generated types.
+type MultipartContent<ContentBody> = {
+  content: { "multipart/form-data": ContentBody };
+};
+
+// The generated types call a file `string`, like every other form field, so
+// the file fields are known by their name.
+type MultipartFileFieldName = "file";
+
 // The generated operation of one path and method, or never when the path
 // has no such method.
 type ApiOperation<
@@ -47,15 +61,13 @@ type ApiOperation<
     ? NonNullable<paths[Path][Lowercase<Method>]>
     : never;
 
-// The methods of a path that the client can call. Operations with query
-// parameters are left out until a task needs them (MEMORY D-144). Path
-// parameters are filled from the `pathParameters` option (TASKS T-119).
+// The methods of a path that the client can call. Path and query parameters
+// come from the `pathParameters` and `queryParameters` options (MEMORY
+// D-144).
 type CallableMethodOfPath<Path extends keyof paths> = {
   [Method in ApiRequestMethod]: [ApiOperation<Path, Method>] extends [never]
     ? never
-    : ApiOperation<Path, Method> extends { parameters: { query?: never } }
-      ? Method
-      : never;
+    : Method;
 }[ApiRequestMethod];
 
 // Every API path the client can call, from the generated schema.
@@ -81,6 +93,24 @@ export type ApiRequestBodyOption<Operation> =
       : Operation extends { requestBody?: JsonContent<infer RequestBody> }
         ? { body?: RequestBody }
         : { body?: never };
+
+/**
+ * The `multipartBody` option of one generated operation: an object with the
+ * fields of its form, or not allowed when it takes no form. A file field
+ * takes a `File` or a `Blob`. Exported for the type tests only; not part of
+ * `lib/api/index.ts`.
+ */
+export type ApiMultipartBodyOption<Operation> = Operation extends {
+  requestBody: MultipartContent<infer FormBody>;
+}
+  ? {
+      multipartBody: {
+        [FieldName in keyof FormBody]: FieldName extends MultipartFileFieldName
+          ? Blob
+          : FormBody[FieldName];
+      };
+    }
+  : { multipartBody?: never };
 
 /**
  * The success answer of one generated operation: the JSON body of 200,
@@ -124,6 +154,31 @@ export type ApiPathParametersOption<Operation> = [
   ? { pathParameters?: never }
   : { pathParameters: ApiPathParametersOf<Operation> };
 
+// Query parameters without `null`: a query has no way to send it, and a
+// parameter without a value is left out.
+type WithoutNullValues<QueryParameters> = {
+  [ParameterName in keyof QueryParameters]: Exclude<
+    QueryParameters[ParameterName],
+    null
+  >;
+};
+
+/**
+ * The `queryParameters` option of one generated operation: required or
+ * optional, as the OpenAPI document says, and not allowed when the
+ * operation has none (MEMORY D-144). Exported for the type tests only; not
+ * part of `lib/api/index.ts`.
+ */
+export type ApiQueryParametersOption<Operation> = Operation extends {
+  parameters: { query?: never };
+}
+  ? { queryParameters?: never }
+  : Operation extends { parameters: { query: infer QueryParameters } }
+    ? { queryParameters: WithoutNullValues<QueryParameters> }
+    : Operation extends { parameters: { query?: infer QueryParameters } }
+      ? { queryParameters?: WithoutNullValues<NonNullable<QueryParameters>> }
+      : { queryParameters?: never };
+
 // Options of one typed API request. `method` is required and must exist
 // for the path; the token and the cancel signal work as in sendApiRequest.
 type TypedApiRequestOptions<
@@ -134,7 +189,9 @@ type TypedApiRequestOptions<
   accessToken?: string;
   signal?: AbortSignal;
 } & ApiRequestBodyOption<ApiOperation<Path, Method>> &
-  ApiPathParametersOption<ApiOperation<Path, Method>>;
+  ApiMultipartBodyOption<ApiOperation<Path, Method>> &
+  ApiPathParametersOption<ApiOperation<Path, Method>> &
+  ApiQueryParametersOption<ApiOperation<Path, Method>>;
 
 // The success answer of one API path and method.
 type ApiSuccessResponseBody<
@@ -313,13 +370,37 @@ async function createApiErrorFromResponse(
   });
 }
 
+// The file name in every form. The API never uses the name of the client,
+// and the real one can hold personal data (API_DESIGN §5.3).
+const multipartFileName = "source.pdf";
+
+/**
+ * Build the form of a request.
+ *
+ * @param multipartBody - The form fields; `undefined` values are left out.
+ * @returns The form, with the fixed file name for every file.
+ */
+function buildFormData(
+  multipartBody: Readonly<Record<string, string | Blob | undefined>>,
+): FormData {
+  const formData = new FormData();
+  for (const [fieldName, fieldValue] of Object.entries(multipartBody)) {
+    if (fieldValue instanceof Blob) {
+      formData.append(fieldName, fieldValue, multipartFileName);
+    } else if (fieldValue !== undefined) {
+      formData.append(fieldName, fieldValue);
+    }
+  }
+  return formData;
+}
+
 /**
  * Send one request to the backend API, without types for path and
  * answer. Features use the typed `requestApi`; this function is not
  * exported from `lib/api/index.ts` (MEMORY D-144).
  *
  * @param path - Full API path, for example `/api/v1/letters`.
- * @param options - Method, body, access token and cancel signal.
+ * @param options - Method, JSON or form body, access token and cancel signal.
  * @returns The response body as JSON; `undefined` for `204 No Content`
  *   and for a `202` without a body.
  * @throws ApiError when the API answers with an error, the answer is
@@ -329,10 +410,18 @@ export async function sendApiRequest(
   path: string,
   options: ApiRequestOptions = {},
 ): Promise<unknown> {
-  const { method = "GET", body, accessToken, signal } = options;
+  const { method = "GET", body, multipartBody, accessToken, signal } = options;
   const requestUrl = buildRequestUrl(path);
+  let requestBody: string | FormData | undefined;
+  if (multipartBody !== undefined) {
+    requestBody = buildFormData(multipartBody);
+  } else if (body !== undefined) {
+    requestBody = JSON.stringify(body);
+  }
 
-  // Headers: JSON in and out; the token only when the caller gives one.
+  // Headers: JSON in and out; the token only when the caller gives one. A
+  // form gets no Content-Type here: the browser sets it with the boundary
+  // between the fields, which only the browser knows.
   const requestHeaders = new Headers({ Accept: "application/json" });
   if (body !== undefined) {
     requestHeaders.set("Content-Type", "application/json");
@@ -348,7 +437,7 @@ export async function sendApiRequest(
     response = await fetch(requestUrl, {
       method,
       headers: requestHeaders,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: requestBody,
       credentials: "omit",
       cache: "no-store",
       signal,
@@ -422,14 +511,36 @@ function fillPathParameters(
 }
 
 /**
- * Send one typed request to the backend API. Path, method and body must
- * match the OpenAPI document; the answer has the generated type
+ * Build the query of a request. Every value is encoded, so it can never add
+ * a parameter of its own (MEMORY D-144).
+ *
+ * @param queryParameters - The query values; `undefined` ones are left out.
+ * @returns The query with its question mark, or an empty text without values.
+ */
+function buildQuery(
+  queryParameters: Readonly<
+    Record<string, string | number | boolean | undefined>
+  >,
+): string {
+  const searchParameters = new URLSearchParams();
+  for (const [name, value] of Object.entries(queryParameters)) {
+    if (value !== undefined) {
+      searchParameters.append(name, String(value));
+    }
+  }
+  const queryText = searchParameters.toString();
+  return queryText === "" ? "" : `?${queryText}`;
+}
+
+/**
+ * Send one typed request to the backend API. Path, method, parameters and
+ * body must match the OpenAPI document; the answer has the generated type
  * (RULES §5, MEMORY D-144).
  *
  * @param path - API path from the generated schema, for example `/health`
  *   or `/api/v1/admin/authorities/{authority_id}`.
- * @param options - Method, body, path parameters, access token and cancel
- *   signal.
+ * @param options - Method, path and query parameters, JSON or form body,
+ *   access token and cancel signal.
  * @returns The success answer; `undefined` for `204 No Content` and for
  *   a `202` without a body.
  * @throws ApiError when the API answers with an error, the answer is
@@ -443,11 +554,16 @@ export async function requestApi<
   path: Path,
   options: TypedApiRequestOptions<Path, Method>,
 ): Promise<ApiSuccessResponseBody<Path, Method>> {
-  // The types check path, method, path parameters and body at compile
-  // time. The answer is not checked at run time: it comes from our own
-  // API (MEMORY D-144).
-  const { pathParameters, ...requestOptions } = options;
+  // The types check path, method, parameters and body at compile time. The
+  // answer is not checked at run time: it comes from our own API (MEMORY
+  // D-144).
+  const { pathParameters, queryParameters, ...requestOptions } = options;
   const filledPath = fillPathParameters(path, pathParameters ?? {});
-  const responseBody = await sendApiRequest(filledPath, requestOptions);
+  // TypeScript cannot follow the form type through the generic path, so the
+  // cast tells it what the option types already guarantee.
+  const responseBody = await sendApiRequest(
+    `${filledPath}${buildQuery(queryParameters ?? {})}`,
+    requestOptions as ApiRequestOptions,
+  );
   return responseBody as ApiSuccessResponseBody<Path, Method>;
 }

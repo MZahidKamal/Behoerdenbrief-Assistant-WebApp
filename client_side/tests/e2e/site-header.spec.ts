@@ -8,6 +8,7 @@ import type { Locator, Page } from "@playwright/test";
 
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
 
+import { waitForAnimationsToEnd } from "@/tests/e2e/support/animation-helpers";
 import {
   openHydratedPage,
   setLocaleCookie,
@@ -358,22 +359,6 @@ test("test_header_shows_bengali_labels_when_locale_cookie_is_bn", async ({
 // no colour at all.
 const accentBackgroundColour = "rgb(231, 232, 237)";
 const transparentBackgroundColour = "rgba(0, 0, 0, 0)";
-
-/**
- * Wait until every animation in an element has ended. The menu scales
- * in when it opens, so its size is final only after that.
- *
- * @param element - The element, for example the open menu.
- */
-async function waitForAnimationsToEnd(element: Locator): Promise<void> {
-  await element.evaluate((domElement) =>
-    Promise.all(
-      domElement
-        .getAnimations({ subtree: true })
-        .map((animation) => animation.finished),
-    ).then(() => undefined),
-  );
-}
 
 /** The Logout button of the site header. */
 function getLogoutButton(page: Page) {
@@ -978,7 +963,10 @@ test("test_home_link_does_not_change_its_look_on_hover", async ({ page }) => {
 
   await homeLink.hover();
 
+  // A change of the look could also come slowly, so the look is read only
+  // after every motion has ended (MEMORY K-104).
   await expect(homeLink).toHaveCSS("cursor", "pointer");
+  await waitForAnimationsToEnd(homeLink);
   expect(await readLook()).toEqual(lookAtRest);
   expect(lookAtRest.backgroundColor).toBe(transparentBackgroundColour);
   expect(lookAtRest.textDecorationLine).toBe("none");

@@ -492,3 +492,136 @@ describe("requestApi: typed request", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+describe("requestApi: query parameters", () => {
+  it("test_request_api_adds_query_parameters_to_the_path", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+
+    // Act
+    await requestApi("/api/v1/admin/knowledge-sources", {
+      method: "GET",
+      queryParameters: { indexing_status: "failed", page: 2 },
+    });
+
+    // Assert
+    const { requestUrl, requestInit } = getFirstFetchCall();
+    expect(requestUrl).toBe(
+      "http://localhost:8000/api/v1/admin/knowledge-sources?indexing_status=failed&page=2",
+    );
+    expect(requestInit.body).toBeUndefined();
+  });
+
+  it("test_request_api_encodes_query_values_so_they_add_no_parameter", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+
+    // Act
+    await requestApi("/api/v1/admin/knowledge-sources", {
+      method: "GET",
+      queryParameters: { authority_id: "a&page=9#ü +" },
+    });
+
+    // Assert: the server reads back exactly one parameter with this value.
+    const requestUrl = new URL(getFirstFetchCall().requestUrl);
+    expect([...requestUrl.searchParams.entries()]).toEqual([
+      ["authority_id", "a&page=9#ü +"],
+    ]);
+    expect(requestUrl.hash).toBe("");
+  });
+
+  it("test_request_api_leaves_out_undefined_query_values", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+
+    // Act
+    await requestApi("/api/v1/admin/knowledge-sources", {
+      method: "GET",
+      queryParameters: { authority_id: undefined, page: 1 },
+    });
+
+    // Assert
+    expect(getFirstFetchCall().requestUrl).toBe(
+      "http://localhost:8000/api/v1/admin/knowledge-sources?page=1",
+    );
+  });
+
+  it("test_request_api_adds_no_question_mark_without_query_values", async () => {
+    // Arrange
+    fetchMock.mockResolvedValue(createJsonResponse({}, 200));
+
+    // Act
+    await requestApi("/api/v1/admin/knowledge-sources", {
+      method: "GET",
+      queryParameters: { authority_id: undefined },
+    });
+
+    // Assert
+    expect(getFirstFetchCall().requestUrl).toBe(
+      "http://localhost:8000/api/v1/admin/knowledge-sources",
+    );
+  });
+});
+
+describe("requestApi: multipart body", () => {
+  it("test_request_api_sends_a_form_with_the_fixed_file_name", async () => {
+    // Arrange: a real name can hold personal data, so it must not be sent.
+    fetchMock.mockResolvedValue(createJsonResponse({ id: "k1" }, 202));
+    const pdfFile = new File(["%PDF-1.7"], "Max Mustermann.pdf", {
+      type: "application/pdf",
+    });
+
+    // Act
+    const responseBody = await requestApi(
+      "/api/v1/admin/knowledge-sources/pdf-uploads",
+      {
+        method: "POST",
+        accessToken: testAccessToken,
+        multipartBody: {
+          authority_id: "9a1b",
+          title: "Merkblatt Bürgergeld",
+          file: pdfFile,
+        },
+      },
+    );
+
+    // Assert
+    const { requestInit } = getFirstFetchCall();
+    const formData = requestInit.body as FormData;
+    expect(responseBody).toEqual({ id: "k1" });
+    expect(formData).toBeInstanceOf(FormData);
+    expect([...formData.keys()]).toEqual(["authority_id", "title", "file"]);
+    expect(formData.get("authority_id")).toBe("9a1b");
+    expect(formData.get("title")).toBe("Merkblatt Bürgergeld");
+    const sentFile = formData.get("file") as File;
+    expect(sentFile.name).toBe("source.pdf");
+    expect(sentFile.size).toBe(pdfFile.size);
+  });
+
+  it("test_request_api_sets_no_content_type_for_a_form", async () => {
+    // Arrange: only the browser knows the boundary of the form.
+    fetchMock.mockResolvedValue(createJsonResponse({}, 202));
+
+    // Act
+    await requestApi(
+      "/api/v1/admin/knowledge-sources/{knowledge_source_id}/pdf-file",
+      {
+        method: "POST",
+        accessToken: testAccessToken,
+        pathParameters: { knowledge_source_id: "k1" },
+        multipartBody: { file: new Blob(["%PDF-1.7"]) },
+      },
+    );
+
+    // Assert
+    const { requestUrl, requestInit } = getFirstFetchCall();
+    const requestHeaders = new Headers(requestInit.headers);
+    expect(requestUrl).toBe(
+      "http://localhost:8000/api/v1/admin/knowledge-sources/k1/pdf-file",
+    );
+    expect(requestHeaders.has("Content-Type")).toBe(false);
+    expect(requestHeaders.get("Authorization")).toBe(
+      `Bearer ${testAccessToken}`,
+    );
+  });
+});

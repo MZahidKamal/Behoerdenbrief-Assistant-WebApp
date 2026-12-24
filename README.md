@@ -120,6 +120,13 @@ ARCHITECTURE §12.4.
    Start Redis with `docker compose up -d redis` before you run the tests,
    and stop it with `docker compose stop redis`.
 
+8. Set the polling interval in `client_side/.env.local` (copy
+   `client_side/.env.example` when the file does not exist yet):
+   `NEXT_PUBLIC_POLL_INTERVAL_MS=3000`. It must be a whole number from 1000 to
+   60000. Without it, a page that shows background work fails, first the admin
+   page `/admin/sources` (MEMORY D-147). After a change, start `npm run dev`
+   again, or run `docker compose up -d client`.
+
 ### Every day
 
 ```powershell

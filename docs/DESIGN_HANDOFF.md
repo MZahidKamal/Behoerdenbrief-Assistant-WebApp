@@ -1,14 +1,14 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.47
+**Document Version:** 0.48
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-24
 
 > This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
 > The design team cannot see the code or the other documents. Everything it needs is in this file.
 > **Principle (MEMORY D-294):** the look of the app is decided by the developer and the design team. The approved look is Design System v2.3 (`docs/design/design-system/v2.3/`; MEMORY D-308); the app builds v2.2, and v2.3 changes nothing in the app (§6; MEMORY D-307, D-308). This file is the single source for the technical facts only: §5 says what stays binding; the look parts of §2 to §4 describe the current state of the app.
-> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-301, D-303 – D-317, D-319 – D-324.
+> Source documents in the repository (for the developer and the implementation task): UI_DESIGN.md (look and rules as built today), SCREENS.md (content of every page), MEMORY D-130 – D-132, D-135, D-239, D-241, D-243 – D-249, D-290 – D-301, D-303 – D-317, D-319 – D-324, D-326.
 
 ---
 
@@ -251,7 +251,7 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 | S-15 Subscription | `/subscription` | planned | planned: design only when the developer asks | `docs/design/S-15/` | |
 | S-16 Admin access gate | `/admin` | partly | Implemented v1.3 (T-456, T-449) | `docs/design/S-16/v1.3/` | Built: the admin frame with the navigation rail, the check states, the 2FA gate with the shared 2FA settings, and "Log in again", as in §7.13 (TASKS T-449, MEMORY D-324); the behaviour comes from T-117 and T-118 (MEMORY D-293, D-300). The hand QA (§9 steps 4–5) in the running app passed, with a real authenticator app. Planned: the links of the later admin pages, which come with those pages. **Known differences from its files:** the icon of the Authorities link is `building-2`, as `design.html` draws it, not `building` as in `spec.md`; no `aria-pressed` on the show/hide buttons (§5); the header and the footer are site-header v2.2 and site-footer v1.0. v1.3 (on Design System v2.3, only the built admin links, the full content width) replaces v1.1 (`docs/design/S-16/v1.1/`) and v1.0 (`docs/design/S-16/v1.0/`, with proposed links of S-18 to S-24, not approved); v1.2 was never approved and is not in the repository (MEMORY D-316). The disabled outline button keeps its built text colour (Q9), and the error summary title keeps the key `completeProfile.errorSummaryTitle`, as built |
 | S-17 Authorities | `/admin/authorities` | yes | planned: design only when the developer asks | `docs/design/S-17/` | Built design-independent from Design System v1.1 parts (T-119, MEMORY D-301): a card list in place of the table, a form on the page in place of the Sheet, a Checkbox in place of the Switch, and one input per other name in place of the tag input; Switch, Sheet, tag input and table come with the S-17 design on Design System v2.1 |
-| S-18 Knowledge sources | `/admin/sources` | planned | planned: design only when the developer asks | `docs/design/S-18/` | |
+| S-18 Knowledge sources | `/admin/sources` | partly | planned: design only when the developer asks | `docs/design/S-18/` | Built as a basic page (T-199, T-200, MEMORY D-326): cards in place of the table, two filters, page buttons, and three forms in place of the list ("Add source", "Edit", "Replace file"). Delete, re-index and the re-crawl setting come with T-201. Uses the new basic form parts of §7.3 |
 | S-19 Plans | `/admin/plans` | planned | planned: design only when the developer asks | `docs/design/S-19/` | |
 | S-20 Usage | `/admin/usage` | planned | planned: design only when the developer asks | `docs/design/S-20/` | |
 | S-21 Users | `/admin/users` | planned | planned: design only when the developer asks | `docs/design/S-21/` | |
@@ -305,6 +305,8 @@ Example data for designs: Rahim Uddin, born 14.05.1990, rahim@example.com, custo
 ### 7.3 Forms: shared states and texts
 
 Every form below has these states: empty · filled · field error (red border, message under the field) · error summary at the top after a failed submit (title and one link per field, takes the focus) · submitting (button with spinner, text kept, disabled) · general error alert (error style, title and text).
+
+Basic form parts without a design of their own (MEMORY D-326; first used on S-18): a select, a textarea, a file field and radio buttons. They are the native elements of the browser. The first three have the border, fill, focus and error look of Input, and the radio button has the colours of the Checkbox. The words inside the file field ("Choose file") come from the browser, in the language of the browser. The open list of the select is drawn by the browser. The Design System does not define these parts yet.
 
 - `*.errorSummaryTitle`: Please fix the following: / অনুগ্রহ করে এগুলো ঠিক করুন:
 - `*.errorSummaryItem`: {fieldLabel}: {errorText} (same in both)
@@ -779,3 +781,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-22 | 0.45 | S-13 v2.3 built in TASKS T-446 and T-456 (MEMORY D-323), hand QA of `/profile` in the running app done: §3.5 no 640 px column any more; §5 the full width, the show/hide rule, the S-13 rule and the one-word title are built, new line on the focus after a press on a submit button; §6 row Design System (the variant `destructive-filled`), rows S-13 (Implemented v2.3, with the known differences from `design.html`) and S-16 (the 2FA settings already in their card), one package left; §7.8, §7.11 and §7.13 as built, `profile.nameLabel` removed; header source list D-323 |
 | 2026-12-23 | 0.46 | S-16 v1.3 and S-25 v2.1 built in TASKS T-449 and T-447 (MEMORY D-324), hand QA in the running app done: §1.2 all approved page designs are built; §5 the picture of S-25 moves once and has no loop, the full width, the S-16 and the S-25 rule are built, room for Bengali vowel signs in the accent word; §6 row Design System (the admin navigation link), rows S-16 (Implemented v1.3) and S-25 (Implemented v2.1) with the known differences, no package left; §7.8 the wide page also for S-16; §7.12 and §7.13 as built; header source list D-324 |
 | 2026-12-23 | 0.47 | §3.1: versions of Next.js (16.5.2) and lucide-react (1.93.0) after Dependabot PR #226 |
+| 2026-12-24 | 0.48 | §6 row S-18: built as a basic page (TASKS T-199, T-200, MEMORY D-326); §7.3: the basic form parts select, textarea, file field and radio button; header source list D-326 |
