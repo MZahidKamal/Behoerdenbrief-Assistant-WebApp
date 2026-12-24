@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.73
+**Document Version:** 1.75
 **Status:** Draft
 **Last updated:** 2026-12-24
 
@@ -1954,7 +1954,7 @@ Total: 457 tasks.
   - Note: Order of the calls, in a thread. HTML: `extract_html_page`, `clean_blocks`. Text: `clean_text`, `build_blocks_from_text`. PDF: `clean_pages`, `build_blocks_from_pages`. Then for all `build_whole_text` and `build_chunks` (MEMORY D-078)
   - Note: `content_hash` is built from `build_whole_text`, which holds the headings too. A URL source with linked PDFs has several documents, so its hash needs all of them in a fixed order (MEMORY D-078)
   - Note: No chunks at all means `empty_content`, also when there are headings without text. Each chunk brings its `page_number`; `document_url` is the address of the linked PDF when the chunk comes from one (MEMORY D-078)
-  - Note: Write a warning into the log when `kept_text_share` is below `MIN_EXPECTED_TEXT_SHARE` (0.8) or `character_count` below `MIN_EXPECTED_CHARACTERS` (500), with the id of the source and the number only. It is no failure (RAG §4, MEMORY D-078)
+  - Note: Write a warning into the log when `kept_text_share` is below `MIN_EXPECTED_TEXT_SHARE` (0.8) or `character_count` below `MIN_EXPECTED_CHARACTERS` (500), only with the id of the source, the number and whether the page had a main part. On a page without a main part the menus count as visible text, so the warning can come without a real loss. `ExtractedPage` does not tell this yet: add a field for it in this task. It is no failure (RAG §4, MEMORY D-078)
 
 - [ ] **T-185** · Task `ingest_source`
   - Part: backend
@@ -3394,6 +3394,7 @@ Total: 457 tasks.
   - Depends on: T-352, T-355
   - Read: RAG §9.3–§9.4
   - Learn: Improving a RAG system with data
+  - Note: On overview pages many chunks are very small (two pages of tk.de: mean 35 and 57 tokens), because each heading starts a section. Measure whether six such chunks give the model enough, and compare with joining small neighbour sections under the same `h2`. Until then the rule of RAG §5.1 stays (MEMORY D-078)
 
 
 ### M20 End-to-End and Hardening
@@ -3778,3 +3779,4 @@ Total: 457 tasks.
 | 2026-12-24 | 1.72 | T-175 and T-176 done (one package): the crawler for official web pages and their linked PDFs (MEMORY D-221); Notes in T-177 (bytes and charset), T-178 (what is checked), T-186 (checks of crawled PDFs, skipped PDFs, 10 minutes for a crawl) and T-191 (robots.txt of two sites). New task T-457 (cause of the noise in the visual tests of CI, MEMORY K-81) with its first step |
 | 2026-12-24 | 1.73 | Note in T-191: the user agent of the crawler needs an address where the owner of a site can reach us |
 | 2026-12-24 | 1.74 | T-177, T-179, T-180 and T-181 done (one package): own reader on lxml, text cleaning and chunking; T-177: "Done when" without trafilatura; notes in T-178, T-182, T-184, T-186, T-191 and T-192 (MEMORY D-078) |
+| 2026-12-24 | 1.75 | Notes in T-184 (the warning also says whether the page had a main part) and T-356 (many very small chunks on overview pages) |

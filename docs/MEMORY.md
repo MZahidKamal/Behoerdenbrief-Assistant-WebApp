@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.95
+**Document Version:** 1.96
 **Status:** Draft
 **Last updated:** 2026-12-24
 

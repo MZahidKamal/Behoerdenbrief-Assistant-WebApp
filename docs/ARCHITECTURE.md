@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.20
+**Document Version:** 1.21
 **Status:** Draft
 **Last updated:** 2026-12-24
 
