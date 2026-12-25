@@ -29,6 +29,8 @@ export type AdminRouteState = {
   accessCheckStatus: "pending" | "error" | "success";
   /** The error of the admin access check, or null. */
   accessCheckError: unknown;
+  /** True when an earlier access check let the admin in (MEMORY D-327). */
+  hasEarlierAnswer: boolean;
 };
 
 // The API refuses an admin request with this code when the session has no
@@ -50,6 +52,20 @@ const dashboardRedirectDecision: AdminRouteDecision = {
 };
 
 /**
+ * Check whether the API refused the admin access: every 401 and every 403
+ * (API_DESIGN §2.2). Any other error, such as a 503 or a lost connection,
+ * says nothing about the access.
+ *
+ * @param error - The error of an admin request.
+ * @returns True for an ApiError with status 401 or 403.
+ */
+export function isAdminAccessRefused(error: unknown): boolean {
+  return (
+    error instanceof ApiError && (error.status === 401 || error.status === 403)
+  );
+}
+
+/**
  * Decide what an admin page does (SCREENS S-16).
  *
  * @param adminRouteState - The login status, the own account and the admin
@@ -60,13 +76,15 @@ const dashboardRedirectDecision: AdminRouteDecision = {
  *   redirect to `/dashboard` for a user who is not an admin or a
  *   `403 forbidden`; `setUpTwoFactor` for `403 mfa_required`;
  *   `logInAgain` for `403 admin_session_expired`; `error` for any other
- *   error; else `show`.
+ *   403, and for any other error without an earlier answer; else `show`,
+ *   also when only a reload failed.
  */
 export function getAdminRouteDecision({
   authSessionStatus,
   ownAccount,
   accessCheckStatus,
   accessCheckError,
+  hasEarlierAnswer,
 }: AdminRouteState): AdminRouteDecision {
   if (authSessionStatus === "second_factor_required") {
     // The session fell back to `aal1` while the page was open, for example
@@ -74,7 +92,8 @@ export function getAdminRouteDecision({
     // page then (MEMORY D-292), and the access check never runs.
     return { kind: "login" };
   }
-  if (ownAccount === undefined) {
+  // After a logout nothing in the cache opens the page.
+  if (authSessionStatus !== "authenticated" || ownAccount === undefined) {
     return waitDecision;
   }
   if (ownAccount.role !== "admin") {
@@ -108,6 +127,11 @@ export function getAdminRouteDecision({
     ) {
       return { kind: "logInAgain" };
     }
+  }
+  // Only the reload failed, for example with a 503: the page stays, and an
+  // open form keeps its typed values (MEMORY D-327).
+  if (hasEarlierAnswer && !isAdminAccessRefused(accessCheckError)) {
+    return { kind: "show" };
   }
   return { kind: "error", error: accessCheckError };
 }

@@ -234,6 +234,8 @@
     "noDeleteText": "Authorities are never deleted, because letters and payments refer to them. Deactivate an authority to hide it.",
     "newButton": "New authority",
     "loadingText": "Loading the authorities…",
+    "listErrorTitle": "The list could not be loaded again",
+    "retryButton": "Try again",
     "emptyText": "There are no authorities yet. Add the first one.",
     "listLabel": "List of authorities",
     "statusLabel": "Status",

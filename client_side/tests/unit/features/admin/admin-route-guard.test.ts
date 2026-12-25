@@ -20,14 +20,19 @@ const adminAccount: OwnAccount = { ...buildOwnAccount(), role: "admin" };
  * Build the state of an admin whose access check failed.
  *
  * @param accessCheckError - The error of the access check.
+ * @param hasEarlierAnswer - True when an earlier check let the admin in.
  * @returns The state.
  */
-function buildFailedAccessCheckState(accessCheckError: unknown): AdminRouteState {
+function buildFailedAccessCheckState(
+  accessCheckError: unknown,
+  hasEarlierAnswer = false,
+): AdminRouteState {
   return {
     authSessionStatus: "authenticated",
     ownAccount: adminAccount,
     accessCheckStatus: "error",
     accessCheckError,
+    hasEarlierAnswer,
   };
 }
 
@@ -39,6 +44,7 @@ describe("getAdminRouteDecision", () => {
       ownAccount: undefined,
       accessCheckStatus: "pending",
       accessCheckError: null,
+      hasEarlierAnswer: false,
     });
 
     // Assert
@@ -52,6 +58,7 @@ describe("getAdminRouteDecision", () => {
       ownAccount: buildOwnAccount(),
       accessCheckStatus: "pending",
       accessCheckError: null,
+      hasEarlierAnswer: false,
     });
 
     // Assert
@@ -65,6 +72,7 @@ describe("getAdminRouteDecision", () => {
       ownAccount: adminAccount,
       accessCheckStatus: "pending",
       accessCheckError: null,
+      hasEarlierAnswer: false,
     });
 
     // Assert
@@ -78,6 +86,7 @@ describe("getAdminRouteDecision", () => {
       ownAccount: adminAccount,
       accessCheckStatus: "success",
       accessCheckError: null,
+      hasEarlierAnswer: false,
     });
 
     // Assert
@@ -131,6 +140,7 @@ describe("getAdminRouteDecision", () => {
       ownAccount: adminAccount,
       accessCheckStatus: "pending",
       accessCheckError: null,
+      hasEarlierAnswer: false,
     });
 
     // Assert
@@ -196,5 +206,88 @@ describe("getAdminRouteDecision", () => {
 
     // Assert
     expect(adminRouteDecision).toEqual({ kind: "error", error: networkFailure });
+  });
+
+  it.each([
+    ["503", buildApiError(503, "service_unavailable")],
+    ["429", buildApiError(429, "rate_limited")],
+    ["network", new TypeError("Failed to fetch")],
+  ])(
+    "test_get_admin_route_decision_keeps_page_after_failed_reload [%s]",
+    (_errorName, reloadError) => {
+      // Act: an earlier check let the admin in (MEMORY K-105).
+      const adminRouteDecision = getAdminRouteDecision(
+        buildFailedAccessCheckState(reloadError, true),
+      );
+
+      // Assert
+      expect(adminRouteDecision).toEqual({ kind: "show" });
+    },
+  );
+
+  it.each([
+    [401, "session_expired", { kind: "wait" }],
+    [403, "account_deleted", { kind: "wait" }],
+    [403, "forbidden", { kind: "redirect", path: "/dashboard" }],
+    [403, "mfa_required", { kind: "setUpTwoFactor" }],
+    [403, "admin_session_expired", { kind: "logInAgain" }],
+  ])(
+    "test_get_admin_route_decision_closes_page_after_refusal [%i %s]",
+    (status, errorCode, expectedDecision) => {
+      // Act: an earlier answer changes nothing for a refusal.
+      const adminRouteDecision = getAdminRouteDecision(
+        buildFailedAccessCheckState(buildApiError(status, errorCode), true),
+      );
+
+      // Assert
+      expect(adminRouteDecision).toEqual(expectedDecision);
+    },
+  );
+
+  it("test_get_admin_route_decision_closes_page_for_unknown_403_code", () => {
+    // Arrange
+    const unknownRefusal = buildApiError(403, "invented_new_code");
+
+    // Act
+    const adminRouteDecision = getAdminRouteDecision(
+      buildFailedAccessCheckState(unknownRefusal, true),
+    );
+
+    // Assert
+    expect(adminRouteDecision).toEqual({ kind: "error", error: unknownRefusal });
+  });
+
+  it.each([
+    ["unauthenticated", { kind: "wait" }],
+    ["second_factor_required", { kind: "login" }],
+  ] as const)(
+    "test_get_admin_route_decision_closes_page_for_session [%s]",
+    (authSessionStatus, expectedDecision) => {
+      // Act: the account and the list are still in the cache.
+      const adminRouteDecision = getAdminRouteDecision({
+        authSessionStatus,
+        ownAccount: adminAccount,
+        accessCheckStatus: "success",
+        accessCheckError: null,
+        hasEarlierAnswer: true,
+      });
+
+      // Assert
+      expect(adminRouteDecision).toEqual(expectedDecision);
+    },
+  );
+
+  it("test_get_admin_route_decision_closes_page_for_former_admin", () => {
+    // Act
+    const adminRouteDecision = getAdminRouteDecision({
+      authSessionStatus: "authenticated",
+      ownAccount: buildOwnAccount(),
+      accessCheckStatus: "success",
+      accessCheckError: null,
+      hasEarlierAnswer: true,
+    });
+
+    // Assert
+    expect(adminRouteDecision).toEqual({ kind: "redirect", path: "/dashboard" });
   });
 });

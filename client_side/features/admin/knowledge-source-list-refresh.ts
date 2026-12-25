@@ -22,9 +22,9 @@ export const knowledgeSourceListQueryKey = [
 
 /**
  * Load the authority list again without touching the state of its query.
- * AdminRouteGuard reads that query as the access check: a normal reload that
- * fails (for example with a 503) would take the whole page away. So the new
- * list goes into the cache only when it came; the old one stays otherwise.
+ * AdminRouteGuard reads that query as the access check, so a side request
+ * for the counts leaves no error in it (for example a 503). The new list
+ * goes into the cache only when it came; the old one stays otherwise.
  *
  * @param queryClient - The query client of the page.
  * @param getAccessToken - Gives the access token of the admin.

@@ -204,6 +204,33 @@ for (const locale of endToEndLocales) {
     await expect(jobcenterCard.getByText(texts.noAlternativeNames)).toBeVisible();
   });
 
+  test(`test_authority_form_survives_failed_reload_on_return_in_${locale}`, async ({
+    page,
+  }) => {
+    const mock = await prepareAdmin(page, locale, [techniker]);
+    await openHydratedPage(page, adminAuthoritiesPath);
+    await page.getByRole("button", { name: texts.newButton }).click();
+    const nameField = page.getByLabel(texts.displayNameLabel, { exact: true });
+    await nameField.fill("Finanzamt Frankfurt");
+
+    // The admin comes back to the window, and the list cannot be loaded; a
+    // 4xx answer, so the query does not try again by itself.
+    mock.failNext("GET", { status: 429, code: "rate_limited" });
+    await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+
+    const alert = page.getByRole("alert").filter({
+      hasText: texts.listErrorTitle,
+    });
+    await expect(alert).toBeVisible();
+    await expect(nameField).toHaveValue("Finanzamt Frankfurt");
+    await expect(nameField).toBeFocused();
+    await expectNoAxeViolations(page);
+
+    await page.getByRole("button", { name: texts.retryButton }).click();
+    await expect(alert).toHaveCount(0);
+    await expect(nameField).toHaveValue("Finanzamt Frankfurt");
+  });
+
   test(`test_authorities_empty_list_shows_text_and_new_button_in_${locale}`, async ({
     page,
   }) => {
