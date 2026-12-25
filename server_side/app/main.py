@@ -38,12 +38,15 @@ from app.features.authorities.admin_router import (
 from app.features.authorities.router import router as authorities_router
 from app.features.downloads.router import router as downloads_router
 from app.features.knowledge.admin_router import router as knowledge_admin_router
+from app.features.letters.router import router as letters_router
 from app.features.users.router import router as users_router
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
 from app.integrations.leaked_passwords.have_i_been_pwned import (
     HaveIBeenPwnedLeakedPasswordChecker,
 )
 from app.integrations.storage.supabase import SupabaseStorageAdapter
+from app.worker.celery_app import celery_app
+from app.worker.task_sender import CeleryTaskSender
 
 # CORS rules (SECURITY §12, MEMORY D-112). Only the methods of API_DESIGN.
 # Only the headers the frontend sends: the login token and the body type.
@@ -190,6 +193,10 @@ def create_app() -> FastAPI:
         str(settings.supabase_url), settings.supabase_secret_key
     )
 
+    # One sender for the tasks of the worker. Creating it makes no call; every
+    # send opens its own connection to the queue.
+    application.state.background_task_sender = CeleryTaskSender(celery_app)
+
     # The one-time download tokens are in the same Redis (SECURITY §7).
     application.state.download_token_store = RedisDownloadTokenStore(redis_client)
 
@@ -253,6 +260,7 @@ def create_app() -> FastAPI:
     application.include_router(authorities_admin_router, prefix="/api/v1/admin")
     application.include_router(knowledge_admin_router, prefix="/api/v1/admin")
     application.include_router(downloads_router, prefix="/api/v1")
+    application.include_router(letters_router, prefix="/api/v1")
 
     return application
 

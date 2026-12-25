@@ -13,6 +13,7 @@ The monthly limits are below (PRD B-07, B-08). They use the repository module
 directly, and `billing.service` gives them the current plan.
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Protocol
@@ -284,6 +285,56 @@ async def get_monthly_usage(
         # The end of the range is the start of the next month in Berlin.
         resets_on=get_berlin_calendar_day(month_range.end),
     )
+
+
+async def start_uploaded_letter_transaction(
+    database_session: AsyncSession, *, user_id: UUID, letter_id: UUID, now: datetime
+) -> None:
+    """Save that the user has uploaded a letter. From now on it counts.
+
+    Call it in the same database transaction as `check_total_monthly_limit`
+    and with the same `now`, or the check looks at another month.
+
+    Args:
+        database_session: The session that also saves the letter.
+        user_id: The user who uploads.
+        letter_id: The new letter.
+        now: The time of the limit check.
+    """
+    await repository.add_uploaded_letter_transaction(
+        database_session, user_id, letter_id, now
+    )
+
+
+async def fail_transaction_of_letter(
+    database_session: AsyncSession, letter_id: UUID
+) -> None:
+    """Take a letter out of the monthly limit, because its work failed.
+
+    Call it before the letter is deleted. Later nothing links the two.
+
+    Args:
+        database_session: The session of the caller.
+        letter_id: The letter.
+    """
+    await repository.set_transaction_of_letter_failed(database_session, letter_id)
+
+
+async def get_transaction_numbers(
+    database_session: AsyncSession, letter_ids: Collection[UUID]
+) -> dict[UUID, str]:
+    """Return the transaction numbers of letters, with one query for all.
+
+    The caller has checked before that the letters belong to the user.
+
+    Args:
+        database_session: The session of the current request.
+        letter_ids: The letters.
+
+    Returns:
+        The number per letter id, for example `TX-2026-000123`.
+    """
+    return await repository.list_transaction_numbers(database_session, letter_ids)
 
 
 def _get_month_range(moment: datetime) -> UtcTimeRange:

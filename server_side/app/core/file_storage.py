@@ -77,8 +77,78 @@ async def store_encrypted_file(
         StorageAdapterError: The storage refuses the file or cannot be
             reached (`StorageUnavailableError`, temporary).
     """
+    storage_path = build_personal_file_path(
+        bucket, user_id=user_id, letter_id=letter_id
+    )
+    await store_encrypted_file_at_path(
+        file_content,
+        bucket,
+        storage_path,
+        storage_adapter=storage_adapter,
+        encryption_keys=encryption_keys,
+    )
+    return storage_path
+
+
+def build_personal_file_path(
+    bucket: StorageBucket, *, user_id: UUID, letter_id: UUID | None
+) -> str:
+    """Build a new path for a file with personal data.
+
+    With it, a caller can save the path in its row before it stores the file
+    with `store_encrypted_file_at_path`. So a file never exists without a row
+    that names it.
+
+    Args:
+        bucket: `letters`, `replies` or `exports`.
+        user_id: The user that the file belongs to.
+        letter_id: The letter that the file belongs to. `None` for an export,
+            because it belongs to no letter.
+
+    Returns:
+        The path. Its last part is random, so every call gives a new one.
+
+    Raises:
+        StorageBucketNotAllowedError: The bucket is `sources`.
+        ValueError: The letter id is missing or not allowed for the bucket.
+    """
     _check_bucket_is_encrypted(bucket)
-    storage_path = _build_personal_file_path(bucket, user_id, letter_id)
+
+    # A letter or reply without its letter id, or an export with one, is a
+    # mistake in our code.
+    if bucket in LETTER_FILE_BUCKETS:
+        if letter_id is None:
+            raise ValueError("A letter or reply file needs a letter id.")
+        return f"{user_id}/{letter_id}/{uuid4()}"
+    if letter_id is not None:
+        raise ValueError("An export has no letter id.")
+    return f"{user_id}/{uuid4()}"
+
+
+async def store_encrypted_file_at_path(
+    file_content: bytes,
+    bucket: StorageBucket,
+    storage_path: str,
+    *,
+    storage_adapter: StorageAdapter,
+    encryption_keys: EncryptionKeys,
+) -> None:
+    """Encrypt a file with personal data and store it under a given path.
+
+    Args:
+        file_content: The original bytes of the file.
+        bucket: `letters`, `replies` or `exports`.
+        storage_path: The path from `build_personal_file_path`. The encryption
+            binds the file to it, so it opens under no other path.
+        storage_adapter: Stores the encrypted bytes.
+        encryption_keys: The keys; the current version is used.
+
+    Raises:
+        StorageBucketNotAllowedError: The bucket is `sources`.
+        StorageAdapterError: The storage refuses the file or cannot be
+            reached (`StorageUnavailableError`, temporary).
+    """
+    _check_bucket_is_encrypted(bucket)
 
     # Encryption of a large file keeps the processor busy, so it runs in a
     # thread and the event loop stays free (RULES §4.3).
@@ -86,7 +156,6 @@ async def store_encrypted_file(
         encrypt_file_content, file_content, bucket.value, storage_path, encryption_keys
     )
     await storage_adapter.upload_file(bucket, storage_path, encrypted_content)
-    return storage_path
 
 
 async def read_encrypted_file(
@@ -191,17 +260,3 @@ def _check_bucket_is_public(bucket: StorageBucket) -> None:
         raise StorageBucketNotAllowedError(
             "Files with personal data must be stored encrypted."
         )
-
-
-def _build_personal_file_path(
-    bucket: StorageBucket, user_id: UUID, letter_id: UUID | None
-) -> str:
-    # A letter or reply without its letter id, or an export with one, is a
-    # mistake in our code. The random last part makes every path new.
-    if bucket in LETTER_FILE_BUCKETS:
-        if letter_id is None:
-            raise ValueError("A letter or reply file needs a letter id.")
-        return f"{user_id}/{letter_id}/{uuid4()}"
-    if letter_id is not None:
-        raise ValueError("An export has no letter id.")
-    return f"{user_id}/{uuid4()}"

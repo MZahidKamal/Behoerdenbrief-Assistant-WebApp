@@ -1,6 +1,6 @@
 """Database queries of the `authorities` feature (ARCHITECTURE §5)."""
 
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from uuid import UUID
 
 from sqlalchemy import select
@@ -71,6 +71,24 @@ async def list_all_authorities(database_session: AsyncSession) -> list[Authority
         All authorities, in no fixed order.
     """
     authorities = await database_session.scalars(select(Authority))
+    return list(authorities)
+
+
+async def list_authorities_by_ids(
+    database_session: AsyncSession, authority_ids: Collection[UUID]
+) -> list[Authority]:
+    """Load the authorities with these ids, active or not.
+
+    Args:
+        database_session: The session of the current request.
+        authority_ids: The authority ids.
+
+    Returns:
+        The found authorities, in no fixed order.
+    """
+    authorities = await database_session.scalars(
+        select(Authority).where(Authority.id.in_(authority_ids))
+    )
     return list(authorities)
 
 

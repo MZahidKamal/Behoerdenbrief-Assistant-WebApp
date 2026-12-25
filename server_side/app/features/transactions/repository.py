@@ -5,11 +5,12 @@ written in the caller's transaction (RULES §4.2, §6). There is no function tha
 changes or deletes a token usage or a tool call (DATA_MODEL §5).
 """
 
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.date_and_time import UtcTimeRange
@@ -19,6 +20,8 @@ from app.features.transactions.constants import (
     TokenUsageOperationType,
     ToolCallerType,
     ToolCallOperationType,
+    TransactionKind,
+    TransactionStatus,
 )
 from app.features.transactions.models import LlmToolCall, TokenUsage, Transaction
 from app.integrations.llm.tools import ToolErrorCode
@@ -244,3 +247,67 @@ async def find_transaction_owner_and_start(
     )
     row = rows.one_or_none()
     return None if row is None else (row.user_id, row.started_at)
+
+
+async def add_uploaded_letter_transaction(
+    database_session: AsyncSession, user_id: UUID, letter_id: UUID, started_at: datetime
+) -> None:
+    """Insert the running transaction of a new uploaded letter.
+
+    Args:
+        database_session: The session that also saves the letter.
+        user_id: The user who uploads.
+        letter_id: The new letter.
+        started_at: The time of the upload. It decides the month of the limit.
+    """
+    database_session.add(
+        Transaction(
+            transaction_kind=TransactionKind.UPLOADED_LETTER,
+            user_id=user_id,
+            letter_id=letter_id,
+            transaction_status=TransactionStatus.STARTED,
+            started_at=started_at,
+        )
+    )
+    await database_session.flush()
+
+
+async def set_transaction_of_letter_failed(
+    database_session: AsyncSession, letter_id: UUID
+) -> None:
+    """Set the transaction of a letter to `failed`, so it no longer counts.
+
+    Args:
+        database_session: The session of the caller.
+        letter_id: The letter. It must still exist, because a deleted letter
+            has no link to its transaction any more.
+    """
+    await database_session.execute(
+        update(Transaction)
+        .where(Transaction.letter_id == letter_id)
+        .values(transaction_status=TransactionStatus.FAILED)
+    )
+
+
+async def list_transaction_numbers(
+    database_session: AsyncSession, letter_ids: Collection[UUID]
+) -> dict[UUID, str]:
+    """Read the transaction numbers of letters with one query.
+
+    Args:
+        database_session: The session to read with.
+        letter_ids: The letters.
+
+    Returns:
+        The number per letter id.
+    """
+    rows = await database_session.execute(
+        select(Transaction.letter_id, Transaction.transaction_number).where(
+            Transaction.letter_id.in_(letter_ids)
+        )
+    )
+    return {
+        letter_id: transaction_number
+        for letter_id, transaction_number in rows
+        if letter_id is not None
+    }

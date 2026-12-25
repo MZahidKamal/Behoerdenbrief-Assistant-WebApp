@@ -5,6 +5,7 @@ the database (`tests/integration/features/letters/`).
 """
 
 from enum import StrEnum
+from typing import Final
 
 
 class LetterKind(StrEnum):
@@ -61,6 +62,28 @@ class LetterErrorCode(StrEnum):
     INVALID_LLM_OUTPUT = "invalid_llm_output"
     LLM_UNAVAILABLE = "llm_unavailable"
     INTERNAL_ERROR = "internal_error"
+
+
+# The user can start the work again after these errors (API_DESIGN §3.4). After
+# the others, the same pages would fail again.
+RETRYABLE_LETTER_ERROR_CODES: Final = frozenset(
+    {
+        LetterErrorCode.INVALID_LLM_OUTPUT,
+        LetterErrorCode.LLM_UNAVAILABLE,
+        LetterErrorCode.INTERNAL_ERROR,
+    }
+)
+
+# The only field of the upload form (API_DESIGN §4.5).
+LETTER_PAGES_FIELD_NAME: Final = "pages"
+
+# The time to encrypt and store all files of one upload together. The adapter
+# has its own limit per file, and ten slow files would add up.
+LETTER_STORAGE_TIMEOUT_SECONDS: Final = 120.0
+
+# The full name of the background task. The service cannot import it from
+# `tasks.py`, because that module imports the worker.
+PROCESS_LETTER_TASK_NAME: Final = "app.features.letters.tasks.process_letter"
 
 
 class LetterPageContentType(StrEnum):

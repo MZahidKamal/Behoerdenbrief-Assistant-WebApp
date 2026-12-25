@@ -106,16 +106,19 @@ async def read_source(
         return await session.get(KnowledgeSource, knowledge_source_id)
 
 
-async def wait_until_a_statement_waits(engine: AsyncEngine) -> None:
-    """Wait until one statement in the TestDB waits for another transaction.
+async def wait_until_a_statement_waits(
+    engine: AsyncEngine, statement_count: int = 1
+) -> None:
+    """Wait until statements in the TestDB wait for another transaction.
 
-    So a test knows that two requests really overlap.
+    So a test knows that its requests really overlap.
 
     Args:
         engine: The engine for the TestDB.
+        statement_count: How many statements must wait at the same time.
 
     Raises:
-        TimeoutError: No statement waits after 10 seconds.
+        TimeoutError: Not enough statements wait after 10 seconds.
     """
     async with (
         asyncio.timeout(10),
@@ -130,7 +133,7 @@ async def wait_until_a_statement_waits(engine: AsyncEngine) -> None:
                     "AND activity.datname = current_database()"
                 )
             )
-            if result.scalar_one() > 0:
+            if result.scalar_one() >= statement_count:
                 return
             # Postgres shows the same activity until the transaction ends.
             await connection.rollback()

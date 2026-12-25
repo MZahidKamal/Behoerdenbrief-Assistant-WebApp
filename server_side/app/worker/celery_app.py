@@ -29,10 +29,13 @@ TASK_AND_RESULT_SERIALIZER = "json"
 VISIBILITY_TIMEOUT_SECONDS = 60 * 60
 
 # The modules whose tasks the worker loads at its start. A feature with
-# background tasks adds its module here, for example
-# "app.features.letters.tasks". These are names and no imports, because each of
-# these modules imports `celery_app` from this file.
-TASK_MODULES = ("app.worker.maintenance_tasks", "app.features.billing.tasks")
+# background tasks adds its module here. These are names and no imports,
+# because each of these modules imports `celery_app` from this file.
+TASK_MODULES = (
+    "app.worker.maintenance_tasks",
+    "app.features.billing.tasks",
+    "app.features.letters.tasks",
+)
 
 # The full names of the jobs, because this file cannot import them.
 RESTART_STUCK_WORK_TASK_NAME = (

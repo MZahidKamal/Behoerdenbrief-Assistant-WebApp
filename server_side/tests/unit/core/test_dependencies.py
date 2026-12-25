@@ -14,6 +14,7 @@ from app.core.config import load_settings
 from app.core.dependencies import (
     get_access_token_verifier,
     get_authentication_adapter,
+    get_background_task_sender,
     get_client_identifier,
     get_clock,
     get_database_session_factory,
@@ -37,6 +38,7 @@ from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
 )
 from tests.support.manual_clock import ManualClock
+from tests.support.recorded_task_sender import RecordedTaskSender
 
 pytestmark = [allure.feature("server")]
 
@@ -174,6 +176,12 @@ TEST_ENCRYPTION_KEYS = EncryptionKeys(
             id="storage_adapter",
         ),
         pytest.param(
+            get_background_task_sender,
+            "background_task_sender",
+            RecordedTaskSender(),
+            id="background_task_sender",
+        ),
+        pytest.param(
             get_download_token_store,
             "download_token_store",
             InMemoryDownloadTokenStore(),
@@ -240,6 +248,20 @@ def test_app_state_getter_returns_value_when_app_state_has_it(
             object(),
             "no storage adapter",
             id="storage_object",
+        ),
+        pytest.param(
+            get_background_task_sender,
+            "background_task_sender",
+            None,
+            "no background task sender",
+            id="task_sender_missing",
+        ),
+        pytest.param(
+            get_background_task_sender,
+            "background_task_sender",
+            object(),
+            "no background task sender",
+            id="task_sender_object",
         ),
         pytest.param(
             get_download_token_store,
