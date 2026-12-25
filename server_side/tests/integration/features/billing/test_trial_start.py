@@ -328,6 +328,52 @@ async def test_missing_trials_start_now_and_only_once(
     assert len(await _read_subscriptions(session, paid_user_id)) == 1
 
 
+async def test_missing_trials_do_not_count_a_trial_of_another_request(
+    test_database_session: AsyncSession, migrated_test_database_url: SecretStr
+) -> None:
+    allure.dynamic.story(TRIAL_START_STORY)
+
+    # Arrange
+    await add_new_plan(test_database_session, PlanType.TRIAL)
+    user_id = (await add_new_user(test_database_session)).id
+    await test_database_session.commit()
+
+    engine = create_database_engine(migrated_test_database_url)
+    create_session = create_session_factory(engine)
+    try:
+        async with (
+            asyncio.timeout(MAXIMUM_WAIT_SECONDS),
+            create_session() as request_session,
+            create_session() as command_session,
+        ):
+            # Act: the trial of the request is saved, but not committed yet. So
+            # the command does not see it and waits at the unique index.
+            await start_trial_if_eligible(
+                request_session,
+                user_id,
+                previous_user_id=None,
+                completed_at=COMPLETED_AT,
+            )
+            command = asyncio.create_task(
+                start_missing_trials(
+                    command_session, [user_id], COMPLETED_AT + timedelta(days=1)
+                )
+            )
+            await wait_until_a_statement_waits(engine)
+            await request_session.commit()
+            started_count = await command
+            await command_session.commit()
+    finally:
+        await engine.dispose()
+
+    # Assert
+    assert started_count == 0
+    subscriptions = await _read_subscriptions(test_database_session, user_id)
+    assert [subscription.current_period_start for subscription in subscriptions] == [
+        COMPLETED_AT
+    ]
+
+
 async def test_missing_trials_need_an_active_trial_plan(
     test_database_session: AsyncSession,
 ) -> None:
