@@ -14,7 +14,7 @@ from uuid import UUID
 
 import allure
 import pytest
-from sqlalchemy import func, insert, select, text
+from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -285,6 +285,78 @@ async def test_many_paid_and_inactive_trial_plans_are_accepted(
     assert await count_rows(test_database_session, Plan) == 5
 
 
+# --- The type never changes ---
+
+
+@pytest.mark.parametrize(
+    ("plan_type", "changed_values"),
+    [
+        ("trial", {"plan_type": "paid", "trial_duration_days": None}),
+        ("paid", {"plan_type": "trial", "trial_duration_days": 14}),
+    ],
+    ids=["trial_to_paid", "paid_to_trial"],
+)
+async def test_change_of_the_plan_type_is_rejected(
+    test_database_session: AsyncSession,
+    plan_type: str,
+    changed_values: dict[str, object],
+) -> None:
+    allure.dynamic.story("API_DESIGN §5.5")
+
+    # Arrange
+    await add_new_plan(test_database_session, plan_type)
+
+    # Act: the duration changes too, so the new row breaks no other rule.
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session, update(Plan).values(changed_values)
+    )
+
+    # Assert
+    assert sqlstate == TRIGGER_ERROR_SQLSTATE
+
+
+@pytest.mark.parametrize(
+    ("plan_type", "changed_values"),
+    [
+        ("paid", {"display_name": "Another invented name"}),
+        ("paid", {"transaction_limit": 25}),
+        ("paid", {"limit_scope": "per_authority"}),
+        ("paid", {"chat_message_limit_per_letter": 0}),
+        ("paid", {"stripe_product_id": "prod_1"}),
+        ("paid", {"is_active": False}),
+        ("trial", {"trial_duration_days": 21}),
+    ],
+    ids=[
+        "name",
+        "transaction_limit",
+        "limit_scope",
+        "chat_limit",
+        "stripe_product_id",
+        "is_active",
+        "trial_duration",
+    ],
+)
+async def test_change_of_the_other_plan_columns_is_allowed(
+    test_database_session: AsyncSession,
+    plan_type: str,
+    changed_values: dict[str, object],
+) -> None:
+    allure.dynamic.story("AD-11")
+
+    # Arrange
+    plan = await add_new_plan(test_database_session, plan_type)
+
+    # Act
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session, update(Plan).values(changed_values)
+    )
+
+    # Assert
+    assert sqlstate is None
+    await test_database_session.refresh(plan)
+    assert {name: getattr(plan, name) for name in changed_values} == changed_values
+
+
 # --- Never deleted ---
 
 
@@ -325,7 +397,7 @@ async def test_update_plan_sets_updated_at(test_database_session: AsyncSession) 
     assert plan.updated_at == current_time
 
 
-async def test_plans_table_has_both_triggers(
+async def test_plans_table_has_the_triggers_of_the_data_model(
     test_database_session: AsyncSession,
 ) -> None:
     allure.dynamic.story("DATA_MODEL §9")
@@ -338,6 +410,9 @@ async def test_plans_table_has_both_triggers(
         "CREATE TRIGGER reject_delete_on_plans "
         "BEFORE DELETE ON public.plans "
         "FOR EACH ROW EXECUTE FUNCTION reject_delete()",
+        "CREATE TRIGGER reject_update_on_plans "
+        "BEFORE UPDATE OF plan_type ON public.plans "
+        "FOR EACH ROW EXECUTE FUNCTION reject_update()",
         "CREATE TRIGGER set_updated_at_on_plans "
         "BEFORE UPDATE ON public.plans "
         "FOR EACH ROW EXECUTE FUNCTION set_updated_at()",

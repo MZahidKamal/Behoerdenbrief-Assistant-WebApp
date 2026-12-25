@@ -15,7 +15,8 @@ from uuid import UUID, uuid4
 
 import allure
 import pytest
-from sqlalchemy import delete, func, insert, select, text
+from sqlalchemy import delete, func, insert, select, text, update
+from sqlalchemy.dialects import postgresql
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -546,6 +547,209 @@ async def test_delete_subscription_is_rejected(
     assert await count_rows(test_database_session, Subscription) == 1
 
 
+# --- The user and the kind never change ---
+
+
+@pytest.mark.parametrize("subscription_status", ["trialing", "expired", "active"])
+async def test_change_of_the_user_is_rejected(
+    test_database_session: AsyncSession, subscription_status: str
+) -> None:
+    allure.dynamic.story(ONE_TRIAL_STORY)
+
+    # Arrange: the other user has no subscription, so no other rule is broken.
+    await add_new_subscription(test_database_session, subscription_status)
+    other_user = await add_new_user(test_database_session)
+
+    # Act
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session, update(Subscription).values(user_id=other_user.id)
+    )
+
+    # Assert
+    assert sqlstate == TRIGGER_ERROR_SQLSTATE
+
+
+@pytest.mark.parametrize("trial_status", TRIAL_STATUSES)
+async def test_trial_never_becomes_paid_and_blocks_a_second_trial(
+    test_database_session: AsyncSession, trial_status: str
+) -> None:
+    allure.dynamic.story(ONE_TRIAL_STORY)
+
+    # Arrange
+    trial = await add_new_subscription(test_database_session, trial_status)
+    user_id, trial_plan_id = trial.user_id, trial.plan_id
+    plan_price = await add_new_plan_price(test_database_session, "synced")
+
+    # Act: all columns of a paid row together, so no other rule is broken.
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session,
+        update(Subscription).values(
+            is_trial=False,
+            subscription_status="active",
+            plan_id=plan_price.plan_id,
+            plan_price_id=plan_price.id,
+            stripe_subscription_id="sub_1",
+        ),
+    )
+
+    # Assert: the old trial still counts.
+    assert sqlstate == TRIGGER_ERROR_SQLSTATE
+    with pytest.raises(IntegrityError, match="uq_subscriptions_user_id_trial"):
+        await add_and_flush(
+            test_database_session, build_subscription(user_id, trial_plan_id)
+        )
+
+
+async def test_paid_subscription_never_becomes_a_trial(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story("DATA_MODEL §5")
+
+    # Arrange
+    await add_new_subscription(test_database_session, "active")
+    trial_plan = await add_new_plan(test_database_session, "trial")
+
+    # Act: all columns of a trial together, so no other rule is broken.
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session,
+        update(Subscription).values(
+            is_trial=True,
+            subscription_status="trialing",
+            plan_id=trial_plan.id,
+            plan_price_id=None,
+            stripe_subscription_id=None,
+            payment_method_type=None,
+        ),
+    )
+
+    # Assert
+    assert sqlstate == TRIGGER_ERROR_SQLSTATE
+
+
+@pytest.mark.parametrize(
+    ("subscription_status", "changed_values"),
+    [
+        ("trialing", {"subscription_status": "expired"}),
+        ("trialing", {"trial_ending_email_sent_at": INVENTED_EVENT_TIME}),
+        ("active", {"subscription_status": "past_due"}),
+        ("past_due", {"subscription_status": "active"}),
+        (
+            "active",
+            {"subscription_status": "canceled", "canceled_at": INVENTED_EVENT_TIME},
+        ),
+        ("active", {"payment_method_type": "paypal"}),
+        (
+            "active",
+            {
+                "current_period_start": datetime(2026, 2, 4, 9, 0, tzinfo=UTC),
+                "current_period_end": datetime(2026, 3, 4, 9, 0, tzinfo=UTC),
+            },
+        ),
+    ],
+    ids=[
+        "trial_expires",
+        "trial_email",
+        "active_to_past_due",
+        "past_due_to_active",
+        "active_to_canceled",
+        "payment_method",
+        "new_period",
+    ],
+)
+async def test_change_of_the_other_subscription_columns_is_allowed(
+    test_database_session: AsyncSession,
+    subscription_status: str,
+    changed_values: dict[str, object],
+) -> None:
+    allure.dynamic.story("DATA_MODEL §11")
+
+    # Arrange
+    subscription = await add_new_subscription(
+        test_database_session, subscription_status
+    )
+
+    # Act
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session, update(Subscription).values(changed_values)
+    )
+
+    # Assert
+    assert sqlstate is None
+    await test_database_session.refresh(subscription)
+    assert {
+        name: getattr(subscription, name) for name in changed_values
+    } == changed_values
+
+
+async def test_change_to_another_plan_with_its_price_is_allowed(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story("DATA_MODEL §4")
+
+    # Arrange
+    subscription = await add_new_subscription(test_database_session, "active")
+    new_price = await add_new_plan_price(test_database_session, "synced")
+
+    # Act
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session,
+        update(Subscription).values(
+            plan_id=new_price.plan_id, plan_price_id=new_price.id
+        ),
+    )
+
+    # Assert
+    assert sqlstate is None
+    await test_database_session.refresh(subscription)
+    assert subscription.plan_id == new_price.plan_id
+    assert subscription.plan_price_id == new_price.id
+
+
+@pytest.mark.parametrize(
+    ("updated_column_names", "expected_sqlstate"),
+    [
+        (["subscription_status"], None),
+        (["subscription_status", "user_id"], TRIGGER_ERROR_SQLSTATE),
+        (["subscription_status", "is_trial"], TRIGGER_ERROR_SQLSTATE),
+    ],
+    ids=["status_only", "with_user_id", "with_is_trial"],
+)
+async def test_upsert_is_rejected_when_it_names_a_fixed_column(
+    test_database_session: AsyncSession,
+    updated_column_names: list[str],
+    expected_sqlstate: str | None,
+) -> None:
+    allure.dynamic.story("DATA_MODEL §9")
+
+    # Arrange: the same subscription again, only with another status.
+    subscription = await add_new_subscription(
+        test_database_session, "active", stripe_subscription_id="sub_1"
+    )
+    insert_statement = postgresql.insert(Subscription).values(
+        build_subscription_column_values(
+            subscription.user_id,
+            subscription.plan_id,
+            subscription.plan_price_id,
+            "past_due",
+            stripe_subscription_id="sub_1",
+        )
+    )
+
+    # Act
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session,
+        insert_statement.on_conflict_do_update(
+            index_elements=["stripe_subscription_id"],
+            set_={
+                name: insert_statement.excluded[name] for name in updated_column_names
+            },
+        ),
+    )
+
+    # Assert: the trigger looks at the named columns, not at their values.
+    assert sqlstate == expected_sqlstate
+
+
 # --- What the migration built ---
 
 
@@ -569,7 +773,7 @@ async def test_update_subscription_sets_updated_at(
     assert trial.updated_at == current_time
 
 
-async def test_subscriptions_table_has_both_triggers(
+async def test_subscriptions_table_has_the_triggers_of_the_data_model(
     test_database_session: AsyncSession,
 ) -> None:
     allure.dynamic.story("DATA_MODEL §9")
@@ -584,6 +788,9 @@ async def test_subscriptions_table_has_both_triggers(
         "CREATE TRIGGER reject_delete_on_subscriptions "
         "BEFORE DELETE ON public.subscriptions "
         "FOR EACH ROW EXECUTE FUNCTION reject_delete()",
+        "CREATE TRIGGER reject_update_on_subscriptions "
+        "BEFORE UPDATE OF user_id, is_trial ON public.subscriptions "
+        "FOR EACH ROW EXECUTE FUNCTION reject_update()",
         "CREATE TRIGGER set_updated_at_on_subscriptions "
         "BEFORE UPDATE ON public.subscriptions "
         "FOR EACH ROW EXECUTE FUNCTION set_updated_at()",

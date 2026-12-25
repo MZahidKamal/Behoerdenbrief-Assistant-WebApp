@@ -2,7 +2,8 @@
 
 1. Create the table with its checks, foreign keys and indexes.
 2. Close the table for the Data API roles (DATA_MODEL §8).
-3. Attach the triggers that set `updated_at` and reject every DELETE (§5, §9).
+3. Attach the triggers that set `updated_at`, keep the user and the subscription
+   of an invoice, and reject every DELETE (§5, §9).
 
 Revision ID: 73e2803ef21a
 Revises: 01bc354bc79a
@@ -130,6 +131,14 @@ def upgrade() -> None:
         "CREATE TRIGGER set_updated_at_on_invoices "
         "BEFORE UPDATE ON public.invoices "
         "FOR EACH ROW EXECUTE FUNCTION public.set_updated_at()"
+    )
+    # An invoice stays with its user and its subscription (DATA_MODEL §5). The
+    # trigger also fires when an UPDATE names one of the columns with its old
+    # value.
+    op.execute(
+        "CREATE TRIGGER reject_update_on_invoices "
+        "BEFORE UPDATE OF user_id, subscription_id ON public.invoices "
+        "FOR EACH ROW EXECUTE FUNCTION public.reject_update()"
     )
     # Invoices are never deleted (DATA_MODEL §5).
     op.execute(

@@ -41,8 +41,9 @@ from app.features.billing.constants import (
 class Plan(Base):
     """One plan with its limits: the free trial or a paid plan (DATA_MODEL §3.8).
 
-    A plan is never deleted, only deactivated: the trigger in the migration
-    rejects every DELETE.
+    A plan is never deleted, only deactivated, and its type never changes. A
+    trigger in the migration rejects every DELETE. Another one rejects every
+    UPDATE that names `plan_type`, also with the old value.
     """
 
     __tablename__ = "plans"
@@ -185,9 +186,10 @@ class PlanPrice(Base):
 class Subscription(Base):
     """The trial of a user, or one paid subscription (DATA_MODEL §3.8, §5).
 
-    Both are separate rows: a trial never turns into a paid row. A row is never
-    deleted, because a user without the trial row would get a second trial. The
-    trigger in the migration rejects every DELETE.
+    Both are separate rows: a trial never turns into a paid row, and a row never
+    moves to another user or gets deleted. Otherwise a user could get a second
+    trial. A trigger in the migration rejects every DELETE. Another one rejects
+    every UPDATE that names `user_id` or `is_trial`, also with the old value.
 
     The database accepts two running paid subscriptions of one user. Stripe
     could have taken the money already, and then our record must not be refused.
@@ -307,7 +309,9 @@ class Subscription(Base):
 class Invoice(Base):
     """One invoice that Stripe created (DATA_MODEL §3.8, §5).
 
-    A row is never deleted: the trigger in the migration rejects every DELETE.
+    A row is never deleted and always stays with its user and its subscription.
+    A trigger in the migration rejects every DELETE. Another one rejects every
+    UPDATE that names `user_id` or `subscription_id`, also with the old value.
     """
 
     __tablename__ = "invoices"

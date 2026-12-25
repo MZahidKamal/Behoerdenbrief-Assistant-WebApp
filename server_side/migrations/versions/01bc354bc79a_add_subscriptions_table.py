@@ -2,7 +2,8 @@
 
 1. Create the table with its checks, foreign keys and indexes.
 2. Close the table for the Data API roles (DATA_MODEL §8).
-3. Attach the triggers that set `updated_at` and reject every DELETE (§5, §9).
+3. Attach the triggers that set `updated_at`, keep the user and the kind of a
+   row, and reject every DELETE (§5, §9).
 
 Revision ID: 01bc354bc79a
 Revises: 2e6bee0e8fee
@@ -174,6 +175,14 @@ def upgrade() -> None:
         "CREATE TRIGGER set_updated_at_on_subscriptions "
         "BEFORE UPDATE ON public.subscriptions "
         "FOR EACH ROW EXECUTE FUNCTION public.set_updated_at()"
+    )
+    # A trial row that becomes a paid row, or moves to another user, would make
+    # the way free for a second trial (DATA_MODEL §5). The trigger also fires
+    # when an UPDATE names one of the columns with its old value.
+    op.execute(
+        "CREATE TRIGGER reject_update_on_subscriptions "
+        "BEFORE UPDATE OF user_id, is_trial ON public.subscriptions "
+        "FOR EACH ROW EXECUTE FUNCTION public.reject_update()"
     )
     # Without the row of the old trial, a user would get a second one.
     op.execute(

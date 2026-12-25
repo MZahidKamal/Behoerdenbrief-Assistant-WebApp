@@ -2,7 +2,8 @@
 
 1. Create the table with its checks and indexes.
 2. Close the table for the Data API roles (DATA_MODEL §8).
-3. Attach the triggers that set `updated_at` and reject every DELETE (§5, §9).
+3. Attach the triggers that set `updated_at`, keep the type of a plan and reject
+   every DELETE (§5, §9).
 
 Revision ID: e5add80403be
 Revises: fb81b5bbd5ca
@@ -117,6 +118,14 @@ def upgrade() -> None:
         "CREATE TRIGGER set_updated_at_on_plans "
         "BEFORE UPDATE ON public.plans "
         "FOR EACH ROW EXECUTE FUNCTION public.set_updated_at()"
+    )
+    # A trial plan never becomes a paid plan or the other way round (API_DESIGN
+    # §5.5). The trigger also fires when an UPDATE names the column with its old
+    # value.
+    op.execute(
+        "CREATE TRIGGER reject_update_on_plans "
+        "BEFORE UPDATE OF plan_type ON public.plans "
+        "FOR EACH ROW EXECUTE FUNCTION public.reject_update()"
     )
     # A plan is only deactivated, never deleted (API_DESIGN §5.5).
     op.execute(

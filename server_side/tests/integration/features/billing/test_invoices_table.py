@@ -15,7 +15,7 @@ from uuid import UUID, uuid4
 
 import allure
 import pytest
-from sqlalchemy import func, insert, select, text
+from sqlalchemy import func, insert, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,6 +27,7 @@ from tests.factories.billing import (
     INVENTED_PERIOD_START,
     build_invoice,
     build_invoice_column_values,
+    build_subscription,
 )
 from tests.support.database_errors import get_sqlstate_of_statement
 from tests.support.database_rows import (
@@ -356,6 +357,74 @@ async def test_delete_invoice_is_rejected(
     assert await count_rows(test_database_session, Invoice) == 1
 
 
+# --- The user and the subscription never change ---
+
+
+async def test_change_of_the_subscription_of_an_invoice_is_rejected(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story("DATA_MODEL §5")
+
+    # Arrange: both subscriptions have the same user, so no other rule is broken.
+    subscription = await add_new_subscription(test_database_session, "active")
+    second_subscription = build_subscription(
+        subscription.user_id, subscription.plan_id, subscription.plan_price_id
+    )
+    await add_and_flush(test_database_session, second_subscription)
+    await add_and_flush(
+        test_database_session, build_invoice(subscription.user_id, subscription.id)
+    )
+
+    # Act
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session,
+        update(Invoice).values(subscription_id=second_subscription.id),
+    )
+
+    # Assert
+    assert sqlstate == TRIGGER_ERROR_SQLSTATE
+
+
+async def test_change_of_the_user_of_an_invoice_is_rejected(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story("DATA_MODEL §5")
+
+    # Arrange
+    await add_new_invoice(test_database_session)
+    other_user = await add_new_user(test_database_session)
+
+    # Act: the foreign key over both columns would refuse this change too. The
+    # trigger runs first, so its own error code proves that it did the work.
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session, update(Invoice).values(user_id=other_user.id)
+    )
+
+    # Assert
+    assert sqlstate == TRIGGER_ERROR_SQLSTATE
+
+
+async def test_move_of_an_invoice_to_the_subscription_of_another_user_is_rejected(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story("DATA_MODEL §5")
+
+    # Arrange
+    await add_new_invoice(test_database_session)
+    other_subscription = await add_new_subscription(test_database_session, "active")
+
+    # Act: both columns together, so the foreign key is not broken.
+    sqlstate = await get_sqlstate_of_statement(
+        test_database_session,
+        update(Invoice).values(
+            user_id=other_subscription.user_id, subscription_id=other_subscription.id
+        ),
+    )
+
+    # Assert
+    assert sqlstate == TRIGGER_ERROR_SQLSTATE
+
+
 # --- Changes that Stripe sends ---
 
 
@@ -405,7 +474,7 @@ async def test_update_invoice_sets_updated_at(
 # --- What the migration built ---
 
 
-async def test_invoices_table_has_both_triggers(
+async def test_invoices_table_has_the_triggers_of_the_data_model(
     test_database_session: AsyncSession,
 ) -> None:
     allure.dynamic.story("DATA_MODEL §9")
@@ -420,6 +489,9 @@ async def test_invoices_table_has_both_triggers(
         "CREATE TRIGGER reject_delete_on_invoices "
         "BEFORE DELETE ON public.invoices "
         "FOR EACH ROW EXECUTE FUNCTION reject_delete()",
+        "CREATE TRIGGER reject_update_on_invoices "
+        "BEFORE UPDATE OF user_id, subscription_id ON public.invoices "
+        "FOR EACH ROW EXECUTE FUNCTION reject_update()",
         "CREATE TRIGGER set_updated_at_on_invoices "
         "BEFORE UPDATE ON public.invoices "
         "FOR EACH ROW EXECUTE FUNCTION set_updated_at()",
