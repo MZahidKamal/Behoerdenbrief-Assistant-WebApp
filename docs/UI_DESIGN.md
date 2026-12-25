@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.28
+**Document Version:** 0.29
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -174,7 +174,7 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 
 ### 7.1 Breakpoints and test widths
 
-| Name | Width | Tailwind | Layout |
+| Name | Width | Tailwind | Layout (planned; the navigation as built is in §7.2) |
 |---|---|---|---|
 | Desktop large | ≥ 1280 px | `xl` | Sidebar 256 px; content up to 1180 px; detail pages may show a right side column |
 | Desktop | 1024–1279 px | `lg` | Sidebar 256 px; one main content column |
@@ -188,6 +188,16 @@ Overlays follow the shadcn/ui defaults; own elements stay below them **(verify t
 - At 200 % zoom and 320 px width there is no horizontal scrolling, except inside admin tables (§12).
 
 ### 7.2 User area
+
+**Built today (basic part, TASKS T-458, MEMORY D-328); it replaces the table below until the final design round:**
+
+- One list of links with the look of the admin rail (`navigation-link` in `app/globals.css`); the open page has a fill, weight 500 and a 2 px line.
+- From 768 px: a horizontal bar in the page, under the site header, on the glass panel of the admin rail; not sticky; the page keeps its 1180 px. Items wrap to a second line, no text is cut.
+- Below 768 px: a bar fixed at the bottom of the window (layer 20), on `--card` without glass, icon 20 px above a `text-caption` label, each link at least 48 px high, plus the safe area of the phone. The page keeps the measured height of the bar free at its end and when the focus scrolls (WCAG 2.4.11).
+- The bottom bar is not shown while a text field has the focus. In a window under 448 px (28rem) high it is not fixed and stands in the page.
+- The page uses `viewport-fit=cover`; the body keeps the safe areas free on every page.
+
+**Planned for the final design round:**
 
 | Width | Navigation |
 |---|---|
@@ -451,3 +461,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-22 | 0.26 | §9.2: new Button variant `destructive-filled` and its use; type scale: `text-display` is also the page title of S-13; §11: S-13 uses the full content width, and a submit button keeps the focus in the field while it is pressed (TASKS T-446, T-456, MEMORY D-323, K-86) |
 | 2026-12-23 | 0.27 | §7.3: the navigation rail of the admin area as built, with the "Admin" label on top; type scale: `text-display` is also the title of the admin 2FA gate and the 404 page (TASKS T-449, T-447, MEMORY D-324) |
 | 2026-12-25 | 0.28 | §9.3: `ReadOnlyBanner` as built and the new `ProgressBar` (TASKS T-210, T-211, MEMORY D-327) |
+| 2026-12-25 | 0.29 | §7.2: the user-area navigation as built, a bar under the header and a bottom bar; the sidebar is planned for the final design round (TASKS T-458, MEMORY D-328) |

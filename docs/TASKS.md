@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.85
+**Document Version:** 1.86
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -2481,13 +2481,13 @@ Total: 459 tasks.
   - Learn: Partial updates
   - Note: Done on 2026-12-25: without the reminders, which come with T-317 (MEMORY D-226)
 
-- [ ] **T-458** · Frontend: user-area navigation
+- [x] **T-458** · Frontend: user-area navigation
   - Part: frontend
   - Done when: A basic navigation on every page of the user area with links only to the routes that exist (Home, Subscription, Profile), the current page marked, usable by keyboard and at 375 px; K-83 is done in the same package, because it is the next one with visual changes in shared parts; the visual baselines of the changed pages are new; component and E2E tests
   - Depends on: T-211
   - Read: SCREENS §2.1; UI_DESIGN §7; MEMORY K-67, K-83, D-327
   - Learn: A navigation that grows with the app
-  - Note: Until then the link card and the usage card of the home page are the only ways to `/profile` and `/subscription` (MEMORY D-327)
+  - Note: Done on 2026-12-25 (MEMORY D-328): a bar under the header from 768 px and a bottom bar below it, in place of the sidebar of SCREENS §2.1, which waits for the final design round; with K-83 and an own document title for every page. A task that builds a new page adds its item to `userNavigationItems` (T-237, T-240, T-322)
 
 - [ ] **T-237** · Frontend: add pages
   - Part: frontend
@@ -2495,7 +2495,7 @@ Total: 459 tasks.
   - Depends on: T-211, T-216, T-458
   - Read: PRD U-01–U-04, U-08; SCREENS S-10
   - Learn: File inputs and camera capture in the browser
-  - Note: For a read-only account (`is_read_only` of `GET /me`) the way to a new letter is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
+  - Note: For a read-only account (`is_read_only` of `GET /me`) the way to a new letter is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327). Add the item "New letter" to `userNavigationItems` (`client_side/features/users/user-navigation.ts`, MEMORY D-328)
 
 - [ ] **T-238** · Frontend: edit pages
   - Part: frontend
@@ -2519,6 +2519,7 @@ Total: 459 tasks.
   - Depends on: T-239, T-217
   - Read: PRD H-01; SCREENS S-11
   - Learn: Paginated lists
+  - Note: Add the item "Letters" to `userNavigationItems` (`client_side/features/users/user-navigation.ts`); it is then also marked on `/letters/[id]` (MEMORY D-328)
 
 - [ ] **T-241** · Frontend: processing status
   - Part: frontend
@@ -3200,6 +3201,7 @@ Total: 459 tasks.
   - Depends on: T-318, T-106
   - Read: PRD N-01–N-03; SCREENS S-14
   - Learn: Settings pages
+  - Note: Add the item "Reminders" to `userNavigationItems` (`client_side/features/users/user-navigation.ts`, MEMORY D-328)
 
 - [ ] **T-323** · Frontend: push permission and notifications
   - Part: frontend
@@ -3867,3 +3869,4 @@ Total: 459 tasks.
 | 2026-12-25 | 1.83 | T-215, T-216, T-217 and T-218 done (one package): upload, history and detail of a letter (MEMORY D-225); Notes in T-219 (placeholder, letters with missing files), T-408, T-409, T-230, T-280 and T-416 (fields of the detail answer), T-247 (fields of the history), T-234 and T-338 (deletion while an upload runs) |
 | 2026-12-25 | 1.84 | T-209, T-235 and T-236 done (one package, with the limit for uploads at the same time): plan and usage, view of an original page, deadline of the user (MEMORY D-226); Notes in T-219 (`is_letter_scanned`), T-239 (own time limit of the page for an upload) and T-317 (where the reminders are added) |
 | 2026-12-25 | 1.85 | T-210 and T-211 done (one package, with K-66 and K-105): subscription page, usage card, message after the profile completion, read-only banner (MEMORY D-327); new tasks T-458 (user-area navigation, before T-237, with K-83) and T-459 (landing page, before the launch); Notes in T-237, T-239, T-241, T-274, T-275, T-276 and T-283 (disabled actions of a read-only account); 459 tasks |
+| 2026-12-25 | 1.86 | T-458 done, with K-83 and the document titles (MEMORY D-328); Notes in T-237, T-240 and T-322: each adds its item to the navigation |
