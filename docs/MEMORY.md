@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.99
+**Document Version:** 2.00
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -2205,6 +2205,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-106 | On `/admin/sources` with a status filter, a poll can remove the card that has the focus, because its status changed (T-199) | To solve with T-201 |
 | K-107 | The words inside the native file field ("Choose File") come in the language of the browser, also on the Bengali page (T-200) | For the final design round |
 | K-108 | `build_chunks` dropped a heading without text ("Einkommensgrenze 565 Euro im Monat", "Frist: ein Monat") and the end of a title over 150 characters, so their words were in no chunk (T-181) | Done: every word of the cleaned blocks is in a title or a content of a chunk; tests with random texts keep it so (RAG §5.1). 2026-12-25 |
+| K-109 | `clean_pages` removes first or last lines of pages that differ only in their numbers, so amounts such as "Haushalt mit 2 Personen: 700 Euro" can be lost (T-179) | To fix in the first commit of the package with T-178, before anything uses this function; the rule is in the note of T-178 |
 
 ## 4. Models and Evaluation Results
 
@@ -2462,3 +2463,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.97 | D-326 (admin page for knowledge sources, query parameters and forms in the API client, basic form parts, T-199 and T-200); Status line on D-144; K-104 new and done |
 | 2026-12-24 | 1.98 | K-105 (a failed reload can close an admin page), K-106 (a poll can remove the focused card) and K-107 (words of the file field) new |
 | 2026-12-25 | 1.99 | D-222 (tables `letters`, `letter_pages`, `letter_explanations` and `letter_translations`, T-212 – T-214, T-407); K-108 new and done (lost headings in the chunking, T-181), Status line on D-078 |
+| 2026-12-25 | 2.00 | K-109 (`clean_pages` can remove lines with amounts) new, to fix with T-178 |

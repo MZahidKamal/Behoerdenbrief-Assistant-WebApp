@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.77
+**Document Version:** 1.78
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -1900,6 +1900,7 @@ Total: 457 tasks.
   - Learn: Text layers in PDFs
   - Note: A crawled PDF comes as bytes (at most 10 MB). The crawler has checked only that it starts with `%PDF-`; the other checks come in T-186, before this extraction reads it (MEMORY D-221)
   - Note: Give the text of each page as one list, with an empty string for a page without text. The functions exist already: `clean_pages`, then `build_blocks_from_pages`, which keeps the page numbers (MEMORY D-078)
+  - Note: The first commit of this package fixes `clean_pages`, before anything uses it (MEMORY K-109). Decision (reviewer): a line with changing numbers is removed only when the numbers behave like a page counter, so they grow with the page, or when a number is the same on every page. In doubt the line stays, because a foreign line is better than a lost rule. The general test with random texts then also covers `clean_pages`
 
 - [x] **T-179** · Text cleaning
   - Part: backend
@@ -2546,6 +2547,7 @@ Total: 457 tasks.
   - Depends on: T-245
   - Read: DATA_MODEL `reply_documents`, §5, §11
   - Learn: Protecting finished records with triggers
+  - Note: Open point, to decide before the code of this task: the trigger must not block the re-encryption (T-348). It lets only the columns named in DATA_MODEL §5 change on a locked document, and `german_text_encrypted` and `pdf_storage_path` are not among them. But the re-encryption rewrites all encrypted columns and files (SECURITY §5.3). T-404 has the same open point (MEMORY D-222)
 
 - [ ] **T-248** · Prompt and schema: reply preview
   - Part: backend
@@ -3791,3 +3793,4 @@ Total: 457 tasks.
 | 2026-12-24 | 1.75 | Notes in T-184 (the warning also says whether the page had a main part) and T-356 (many very small chunks on overview pages) |
 | 2026-12-24 | 1.76 | T-199 and T-200 done (one package): the admin page for knowledge sources with its list and three forms (MEMORY D-326); Note in T-201 (what already exists) |
 | 2026-12-25 | 1.77 | T-212, T-213, T-214 and T-407 done (one package): tables for letters, pages, explanations and translations (MEMORY D-222); Notes in T-134 (a page can change), T-181 (headings without text, MEMORY K-108), T-219 (clear `processing_step`) and T-409 (`letter_date` only for an uploaded letter); open point in T-404 (trigger and re-encryption) |
+| 2026-12-25 | 1.78 | Note in T-178 (`clean_pages` is fixed first, with the rule for changing numbers, MEMORY K-109); open point in T-247 (trigger and re-encryption) |
