@@ -7,20 +7,19 @@
 import { ArrowRight } from "lucide-react";
 import type { Metadata } from "next";
 import { useTranslations } from "next-intl";
-import { getTranslations } from "next-intl/server";
 
 import { LostLetterPicture } from "@/components/ui/LostLetterPicture";
 import { NotFoundStartPageLink } from "@/components/ui/NotFoundStartPageLink";
 import { UserPageTitle } from "@/components/ui/UserPage";
+import { getPageTitleMetadata } from "@/lib/page-title-metadata";
 
 /**
  * Page title of the not-found page, in the UI language of the request.
  *
  * @returns The head data of the not-found page.
  */
-export async function generateMetadata(): Promise<Metadata> {
-  const translateNotFound = await getTranslations("notFound");
-  return { title: translateNotFound("title") };
+export function generateMetadata(): Promise<Metadata> {
+  return getPageTitleMetadata("notFound");
 }
 
 /**

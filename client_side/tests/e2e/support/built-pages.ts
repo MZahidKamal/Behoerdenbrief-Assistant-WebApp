@@ -10,6 +10,7 @@ import {
   mockAdminAccessCheckByAssuranceLevel,
   mockGetOwnAccount,
 } from "@/tests/e2e/support/mock-api";
+import { mockKnowledgeSources } from "@/tests/e2e/support/mock-knowledge-sources";
 import {
   buildMockTotpFactor,
   mockSupabaseMfa,
@@ -96,6 +97,19 @@ export const builtPages: BuiltPage[] = [
       });
       await mockGetOwnAccount(page, buildOwnAccountResponse({ role: "admin" }));
       await mockAdminAuthorities(page, [buildMockAuthority(1)]);
+    },
+  },
+  {
+    name: "admin_sources",
+    path: "/admin/sources",
+    prepare: async (page) => {
+      await startLoggedIn(page, {
+        assuranceLevel: "aal2",
+        factors: [buildMockTotpFactor("verified")],
+      });
+      await mockGetOwnAccount(page, buildOwnAccountResponse({ role: "admin" }));
+      await mockAdminAuthorities(page, [buildMockAuthority(1)]);
+      await mockKnowledgeSources(page, []);
     },
   },
 ];

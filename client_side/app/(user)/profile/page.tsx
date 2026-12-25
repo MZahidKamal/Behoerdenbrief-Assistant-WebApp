@@ -4,17 +4,29 @@
  * personal data and the security section. The other sections come with
  * their own tasks.
  */
+import type { Metadata } from "next";
+
 import { UserPage } from "@/components/ui/UserPage";
 import { PersonalDataCard } from "@/features/profile/components/PersonalDataCard";
 import { ProfileAccountCard } from "@/features/profile/components/ProfileAccountCard";
 import { ProfilePageHead } from "@/features/profile/components/ProfilePageHead";
 import { ProfileSheet } from "@/features/profile/components/ProfileSection";
 import { SecurityCard } from "@/features/profile/components/SecurityCard";
+import { getPageTitleMetadata } from "@/lib/page-title-metadata";
 
 // The guard in app/(user)/layout.tsx shows this page only after the
 // browser knows the account, so a navigation here cannot be instant
 // (MEMORY D-237).
 export const instant = false;
+
+/**
+ * Page title of the profile page, in the UI language of the request.
+ *
+ * @returns The head data of the page.
+ */
+export function generateMetadata(): Promise<Metadata> {
+  return getPageTitleMetadata("profile");
+}
 
 /**
  * The profile page of a logged-in user with a complete profile.

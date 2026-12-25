@@ -18,9 +18,13 @@ import {
 
 const pageWidths = [375, 768, 1024, 1440];
 
-// The start page has no title (MEMORY K-84), and the authorities page keeps
-// its basic look; both have no accent word.
-const pageNamesWithoutAccentWord = ["start", "admin_authorities"];
+// The start page has no title (MEMORY K-84), and the two admin pages keep
+// their basic look; they have no accent word.
+const pageNamesWithoutAccentWord = [
+  "start",
+  "admin_authorities",
+  "admin_sources",
+];
 
 const pagesWithAccentWord: BuiltPage[] = [
   ...builtPages.filter(({ name }) => !pageNamesWithoutAccentWord.includes(name)),
