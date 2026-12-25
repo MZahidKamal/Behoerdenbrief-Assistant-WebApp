@@ -25,6 +25,8 @@ export function buildOwnAccount(
     account_status: accountStatus,
     role: "user",
     is_profile_complete: isProfileComplete,
+    // The trial starts with the complete profile.
+    is_read_only: !isProfileComplete,
     notification_settings: {
       reminder_email_enabled: true,
       reminder_push_enabled: false,

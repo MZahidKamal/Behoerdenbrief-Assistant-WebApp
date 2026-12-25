@@ -6,20 +6,24 @@ Every name, email and address is invented.
 """
 
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import uuid4
 
 import allure
 import httpx
+import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.features.billing.constants import SubscriptionStatus
 from app.features.users.constants import AccountStatus
 from tests.support.authenticated_requests import (
+    NOW,
     assert_problem,
     save_user,
 )
+from tests.support.database_rows import save_subscription_of_user
 from tests.support.encrypted_account_rows import (
     TEST_ENCRYPTION_KEYS,
 )
@@ -28,6 +32,7 @@ from tests.support.own_account_requests import (
     OWN_ACCOUNT_ROUTE_PATH,
     request_own_account,
     save_encrypted_user,
+    save_encrypted_user_for_application,
 )
 from tests.support.problem_details import read_problem_code
 
@@ -129,10 +134,51 @@ async def test_get_own_account_returns_only_documented_fields(
     # Act
     response = await request_own_account(access_level_client, signing_key, user_id)
 
-    # Assert: exactly the fields of API_DESIGN §4.3; `is_read_only` comes with
-    # T-206 (MEMORY D-197).
+    # Assert: exactly the fields of API_DESIGN §4.3.
     assert response.status_code == 200
     assert set(response.json()) == DOCUMENTED_OWN_ACCOUNT_FIELDS
+
+
+@pytest.mark.parametrize(
+    ("trial_ends_at", "expected_read_only"),
+    [
+        pytest.param(NOW + timedelta(microseconds=1), False, id="trial runs"),
+        pytest.param(NOW, True, id="trial at its end"),
+        pytest.param(None, True, id="no subscription"),
+    ],
+)
+async def test_get_own_account_tells_whether_it_is_read_only(
+    access_level_application: FastAPI,
+    access_level_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+    trial_ends_at: datetime | None,
+    expected_read_only: bool,
+) -> None:
+    allure.dynamic.story(OWN_ACCOUNT_STORY)
+
+    # Arrange
+    user_id = await save_encrypted_user_for_application(
+        access_level_application,
+        test_database_engine,
+        AccountStatus.ACTIVE,
+        "own-account",
+    )
+    if trial_ends_at is not None:
+        await save_subscription_of_user(
+            test_database_engine,
+            user_id,
+            SubscriptionStatus.TRIALING,
+            None,
+            current_period_end=trial_ends_at,
+        )
+
+    # Act
+    response = await request_own_account(access_level_client, signing_key, user_id)
+
+    # Assert
+    assert response.status_code == 200
+    assert response.json().get("is_read_only") is expected_read_only
 
 
 async def test_get_own_account_without_token_returns_authentication_required(

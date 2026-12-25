@@ -263,17 +263,19 @@ async def request_password_reset_email(
 async def read_own_account(
     current_user: CurrentUser,
     database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
     encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
 ) -> OwnAccountResponse:
     """Return the own account with plain values (API_DESIGN §4.3).
 
     Access: User, so a `verified` account without a complete profile also
-    gets its data. `is_read_only` comes with T-206 (MEMORY D-197).
+    gets its data.
 
     Args:
         current_user: The account and its checked token.
         database_session: The session of the request; the service reads the
             row again with it.
+        clock: Gives the time for the read-only check.
         encryption_keys: Decrypt the identity data and the address.
 
     Returns:
@@ -284,7 +286,9 @@ async def read_own_account(
         database_session,
         current_user.user.id,
         encryption_keys,
+        clock.now(),
         users_repository=repository,
+        is_account_read_only=billing_service.is_account_read_only,
     )
     return OwnAccountResponse.model_validate(own_account, from_attributes=True)
 
@@ -352,6 +356,7 @@ async def change_own_account(
         users_repository=repository,
         identity_hash_key=identity_hash_key,
         start_trial_if_eligible=billing_service.start_trial_if_eligible,
+        is_account_read_only=billing_service.is_account_read_only,
     )
     return OwnAccountResponse.model_validate(own_account, from_attributes=True)
 

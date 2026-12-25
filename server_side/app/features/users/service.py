@@ -632,9 +632,8 @@ class NotificationSettings:
 class OwnAccount:
     """The own account with plain values (API_DESIGN §4.3).
 
-    The router builds `OwnAccountResponse` from it. `is_read_only` comes with
-    T-206 (MEMORY D-197). Each attribute is the response field of the same
-    name.
+    The router builds `OwnAccountResponse` from it. Each attribute is the
+    response field of the same name.
     """
 
     id: UUID
@@ -647,6 +646,7 @@ class OwnAccount:
     account_status: AccountStatus
     role: UserRole
     is_profile_complete: bool
+    is_read_only: bool
     notification_settings: NotificationSettings
     created_at: datetime
 
@@ -673,12 +673,24 @@ def require_account_value[ValueType](
     return value
 
 
+class ReadOnlyCheck(Protocol):
+    """The read-only rule of `billing.service` (API_DESIGN §2.2)."""
+
+    async def __call__(
+        self, database_session: AsyncSession, user_id: UUID, now: datetime
+    ) -> bool:
+        """Tell whether the user can only read."""
+        ...
+
+
 async def get_own_account(
     database_session: AsyncSession,
     user_id: UUID,
     encryption_keys: EncryptionKeys,
+    now: datetime,
     *,
     users_repository: OwnAccountRepository,
+    is_account_read_only: ReadOnlyCheck,
 ) -> OwnAccount:
     """Build the own account with plain values (API_DESIGN §4.3).
 
@@ -691,7 +703,9 @@ async def get_own_account(
         database_session: The session of the current request.
         user_id: The id of the account that `CurrentUser` checked.
         encryption_keys: The keys; the version in each value picks the key.
+        now: The current time, from the app clock.
         users_repository: The read: the module `repository`.
+        is_account_read_only: The read-only rule of `billing.service`.
 
     Returns:
         The plain account; the router builds the answer.
@@ -707,7 +721,10 @@ async def get_own_account(
         "database row",
     )
 
-    return _build_own_account(decrypted_user)
+    return _build_own_account(
+        decrypted_user,
+        is_read_only=await is_account_read_only(database_session, user_id, now),
+    )
 
 
 class OwnIdentityChangeRepository(Protocol):
@@ -761,7 +778,7 @@ async def change_own_identity(
     *,
     users_repository: OwnIdentityChangeRepository,
     identity_hash_key: SecretBytes,
-) -> OwnAccount:
+) -> DecryptedUser:
     """Change the own name or date of birth (API_DESIGN §4.3, DATA_MODEL §5).
 
     The new identity is the sent values plus the stored ones. Its hash runs
@@ -778,7 +795,7 @@ async def change_own_identity(
         identity_hash_key: The key from the settings (`IDENTITY_HASH_KEY`).
 
     Returns:
-        The account after the change; the router builds the answer.
+        The decrypted account after the change.
 
     Raises:
         PossibleExistingAccountError: The new identity matches another account.
@@ -798,7 +815,7 @@ async def change_own_identity(
         and identity_change.last_name is None
         and identity_change.date_of_birth is None
     ):
-        return _build_own_account(current_user)
+        return current_user
 
     # A field that was not sent keeps its stored value.
     new_identity = UserIdentity(
@@ -829,13 +846,12 @@ async def change_own_identity(
         _log_refused_profile_change(ProfileChangeRefusalReason.IDENTITY_MATCHES_ACCOUNT)
         raise PossibleExistingAccountError
 
-    changed_user = require_account_value(
+    return require_account_value(
         await users_repository.update_user_identity(
             database_session, user_id, new_identity, identity_hash, encryption_keys
         ),
         "database row",
     )
-    return _build_own_account(changed_user)
 
 
 class OwnAccountChangeRepository(OwnIdentityChangeRepository, Protocol):
@@ -891,11 +907,12 @@ async def change_own_account(
     user_id: UUID,
     account_change: OwnAccountChange,
     encryption_keys: EncryptionKeys,
-    completed_at: datetime,
+    now: datetime,
     *,
     users_repository: OwnAccountChangeRepository,
     identity_hash_key: SecretBytes,
     start_trial_if_eligible: TrialStarter,
+    is_account_read_only: ReadOnlyCheck,
 ) -> OwnAccount:
     """Change the own identity and address (API_DESIGN §4.3, DATA_MODEL §5).
 
@@ -909,10 +926,12 @@ async def change_own_account(
         user_id: The id of the account that `CurrentUser` checked.
         account_change: The sent fields.
         encryption_keys: Decrypt the stored values and encrypt the new ones.
-        completed_at: The time of a profile completion, from the app clock.
+        now: The current time, from the app clock: the time of a profile
+            completion, and the time for the read-only check.
         users_repository: The reads and writes: the module `repository`.
         identity_hash_key: The key from the settings (`IDENTITY_HASH_KEY`).
         start_trial_if_eligible: The trial hook of `billing.service`.
+        is_account_read_only: The read-only rule of `billing.service`.
 
     Returns:
         The account after the change; the router builds the answer.
@@ -922,7 +941,7 @@ async def change_own_account(
         RuntimeError: The row or an identity value of the account is missing.
         DecryptionFailedError: A stored value was changed or moved.
     """
-    own_account = await change_own_identity(
+    account = await change_own_identity(
         database_session,
         user_id,
         account_change.identity_change,
@@ -930,41 +949,55 @@ async def change_own_account(
         users_repository=users_repository,
         identity_hash_key=identity_hash_key,
     )
-    if account_change.address is None:
-        return own_account
+    if account_change.address is not None:
+        account = await _change_own_address(
+            database_session,
+            account,
+            account_change.address,
+            encryption_keys,
+            now,
+            users_repository=users_repository,
+            start_trial_if_eligible=start_trial_if_eligible,
+        )
+    # After the trial has started, so the answer is right at once.
+    return _build_own_account(
+        account,
+        is_read_only=await is_account_read_only(database_session, user_id, now),
+    )
 
-    current_user = require_account_value(
-        await users_repository.get_decrypted_user_by_id(
-            database_session, user_id, encryption_keys
+
+async def _change_own_address(
+    database_session: AsyncSession,
+    current_user: DecryptedUser,
+    address: UserAddress,
+    encryption_keys: EncryptionKeys,
+    now: datetime,
+    *,
+    users_repository: OwnAccountChangeRepository,
+    start_trial_if_eligible: TrialStarter,
+) -> DecryptedUser:
+    if current_user.account_status == AccountStatus.VERIFIED:
+        completed_user = await users_repository.complete_user_profile(
+            database_session, current_user.id, address, now, encryption_keys
+        )
+        if completed_user is not None:
+            if current_user.profile_completed_at is None:
+                await start_trial_if_eligible(
+                    database_session,
+                    current_user.id,
+                    previous_user_id=current_user.previous_user_id,
+                    completed_at=now,
+                )
+            return completed_user
+
+    # An `active` account, or a request that lost the race, only replaces
+    # the address.
+    return require_account_value(
+        await users_repository.update_user_address(
+            database_session, current_user.id, address, encryption_keys
         ),
         "database row",
     )
-    changed_user: DecryptedUser | None = None
-    if current_user.account_status == AccountStatus.VERIFIED:
-        changed_user = await users_repository.complete_user_profile(
-            database_session,
-            user_id,
-            account_change.address,
-            completed_at,
-            encryption_keys,
-        )
-        if changed_user is not None and current_user.profile_completed_at is None:
-            await start_trial_if_eligible(
-                database_session,
-                user_id,
-                previous_user_id=current_user.previous_user_id,
-                completed_at=completed_at,
-            )
-    # An `active` account, or a request that lost the race, only replaces
-    # the address.
-    if changed_user is None:
-        changed_user = require_account_value(
-            await users_repository.update_user_address(
-                database_session, user_id, account_change.address, encryption_keys
-            ),
-            "database row",
-        )
-    return _build_own_account(changed_user)
 
 
 def _has_recent_login(access_token: VerifiedAccessToken, now: datetime) -> bool:
@@ -1037,7 +1070,9 @@ def _build_identity_hash_of_identity(
     )
 
 
-def _build_own_account(decrypted_user: DecryptedUser) -> OwnAccount:
+def _build_own_account(
+    decrypted_user: DecryptedUser, *, is_read_only: bool
+) -> OwnAccount:
     # One answer for `GET /me` and `PATCH /me` (API_DESIGN §4.3).
     # The address is empty until the profile is complete (API_DESIGN §4.3).
     address: UserAddress | None = None
@@ -1066,6 +1101,7 @@ def _build_own_account(decrypted_user: DecryptedUser) -> OwnAccount:
         role=UserRole(decrypted_user.role),
         # A complete profile is the status `active` (API_DESIGN §2.2).
         is_profile_complete=decrypted_user.account_status == AccountStatus.ACTIVE,
+        is_read_only=is_read_only,
         notification_settings=NotificationSettings(
             reminder_email_enabled=decrypted_user.reminder_email_enabled,
             reminder_push_enabled=decrypted_user.reminder_push_enabled,

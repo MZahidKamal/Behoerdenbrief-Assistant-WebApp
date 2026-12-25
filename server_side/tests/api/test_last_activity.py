@@ -18,6 +18,7 @@ import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.features.billing.constants import SubscriptionStatus
 from app.features.users.constants import AccountStatus
 from tests.support.access_tokens import sign_access_token
 from tests.support.authenticated_requests import (
@@ -30,6 +31,7 @@ from tests.support.authenticated_requests import (
     read_last_activity,
     save_user,
 )
+from tests.support.database_rows import save_subscription_of_user
 from tests.support.mfa_factors import save_mfa_factor
 from tests.support.sql_statements import record_sql_statements
 
@@ -90,8 +92,12 @@ async def test_request_sets_last_login_at_when_value_is_empty(
 ) -> None:
     allure.dynamic.story(LAST_ACTIVITY_STORY)
 
-    # Arrange: an active account without any recorded activity.
+    # Arrange: an active account without any recorded activity. Plan user also
+    # needs a subscription.
     user_id = await save_user(test_database_engine, AccountStatus.ACTIVE)
+    await save_subscription_of_user(
+        test_database_engine, user_id, SubscriptionStatus.ACTIVE
+    )
 
     # Act
     response = await _send_request(

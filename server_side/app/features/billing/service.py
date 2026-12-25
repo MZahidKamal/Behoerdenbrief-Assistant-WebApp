@@ -9,8 +9,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.date_and_time import convert_to_utc
 from app.features.billing import repository
-from app.features.billing.constants import PlanType
+from app.features.billing.constants import PlanType, SubscriptionStatus
 from app.features.billing.models import Plan
+from app.features.billing.repository import SubscriptionWithPlan
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,73 @@ async def start_missing_trials(
         if await _start_trial(database_session, user_id, trial_plan, now):
             started_count += 1
     return started_count
+
+
+async def get_current_subscription(
+    database_session: AsyncSession, user_id: UUID, now: datetime
+) -> SubscriptionWithPlan | None:
+    """Get the subscription that gives the user access and limits now.
+
+    This is the only place with the rule for a usable account (DATA_MODEL §5).
+
+    Args:
+        database_session: The session to read with.
+        user_id: The account.
+        now: The current time, from the app clock.
+
+    Returns:
+        The usable subscription, or `None` for a read-only account. With
+        several usable rows: a paid one before the trial, then the one that
+        ends last, then the one with the greatest id.
+    """
+    subscriptions = await repository.list_subscriptions_with_plan(
+        database_session, user_id
+    )
+    return max(
+        (
+            subscription
+            for subscription in subscriptions
+            if _is_usable(subscription, now)
+        ),
+        key=lambda subscription: (
+            not subscription.is_trial,
+            subscription.current_period_end,
+            subscription.id,
+        ),
+        default=None,
+    )
+
+
+async def is_account_read_only(
+    database_session: AsyncSession, user_id: UUID, now: datetime
+) -> bool:
+    """Tell whether the user can only read (API_DESIGN §2.2).
+
+    Args:
+        database_session: The session to read with.
+        user_id: The account.
+        now: The current time, from the app clock.
+
+    Returns:
+        `True` when no subscription of the user is usable now.
+    """
+    current_subscription = await get_current_subscription(
+        database_session, user_id, now
+    )
+    return current_subscription is None
+
+
+def _is_usable(subscription: SubscriptionWithPlan, now: datetime) -> bool:
+    if subscription.is_trial:
+        # The time counts, not only the status: the job that sets `expired`
+        # runs once a day and can be late.
+        return (
+            subscription.subscription_status == SubscriptionStatus.TRIALING
+            and subscription.current_period_end > now
+        )
+    # Not the end of the period: a late webhook of Stripe must not lock out a
+    # user who pays.
+    return subscription.subscription_status == SubscriptionStatus.ACTIVE
 
 
 async def _start_trial(

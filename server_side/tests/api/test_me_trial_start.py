@@ -107,7 +107,9 @@ async def test_first_completion_saves_the_trial_and_the_profile(
     # Assert
     assert first_response.status_code == 200
     assert first_response.json().get("account_status") == "active"
+    assert first_response.json().get("is_read_only") is False
     assert second_response.status_code == 200
+    assert second_response.json().get("is_read_only") is False
     assert await _read_trials(test_database_engine, user_id) == [
         ("trialing", NOW, NOW + timedelta(days=14))
     ]
@@ -131,9 +133,10 @@ async def test_completion_succeeds_without_an_active_trial_plan(
         access_level_client, signing_key, user_id, NEW_ADDRESS_BODY
     )
 
-    # Assert
+    # Assert: the profile is complete, but the account can only read.
     assert response.status_code == 200
     assert response.json().get("account_status") == "active"
+    assert response.json().get("is_read_only") is True
     assert await _read_trials(test_database_engine, user_id) == []
 
 

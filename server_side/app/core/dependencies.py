@@ -29,6 +29,7 @@ from app.core.security import (
     ADMIN_SESSION_LIFETIME,
     USER_SESSION_LIFETIME,
     AccountDeletedError,
+    AccountReadOnlyError,
     AdminSessionExpiredError,
     AuthenticationRequiredError,
     ForbiddenError,
@@ -40,6 +41,7 @@ from app.core.security import (
     SupabaseAccessTokenVerifier,
     VerifiedAccessToken,
 )
+from app.features.billing.service import is_account_read_only
 from app.features.users.constants import (
     LAST_ACTIVITY_UPDATE_INTERVAL,
     AccountStatus,
@@ -584,25 +586,33 @@ async def get_active_user(current_user: CurrentUser) -> AuthenticatedUser:
 ActiveUser = Annotated[AuthenticatedUser, Depends(get_active_user)]
 
 
-async def get_plan_user(active_user: ActiveUser) -> AuthenticatedUser:
+async def get_plan_user(
+    active_user: ActiveUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> AuthenticatedUser:
     """Allow only an active user who may use the AI (API_DESIGN §2.2).
 
     `ActiveUser` runs first, so an incomplete profile gets
     `403 profile_incomplete` before the plan is checked.
 
-    For now every active user passes. The subscription check, which raises
-    `AccountReadOnlyError` (`403 account_read_only`) for a read-only account,
-    comes later (TASKS T-206, PRD B-09).
-
     Args:
         active_user: The account and its checked token. Its status is
             `active`.
+        database_session: The session of the current request.
+        clock: The app clock; a trial ends exactly on time.
 
     Returns:
         The same account and token.
+
+    Raises:
+        AccountReadOnlyError: The user has no running trial and no active
+            paid subscription (PRD B-09).
     """
-    # Placeholder: there are no subscriptions yet, so nobody is read-only
-    # (TASKS T-077, T-206).
+    if await is_account_read_only(database_session, active_user.user.id, clock.now()):
+        _log_refused_request("The account is read-only.")
+        raise AccountReadOnlyError()
+
     return active_user
 
 

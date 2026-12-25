@@ -1,5 +1,6 @@
 """Database queries of the `billing` feature (ARCHITECTURE §5)."""
 
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
@@ -15,6 +16,19 @@ from app.features.billing.constants import (
     SubscriptionStatus,
 )
 from app.features.billing.models import Plan, PlanPrice, Subscription
+
+
+@dataclass(frozen=True, kw_only=True)
+class SubscriptionWithPlan:
+    """One subscription of a user, with the limits of its plan."""
+
+    id: UUID
+    plan_id: UUID
+    is_trial: bool
+    subscription_status: str
+    current_period_end: datetime
+    transaction_limit: int
+    limit_scope: str
 
 
 async def list_plan_names_by_type(
@@ -147,6 +161,36 @@ async def user_has_subscription(database_session: AsyncSession, user_id: UUID) -
         select(exists().where(Subscription.user_id == user_id))
     )
     return bool(has_subscription)
+
+
+async def list_subscriptions_with_plan(
+    database_session: AsyncSession, user_id: UUID
+) -> list[SubscriptionWithPlan]:
+    """Read all subscriptions of a user, in any status, with their plans.
+
+    The service decides which one counts, so the rule is only there.
+
+    Args:
+        database_session: The session to read with.
+        user_id: The account.
+
+    Returns:
+        The trial and the paid rows, in no fixed order.
+    """
+    rows = await database_session.execute(
+        select(
+            Subscription.id,
+            Subscription.plan_id,
+            Subscription.is_trial,
+            Subscription.subscription_status,
+            Subscription.current_period_end,
+            Plan.transaction_limit,
+            Plan.limit_scope,
+        )
+        .join(Plan, Plan.id == Subscription.plan_id)
+        .where(Subscription.user_id == user_id)
+    )
+    return [SubscriptionWithPlan(**row) for row in rows.mappings()]
 
 
 async def create_trial_if_missing(
