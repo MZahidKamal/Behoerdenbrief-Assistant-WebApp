@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.78
+**Document Version:** 1.81
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -2028,7 +2028,7 @@ Total: 457 tasks.
   - Depends on: T-116, T-188, T-191
   - Read: DATA_MODEL §12; RAG §3.2
   - Learn: Bootstrapping a knowledge base
-  - Note: Seen on 2026-12-24 (MEMORY D-078): the Wohngeld address of bmwsb.bund.de in RAG §3.2 is dead, two candidates are in T-191. verwaltung.bund.de has almost no text without JavaScript, so its content comes as a text block or from another official page. The pages of tk.de about the Familienversicherung and the Krankengeld are overviews with short answers; the full answers are on sub pages, which need sources of their own. Check the whole seed list again before the launch
+  - Note: Seen on 2026-12-24 (MEMORY D-078): the Wohngeld address of bmwsb.bund.de in RAG §3.2 is dead, two candidates are in T-191. verwaltung.bund.de has almost no text without JavaScript, so its content comes as a text block or from another official page. The pages of tk.de about the Familienversicherung and the Krankengeld are overviews with short answers; the full answers are on sub pages, which need sources of their own. Check the whole seed list again before the launch. Solve MEMORY K-110 here: an authority that an admin has renamed is inserted again by the next seed, and its sources would come again too
 
 - [ ] **T-193** **[Check K-28]** · Seed pages give enough text
   - Part: backend
@@ -2102,26 +2102,29 @@ Total: 457 tasks.
 
 ### M11 Plans, Trial and Limits
 
-- [ ] **T-202** · Tables `plans` and `plan_prices`
+- [x] **T-202** · Tables `plans` and `plan_prices`
   - Part: backend
   - Done when: Migrations and models with the partial unique indexes (one active trial plan, one current price per plan); integration tests
   - Depends on: T-073
   - Read: DATA_MODEL `plans`, `plan_prices`, §5
   - Learn: Partial unique indexes
+  - Note: Done on 2026-12-25: the price itself never changes, and no plan or price is ever deleted. The database does not check that a trial plan has no price row; the service must do it (MEMORY D-223)
 
-- [ ] **T-203** · Tables `subscriptions`, `invoices`, `stripe_events`
+- [x] **T-203** · Tables `subscriptions`, `invoices`, `stripe_events`
   - Part: backend
   - Done when: Migrations and models with checks and indexes; integration tests
   - Depends on: T-202
   - Read: DATA_MODEL `subscriptions`, `invoices`, `stripe_events`
   - Learn: Billing data model
+  - Note: Done on 2026-12-25: a trial and a paid subscription are separate rows. The database does not check that `is_trial` fits the type of the plan; the service must do it (MEMORY D-223)
 
-- [ ] **T-204** · Seed plans and prices
+- [x] **T-204** · Seed plans and prices
   - Part: backend
   - Done when: The seed adds the free trial and the monthly plan with price (`stripe_sync_status = pending`) only if missing
   - Depends on: T-203, T-116
   - Read: DATA_MODEL §12
   - Learn: Extending seed data safely
+  - Note: Done on 2026-12-25: a plan is found by its type, not by its name, and a lock stops two seeds from adding two paid plans (MEMORY D-223)
 
 - [ ] **T-205** · Trial start
   - Part: backend
@@ -2129,6 +2132,7 @@ Total: 457 tasks.
   - Depends on: T-204, T-093
   - Read: ARCHITECTURE §7.6, §7.8; DATA_MODEL §5; PRD B-01
   - Learn: Cross-feature calls through services
+  - Note: `is_trial` must fit the type of the plan: a trial row only with a `trial` plan. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-206** · Read-only status and the Plan user level
   - Part: backend
@@ -3014,6 +3018,7 @@ Total: 457 tasks.
   - Depends on: T-303, T-209
   - Read: API_DESIGN §4.8
   - Learn: Hosted payment pages
+  - Note: Prevent two paid subscriptions that run at the same time, also when a user opens the checkout twice: no unique rule of the database stops them (MEMORY D-223)
 
 - [ ] **T-305** · `POST /billing/portal-sessions`
   - Part: backend
@@ -3042,6 +3047,7 @@ Total: 457 tasks.
   - Depends on: T-307, T-304
   - Read: ARCHITECTURE §7.6
   - Learn: Webhooks as the source of truth
+  - Note: A payment creates a new row that starts as `active`; the trial row only becomes `expired` (DATA_MODEL §11). Handle a second running paid subscription and log a warning; the database does not refuse it. A payment method type that we do not know is saved as `other`. A canceled subscription needs `canceled_at`. A trigger refuses every UPDATE that names `user_id` or `is_trial`, also with the same value, so an upsert must not list these columns in its SET part. `is_trial` must fit the type of the plan: a paid row only with a `paid` plan. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-309** · Webhook: invoice events
   - Part: backend
@@ -3049,6 +3055,7 @@ Total: 457 tasks.
   - Depends on: T-308
   - Read: ARCHITECTURE §7.6; DATA_MODEL §11
   - Learn: Mirroring provider data
+  - Note: The table refuses a negative amount and any status except `draft` without number or date, so check these values before saving. A trigger refuses every UPDATE that names `user_id` or `subscription_id`, also with the same value, so an upsert must not list these columns in its SET part. Decide three cases (Stripe documentation, read on 2026-12-25): Stripe deletes a draft, but our row can never be deleted; Stripe can set `paid` back to `open` when a payment is removed; a total below 0 (MEMORY D-223)
 
 - [ ] **T-310** · Task `sync_subscription_status`
   - Part: backend
@@ -3205,6 +3212,7 @@ Total: 457 tasks.
   - Depends on: T-303, T-112
   - Read: API_DESIGN §5.5; PRD AD-11
   - Learn: Admin-configured business values
+  - Note: A trial plan never gets a price. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-330** · Admin: update plans and set prices
   - Part: backend
@@ -3212,6 +3220,7 @@ Total: 457 tasks.
   - Depends on: T-329
   - Read: API_DESIGN §5.5
   - Learn: Versioned prices
+  - Note: A trial plan never gets a price. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-331** · `GET /admin/audit-logs`
   - Part: backend
@@ -3794,3 +3803,6 @@ Total: 457 tasks.
 | 2026-12-24 | 1.76 | T-199 and T-200 done (one package): the admin page for knowledge sources with its list and three forms (MEMORY D-326); Note in T-201 (what already exists) |
 | 2026-12-25 | 1.77 | T-212, T-213, T-214 and T-407 done (one package): tables for letters, pages, explanations and translations (MEMORY D-222); Notes in T-134 (a page can change), T-181 (headings without text, MEMORY K-108), T-219 (clear `processing_step`) and T-409 (`letter_date` only for an uploaded letter); open point in T-404 (trigger and re-encryption) |
 | 2026-12-25 | 1.78 | Note in T-178 (`clean_pages` is fixed first, with the rule for changing numbers, MEMORY K-109); open point in T-247 (trigger and re-encryption) |
+| 2026-12-25 | 1.79 | T-202, T-203 and T-204 done (one package): the five billing tables and the seed of the two launch plans (MEMORY D-223); Notes in T-304 and T-308 (two paid subscriptions at the same time), T-309 (open cases of Stripe invoices) and T-192 (renamed authorities, MEMORY K-110) |
+| 2026-12-25 | 1.80 | Notes in T-205, T-308, T-329 and T-330: two rules that the database does not check, so the service checks them and a test proves it (MEMORY D-223) |
+| 2026-12-25 | 1.81 | Notes in T-308 and T-309: an upsert must not list the columns that a trigger keeps (MEMORY D-223) |

@@ -15,6 +15,7 @@ never a service or a task. So this import can never run in a circle.
 # are never used, so Ruff's unused-import rule is off for these lines.
 from app.features.admin import models as admin_models  # noqa: F401
 from app.features.authorities import models as authorities_models  # noqa: F401
+from app.features.billing import models as billing_models  # noqa: F401
 from app.features.knowledge import models as knowledge_models  # noqa: F401
 from app.features.letters import models as letters_models  # noqa: F401
 from app.features.mcp_access import models as mcp_access_models  # noqa: F401

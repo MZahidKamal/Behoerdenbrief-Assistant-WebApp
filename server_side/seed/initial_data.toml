@@ -59,3 +59,24 @@ alternative_names = [
     "Kinderzuschlag",
 ]
 is_active = true
+
+# The free trial (PRD B-01). Inserted only when no trial plan exists at all,
+# active or not. So a renamed or a deactivated trial never comes back.
+[trial_plan]
+display_name = "Free trial"
+trial_duration_days = 30
+transaction_limit = 5
+limit_scope = "total"
+chat_message_limit_per_letter = 20
+is_active = true
+
+# The paid plan with its first price. Inserted only when no paid plan exists.
+# The worker creates the price in Stripe later (MEMORY D-031).
+[paid_plan]
+display_name = "Monthly"
+transaction_limit = 15
+limit_scope = "total"
+chat_message_limit_per_letter = 20
+is_active = true
+price_amount_cents = 499
+currency = "EUR"
