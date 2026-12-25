@@ -356,6 +356,12 @@
     "title": "Home",
     "profileLink": "Profile"
   },
+  "readOnlyBanner": {
+    "regionLabel": "Read-only account",
+    "title": "Your account is read-only now.",
+    "text": "You can view old letters and PDFs, but you cannot add new letters.",
+    "subscriptionLink": "View subscription"
+  },
   "profileCompletedMessage": {
     "trialStartedTitle": "Your free trial has started.",
     "trialEndText": "It ends on {date}.",

@@ -8,7 +8,7 @@ export type ProgressBarProps = {
 
 /**
  * A bar that shows a share, for example the letters used this month
- * (UI_DESIGN §9.1 "Progress"). The page always shows the value as text too,
+ * (UI_DESIGN §9.2 "Progress"). The page always shows the value as text too,
  * and that text names the bar.
  *
  * @param props - See {@link ProgressBarProps}.

@@ -17,11 +17,14 @@ export const ownAccountQueryKey = ["users", "me"] as const;
  * logged in, because only then is there a token to send. The cache is
  * emptied on logout and on a user change (MEMORY D-146).
  *
+ * @param refetchOnMount - False for a second reader inside UserRouteGuard,
+ *   which has just loaded the account, so it sends no second request.
  * @returns The TanStack Query result; its data is the own account.
  */
-export function useOwnAccount() {
+export function useOwnAccount(refetchOnMount = true) {
   const { status, getAccessToken } = useAuthSession();
   return useQuery({
+    refetchOnMount,
     queryKey: ownAccountQueryKey,
     queryFn: async ({ signal }): Promise<OwnAccount> => {
       const ownAccount: OwnAccount = await requestApi("/api/v1/me", {

@@ -356,6 +356,12 @@
     "title": "হোম",
     "profileLink": "প্রোফাইল"
   },
+  "readOnlyBanner": {
+    "regionLabel": "শুধু পড়ার অ্যাকাউন্ট",
+    "title": "আপনার অ্যাকাউন্ট এখন শুধু পড়ার জন্য।",
+    "text": "পুরনো চিঠি ও PDF দেখতে পারবেন, কিন্তু নতুন চিঠি যোগ করতে পারবেন না।",
+    "subscriptionLink": "সাবস্ক্রিপশন দেখুন"
+  },
   "profileCompletedMessage": {
     "trialStartedTitle": "আপনার ফ্রি ট্রায়াল শুরু হয়েছে।",
     "trialEndText": "এটি শেষ হবে {date} তারিখে।",
