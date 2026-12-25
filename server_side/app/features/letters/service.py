@@ -266,6 +266,49 @@ async def get_letter(
     return await _build_letter_details(database_session, letter)
 
 
+async def update_letter(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    letter_id: UUID,
+    is_deadline_sent: bool,
+    user_deadline: date | None,
+) -> LetterDetails:
+    """Change the deadline of the user in one letter (PRD E-07).
+
+    The date of the AI is never changed. So the user can always go back to it.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+        letter_id: The letter.
+        is_deadline_sent: `False` when the request does not name the deadline.
+            Then nothing changes, because `None` alone means "remove it".
+        user_deadline: The new date, or `None` to remove it.
+
+    Returns:
+        The letter after the change.
+
+    Raises:
+        LetterNotFoundError: This user has no letter with this id.
+        InvalidLetterStateError: The letter is not ready.
+    """
+    is_refused = False
+    if is_deadline_sent:
+        is_refused = not await repository.set_user_deadline_of_ready_letter(
+            database_session,
+            letter_id=letter_id,
+            user_id=user_id,
+            user_deadline=user_deadline,
+        )
+
+    # This read also finds out why the change was refused.
+    letter = await get_letter(database_session, user_id=user_id, letter_id=letter_id)
+    if is_refused:
+        raise InvalidLetterStateError(letter.processing_status)
+    return letter
+
+
 def is_letter_scanned(
     processing_status: str, processing_step: str | None, error_code: str | None
 ) -> bool:

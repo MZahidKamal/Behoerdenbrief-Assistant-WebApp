@@ -1559,6 +1559,155 @@
             }
           }
         }
+      },
+      "patch": {
+        "tags": [
+          "letters"
+        ],
+        "summary": "Update Letter",
+        "description": "Correct the deadline of a letter (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. A date sets the deadline of\nthe user, `null` removes it, and an empty body changes nothing. The date of\nthe AI always stays. A letter that is not ready gives `409 invalid_state`.\n\nArgs:\n    letter_id: The letter.\n    letter_update_request: The changes.\n    current_user: The user who asks.\n    database_session: The session of the request.\n\nReturns:\n    The letter after the change.",
+        "operationId": "update_letter",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "letter_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Letter Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LetterUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LetterResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no letter with this id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The letter is not ready.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/v1/letters/{letter_id}/pages/{letter_page_id}/download-token": {
@@ -2795,6 +2944,26 @@
         ],
         "title": "LetterResponse",
         "description": "One letter of the user (API_DESIGN §4.5).\n\nAttributes:\n    id: The letter id.\n    authority: The authority, or `None` until the AI has recognised it.\n    transaction_number: The number that the user sees, for example\n        `TX-2026-000123`.\n    processing_status: The state of the background work.\n    processing_step: What the work does now; only while the status is\n        `processing`.\n    error_code: Why the work failed; only for a failed letter.\n    is_retryable: Whether the user can start the work again.\n    authority_recognition_confidence: How sure the AI is, or `None` until\n        it has recognised the authority.\n    authority_changed_by_user_at: When the user chose another authority.\n    letter_kind: Uploaded, or made from a case.\n    letter_date: The date on the letter, or `None` when it is not known.\n    deadline: The three dates of the deadline.\n    pages: The uploaded files in their order.\n    created_at: When the letter was uploaded."
+      },
+      "LetterUpdateRequest": {
+        "properties": {
+          "user_deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "User Deadline"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "title": "LetterUpdateRequest",
+        "description": "The changes of a letter. A missing field changes nothing.\n\nAttributes:\n    user_deadline: The date of the user, from 2000-01-01 to 2100-12-31.\n        `null` removes it, so the date of the AI is valid again."
       },
       "LimitScope": {
         "type": "string",

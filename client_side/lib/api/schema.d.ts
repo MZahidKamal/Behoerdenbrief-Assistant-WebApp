@@ -739,7 +739,24 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Update Letter
+         * @description Correct the deadline of a letter (API_DESIGN §4.5).
+         *
+         *     Access: User, also with a read-only account. A date sets the deadline of
+         *     the user, `null` removes it, and an empty body changes nothing. The date of
+         *     the AI always stays. A letter that is not ready gives `409 invalid_state`.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         letter_update_request: The changes.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The letter after the change.
+         */
+        patch: operations["update_letter"];
         trace?: never;
     };
     "/api/v1/letters/{letter_id}/pages/{letter_page_id}/download-token": {
@@ -1452,6 +1469,18 @@ export interface components {
              * Format: date-time
              */
             created_at: string;
+        };
+        /**
+         * LetterUpdateRequest
+         * @description The changes of a letter. A missing field changes nothing.
+         *
+         *     Attributes:
+         *         user_deadline: The date of the user, from 2000-01-01 to 2100-12-31.
+         *             `null` removes it, so the date of the AI is valid again.
+         */
+        LetterUpdateRequest: {
+            /** User Deadline */
+            user_deadline?: string | null;
         };
         /**
          * LimitScope
@@ -2813,6 +2842,85 @@ export interface operations {
             };
             /** @description The user has no letter with this id. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_letter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LetterUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterResponse"];
+                };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The letter is not ready. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

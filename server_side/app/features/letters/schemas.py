@@ -1,15 +1,19 @@
-"""Response schemas of the `letters` feature (API_DESIGN §4.5).
+"""Request and response schemas of the `letters` feature (API_DESIGN §4.5).
 
-No schema has a storage path, a user id or the id of a transaction: they are
+No response has a storage path, a user id or the id of a transaction: they are
 internal (SECURITY §7).
 """
 
 from datetime import date, datetime
+from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
 
+from app.core.schema_validators import require_iso_date_text
 from app.features.letters.constants import (
+    EARLIEST_USER_DEADLINE,
+    LATEST_USER_DEADLINE,
     AuthorityRecognitionConfidence,
     LetterErrorCode,
     LetterKind,
@@ -17,6 +21,26 @@ from app.features.letters.constants import (
     LetterProcessingStatus,
     LetterProcessingStep,
 )
+
+# A date in the past is allowed: the user can correct an old letter.
+UserDeadline = Annotated[
+    date,
+    Field(ge=EARLIEST_USER_DEADLINE, le=LATEST_USER_DEADLINE),
+    BeforeValidator(require_iso_date_text),
+]
+
+
+class LetterUpdateRequest(BaseModel):
+    """The changes of a letter. A missing field changes nothing.
+
+    Attributes:
+        user_deadline: The date of the user, from 2000-01-01 to 2100-12-31.
+            `null` removes it, so the date of the AI is valid again.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    user_deadline: UserDeadline | None = None
 
 
 class LetterAuthorityResponse(BaseModel):

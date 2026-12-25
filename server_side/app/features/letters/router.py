@@ -32,7 +32,11 @@ from app.core.uploaded_file_checks import MAX_UPLOADED_FILES
 from app.features.letters import service
 from app.features.letters.constants import LETTER_PAGES_FIELD_NAME
 from app.features.letters.dependencies import UploadedLetterFiles
-from app.features.letters.schemas import LetterListItemResponse, LetterResponse
+from app.features.letters.schemas import (
+    LetterListItemResponse,
+    LetterResponse,
+    LetterUpdateRequest,
+)
 from app.integrations.storage.base import StorageAdapter
 
 router = APIRouter(tags=["letters"])
@@ -190,6 +194,45 @@ async def get_letter(
     """
     letter = await service.get_letter(
         database_session, user_id=current_user.user.id, letter_id=letter_id
+    )
+    return LetterResponse.model_validate(letter, from_attributes=True)
+
+
+@router.patch(
+    "/letters/{letter_id}",
+    operation_id="update_letter",
+    responses={
+        404: describe_problem_answer("The user has no letter with this id."),
+        409: describe_problem_answer("The letter is not ready."),
+    },
+)
+async def update_letter(
+    letter_id: UUID,
+    letter_update_request: LetterUpdateRequest,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+) -> LetterResponse:
+    """Correct the deadline of a letter (API_DESIGN §4.5).
+
+    Access: User, also with a read-only account. A date sets the deadline of
+    the user, `null` removes it, and an empty body changes nothing. The date of
+    the AI always stays. A letter that is not ready gives `409 invalid_state`.
+
+    Args:
+        letter_id: The letter.
+        letter_update_request: The changes.
+        current_user: The user who asks.
+        database_session: The session of the request.
+
+    Returns:
+        The letter after the change.
+    """
+    letter = await service.update_letter(
+        database_session,
+        user_id=current_user.user.id,
+        letter_id=letter_id,
+        is_deadline_sent="user_deadline" in letter_update_request.model_fields_set,
+        user_deadline=letter_update_request.user_deadline,
     )
     return LetterResponse.model_validate(letter, from_attributes=True)
 

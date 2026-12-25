@@ -7,9 +7,10 @@ is never even loaded (API_DESIGN §2.3).
 
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.letters.constants import (
@@ -100,6 +101,41 @@ async def find_letter_of_user(
         .where(Letter.id == letter_id, Letter.user_id == user_id)
         .execution_options(populate_existing=True)
     )
+
+
+async def set_user_deadline_of_ready_letter(
+    database_session: AsyncSession,
+    *,
+    letter_id: UUID,
+    user_id: UUID,
+    user_deadline: date | None,
+) -> bool:
+    """Set the deadline of the user, but only in a ready letter of this user.
+
+    The conditions are in the UPDATE itself. So a letter whose work starts
+    again at the same moment is never changed.
+
+    Args:
+        database_session: The session of the current request.
+        letter_id: The letter.
+        user_id: The user who asks.
+        user_deadline: The new date, or `None` to remove it.
+
+    Returns:
+        `True` when the letter was changed.
+    """
+    changed_letter_id = await database_session.scalar(
+        update(Letter)
+        .where(
+            Letter.id == letter_id,
+            Letter.user_id == user_id,
+            Letter.processing_status == LetterProcessingStatus.READY,
+        )
+        .values(user_deadline=user_deadline)
+        .returning(Letter.id)
+        .execution_options(synchronize_session=False)
+    )
+    return changed_letter_id is not None
 
 
 async def find_letter_with_page_of_user(

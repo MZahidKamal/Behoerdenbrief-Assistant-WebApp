@@ -4,6 +4,7 @@ The values match the CHECK constraints of the tables. Tests compare them with
 the database (`tests/integration/features/letters/`).
 """
 
+from datetime import date
 from enum import StrEnum
 from typing import Final
 
@@ -92,6 +93,11 @@ ERROR_CODES_AFTER_MALWARE_SCAN: Final = frozenset(
         LetterErrorCode.LLM_UNAVAILABLE,
     }
 )
+
+# A deadline of the user outside this range is a typing error, for example the
+# year 0226.
+EARLIEST_USER_DEADLINE: Final = date(2000, 1, 1)
+LATEST_USER_DEADLINE: Final = date(2100, 12, 31)
 
 # The only field of the upload form (API_DESIGN §4.5).
 LETTER_PAGES_FIELD_NAME: Final = "pages"
