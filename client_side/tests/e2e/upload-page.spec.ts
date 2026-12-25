@@ -83,7 +83,7 @@ test("test_chosen_files_show_pictures_and_can_be_ordered_and_removed", async ({
   await getButton(page, "Move file 3 up").click();
   await expectListedFiles(page, ["a.png", "c.png", "b.pdf"]);
   await expect(getButton(page, "Move file 2 up")).toBeFocused();
-  await expect(page.getByRole("status")).toHaveText(
+  await expect(page.locator("[data-slot='letter-list-status']")).toHaveText(
     "The file is now number 2 of 3.",
   );
 

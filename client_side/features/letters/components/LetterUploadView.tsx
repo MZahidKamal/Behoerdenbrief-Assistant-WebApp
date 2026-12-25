@@ -2,21 +2,31 @@
 
 /**
  * The content of the upload page (SCREENS S-10; PRD U-01 to U-09, B-09): the
- * info line, the part to add files, the list and tips. A basic page (SCREENS
- * §2.4): the logic is in the store and the hooks of this feature.
+ * info line, the part to add files, the list with the send button, and tips.
+ * A basic page (SCREENS §2.4): the logic is in the store and the hooks of
+ * this feature.
  */
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Card, CardContent } from "@/components/ui/card";
+import { LetterArrivedCard } from "@/features/letters/components/LetterArrivedCard";
 import { LetterFileList } from "@/features/letters/components/LetterFileList";
 import { LetterFilePicker } from "@/features/letters/components/LetterFilePicker";
+import {
+  LetterSendPanel,
+  useLetterErrorText,
+} from "@/features/letters/components/LetterSendPanel";
 import {
   letterFileListTitleId,
   useLetterFileList,
   useLetterUploadState,
 } from "@/features/letters/hooks/useLetterFileList";
+import {
+  letterAddTitleId,
+  useLetterSending,
+} from "@/features/letters/hooks/useLetterSending";
 import {
   maximumLetterFiles,
   type LetterFileRefusalReason,
@@ -68,10 +78,23 @@ function UploadSection({
  */
 export function LetterUploadView() {
   const translateUpload = useTranslations("letterUpload");
-  const { entries, refusedFiles, choiceCount } = useLetterUploadState();
+  const getLetterErrorText = useLetterErrorText();
+  const uploadState = useLetterUploadState();
+  const { entries, refusedFiles, choiceCount, phase, problem } = uploadState;
   const { lastChange, addFiles, moveFile, removeFile } = useLetterFileList();
+  const { startNextLetter } = useLetterSending();
   // The banner of the user area shows the reason and the link to the plans.
   const isReadOnly = useOwnAccount(false).data?.is_read_only === true;
+  const isLocked = phase !== "editing";
+
+  if (uploadState.arrivedTransactionNumber !== null) {
+    return (
+      <LetterArrivedCard
+        transactionNumber={uploadState.arrivedTransactionNumber}
+        onStartNextLetter={startNextLetter}
+      />
+    );
+  }
 
   return (
     <>
@@ -81,34 +104,32 @@ export function LetterUploadView() {
       </Alert>
 
       <div className="grid items-start gap-4 lg:grid-cols-2">
-        <div className="flex min-w-0 flex-col gap-4">
-          <UploadSection
-            titleId="letter-add-title"
-            title={translateUpload("addTitle")}
-          >
-            <LetterFilePicker
-              isDisabled={isReadOnly}
-              onFilesChosen={(files) => void addFiles(files)}
-            />
-            {/* A new element for each choice, so the same message is read
-                out a second time. */}
-            {refusedFiles.length > 0 && (
-              <Alert key={choiceCount} variant="error">
-                <AlertTitle>{translateUpload("refusedTitle")}</AlertTitle>
-                <AlertDescription>
-                  <ul role="list" className="flex flex-col gap-1">
-                    {refusedFiles.map(({ fileName, reason }, index) => (
-                      <li key={index} className="wrap-anywhere">
-                        <bdi>{fileName}</bdi>:{" "}
-                        {translateUpload(refusalTextKeys[reason])}
-                      </li>
-                    ))}
-                  </ul>
-                </AlertDescription>
-              </Alert>
-            )}
-          </UploadSection>
-        </div>
+        <UploadSection
+          titleId={letterAddTitleId}
+          title={translateUpload("addTitle")}
+        >
+          <LetterFilePicker
+            isDisabled={isReadOnly || isLocked}
+            onFilesChosen={(files) => void addFiles(files)}
+          />
+          {/* A new element for each choice, so the same message is read out
+              a second time. */}
+          {refusedFiles.length > 0 && (
+            <Alert key={choiceCount} variant="error">
+              <AlertTitle>{translateUpload("refusedTitle")}</AlertTitle>
+              <AlertDescription>
+                <ul role="list" className="flex flex-col gap-1">
+                  {refusedFiles.map(({ fileName, reason }, index) => (
+                    <li key={index} className="wrap-anywhere">
+                      <bdi>{fileName}</bdi>:{" "}
+                      {translateUpload(refusalTextKeys[reason])}
+                    </li>
+                  ))}
+                </ul>
+              </AlertDescription>
+            </Alert>
+          )}
+        </UploadSection>
 
         <UploadSection
           titleId={letterFileListTitleId}
@@ -124,10 +145,20 @@ export function LetterUploadView() {
           ) : (
             <LetterFileList
               entries={entries}
+              isLocked={isLocked}
+              wrongFile={
+                problem?.kind === "error" && problem.entryId !== null
+                  ? {
+                      entryId: problem.entryId,
+                      errorText: getLetterErrorText(problem.error),
+                    }
+                  : null
+              }
               onMove={moveFile}
               onRemove={removeFile}
             />
           )}
+          <LetterSendPanel uploadState={uploadState} isReadOnly={isReadOnly} />
         </UploadSection>
       </div>
 
@@ -144,7 +175,7 @@ export function LetterUploadView() {
 
       {/* Always there and first empty; a screen reader reads a text that
           comes into it later. */}
-      <div role="status" className="sr-only">
+      <div role="status" data-slot="letter-list-status" className="sr-only">
         {lastChange !== null && (
           <p key={lastChange.changeNumber}>
             {translateUpload(lastChange.textKey, {

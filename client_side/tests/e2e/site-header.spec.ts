@@ -493,7 +493,7 @@ test("test_app_name_is_19px_on_phone_and_23px_from_768px", async ({
   await expect(visibleAppName).toHaveCSS("font-size", "19px");
   await expect(visibleAppName).toHaveCSS(
     "font-family",
-    /Instrument Serif/,
+    /^instrumentSerif,/,
   );
   await page.setViewportSize({ width: 768, height: 800 });
 

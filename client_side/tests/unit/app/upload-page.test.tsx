@@ -14,15 +14,33 @@ import {
   within,
 } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import UploadPage, { instant } from "@/app/(user)/upload/page";
-import { letterUploadStore } from "@/features/letters/letter-upload-store";
+import {
+  letterUploadStore,
+  type LetterConnection,
+} from "@/features/letters/letter-upload-store";
 import { ownAccountQueryKey } from "@/features/users/hooks/useOwnAccount";
+import { ApiError, UploadResultUnknownError } from "@/lib/api";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
+import { buildApiError } from "@/tests/support/api-error";
 import { buildFile, fileStarts } from "@/tests/support/letter-files";
 import { buildOwnAccount } from "@/tests/support/own-account";
+
+// The mock is created before vi.mock runs, so the factory can use it.
+const { fakeConnection } = vi.hoisted(() => ({
+  fakeConnection: {
+    readNewestLetter: vi.fn(),
+    uploadFiles: vi.fn(),
+    onArrived: vi.fn(),
+  },
+}));
+
+vi.mock("@/features/letters/letter-connection", () => ({
+  createLetterConnection: () => fakeConnection,
+}));
 
 vi.mock("@/lib/AuthSessionProvider", () => ({
   useAuthSession: () => ({
@@ -92,9 +110,24 @@ function getListedNames(): (string | null)[] {
   );
 }
 
-/** A button of the list by its English name. */
+/** A button of the page by its English name. */
 function getButton(name: string): HTMLElement {
   return screen.getByRole("button", { name });
+}
+
+/** The text for screen readers about the list or about the sending. */
+function getStatus(name: "list" | "send"): Element {
+  return document.querySelector(
+    `[data-slot='letter-${name}-status']`,
+  ) as Element;
+}
+
+/** Click "Send" and wait until the store has worked on it. */
+async function clickSend(): Promise<void> {
+  await act(async () => {
+    fireEvent.click(getButton("Send"));
+    await vi.advanceTimersByTimeAsync(0);
+  });
 }
 
 describe("upload page", () => {
@@ -152,7 +185,7 @@ describe("upload page", () => {
     // Only an empty field reports the same file a second time.
     expect(setValue.mock.calls).toEqual([[""]]);
     expect(getListedNames()).toEqual(["a.jpg", "b.jpg"]);
-    expect(screen.getByRole("status").textContent).toBe(
+    expect(getStatus("list").textContent).toBe(
       "New files: 2. The list has 2.",
     );
   });
@@ -227,7 +260,7 @@ describe("list of the upload page", () => {
     fireEvent.click(getButton("Move file 3 up"));
     expect(getListedNames()).toEqual(["a", "c", "b"]);
     expect(document.activeElement).toBe(getButton("Move file 2 up"));
-    expect(screen.getByRole("status").textContent).toBe(
+    expect(getStatus("list").textContent).toBe(
       "The file is now number 2 of 3.",
     );
 
@@ -252,7 +285,7 @@ describe("list of the upload page", () => {
     fireEvent.click(getButton("Remove file 2"));
     expect(getListedNames()).toEqual(["a", "c"]);
     expect(document.activeElement).toBe(getButton("Remove file 2"));
-    expect(screen.getByRole("status").textContent).toBe(
+    expect(getStatus("list").textContent).toBe(
       "The file was removed. The list has 2.",
     );
 
@@ -273,6 +306,240 @@ describe("list of the upload page", () => {
     });
 
     expect(getListedNames()).toEqual([]);
+  });
+});
+
+describe("sending the letter", () => {
+  type UploadEvents = Parameters<LetterConnection["uploadFiles"]>[1];
+  let uploadEvents: UploadEvents;
+  let finishUpload: (letter: { transaction_number: string }) => void;
+  let failUpload: (error: unknown) => void;
+
+  beforeEach(async () => {
+    fakeConnection.readNewestLetter.mockReset().mockResolvedValue(null);
+    fakeConnection.onArrived.mockReset();
+    fakeConnection.uploadFiles
+      .mockReset()
+      .mockImplementation((_files: Blob[], events: UploadEvents) => {
+        uploadEvents = events;
+        return new Promise((resolve, reject) => {
+          finishUpload = resolve;
+          failUpload = reject;
+          events.signal.addEventListener("abort", () => {
+            reject(events.signal.reason);
+          });
+        });
+      });
+    renderPage();
+    // PDF files go out unchanged; jsdom cannot draw a photo.
+    await chooseFiles([
+      buildFile("a.pdf", fileStarts.pdf),
+      buildFile("b.pdf", fileStarts.pdf),
+    ]);
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Let the running upload fail and show the message. */
+  async function letUploadFail(error: unknown): Promise<void> {
+    await act(async () => {
+      failUpload(error);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+  }
+
+  /** Let time pass, so the app looks for the letter. */
+  async function letTimePass(milliseconds: number): Promise<void> {
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(milliseconds);
+    });
+  }
+
+  it("test_progress_locks_the_page_until_the_letter_has_arrived", async () => {
+    getButton("Send").focus();
+    await clickSend();
+
+    expect(getStatus("send").textContent).toBe(texts.sendingStatus);
+    expect(getButton("Send").getAttribute("aria-busy")).toBe("true");
+    for (const name of [
+      "Remove file 1",
+      "Move file 1 down",
+      "Move file 2 up",
+      texts.chooseFilesButton,
+      texts.takePhotoButton,
+    ]) {
+      expect(getButton(name).hasAttribute("disabled"), name).toBe(true);
+    }
+
+    act(() => {
+      uploadEvents.onProgress(0.459);
+    });
+    expect(
+      screen
+        .getByRole("progressbar", { name: "Sent: 45 %" })
+        .getAttribute("aria-valuenow"),
+    ).toBe("45");
+
+    // All bytes are sent: the upload cannot be stopped any more.
+    act(() => {
+      uploadEvents.onBodySent();
+    });
+    expect(getStatus("send").textContent).toBe(texts.waitingStatus);
+    expect(screen.queryByRole("button", { name: "Stop sending" })).toBeNull();
+    expect(document.activeElement).toBe(getButton("Send"));
+
+    await act(async () => {
+      finishUpload({ transaction_number: "V-2026-000123" });
+    });
+    const arrivedTitle = screen.getByRole("heading", {
+      name: texts.arrivedTitle,
+    });
+    expect(document.activeElement).toBe(arrivedTitle);
+    expect(screen.queryByText("Letter number: V-2026-000123")).not.toBeNull();
+    expect(getListedNames()).toEqual([]);
+    expect(document.querySelector("main a, section a")).toBeNull();
+
+    fireEvent.click(getButton(texts.nextLetterButton));
+    expect(document.activeElement).toBe(
+      screen.getByRole("heading", { name: texts.addTitle }),
+    );
+    expect(getButton("Send").hasAttribute("disabled")).toBe(true);
+  });
+
+  it("test_refused_file_stays_marked_when_the_order_changes", async () => {
+    await clickSend();
+    await letUploadFail(
+      new ApiError({
+        status: 422,
+        code: "invalid_pdf",
+        title: "Invalid PDF",
+        detail: null,
+        instance: null,
+        fieldErrors: [],
+        filePosition: 1,
+      }),
+    );
+    const errorText = englishMessages.errors.invalid_pdf;
+    const getMarkedNames = () =>
+      screen
+        .getAllByRole("listitem")
+        .filter((item) => item.querySelector("[data-slot='letter-file-error']"))
+        .map((item) => item.querySelector("bdi")?.textContent);
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      `${texts.problemTitle}File 2: ${errorText}`,
+    );
+    expect(getMarkedNames()).toEqual(["b.pdf"]);
+
+    fireEvent.click(getButton("Move file 2 up"));
+    expect(getMarkedNames()).toEqual(["b.pdf"]);
+    expect(screen.getByRole("alert").textContent).toContain("File 1:");
+
+    fireEvent.click(getButton("Remove file 1"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it.each([
+    ["transaction_limit_reached", 403, texts.limitTitle, true],
+    ["account_read_only", 403, texts.problemTitle, true],
+    ["service_unavailable", 503, texts.problemTitle, false],
+    ["request_timeout", 400, texts.problemTitle, false],
+    ["request_too_large", 413, texts.problemTitle, false],
+  ] as const)(
+    "test_%s_shows_its_text_and_keeps_all_files",
+    async (code, status, title, hasPlanLink) => {
+      await clickSend();
+      await letUploadFail(buildApiError(status, code));
+
+      const alert = screen.getByRole("alert");
+      expect(alert.textContent).toContain(title);
+      expect(alert.textContent).toContain(englishMessages.errors[code]);
+      expect(
+        within(alert).queryByRole("link")?.getAttribute("href") ?? null,
+      ).toBe(hasPlanLink ? "/subscription" : null);
+      expect(getListedNames()).toEqual(["a.pdf", "b.pdf"]);
+      expect(getButton("Send").hasAttribute("disabled")).toBe(false);
+    },
+  );
+
+  it("test_rate_limited_says_that_another_upload_may_run", async () => {
+    await clickSend();
+    await letUploadFail(buildApiError(429, "rate_limited"));
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      texts.uploadRunningText,
+    );
+  });
+
+  it("test_same_problem_makes_a_new_alert_each_time", async () => {
+    await clickSend();
+    await letUploadFail(buildApiError(429, "rate_limited"));
+    const firstAlert = screen.getByRole("alert");
+
+    await clickSend();
+    expect(screen.queryByRole("alert")).toBeNull();
+    await letUploadFail(buildApiError(429, "rate_limited"));
+
+    expect(screen.getByRole("alert")).not.toBe(firstAlert);
+  });
+
+  it("test_lost_letter_can_be_sent_again_only_after_the_check", async () => {
+    await clickSend();
+    await letUploadFail(new UploadResultUnknownError());
+
+    expect(getStatus("send").textContent).toBe(texts.checkingStatus);
+    expect(getButton("Send").getAttribute("aria-busy")).toBe("true");
+
+    await letTimePass(10_000);
+    expect(screen.getByRole("alert").textContent).toBe(
+      `${texts.notArrivedTitle}${texts.notArrivedText}`,
+    );
+    expect(getStatus("send").textContent).toBe("");
+    expect(getButton("Send").getAttribute("aria-busy")).toBeNull();
+  });
+
+  it("test_unknown_result_offers_only_another_check", async () => {
+    await clickSend();
+    fakeConnection.readNewestLetter.mockRejectedValue(
+      buildApiError(0, "network_error"),
+    );
+    await letUploadFail(new UploadResultUnknownError());
+    await letTimePass(10_000);
+
+    expect(screen.getByRole("alert").textContent).toContain(
+      texts.arrivalUnknownText,
+    );
+    expect(getButton("Send").hasAttribute("disabled")).toBe(true);
+    const checkButton = getButton(texts.checkAgainButton);
+    expect(document.activeElement).toBe(checkButton);
+
+    fakeConnection.readNewestLetter.mockResolvedValue({
+      id: "new-letter",
+      transaction_number: "V-2026-000124",
+      created_at: "2026-12-25T10:00:00Z",
+    });
+    fireEvent.click(checkButton);
+    expect(document.activeElement).toBe(getButton("Send"));
+    expect(getStatus("send").textContent).toBe(texts.checkingStatus);
+    await letTimePass(0);
+    expect(screen.queryByText("Letter number: V-2026-000124")).not.toBeNull();
+  });
+
+  it("test_stop_button_stops_and_says_what_happens", async () => {
+    await clickSend();
+    const stopButton = getButton(texts.stopButton);
+    stopButton.focus();
+
+    await act(async () => {
+      fireEvent.click(stopButton);
+    });
+
+    expect(uploadEvents.signal.aborted).toBe(true);
+    expect(getStatus("send").textContent).toBe(texts.checkingAfterStopStatus);
+    expect(document.activeElement).toBe(getButton("Send"));
   });
 });
 
@@ -340,5 +607,11 @@ describe("dropping files", () => {
     ).toBe(false);
     await act(async () => {});
     expect(getListedNames()).toEqual([]);
+
+    // Also with files from the time before.
+    await act(async () => {
+      await letterUploadStore.addFiles(buildPhotos("a"));
+    });
+    expect(getButton("Send").hasAttribute("disabled")).toBe(true);
   });
 });

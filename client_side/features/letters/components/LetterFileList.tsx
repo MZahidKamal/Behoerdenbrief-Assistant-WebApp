@@ -5,7 +5,14 @@
  * U-05): a picture, the number, the name and three buttons for each file. A
  * basic part (SCREENS §2.4); rotate, crop and retake come with T-238.
  */
-import { ArrowDown, ArrowUp, FileText, ImageIcon, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  CircleAlert,
+  FileText,
+  ImageIcon,
+  Trash2,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 
@@ -55,6 +62,10 @@ function LetterFilePreview({
 export type LetterFileListProps = {
   /** The files in their order. */
   entries: readonly LetterFileEntry[];
+  /** True while the letter is on its way; then nothing can change. */
+  isLocked: boolean;
+  /** The file that the server or the browser refused, with the reason. */
+  wrongFile: { entryId: string; errorText: string } | null;
   /** Called to move a file one place. */
   onMove: (entryId: string, direction: "up" | "down") => void;
   /** Called to remove a file. */
@@ -70,6 +81,8 @@ export type LetterFileListProps = {
  */
 export function LetterFileList({
   entries,
+  isLocked,
+  wrongFile,
   onMove,
   onRemove,
 }: LetterFileListProps) {
@@ -119,6 +132,18 @@ export function LetterFileList({
                   {translateUpload("pdfHint")}
                 </p>
               )}
+              {wrongFile?.entryId === id && (
+                <p
+                  data-slot="letter-file-error"
+                  className="flex gap-1.5 text-small text-destructive"
+                >
+                  <CircleAlert
+                    aria-hidden="true"
+                    className="mt-1 size-[13px] shrink-0"
+                  />
+                  {wrongFile.errorText}
+                </p>
+              )}
               <div className="flex flex-wrap gap-2 pt-1">
                 {controls.map(
                   ({ control, label, icon: ControlIcon, isDisabled, onClick }) => (
@@ -129,7 +154,7 @@ export function LetterFileList({
                       variant="outline"
                       size="icon"
                       aria-label={label}
-                      disabled={isDisabled}
+                      disabled={isLocked || isDisabled}
                       onClick={onClick}
                     >
                       <ControlIcon aria-hidden="true" />
