@@ -339,11 +339,15 @@ for (const locale of locales) {
     for (const width of [320, 375, 768, 1024, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await expectNoHorizontalScroll(page);
-      // The status region is only for screen readers and has no size.
+      // The status region is only for screen readers and has no size. In the
+      // box of the refused files the box itself is checked, not its list
+      // items: the Linux browser can report one pixel more for a very long
+      // name, and the box has room for it.
       expect(
         await getCutElements(
           page,
-          "main :is(section, li, button, p):not([role='status'] *)",
+          "main :is(section, li, button, p, [role='alert'])" +
+            ":not([role='status'] *, [role='alert'] li)",
         ),
       ).toEqual([]);
     }
