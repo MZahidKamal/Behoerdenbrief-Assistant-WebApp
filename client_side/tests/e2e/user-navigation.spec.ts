@@ -70,6 +70,24 @@ async function openOnPhone(
 }
 
 /**
+ * Wait for the part of a user page that loads by its own request after the
+ * account, so the page has its final height.
+ *
+ * @param page - The Playwright page, in English.
+ * @param path - The path of the open page.
+ */
+async function expectFullPageContent(page: Page, path: string): Promise<void> {
+  const lastLoadedParts: Record<string, Locator> = {
+    "/dashboard": page.getByRole("progressbar"),
+    "/profile": page.getByRole("button", { name: "Turn on 2FA" }),
+    "/subscription": page.getByRole("region", {
+      name: englishMessages.subscription.planTitle,
+    }),
+  };
+  await expect(lastLoadedParts[path]).toBeVisible();
+}
+
+/**
  * Tell whether a click in the middle of the bar would reach the bar.
  *
  * @param page - The Playwright page.
@@ -421,6 +439,7 @@ for (const path of ["/profile", "/subscription", "/dashboard"]) {
     page,
   }) => {
     await openOnPhone(page, path, { width: 375, height: 500 });
+    await expectFullPageContent(page, path);
 
     await expect
       .poll(async () => {
@@ -481,6 +500,7 @@ test("test_focused_element_is_never_behind_bottom_bar", async ({ page }) => {
 test.describe("while a text field has the focus", () => {
   test("test_bottom_bar_goes_away_and_comes_back", async ({ page }) => {
     await openOnPhone(page, "/profile");
+    await expectFullPageContent(page, "/profile");
     expect(await isBarOnTop(page)).toBe(true);
     const pageHeightBefore = await page.evaluate(
       () => document.documentElement.scrollHeight,
@@ -564,13 +584,13 @@ test.describe("touch mode", () => {
   }) => {
     await openLoggedInPageAtWidth(page, "/profile", 768);
 
-    const linkHeights = await page
-      .locator(`${navigationSelector} a`)
-      .evaluateAll((links) =>
-        links.map((link) => link.getBoundingClientRect().height),
-      );
+    // evaluateAll does not wait, and the links come with the account.
+    const links = page.locator(`${navigationSelector} a`);
+    await expect(links).toHaveCount(3);
+    const linkHeights = await links.evaluateAll((elements) =>
+      elements.map((element) => element.getBoundingClientRect().height),
+    );
 
-    expect(linkHeights).toHaveLength(3);
     expect(Math.min(...linkHeights)).toBeGreaterThanOrEqual(44);
   });
 });
