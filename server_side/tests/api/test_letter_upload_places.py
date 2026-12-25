@@ -293,8 +293,9 @@ async def test_second_upload_of_a_user_gets_429_at_once(
 async def test_user_cannot_wait_for_two_places_at_the_same_time(
     upload_app: _UploadApp,
 ) -> None:
-    # Arrange: all places are taken, and the user already waits for one.
-    upload_places = upload_app.use_places(wait_seconds=30)
+    # Arrange: all places are taken, and the user already waits for one. A
+    # second wait would end with a 503 before the time limit below.
+    upload_places = upload_app.use_places(wait_seconds=5)
     running = await upload_app.start_uploads_of_new_users(4)
     await _wait_until_running(running)
     _, header = await upload_app.add_user()
