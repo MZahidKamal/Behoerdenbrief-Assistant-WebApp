@@ -33,6 +33,9 @@ BEAT_TIME_ZONE_STORY = "RULES §4.5"
 # The task that Beat sends every 5 minutes.
 RESTART_TASK_NAME = "app.worker.maintenance_tasks.restart_stuck_background_work"
 
+# The task that Beat sends once a day.
+EXPIRE_TRIALS_TASK_NAME = "app.features.billing.tasks.expire_trials"
+
 # The first line of the program is what `celery -A app.worker.celery_app` does,
 # the second one is what a worker does at its start.
 WORKER_START_PROGRAM = """
@@ -259,8 +262,31 @@ def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
             (),
             {},
             {"expires": 240},
-        )
+        ),
+        "expire-trials-every-day-at-04-00": (
+            EXPIRE_TRIALS_TASK_NAME,
+            crontab(hour=4, minute=0),
+            (),
+            {},
+            {"expires": 3600},
+        ),
     }
+
+
+def test_no_daily_job_is_planned_in_the_hour_of_the_clock_change() -> None:
+    allure.dynamic.story(BEAT_TIME_ZONE_STORY)
+
+    # Act: a job that runs in every hour has no such problem.
+    planned_hours = {
+        name: entry["schedule"].hour
+        for name, entry in celery_app.conf.beat_schedule.items()
+        if len(entry["schedule"].hour) < 24
+    }
+
+    # Assert: from 02:00 to 03:00 the hour is missing once and comes twice once
+    # a year.
+    assert planned_hours
+    assert all(2 not in hours for hours in planned_hours.values()), planned_hours
 
 
 def test_beat_schedule_names_only_registered_tasks() -> None:

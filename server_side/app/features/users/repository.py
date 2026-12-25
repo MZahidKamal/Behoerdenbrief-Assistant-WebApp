@@ -194,6 +194,31 @@ async def get_user_by_email(database_session: AsyncSession, email: str) -> User 
     return await database_session.scalar(select(User).where(User.email == email))
 
 
+async def list_first_time_active_user_ids(database_session: AsyncSession) -> list[UUID]:
+    """List the active accounts that may have a trial (DATA_MODEL §5).
+
+    Billing decides about the rest: an account with a subscription row gets no
+    trial.
+
+    Args:
+        database_session: The session to read with.
+
+    Returns:
+        The ids of all active accounts with a completed profile and without an
+        earlier account of the same person, in a fixed order.
+    """
+    user_ids = await database_session.scalars(
+        select(User.id)
+        .where(
+            User.account_status == AccountStatus.ACTIVE,
+            User.profile_completed_at.is_not(None),
+            User.previous_user_id.is_(None),
+        )
+        .order_by(User.id)
+    )
+    return list(user_ids)
+
+
 async def user_has_verified_mfa_factor(
     database_session: AsyncSession, user_id: UUID
 ) -> bool:

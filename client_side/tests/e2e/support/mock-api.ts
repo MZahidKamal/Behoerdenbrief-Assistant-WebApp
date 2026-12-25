@@ -43,6 +43,7 @@ export function buildOwnAccountResponse(
     account_status: "active",
     role: "user",
     is_profile_complete: true,
+    is_read_only: false,
     notification_settings: {
       reminder_email_enabled: true,
       reminder_push_enabled: false,

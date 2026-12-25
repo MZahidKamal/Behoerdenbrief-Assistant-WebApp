@@ -404,8 +404,6 @@ class NotificationSettingsResponse(BaseModel):
 class OwnAccountResponse(BaseModel):
     """The answer of `GET /api/v1/me` (API_DESIGN §4.3).
 
-    `is_read_only` comes with T-206 (MEMORY D-197).
-
     Attributes:
         id: The account id.
         customer_number: Shown in the app only, never on a letter (PRD A-05).
@@ -417,6 +415,8 @@ class OwnAccountResponse(BaseModel):
         account_status: `verified` or `active`.
         role: `user` or `admin`.
         is_profile_complete: `True` when the status is `active`.
+        is_read_only: `True` without a running trial and without an active
+            paid subscription.
         notification_settings: The reminder settings.
         created_at: When the account was created.
     """
@@ -431,6 +431,7 @@ class OwnAccountResponse(BaseModel):
     account_status: AccountStatus
     role: UserRole
     is_profile_complete: bool
+    is_read_only: bool
     notification_settings: NotificationSettingsResponse
     created_at: datetime
 

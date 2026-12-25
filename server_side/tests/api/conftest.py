@@ -34,7 +34,6 @@ from app.core.dependencies import (
 )
 from app.core.rate_limit import RateLimiter
 from app.core.security import (
-    AccountReadOnlyError,
     SupabaseAccessTokenVerifier,
     SupabaseJsonWebKeySetCache,
 )
@@ -49,7 +48,6 @@ from tests.support.access_tokens import (
     create_test_signing_key,
 )
 from tests.support.authenticated_requests import (
-    ACCOUNT_READ_ONLY_ROUTE_PATH,
     ACTIVE_USER_ROUTE_PATH,
     ADMIN_USER_ROUTE_PATH,
     CURRENT_USER_ROUTE_PATH,
@@ -282,12 +280,6 @@ def access_level_application(
     @application.get(ADMIN_USER_ROUTE_PATH)
     async def get_admin_user_for_test(admin_user: AdminUser) -> dict[str, str]:
         return _describe_authenticated_user(admin_user)
-
-    # Nothing raises `AccountReadOnlyError` yet (TASKS T-206). This route
-    # raises it, so a test can check its Problem Details.
-    @application.get(ACCOUNT_READ_ONLY_ROUTE_PATH)
-    async def raise_account_read_only_error_for_test() -> None:
-        raise AccountReadOnlyError()
 
     return application
 

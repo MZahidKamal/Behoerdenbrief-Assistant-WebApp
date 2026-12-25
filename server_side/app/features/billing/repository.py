@@ -1,6 +1,11 @@
 """Database queries of the `billing` feature (ARCHITECTURE §5)."""
 
-from sqlalchemy import select
+from dataclasses import dataclass
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import exists, select, text, update
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.billing.constants import (
@@ -8,8 +13,22 @@ from app.features.billing.constants import (
     LimitScope,
     PlanType,
     StripeSyncStatus,
+    SubscriptionStatus,
 )
-from app.features.billing.models import Plan, PlanPrice
+from app.features.billing.models import Plan, PlanPrice, Subscription
+
+
+@dataclass(frozen=True, kw_only=True)
+class SubscriptionWithPlan:
+    """One subscription of a user, with the limits of its plan."""
+
+    id: UUID
+    plan_id: UUID
+    is_trial: bool
+    subscription_status: str
+    current_period_end: datetime
+    transaction_limit: int
+    limit_scope: str
 
 
 async def list_plan_names_by_type(
@@ -111,3 +130,136 @@ async def create_current_plan_price(
     database_session.add(plan_price)
     await database_session.flush()
     return plan_price
+
+
+async def find_active_trial_plan(database_session: AsyncSession) -> Plan | None:
+    """Find the trial plan that new users get.
+
+    Args:
+        database_session: The session to read with.
+
+    Returns:
+        The plan, or `None`. A unique index allows only one.
+    """
+    plan: Plan | None = await database_session.scalar(
+        select(Plan).where(Plan.plan_type == PlanType.TRIAL, Plan.is_active)
+    )
+    return plan
+
+
+async def user_has_subscription(database_session: AsyncSession, user_id: UUID) -> bool:
+    """Tell whether a user has any subscription row, in any status.
+
+    Args:
+        database_session: The session to read with.
+        user_id: The account.
+
+    Returns:
+        `True` for a trial or a paid row, also when it has ended.
+    """
+    has_subscription = await database_session.scalar(
+        select(exists().where(Subscription.user_id == user_id))
+    )
+    return bool(has_subscription)
+
+
+async def list_subscriptions_with_plan(
+    database_session: AsyncSession, user_id: UUID
+) -> list[SubscriptionWithPlan]:
+    """Read all subscriptions of a user, in any status, with their plans.
+
+    The service decides which one counts, so the rule is only there.
+
+    Args:
+        database_session: The session to read with.
+        user_id: The account.
+
+    Returns:
+        The trial and the paid rows, in no fixed order.
+    """
+    rows = await database_session.execute(
+        select(
+            Subscription.id,
+            Subscription.plan_id,
+            Subscription.is_trial,
+            Subscription.subscription_status,
+            Subscription.current_period_end,
+            Plan.transaction_limit,
+            Plan.limit_scope,
+        )
+        .join(Plan, Plan.id == Subscription.plan_id)
+        .where(Subscription.user_id == user_id)
+    )
+    return [SubscriptionWithPlan(**row) for row in rows.mappings()]
+
+
+async def create_trial_if_missing(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    plan_id: UUID,
+    started_at: datetime,
+    ends_at: datetime,
+) -> bool:
+    """Save the trial of a user, unless the user already has one.
+
+    When another transaction saves a trial of this user at the same moment,
+    this statement waits for it. Then it does nothing, without an error, and
+    the session stays usable. The caller commits.
+
+    Args:
+        database_session: The session to insert with.
+        user_id: The account.
+        plan_id: The active trial plan.
+        started_at: The start of the trial, in UTC.
+        ends_at: The end of the trial, in UTC.
+
+    Returns:
+        `True` when the trial was saved.
+    """
+    new_subscription_id = await database_session.scalar(
+        postgresql_insert(Subscription)
+        .values(
+            user_id=user_id,
+            plan_id=plan_id,
+            is_trial=True,
+            subscription_status=SubscriptionStatus.TRIALING,
+            current_period_start=started_at,
+            current_period_end=ends_at,
+        )
+        # Only the index "one trial per user". Every other broken rule is an
+        # error.
+        .on_conflict_do_nothing(
+            index_elements=[Subscription.user_id], index_where=text("is_trial")
+        )
+        .returning(Subscription.id)
+    )
+    return new_subscription_id is not None
+
+
+async def expire_trials_that_ended(
+    database_session: AsyncSession, now: datetime
+) -> int:
+    """Set every running trial whose end is reached to `expired`.
+
+    It is one statement and never touches a paid row. The caller commits.
+
+    Args:
+        database_session: The session to write with.
+        now: The current time. A trial that ends exactly now has ended.
+
+    Returns:
+        The number of changed trials.
+    """
+    expired_ids = await database_session.scalars(
+        update(Subscription)
+        .where(
+            Subscription.is_trial,
+            Subscription.subscription_status == SubscriptionStatus.TRIALING,
+            Subscription.current_period_end <= now,
+        )
+        .values(subscription_status=SubscriptionStatus.EXPIRED)
+        .returning(Subscription.id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(expired_ids.all())

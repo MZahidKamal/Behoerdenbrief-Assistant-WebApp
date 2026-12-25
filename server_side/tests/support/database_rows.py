@@ -3,6 +3,8 @@
 A helper lives here once, never as a private copy in a second test file.
 """
 
+from uuid import UUID
+
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
@@ -213,15 +215,45 @@ async def add_new_subscription(
         The saved subscription, with the values that the database set.
     """
     user = await add_new_user(session)
+    return await add_subscription_of_user(
+        session, user.id, subscription_status, None, **column_values
+    )
+
+
+async def add_subscription_of_user(
+    session: AsyncSession,
+    user_id: UUID,
+    subscription_status: str = SubscriptionStatus.TRIALING,
+    plan_values: dict[str, object] | None = None,
+    **column_values: object,
+) -> Subscription:
+    """Save a new, valid subscription of a saved user, with its own new plan.
+
+    Args:
+        session: The session of the test.
+        user_id: The id of the user.
+        subscription_status: The state. `trialing` and `expired` give a trial,
+            every other one a paid subscription with a new plan and price.
+        plan_values: Columns of the new plan, for example its limit.
+        **column_values: Columns of the subscription to set.
+
+    Returns:
+        The saved subscription, with the values that the database set.
+    """
+    plan_values = plan_values or {}
+    plan_price_id: UUID | None = None
     if subscription_status in {SubscriptionStatus.TRIALING, SubscriptionStatus.EXPIRED}:
         # Not active, so a test can save more than one trial.
-        plan_id = (await add_new_plan(session, PlanType.TRIAL, is_active=False)).id
-        plan_price_id = None
+        plan = await add_new_plan(
+            session, PlanType.TRIAL, **({"is_active": False} | plan_values)
+        )
     else:
-        plan_price = await add_new_plan_price(session, StripeSyncStatus.SYNCED)
-        plan_id, plan_price_id = plan_price.plan_id, plan_price.id
+        plan = await add_new_plan(session, PlanType.PAID, **plan_values)
+        plan_price = build_plan_price(plan.id, StripeSyncStatus.SYNCED)
+        await add_and_flush(session, plan_price)
+        plan_price_id = plan_price.id
     subscription = build_subscription(
-        user.id, plan_id, plan_price_id, subscription_status, **column_values
+        user_id, plan.id, plan_price_id, subscription_status, **column_values
     )
     await add_and_flush(session, subscription)
     return subscription
@@ -262,6 +294,34 @@ async def count_rows(session: AsyncSession, model: type[Base]) -> int:
     """
     count_result = await session.execute(select(func.count()).select_from(model))
     return count_result.scalar_one()
+
+
+async def save_subscription_of_user(
+    engine: AsyncEngine,
+    user_id: UUID,
+    subscription_status: str = SubscriptionStatus.TRIALING,
+    plan_values: dict[str, object] | None = None,
+    **column_values: object,
+) -> UUID:
+    """Save a subscription in its own session and commit it, for API tests.
+
+    Args:
+        engine: The engine for the TestDB.
+        user_id: The id of a saved user.
+        subscription_status: The state of the subscription.
+        plan_values: Columns of the new plan, for example its limit.
+        **column_values: Columns of the subscription, for example its end.
+
+    Returns:
+        The id of the subscription.
+    """
+    async with create_session_factory(engine)() as session:
+        subscription = await add_subscription_of_user(
+            session, user_id, subscription_status, plan_values, **column_values
+        )
+        subscription_id = subscription.id
+        await session.commit()
+    return subscription_id
 
 
 async def save_and_commit_rows(engine: AsyncEngine, *rows: object) -> None:

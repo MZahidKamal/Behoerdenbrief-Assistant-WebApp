@@ -6,16 +6,21 @@ changes or deletes a token usage or a tool call (DATA_MODEL §5).
 """
 
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.date_and_time import UtcTimeRange
 from app.features.transactions.constants import (
+    COUNTED_TRANSACTION_KINDS,
+    COUNTED_TRANSACTION_STATUSES,
     TokenUsageOperationType,
     ToolCallerType,
     ToolCallOperationType,
 )
-from app.features.transactions.models import LlmToolCall, TokenUsage
+from app.features.transactions.models import LlmToolCall, TokenUsage, Transaction
 from app.integrations.llm.tools import ToolErrorCode
 
 
@@ -160,3 +165,82 @@ async def add_llm_tool_call(
     database_session.add(llm_tool_call)
     await database_session.flush()
     return llm_tool_call
+
+
+async def lock_monthly_limit_of_user(
+    database_session: AsyncSession, user_id: UUID
+) -> None:
+    """Wait until no other transaction checks a limit of this user, then lock.
+
+    Postgres frees the lock at the end of the caller's transaction. It is an
+    advisory lock, not a lock on the `users` row. So it blocks no other work of
+    the user: not the update of `last_login_at`, and no new row that refers to
+    the user.
+
+    Args:
+        database_session: The session that also saves the transaction row.
+        user_id: The account whose limit is checked.
+    """
+    lock_text = f"monthly_transaction_limit:{user_id}"
+    await database_session.execute(
+        select(func.pg_advisory_xact_lock(func.hashtextextended(lock_text, 0)))
+    )
+
+
+async def count_transactions_by_authority(
+    database_session: AsyncSession,
+    user_id: UUID,
+    time_range: UtcTimeRange,
+    *,
+    excluded_transaction_id: UUID | None = None,
+) -> dict[UUID | None, int]:
+    """Count the transactions of a user that count towards the limits.
+
+    This is the only query with this rule, for both kinds of limits.
+
+    Args:
+        database_session: The session to read with.
+        user_id: The account.
+        time_range: The month. `started_at` decides.
+        excluded_transaction_id: A transaction to leave out, or `None`.
+
+    Returns:
+        The number per authority. The key `None` holds the letters whose
+        authority is not known yet. An authority without a letter is missing.
+    """
+    statement = (
+        select(Transaction.authority_id, func.count())
+        .where(
+            Transaction.user_id == user_id,
+            Transaction.started_at >= time_range.start,
+            Transaction.started_at < time_range.end,
+            Transaction.transaction_status.in_(COUNTED_TRANSACTION_STATUSES),
+            Transaction.transaction_kind.in_(COUNTED_TRANSACTION_KINDS),
+        )
+        .group_by(Transaction.authority_id)
+    )
+    if excluded_transaction_id is not None:
+        statement = statement.where(Transaction.id != excluded_transaction_id)
+    rows = await database_session.execute(statement)
+    return {authority_id: count for authority_id, count in rows}
+
+
+async def find_transaction_owner_and_start(
+    database_session: AsyncSession, transaction_id: UUID
+) -> tuple[UUID, datetime] | None:
+    """Read who owns a transaction and when it started.
+
+    Args:
+        database_session: The session to read with.
+        transaction_id: The transaction.
+
+    Returns:
+        The user id and `started_at`, or `None` when no row has this id.
+    """
+    rows = await database_session.execute(
+        select(Transaction.user_id, Transaction.started_at).where(
+            Transaction.id == transaction_id
+        )
+    )
+    row = rows.one_or_none()
+    return None if row is None else (row.user_id, row.started_at)

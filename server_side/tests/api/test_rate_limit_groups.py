@@ -29,9 +29,11 @@ from app.core.dependencies import (
     AuthenticatedUser,
     AuthenticationRateLimit,
     ChatRateLimit,
+    CurrentUser,
     ExportRateLimit,
     UploadRateLimit,
     get_current_user,
+    get_plan_user,
 )
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups, build_rate_limit_groups
@@ -130,6 +132,12 @@ async def _get_fake_user(request: Request) -> AuthenticatedUser:
     )
 
 
+async def _get_fake_plan_user(current_user: CurrentUser) -> AuthenticatedUser:
+    # Every fake user has a running plan. These tests have no database; the
+    # real check is in `test_access_levels.py`.
+    return current_user
+
+
 @pytest.fixture
 def rate_limit_test_app() -> RateLimitTestApp:
     """Give the real app with test-only routes, a fixed clock and a store.
@@ -146,6 +154,7 @@ def rate_limit_test_app() -> RateLimitTestApp:
     # The user groups need a logged-in user. A fake one replaces the token
     # check (the real check is in `test_current_user.py`).
     application.dependency_overrides[get_current_user] = _get_fake_user
+    application.dependency_overrides[get_plan_user] = _get_fake_plan_user
 
     @application.get(GENERAL_ROUTE_PATH)
     async def get_general_route_for_test() -> dict[str, str]:

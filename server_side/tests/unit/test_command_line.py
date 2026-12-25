@@ -336,6 +336,53 @@ def test_promote_user_to_admin_stops_with_exit_code_2_when_email_is_missing(
     assert exit_information.value.code == 2
 
 
+def test_start_missing_trials_passes_database_url_to_runner(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # Arrange: fake settings and a runner that records what it gets.
+    received_arguments: list[object] = []
+
+    async def record_runner_arguments(database_url: SecretStr) -> int:
+        received_arguments.append(database_url)
+        return 7
+
+    monkeypatch.setattr(app.core.config, "get_settings", _return_fake_settings)
+    monkeypatch.setattr(
+        app.command_line,
+        "_start_missing_trials_with_new_engine",
+        record_runner_arguments,
+    )
+
+    # Act
+    exit_code = main(["start_missing_trials"])
+
+    # Assert: the runner's exit code is passed through.
+    assert exit_code == 7
+    assert received_arguments == [FAKE_DATABASE_URL]
+
+
+def test_start_missing_trials_returns_1_when_settings_are_invalid(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    # Arrange
+    def raise_invalid_settings_error() -> None:
+        raise InvalidSettingsError(
+            "Missing or invalid settings: DATABASE_URL (required)."
+        )
+
+    monkeypatch.setattr(app.core.config, "get_settings", raise_invalid_settings_error)
+
+    # Act
+    exit_code = main(["start_missing_trials"])
+
+    # Assert
+    assert exit_code == 1
+    assert capsys.readouterr().err == (
+        "Cannot read the settings: "
+        "Missing or invalid settings: DATABASE_URL (required).\n"
+    )
+
+
 # One valid entry with invented names; tests change one part of it.
 VALID_AUTHORITY_ENTRY = (
     "[[authorities]]\n"

@@ -43,6 +43,7 @@ DOCUMENTED_OWN_ACCOUNT_FIELDS = {
     "account_status",
     "role",
     "is_profile_complete",
+    "is_read_only",
     "notification_settings",
     "created_at",
 }

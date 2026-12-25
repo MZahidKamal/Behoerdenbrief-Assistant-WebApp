@@ -178,12 +178,13 @@ export interface paths {
          * @description Return the own account with plain values (API_DESIGN §4.3).
          *
          *     Access: User, so a `verified` account without a complete profile also
-         *     gets its data. `is_read_only` comes with T-206 (MEMORY D-197).
+         *     gets its data.
          *
          *     Args:
          *         current_user: The account and its checked token.
          *         database_session: The session of the request; the service reads the
          *             row again with it.
+         *         clock: Gives the time for the read-only check.
          *         encryption_keys: Decrypt the identity data and the address.
          *
          *     Returns:
@@ -1075,8 +1076,6 @@ export interface components {
          * OwnAccountResponse
          * @description The answer of `GET /api/v1/me` (API_DESIGN §4.3).
          *
-         *     `is_read_only` comes with T-206 (MEMORY D-197).
-         *
          *     Attributes:
          *         id: The account id.
          *         customer_number: Shown in the app only, never on a letter (PRD A-05).
@@ -1088,6 +1087,8 @@ export interface components {
          *         account_status: `verified` or `active`.
          *         role: `user` or `admin`.
          *         is_profile_complete: `True` when the status is `active`.
+         *         is_read_only: `True` without a running trial and without an active
+         *             paid subscription.
          *         notification_settings: The reminder settings.
          *         created_at: When the account was created.
          */
@@ -1115,6 +1116,8 @@ export interface components {
             role: components["schemas"]["UserRole"];
             /** Is Profile Complete */
             is_profile_complete: boolean;
+            /** Is Read Only */
+            is_read_only: boolean;
             notification_settings: components["schemas"]["NotificationSettingsResponse"];
             /**
              * Created At

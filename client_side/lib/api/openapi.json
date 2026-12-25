@@ -188,7 +188,7 @@
           "users"
         ],
         "summary": "Read Own Account",
-        "description": "Return the own account with plain values (API_DESIGN §4.3).\n\nAccess: User, so a `verified` account without a complete profile also\ngets its data. `is_read_only` comes with T-206 (MEMORY D-197).\n\nArgs:\n    current_user: The account and its checked token.\n    database_session: The session of the request; the service reads the\n        row again with it.\n    encryption_keys: Decrypt the identity data and the address.\n\nReturns:\n    The account with plain values.",
+        "description": "Return the own account with plain values (API_DESIGN §4.3).\n\nAccess: User, so a `verified` account without a complete profile also\ngets its data.\n\nArgs:\n    current_user: The account and its checked token.\n    database_session: The session of the request; the service reads the\n        row again with it.\n    clock: Gives the time for the read-only check.\n    encryption_keys: Decrypt the identity data and the address.\n\nReturns:\n    The account with plain values.",
         "operationId": "get_own_account",
         "responses": {
           "200": {
@@ -1922,6 +1922,10 @@
             "type": "boolean",
             "title": "Is Profile Complete"
           },
+          "is_read_only": {
+            "type": "boolean",
+            "title": "Is Read Only"
+          },
           "notification_settings": {
             "$ref": "#/components/schemas/NotificationSettingsResponse"
           },
@@ -1943,11 +1947,12 @@
           "account_status",
           "role",
           "is_profile_complete",
+          "is_read_only",
           "notification_settings",
           "created_at"
         ],
         "title": "OwnAccountResponse",
-        "description": "The answer of `GET /api/v1/me` (API_DESIGN §4.3).\n\n`is_read_only` comes with T-206 (MEMORY D-197).\n\nAttributes:\n    id: The account id.\n    customer_number: Shown in the app only, never on a letter (PRD A-05).\n    email: The login email.\n    first_name: The decrypted first name.\n    last_name: The decrypted last name.\n    date_of_birth: The decrypted date of birth.\n    address: The decrypted address; `None` until the profile is complete.\n    account_status: `verified` or `active`.\n    role: `user` or `admin`.\n    is_profile_complete: `True` when the status is `active`.\n    notification_settings: The reminder settings.\n    created_at: When the account was created."
+        "description": "The answer of `GET /api/v1/me` (API_DESIGN §4.3).\n\nAttributes:\n    id: The account id.\n    customer_number: Shown in the app only, never on a letter (PRD A-05).\n    email: The login email.\n    first_name: The decrypted first name.\n    last_name: The decrypted last name.\n    date_of_birth: The decrypted date of birth.\n    address: The decrypted address; `None` until the profile is complete.\n    account_status: `verified` or `active`.\n    role: `user` or `admin`.\n    is_profile_complete: `True` when the status is `active`.\n    is_read_only: `True` without a running trial and without an active\n        paid subscription.\n    notification_settings: The reminder settings.\n    created_at: When the account was created."
       },
       "PaginatedResponse_KnowledgeSourceResponse_": {
         "properties": {

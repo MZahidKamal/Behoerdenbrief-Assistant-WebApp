@@ -38,7 +38,6 @@ TEST_ONLY_PATH_PREFIX = "/test-only"
 CURRENT_USER_ROUTE_PATH = "/test-only/current-user"
 ACTIVE_USER_ROUTE_PATH = "/test-only/active-user"
 PLAN_USER_ROUTE_PATH = "/test-only/plan-user"
-ACCOUNT_READ_ONLY_ROUTE_PATH = "/test-only/account-read-only"
 ADMIN_USER_ROUTE_PATH = "/test-only/admin-user"
 
 

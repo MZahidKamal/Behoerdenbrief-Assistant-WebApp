@@ -187,11 +187,10 @@ class ProfileIncompleteError(AppException):
 class AccountReadOnlyError(AppException):
     """The endpoint needs a plan user, but the account is read-only.
 
-    A read-only account has no `trialing` or `active` subscription. It can
-    still see its data, but it cannot use the AI (API_DESIGN §2.2, PRD B-09).
-    Nothing raises this error yet; the subscription check comes later
-    (TASKS T-206). A `403` has no login challenge, so there is no
-    `WWW-Authenticate` header.
+    A read-only account has no running trial and no `active` paid subscription
+    (the rule is in `billing.service`). It can still see its data, but it
+    cannot use the AI (API_DESIGN §2.2, PRD B-09). A `403` has no login
+    challenge, so there is no `WWW-Authenticate` header.
     """
 
     code = CommonErrorCode.ACCOUNT_READ_ONLY

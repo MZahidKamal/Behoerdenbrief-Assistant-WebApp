@@ -32,12 +32,13 @@ VISIBILITY_TIMEOUT_SECONDS = 60 * 60
 # background tasks adds its module here, for example
 # "app.features.letters.tasks". These are names and no imports, because each of
 # these modules imports `celery_app` from this file.
-TASK_MODULES = ("app.worker.maintenance_tasks",)
+TASK_MODULES = ("app.worker.maintenance_tasks", "app.features.billing.tasks")
 
-# The full name of the job, because this file cannot import it.
+# The full names of the jobs, because this file cannot import them.
 RESTART_STUCK_WORK_TASK_NAME = (
     "app.worker.maintenance_tasks.restart_stuck_background_work"
 )
+EXPIRE_TRIALS_TASK_NAME = "app.features.billing.tasks.expire_trials"
 
 # The planned tasks that Beat sends (ARCHITECTURE §4). The times are Berlin
 # times. Never plan a daily task between 02:00 and 03:00: on the days of the
@@ -49,6 +50,11 @@ BEAT_SCHEDULE: dict[str, dict[str, object]] = {
         "task": RESTART_STUCK_WORK_TASK_NAME,
         "schedule": crontab(minute="*/5"),
         "options": {"expires": 240},
+    },
+    "expire-trials-every-day-at-04-00": {
+        "task": EXPIRE_TRIALS_TASK_NAME,
+        "schedule": crontab(hour=4, minute=0),
+        "options": {"expires": 60 * 60},
     },
 }
 

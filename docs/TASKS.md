@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.81
+**Document Version:** 1.82
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -2126,34 +2126,38 @@ Total: 457 tasks.
   - Learn: Extending seed data safely
   - Note: Done on 2026-12-25: a plan is found by its type, not by its name, and a lock stops two seeds from adding two paid plans (MEMORY D-223)
 
-- [ ] **T-205** · Trial start
+- [x] **T-205** · Trial start
   - Part: backend
   - Done when: `billing.service` starts the trial once per eligible account (not with `previous_user_id`); the hook from T-093 calls it; unit tests
   - Depends on: T-204, T-093
   - Read: ARCHITECTURE §7.6, §7.8; DATA_MODEL §5; PRD B-01
   - Learn: Cross-feature calls through services
   - Note: `is_trial` must fit the type of the plan: a trial row only with a `trial` plan. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
+  - Note: Done on 2026-12-25: the trial and the completed profile are saved in one transaction. The command `start_missing_trials` gives a trial to complete accounts that got none (MEMORY D-224)
 
-- [ ] **T-206** · Read-only status and the Plan user level
+- [x] **T-206** · Read-only status and the Plan user level
   - Part: backend
   - Done when: Read-only is computed from subscriptions; the Plan user dependency uses it; `is_read_only` in `GET /me`; tests
   - Depends on: T-205, T-077
   - Read: API_DESIGN §2.2; PRD B-09
   - Learn: Deriving permissions from data
+  - Note: Done on 2026-12-25: `billing.service` is the only place with the rule, and it checks the end of a trial itself. `past_due` is read-only (MEMORY D-224)
 
-- [ ] **T-207** · Monthly limit counting
+- [x] **T-207** · Monthly limit counting
   - Part: backend
   - Done when: Counts `started` and `completed` transactions per Europe/Berlin calendar month, in total or per authority (by `transactions.authority_id`); one check for the upload (total) and one for after recognition and authority changes (per authority); `failed` not counted; unit and integration tests
   - Depends on: T-143, T-202, T-046
   - Read: DATA_MODEL §5; PRD B-07–B-08, E-08
   - Learn: Counting with time zones
+  - Note: Done on 2026-12-25: `check_total_monthly_limit`, `check_authority_monthly_limit` and `get_monthly_usage` in `transactions.service`. No route uses them yet (MEMORY D-224)
 
-- [ ] **T-208** · Trial jobs
+- [x] **T-208** · End of a trial
   - Part: backend
-  - Done when: `expire_trials` and `send_trial_ending_emails` (sending added in T-314) run daily in Beat; task tests
+  - Done when: `expire_trials` runs daily in Beat; task tests
   - Depends on: T-205, T-125
   - Read: ARCHITECTURE §7.6
   - Learn: Daily business jobs
+  - Note: Done on 2026-12-25: every day at 04:00 Berlin time. `send_trial_ending_emails` is not built here, because there is no email adapter yet: a run that only sets `trial_ending_email_sent_at` would mean that the user never gets the email. The whole job is in T-314 (MEMORY D-224)
 
 - [ ] **T-209** · `GET /billing/plans` and `GET /billing/subscription`
   - Part: backend
@@ -2161,6 +2165,7 @@ Total: 457 tasks.
   - Depends on: T-207, T-206
   - Read: API_DESIGN §4.8
   - Learn: Composing a response from several services
+  - Note: Use `get_current_subscription` of `billing.service` for the current subscription and `get_monthly_usage` of `transactions.service` for the numbers. Do not write the rules again (MEMORY D-224)
 
 - [ ] **T-210** · Frontend: plan and usage
   - Part: frontend
@@ -2237,6 +2242,7 @@ Total: 457 tasks.
   - Note: **Must be solved here:** Starlette (1.10.0) writes an uploaded file of more than 1 MiB to a temporary file on the disk (`MultiPartParser.spool_max_size`). A letter page would then lie on a disk without encryption (SECURITY §5.2). Keep the files in memory, and prove it with a test (MEMORY D-220)
   - Note: FastAPI reads the whole form before the login and role checks run. So a stranger can make the server read a body. The protection is the limit of 30 MB per request and the general rate limit per IP address. Decide here whether this is enough for letters (MEMORY D-220)
   - Note: FastAPI silently takes the last value of a repeated field. The admin routes refuse it with `refuse_repeated_form_fields`; here only `pages` may repeat (MEMORY D-220)
+  - Note: `check_total_monthly_limit` (T-207) holds a lock of the user until the end of the database transaction. So the check and the insert of T-216 are in one short transaction, and the slow file checks happen before it (MEMORY D-224)
 
 - [ ] **T-216** · `POST /letters`: create transaction and letter
   - Part: backend
@@ -2246,6 +2252,7 @@ Total: 457 tasks.
   - Learn: Transactions spanning database and storage
   - Note: The storage is not part of the database transaction: a file that was uploaded before a rolled back transaction stays without a row. The caller deletes it when the transaction fails. An upload that ends at the time limit can be stored too, although it raised an error. This task decides how leftover files are found (MEMORY D-212)
   - Note: The storage adapter is already in the app state: use `get_storage_adapter` (T-140). Code that calls `create_download_token` checks the ownership of the file first (MEMORY D-215)
+  - Note: Call `check_total_monthly_limit` and insert the transaction row in the same short database transaction, or two uploads at once can both take the last free place. No slow work, such as a file check, between them (MEMORY D-224)
 
 - [ ] **T-217** · `GET /letters`
   - Part: backend
@@ -2382,6 +2389,8 @@ Total: 457 tasks.
   - Depends on: T-226, T-207
   - Read: DATA_MODEL §5; PRD B-07; API_DESIGN §3.4
   - Learn: Checking a limit when the needed information arrives later
+  - Note: Call `check_authority_monthly_limit` and set `transactions.authority_id` in the same short database transaction, after the model call has ended (MEMORY D-224)
+  - Note: Open point, to decide in this task: the check raises `AccountReadOnlyError` when the plan ends between the upload and the recognition. Decide what happens to this letter (MEMORY D-224)
 
 - [ ] **T-228** · Prompt and schema: explanation
   - Part: backend
@@ -2425,6 +2434,7 @@ Total: 457 tasks.
   - Depends on: T-231, T-232
   - Read: API_DESIGN §4.5, §3.4; DATA_MODEL §11
   - Learn: Recovering from failures fairly
+  - Note: Open point, to decide in this task: a failed letter does not count. So a user can use the free place for another letter and then retry the failed one, and has one letter more than the plan allows. Decide whether the retry checks the limit again (PRD E-08, MEMORY D-224)
 
 - [ ] **T-234** · `DELETE /letters/{letter_id}`
   - Part: backend
@@ -2806,6 +2816,7 @@ Total: 457 tasks.
   - Depends on: T-281
   - Read: API_DESIGN §4.5; DATA_MODEL §11; PRD E-10
   - Learn: Allowed status transitions in one place
+  - Note: `failed → started` makes the transaction count again, as in T-233. Use the decision of T-233 about checking the limit again (MEMORY D-224)
 
 - [ ] **T-283** · Frontend: change the authority
   - Part: frontend
@@ -3047,6 +3058,7 @@ Total: 457 tasks.
   - Depends on: T-307, T-304
   - Read: ARCHITECTURE §7.6
   - Learn: Webhooks as the source of truth
+  - Note: Open point, to decide in this task: `past_due` makes the account read-only at once, although Stripe still tries the payment again. Decide whether the user gets a few more days (MEMORY D-224)
   - Note: A payment creates a new row that starts as `active`; the trial row only becomes `expired` (DATA_MODEL §11). Handle a second running paid subscription and log a warning; the database does not refuse it. A payment method type that we do not know is saved as `other`. A canceled subscription needs `canceled_at`. A trigger refuses every UPDATE that names `user_id` or `is_trial`, also with the same value, so an upsert must not list these columns in its SET part. `is_trial` must fit the type of the plan: a paid row only with a `paid` plan. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-309** · Webhook: invoice events
@@ -3091,10 +3103,11 @@ Total: 457 tasks.
 
 - [ ] **T-314** · Account emails
   - Part: backend
-  - Done when: Templates with generic text for trial ending, inactivity warnings and other account emails; the trial job from T-208 sends its email; tests
+  - Done when: Templates with generic text for trial ending, inactivity warnings and other account emails; `send_trial_ending_emails` runs daily in Beat, sends the email a few days before the end of the trial, once per user, and sets `trial_ending_email_sent_at`; task tests
   - Depends on: T-270, T-208
-  - Read: SECURITY §14a
+  - Read: SECURITY §14a; ARCHITECTURE §7.6
   - Learn: Email templates without personal content
+  - Note: The whole job was moved here from T-208. Set `trial_ending_email_sent_at` only for an email that was really sent, and never plan the job between 02:00 and 03:00 Berlin time (MEMORY D-224)
 
 - [ ] **T-315** **[Developer]** · Supabase Auth emails through Mailjet
   - Part: other
@@ -3806,3 +3819,4 @@ Total: 457 tasks.
 | 2026-12-25 | 1.79 | T-202, T-203 and T-204 done (one package): the five billing tables and the seed of the two launch plans (MEMORY D-223); Notes in T-304 and T-308 (two paid subscriptions at the same time), T-309 (open cases of Stripe invoices) and T-192 (renamed authorities, MEMORY K-110) |
 | 2026-12-25 | 1.80 | Notes in T-205, T-308, T-329 and T-330: two rules that the database does not check, so the service checks them and a test proves it (MEMORY D-223) |
 | 2026-12-25 | 1.81 | Notes in T-308 and T-309: an upsert must not list the columns that a trigger keeps (MEMORY D-223) |
+| 2026-12-25 | 1.82 | T-205, T-206, T-207 and T-208 done (one package): trial start, read-only status, monthly limits and the end of a trial (MEMORY D-224); `send_trial_ending_emails` moved from T-208 to T-314; Notes in T-209 (which functions to use), T-215 and T-216 (one short transaction), T-227 (short transaction, plan that ends before the recognition), T-233 and T-282 (retry and the limit), T-308 (`past_due`) |

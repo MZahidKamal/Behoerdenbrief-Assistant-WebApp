@@ -5,6 +5,7 @@ the database (`tests/integration/features/transactions/`).
 """
 
 from enum import StrEnum
+from typing import Final
 
 
 class TransactionKind(StrEnum):
@@ -23,6 +24,21 @@ class TransactionStatus(StrEnum):
     STARTED = "started"
     COMPLETED = "completed"
     FAILED = "failed"
+
+
+# What counts towards the monthly limit (DATA_MODEL §5). Composed letters do
+# not count until the developer decides (MEMORY K-70).
+COUNTED_TRANSACTION_STATUSES: Final = (
+    TransactionStatus.STARTED,
+    TransactionStatus.COMPLETED,
+)
+COUNTED_TRANSACTION_KINDS: Final = (TransactionKind.UPLOADED_LETTER,)
+
+
+class TransactionsErrorCode(StrEnum):
+    """The error codes of the `transactions` feature (API_DESIGN §3.5)."""
+
+    TRANSACTION_LIMIT_REACHED = "transaction_limit_reached"
 
 
 class TokenUsageOperationType(StrEnum):
