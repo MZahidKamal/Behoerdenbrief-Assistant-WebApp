@@ -146,9 +146,18 @@ class _RecordingTrialStarter:
     # Records each call instead of starting a trial.
     def __init__(self) -> None:
         self.started_user_ids: list[UUID] = []
+        self.received_values: list[tuple[UUID | None, datetime]] = []
 
-    async def __call__(self, database_session: AsyncSession, user_id: UUID) -> None:
+    async def __call__(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        *,
+        previous_user_id: UUID | None,
+        completed_at: datetime,
+    ) -> None:
         self.started_user_ids.append(user_id)
+        self.received_values.append((previous_user_id, completed_at))
 
 
 def _build_account_fake(
@@ -353,6 +362,23 @@ async def test_change_own_account_completes_profile_of_verified_account() -> Non
     assert own_account.address == NEW_ADDRESS
     assert await _read_completed_at(fake) == COMPLETED_AT
     assert trial_starter.started_user_ids == [OWN_USER_ID]
+    assert trial_starter.received_values == [(None, COMPLETED_AT)]
+
+
+async def test_change_own_account_tells_trial_hook_the_earlier_account() -> None:
+    allure.dynamic.story(PROFILE_COMPLETION_STORY)
+
+    # Arrange: the person had an account before.
+    earlier_user_id = uuid4()
+    stored_account = replace(_build_stored_account(), previous_user_id=earlier_user_id)
+    fake = FakeUsersRepository([], stored_decrypted_users=[stored_account])
+    trial_starter = _RecordingTrialStarter()
+
+    # Act
+    await _change_account(fake, trial_starter, NO_IDENTITY_CHANGE, NEW_ADDRESS)
+
+    # Assert: billing decides, so the hook still runs.
+    assert trial_starter.received_values == [(earlier_user_id, COMPLETED_AT)]
 
 
 async def test_change_own_account_keeps_first_completion_of_reactivated_account() -> (

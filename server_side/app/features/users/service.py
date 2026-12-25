@@ -866,7 +866,14 @@ class OwnAccountChangeRepository(OwnIdentityChangeRepository, Protocol):
 class TrialStarter(Protocol):
     """The trial hook of `billing.service` (ARCHITECTURE §7.8)."""
 
-    async def __call__(self, database_session: AsyncSession, user_id: UUID) -> None:
+    async def __call__(
+        self,
+        database_session: AsyncSession,
+        user_id: UUID,
+        *,
+        previous_user_id: UUID | None,
+        completed_at: datetime,
+    ) -> None:
         """Start the trial when the account is eligible."""
         ...
 
@@ -942,7 +949,12 @@ async def change_own_account(
             encryption_keys,
         )
         if changed_user is not None and current_user.profile_completed_at is None:
-            await start_trial_if_eligible(database_session, user_id)
+            await start_trial_if_eligible(
+                database_session,
+                user_id,
+                previous_user_id=current_user.previous_user_id,
+                completed_at=completed_at,
+            )
     # An `active` account, or a request that lost the race, only replaces
     # the address.
     if changed_user is None:

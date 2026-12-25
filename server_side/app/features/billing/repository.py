@@ -1,6 +1,10 @@
 """Database queries of the `billing` feature (ARCHITECTURE §5)."""
 
-from sqlalchemy import select
+from datetime import datetime
+from uuid import UUID
+
+from sqlalchemy import exists, select, text
+from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.billing.constants import (
@@ -8,8 +12,9 @@ from app.features.billing.constants import (
     LimitScope,
     PlanType,
     StripeSyncStatus,
+    SubscriptionStatus,
 )
-from app.features.billing.models import Plan, PlanPrice
+from app.features.billing.models import Plan, PlanPrice, Subscription
 
 
 async def list_plan_names_by_type(
@@ -111,3 +116,78 @@ async def create_current_plan_price(
     database_session.add(plan_price)
     await database_session.flush()
     return plan_price
+
+
+async def find_active_trial_plan(database_session: AsyncSession) -> Plan | None:
+    """Find the trial plan that new users get.
+
+    Args:
+        database_session: The session to read with.
+
+    Returns:
+        The plan, or `None`. A unique index allows only one.
+    """
+    plan: Plan | None = await database_session.scalar(
+        select(Plan).where(Plan.plan_type == PlanType.TRIAL, Plan.is_active)
+    )
+    return plan
+
+
+async def user_has_subscription(database_session: AsyncSession, user_id: UUID) -> bool:
+    """Tell whether a user has any subscription row, in any status.
+
+    Args:
+        database_session: The session to read with.
+        user_id: The account.
+
+    Returns:
+        `True` for a trial or a paid row, also when it has ended.
+    """
+    has_subscription = await database_session.scalar(
+        select(exists().where(Subscription.user_id == user_id))
+    )
+    return bool(has_subscription)
+
+
+async def create_trial_if_missing(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    plan_id: UUID,
+    started_at: datetime,
+    ends_at: datetime,
+) -> bool:
+    """Save the trial of a user, unless the user already has one.
+
+    When another transaction saves a trial of this user at the same moment,
+    this statement waits for it. Then it does nothing, without an error, and
+    the session stays usable. The caller commits.
+
+    Args:
+        database_session: The session to insert with.
+        user_id: The account.
+        plan_id: The active trial plan.
+        started_at: The start of the trial, in UTC.
+        ends_at: The end of the trial, in UTC.
+
+    Returns:
+        `True` when the trial was saved.
+    """
+    new_subscription_id = await database_session.scalar(
+        postgresql_insert(Subscription)
+        .values(
+            user_id=user_id,
+            plan_id=plan_id,
+            is_trial=True,
+            subscription_status=SubscriptionStatus.TRIALING,
+            current_period_start=started_at,
+            current_period_end=ends_at,
+        )
+        # Only the index "one trial per user". Every other broken rule is an
+        # error.
+        .on_conflict_do_nothing(
+            index_elements=[Subscription.user_id], index_where=text("is_trial")
+        )
+        .returning(Subscription.id)
+    )
+    return new_subscription_id is not None

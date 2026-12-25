@@ -22,6 +22,8 @@ from typing import TYPE_CHECKING
 from app.core.config import InvalidSettingsError
 
 if TYPE_CHECKING:
+    from datetime import datetime
+
     from pydantic import SecretStr
     from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -286,6 +288,83 @@ def seed_initial_data(parsed_arguments: argparse.Namespace) -> int:
     )
 
 
+def _add_no_arguments(parser: argparse.ArgumentParser) -> None:
+    # `start_missing_trials` has no options.
+    pass
+
+
+async def start_missing_trials_in_database(
+    database_session: AsyncSession, now: datetime
+) -> int:
+    """Start a trial for every active account that never got one.
+
+    For accounts from before the trials existed, or from a time without an
+    active trial plan (DATA_MODEL §5). A second run changes nothing. The
+    messages show only numbers.
+
+    Args:
+        database_session: The session to read and write with.
+        now: The current time. The trials start then.
+
+    Returns:
+        0 when all missing trials are started; 1 without an active trial plan.
+    """
+    # Import here, not at the top: listing the commands needs no settings.
+    from app.features.billing.service import (
+        NoActiveTrialPlanError,
+        start_missing_trials,
+    )
+    from app.features.users.repository import list_first_time_active_user_ids
+
+    user_ids = await list_first_time_active_user_ids(database_session)
+    try:
+        started_count = await start_missing_trials(database_session, user_ids, now)
+    except NoActiveTrialPlanError:
+        print("No trial plan is active. Nothing was changed.", file=sys.stderr)
+        return 1
+    await database_session.commit()
+    print(f"Started trials: {started_count}.")
+    return 0
+
+
+async def _start_missing_trials_with_new_engine(database_url: SecretStr) -> int:
+    from app.core.database import create_database_engine, create_session_factory
+    from app.core.date_and_time import SystemClock
+
+    database_engine = create_database_engine(database_url)
+    try:
+        async with create_session_factory(database_engine)() as database_session:
+            return await start_missing_trials_in_database(
+                database_session, SystemClock().now()
+            )
+    finally:
+        # Close the pooled connections before `asyncio.run` ends its loop.
+        await database_engine.dispose()
+
+
+def run_start_missing_trials(parsed_arguments: argparse.Namespace) -> int:
+    """Start the missing trials in the database of the settings.
+
+    Args:
+        parsed_arguments: The read options. This command has none.
+
+    Returns:
+        0 when all missing trials are started; 1 without an active trial plan,
+        or when a setting is missing or wrong.
+    """
+    from app.core.config import get_settings
+
+    # Without correct settings there is no database address. Show the short
+    # message (it never contains values), not a long traceback.
+    try:
+        settings = get_settings()
+    except InvalidSettingsError as error:
+        print(f"Cannot read the settings: {error}", file=sys.stderr)
+        return 1
+
+    return asyncio.run(_start_missing_trials_with_new_engine(settings.database_url))
+
+
 # All real commands. Later tasks add one entry each.
 DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
     DeveloperCommand(
@@ -305,6 +384,12 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         description="Insert the missing seed rows (only rows that do not exist).",
         add_arguments=_add_seed_initial_data_arguments,
         run=seed_initial_data,
+    ),
+    DeveloperCommand(
+        name="start_missing_trials",
+        description="Start a trial for every active account that never got one.",
+        add_arguments=_add_no_arguments,
+        run=run_start_missing_trials,
     ),
 )
 

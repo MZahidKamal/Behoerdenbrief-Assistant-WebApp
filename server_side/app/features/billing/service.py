@@ -1,20 +1,105 @@
 """Plans, trials and subscriptions (ARCHITECTURE §7.6, §7.8)."""
 
+import logging
+from collections.abc import Sequence
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.date_and_time import convert_to_utc
+from app.features.billing import repository
+from app.features.billing.constants import PlanType
+from app.features.billing.models import Plan
+
+logger = logging.getLogger(__name__)
+
+
+class NoActiveTrialPlanError(Exception):
+    """No trial can start, because no trial plan is active."""
+
 
 async def start_trial_if_eligible(
-    database_session: AsyncSession, user_id: UUID
+    database_session: AsyncSession,
+    user_id: UUID,
+    *,
+    previous_user_id: UUID | None,
+    completed_at: datetime,
 ) -> None:
     """Start the free trial after the first profile completion (PRD A-09, B-01).
 
-    T-093 only calls this hook. T-205 fills it with the rules of DATA_MODEL §5:
-    once per account, never with `previous_user_id`, only with an active
-    trial plan.
+    The rules are in DATA_MODEL §5: once per account, never for a person with
+    an earlier account, only with an active trial plan. Without a trial the
+    profile change still succeeds.
+
+    The caller commits, so the trial and the completed profile are saved
+    together or not at all.
 
     Args:
         database_session: The session of the current request.
         user_id: The account whose profile was just completed.
+        previous_user_id: The earlier account of the same person, or `None`.
+            The caller gives it, because billing never reads the users table.
+        completed_at: The time of the completion. The trial starts then.
     """
+    if previous_user_id is not None:
+        return
+    if await repository.user_has_subscription(database_session, user_id):
+        return
+    trial_plan = await repository.find_active_trial_plan(database_session)
+    if trial_plan is None:
+        # No id: the command `start_missing_trials` finds these accounts.
+        logger.warning("A user got no trial: no trial plan is active.")
+        return
+    await _start_trial(database_session, user_id, trial_plan, completed_at)
+
+
+async def start_missing_trials(
+    database_session: AsyncSession, user_ids: Sequence[UUID], now: datetime
+) -> int:
+    """Start a trial now for each user who has no subscription row yet.
+
+    The caller commits.
+
+    Args:
+        database_session: The session to write with.
+        user_ids: Accounts with a completed profile and without an earlier
+            account. In a fixed order, so two runs never block each other.
+        now: The current time. The trials start then.
+
+    Returns:
+        The number of started trials.
+
+    Raises:
+        NoActiveTrialPlanError: No trial plan is active. Nothing was changed.
+    """
+    trial_plan = await repository.find_active_trial_plan(database_session)
+    if trial_plan is None:
+        raise NoActiveTrialPlanError
+
+    started_count = 0
+    for user_id in user_ids:
+        if await repository.user_has_subscription(database_session, user_id):
+            continue
+        if await _start_trial(database_session, user_id, trial_plan, now):
+            started_count += 1
+    return started_count
+
+
+async def _start_trial(
+    database_session: AsyncSession, user_id: UUID, trial_plan: Plan, moment: datetime
+) -> bool:
+    # A CHECK of the database sees only one table, so it cannot refuse a trial
+    # with a paid plan (DATA_MODEL §5).
+    if trial_plan.plan_type != PlanType.TRIAL or trial_plan.trial_duration_days is None:
+        raise RuntimeError("The plan for the trial is not a trial plan.")
+
+    # In UTC a day always has 24 hours, also when the clock changes in Berlin.
+    started_at = convert_to_utc(moment)
+    return await repository.create_trial_if_missing(
+        database_session,
+        user_id=user_id,
+        plan_id=trial_plan.id,
+        started_at=started_at,
+        ends_at=started_at + timedelta(days=trial_plan.trial_duration_days),
+    )
