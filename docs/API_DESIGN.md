@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.46
+**Document Version:** 0.47
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -124,7 +124,7 @@ The token remembers whether the file is shown in the browser (`inline`, PDF prev
 
 | File | Download file name |
 |---|---|
-| Letter page | `letter_page_<page number>.<jpg|png|pdf>` (HEIC pages are delivered as stored after re-encoding) |
+| Letter page | `letter_page_<page number>.<jpg|png|pdf>` (a HEIC page gives no token, §4.5; after the re-encoding of T-135 there is none any more) |
 | Reply PDF (draft preview) | `reply_draft_<transaction number>.pdf` |
 | Reply PDF (version) | `reply_<transaction number>_v<version number>.pdf` |
 | Data export | `data_export_<YYYY-MM-DD>.zip` |
@@ -132,6 +132,8 @@ The token remembers whether the file is shown in the browser (`inline`, PDF prev
 ### 1.9 Rate limits
 
 Limits and values: SECURITY §11. Every endpoint below names its group: **general** (every request except `GET /health` and CORS preflights: counted per IP address, and also per user on every endpoint that needs a login), **authentication** (registration, codes, reset, reactivation, failed MCP token checks), **upload**, **chat**, **export**, **mcp** (per MCP access token). An exceeded limit returns `429 rate_limited` with a `Retry-After` header (the seconds until the window ends, rounded up; a browser can read it, SECURITY §12). If Redis is down, the general limits let the request pass; the authentication, upload, chat and export limits answer `503 service_unavailable` (SECURITY §11, MEMORY D-181).
+
+**Letter uploads at the same time** have their own limit, because their files are in the memory of the server (SECURITY §11, MEMORY D-226). One user has one upload at a time: a second one gets `429 rate_limited` at once. One server process runs 4 uploads: the next one waits up to 10 seconds and then gets `503 service_unavailable`. Both answers have a `Retry-After` header with 10 seconds, and no byte of the body was read.
 
 ### 1.10 Language of responses
 
@@ -298,6 +300,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 403 | `admin_session_expired` | Admin login older than 8 hours |
 | 403 | `recent_login_required` | Endpoint needs a login within the last 5 minutes (§2.4) |
 | 404 | `not_found` | Resource missing or owned by another user |
+| 408 | `request_timeout` | The body of an upload did not arrive in time (§4.5); nothing is saved |
 | 409 | `invalid_state` | Action not allowed in the resource's current status (the `detail` names the status) |
 | 413 | `request_too_large` | Body larger than the server limit |
 | 422 | `validation_failed` | Field validation failed (`errors` lists the fields). In a form also an unknown field, a text instead of a file and a field sent more than once (`invalid_format`) |
@@ -675,8 +678,8 @@ Access: Plan user. Rate limit **upload**. `multipart/form-data`:
 
 No authority is sent; the AI recognises it (PRD U-08, RAG §7.9). The order (ARCHITECTURE §7.1, MEMORY D-225):
 
-1. Access and rate limit. No byte of the body is read before both have passed.
-2. The form: only the field `pages`, and only this one may repeat. No file, a text instead of a file or an unknown field gives `422 validation_failed` with the pointer. File names and content types of the client are ignored.
+1. Access, rate limit and a free upload place (§1.9). No byte of the body is read before. The upload keeps its place until the files are stored or it has failed.
+2. The form, complete within 2 minutes from the first read: only the field `pages`, and only this one may repeat. No file, a text instead of a file or an unknown field gives `422 validation_failed` with the pointer. File names and content types of the client are ignored.
 3. Size, type and page count (SECURITY §8 steps 1–4).
 4. The **total** monthly limit (plans with `limit_scope = total`). The letter, its transaction (authority not yet known) and its pages are saved.
 5. The encrypted files are stored, and `process_letter` starts.
@@ -688,12 +691,14 @@ Response `202`: Letter (the response of `GET /letters/{letter_id}`) with `proces
 | Status | `code` | When |
 |---|---|---|
 | 403 | `transaction_limit_reached` | Total monthly limit of the plan used up (PRD B-07); the frontend shows the upgrade message |
+| 408 | `request_timeout` | The body did not arrive within 2 minutes; nothing is saved |
 | 413 | `file_too_large` | A file is larger than 10 MB |
 | 413 | `request_too_large` | The whole request is larger than 30 MB |
 | 415 | `unsupported_file_type` | Content is not JPEG, PNG, HEIC or PDF |
 | 422 | `too_many_pages` | More than 10 pages |
 | 422 | `invalid_pdf` | PDF is encrypted, damaged or without a page, or has JavaScript, a launch action, attachments, rich media or a form to fill in; signature fields are allowed (SECURITY §8) |
-| 503 | `service_unavailable` | The files could not be stored; no letter is left and nothing counts |
+| 429 | `rate_limited` | Also: another upload of this user is still running (§1.9) |
+| 503 | `service_unavailable` | The files could not be stored; no letter is left and nothing counts. Also: no upload place became free (§1.9) |
 
 `file_too_large`, `unsupported_file_type`, `too_many_pages` and `invalid_pdf` have the member `file_position` (§3.1), so the frontend can mark the wrong file.
 
@@ -795,11 +800,13 @@ Access: User (also read-only). Request:
 { "user_deadline": "2026-12-05" }
 ```
 
-`user_deadline: null` removes the correction (the AI value applies again). Changing the deadline reschedules reminders (PRD E-07). Response `200`: Letter.
+`user_deadline: null` removes the correction (the AI value applies again). An empty body changes nothing. The date of the AI is never changed. A date in the past is allowed, because the user can correct an old letter. Changing the deadline reschedules reminders (PRD E-07, from T-317). Response `200`: Letter.
 
 | Status | `code` | When |
 |---|---|---|
-| 409 | `invalid_state` | Letter not `ready` |
+| 404 | `not_found` | Unknown letter or another user's letter |
+| 409 | `invalid_state` | Letter not `ready`; checked in the same UPDATE that writes the date |
+| 422 | `validation_failed` | Date before 2000-01-01 or after 2100-12-31 (`out_of_range`); not `YYYY-MM-DD` or an unknown field (`invalid_format`) |
 
 #### Letter header — `/api/v1/letters/{letter_id}/header`
 
@@ -870,7 +877,14 @@ Allowed when the letter is `ready` (the AI recognised a wrong authority, PRD E-0
 
 #### `POST /api/v1/letters/{letter_id}/pages/{letter_page_id}/download-token` — View an original page
 
-Access: User. Response `200`: `{ "download_url": "…", "expires_at": "…" }` (inline, §1.8).
+Access: User (also read-only). No body. Response `200`: `{ "download_url": "…", "expires_at": "…" }` (inline, §1.8).
+
+A page is given out only when the state of the letter proves the malware scan (SECURITY §8): `ready`; `processing` in the step `reading`, `translating` or `analysing`; `failed` with `authority_not_supported`, `transaction_limit_reached`, `invalid_llm_output` or `llm_unavailable`. The errors `internal_error` and `letter_unreadable` can come before or during the scan, so they do not prove it. A HEIC page is refused too, because most browsers cannot show it; after T-135 there is none any more.
+
+| Status | `code` | When |
+|---|---|---|
+| 404 | `not_found` | Unknown letter or page, a page of another letter, or anything of another user |
+| 409 | `invalid_state` | The scan is not proven, or the page is a HEIC image (then the `detail` names the file type, not the status) |
 
 ### 4.6 Reply
 
@@ -1054,7 +1068,7 @@ Response `200`: the whole file in one response (no range requests, SECURITY §7)
 
 #### `GET /api/v1/billing/plans` — Plans that can be subscribed
 
-Access: User. Active paid plans whose current price is `synced` with Stripe (DATA_MODEL §5). Response `200`:
+Access: User (also with an incomplete profile or read-only). Active paid plans whose current price is `synced` with Stripe (DATA_MODEL §5), sorted by price, then name, then id. No id of Stripe is in the answer. Response `200`:
 
 ```json
 {
@@ -1101,8 +1115,11 @@ Access: User. Response `200`:
 }
 ```
 
-- `subscription` is `null` before the profile is complete (no trial yet) and after a trial ended without subscription.
-- `per_authority` is filled only when `limit_scope = per_authority`: `[{ "authority_id", "display_name", "used_this_month", "remaining_this_month" }]`.
+- Also open with an incomplete profile and for a read-only account.
+- `subscription` is the usable one (DATA_MODEL §5). When none is usable, but a paid one is `past_due`, it is the newest of these with `is_read_only: true`, so the user sees what to repair. In every other case it is `null`: before the profile is complete (no trial yet), after the trial has ended, and for a `canceled` subscription.
+- `usage` and `chat_message_limit_per_letter` are `null` for a read-only account.
+- `price_amount_cents` and `currency` are the price of this subscription, not the current price of the plan (DATA_MODEL §5). For the trial both are `null`.
+- With `limit_scope = per_authority`, `remaining_this_month` is `null` and `per_authority` has one entry per authority with a letter this month, sorted by name, also of an authority that is not active any more: `[{ "authority_id", "display_name", "used_this_month", "remaining_this_month" }]`. Otherwise `per_authority` is `null`.
 - `used_this_month` counts transactions not in `failed` status (§4.5).
 
 #### `POST /api/v1/billing/checkout-sessions` — Start Stripe Checkout
@@ -1540,3 +1557,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-25 | 0.44 | §4.8, §5.7: `invoice_number` and `issued_at` are `null` only for a draft; payment method type `other` (T-203, MEMORY D-223) |
 | 2026-12-25 | 0.45 | §2.2: when an account is a Plan user; §4.3: `GET /me` and `PATCH /me` return `is_read_only`, the first completed profile starts the trial (T-205, T-206, MEMORY D-224) |
 | 2026-12-25 | 0.46 | §3.1: `file_position`; §3.3: a cut-off form; §4.5: order of the upload, `503` when the files cannot be stored, rules of the history and of the detail answer, fields that come later (T-215 to T-218, MEMORY D-225) |
+| 2026-12-25 | 0.47 | §1.8: no token for a HEIC page; §1.9: letter uploads at the same time; §3.3: `408 request_timeout`; §4.5: upload place and 2 minutes for the body, rules of the deadline and of the page view; §4.8: order of the plans, a `past_due` subscription is shown, corrected, own price, usage per authority (T-209, T-235, T-236, MEMORY D-226) |

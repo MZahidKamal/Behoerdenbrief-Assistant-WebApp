@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.23
+**Document Version:** 1.24
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -192,6 +192,7 @@ server_side/
 │   │   ├── logging.py                # Structured logging, no personal data
 │   │   ├── security_headers.py       # Cache-Control no-store and security headers on every response (SECURITY §12)
 │   │   ├── request_size_limit.py     # Stops request bodies larger than MAX_UPLOAD_REQUEST_MB with 413 (API_DESIGN §1.8)
+│   │   ├── upload_places.py          # Limits the letter uploads that run at the same time in one process (SECURITY §11)
 │   │   ├── pagination.py             # page / page_size query helper and PaginatedResponse envelope (API_DESIGN §1.6)
 │   │   ├── date_and_time.py          # Injectable clock ("now" in UTC), Europe/Berlin calendar day and month, UTC range of a Berlin month (RULES §4.5)
 │   │   └── sentry.py                 # Sentry init with data scrubbing
@@ -290,6 +291,8 @@ features/letters/
 ```
 
 The `knowledge/` feature additionally contains `embedding.py`, `retrieval.py` and the steps from a page to its chunks. These steps are plain, synchronous functions without database and settings, so the caller runs them in a thread. `text_blocks.py` is their common form: headings, paragraphs, lists and tables in reading order. `html_extraction.py` (with `html_page_preparation.py` and `html_block_reading.py`) reads a page into blocks, `text_cleaning.py` cleans blocks, texts and PDF pages, `plain_text_blocks.py` finds the blocks of a plain text, and `text_chunking.py` (with `german_sentences.py`) builds the chunks and their header (MEMORY D-078). Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218). The global settings have their own module too, `application_settings_service.py`: the admin routes and the job for the next crawl (T-192) read the re-crawl interval there, with one default of 30 days (MEMORY D-219).
+
+The `billing/` feature has `overview_service.py` for the page of the plan. It asks `transactions` for the usage, and `transactions` asks `billing/service.py` for the plan, so both in one module would be an import circle (MEMORY D-226).
 
 ### 4.3 Feature responsibilities
 
@@ -437,7 +440,10 @@ client_side/
 2.  POST letter (MEMORY D-225):
       a. JWT, plan user and rate limit; no byte of the body is read before. The database transaction of these
          checks ends, so a slow client holds no connection and no lock
-      b. the form is read only into memory, never into a temporary file → file size, type and page count
+      a2. a free upload place (4 per server process, 1 per user; SECURITY §11, MEMORY D-226), held until step 4
+         has ended → second upload of the user: 429; no place within 10 seconds: 503
+      b. the form is read only into memory, never into a temporary file, within 120 seconds (else 408)
+         → file size, type and page count
 3.  One short database transaction, committed before any file is stored:
       a. transactions.service: account not read-only and, for plans with a total limit, the total monthly limit
          (via billing.service; plans with a per-authority limit are checked after recognition, step 7a2)
@@ -1434,3 +1440,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-24 | 1.21 | §3.1, §7.3: our own reader on lxml instead of trafilatura; §4.2: the modules from a page to its chunks; §11.1: the three chunk settings are optional and are checked at the start (T-177, T-179 – T-181, MEMORY D-078) |
 | 2026-12-25 | 1.22 | §7.6, §12.2: trial in the transaction of the completed profile, command `start_missing_trials`, time of `expire_trials`, read-only does not wait for the job, how the limits are checked; §4.3, §7.6, §9.2: `send_trial_ending_emails` belongs to T-314 (T-205 – T-208, MEMORY D-224) |
 | 2026-12-25 | 1.23 | §7.1: new order of the upload (access before the body, rows before files, clean-up after a failure); §12.3: the folder `server_side/seed` is shared with the `server` container (T-215 – T-218, MEMORY D-225) |
+| 2026-12-25 | 1.24 | §4.1: `core/upload_places.py`; §4.2: `billing/overview_service.py`, without an import circle to `transactions`; §7.1: upload place and time for the body (T-209, MEMORY D-226) |

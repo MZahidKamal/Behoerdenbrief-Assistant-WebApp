@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.05
+**Document Version:** 2.06
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -1051,6 +1051,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), rows first: limit check, letter, transaction and pages with their final paths in one short transaction, then the files. So a crash never leaves a file that no row knows. `file_storage.py` can build a path before the upload.
 - Decision (reviewer), failure while storing (one limit of 120 seconds for all files): all possible files are deleted, then letter deleted and transaction `failed`, answer 503. Chosen in the work: when a file cannot be deleted, the rows stay, because only they know its path. The same clean-up runs after an unexpected error and when the request is cancelled.
 - Chosen in the work: the letter is read again after the files. When the user has deleted it meanwhile, its files are deleted and the answer is 404.
+- A letter that is deleted during its upload keeps counting for the month; only `letter_id` of its transaction becomes `NULL`. Otherwise deleting would be a way around the limit.
 - Decision (reviewer): one uploaded file is one `letter_pages` row, also a PDF with more pages. Errors about one file have `file_position` in the answer; this now also shows on the admin PDF routes, which use the same errors.
 - Decision (reviewer), `process_letter`: a placeholder without `create_background_task`, so the job for stuck work does not touch the waiting letters until T-219.
 - Chosen in the work, sending a task: a sender in the app state behind a Protocol (`BackgroundTaskSender`), with its own connection and a limit of 3 seconds per network step. Without it, a Redis that never answers blocked the request for more than 40 seconds; now about 6 seconds. The answer is 202 in both cases (D-057, D-274).
@@ -1059,6 +1060,21 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Rules in the task prompt. A letter holds the most private data of the app, so no unencrypted page may reach a disk and no file may be without a row.
 - Alternatives: none, the prompt had no open question.
 - Details: API_DESIGN §3.1, §4.5; ARCHITECTURE §7.1; SECURITY §7, §8; TASKS T-215 – T-219, T-230, T-234, T-247, T-280, T-338, T-408, T-409, T-416; MEMORY D-212, D-213, D-220, D-224, K-98, K-112
+
+#### D-226 · 2026-12-25 · T-209, T-235, T-236: upload places, plan and usage, page view, deadline
+- Decision (reviewer), uploads at the same time: at most 4 in one server process and 1 per user, as constants. The place is taken after the access checks and their transaction, before the first byte, and is held until the files are stored or the upload has failed. Second upload of a user: 429 at once. No free place: up to 10 seconds of waiting, then 503.
+- Decision (reviewer), slow clients: the whole body must arrive within 120 seconds, else `408 request_timeout`.
+- Chosen in the work: the dependency that reads the form holds the place in an `async with` block with the scope `function`. FastAPI ends it after the route and before the answer is sent, so every way out gives the place back, and a client that reads its answer slowly keeps nothing.
+- Chosen in the work: a waiting upload counts for its user too, so one user cannot fill the queue. `Retry-After` is 10 seconds for both answers.
+- Known limit: the places are counted per process, so two server processes have 8 (K-113).
+- Decision (reviewer), subscription: without a usable one, the newest `past_due` one is shown with `is_read_only: true`; a canceled or expired one is `null`. Chosen in the work: "newest" is the one that ends last, then the greatest id, as in `get_current_subscription`.
+- Decision (reviewer): the price is the one of the own subscription, never the current price of the plan.
+- Decision (reviewer), page view: only when the state of the letter proves the malware scan. The rule is only in `is_letter_scanned`; an unknown state counts as not scanned. A HEIC page is refused, because most browsers cannot show it.
+- Decision (reviewer), deadline: from 2000-01-01 to 2100-12-31, also in the past. One UPDATE has the user and the status `ready` in its condition, so a letter whose work starts again at that moment is never written.
+- Chosen in the work: `billing/overview_service.py` is a module of its own, because `transactions` imports `billing/service.py`. The check of the form `YYYY-MM-DD` moved from `users` to `core/schema_validators.py`.
+- Reason: Rules in the task prompt. The measurements of the reviewer (K-113) showed that the memory grows with every upload at the same time.
+- Alternatives: none, the prompt had no open question.
+- Details: API_DESIGN §1.8, §1.9, §3.3, §4.5, §4.8; ARCHITECTURE §4.1, §4.2, §7.1; SECURITY §8, §11; TASKS T-209, T-219, T-235, T-236, T-317; MEMORY D-215, D-224, D-225, K-98, K-113
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -2266,7 +2282,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-110 | The seed finds an authority by its name, so an authority that an admin has renamed is inserted again: after "Jobcenter" was renamed, the next seed gave seven authorities instead of six (proven on 2026-12-25, T-204) | To solve with T-192, before the seed also adds sources; plans do not have this problem (D-223) |
 | K-111 | One local test run ended with `OSError: [WinError 121]` in the setup of an API test, in the fixture `test_database_engine` (connection to the TestDB, 2026-12-25). It passed when run again, and two later full runs did not show it | If it comes back, run with `--tb=long` and note the step |
 | K-112 | A file of a letter can stay in the storage without a row: when the storage saves it after our time limit of 120 seconds and also after our delete (T-216) | Known limit, accepted. The file is encrypted, and its path is in no row and no answer (D-225) |
-| K-113 | The files of an upload, up to 30 MB, lie in the memory of the API while it runs, and the encryption needs more. Measured on 2026-12-25 in the local `server` container with 18 uploads of 30 MB, one after the other: one upload adds up to 80 MiB; the process needs about 210 MiB between uploads and reached 346 MiB, because Python does not free the memory at once. No steady growth. Uploads at the same time were not measured and add up | To consider with the hosting decision (K-98): choose the memory of the server for several uploads at once, or limit how many run at the same time |
+| K-113 | The files of an upload, up to 30 MB, lie in the memory of the API while it runs, and the encryption needs more. Measured on 2026-12-25 in the local `server` container with 18 uploads of 30 MB, one after the other: one upload adds up to 80 MiB; the process needs about 210 MiB between uploads and reached 346 MiB, because Python does not free the memory at once. No steady growth. Uploads at the same time add up. Measured by the reviewer without a limit (Linux, 30 MB each, a storage that needs 0.5 seconds per file), highest value: 1 upload 321 MiB, 5 uploads 514, 10 uploads 742, 20 uploads 1193. Since D-226 at most 4 run at the same time in one process. Measured with this limit on 2026-12-25 in the local `server` container, 10 uploads of 30 MB by 10 users at the same time, 7 rounds: all got 202, highest value 598 MiB, no steady growth | To consider with the hosting decision (K-98): one server process needs about 600 MiB for uploads. The places are counted per process, so two processes have 8 places and need about twice as much. With a slower storage, more waiting uploads get 503 |
 
 ## 4. Models and Evaluation Results
 
@@ -2530,3 +2546,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-25 | 2.03 | D-223: triggers keep five columns of subscriptions, invoices and plans |
 | 2026-12-25 | 2.04 | D-224 (trial start, read-only status, monthly limits and the end of a trial, T-205 – T-208); D-161 (lean checks and mutations, RULES §1.5 and §10.5) |
 | 2026-12-25 | 2.05 | D-225 (upload, history and detail of a letter, T-215 – T-218); K-111 (`WinError 121` in a test run), K-112 (a late file without a row), K-113 (memory of one upload) |
+| 2026-12-25 | 2.06 | D-226 (upload places, plan and usage, page view and deadline, T-209, T-235, T-236); D-225: a letter deleted during its upload keeps counting; K-113: memory of uploads at the same time |
