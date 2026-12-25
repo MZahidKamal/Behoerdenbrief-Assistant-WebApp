@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.84
+**Document Version:** 1.85
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -43,7 +43,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M09 LLM Integration | T-141 – T-166 (26) | Model adapters, fallback, prompts, token accounting, tool calling (registry, loop, tool-call log) |
 | M10 Knowledge Ingestion and Retrieval | T-167 – T-201 (35) | Admin adds sources; chunks, embeddings, hybrid search, search tool, seed sources of all launch authorities |
 | M11 Plans, Trial and Limits | T-202 – T-211 (10) | Plans, trial start, read-only, monthly limits |
-| M12 Letters and Explanation | T-212 – T-244, T-403 – T-415 (46) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
+| M12 Letters and Explanation | T-212 – T-244, T-403 – T-415, T-458 (47) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
 | M13 Reply | T-245 – T-283, T-416 – T-422 (46) | Bengali preview, letter chat and reply chat with tools, German letter PDF from the current header, versions, email, authority change, new letters without upload, dashboard lookup |
 | M14 MCP Server | T-284 – T-300 (17) | MCP server at `/mcp` and as a local command, access tokens, protection, MCP tests |
 | M15 Payments | T-301 – T-313 (13) | Stripe Checkout, Portal, webhooks, invoices |
@@ -53,9 +53,9 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M19 RAG Evaluation | T-352 – T-356 (5) | Evaluation dataset for all launch authorities and chat questions, metrics, calibration |
 | M20 End-to-End and Hardening | T-357 – T-371 (15) | Playwright scenarios, Sentry, security headers, security tests |
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
-| M22 Legal and Launch | T-379 – T-382, T-394 (5) | Legal pages, legal checks, launch checklist, private repository |
+| M22 Legal and Launch | T-379 – T-382, T-394, T-459 (6) | Landing page, legal pages, legal checks, launch checklist, private repository |
 
-Total: 457 tasks.
+Total: 459 tasks.
 
 ## 3. Tasks
 
@@ -2168,19 +2168,21 @@ Total: 457 tasks.
   - Note: Use `get_current_subscription` of `billing.service` for the current subscription and `get_monthly_usage` of `transactions.service` for the numbers. Do not write the rules again (MEMORY D-224)
   - Note: Done on 2026-12-25: with the own price of the subscription, and with a `past_due` subscription for a read-only account (MEMORY D-226)
 
-- [ ] **T-210** · Frontend: plan and usage
+- [x] **T-210** · Frontend: plan and usage
   - Part: frontend
   - Done when: Subscription page with plan, remaining transactions and renewal date; component tests
   - Depends on: T-209, T-104
   - Read: PRD B-02; SCREENS S-09, S-15
   - Learn: Showing account state
+  - Note: Done on 2026-12-25: the basic page `/subscription`, the usage card on the home page and the message after the profile completion (K-66). The plan cards, the payment and the invoices are in T-311 to T-313 (MEMORY D-327)
 
-- [ ] **T-211** · Frontend: read-only banner
+- [x] **T-211** · Frontend: read-only banner
   - Part: frontend
   - Done when: A banner and disabled AI actions when `is_read_only`; component tests
   - Depends on: T-210
   - Read: PRD B-09; API_DESIGN §2.2; SCREENS S-09
   - Learn: Reflecting permissions in the UI
+  - Note: Done on 2026-12-25: the banner. There are no AI actions in the app yet, so the task that brings each action also builds its disabled state: T-237, T-239, T-241, T-274, T-275, T-276 and T-283 (MEMORY D-327)
 
 
 ### M12 Letters and Explanation
@@ -2479,12 +2481,21 @@ Total: 457 tasks.
   - Learn: Partial updates
   - Note: Done on 2026-12-25: without the reminders, which come with T-317 (MEMORY D-226)
 
+- [ ] **T-458** · Frontend: user-area navigation
+  - Part: frontend
+  - Done when: A basic navigation on every page of the user area with links only to the routes that exist (Home, Subscription, Profile), the current page marked, usable by keyboard and at 375 px; K-83 is done in the same package, because it is the next one with visual changes in shared parts; the visual baselines of the changed pages are new; component and E2E tests
+  - Depends on: T-211
+  - Read: SCREENS §2.1; UI_DESIGN §7; MEMORY K-67, K-83, D-327
+  - Learn: A navigation that grows with the app
+  - Note: Until then the link card and the usage card of the home page are the only ways to `/profile` and `/subscription` (MEMORY D-327)
+
 - [ ] **T-237** · Frontend: add pages
   - Part: frontend
   - Done when: Add pages by camera, file picker or drag and drop (no authority selection); page list; component tests
-  - Depends on: T-211, T-216
+  - Depends on: T-211, T-216, T-458
   - Read: PRD U-01–U-04, U-08; SCREENS S-10
   - Learn: File inputs and camera capture in the browser
+  - Note: For a read-only account (`is_read_only` of `GET /me`) the way to a new letter is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
 
 - [ ] **T-238** · Frontend: edit pages
   - Part: frontend
@@ -2499,6 +2510,7 @@ Total: 457 tasks.
   - Depends on: T-238
   - Read: PRD U-07, U-09; API_DESIGN §4.5; SCREENS S-10
   - Learn: Client-side compression and upload progress
+  - Note: For a read-only account (`is_read_only` of `GET /me`) the submit button is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: Chrome shows an early answer of the server only after it has sent the whole body, or after the connection is closed. So the page needs its own time limit for an upload and must not wait only for the answer of the server (MEMORY D-226)
 
 - [ ] **T-240** · Frontend: letter history
@@ -2514,6 +2526,7 @@ Total: 457 tasks.
   - Depends on: T-240, T-233, T-057
   - Read: API_DESIGN §1.7, §4.5; PRD E-08; SCREENS S-12
   - Learn: Progress feedback for slow work
+  - Note: For a read-only account (`is_read_only` of `GET /me`) the retry button is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: This is the first S-12 frontend task. It starts only after the developer approved the S-12 sketch and the arrangement is in SCREENS S-12 (MEMORY D-320)
   - Note: Use `usePollingQuery` with `getBackgroundStatuses: (letter) => [letter.processing_status]`. After a retry, put the `202` letter into the cache with `setQueryData`; polling then starts again by itself (MEMORY D-147).
 
@@ -2774,6 +2787,7 @@ Total: 457 tasks.
   - Depends on: T-242, T-252
   - Read: PRD R-01, R-11; SCREENS S-12
   - Learn: Rendering generated text
+  - Note: For a read-only account (`is_read_only` of `GET /me`) "create preview" is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: Use `usePollingQuery` on the reply state; `getBackgroundStatuses` lists every status: `preview.generation_status`, `draft.generation_status`, the `processing_status` of every chat message and the `email_delivery_status` of every version (MEMORY D-147).
 
 - [ ] **T-275** · Frontend: chat
@@ -2782,6 +2796,7 @@ Total: 457 tasks.
   - Depends on: T-274, T-258
   - Read: PRD R-02, R-12; SCREENS S-12
   - Learn: Building a chat interface
+  - Note: For a read-only account (`is_read_only` of `GET /me`) sending and retrying a message are disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
 
 - [ ] **T-276** · Frontend: generate and preview the German letter
   - Part: frontend
@@ -2789,6 +2804,7 @@ Total: 457 tasks.
   - Depends on: T-275, T-266, T-243
   - Read: PRD R-03–R-05; SCREENS S-12
   - Learn: Embedding a PDF
+  - Note: For a read-only account (`is_read_only` of `GET /me`) "Generate letter" is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: Plan for the PDF frame: `#toolbar=0`, an own download button and a link "open in a new tab" on every screen size; each action asks for its own new token. Open points: MEMORY D-215
 
 - [ ] **T-277** · Frontend: download with save dialog
@@ -2841,6 +2857,7 @@ Total: 457 tasks.
   - Depends on: T-282, T-242, T-113
   - Read: PRD E-09, E-10; API_DESIGN §4.4–§4.5; SCREENS S-12
   - Learn: Letting the user correct the AI in the UI
+  - Note: For a read-only account (`is_read_only` of `GET /me`) both actions are disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: Put the `202` letter of the authority change into the cache with `setQueryData`; `usePollingQuery` then polls again by itself (MEMORY D-147).
 
 - [ ] **T-416** · Letter chat: prompt, task and endpoints
@@ -3626,6 +3643,13 @@ Total: 457 tasks.
   - Read: PRD L-01, §10; SECURITY §16; SCREENS S-02
   - Learn: Required legal pages for a German web service
 
+- [ ] **T-459** · Frontend: landing page S-01
+  - Part: frontend
+  - Done when: `/` shows a basic page (SCREENS §2.4) with the content of SCREENS S-01 in Bengali and English instead of the empty start page; one `h1`; links to register and log in; component and E2E tests
+  - Depends on: T-379
+  - Read: SCREENS S-01, §2.4; PRD §1, §3, §10; MEMORY K-84, D-327
+  - Learn: A public first page of a web app
+
 - [ ] **T-380** **[Developer]** **[Check K-30, K-31, K-33, K-35]** · Lawyer review
   - Part: other
   - Done when: A lawyer reviewed legal pages, disclaimer, consent wording, minimum age and the RDG question; requested changes become tasks
@@ -3643,7 +3667,7 @@ Total: 457 tasks.
 - [ ] **T-382** · Launch checklist
   - Part: other
   - Done when: Every other task in this file is done; all success criteria of PRD §11 checked and documented; no open check in MEMORY §3.1 blocks launch; Stripe live mode switched on by the developer; all documents in `docs/` up to date
-  - Depends on: T-378, T-381, T-356, T-371
+  - Depends on: T-378, T-381, T-356, T-371, T-459
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
 
@@ -3842,3 +3866,4 @@ Total: 457 tasks.
 | 2026-12-25 | 1.82 | T-205, T-206, T-207 and T-208 done (one package): trial start, read-only status, monthly limits and the end of a trial (MEMORY D-224); `send_trial_ending_emails` moved from T-208 to T-314; Notes in T-209 (which functions to use), T-215 and T-216 (one short transaction), T-227 (short transaction, plan that ends before the recognition), T-233 and T-282 (retry and the limit), T-308 (`past_due`) |
 | 2026-12-25 | 1.83 | T-215, T-216, T-217 and T-218 done (one package): upload, history and detail of a letter (MEMORY D-225); Notes in T-219 (placeholder, letters with missing files), T-408, T-409, T-230, T-280 and T-416 (fields of the detail answer), T-247 (fields of the history), T-234 and T-338 (deletion while an upload runs) |
 | 2026-12-25 | 1.84 | T-209, T-235 and T-236 done (one package, with the limit for uploads at the same time): plan and usage, view of an original page, deadline of the user (MEMORY D-226); Notes in T-219 (`is_letter_scanned`), T-239 (own time limit of the page for an upload) and T-317 (where the reminders are added) |
+| 2026-12-25 | 1.85 | T-210 and T-211 done (one package, with K-66 and K-105): subscription page, usage card, message after the profile completion, read-only banner (MEMORY D-327); new tasks T-458 (user-area navigation, before T-237, with K-83) and T-459 (landing page, before the launch); Notes in T-237, T-239, T-241, T-274, T-275, T-276 and T-283 (disabled actions of a read-only account); 459 tasks |

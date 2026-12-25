@@ -1,9 +1,9 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.27
+**Document Version:** 0.28
 **Status:** Draft
-**Last updated:** 2026-12-23
+**Last updated:** 2026-12-25
 
 > This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
 > Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a · Design handoff to the design team: DESIGN_HANDOFF.md
@@ -284,7 +284,8 @@ Built from the components above, in `components/ui/`:
 | `UncertaintyNote` | Info style: fixed text, the AI's note and the authority contact (RAG §8.2) |
 | `SourceList` | Official sources with title, external link, "source updated" mark |
 | `DisclaimerNote` | Small info text with icon (PRD §10; placement in §18.2) |
-| `ReadOnlyBanner` | Read-only account message with a link to the subscription page (PRD B-09) |
+| `ReadOnlyBanner` | Read-only account message with a link to the subscription page (PRD B-09): an info alert in a named region, never read out as an alert; its pages: SCREENS §2.2 (MEMORY D-327) |
+| `ProgressBar` | The Progress of §9.2: a bar from 0 to 100 %, named by the text beside it that says the same value (MEMORY D-327) |
 | `EmptyState` | Illustration icon, one sentence, one main action (§17) |
 | `ErrorState` | What happened, what to do, retry button when possible |
 | `ConfirmDialog` | Alert Dialog with a clear title and a destructive or primary action |
@@ -449,3 +450,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-22 | 0.25 | Type scale: `text-display` is also the page title of S-08 and S-09; §11: S-08 uses the full content width, only S-13 still shows the 640 px column (TASKS T-444, T-445, MEMORY D-322) |
 | 2026-12-22 | 0.26 | §9.2: new Button variant `destructive-filled` and its use; type scale: `text-display` is also the page title of S-13; §11: S-13 uses the full content width, and a submit button keeps the focus in the field while it is pressed (TASKS T-446, T-456, MEMORY D-323, K-86) |
 | 2026-12-23 | 0.27 | §7.3: the navigation rail of the admin area as built, with the "Admin" label on top; type scale: `text-display` is also the title of the admin 2FA gate and the 404 page (TASKS T-449, T-447, MEMORY D-324) |
+| 2026-12-25 | 0.28 | §9.3: `ReadOnlyBanner` as built and the new `ProgressBar` (TASKS T-210, T-211, MEMORY D-327) |

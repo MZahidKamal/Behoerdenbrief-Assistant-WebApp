@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.36
+**Document Version:** 0.37
 **Status:** Draft
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -17,7 +17,7 @@
 
 | ID | Screen | Route | Area | Access (API_DESIGN §2.2) | Main tasks |
 |---|---|---|---|---|---|
-| S-01 | Landing page | `/` | Public | Public | — (§9 SC-O1) |
+| S-01 | Landing page | `/` | Public | Public | T-459 |
 | S-02 | Legal pages | `/legal/impressum`, `/legal/datenschutz`, `/legal/agb` | Public | Public | T-379 |
 | S-03 | Login (with 2FA step) | `/login` | Auth | Public | T-100, T-108 |
 | S-04 | Register | `/register` | Auth | Public | T-097, T-098 |
@@ -63,6 +63,8 @@ Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/
 
 ### 2.1 App shell (user area)
 
+T-458 builds a basic version with only the routes that exist (MEMORY K-67, D-327). Until then the cards on S-09 link to S-13 and S-15.
+
 Desktop (≥ 1024 px):
 
 ```
@@ -104,6 +106,8 @@ Phone (< 768 px):
 ### 2.2 Shared components (UI_DESIGN §9.3)
 
 `PageHeader`, `ReadOnlyBanner`, `DeadlineBadge`, `ReassuranceBlock`, `DisclaimerNote`, `SourceList`, `UncertaintyNote`, `ProcessingSteps`, `EmptyState`, `ErrorState`, `ConfirmDialog`, `ErrorSummary`, `LoadingText` (`MidnightPanel` was removed in TASKS T-440, MEMORY D-312), toasts (Base UI Toast, MEMORY D-245).
+
+**`ReadOnlyBanner`** (T-211, MEMORY D-327): at the top of every user page when `is_read_only` of `GET /me` is true, with a link to S-15. Its text fits a failed payment and an account without a plan. It is a named region, not an alert. It is not shown on S-08 (no trial has started yet), on S-15 (that page has its own part) and in the admin area.
 
 ### 2.3 Error handling on every screen
 
@@ -267,10 +271,10 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 
 **Purpose:** enter the address so the trial can start (PRD A-09, B-01).
 **Content:** short reason (the reply letter needs your address; the free trial starts after this step), name and date of birth read-only from `GET /me`, fields: street and number, postal code (5 digits), city.
-**API:** `PATCH /me` with all three address fields together → `200`. Then `GET /billing/subscription` → success message "Free trial started, ends DD.MM.YYYY" (reactivated accounts get no trial: text and link to S-15).
-**After:** → S-09.
+**API:** `PATCH /me` with all three address fields together → `200`.
+**After:** → S-09, which shows one message with the answer of `GET /billing/subscription`: "Your free trial has started. It ends on DD.MM.YYYY."; without a trial (reactivated accounts) "Your profile is complete. You have no active plan." with a link to S-15; when the subscription cannot be loaded only "Your profile is complete." It shows once, takes no focus and does not come back after a reload (MEMORY D-327).
 **Layout:** the full content width (1180 px, no narrow centred column; S-08 v1.3, MEMORY D-316, D-322) inside the app shell without the sidebar items (only logo and logout), because nothing else works before this step. A page head with the initials, the title, name and date of birth and the short reason; under it one card with the address fields (three in one row from 1024 px, one per row on phones).
-**Built so far:** T-105 adds the form (MEMORY D-238), T-444 the layout of S-08 v1.3 (MEMORY D-322); after saving, the route guard leads to S-09. The trial message waits for `GET /billing/subscription` (T-209, K-66). The app shell without sidebar items comes with the app-shell task.
+**Built so far:** T-105 adds the form (MEMORY D-238), T-444 the layout of S-08 v1.3 (MEMORY D-322); after saving, the route guard leads to S-09. T-210 adds the message on S-09 (MEMORY K-66, D-327). The app shell without sidebar items comes with the app-shell task.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -292,7 +296,7 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 
 **Purpose:** show first what needs attention.
 **PRD:** E-03, H-01, B-02, B-09, C-03, C-04.
-**Built so far:** T-104 adds the route with the page title "Home" (MEMORY D-237); T-445 gives it the layout of S-09 v2.2 with one link card to S-13 (MEMORY D-322). The sections follow in later tasks.
+**Built so far:** T-104 adds the route with the page title "Home" (MEMORY D-237); T-445 gives it the layout of S-09 v2.2 with one link card to S-13 (MEMORY D-322). T-210 adds the usage card beside it: the numbers of this month and a link to S-15; a read-only account sees only the link; the loading text and an error with "Try again" stay inside the card. It also adds the message after the profile completion (S-08). T-211 adds the read-only banner (§2.2, MEMORY D-327). The other sections, the trial-ending note and "New letter" follow in later tasks.
 
 | Section | Content | Data |
 |---|---|---|
@@ -601,6 +605,13 @@ Each switch saves at once with a toast; on an error the switch goes back and sho
 
 **Return from Stripe:** the subscription becomes active only through the webhook (ARCHITECTURE §7.6), so after the return the page polls `GET /billing/subscription` for a short time and shows "Checking your payment…" until the status changes (TASKS T-312; details §9 SC-O3).
 
+**Built so far** (T-210, MEMORY D-327), as a basic page (§2.4): the sections "Current plan", "Usage" and "Read-only". "Plans", "Manage" and "Invoices" come with T-311 to T-313; until then no button and no text promises them.
+
+- Current plan: name, trial or paid, status (a Badge with an icon and a word), date, price per month, payment method. The label of the date depends on the state: a trial "ends", an active plan "renews", a canceled but still active plan "ends", and `past_due` shows no date. An unknown status or payment type gets a neutral text. Without a subscription: "You have no active plan."
+- Usage: used, limit, remaining and the reset date; the bar is full when more letters are used than the limit, and the remaining number is never below 0. With a limit per authority a list with the name, used and remaining, and an own text when no letter counts yet. A read-only account has no usage part.
+- Read-only: the cause (a failed payment, or no active plan; never "your trial has ended"), what still works and what does not.
+- States: a loading text, and an error with "Try again" that keeps its button while it runs; after a good answer the page title takes the focus.
+
 ```
 ┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
 │ (sidebar)            │  Subscription                                                         │
@@ -660,12 +671,14 @@ Create and edit forms open in a **Sheet** from the right on desktop and tablet, 
 
 Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. The 2FA page and the new login of the table above are built in T-118 (MEMORY D-300), also design-independent from Design System v1.1 parts; a session that falls back to `second_factor_required` on an open admin page goes to `/login?next=<page>` for its code; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The look is S-16 v1.3 since T-449 (MEMORY D-324): the admin navigation (UI_DESIGN §7.3) is a rail with a visible "Admin" label, the links Authorities and Sources (since T-199) and a link back to `/dashboard`, above the page on phones and beside it from 768 px; the checks and "Log in again" show in one glass status sheet. The sidebar comes with the app shell (§2.1).
 
+The check runs again when the window gets the focus. When an earlier check was good and only the new one fails (a `503`, a `429` or no connection), the page and the typed values stay. Every `401` and `403` closes the page as in the table, also with an earlier answer; so do a logout, another user, a session that waits for its 2FA code and an account that is no admin any more (MEMORY K-105, D-327).
+
 ### S-17 Authorities — `/admin/authorities`
 
 **PRD:** AD-01. **API:** `GET/POST/PATCH /admin/authorities`.
 Table: display name, active (Switch), indexed sources of total, updated. "+ New authority" → Sheet: display name, description, other names (tag input, at most 20), active. Errors: `409 authority_name_exists`, field limits API_DESIGN §1.12. No delete (deactivate only; a short text says why).
 
-Built in T-119 (MEMORY D-301), design-independent from Design System v1.1 parts: a card list in place of the table (one card per authority with the status as plain text, other names, sources indexed of total and the updated date; Edit and Activate or Deactivate buttons on each card), a form on the page in place of the Sheet, a Checkbox for "Active" in place of the Switch, and one Input per other name with Remove and Add buttons in place of the tag input. Switch, Sheet, tag input and table come with the S-17 design.
+Built in T-119 (MEMORY D-301), design-independent from Design System v1.1 parts: a card list in place of the table (one card per authority with the status as plain text, other names, sources indexed of total and the updated date; Edit and Activate or Deactivate buttons on each card), a form on the page in place of the Sheet, a Checkbox for "Active" in place of the Switch, and one Input per other name with Remove and Add buttons in place of the tag input. Switch, Sheet, tag input and table come with the S-17 design. When the shown list could not be loaded again, a small alert with "Try again" shows above the list, or below an open form, which keeps its values and its focus (MEMORY K-105, D-327).
 
 ### S-18 Knowledge sources — `/admin/sources`
 
@@ -812,3 +825,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-23 | 0.34 | S-16: the look follows S-16 v1.3 (navigation rail, status sheet); S-25: the 404 page follows S-25 v2.1, its link goes to `/dashboard` or `/login` (TASKS T-449, T-447, MEMORY D-324) |
 | 2026-12-23 | 0.35 | S-06: a user with 2FA enters the code before the new password; S-03: the way to the login page after `403 mfa_required` (TASKS T-432, MEMORY D-211) |
 | 2026-12-24 | 0.36 | S-16: the navigation has the link "Sources"; S-18: "Built so far" with the list and the three forms (TASKS T-199, T-200, MEMORY D-326) |
+| 2026-12-25 | 0.37 | S-15: "Built so far" with plan, usage and read-only part; S-08, S-09: message after the profile completion and usage card; §2.2: rule of `ReadOnlyBanner`; §1, §2.1: tasks T-459 (landing page) and T-458 (navigation); S-16, S-17: a failed reload keeps the open page (TASKS T-210, T-211, MEMORY K-66, K-105, D-327) |
