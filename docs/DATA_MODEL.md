@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.33
+**Document Version:** 0.34
 **Status:** Draft
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -23,7 +23,7 @@
 | Money | Integer amount in cents (`price_amount_cents = 499`) plus `currency` (`EUR`) |
 | Fixed values (status, type) | `text` column with a `CHECK` constraint listing the allowed values (no native Postgres enums) |
 | Encrypted columns | Type `bytea`, name ends with `_encrypted`; encrypted and decrypted only in the backend (method: SECURITY.md); never searchable or indexed. Every stored value starts with the **key version** that encrypted it, so keys can be rotated (§5, ARCHITECTURE §11) |
-| Standard columns | Every table has `created_at` (default `now()`); every table whose rows can change also has `updated_at`, set automatically by the shared database trigger function `set_updated_at()` on every update. Append-only tables (`letter_pages`, `letter_explanations`, `knowledge_chunks`, `token_usages`, `llm_tool_calls`, `stripe_events`, `admin_audit_logs`) have only `created_at` |
+| Standard columns | Every table has `created_at` (default `now()`); every table whose rows can change also has `updated_at`, set automatically by the shared database trigger function `set_updated_at()` on every update. Append-only tables (`knowledge_chunks`, `token_usages`, `llm_tool_calls`, `stripe_events`, `admin_audit_logs`) have only `created_at`. Exception: `letter_pages`, `letter_explanations` and `letter_translations` also have only `created_at`, but their rows can change: the background work replaces a page by its cleaned image (T-219), and a new key rewrites encrypted values (T-348) (MEMORY D-222) |
 | Foreign keys | Always indexed; delete behaviour (`CASCADE`, `SET NULL`, `RESTRICT`) stated per relationship (§4) |
 
 ## 2. Entity Relationship Diagram
@@ -412,7 +412,7 @@ CHECK constraints of `application_settings` (T-169, MEMORY D-218):
 | `transaction_kind` | text | no | `uploaded_letter`, `composed_letter` (PRD C-04); no default; whether a composed letter counts towards the monthly limit is open (MEMORY K-70) |
 | `user_id` | uuid | no | → `users.id` |
 | `authority_id` | uuid | yes | → `authorities.id`; `NULL` until the AI has recognised the authority, and stays `NULL` when the letter's authority is not supported; follows the letter's `authority_id` when the user changes it; used for per-authority limits and admin statistics |
-| `letter_id` | uuid | yes | → `letters.id` (unique); becomes `NULL` when the user deletes the letter. The foreign key is added by T-212, together with the table `letters` |
+| `letter_id` | uuid | yes | → `letters.id` (unique); becomes `NULL` when the user deletes the letter. The foreign key came with the table `letters` (T-212); the downgrade of that migration empties the column |
 | `transaction_status` | text | no | `started`, `completed`, `failed` (letter failed with a retryable error; not counted towards the monthly limit, API_DESIGN §4.5); no default |
 | `started_at` | timestamptz | no | Upload time; decides the calendar month for limits; no default, the service sets it |
 | `completed_at` | timestamptz | yes | First download or email of a version; set exactly when the status is `completed` |
@@ -522,16 +522,44 @@ CHECK constraints of `llm_tool_calls` (T-157, MEMORY D-217):
 
 The effective deadline is `COALESCE(user_deadline, extracted_deadline)`.
 
+`processing_step` has a meaning only while the status is `processing`. No CHECK enforces this, because the shared background work changes only the status and the error code (§11, MEMORY D-222).
+
+CHECK constraints of `letters` (T-212, MEMORY D-222):
+
+| Name | Rule |
+|---|---|
+| `ck_letters_letter_kind_allowed_values` | `uploaded`, `composed` |
+| `ck_letters_processing_status_allowed_values` | the four status values |
+| `ck_letters_processing_step_allowed_values` | the four steps |
+| `ck_letters_authority_recognition_confidence_allowed_values` | `high`, `low` |
+| `ck_letters_error_code_allowed_values` | the six codes in the column table above and `internal_error` |
+| `ck_letters_error_code_set_exactly_when_failed` | `(error_code IS NOT NULL) = (processing_status = 'failed')` |
+| `ck_letters_recognition_has_authority_and_confidence` | `recognised_authority_id` and `authority_recognition_confidence` are both set or both `NULL` |
+| `ck_letters_recognition_needs_authority_id` | `recognised_authority_id IS NULL OR authority_id IS NOT NULL` |
+| `ck_letters_ready_upload_has_authority_and_text` | an uploaded letter that is `ready` has `authority_id` and `extracted_text_encrypted` |
+| `ck_letters_composed_is_ready` | a composed letter is always `ready` |
+| `ck_letters_composed_has_authority_id` | a composed letter has `authority_id` |
+| `ck_letters_composed_has_no_text_or_letter_date` | a composed letter has no `extracted_text_encrypted` and no `letter_date` |
+| `ck_letters_composed_has_no_recognition_or_step` | a composed letter has no `recognised_authority_id` (and so no confidence) and no `processing_step` |
+
 #### `letter_pages`
 
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
 | `letter_id` | uuid | no | → `letters.id` |
-| `page_number` | integer | no | Order chosen by the user |
-| `storage_path` | text | no | Encrypted image or PDF in the private bucket (SECURITY §5.2) |
+| `page_number` | integer | no | Order chosen by the user, 1–10; unique with `letter_id` |
+| `storage_path` | text | no | Encrypted image or PDF in the private bucket (SECURITY §5.2); unique, so two rows never share one file |
 | `content_type` | text | no | `image/jpeg`, `image/png`, `image/heic`, `application/pdf` |
 | `created_at` | timestamptz | no | |
+
+CHECK constraints of `letter_pages` (T-213, MEMORY D-222):
+
+| Name | Rule |
+|---|---|
+| `ck_letter_pages_page_number_between_1_and_10` | `page_number BETWEEN 1 AND 10` |
+| `ck_letter_pages_content_type_allowed_values` | the four types |
+| `ck_letter_pages_storage_path_not_empty` | `storage_path <> ''` |
 
 #### `letter_explanations`
 
@@ -548,6 +576,14 @@ The effective deadline is `COALESCE(user_deadline, extracted_deadline)`.
 | `is_uncertain` | boolean | no | `true` when retrieval was weak, confidence is `low` or readability is `poor` (RAG §8.2) |
 | `official_sources_found` | boolean | no | `false` when retrieval was weak (no relevant official source); the app then shows its fixed "nothing found" sentence (RAG §8.2) |
 | `created_at` | timestamptz | no | |
+
+CHECK constraints of `letter_explanations` (T-214, MEMORY D-222):
+
+| Name | Rule |
+|---|---|
+| `ck_letter_explanations_confidence_level_allowed_values` | the three levels |
+| `ck_letter_explanations_source_references_is_array` | `jsonb_typeof(source_references) = 'array'` |
+| `ck_letter_explanations_uncertain_when_low_or_without_sources` | `is_uncertain OR (confidence_level <> 'low' AND official_sources_found)` |
 
 #### `letter_header_versions`
 
@@ -944,6 +980,9 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | A chunk always belongs to the authority of its source, because the search filters only by the authority of the chunk (T-168) | Foreign key over both columns (§4) |
 | A chunk is never changed, only deleted and written again (T-168) | The shared trigger function `reject_update()` rejects every `UPDATE` |
 | An `indexed` source has `content_hash` and `last_indexed_at` (T-167) | `CHECK` on `knowledge_sources`; the indexing saves them in the same transaction as the chunks (T-184) |
+| A letter has an error code exactly when it is `failed`, a `ready` uploaded letter has its authority and its text, and a composed letter is always `ready` (T-212) | `CHECK`s on `letters` (§3.5) |
+| Two pages never share one stored file, so deleting one letter never takes a page from another (T-213) | Unique `letter_pages.storage_path` |
+| An explanation with low confidence or without an official source is always marked as uncertain (T-214) | `CHECK` on `letter_explanations` (§3.5) |
 
 ## 6. Vector Table
 
@@ -989,7 +1028,8 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `llm_tool_calls` | `transaction_id`; `(mcp_access_token_id, created_at)`; `(tool_name, created_at)`; `created_at` | Debugging per transaction; MCP usage per token; statistics; retention job |
 | `mcp_access_tokens` | `token_hash` (unique) | Token check on every MCP request |
 | `mcp_access_tokens` | `created_by_admin_user_id` | Foreign key index |
-| `letter_pages` | `(letter_id, page_number)` (unique) | Page order |
+| `letter_pages` | `(letter_id, page_number)` (unique); `storage_path` (unique) | Page order, also the foreign key index; no shared file |
+| `letter_explanations` | `letter_id` (unique) | One explanation per letter, also the foreign key index |
 | `letter_chat_messages` | `(letter_id, created_at)` | Chat display; chat limit count (both chats count together, MEMORY D-254) |
 | `reply_documents` | `(letter_id)` partial where draft (unique); `(letter_id, version_number)` (unique) | Draft and version rules |
 | `reminders` | `(remind_on, reminder_status)`; `(letter_id, remind_on)` (unique) | Daily reminder job; no duplicates |
@@ -1010,11 +1050,12 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `users` (T-073) | Rights on the table and on `users_customer_number_sequence` are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-174) |
 | `authorities` (T-074) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `text_array_values_are_trimmed_with_length_between` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-175) |
 | `reactivation_codes` (T-399) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-196) |
-| `letter_header_versions`, `letter_translations`, `user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions` | Rights revoked from `anon`, `authenticated` and `service_role`; RLS enabled, not forced (as MEMORY D-200) |
+| `letter_header_versions`, `user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions` | Rights revoked from `anon`, `authenticated` and `service_role`; RLS enabled, not forced (as MEMORY D-200) |
 | `admin_audit_logs` (T-111) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_delete_before_retention_period()` and `reject_update()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-205) |
 | `transactions`, `mcp_access_tokens`, `token_usages` (T-143 – T-145) | Rights on the tables and on `transactions_transaction_number_sequence` are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_delete()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-216) |
 | `llm_tool_calls` (T-157) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; the two trigger functions already have no rights (T-111); RLS is enabled, not forced (MEMORY D-217) |
 | `knowledge_sources`, `knowledge_chunks`, `application_settings` (T-167 – T-169) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-218) |
+| `letters`, `letter_pages`, `letter_explanations`, `letter_translations` (T-212 – T-214, T-407) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-222) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
 
@@ -1036,8 +1077,8 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` it is `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`), on `knowledge_sources` it is `set_updated_at_on_knowledge_sources`, on `knowledge_chunks` it is `reject_update_on_knowledge_chunks` (`BEFORE UPDATE`), on `application_settings` it is `set_updated_at_on_application_settings` |
-| Foreign key to a later table | `add_knowledge_sources_table` (T-167) also adds the foreign key of `token_usages.knowledge_source_id`. Its downgrade removes this key and then sets the column to `NULL`, because the sources are gone and an old id would stop the next upgrade (MEMORY D-218) |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` it is `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`), on `knowledge_sources` it is `set_updated_at_on_knowledge_sources`, on `knowledge_chunks` it is `reject_update_on_knowledge_chunks` (`BEFORE UPDATE`), on `application_settings` it is `set_updated_at_on_application_settings`, on `letters` it is `set_updated_at_on_letters`. `letter_pages`, `letter_explanations` and `letter_translations` have no trigger (MEMORY D-222) |
+| Foreign key to a later table | `add_knowledge_sources_table` (T-167) also adds the foreign key of `token_usages.knowledge_source_id`. Its downgrade removes this key and then sets the column to `NULL`, because the sources are gone and an old id would stop the next upgrade (MEMORY D-218). `add_letters_table` (T-212) does the same for `transactions.letter_id` (MEMORY D-222) |
 | Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). It does not fire on `TRUNCATE`, which only the test cleanup uses |
 
 ## 10. ORM Models
@@ -1177,3 +1218,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-24 | 0.31 | T-167 – T-169: checks of `knowledge_sources`, `knowledge_chunks` and `application_settings`, `source_url` only in ASCII form (§3.3); the foreign key of `token_usages.knowledge_source_id` (§3.4); a chunk has one foreign key over its source and authority (§4), so the diagram has no line from `authorities` to `knowledge_chunks` (§2); rules for sources and chunks (§5); the dimension 768 is a constant in the code (§6); indexes (§7), rights (§8), triggers (§9) (MEMORY D-218) |
 | 2026-12-24 | 0.32 | §3.10: audit entries of knowledge sources and settings, the text only as length and hash (T-171, T-172, T-174); §10: the API and the worker load `database_models.py` too (MEMORY D-219) |
 | 2026-12-24 | 0.33 | §3.10: a PDF in the audit log only as size and hash (T-173, MEMORY D-220) |
+| 2026-12-25 | 0.34 | T-212 – T-214, T-407: checks of `letters`, `letter_pages` and `letter_explanations`, `storage_path` unique (§3.5); the foreign key of `transactions.letter_id` (§3.4); `letter_pages` and `letter_explanations` are not append-only, but keep only `created_at` (§1); rules (§5), indexes (§7), rights (§8), triggers (§9) (MEMORY D-222) |

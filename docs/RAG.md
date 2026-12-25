@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.17
+**Document Version:** 0.18
 **Status:** Draft
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -206,7 +206,7 @@ Exact rules of step 3 (T-179): Unicode NFC, not NFKC, so `m²` and `½` stay; li
 4. A single unit larger than the **maximum** is split at its items or rows, then at sentences, then at words; only one endless word is cut. The sentence split knows German short forms ("Abs.", "z. B.", "18. Geburtstag") and does not split when it is not sure.
 5. Each chunk repeats up to ~75 tokens from the end of the previous chunk in the same section (**overlap**), from the start of a sentence or else of a word. The maximum counts with the overlap: it gets shorter so that a unit stays whole.
 6. Chunks never cross section boundaries, and the overlap does not either.
-7. `section_title` is the nearest heading, for `h3` and `h4` with the `h2` above it: "Voraussetzungen › Kinder". Each of the two parts has at most 150 characters. A heading is not repeated in `content`, and a heading without text gives no chunk. `page_number` is the page where the new text of the chunk starts.
+7. `section_title` is the nearest heading, for `h3` and `h4` with the `h2` above it: "Voraussetzungen › Kinder". Each of the two parts has at most 150 characters. A heading that `section_title` shows in full is not repeated in `content`; every other heading (an outer one that the title leaves out, or a shortened one) stands once at the start of the text below it. A heading with nothing below it is often a short fact ("Frist: ein Monat"), so it becomes a text of its own; several in a row share a section while the same heading stands above them. So every word of a source is in a title or in a content. `page_number` is the page where the new text of the chunk starts.
 
 ### 5.2 Sizes
 
@@ -601,3 +601,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-24 | 0.15 | §6.1 step 1: the exact rules of the query validation and what it cannot find (T-194, MEMORY D-220) |
 | 2026-12-24 | 0.16 | §4: the exact rules of step 1: robots.txt, pauses, documents, linked PDFs, time and failures (T-175, T-176, MEMORY D-221) |
 | 2026-12-24 | 0.17 | §4: our own reader on lxml instead of trafilatura, the exact rules of steps 2 and 3; §5: headings, units, splitting, overlap, `section_title`, checked settings, `build_chunk_header`; §3.2: one dead address and one page without text marked (T-177, T-179 – T-181, MEMORY D-078) |
+| 2026-12-25 | 0.18 | §5.1 point 7: headings without text, outer headings and shortened headings stay in `content`, so no word of a source is lost (T-181, MEMORY K-108) |

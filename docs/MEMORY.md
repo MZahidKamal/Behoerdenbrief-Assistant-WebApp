@@ -1,9 +1,9 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.98
+**Document Version:** 1.99
 **Status:** Draft
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
 > The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES, UI_DESIGN, SCREENS). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
@@ -994,6 +994,23 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Q1: keep `urllib.robotparser` and accept the wrong cases, or let it read the groups and compare the rules in own code; Q2: no limit for the whole crawl, or at most 5 linked PDFs when a `Crawl-delay` is longer than 10 seconds.
 - Details: RAG §4; SECURITY §12; ARCHITECTURE §4.1, §8, §11.1; TASKS T-175 – T-178, T-186, T-191; MEMORY D-212, D-213, D-219
 
+#### D-222 · 2026-12-25 · T-212, T-213, T-214, T-407: tables `letters`, `letter_pages`, `letter_explanations`, `letter_translations`
+- Decision (reviewer), form: one migration per table as in D-216 and D-218, with fixed text, explicit names, RLS and revokes. No service, repository or route.
+- Decision (reviewer), status: `error_code` is set exactly when the status is `failed`. Its values are the codes of API_DESIGN §3.4 and `internal_error`, which the shared background work stores.
+- Decision (reviewer), step: no CHECK ties `processing_step` to `processing`. The shared background work changes only the status and the error code, so such a rule could stop a letter from being marked as failed. T-219 clears the step at the end of the work, and the API shows it only while the status is `processing`.
+- Decision (reviewer), recognition: `recognised_authority_id` and its confidence are set together or not at all, and then `authority_id` is set too.
+- Decision (reviewer), kinds: a ready uploaded letter has an authority and its text. A composed letter is always ready and has an authority, but no text, letter date, recognition or step. Added in the work: four CHECKs for the composed letter instead of one, so an error names the exact rule.
+- Decision (reviewer), transaction: `transactions.letter_id` now has its foreign key with `SET NULL`. The downgrade empties the column, or the next upgrade would fail.
+- Decision (reviewer), pages: `storage_path` is unique, so two rows never share one file. T-219 replaces an image by its cleaned copy, so this table has no `reject_update()`; DATA_MODEL §1 called it append-only and is corrected.
+- Decision (reviewer), explanation: `source_references` is a JSON array, and `is_uncertain` must be `true` when the confidence is `low` or no official source was found.
+- Decision (reviewer), re-encryption: explanations and translations have no `reject_update()` either, because T-348 rewrites all encrypted columns (SECURITY §5.3).
+- Open: the trigger planned in T-404 refuses every `UPDATE` except `confirmed_at`, so `header_encrypted` could never be encrypted again. It is an open point in T-404 and not solved here.
+- Added in the work: the three tables beside `letters` keep only `created_at`, although a row can change.
+- Consequence for T-409: a corrected header of a composed letter must not fill `letters.letter_date`.
+- Reason: Rules in the task prompt. The database itself refuses a state that would show a user a wrong or half letter.
+- Alternatives: none, the prompt had no open question.
+- Details: DATA_MODEL §1, §3.4, §3.5, §4, §5, §7 – §9; API_DESIGN §3.4; TASKS T-212 – T-214, T-219, T-348, T-404, T-407, T-409; MEMORY D-216, D-218, D-250, D-273
+
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
 #### D-060 · 2026-11-19 · Models on Vertex AI in the EU
@@ -1173,6 +1190,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decisions in the task prompt and in the answers to two questions, after the comparison above.
 - Alternatives (all not chosen): Q1 preparation: only HTML and ARIA rules without names of web components; no preparation; Q2 reader: trafilatura for pages without a main part; both readers and the result with the larger share.
 - Details: RAG §3.2, §4, §5; ARCHITECTURE §3.1, §4.2, §7.3, §11.1; SECURITY §10; TASKS T-177 – T-181, T-182, T-184, T-186, T-191, T-192; MEMORY D-218, D-221
+- Status: since 2026-12-25 a heading without text, an outer heading and the end of a shortened heading stay in the content of a chunk; before, their words were lost (RAG §5.1 point 7, K-108); the rest stands
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2186,6 +2204,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-105 | On every admin page, a failed reload of the authority list can take the page away when the admin comes back to the window, and an open form loses its typed values. Read in the code on 2026-12-24, not tried in a browser: the list loads again at each window focus; after the last retry a failed reload has the status `error`, although the old list is still there; `getAdminRouteDecision` then shows the error in place of the page, and the form keeps its values only inside the page | To decide before T-201. Proposal: a failed reload in the background keeps the last good answer, and only a 401 or 403 closes the page |
 | K-106 | On `/admin/sources` with a status filter, a poll can remove the card that has the focus, because its status changed (T-199) | To solve with T-201 |
 | K-107 | The words inside the native file field ("Choose File") come in the language of the browser, also on the Bengali page (T-200) | For the final design round |
+| K-108 | `build_chunks` dropped a heading without text ("Einkommensgrenze 565 Euro im Monat", "Frist: ein Monat") and the end of a title over 150 characters, so their words were in no chunk (T-181) | Done: every word of the cleaned blocks is in a title or a content of a chunk; tests with random texts keep it so (RAG §5.1). 2026-12-25 |
 
 ## 4. Models and Evaluation Results
 
@@ -2442,3 +2461,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-24 | 1.96 | D-078 (own reader on lxml instead of trafilatura, with the comparison on real pages; cleaning, chunking, chunk settings, measured hostile pages; T-177, T-179 – T-181) |
 | 2026-12-24 | 1.97 | D-326 (admin page for knowledge sources, query parameters and forms in the API client, basic form parts, T-199 and T-200); Status line on D-144; K-104 new and done |
 | 2026-12-24 | 1.98 | K-105 (a failed reload can close an admin page), K-106 (a poll can remove the focused card) and K-107 (words of the file field) new |
+| 2026-12-25 | 1.99 | D-222 (tables `letters`, `letter_pages`, `letter_explanations` and `letter_translations`, T-212 – T-214, T-407); K-108 new and done (lost headings in the chunking, T-181), Status line on D-078 |
