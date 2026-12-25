@@ -128,10 +128,13 @@ class AppException(Exception):
         headers: Fixed response headers of this kind of error, the same every
             time. Empty for most errors. An error whose headers depend on the
             case (for example `Retry-After`) overrides `get_response_headers`.
+        file_position: Only for an error about one uploaded file: its position
+            in the request. The first file is 0. `None` for every other error.
 
     Args:
         detail: Optional text about this one case. Without it, the response
             uses the title as `detail`, so the field is always there.
+        file_position: The position of the uploaded file that was the cause.
     """
 
     code: ClassVar[str]
@@ -141,8 +144,11 @@ class AppException(Exception):
     # errors send `WWW-Authenticate: Bearer` (API_DESIGN §3.3).
     headers: ClassVar[Mapping[str, str]] = MappingProxyType({})
 
-    def __init__(self, detail: str | None = None) -> None:
+    def __init__(
+        self, detail: str | None = None, *, file_position: int | None = None
+    ) -> None:
         self.detail = detail if detail is not None else self.title
+        self.file_position = file_position
         super().__init__(self.detail)
 
     def get_response_headers(self) -> Mapping[str, str]:
@@ -201,6 +207,9 @@ class ProblemDetailsResponse(BaseModel):
         code: The error code. The frontend translates by this value.
         errors: Only for `422 validation_failed`: the invalid fields. Other
             responses leave this field out.
+        file_position: Only for an error about one uploaded file: its position
+            in the request. The first file is 0. Other responses leave this
+            field out.
     """
 
     type: str
@@ -210,6 +219,7 @@ class ProblemDetailsResponse(BaseModel):
     instance: str
     code: str
     errors: list[FieldErrorResponse] | None = None
+    file_position: int | None = None
 
     @field_validator("instance")
     @classmethod
@@ -349,7 +359,9 @@ def create_problem_details_response(
     )
 
 
-def describe_problem_answer(description: str) -> dict[str, object]:
+def describe_problem_answer(
+    description: str, *, has_file_position: bool = False
+) -> dict[str, object]:
     """Describe an error answer of a route for the API documentation.
 
     FastAPI would document a `model` as `application/json`. So the schema is
@@ -357,6 +369,8 @@ def describe_problem_answer(description: str) -> dict[str, object]:
 
     Args:
         description: When this error happens, for the documentation.
+        has_file_position: Whether the answer can name the position of an
+            uploaded file.
 
     Returns:
         One entry for the `responses` of a route.
@@ -367,6 +381,16 @@ def describe_problem_answer(description: str) -> dict[str, object]:
     # schema needs no other schema.
     del schema["properties"]["errors"]
     del schema["$defs"]
+
+    # The answer leaves the position out when there is none, so it is never
+    # `null` as the model would say.
+    del schema["properties"]["file_position"]
+    if has_file_position:
+        schema["properties"]["file_position"] = {
+            "title": "File Position",
+            "type": "integer",
+            "minimum": 0,
+        }
     return {
         "description": description,
         "content": {PROBLEM_DETAILS_MEDIA_TYPE: {"schema": schema}},
@@ -392,6 +416,7 @@ def register_exception_handlers(application: FastAPI, settings: Settings) -> Non
         title: str,
         detail: str,
         errors: list[FieldErrorResponse] | None = None,
+        file_position: int | None = None,
     ) -> ProblemDetailsResponse:
         return ProblemDetailsResponse(
             type=build_problem_type_url(settings.frontend_base_url, code),
@@ -401,6 +426,7 @@ def register_exception_handlers(application: FastAPI, settings: Settings) -> Non
             instance=request.url.path,
             code=code,
             errors=errors,
+            file_position=file_position,
         )
 
     # An expected error from a service becomes a Problem Details response.
@@ -414,6 +440,7 @@ def register_exception_handlers(application: FastAPI, settings: Settings) -> Non
             status=error.status,
             title=error.title,
             detail=error.detail,
+            file_position=error.file_position,
         )
         return create_problem_details_response(
             problem_details, headers=error.get_response_headers()

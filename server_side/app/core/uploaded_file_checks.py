@@ -101,17 +101,16 @@ class UploadedFileErrorCode(StrEnum):
 class UploadedFileError(AppException):
     """Base class: one uploaded file is not allowed.
 
-    Attributes:
-        file_position: The position of the file in the list of the request. The
-            first file is 0. The API answer does not contain it yet (T-215).
+    The answer names the position of the file, so the user sees which one it
+    was (API_DESIGN §3.1).
 
     Args:
-        file_position: The position of the file that was the cause.
+        file_position: The position of the file in the list of the request.
+            The first file is 0.
     """
 
     def __init__(self, file_position: int) -> None:
-        super().__init__()
-        self.file_position = file_position
+        super().__init__(file_position=file_position)
 
 
 class FileTooLargeError(UploadedFileError):

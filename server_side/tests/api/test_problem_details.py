@@ -14,6 +14,7 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, Field
 
 from app.core.exceptions import AppException
+from app.core.uploaded_file_checks import InvalidPdfError
 from app.main import create_app
 
 # Allure groups the results by feature. Error handling belongs to no feature.
@@ -78,6 +79,11 @@ async def failing_route_client() -> AsyncIterator[AsyncClient]:
     @application.get("/test/example-login-missing")
     async def get_example_login_missing() -> None:
         raise ExampleLoginMissingError()
+
+    # A route raises the error of one uploaded file.
+    @application.get("/test/example-file-error/{file_position}")
+    async def get_example_file_error(file_position: int) -> None:
+        raise InvalidPdfError(file_position)
 
     # A route with a checked body and a checked query value. A GET to the
     # same path is a wrong method (405).
@@ -173,6 +179,24 @@ async def test_app_exception_returns_its_headers_when_error_has_headers(
     assert response.status_code == 401
     assert response.json()["code"] == "authentication_required"
     assert response.headers.get("www-authenticate") == "Bearer"
+
+
+# The first file is 0. This value must not be left out as "empty".
+@pytest.mark.parametrize("file_position", [0, 3])
+async def test_file_error_returns_the_position_of_the_file(
+    failing_route_client: AsyncClient, file_position: int
+) -> None:
+    allure.dynamic.story("API_DESIGN §3.1")
+
+    # Act
+    response = await failing_route_client.get(
+        f"/test/example-file-error/{file_position}"
+    )
+
+    # Assert
+    assert response.status_code == 422
+    assert response.json().get("code") == "invalid_pdf"
+    assert response.json().get("file_position") == file_position
 
 
 async def test_app_exception_returns_no_login_header_when_error_has_no_headers(
