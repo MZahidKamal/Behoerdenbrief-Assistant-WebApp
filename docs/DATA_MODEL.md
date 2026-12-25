@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.34
+**Document Version:** 0.35
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -23,7 +23,7 @@
 | Money | Integer amount in cents (`price_amount_cents = 499`) plus `currency` (`EUR`) |
 | Fixed values (status, type) | `text` column with a `CHECK` constraint listing the allowed values (no native Postgres enums) |
 | Encrypted columns | Type `bytea`, name ends with `_encrypted`; encrypted and decrypted only in the backend (method: SECURITY.md); never searchable or indexed. Every stored value starts with the **key version** that encrypted it, so keys can be rotated (§5, ARCHITECTURE §11) |
-| Standard columns | Every table has `created_at` (default `now()`); every table whose rows can change also has `updated_at`, set automatically by the shared database trigger function `set_updated_at()` on every update. Append-only tables (`knowledge_chunks`, `token_usages`, `llm_tool_calls`, `stripe_events`, `admin_audit_logs`) have only `created_at`. Exception: `letter_pages`, `letter_explanations` and `letter_translations` also have only `created_at`, but their rows can change: the background work replaces a page by its cleaned image (T-219), and a new key rewrites encrypted values (T-348) (MEMORY D-222) |
+| Standard columns | Every table has `created_at` (default `now()`); every table whose rows can change also has `updated_at`, set automatically by the shared database trigger function `set_updated_at()` on every update. Append-only tables (`knowledge_chunks`, `token_usages`, `llm_tool_calls`, `stripe_events`, `admin_audit_logs`) have only `created_at`. Exception: `letter_pages`, `letter_explanations` and `letter_translations` also have only `created_at`, but their rows can change: the background work replaces a page by its cleaned image (T-219), and a new key rewrites encrypted values (T-348) (MEMORY D-222). Second exception: `plan_prices` also has only `created_at`, although `is_current`, `stripe_price_id` and `stripe_sync_status` can change: the price itself never changes (MEMORY D-223) |
 | Foreign keys | Always indexed; delete behaviour (`CASCADE`, `SET NULL`, `RESTRICT`) stated per relationship (§4) |
 
 ## 2. Entity Relationship Diagram
@@ -690,48 +690,50 @@ Holds both the single current **draft** and all **locked versions** of a letter'
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
-| `display_name` | text | no | E.g. "Free trial", "Monthly" |
+| `display_name` | text | no | E.g. "Free trial", "Monthly"; 1 to 100 characters, trimmed |
 | `plan_type` | text | no | `trial`, `paid` |
-| `trial_duration_days` | integer | yes | Required for `trial` plans |
-| `transaction_limit` | integer | no | Transactions per calendar month |
+| `trial_duration_days` | integer | yes | 1 to 365; set for every `trial` plan, `NULL` for every `paid` plan |
+| `transaction_limit` | integer | no | Transactions per calendar month; at least 1 |
 | `limit_scope` | text | no | `per_authority`, `total` |
-| `chat_message_limit_per_letter` | integer | no | Maximum user chat messages per letter |
-| `stripe_product_id` | text | yes | Filled for `paid` plans by the worker task `create_missing_stripe_prices` |
+| `chat_message_limit_per_letter` | integer | no | Maximum user chat messages per letter; 0 or more |
+| `stripe_product_id` | text | yes | Unique; filled for `paid` plans by the worker task `create_missing_stripe_prices`; always `NULL` for a `trial` plan |
 | `is_active` | boolean | no | Only one active `trial` plan at a time |
 | `created_at`, `updated_at` | timestamptz | no | |
 
+A plan is never deleted, only deactivated (API_DESIGN §5.5).
+
 #### `plan_prices`
 
-A new row is created whenever admin changes the price; existing subscriptions keep their old price.
+A new row is created whenever admin changes the price; existing subscriptions keep their old price. Plan, amount and currency of a row never change, and a row is never deleted.
 
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
 | `plan_id` | uuid | no | → `plans.id` |
-| `price_amount_cents` | integer | no | E.g. `499` |
+| `price_amount_cents` | integer | no | E.g. `499`; more than 0 |
 | `currency` | text | no | `EUR` |
-| `stripe_price_id` | text | yes | Unique; filled by the worker task `create_missing_stripe_prices` |
+| `stripe_price_id` | text | yes | Unique; filled by the worker task `create_missing_stripe_prices`; set exactly when `stripe_sync_status = synced` |
 | `stripe_sync_status` | text | no | `pending`, `synced`, `failed`; a price is offered to new subscribers only when `synced` |
 | `is_current` | boolean | no | Only one current price per plan; used for new subscriptions |
 | `created_at` | timestamptz | no | |
 
 #### `subscriptions`
 
-Trial and paid periods of a user.
+Trial and paid periods of a user. The trial and each paid subscription are separate rows; a trial never turns into a paid row. A row is never deleted.
 
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
 | `user_id` | uuid | no | → `users.id` |
 | `plan_id` | uuid | no | → `plans.id` |
-| `plan_price_id` | uuid | yes | → `plan_prices.id`; `NULL` for the trial |
+| `plan_price_id` | uuid | yes | → `plan_prices.id`, always a price of the same plan; `NULL` for the trial, set for every paid row |
 | `is_trial` | boolean | no | |
-| `subscription_status` | text | no | `trialing`, `active`, `past_due`, `canceled`, `expired` |
-| `stripe_subscription_id` | text | yes | Unique; `NULL` for the trial |
-| `payment_method_type` | text | yes | `visa`, `mastercard`, `paypal`, `sepa_debit` (type only) |
+| `subscription_status` | text | no | Trial: `trialing`, `expired`; paid: `active`, `past_due`, `canceled` |
+| `stripe_subscription_id` | text | yes | Unique; `NULL` for the trial, set for every paid row |
+| `payment_method_type` | text | yes | `visa`, `mastercard`, `paypal`, `sepa_debit`, `other` (type only; `other` for every type that is not in this list); `NULL` for the trial |
 | `current_period_start` | timestamptz | no | |
-| `current_period_end` | timestamptz | no | Trial end or paid period end |
-| `canceled_at` | timestamptz | yes | |
+| `current_period_end` | timestamptz | no | Trial end or paid period end; after the start |
+| `canceled_at` | timestamptz | yes | Set for every `canceled` row; a row that is not canceled yet can also have it; `NULL` for the trial |
 | `trial_ending_email_sent_at` | timestamptz | yes | Trial only; prevents a second trial-ending email |
 | `created_at`, `updated_at` | timestamptz | no | |
 
@@ -741,26 +743,28 @@ Trial and paid periods of a user.
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
 | `user_id` | uuid | no | → `users.id` |
-| `subscription_id` | uuid | no | → `subscriptions.id` |
+| `subscription_id` | uuid | no | → `subscriptions.id`, always a subscription of the same user |
 | `stripe_invoice_id` | text | no | Unique |
-| `invoice_number` | text | no | Stripe invoice number |
-| `amount_cents` | integer | no | |
-| `currency` | text | no | |
+| `invoice_number` | text | yes | Stripe invoice number; `NULL` only for a `draft` |
+| `amount_cents` | integer | no | 0 or more |
+| `currency` | text | no | `EUR` |
 | `invoice_status` | text | no | `draft`, `open`, `paid`, `uncollectible`, `void` |
-| `hosted_invoice_url` | text | yes | Stripe invoice page |
-| `invoice_pdf_url` | text | yes | Stripe invoice PDF (downloaded from the subscription page) |
-| `issued_at` | timestamptz | no | |
-| `paid_at` | timestamptz | yes | |
+| `hosted_invoice_url` | text | yes | Stripe invoice page; only a link with `https://` |
+| `invoice_pdf_url` | text | yes | Stripe invoice PDF (downloaded from the subscription page); only a link with `https://` |
+| `issued_at` | timestamptz | yes | `NULL` only for a `draft` |
+| `paid_at` | timestamptz | yes | Set exactly when `invoice_status = paid` |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+An invoice is never deleted.
 
 #### `stripe_events`
 
-Makes webhook processing idempotent.
+Makes webhook processing idempotent. The content of an event is never stored. A row never changes and is kept for at least 1 year.
 
 | Column | Type | Null | Description |
 |---|---|---|---|
-| `id` | text | no | Primary key; Stripe event id |
-| `event_type` | text | no | E.g. `invoice.paid` |
+| `id` | text | no | Primary key; Stripe event id; not empty |
+| `event_type` | text | no | E.g. `invoice.paid`; not empty |
 | `processed_at` | timestamptz | no | |
 | `created_at` | timestamptz | no | |
 
@@ -916,9 +920,9 @@ Insert-only history of a case (PRD C-02). Both tables have:
 | `plan_prices.plan_id` | `plans.id` | n : 1 | `RESTRICT` |
 | `subscriptions.user_id` | `users.id` | n : 1 | `RESTRICT` |
 | `subscriptions.plan_id` | `plans.id` | n : 1 | `RESTRICT` |
-| `subscriptions.plan_price_id` | `plan_prices.id` | n : 1 | `RESTRICT` |
+| `subscriptions` (`plan_price_id`, `plan_id`) | `plan_prices` (`id`, `plan_id`) | n : 1 | `RESTRICT`. One foreign key over both columns: the price always belongs to the plan of the subscription. A trial has no price, so this key does not check it (MEMORY D-223) |
 | `invoices.user_id` | `users.id` | n : 1 | `RESTRICT` |
-| `invoices.subscription_id` | `subscriptions.id` | n : 1 | `RESTRICT` |
+| `invoices` (`subscription_id`, `user_id`) | `subscriptions` (`id`, `user_id`) | n : 1 | `RESTRICT`. One foreign key over both columns: an invoice always has the user of its subscription (MEMORY D-223) |
 
 Deleting a letter therefore removes its pages, explanation, preview, chat, reply documents and reminders in one step, while the transaction and its token usages stay. Stored files are removed by the `delete_letter_files` task (ARCHITECTURE §7.4).
 
@@ -934,7 +938,9 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | A trial needs an active trial plan (created by the seed command, §12) | `billing.service` (no active trial plan → no trial, logged) |
 | Seed data never overwrites existing rows; admin changes are kept | Seed command inserts only missing rows (§12) |
 | Only one active trial plan and one current price per plan (AD-11) | Partial unique indexes |
-| Price change creates a new `plan_prices` row; existing subscriptions keep their price (AD-11) | `billing.service`; rows in `plan_prices` are never updated except `is_current`, `stripe_price_id` and `stripe_sync_status` |
+| Price change creates a new `plan_prices` row; existing subscriptions keep their price (AD-11) | `billing.service`; the shared trigger function `reject_update()` rejects every `UPDATE` of `plan_id`, `price_amount_cents` or `currency`; only `is_current`, `stripe_price_id` and `stripe_sync_status` can change |
+| A trial and a paid subscription are separate rows; each kind has its own statuses and columns (T-203) | `CHECK`s on `subscriptions` (§3.8). The database does not check that `is_trial` fits `plans.plan_type`: `billing.service` |
+| Two paid subscriptions that run at the same time are not stopped by the database, because a webhook of Stripe must never fail on them | `billing.service` prevents them (T-304) and handles them with a warning in the log (T-308) |
 | A paid plan can be subscribed to only when its current price is `synced` with Stripe | `billing.service` |
 | Encrypted values are written with the current key version; older versions stay readable until the re-encryption task has converted them | Encryption helper in `core/`; `reencrypt_with_current_key` task (ARCHITECTURE §4.3) |
 | Account is read-only when no subscription is `trialing` or `active` (B-09) | `billing.service` |
@@ -947,10 +953,10 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Tool calls are logged without input or result; `application` calls need a transaction, `mcp_http` calls need a token, `mcp_local` calls have neither | `CHECK` on `llm_tool_calls` (`caller_type` with the matching columns; fixed error codes; `tool_name` only in snake_case, so no text of a model fits); `transactions.service` (`NewLlmToolCall` has no field for a text, T-158); tool-calling loop and `mcp_server` |
 | Tool calls are kept 1 year and never changed (T-157) | The shared trigger function `reject_delete_before_retention_period()` with `'1 year'` rejects `DELETE` of younger rows; `reject_update()` rejects every `UPDATE`; retention job `purge_old_tool_calls` |
 | Chat limit: user messages per letter ≤ `plans.chat_message_limit_per_letter` (R-12) | `replies.service` |
-| Transactions, token usages and invoices are never deleted | The shared trigger function `reject_delete()` rejects every `DELETE` (T-143); no delete method in repositories. Token usages are also never changed by our code (no update method); they have no trigger against updates, because `SET NULL` of a deleted knowledge source is an update (MEMORY D-216) |
+| Transactions, token usages, plans, plan prices, subscriptions and invoices are never deleted | The shared trigger function `reject_delete()` rejects every `DELETE` (T-143, T-202, T-203); no delete method in repositories. Token usages are also never changed by our code (no update method); they have no trigger against updates, because `SET NULL` of a deleted knowledge source is an update (MEMORY D-216) |
 | A transaction has `completed_at` exactly when its status is `completed` | `CHECK ((transaction_status = 'completed') = (completed_at IS NOT NULL))` |
-| Admin audit logs (2 years) and Stripe events (1 year) are deleted only by retention jobs, never earlier | The shared trigger function `reject_delete_before_retention_period()` rejects `DELETE` of rows younger than the retention period given as the trigger argument (`'2 years'` on `admin_audit_logs`, T-111); retention jobs (ARCHITECTURE §7.10) |
-| Admin audit log rows are never changed, at any age (T-111) | The shared trigger function `reject_update()` rejects every `UPDATE` on `admin_audit_logs` |
+| Admin audit logs (2 years) and Stripe events (1 year) are deleted only by retention jobs, never earlier | The shared trigger function `reject_delete_before_retention_period()` rejects `DELETE` of rows younger than the retention period given as the trigger argument (`'2 years'` on `admin_audit_logs`, T-111; `'1 year'` on `stripe_events`, T-203); retention jobs (ARCHITECTURE §7.10) |
+| Admin audit log rows (T-111) and Stripe events (T-203) are never changed, at any age | The shared trigger function `reject_update()` rejects every `UPDATE` on `admin_audit_logs` and `stripe_events` |
 | Retention rules (SECURITY §16.4): inactivity deletion after 3 years without login with two warnings; identity data purged after `identity_data_retained_until`; data exports expire after 7 days | Scheduled jobs in `users` and maintenance tasks |
 | Purging identity data sets `account_status = purged`, clears email, name and date of birth, keeps `identity_hash`, deletes the Supabase Auth user | `users.service` |
 | Registration matching a **purged** account: a new account is created without trial; the `identity_hash` moves from the purged row to the new row (purged row: `NULL`), and the new row stores `previous_user_id` | `users.service` (one database transaction) |
@@ -1033,10 +1039,10 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `letter_chat_messages` | `(letter_id, created_at)` | Chat display; chat limit count (both chats count together, MEMORY D-254) |
 | `reply_documents` | `(letter_id)` partial where draft (unique); `(letter_id, version_number)` (unique) | Draft and version rules |
 | `reminders` | `(remind_on, reminder_status)`; `(letter_id, remind_on)` (unique) | Daily reminder job; no duplicates |
-| `subscriptions` | `(subscription_status, current_period_end)` for trial jobs; `(user_id, subscription_status)`; `user_id` partial where `is_trial` (unique); `stripe_subscription_id` (unique) | Read-only check; one trial; webhooks |
-| `plans` | partial unique where `plan_type = 'trial' AND is_active` | One active trial plan |
-| `plan_prices` | `(plan_id)` partial where `is_current` (unique); `stripe_price_id` (unique); `stripe_sync_status` partial where `pending` | Current price; Stripe sync job |
-| `invoices` | `(user_id, issued_at)`; `stripe_invoice_id` (unique) | Subscription page; webhooks |
+| `subscriptions` | `(subscription_status, current_period_end)` for trial jobs; `(user_id, subscription_status)`; `user_id` partial where `is_trial` (unique); `stripe_subscription_id` (unique); `(plan_id, plan_price_id)`; `(id, user_id)` (unique) | Read-only check; one trial; webhooks; foreign key index for plan and price; target of the pair key of `invoices` (§4) |
+| `plans` | `plan_type` partial where `plan_type = 'trial' AND is_active` (unique); `stripe_product_id` (unique) | One active trial plan; one plan per Stripe product |
+| `plan_prices` | `(plan_id)` partial where `is_current` (unique); `stripe_price_id` (unique); `stripe_sync_status` partial where `pending`; `plan_id`; `(id, plan_id)` (unique) | Current price; Stripe sync job; foreign key index, also for old prices; target of the pair key of `subscriptions` (§4) |
+| `invoices` | `(user_id, issued_at)`; `stripe_invoice_id` (unique); `subscription_id` | Subscription page; webhooks; foreign key index |
 
 ## 8. RLS Policies
 
@@ -1056,6 +1062,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `llm_tool_calls` (T-157) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; the two trigger functions already have no rights (T-111); RLS is enabled, not forced (MEMORY D-217) |
 | `knowledge_sources`, `knowledge_chunks`, `application_settings` (T-167 – T-169) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-218) |
 | `letters`, `letter_pages`, `letter_explanations`, `letter_translations` (T-212 – T-214, T-407) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-222) |
+| `plans`, `plan_prices`, `subscriptions`, `invoices`, `stripe_events` (T-202, T-203) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-223) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
 
@@ -1077,9 +1084,9 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` it is `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`), on `knowledge_sources` it is `set_updated_at_on_knowledge_sources`, on `knowledge_chunks` it is `reject_update_on_knowledge_chunks` (`BEFORE UPDATE`), on `application_settings` it is `set_updated_at_on_application_settings`, on `letters` it is `set_updated_at_on_letters`. `letter_pages`, `letter_explanations` and `letter_translations` have no trigger (MEMORY D-222) |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` it is `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`), on `knowledge_sources` it is `set_updated_at_on_knowledge_sources`, on `knowledge_chunks` it is `reject_update_on_knowledge_chunks` (`BEFORE UPDATE`), on `application_settings` it is `set_updated_at_on_application_settings`, on `letters` it is `set_updated_at_on_letters`, on `plans`, `subscriptions` and `invoices` they are `set_updated_at_on_<table>` and `reject_delete_on_<table>`, on `plan_prices` they are `reject_update_on_plan_prices` (`BEFORE UPDATE OF plan_id, price_amount_cents, currency`) and `reject_delete_on_plan_prices`, on `stripe_events` they are `reject_delete_before_retention_period_on_stripe_events` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_stripe_events` (MEMORY D-223). `letter_pages`, `letter_explanations` and `letter_translations` have no trigger (MEMORY D-222) |
 | Foreign key to a later table | `add_knowledge_sources_table` (T-167) also adds the foreign key of `token_usages.knowledge_source_id`. Its downgrade removes this key and then sets the column to `NULL`, because the sources are gone and an old id would stop the next upgrade (MEMORY D-218). `add_letters_table` (T-212) does the same for `transactions.letter_id` (MEMORY D-222) |
-| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). It does not fire on `TRUNCATE`, which only the test cleanup uses |
+| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). The billing tables use all three functions, and their downgrades keep them (MEMORY D-223). `reject_delete()` does not fire on `TRUNCATE`, which only the test cleanup uses |
 
 ## 10. ORM Models
 
@@ -1133,10 +1140,10 @@ Only these transitions are allowed; services reject all others.
 | `reply_documents.email_delivery_status` | `NULL → queued` ("Email me" or first "send again"); `queued → sent`; `queued → failed`; `failed → queued` and `sent → queued` ("send again", API_DESIGN §4.6) |
 | `knowledge_sources.indexing_status` | `pending → processing → indexed`; `pending → failed`; `processing → failed`; `indexed → pending` and `failed → pending` (edit or re-crawl) |
 | `transactions.transaction_status` | `started → completed` (no way back); `started → failed` (letter failed with a retryable error); `failed → started` (retry, or authority changed by the user) |
-| `subscriptions.subscription_status` | `trialing → active` or `expired`; `active → past_due → active`; `active → canceled`; `past_due → canceled` (following Stripe events) |
+| `subscriptions.subscription_status` | Trial: `trialing → expired`. Paid, following Stripe events: a paid subscription is a new row and starts as `active`; `active → past_due → active`; `active → canceled`; `past_due → canceled` |
 | `plan_prices.stripe_sync_status` | `pending → synced`; `pending → failed → pending` |
 | `reminders.reminder_status` | `scheduled → sent`; `scheduled → canceled` |
-| `invoices.invoice_status` | Follows Stripe: `draft → open → paid`; `open → uncollectible → paid`; `draft → void`; `open → void` |
+| `invoices.invoice_status` | Follows Stripe: `draft → open → paid`; `open → uncollectible → paid`; `open → void`; `uncollectible → void`. A draft never becomes `void`: Stripe can only delete it (MEMORY D-223) |
 
 **Background work: start count and lock** (RULES §4.4, MEMORY D-273)
 
@@ -1162,10 +1169,11 @@ Initial data comes from a versioned file and a command, not from migrations.
 
 | Topic | Rule |
 |---|---|
-| File | `server_side/seed/initial_data.toml` (committed, contains no secrets and no personal data; read with the standard library `tomllib`; each authority is checked with the rules of `AuthorityCreateRequest`, and an unknown key is refused) |
+| File | `server_side/seed/initial_data.toml` (committed, contains no secrets and no personal data; read with the standard library `tomllib`; each authority is checked with the rules of `AuthorityCreateRequest`; `[trial_plan]` and `[paid_plan]` are required and checked with the limits of the tables (§3.8), so a trial with a price and a paid plan without one are refused; an unknown key is refused) |
 | Command | `python -m app.command_line seed_initial_data` (option `--seed-file`, default `server_side/seed/initial_data.toml`) |
 | When | Automatically in CI/CD after every production migration, and locally after `alembic upgrade head` (ARCHITECTURE §12.4, §13.3) |
-| Idempotent | Inserts only rows that do not exist yet (matched by natural key; `authorities.display_name` with case ignored); never updates or deletes, so changes made by admin are kept; writes no admin audit entry (`admin_audit_logs.admin_user_id` needs an admin) |
+| Idempotent | Inserts only rows that do not exist yet (authorities matched by `display_name` with case ignored; plans matched only by `plan_type`, because an admin can rename a plan); never updates or deletes, so changes made by admin are kept; writes no admin audit entry (`admin_audit_logs.admin_user_id` needs an admin). An authority that an admin has renamed is inserted again (MEMORY K-110) |
+| Transaction | Everything in one transaction, so a failed seed saves nothing. It first takes an advisory lock; a second seed waits for it and then finds the plans of the first one (MEMORY D-223) |
 | Stripe | The seed writes database rows only. Missing Stripe products and prices are created by the worker task `create_missing_stripe_prices` (Stripe keys stay in Render) |
 | Crawling | Seeded URL sources get `indexing_status = pending` and `next_crawl_at = now`; the worker's periodic `recrawl_due_sources` job crawls and indexes them (no broker access needed from CI) |
 
@@ -1174,8 +1182,8 @@ Initial data comes from a versioned file and a command, not from migrations.
 | Table | Natural key | Values |
 |---|---|---|
 | `authorities` | `display_name` | The six launch authorities, active, each with its `alternative_names` as listed in RAG §3.1 (PRD §4): Techniker Krankenkasse (TK), Jobcenter, Agentur für Arbeit, Wohngeldstelle, Wohnungsamt, Familienkasse (one authority for Kindergeld and Kinderzuschlag); no `description`; "Bürgergeld" without the note in brackets |
-| `plans` | `display_name` | **Free trial:** `plan_type = trial`, 30 days, 5 transactions per calendar month, `limit_scope = total`, 20 chat messages per letter, active |
-| `plans` + `plan_prices` | `display_name` | **Monthly:** `plan_type = paid`, 15 transactions per calendar month, `limit_scope = total`, 20 chat messages per letter, `499` cents `EUR`, active and current, `stripe_sync_status = pending` |
+| `plans` | None: inserted only when no trial plan exists at all, active or not | **Free trial:** `plan_type = trial`, 30 days, 5 transactions per calendar month, `limit_scope = total`, 20 chat messages per letter, active |
+| `plans` + `plan_prices` | None: inserted only when no paid plan exists at all, active or not | **Monthly:** `plan_type = paid`, 15 transactions per calendar month, `limit_scope = total`, 20 chat messages per letter, `499` cents `EUR`, active and current, `stripe_sync_status = pending` |
 | `application_settings` | `setting_key` | `recrawl_interval_days = 30` |
 | `knowledge_sources` | `source_url` | Official nationwide pages of every launch authority listed in RAG §3.2; `source_type = url`, each with its authority |
 
@@ -1219,3 +1227,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-24 | 0.32 | §3.10: audit entries of knowledge sources and settings, the text only as length and hash (T-171, T-172, T-174); §10: the API and the worker load `database_models.py` too (MEMORY D-219) |
 | 2026-12-24 | 0.33 | §3.10: a PDF in the audit log only as size and hash (T-173, MEMORY D-220) |
 | 2026-12-25 | 0.34 | T-212 – T-214, T-407: checks of `letters`, `letter_pages` and `letter_explanations`, `storage_path` unique (§3.5); the foreign key of `transactions.letter_id` (§3.4); `letter_pages` and `letter_explanations` are not append-only, but keep only `created_at` (§1); rules (§5), indexes (§7), rights (§8), triggers (§9) (MEMORY D-222) |
+| 2026-12-25 | 0.35 | T-202 – T-204: checks of the five billing tables, payment method type `other`, number and date of a draft invoice can be `NULL` (§3.8); `plan_prices` keeps only `created_at` (§1); two foreign keys over two columns (§4); rules (§5), indexes (§7), rights (§8), triggers (§9); a trial never becomes a paid row, a paid row starts as `active`, no `draft → void`, new `uncollectible → void` (§11); the seed finds a plan by its type, not by its name (§12) (MEMORY D-223) |

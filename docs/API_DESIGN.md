@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.43
+**Document Version:** 0.44
 **Status:** Draft
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -1128,7 +1128,7 @@ Access: User. Paginated. Item:
 }
 ```
 
-The invoice PDF is opened from Stripe's link (PRD B-06).
+`invoice_number` and `issued_at` can be `null`, but only for a `draft`; `paid_at` is set exactly for a `paid` invoice; both links can be `null` (DATA_MODEL §3.8). The invoice PDF is opened from Stripe's link (PRD B-06).
 
 #### `POST /api/v1/billing/webhook` — Stripe events
 
@@ -1393,6 +1393,8 @@ AI cost is shown as tokens; turning tokens into euros is not part of the API.
 }
 ```
 
+`invoice_number` and `issued_at` can be `null`, but only for a `draft`. `payment_method_type` is `visa`, `mastercard`, `paypal`, `sepa_debit`, `other` or `null` (DATA_MODEL §3.8).
+
 ### 5.8 Audit log
 
 `GET /admin/audit-logs?admin_user_id=&target_table=&action_type=&from=&to=&page=&page_size=` → paginated, read only (no change or delete endpoint exists):
@@ -1519,3 +1521,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-24 | 0.41 | §5.2: the two source counts are real; §5.3: the ASCII form of `source_url` and `409 knowledge_source_url_exists` (T-167, MEMORY D-218) |
 | 2026-12-24 | 0.42 | §1.12: limit of `source_url` counted in the saved form, limit of the re-crawl interval; §5.3: full form of `source_url` and the refused addresses, rules of `POST`, `PATCH` and `DELETE`, `404 not_found`, where `text_content` is `null`; §5.4: default 30, strict whole number, broken value (T-170, T-171, T-172, T-174, MEMORY D-219) |
 | 2026-12-24 | 0.43 | §3.3: `malformed_request` and `validation_failed` for forms; §5.3: rules and errors for PDF files, 500 pages with `knowledge_source_pdf_too_long`, the malware scan is not part of the request, corrected (T-173, MEMORY D-220) |
+| 2026-12-25 | 0.44 | §4.8, §5.7: `invoice_number` and `issued_at` are `null` only for a draft; payment method type `other` (T-203, MEMORY D-223) |

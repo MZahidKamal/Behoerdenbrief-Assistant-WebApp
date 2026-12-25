@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.01
+**Document Version:** 2.02
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -1010,6 +1010,22 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Rules in the task prompt. The database itself refuses a state that would show a user a wrong or half letter.
 - Alternatives: none, the prompt had no open question.
 - Details: DATA_MODEL §1, §3.4, §3.5, §4, §5, §7 – §9; API_DESIGN §3.4; TASKS T-212 – T-214, T-219, T-348, T-404, T-407, T-409; MEMORY D-216, D-218, D-250, D-273
+
+#### D-223 · 2026-12-25 · T-202 – T-204: tables for plans, prices, subscriptions, invoices and Stripe events, and the seed of the two launch plans
+- Decision (reviewer), form: one migration per table as in D-222, with the shared trigger functions. No route, no Stripe call, no new package.
+- Decision (reviewer), plans and prices: a trial plan has a duration and no Stripe product. Plan, amount and currency of a price never change; `is_current` and the Stripe columns can, so `plan_prices` keeps only `created_at` as an exception. `stripe_price_id` is set exactly when the price is `synced`.
+- Decision (reviewer), subscriptions: a trial and each paid subscription are separate rows, with their own statuses and columns, and one trial per user. This corrects `trialing → active` in DATA_MODEL §11. New payment method type `other`.
+- Decision (reviewer), two paid subscriptions at the same time: no unique rule. T-304 prevents them, T-308 handles them and logs a warning.
+- Decision (reviewer), pairs: one foreign key over price and plan, and one over subscription and user, so a row never points to the price of another plan or the subscription of another user.
+- Decision (reviewer), invoices: links only with `https://`; `paid_at` exactly when `paid`; number and date can be missing only for a draft.
+- Checked on 2026-12-25: Stripe has no `draft → void`; a draft can only be deleted (docs.stripe.com/invoicing/integration/workflow-transitions, docs.stripe.com/api/invoices/void). `uncollectible → void` exists and was added in the work.
+- Decision (reviewer), deletes: rows of plans, prices, subscriptions and invoices are never deleted; Stripe events never change and are kept for 1 year.
+- Decision (reviewer), seed: a plan is found by its type, because an admin can rename it. A deactivated trial never comes back. Everything is one transaction behind a transaction lock, because no unique rule stops a second paid plan.
+- Added in the work: the file has two required sections, `[trial_plan]` and `[paid_plan]`; the output names existing plans as they are called now; three more foreign key indexes.
+- Not checked by the database: that `is_trial` fits the type of the plan, and that a trial plan has no price row. The service must do it.
+- Reason: Rules in the task prompt. Payment data must be right even when the code has a mistake.
+- Alternatives: none, the prompt had no open question.
+- Details: DATA_MODEL §1, §3.8, §4, §5, §7 – §9, §11, §12; API_DESIGN §4.8, §5.7; TASKS T-202 – T-204, T-304, T-308, T-309; MEMORY D-031, D-210, D-222, K-110
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -2206,6 +2222,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-107 | The words inside the native file field ("Choose File") come in the language of the browser, also on the Bengali page (T-200) | For the final design round |
 | K-108 | `build_chunks` dropped a heading without text ("Einkommensgrenze 565 Euro im Monat", "Frist: ein Monat") and the end of a title over 150 characters, so their words were in no chunk (T-181) | Done: every word of the cleaned blocks is in a title or a content of a chunk; tests with random texts keep it so (RAG §5.1). The first version of the fix failed for a source without text; now it gives an empty list, as T-184 needs it for `empty_content`. 2026-12-25 |
 | K-109 | `clean_pages` removes first or last lines of pages that differ only in their numbers, so amounts such as "Haushalt mit 2 Personen: 700 Euro" can be lost (T-179) | To fix in the first commit of the package with T-178, before anything uses this function; the rule is in the note of T-178 |
+| K-110 | The seed finds an authority by its name, so an authority that an admin has renamed is inserted again: after "Jobcenter" was renamed, the next seed gave seven authorities instead of six (proven on 2026-12-25, T-204) | To solve with T-192, before the seed also adds sources; plans do not have this problem (D-223) |
 
 ## 4. Models and Evaluation Results
 
@@ -2465,3 +2482,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-25 | 1.99 | D-222 (tables `letters`, `letter_pages`, `letter_explanations` and `letter_translations`, T-212 – T-214, T-407); K-108 new and done (lost headings in the chunking, T-181), Status line on D-078 |
 | 2026-12-25 | 2.00 | K-109 (`clean_pages` can remove lines with amounts) new, to fix with T-178 |
 | 2026-12-25 | 2.01 | K-108: a source without text gives no chunks |
+| 2026-12-25 | 2.02 | D-223 (five billing tables and the seed of the two launch plans, T-202 – T-204); K-110 (a renamed authority is inserted again by the seed) new, to solve with T-192 |
