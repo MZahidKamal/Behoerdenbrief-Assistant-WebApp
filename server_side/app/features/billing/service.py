@@ -141,6 +141,22 @@ async def is_account_read_only(
     return current_subscription is None
 
 
+async def expire_ended_trials(database_session: AsyncSession, now: datetime) -> int:
+    """Set all trials that have ended to `expired` (ARCHITECTURE §7.6).
+
+    The access of a user does not wait for this: `get_current_subscription`
+    checks the end of a trial itself. The caller commits.
+
+    Args:
+        database_session: The session to write with.
+        now: The current time.
+
+    Returns:
+        The number of changed trials. A second run changes nothing.
+    """
+    return await repository.expire_trials_that_ended(database_session, now)
+
+
 def _is_usable(subscription: SubscriptionWithPlan, now: datetime) -> bool:
     if subscription.is_trial:
         # The time counts, not only the status: the job that sets `expired`

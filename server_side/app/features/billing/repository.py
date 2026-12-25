@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import exists, select, text
+from sqlalchemy import exists, select, text, update
 from sqlalchemy.dialects.postgresql import insert as postgresql_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -235,3 +235,31 @@ async def create_trial_if_missing(
         .returning(Subscription.id)
     )
     return new_subscription_id is not None
+
+
+async def expire_trials_that_ended(
+    database_session: AsyncSession, now: datetime
+) -> int:
+    """Set every running trial whose end is reached to `expired`.
+
+    It is one statement and never touches a paid row. The caller commits.
+
+    Args:
+        database_session: The session to write with.
+        now: The current time. A trial that ends exactly now has ended.
+
+    Returns:
+        The number of changed trials.
+    """
+    expired_ids = await database_session.scalars(
+        update(Subscription)
+        .where(
+            Subscription.is_trial,
+            Subscription.subscription_status == SubscriptionStatus.TRIALING,
+            Subscription.current_period_end <= now,
+        )
+        .values(subscription_status=SubscriptionStatus.EXPIRED)
+        .returning(Subscription.id)
+        .execution_options(synchronize_session=False)
+    )
+    return len(expired_ids.all())
