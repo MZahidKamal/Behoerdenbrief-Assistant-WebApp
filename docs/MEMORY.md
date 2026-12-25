@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.03
+**Document Version:** 2.04
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -1029,6 +1029,22 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: none, the prompt had no open question.
 - Details: DATA_MODEL §1, §3.8, §4, §5, §7 – §9, §11, §12; API_DESIGN §4.8, §5.7; TASKS T-202 – T-204, T-304, T-308, T-309; MEMORY D-031, D-210, D-222, K-110
 
+#### D-224 · 2026-12-25 · T-205 – T-208: trial start, read-only status, monthly limits and the end of a trial
+- Decision (reviewer), trial start: `users.service` passes `previous_user_id` and the time of the completion, so billing never reads the users table. No trial with `previous_user_id`, with any subscription row or without an active trial plan; the profile is saved in each case, in one transaction with the trial. Two requests at once give one trial and no error.
+- Decision (reviewer), command `start_missing_trials`: complete accounts without a trial get one that starts now. It prints only numbers.
+- Decision (reviewer), read-only: one function in `billing.service`. Usable is a paid `active` row, or a `trialing` trial whose end is after now. The function checks the time itself, because the daily job can be late. A paid `active` row has no time check, because a late webhook must not lock out a paying user. `past_due` is read-only (T-308 decides about more days).
+- Decision (reviewer), several usable rows: paid before trial, then the latest end, then the id. Chosen in the work: the greatest id.
+- Decision (reviewer), limits: all transactions of the Berlin month of `started_at` count, also those of the trial; `failed` and `composed_letter` (K-70) do not. The per-authority check leaves out the transaction itself and uses the month of its upload.
+- Decision (reviewer), two uploads at once: a lock per user until the end of the transaction. Chosen in the work: `pg_advisory_xact_lock` over the user id. A row lock on `users` would block the update of `last_login_at`.
+- The lock is its own statement before the count. In `READ COMMITTED` the count then sees what the other upload has committed.
+- Chosen in the work: a limit check without a usable plan raises `AccountReadOnlyError` (`403 account_read_only`), not the limit error.
+- Decision (reviewer), end of a trial: `expire_trials` is one UPDATE, once a day. Chosen in the work: 04:00 Berlin time, dropped after 1 hour.
+- Decision (reviewer): `send_trial_ending_emails` moves to T-314, because there is no email adapter yet.
+- Open for later tasks: the limit at a retry (T-233, T-282), a plan that ends before the recognition (T-227), more days for `past_due` (T-308).
+- Reason: Rules in the task prompt. The limits protect the costs of the AI, and nobody may lose paid access by a late message.
+- Alternatives: none, the prompt had no open question.
+- Details: DATA_MODEL §5; API_DESIGN §2.2, §4.3; ARCHITECTURE §7.6; TASKS T-205 – T-209, T-215, T-216, T-227, T-233, T-282, T-308, T-314; MEMORY D-197, D-223, K-70
+
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
 #### D-060 · 2026-11-19 · Models on Vertex AI in the EU
@@ -1565,6 +1581,14 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Developer decision on 2026-12-23. The check needs no new job and no change of the ruleset. No bot pushes to `main`, which is protected.
 - Alternatives (not chosen): a bot that updates the view on `main` after the merge.
 - Details: TASKS §1; RULES §1.5, §11.4; ARCHITECTURE §4.1, §10, §13.3; `.github/workflows/ci.yml`
+
+#### D-161 · 2026-12-25 · Lean checks: the full suite once per package, mutations only for costly rules
+- Decision (developer): before a commit run lint, types and the tests of the changed feature and of the code that uses it. pip-audit and the full suite run once per package, before the first push. After a small correction CI runs the rest, and CI is the proof before each merge.
+- Decision (developer): the reviewer runs the full suite at the end of each milestone, at critical points (login, sessions or encryption; the start of payments; tables with data; a big dependency update; before the launch) and in doubt.
+- Decision (developer): mutations only for rules about money, security, personal data, ownership, limits and deletion, one per rule, usually 20 to 30 per package. Every rule keeps its normal test.
+- Reason: Developer decision on 2026-12-25, valid from the package T-205 – T-208 on.
+- Alternatives (not chosen): the rules until now: all checks before every commit.
+- Details: RULES §1.5, §10.5; MEMORY D-320
 
 ### 2.7 User Interface (D-130 – D-149, D-230 – D-249, D-290 – D-309, D-310 – D-329)
 
@@ -2486,3 +2510,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-25 | 2.01 | K-108: a source without text gives no chunks |
 | 2026-12-25 | 2.02 | D-223 (five billing tables and the seed of the two launch plans, T-202 – T-204); K-110 (a renamed authority is inserted again by the seed) new, to solve with T-192 |
 | 2026-12-25 | 2.03 | D-223: triggers keep five columns of subscriptions, invoices and plans |
+| 2026-12-25 | 2.04 | D-224 (trial start, read-only status, monthly limits and the end of a trial, T-205 – T-208); D-161 (lean checks and mutations, RULES §1.5 and §10.5) |

@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.36
+**Document Version:** 0.37
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -934,8 +934,9 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Changing first name, last name or date of birth recomputes `identity_hash` and runs the duplicate check again; a match blocks the change | `users.service` |
 | The duplicate check never returns an email address (A-07) | `users.service`; API tests |
 | Trial starts only after profile completion and only once per account (A-09, B-01) | Partial unique index: one `subscriptions` row with `is_trial = true` per `user_id`; `billing.service` |
-| An account with `previous_user_id` never gets a trial | `billing.service` |
-| A trial needs an active trial plan (created by the seed command, §12) | `billing.service` (no active trial plan → no trial, logged) |
+| An account with `previous_user_id`, or with any subscription row, never gets a trial | `billing.service` |
+| A trial starts at the time of the profile completion and ends after `plans.trial_duration_days` days of exactly 24 hours. It is saved in the same transaction as the completed profile | `users.service` calls `billing.service` |
+| A trial needs an active trial plan (created by the seed command, §12) | `billing.service` (no active trial plan → no trial, logged; the profile is saved). The command `start_missing_trials` gives these accounts their trial later |
 | Seed data never overwrites existing rows; admin changes are kept | Seed command inserts only missing rows (§12) |
 | Only one active trial plan and one current price per plan (AD-11) | Partial unique indexes |
 | Price change creates a new `plan_prices` row; existing subscriptions keep their price (AD-11) | `billing.service`; the shared trigger function `reject_update()` rejects every `UPDATE` of `plan_id`, `price_amount_cents` or `currency`; only `is_current`, `stripe_price_id` and `stripe_sync_status` can change |
@@ -944,8 +945,12 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Two paid subscriptions that run at the same time are not stopped by the database, because a webhook of Stripe must never fail on them | `billing.service` prevents them (T-304) and handles them with a warning in the log (T-308) |
 | A paid plan can be subscribed to only when its current price is `synced` with Stripe | `billing.service` |
 | Encrypted values are written with the current key version; older versions stay readable until the re-encryption task has converted them | Encryption helper in `core/`; `reencrypt_with_current_key` task (ARCHITECTURE §4.3) |
-| Account is read-only when no subscription is `trialing` or `active` (B-09) | `billing.service` |
+| An account is usable with a paid row that is `active`, or with a trial that is `trialing` and whose `current_period_end` is after now. Everything else is read-only, also `past_due` (B-09). So a trial ends on time, also when the daily job is late | `billing.service` (`get_current_subscription`), the only place with this rule |
+| A paid `active` row is not checked against `current_period_end`: a late webhook of Stripe must not lock out a paying user | `billing.service` |
+| Several usable rows: the current one is the paid row before the trial, then the latest `current_period_end`, then the greatest `id` | `billing.service` |
 | Monthly limit counts transactions with `transaction_status` `started` or `completed` by `started_at` in the current calendar month (Europe/Berlin), per authority or in total depending on `plans.limit_scope` (B-07, B-08); `failed` transactions are not counted. The total limit is checked at upload; the per-authority limit is checked after the authority is recognised and again when the user changes it, counting by `transactions.authority_id` | `transactions.service`; index §7 |
+| All transactions of the month count, also those of the trial before a payment. `composed_letter` does not count for now (MEMORY K-70). The per-authority check leaves out the checked transaction itself and uses the month of its own `started_at`: a letter from 31 January that is read on 1 February belongs to January (T-207) | `transactions.service` |
+| Two uploads at once never share the last free place: each check takes a lock per user until the end of the database transaction, and the caller creates or changes the transaction row in the same one (T-207) | Advisory lock of Postgres in `transactions.repository`; it blocks no other work of the user |
 | The AI recognises the authority only among active authorities; `recognised_authority_id` is set once and never changed (E-09, AI-03) | `letters.service` |
 | No supported authority recognised → letter `failed` with `authority_not_supported` (not retryable), `authority_id` stays `NULL`, transaction `failed` (not counted) (E-10) | `letters.service`, `transactions.service` |
 | Per-authority limit reached after recognition → letter `failed` with `transaction_limit_reached`, transaction `failed` (not counted) (B-07) | `letters.service`, `transactions.service` |
@@ -1230,3 +1235,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-25 | 0.34 | T-212 – T-214, T-407: checks of `letters`, `letter_pages` and `letter_explanations`, `storage_path` unique (§3.5); the foreign key of `transactions.letter_id` (§3.4); `letter_pages` and `letter_explanations` are not append-only, but keep only `created_at` (§1); rules (§5), indexes (§7), rights (§8), triggers (§9) (MEMORY D-222) |
 | 2026-12-25 | 0.35 | T-202 – T-204: checks of the five billing tables, payment method type `other`, number and date of a draft invoice can be `NULL` (§3.8); `plan_prices` keeps only `created_at` (§1); two foreign keys over two columns (§4); rules (§5), indexes (§7), rights (§8), triggers (§9); a trial never becomes a paid row, a paid row starts as `active`, no `draft → void`, new `uncollectible → void` (§11); the seed finds a plan by its type, not by its name (§12) (MEMORY D-223) |
 | 2026-12-25 | 0.36 | T-202, T-203: triggers keep the user and the kind of a subscription, the user and the subscription of an invoice, and the type of a plan (§5, §9) (MEMORY D-223) |
+| 2026-12-25 | 0.37 | §5: start and length of a trial; when an account is usable, a paid `active` row without a time check, the order of several usable rows; what counts for the monthly limit, the month of the upload, the lock per user (T-205 – T-207, MEMORY D-224) |

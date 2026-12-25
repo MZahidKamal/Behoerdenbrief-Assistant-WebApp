@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.38
+**Document Version:** 0.39
 **Status:** Draft
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -82,7 +82,14 @@ A task is done when **all** of these are true:
 
 ### 1.5 Check commands
 
-Run before every commit and before saying a task is done:
+When each check runs (MEMORY D-161):
+
+- **Before every commit**, also of a small correction: lint, format and types of the changed side; the tests of the changed feature and of the code that uses it; after a change of `docs/TASKS.md` also `update_task_progress.py --check`.
+- **Once per package, before the first push:** pip-audit and the full backend suite as in CI, with 100 % coverage; for a package that changes the client or its API types, the full client checks.
+- **After a small correction in the same pull request**, CI runs the rest. The full suite runs again only when the correction changes shared code (`core/`, the test setup, a shared trigger function, a dependency) or when the reviewer asks for it. CI is the proof before each merge.
+- **The reviewer** runs the full suite at the end of each milestone, at critical points (a change of login, sessions or encryption; the start of payments; a change of tables with data; a big dependency update; before the launch) and in doubt.
+
+The commands:
 
 | Where | Command | Checks |
 |---|---|---|
@@ -398,6 +405,8 @@ The depth of the tests follows the risk of the task (MEMORY D-320):
 | **Normal: pages** | Every other page | Unit and E2E tests for each function; new tests run first on the old code; no mutation checks; one hand QA per package |
 | **Normal: backend** | Every other backend work | Tests for every function and every error path; new tests run first on the old code; no mutation checks |
 
+- Mutation checks only for rules about money, security, personal data, ownership, limits and deletion: one per rule, where a mistake costs the most, usually 20 to 30 for a whole package. More than 30 need a reason in the plan. None for simple limits (the length of a name), plain indexes or output texts. Every rule still gets its normal test with a wrong value (MEMORY D-161).
+- Mutations run in separate copies outside the project. The tests that must fail are written down before the run.
 - A task that gives a high-risk page only a new look is high risk only for the parts that touch login, 2FA, passwords, personal data or admin logic.
 - The tests of a basic page check functions, roles, texts and focus, not the look (SCREENS §2.4).
 - No existing test, coverage limit or security check gets weaker (§1.3).
@@ -474,3 +483,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-24 | 0.36 | §6: the Celery task takes the tools of a step from the registry, no service imports it; §6a: what a handler gets from `run_tool`, mistakes in our code are raised, the mark stands in the definition, how a tool is added (T-163, T-164, MEMORY D-076) |
 | 2026-12-24 | 0.37 | §8: the logger of httpcore stays at `WARNING` too, because at `DEBUG` it writes IP addresses and headers (T-175, MEMORY D-221) |
 | 2026-12-24 | 0.38 | §10.3: a value that cannot be written as UTF-8 is never a test parameter; `tests/conftest.py` stops the run (T-179) |
+| 2026-12-25 | 0.39 | §1.5: which checks run before every commit, once per package and at the reviewer; §10.5: which rules get a mutation check, and how many (MEMORY D-161) |

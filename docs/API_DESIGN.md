@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.44
+**Document Version:** 0.45
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -198,7 +198,7 @@ Token verification: SECURITY §4.3.
 | **MCP token** | External AI client with a valid MCP access token (§6, SECURITY §10a.2) | `401 invalid_mcp_access_token` |
 | **User** | Valid token; `account_status` `verified` or `active`; MFA level `aal2` when the user has a verified 2FA factor (SECURITY §4.2, MEMORY D-211) | `401 authentication_required` / `401 invalid_token` (also when no account has the token's user id, or the account is still `registered`) / `401 session_expired` (the session started 30 days ago or earlier, SECURITY §4.2); deleted or purged account → `403 account_deleted`; the user has 2FA, but the session has no 2FA step → `403 mfa_required` |
 | **Active user** | User whose profile is complete (`account_status = active`) | `403 profile_incomplete` |
-| **Plan user** | Active user with a `trialing` or `active` subscription (not read-only, PRD B-09) | `403 account_read_only` |
+| **Plan user** | Active user with a paid `active` subscription, or with a `trialing` trial that has not reached its end (not read-only, PRD B-09, DATA_MODEL §5) | `403 account_read_only` |
 | **Admin** | User with `role = admin`, MFA level `aal2`, and login not older than 8 hours (SECURITY §4.2) | Not admin → `403 forbidden`; no 2FA → `403 mfa_required`; too old → `403 admin_session_expired` |
 
 **Plan user** is required for everything that uses the AI: new letters, letter retry, authority change, Bengali preview creation, chat messages, German letter generation. A read-only account can still view everything, download existing PDFs, lock an existing draft (download or "Email me"), mark versions as sent, correct deadlines and addresses, change settings and delete data.
@@ -512,9 +512,7 @@ Access: User. Response `200`:
 }
 ```
 
-`address` is `null` until the profile is complete. `is_read_only` is `true` whenever there is no `trialing` or `active` subscription (also before the profile is complete). The customer number is shown in the app only (PRD A-05).
-
-`is_read_only` comes with T-206; until then `GET /me` does not return it (MEMORY D-197).
+`address` is `null` until the profile is complete. `is_read_only` is `true` whenever there is no usable subscription (also before the profile is complete). Usable is a paid `active` one, or a trial that is `trialing` and has not reached its end (DATA_MODEL §5). `GET /me` and `PATCH /me` both return it; right after the first completion of the profile it is already `false`, when the trial has started (T-206). The customer number is shown in the app only (PRD A-05).
 
 #### `PATCH /api/v1/me` — Change profile
 
@@ -532,7 +530,7 @@ Access: User. Request (any subset):
 ```
 
 - `address_line`, `postal_code` and `city` are sent **together** (all three or none); when only part is sent, each missing one gets the field error `required`. The age check runs first (MEMORY D-199).
-- When a `verified` account saves the address: `account_status` becomes `active`, `profile_completed_at` is set (an existing value is kept), and only when `profile_completed_at` was empty the trial hook is called (the trial itself starts with T-205; PRD A-09, DATA_MODEL §5). An `active` account only gets the new address. A changed identity is checked and written before the address, so a `409` writes no address (MEMORY D-199).
+- When a `verified` account saves the address: `account_status` becomes `active`, `profile_completed_at` is set (an existing value is kept), and only when `profile_completed_at` was empty the free trial starts, in the same transaction (T-205; PRD A-09). An account with `previous_user_id` gets no trial, and without an active trial plan nobody does; the profile is saved in both cases (DATA_MODEL §5). An `active` account only gets the new address. A changed identity is checked and written before the address, so a `409` writes no address (MEMORY D-199).
 - Changing name or date of birth repeats the duplicate check (DATA_MODEL §5). The new identity is the sent values plus the stored ones. A match with the own account is allowed, so a new spelling of the same name is still saved; a match with any other account, whatever its status, gives `409 possible_existing_account` (MEMORY D-198).
 - A field that is not sent keeps its value; a sent `null` gives field error `invalid_format`. An empty body `{}` changes nothing and returns `200`.
 - A new `date_of_birth` must be at least 18 years ago on today's date in Berlin (§1.12; field error `minimum_age_not_met`).
@@ -1522,3 +1520,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-24 | 0.42 | §1.12: limit of `source_url` counted in the saved form, limit of the re-crawl interval; §5.3: full form of `source_url` and the refused addresses, rules of `POST`, `PATCH` and `DELETE`, `404 not_found`, where `text_content` is `null`; §5.4: default 30, strict whole number, broken value (T-170, T-171, T-172, T-174, MEMORY D-219) |
 | 2026-12-24 | 0.43 | §3.3: `malformed_request` and `validation_failed` for forms; §5.3: rules and errors for PDF files, 500 pages with `knowledge_source_pdf_too_long`, the malware scan is not part of the request, corrected (T-173, MEMORY D-220) |
 | 2026-12-25 | 0.44 | §4.8, §5.7: `invoice_number` and `issued_at` are `null` only for a draft; payment method type `other` (T-203, MEMORY D-223) |
+| 2026-12-25 | 0.45 | §2.2: when an account is a Plan user; §4.3: `GET /me` and `PATCH /me` return `is_read_only`, the first completed profile starts the trial (T-205, T-206, MEMORY D-224) |

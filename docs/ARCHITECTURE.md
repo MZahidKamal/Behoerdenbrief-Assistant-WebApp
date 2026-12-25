@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.21
+**Document Version:** 1.22
 **Status:** Draft
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -303,7 +303,7 @@ The `knowledge/` feature additionally contains `embedding.py`, `retrieval.py` an
 | `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan), `delete_letter_files` |
 | `replies` | Bengali reply preview, reply chat messages (with per-letter limit), the single current draft (German letter + PDF), locked versions (v1, v2, …), sent status, email delivery; tool `update_reply_preview` (own letter only) | `create_reply_preview`, `answer_reply_chat_message`, `generate_german_letter`, `send_reply_letter_email` |
 | `transactions` | Transaction records, token usage (including chat and every tool-calling round), tool-call log without content (`llm_tool_calls`, 1 year), monthly limit checks (calendar month): the total limit at upload, the per-authority limit after the authority is recognised | `purge_old_tool_calls` (Beat, 1 year) |
-| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `sync_subscription_status`, `create_missing_stripe_prices` (Beat and on demand), `send_trial_ending_emails` (Beat), `expire_trials` (Beat) |
+| `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `sync_subscription_status`, `create_missing_stripe_prices` (Beat and on demand), `send_trial_ending_emails` (Beat, T-314), `expire_trials` (Beat) |
 | `notifications` | Deadline reminders, push subscriptions per device, email and push delivery | `send_due_reminders` (Beat) |
 | `admin` | Read-only views: transaction list (ID, authority, tokens, date), user overview (customer number, email, name, transaction and download counts, subscription status), billing overview (invoices, payment status, payment method type), aggregated statistics including knowledge-ingestion AI cost; admin audit log (every admin action, AD-13). Never any letter content or chat (PRD AD-06 to AD-10) | `purge_old_audit_logs` (Beat, 2 years) |
 | `mcp_access` | MCP access tokens per partner: create (shown once, stored only as a hash, optional expiry date), revoke, last use; token check for `mcp_server` | — |
@@ -599,10 +599,14 @@ User enables push in settings → browser asks permission
 
 ```
 Trial:
-  Profile completed (see 7.8) → billing.service starts trial (only once per account)
-  Celery Beat (daily) → send_trial_ending_emails (a few days before the end)
-  Celery Beat (daily) → expire_trials → trial ended without subscription → account read-only
-  Read-only: no new letters; history, PDFs and reminders stay available
+  Profile completed (see 7.8) → billing.service starts trial (only once per account),
+    in the same database transaction; users.service passes previous_user_id and the time
+  Command start_missing_trials → trials for complete accounts that got none
+  Celery Beat (daily) → send_trial_ending_emails (a few days before the end; T-314)
+  Celery Beat (daily, 04:00 Berlin) → expire_trials → trialing → expired
+  Read-only: billing.service checks the end of the trial at each request, so an account
+    is read-only on time, also when expire_trials is late
+  Read-only means: no new letters; history, PDFs and reminders stay available
 
 Subscribe:
   User chooses plan → backend creates Stripe Checkout session
@@ -620,9 +624,14 @@ Invoices:
   → listed and downloadable on the app's subscription page
 
 Limits:
-  transactions.service asks billing.service for the current plan and the transactions
-  used in the current calendar month (per authority or total, as set by admin)
-  before each new transaction; counting restarts on the 1st of each month, no carry-over
+  transactions.service asks billing.service for the current plan and counts the
+  transactions of the calendar month in Berlin (per authority or total, as set by admin);
+  counting restarts on the 1st of each month, no carry-over
+  Total limit: checked at the upload. Per-authority limit: checked after the recognition,
+  in the month of the upload
+  Each check takes a lock per user until the end of the database transaction. The caller
+  creates or changes the transaction row in the same short one, so two uploads at once
+  never share the last free place
 
 Plan price change (admin):
   billing.service creates a new Stripe price → used only for new subscriptions
@@ -877,7 +886,8 @@ What data is sent to each external service and how long they keep it: SECURITY.m
   - `ingest_source`, `crawl_source`: pending → indexed; chunks stored; unchanged content keeps chunks.
   - `recrawl_due_sources`: only due sources are crawled.
   - `send_due_reminders`: only letters on the user's reminder days; corrected deadline used; email and push sent according to settings; invalid push subscriptions removed; no duplicates.
-  - `send_trial_ending_emails`, `expire_trials`: correct users selected; read-only set once.
+  - `expire_trials`: only ended trials become `expired`, a second run changes nothing, the log holds only the number (T-208).
+  - `send_trial_ending_emails`: correct users selected; each user gets one email (T-314).
   - `sync_subscription_status`: local subscription matches Stripe state.
   - `delete_letter_files`, `delete_source_files`, `delete_account_files`: all stored files removed; retried on storage errors.
   - Failure paths: LLM timeout triggers retry, then fallback; permanent error sets status `failed` with an error code.
@@ -1083,6 +1093,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Worker + Beat | `celery -A app.worker.celery_app worker --beat --concurrency=2 --schedule-filename=/tmp/celerybeat-schedule`, locally and in production. Two processes, because the default is one per CPU core; the schedule file of Beat is in `/tmp`, because the container user cannot write to `/app`; `LOG_LEVEL` sets the level of the log lines (MEMORY D-272) |
 | Migrations | `alembic upgrade head` |
 | Seed data | `python -m app.command_line seed_initial_data` (DATA_MODEL §12) |
+| Missing trials | `python -m app.command_line start_missing_trials` (complete accounts without a trial get one; §7.6) |
 | Key rotation | `python -m app.command_line start_reencryption` (enqueues `reencrypt_with_current_key`) |
 | Re-index | `python -m app.command_line reindex_all_sources` (RAG §10) |
 | RAG evaluation | `python -m app.command_line run_rag_evaluation --dataset <path>` (RAG §9) |
@@ -1413,3 +1424,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-24 | 1.19 | §4.1: package `integrations/crawler/`; §8: row "Official websites"; §11.1: `CRAWLER_USER_AGENT` and `CRAWLER_TIMEOUT_SECONDS` are optional (T-175, T-176, MEMORY D-221) |
 | 2026-12-24 | 1.20 | §13.3: the `visual` job prints the processor model, `avx2` and `avx512f` before the tests (T-457, MEMORY K-81) |
 | 2026-12-24 | 1.21 | §3.1, §7.3: our own reader on lxml instead of trafilatura; §4.2: the modules from a page to its chunks; §11.1: the three chunk settings are optional and are checked at the start (T-177, T-179 – T-181, MEMORY D-078) |
+| 2026-12-25 | 1.22 | §7.6, §12.2: trial in the transaction of the completed profile, command `start_missing_trials`, time of `expire_trials`, read-only does not wait for the job, how the limits are checked; §4.3, §7.6, §9.2: `send_trial_ending_emails` belongs to T-314 (T-205 – T-208, MEMORY D-224) |

@@ -161,6 +161,15 @@ After a pull that brings a new migration, run
 `docker compose exec server alembic upgrade head`. No service does this by
 itself, so without it the code can expect a table that does not exist yet.
 
+New features can also need the start data:
+`docker compose exec server python -m app.command_line seed_initial_data` adds
+only what is missing, for example the free trial plan. An account that completed
+its profile without a trial plan has no trial and is read-only. This command
+gives all such accounts a trial that starts now:
+`docker compose exec server python -m app.command_line start_missing_trials`.
+It prints only how many trials it started, and a second run changes nothing
+(MEMORY D-224).
+
 The malware scanner starts with the other services too (MEMORY D-214).
 `clamav-updater` downloads the virus signatures (about 110 MB) at the first
 start and keeps them in a volume; `clamav` waits for them and then scans files
