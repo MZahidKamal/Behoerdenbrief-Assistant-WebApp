@@ -1,0 +1,51 @@
+/*
+ * Fallback fonts: a font of the computer, stretched to the size of our font.
+ * The browser shows them until our font has loaded, so the text does not jump.
+ * next/font/local would calculate slightly other numbers from the files; these
+ * are the ones that the app always had (TASKS T-460). font-definitions.ts puts
+ * each name behind its font.
+ */
+@font-face {
+  font-family: "Geist Fallback";
+  src: local("Arial");
+  ascent-override: 95.94%;
+  descent-override: 28.16%;
+  line-gap-override: 0%;
+  size-adjust: 104.76%;
+}
+
+@font-face {
+  font-family: "Geist Mono Fallback";
+  src: local("Arial");
+  ascent-override: 74.67%;
+  descent-override: 21.92%;
+  line-gap-override: 0%;
+  size-adjust: 134.59%;
+}
+
+@font-face {
+  font-family: "Instrument Serif Fallback";
+  src: local("Times New Roman");
+  ascent-override: 117.94%;
+  descent-override: 36.93%;
+  line-gap-override: 0%;
+  size-adjust: 83.94%;
+}
+
+@font-face {
+  font-family: "Noto Sans Bengali Fallback";
+  src: local("Arial");
+  ascent-override: 86.24%;
+  descent-override: 38.37%;
+  line-gap-override: 0%;
+  size-adjust: 106.33%;
+}
+
+@font-face {
+  font-family: "Tiro Bangla Fallback";
+  src: local("Times New Roman");
+  ascent-override: 67.12%;
+  descent-override: 21.78%;
+  line-gap-override: 29.34%;
+  size-adjust: 112.49%;
+}
