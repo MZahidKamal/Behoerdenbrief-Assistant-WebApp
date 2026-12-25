@@ -20,15 +20,38 @@ from app.features.billing.models import Plan, PlanPrice, Subscription
 
 @dataclass(frozen=True, kw_only=True)
 class SubscriptionWithPlan:
-    """One subscription of a user, with the limits of its plan."""
+    """One subscription of a user, with its plan and its own price.
+
+    The price is the one that the user pays, also when the plan has a newer
+    price now. The trial has none.
+    """
 
     id: UUID
     plan_id: UUID
+    plan_name: str
     is_trial: bool
     subscription_status: str
     current_period_end: datetime
+    canceled_at: datetime | None
+    payment_method_type: str | None
+    price_amount_cents: int | None
+    currency: str | None
     transaction_limit: int
     limit_scope: str
+    chat_message_limit_per_letter: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class OfferedPlan:
+    """One plan that a user can subscribe to, with its current price."""
+
+    id: UUID
+    display_name: str
+    price_amount_cents: int
+    currency: str
+    transaction_limit: int
+    limit_scope: str
+    chat_message_limit_per_letter: int
 
 
 async def list_plan_names_by_type(
@@ -181,16 +204,56 @@ async def list_subscriptions_with_plan(
         select(
             Subscription.id,
             Subscription.plan_id,
+            Plan.display_name.label("plan_name"),
             Subscription.is_trial,
             Subscription.subscription_status,
             Subscription.current_period_end,
+            Subscription.canceled_at,
+            Subscription.payment_method_type,
+            PlanPrice.price_amount_cents,
+            PlanPrice.currency,
             Plan.transaction_limit,
             Plan.limit_scope,
+            Plan.chat_message_limit_per_letter,
         )
         .join(Plan, Plan.id == Subscription.plan_id)
+        # An outer join, because the trial has no price.
+        .outerjoin(PlanPrice, PlanPrice.id == Subscription.plan_price_id)
         .where(Subscription.user_id == user_id)
     )
     return [SubscriptionWithPlan(**row) for row in rows.mappings()]
+
+
+async def list_offered_plans(database_session: AsyncSession) -> list[OfferedPlan]:
+    """Read the plans that a user can subscribe to now (DATA_MODEL §5).
+
+    Args:
+        database_session: The session to read with.
+
+    Returns:
+        The active paid plans whose current price Stripe knows. The cheapest
+        plan is first, then the order is by name and by id.
+    """
+    rows = await database_session.execute(
+        select(
+            Plan.id,
+            Plan.display_name,
+            PlanPrice.price_amount_cents,
+            PlanPrice.currency,
+            Plan.transaction_limit,
+            Plan.limit_scope,
+            Plan.chat_message_limit_per_letter,
+        )
+        .join(PlanPrice, PlanPrice.plan_id == Plan.id)
+        .where(
+            Plan.is_active,
+            Plan.plan_type == PlanType.PAID,
+            PlanPrice.is_current,
+            PlanPrice.stripe_sync_status == StripeSyncStatus.SYNCED,
+        )
+        .order_by(PlanPrice.price_amount_cents, Plan.display_name, Plan.id)
+    )
+    return [OfferedPlan(**row) for row in rows.mappings()]
 
 
 async def create_trial_if_missing(

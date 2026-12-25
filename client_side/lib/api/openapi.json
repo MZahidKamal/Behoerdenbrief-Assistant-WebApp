@@ -1560,6 +1560,60 @@
           }
         }
       }
+    },
+    "/api/v1/billing/plans": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "List Plans",
+        "description": "Show the plans that can be subscribed to (API_DESIGN §4.8).\n\nAccess: User, also with an incomplete profile or a read-only account. The\ncheapest plan is first.\n\nArgs:\n    _current_user: Only here so that the login check runs.\n    database_session: The session of the request.\n\nReturns:\n    The active paid plans with their current price.",
+        "operationId": "list_plans",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlanListResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
+    },
+    "/api/v1/billing/subscription": {
+      "get": {
+        "tags": [
+          "billing"
+        ],
+        "summary": "Get Subscription",
+        "description": "Show the plan of the user and the usage of this month (API_DESIGN §4.8).\n\nAccess: User, also with an incomplete profile or a read-only account. A\nread-only account has no usage. When its payment failed, the answer still\nhas the subscription, so the user can repair it.\n\nArgs:\n    current_user: The user who asks.\n    database_session: The session of the request.\n    clock: Decides which month it is and whether a trial has ended.\n\nReturns:\n    The plan and the usage.",
+        "operationId": "get_subscription",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SubscriptionOverviewResponse"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -1856,6 +1910,44 @@
         ],
         "title": "AuthorityResponse",
         "description": "One active authority (API_DESIGN §4.4).\n\nAttributes:\n    id: The authority id.\n    display_name: The name of the authority.\n    description: A short text about the authority, or `None` when it has\n        none (API_DESIGN §1.3)."
+      },
+      "AuthorityUsageResponse": {
+        "properties": {
+          "authority_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Authority Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "used_this_month": {
+            "type": "integer",
+            "title": "Used This Month"
+          },
+          "remaining_this_month": {
+            "type": "integer",
+            "title": "Remaining This Month"
+          }
+        },
+        "type": "object",
+        "required": [
+          "authority_id",
+          "display_name",
+          "used_this_month",
+          "remaining_this_month"
+        ],
+        "title": "AuthorityUsageResponse",
+        "description": "The letters of this month for one authority.\n\nAttributes:\n    authority_id: The authority.\n    display_name: The name of the authority.\n    used_this_month: The letters that count.\n    remaining_this_month: The free places, never below 0."
+      },
+      "Currency": {
+        "type": "string",
+        "enum": [
+          "EUR"
+        ],
+        "title": "Currency",
+        "description": "The currencies of prices and invoices."
       },
       "HTTPValidationError": {
         "properties": {
@@ -2533,6 +2625,15 @@
         "title": "LetterResponse",
         "description": "One letter of the user (API_DESIGN §4.5).\n\nAttributes:\n    id: The letter id.\n    authority: The authority, or `None` until the AI has recognised it.\n    transaction_number: The number that the user sees, for example\n        `TX-2026-000123`.\n    processing_status: The state of the background work.\n    processing_step: What the work does now; only while the status is\n        `processing`.\n    error_code: Why the work failed; only for a failed letter.\n    is_retryable: Whether the user can start the work again.\n    authority_recognition_confidence: How sure the AI is, or `None` until\n        it has recognised the authority.\n    authority_changed_by_user_at: When the user chose another authority.\n    letter_kind: Uploaded, or made from a case.\n    letter_date: The date on the letter, or `None` when it is not known.\n    deadline: The three dates of the deadline.\n    pages: The uploaded files in their order.\n    created_at: When the letter was uploaded."
       },
+      "LimitScope": {
+        "type": "string",
+        "enum": [
+          "per_authority",
+          "total"
+        ],
+        "title": "LimitScope",
+        "description": "What the monthly limit of a plan counts (PRD B-07)."
+      },
       "NotificationSettingsResponse": {
         "properties": {
           "reminder_email_enabled": {
@@ -2833,6 +2934,78 @@
         "title": "PasswordResetRequest",
         "description": "The body of `POST /api/v1/password-resets` (API_DESIGN §4.2).\n\nAn unknown field is refused, also a new password: the new password is\nsent later to `POST /api/v1/me/password` (MEMORY D-170).\n\nAttributes:\n    email: The login email of the account; at most 254 characters."
       },
+      "PaymentMethodType": {
+        "type": "string",
+        "enum": [
+          "visa",
+          "mastercard",
+          "paypal",
+          "sepa_debit",
+          "other"
+        ],
+        "title": "PaymentMethodType",
+        "description": "How a user pays. Only the type, never a number (SECURITY §14)."
+      },
+      "PlanListResponse": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlanResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items"
+        ],
+        "title": "PlanListResponse",
+        "description": "All plans that a user can subscribe to.\n\nAttributes:\n    items: The plans, the cheapest first. Can be empty."
+      },
+      "PlanResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "display_name": {
+            "type": "string",
+            "title": "Display Name"
+          },
+          "price_amount_cents": {
+            "type": "integer",
+            "title": "Price Amount Cents"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/Currency"
+          },
+          "transaction_limit": {
+            "type": "integer",
+            "title": "Transaction Limit"
+          },
+          "limit_scope": {
+            "$ref": "#/components/schemas/LimitScope"
+          },
+          "chat_message_limit_per_letter": {
+            "type": "integer",
+            "title": "Chat Message Limit Per Letter"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "display_name",
+          "price_amount_cents",
+          "currency",
+          "transaction_limit",
+          "limit_scope",
+          "chat_message_limit_per_letter"
+        ],
+        "title": "PlanResponse",
+        "description": "One plan that a user can subscribe to.\n\nAttributes:\n    id: The plan.\n    display_name: The name of the plan.\n    price_amount_cents: The current price per month in cents.\n    currency: The currency of the price.\n    transaction_limit: The letters per month.\n    limit_scope: Whether the limit counts in total or per authority.\n    chat_message_limit_per_letter: The messages a user can write per letter."
+      },
       "RegistrationRequest": {
         "properties": {
           "email": {
@@ -2936,6 +3109,198 @@
         ],
         "title": "RegistrationVerificationResponse",
         "description": "The answer of a successful code check (API_DESIGN §4.2).\n\nAttributes:\n    account_status: Always `verified`."
+      },
+      "SubscriptionOverviewResponse": {
+        "properties": {
+          "is_read_only": {
+            "type": "boolean",
+            "title": "Is Read Only"
+          },
+          "subscription": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/SubscriptionResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "chat_message_limit_per_letter": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chat Message Limit Per Letter"
+          }
+        },
+        "type": "object",
+        "required": [
+          "is_read_only",
+          "subscription",
+          "usage",
+          "chat_message_limit_per_letter"
+        ],
+        "title": "SubscriptionOverviewResponse",
+        "description": "The plan and the usage of the user.\n\nAttributes:\n    is_read_only: Whether the user can only read, because no plan is usable.\n    subscription: The usable subscription. For a read-only account the one\n        with a failed payment, or `null`.\n    usage: The usage of this month; `null` for a read-only account.\n    chat_message_limit_per_letter: The messages per letter; `null` for a\n        read-only account."
+      },
+      "SubscriptionResponse": {
+        "properties": {
+          "plan_name": {
+            "type": "string",
+            "title": "Plan Name"
+          },
+          "is_trial": {
+            "type": "boolean",
+            "title": "Is Trial"
+          },
+          "subscription_status": {
+            "$ref": "#/components/schemas/SubscriptionStatus"
+          },
+          "current_period_end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Current Period End"
+          },
+          "canceled_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Canceled At"
+          },
+          "payment_method_type": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PaymentMethodType"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "price_amount_cents": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Price Amount Cents"
+          },
+          "currency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Currency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "plan_name",
+          "is_trial",
+          "subscription_status",
+          "current_period_end",
+          "canceled_at",
+          "payment_method_type",
+          "price_amount_cents",
+          "currency"
+        ],
+        "title": "SubscriptionResponse",
+        "description": "The trial or the paid subscription of the user.\n\nAttributes:\n    plan_name: The name of the plan.\n    is_trial: Whether it is the free trial.\n    subscription_status: The state of the subscription.\n    current_period_end: The end of the trial or of the paid period.\n    canceled_at: When the user canceled it, or `null`.\n    payment_method_type: Only the type, never a number; `null` for a trial.\n    price_amount_cents: The price that this user pays per month. It can\n        differ from the current price of the plan. `null` for a trial.\n    currency: The currency of the price; `null` for a trial."
+      },
+      "SubscriptionStatus": {
+        "type": "string",
+        "enum": [
+          "trialing",
+          "active",
+          "past_due",
+          "canceled",
+          "expired"
+        ],
+        "title": "SubscriptionStatus",
+        "description": "The state of a trial or of a paid subscription.\n\nA trial is only `trialing` or `expired`. A paid subscription is only\n`active`, `past_due` or `canceled`."
+      },
+      "UsageResponse": {
+        "properties": {
+          "limit_scope": {
+            "$ref": "#/components/schemas/LimitScope"
+          },
+          "transaction_limit": {
+            "type": "integer",
+            "title": "Transaction Limit"
+          },
+          "used_this_month": {
+            "type": "integer",
+            "title": "Used This Month"
+          },
+          "remaining_this_month": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Remaining This Month"
+          },
+          "per_authority": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/AuthorityUsageResponse"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Per Authority"
+          },
+          "resets_on": {
+            "type": "string",
+            "format": "date",
+            "title": "Resets On"
+          }
+        },
+        "type": "object",
+        "required": [
+          "limit_scope",
+          "transaction_limit",
+          "used_this_month",
+          "remaining_this_month",
+          "per_authority",
+          "resets_on"
+        ],
+        "title": "UsageResponse",
+        "description": "The limit and the used letters of this month.\n\nAttributes:\n    limit_scope: Whether the limit counts in total or per authority.\n    transaction_limit: The letters per month, in total or per authority.\n    used_this_month: All letters of this month that count.\n    remaining_this_month: The free places, never below 0; `null` when the\n        limit counts per authority.\n    per_authority: One entry per authority with a letter this month, sorted\n        by name; `null` when the limit counts in total.\n    resets_on: The first day of the next month in Berlin."
       },
       "UserAddressResponse": {
         "properties": {
