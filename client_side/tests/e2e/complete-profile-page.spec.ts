@@ -20,6 +20,7 @@ import {
   buildOwnAccountResponse,
   mockChangeOwnAccount,
   mockGetOwnAccountError,
+  mockGetSubscription,
 } from "@/tests/e2e/support/mock-api";
 import { fulfillJson } from "@/tests/e2e/support/mock-http";
 import { startLoggedIn } from "@/tests/e2e/support/mock-supabase-auth";
@@ -29,6 +30,7 @@ import {
   setLocaleCookie,
   type EndToEndLocale,
 } from "@/tests/e2e/support/page-helpers";
+import { buildSubscriptionOverview } from "@/tests/support/subscription-overview";
 
 const endToEndLocales: EndToEndLocale[] = ["en", "bn"];
 
@@ -235,6 +237,8 @@ test("test_retry_button_keeps_focus_during_slow_second_error_and_success", async
 }) => {
   await startLoggedIn(page);
   const ownAccountAnswers = await controlGetOwnAccount(page);
+  // The usage card of the home page.
+  await mockGetSubscription(page, buildSubscriptionOverview());
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/dashboard");
   await ownAccountAnswers.answerOldestRequest(429, rateLimitedProblem);

@@ -1,5 +1,6 @@
 import type { Page, Route } from "@playwright/test";
 
+import type { SubscriptionOverview } from "@/features/billing/subscription-types";
 import type { components } from "@/lib/api/schema";
 import {
   answerOnlyThePreflight,
@@ -10,10 +11,16 @@ import {
   mockUserId,
   userHasVerifiedFactor,
 } from "@/tests/e2e/support/mock-supabase-auth";
+import { buildSubscriptionOverview } from "@/tests/support/subscription-overview";
 
 // The invented API address of playwright.config.ts; requestApi adds the
 // path (lib/api/client.ts `buildRequestUrl`).
 export const apiBaseUrl = "http://127.0.0.1:54398";
+
+/** Tell whether a URL is `/api/v1/billing/subscription` of the mocked API. */
+function isSubscriptionUrl(url: URL): boolean {
+  return url.href === `${apiBaseUrl}/api/v1/billing/subscription`;
+}
 
 /** The body of `GET /api/v1/me` (generated API types). */
 export type OwnAccountResponse = components["schemas"]["OwnAccountResponse"];
@@ -98,6 +105,10 @@ async function refuseMissingSecondFactor(
  * Other methods on the same path fall through to the next handler, and
  * at the end to the guard.
  *
+ * The home page also reads the subscription, so this gives a running trial
+ * as its default answer. It is a route of the context: a mockGetSubscription
+ * of the test wins, also when it was called before.
+ *
  * @param page - The Playwright page.
  * @param ownAccount - The account to return.
  */
@@ -105,6 +116,11 @@ export async function mockGetOwnAccount(
   page: Page,
   ownAccount: OwnAccountResponse = buildOwnAccountResponse(),
 ): Promise<void> {
+  await page
+    .context()
+    .route(isSubscriptionUrl, (route) =>
+      fulfillJson(route, 200, buildSubscriptionOverview()),
+    );
   await page.route(
     (url) => url.href === `${apiBaseUrl}/api/v1/me`,
     async (route) => {
@@ -118,6 +134,32 @@ export async function mockGetOwnAccount(
       await route.fallback();
     },
   );
+}
+
+/**
+ * Answer `GET /api/v1/billing/subscription` (useSubscriptionOverview).
+ *
+ * @param page - The Playwright page.
+ * @param answer - The subscription overview, or the status and the code of
+ *   an API error.
+ */
+export async function mockGetSubscription(
+  page: Page,
+  answer: SubscriptionOverview | { status: number; code: string },
+): Promise<void> {
+  await page.route(isSubscriptionUrl, async (route) => {
+    if (!("status" in answer)) {
+      await fulfillJson(route, 200, answer);
+      return;
+    }
+    await fulfillJson(route, answer.status, {
+      type: "about:blank",
+      title: "Invented E2E error",
+      status: answer.status,
+      detail: "Invented E2E error detail.",
+      code: answer.code,
+    });
+  });
 }
 
 /**

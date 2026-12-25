@@ -31,11 +31,18 @@ import type { AdminAuthority } from "@/features/admin/authority-types";
 import { useAdminAuthorities } from "@/features/admin/hooks/useAdminAuthorities";
 import { useChangeAuthority } from "@/features/admin/hooks/useChangeAuthority";
 import { useApiErrorText } from "@/lib/api";
+import { retryAndMoveFocus } from "@/lib/retry-focus";
 import { isAccountDeletedError, isEndedSessionError } from "@/lib/session-end";
 import { useFormCloseStatus } from "@/lib/useFormCloseStatus";
+import { useQueryErrorWithRetry } from "@/lib/useQueryErrorWithRetry";
 
 // The id of the button that opens the form for a new authority.
 const newButtonId = "authority-new";
+
+// The ids of the page title and of the button that loads the list again;
+// the title takes the focus when the button vanishes.
+const titleId = "authorities-title";
+const retryButtonId = "authorities-retry";
 
 // What the status text tells: a form closed, or a status was switched.
 type AuthorityStatusResult =
@@ -80,6 +87,11 @@ export function AdminAuthoritiesView() {
   const translateAuthorities = useTranslations("adminAuthorities");
   const getApiErrorText = useApiErrorText();
   const authorityListQuery = useAdminAuthorities();
+  const {
+    error: listError,
+    isRequestRunning: isListLoading,
+    errorCount: listErrorCount,
+  } = useQueryErrorWithRetry(authorityListQuery);
   // The Activate and Deactivate buttons; the form has its own mutations.
   const changeAuthority = useChangeAuthority();
   const [formState, setFormState] = useState<FormState>({ mode: "closed" });
@@ -144,9 +156,37 @@ export function AdminAuthoritiesView() {
     !isEndedSessionError(toggleError) &&
     !isAccountDeletedError(toggleError);
 
+  // The shown list is an old one, because it could not be loaded again. A
+  // refusal closes the whole page in AdminRouteGuard (MEMORY D-327).
+  const listErrorAlert = listError !== null && (
+    <div className="flex flex-col items-start gap-4">
+      {/* A new element for each error, so a screen reader also reads the
+          same error a second time. */}
+      <Alert key={listErrorCount} variant="error">
+        <AlertTitle>{translateAuthorities("listErrorTitle")}</AlertTitle>
+        <AlertDescription>{getApiErrorText(listError)}</AlertDescription>
+      </Alert>
+      <Button
+        id={retryButtonId}
+        type="button"
+        variant="outline"
+        isLoading={isListLoading}
+        onClick={() =>
+          void retryAndMoveFocus(
+            authorityListQuery.refetch,
+            retryButtonId,
+            titleId,
+          )
+        }
+      >
+        {translateAuthorities("retryButton")}
+      </Button>
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-h1 text-foreground">
+      <h1 id={titleId} tabIndex={-1} className="text-h1 text-foreground">
         {translateAuthorities("title")}
       </h1>
       <div className="flex flex-col gap-2">
@@ -185,6 +225,8 @@ export function AdminAuthoritiesView() {
             </Alert>
           )}
 
+          {listErrorAlert}
+
           {authorityList.items.length === 0 ? (
             <p className="text-body text-foreground">
               {translateAuthorities("emptyText")}
@@ -205,10 +247,15 @@ export function AdminAuthoritiesView() {
           )}
         </>
       ) : (
-        <AuthorityForm
-          authority={formState.mode === "edit" ? formState.authority : null}
-          onClosed={closeForm}
-        />
+        <>
+          <AuthorityForm
+            authority={formState.mode === "edit" ? formState.authority : null}
+            onClosed={closeForm}
+          />
+          {/* Below the form, so its fields do not move while the admin
+              types. */}
+          {listErrorAlert}
+        </>
       )}
     </div>
   );

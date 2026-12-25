@@ -15,8 +15,13 @@ vi.mock("@/features/users/components/UserRouteGuard", () => ({
   ),
 }));
 
+// The banner has its own tests (ReadOnlyBanner.test.tsx).
+vi.mock("@/features/billing/components/ReadOnlyBanner", () => ({
+  ReadOnlyBanner: () => <p>Banner</p>,
+}));
+
 describe("UserLayout", () => {
-  it("test_render_user_layout_wraps_page_in_user_route_guard", () => {
+  it("test_render_user_layout_puts_banner_and_page_in_route_guard", () => {
     // Act
     render(
       <UserLayout>
@@ -24,9 +29,9 @@ describe("UserLayout", () => {
       </UserLayout>,
     );
 
-    // Assert: the page is inside the guard.
+    // Assert: both are inside the guard, the banner first.
     const userRouteGuard = screen.queryByTestId("user-route-guard");
     expect(userRouteGuard).not.toBeNull();
-    expect((userRouteGuard as HTMLElement).textContent).toBe("User page");
+    expect((userRouteGuard as HTMLElement).textContent).toBe("BannerUser page");
   });
 });

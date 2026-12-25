@@ -28,6 +28,7 @@ import {
   type KnowledgeSourceFormCloseResult,
 } from "@/features/admin/hooks/useKnowledgeSourceForms";
 import { useKnowledgeSourceList } from "@/features/admin/hooks/useKnowledgeSourceList";
+import { retryAndMoveFocus } from "@/lib/retry-focus";
 import { useQueryErrorWithRetry } from "@/lib/useQueryErrorWithRetry";
 
 // The id of the button that loads the list again after an error.
@@ -68,19 +69,6 @@ export function AdminKnowledgeSourcesView() {
     }
     closeForm(formCloseResult, sourceTitle);
   };
-
-  // The retry button vanishes with the error, so the title takes the focus,
-  // unless the admin went on to another element.
-  async function loadListAgain() {
-    const { isSuccess } = await query.refetch();
-    const focusedElement = document.activeElement;
-    // Without the button, the browser gives the focus to the body.
-    const isFocusOnButton =
-      focusedElement === document.body || focusedElement?.id === retryButtonId;
-    if (isSuccess && isFocusOnButton) {
-      document.getElementById(knowledgeSourcesTitleId)?.focus();
-    }
-  }
 
   const statusTextKey =
     closeResult === null ? undefined : statusTextKeys[closeResult];
@@ -161,7 +149,13 @@ export function AdminKnowledgeSourcesView() {
                 variant="outline"
                 isLoading={isRequestRunning}
                 focusableWhenDisabled
-                onClick={() => void loadListAgain()}
+                onClick={() =>
+                  void retryAndMoveFocus(
+                    query.refetch,
+                    retryButtonId,
+                    knowledgeSourcesTitleId,
+                  )
+                }
               >
                 {translateSources("retryButton")}
               </Button>

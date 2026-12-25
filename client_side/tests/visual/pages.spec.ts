@@ -177,10 +177,11 @@ const pageCases: VisualCase[] = [
     readyElement: getPageTitle,
   },
   {
+    // With the numbers of the usage card, not its loading text.
     name: "dashboard",
     path: "/dashboard",
     prepare: startAsUser,
-    readyElement: getPageTitle,
+    readyElement: (page) => page.getByRole("progressbar"),
   },
   {
     name: "profile",

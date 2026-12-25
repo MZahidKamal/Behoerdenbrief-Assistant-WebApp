@@ -33,6 +33,8 @@ export function UserPage({ children }: UserPageProps) {
 export type UserPageTitleProps = {
   /** The title text from the message files. */
   title: string;
+  /** An id lets a script move the focus to the title. */
+  id?: string;
 };
 
 /**
@@ -43,10 +45,14 @@ export type UserPageTitleProps = {
  * @param props - See {@link UserPageTitleProps}.
  * @returns The heading element.
  */
-export function UserPageTitle({ title }: UserPageTitleProps) {
+export function UserPageTitle({ title, id }: UserPageTitleProps) {
   const { leadText, accentText } = splitTitleAtLastWord(title);
   return (
-    <h1 className="text-display wrap-break-word text-foreground">
+    <h1
+      id={id}
+      tabIndex={id === undefined ? undefined : -1}
+      className="text-display wrap-break-word text-foreground"
+    >
       {accentText !== null && leadText}
       <em className="accent-word">{accentText ?? leadText}</em>
     </h1>

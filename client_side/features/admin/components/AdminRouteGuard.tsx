@@ -68,6 +68,7 @@ export function AdminRouteGuard({ children }: AdminRouteGuardProps) {
     ownAccount: ownAccountQuery.data,
     accessCheckStatus: adminAccessCheckQuery.status,
     accessCheckError: adminAccessCheckQuery.error,
+    hasEarlierAnswer: adminAccessCheckQuery.data !== undefined,
   });
   const decisionKind = adminRouteDecision.kind;
   // While the check runs again, the last error keeps its alert, if it is
@@ -80,6 +81,7 @@ export function AdminRouteGuard({ children }: AdminRouteGuardProps) {
           ownAccount: ownAccountQuery.data,
           accessCheckStatus: "error",
           accessCheckError: shownAccessCheckError,
+          hasEarlierAnswer: false,
         })
       : adminRouteDecision;
   const redirectPath =
