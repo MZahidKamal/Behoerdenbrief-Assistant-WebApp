@@ -80,8 +80,15 @@ export function LetterUploadView() {
   const translateUpload = useTranslations("letterUpload");
   const getLetterErrorText = useLetterErrorText();
   const uploadState = useLetterUploadState();
-  const { entries, refusedFiles, choiceCount, phase, problem } = uploadState;
-  const { lastChange, addFiles, moveFile, removeFile } = useLetterFileList();
+  const {
+    entries,
+    refusedFiles,
+    refusedReplacement,
+    choiceCount,
+    phase,
+    problem,
+  } = uploadState;
+  const { lastChange, addFiles, ...fileListActions } = useLetterFileList();
   const { startNextLetter } = useLetterSending();
   // The banner of the user area shows the reason and the link to the plans.
   const isReadOnly = useOwnAccount(false).data?.is_read_only === true;
@@ -154,8 +161,17 @@ export function LetterUploadView() {
                     }
                   : null
               }
-              onMove={moveFile}
-              onRemove={removeFile}
+              isReplacingOff={isReadOnly}
+              refusedReplacement={
+                refusedReplacement === null
+                  ? null
+                  : {
+                      entryId: refusedReplacement.entryId,
+                      text: `${translateUpload("replaceRefusedText")} ${translateUpload(refusalTextKeys[refusedReplacement.reason])}`,
+                      count: choiceCount,
+                    }
+              }
+              actions={fileListActions}
             />
           )}
           <LetterSendPanel uploadState={uploadState} isReadOnly={isReadOnly} />

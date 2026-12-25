@@ -6,6 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { emptyPictureCut } from "@/features/letters/letter-picture-edit";
 import {
   createLetterUploadStore,
   maximumLetterBytes,
@@ -22,9 +23,13 @@ const { prepareLetterFileMock } = vi.hoisted(() => ({
   prepareLetterFileMock: vi.fn(),
 }));
 
-vi.mock("@/features/letters/letter-picture-drawing", () => ({
-  prepareLetterFile: prepareLetterFileMock,
-}));
+vi.mock(
+  "@/features/letters/letter-picture-drawing",
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    prepareLetterFile: prepareLetterFileMock,
+  }),
+);
 
 type UploadEvents = Parameters<LetterConnection["uploadFiles"]>[1];
 
@@ -122,7 +127,7 @@ describe("a normal upload", () => {
       steps.push("read");
       return null;
     });
-    store.moveEntry(store.getState().entries[2].id, "up");
+    store.moveEntry(store.getState().entries[2].id, 1);
 
     await startSending();
 
@@ -190,13 +195,14 @@ describe("a normal upload", () => {
     await startSending();
     const entriesBefore = store.getState().entries;
 
-    store.moveEntry(entriesBefore[0].id, "down");
+    store.moveEntry(entriesBefore[0].id, 1);
     store.removeEntry(entriesBefore[0].id);
-    const addedFileCount = await store.addFiles([
-      buildFile("d", fileStarts.jpeg),
-    ]);
+    store.rotateEntry(entriesBefore[0].id);
+    store.cutEntry(entriesBefore[0].id, { ...emptyPictureCut, top: 10 });
+    const newFile = buildFile("d", fileStarts.jpeg);
 
-    expect(addedFileCount).toBe(0);
+    expect(await store.replaceEntry(entriesBefore[0].id, newFile)).toBe(false);
+    expect(await store.addFiles([newFile])).toBe(0);
     expect(store.getState().entries).toBe(entriesBefore);
   });
 
@@ -289,7 +295,7 @@ describe("a clear error", () => {
     expect(store.getState().problem).toMatchObject({ entryId: secondId });
     expect(store.getState().entries).toHaveLength(3);
 
-    store.moveEntry(secondId, "up");
+    store.moveEntry(secondId, 0);
     expect(store.getState().entries.map(({ id }) => id)).toEqual([
       secondId,
       firstId,

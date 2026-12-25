@@ -93,7 +93,11 @@ export async function chooseFiles(
 ): Promise<void> {
   const fileWindow = page.waitForEvent("filechooser");
   await page
-    .getByRole("button", { name: uploadTextsByLocale[locale].chooseFilesButton })
+    .getByRole("button", {
+      name: uploadTextsByLocale[locale].chooseFilesButton,
+      // In Bengali, "Choose another file" ends with the same words.
+      exact: true,
+    })
     .click();
   await (await fileWindow).setFiles(files);
 }

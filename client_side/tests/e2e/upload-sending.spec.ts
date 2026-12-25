@@ -13,10 +13,13 @@ import {
   getCutElements,
 } from "@/tests/e2e/support/layout-helpers";
 import { startLettersServer } from "@/tests/e2e/support/letters-server";
+import { mockSupabaseLogout } from "@/tests/e2e/support/mock-supabase-auth";
+import { logInAsSecondUserInOtherTab } from "@/tests/e2e/support/other-tab";
 import {
-  buildMockSupabaseSession,
-  mockSupabaseLogout,
-} from "@/tests/e2e/support/mock-supabase-auth";
+  drawPicture,
+  expectColour,
+  readPicture,
+} from "@/tests/e2e/support/picture-helpers";
 import { storeThemeChoiceBeforeEveryLoad } from "@/tests/e2e/support/theme-helpers";
 import {
   buildPdfFile,
@@ -51,65 +54,6 @@ function buildLargePdfFile(name: string): EndToEndFile {
     ...file,
     buffer: Buffer.concat([file.buffer, Buffer.alloc(largeFileBytes)]),
   };
-}
-
-/** Let the browser of the test draw a picture and give its bytes. */
-async function drawPicture(
-  page: Page,
-  type: "image/jpeg" | "image/png",
-  [width, height]: [number, number],
-  areas: { colour: string; area: [number, number, number, number] }[],
-): Promise<Buffer> {
-  const pictureUrl = await page.evaluate(
-    (picture) => {
-      const canvas = document.createElement("canvas");
-      canvas.width = picture.width;
-      canvas.height = picture.height;
-      const context = canvas.getContext("2d") as CanvasRenderingContext2D;
-      for (const { colour, area } of picture.areas) {
-        context.fillStyle = colour;
-        context.fillRect(...area);
-      }
-      return canvas.toDataURL(picture.type, 0.95);
-    },
-    { type, width, height, areas },
-  );
-  return Buffer.from(pictureUrl.split(",")[1], "base64");
-}
-
-/** Read the size and some colours of a sent picture, without rotating it. */
-async function readPicture(
-  page: Page,
-  file: File,
-  points: [number, number][],
-): Promise<{ size: [number, number]; colours: number[][] }> {
-  return page.evaluate(
-    async ({ bytes, points: places }) => {
-      const picture = await createImageBitmap(
-        new Blob([Uint8Array.from(bytes)], { type: "image/jpeg" }),
-        { imageOrientation: "none" },
-      );
-      const canvas = document.createElement("canvas");
-      canvas.width = picture.width;
-      canvas.height = picture.height;
-      const context = canvas.getContext("2d") as CanvasRenderingContext2D;
-      context.drawImage(picture, 0, 0);
-      return {
-        size: [picture.width, picture.height] as [number, number],
-        colours: places.map(([x, y]) => [
-          ...context.getImageData(x, y, 1, 1).data.slice(0, 3),
-        ]),
-      };
-    },
-    { bytes: [...new Uint8Array(await file.arrayBuffer())], points },
-  );
-}
-
-/** Check a colour; a JPEG changes each value a little. */
-function expectColour(colour: number[], expected: number[]): void {
-  colour.forEach((value, index) => {
-    expect(Math.abs(value - expected[index])).toBeLessThan(12);
-  });
 }
 
 test("test_photo_is_sent_upright_and_without_its_metadata", async ({ page }) => {
@@ -487,17 +431,7 @@ test("test_second_user_never_sees_the_upload_of_the_first", async ({ page }) => 
   await getButton(page, texts.sendButton).click();
   await expect(page.getByText(texts.waitingStatus)).toBeVisible();
 
-  // Another tab logs in as another user (see upload-page.spec.ts).
-  const secondSession = buildMockSupabaseSession();
-  secondSession.user.id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
-  await page.evaluate((session) => {
-    const channelName = "sb-127-auth-token";
-    localStorage.setItem(channelName, JSON.stringify(session));
-    new BroadcastChannel(channelName).postMessage({
-      event: "SIGNED_IN",
-      session,
-    });
-  }, secondSession);
+  await logInAsSecondUserInOtherTab(page);
 
   await expect(page.getByText(texts.emptyListText)).toBeVisible();
   server.giveAnswer();
@@ -513,7 +447,8 @@ test("test_letter_can_be_sent_with_the_keyboard_only", async ({ page }) => {
   await chooseFiles(page, [buildPhotoFile("a.png")]);
   await expectListedFiles(page, ["a.png"]);
 
-  await getButton(page, "Remove file 1").focus();
+  // The last button of the file.
+  await getButton(page, "Choose another file: file 1").focus();
   await page.keyboard.press("Tab");
   await expect(getButton(page, texts.sendButton)).toBeFocused();
   await page.keyboard.press("Enter");

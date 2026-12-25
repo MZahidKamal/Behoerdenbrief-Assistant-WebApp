@@ -17,6 +17,7 @@ import { NextIntlClientProvider } from "next-intl";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import UploadPage, { instant } from "@/app/(user)/upload/page";
+import { emptyPictureCut } from "@/features/letters/letter-picture-edit";
 import {
   letterUploadStore,
   type LetterConnection,
@@ -26,17 +27,31 @@ import { ApiError, UploadResultUnknownError } from "@/lib/api";
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
 import { buildApiError } from "@/tests/support/api-error";
-import { buildFile, fileStarts } from "@/tests/support/letter-files";
+import { buildFile, fileStarts, heicStart } from "@/tests/support/letter-files";
 import { buildOwnAccount } from "@/tests/support/own-account";
 
-// The mock is created before vi.mock runs, so the factory can use it.
-const { fakeConnection } = vi.hoisted(() => ({
+// The mocks are created before vi.mock runs, so the factories can use them.
+const { fakeConnection, fakeDrawing } = vi.hoisted(() => ({
   fakeConnection: {
     readNewestLetter: vi.fn(),
     uploadFiles: vi.fn(),
     onArrived: vi.fn(),
   },
+  fakeDrawing: {
+    canDrawLetterPictures: vi.fn(),
+    drawSmallLetterPicture: vi.fn(),
+    prepareLetterFile: vi.fn(),
+  },
 }));
+
+// jsdom cannot draw a photo.
+vi.mock(
+  "@/features/letters/letter-picture-drawing",
+  async (importOriginal) => ({
+    ...(await importOriginal<object>()),
+    ...fakeDrawing,
+  }),
+);
 
 vi.mock("@/features/letters/letter-connection", () => ({
   createLetterConnection: () => fakeConnection,
@@ -57,6 +72,13 @@ const texts = englishMessages.letterUpload;
 beforeEach(() => {
   URL.createObjectURL = vi.fn(() => "blob:invented-picture");
   URL.revokeObjectURL = vi.fn();
+  fakeDrawing.canDrawLetterPictures.mockReset().mockReturnValue(true);
+  fakeDrawing.drawSmallLetterPicture
+    .mockReset()
+    .mockResolvedValue(new Blob(["small"]));
+  fakeDrawing.prepareLetterFile
+    .mockReset()
+    .mockImplementation(async (file: Blob) => file);
   letterUploadStore.clear();
 });
 
@@ -306,6 +328,399 @@ describe("list of the upload page", () => {
     });
 
     expect(getListedNames()).toEqual([]);
+  });
+});
+
+describe("editing a file of the list", () => {
+  /** Give a slider of the dialog. */
+  function getSlider(name: string): HTMLInputElement {
+    return screen.getByRole("slider", { name });
+  }
+
+  /** Give the edit of a file in the store. */
+  function getEdit(index = 0) {
+    return letterUploadStore.getState().entries[index].edit;
+  }
+
+  /** Choose a file in the hidden field that replaces a file. */
+  function chooseReplacement(field: "file" | "photo", files: File[]): void {
+    const input = document.querySelector(
+      `[data-slot='letter-replace-${field}-input']`,
+    ) as HTMLInputElement;
+    fireEvent.change(input, { target: { files } });
+  }
+
+  // Only what a drag needs: 100 pixels for each file, and a picture of 200
+  // by 400 pixels in the dialog.
+  beforeEach(() => {
+    HTMLElement.prototype.setPointerCapture = vi.fn();
+    window.scrollBy = vi.fn();
+    vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(
+      function (this: Element) {
+        if (this.getAttribute("data-slot") === "letter-file") {
+          const index = Array.from(this.parentElement?.children ?? []).indexOf(
+            this,
+          );
+          return new DOMRect(0, 200 + index * 100, 300, 80);
+        }
+        return new DOMRect(0, 0, 200, 400);
+      },
+    );
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("test_only_jpeg_and_png_have_rotate_and_cut_the_others_say_why", async () => {
+    renderPage();
+    await chooseFiles([
+      ...buildPhotos("a"),
+      buildFile("b", fileStarts.png),
+      buildFile("c", heicStart),
+      buildFile("d", fileStarts.pdf),
+    ]);
+
+    // The tips below the list are list items too.
+    const fileItems = screen.getAllByRole("listitem").slice(0, 4);
+    const buttonsOfItems = fileItems.map((item) => [
+      ...within(item)
+        .getAllByRole("button")
+        .map(({ textContent }) => textContent)
+        .filter((text) => text !== ""),
+      within(item).queryByText(texts.noEditHint) !== null,
+    ]);
+    expect(buttonsOfItems).toEqual([
+      ["Rotate", "Cut", "Take again", "Choose another file", false],
+      ["Rotate", "Cut", "Take again", "Choose another file", false],
+      ["Take again", "Choose another file", true],
+      ["Choose another file", true],
+    ]);
+  });
+
+  it("test_rotate_and_cut_are_off_with_a_reason_without_drawing", async () => {
+    fakeDrawing.canDrawLetterPictures.mockReturnValue(false);
+    renderPage();
+    await chooseFiles(buildPhotos("a"));
+
+    for (const name of ["Rotate file 1", "Cut file 1"]) {
+      const button = getButton(name);
+      expect(button.hasAttribute("disabled"), name).toBe(true);
+      const reasonId = button.getAttribute("aria-describedby") ?? "";
+      expect(document.getElementById(reasonId)?.textContent).toBe(
+        texts.drawingOffHint,
+      );
+    }
+    expect(
+      getButton("Choose another file: file 1").hasAttribute("disabled"),
+    ).toBe(false);
+  });
+
+  it("test_rotate_turns_the_file_and_reads_it_out_each_time", async () => {
+    renderPage();
+    await chooseFiles(buildPhotos("a", "b"));
+    getButton("Rotate file 2").focus();
+
+    fireEvent.click(getButton("Rotate file 2"));
+    const firstText = getStatus("list").firstChild;
+    expect(firstText?.textContent).toBe("File 2 was turned to the right.");
+    fireEvent.click(getButton("Rotate file 2"));
+
+    expect(getEdit(1).rotation).toBe(180);
+    expect(getStatus("list").firstChild).not.toBe(firstText);
+    expect(document.activeElement).toBe(getButton("Rotate file 2"));
+    await act(async () => {});
+  });
+
+  it("test_cut_is_used_only_after_apply_and_focus_goes_back", async () => {
+    renderPage();
+    await chooseFiles(buildPhotos("a", "b"));
+
+    fireEvent.click(getButton("Cut file 2"));
+    const dialog = screen.getByRole("dialog", { name: "Cut file 2" });
+    await waitFor(() => {
+      expect(dialog.contains(document.activeElement)).toBe(true);
+    });
+    fireEvent.change(getSlider(texts.cutTopLabel), { target: { value: "70" } });
+    // Ten percent stay, so the other side stops at 20.
+    fireEvent.change(getSlider(texts.cutBottomLabel), {
+      target: { value: "50" },
+    });
+    expect(getSlider(texts.cutBottomLabel).value).toBe("20");
+    expect(
+      getSlider(texts.cutBottomLabel).getAttribute("aria-valuetext"),
+    ).toBe("20 %");
+    expect(getEdit(1).cut).toEqual(emptyPictureCut);
+
+    fireEvent.click(getButton(texts.applyButton));
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(getEdit(1).cut).toEqual({ top: 70, right: 0, bottom: 20, left: 0 });
+    expect(getEdit(0).cut).toEqual(emptyPictureCut);
+    expect(getStatus("list").textContent).toBe("File 2 was cut.");
+    await waitFor(() => {
+      expect(document.activeElement).toBe(getButton("Cut file 2"));
+    });
+  });
+
+  it("test_reset_gives_the_whole_picture_and_cancel_changes_nothing", async () => {
+    renderPage();
+    await chooseFiles(buildPhotos("a"));
+    const cut = { top: 10, right: 20, bottom: 0, left: 30 };
+    act(() => {
+      letterUploadStore.cutEntry(
+        letterUploadStore.getState().entries[0].id,
+        cut,
+      );
+    });
+
+    for (const closeDialog of [
+      () => fireEvent.click(getButton(texts.cancelButton)),
+      () => fireEvent.keyDown(document.activeElement as Element, { key: "Escape" }),
+    ]) {
+      fireEvent.click(getButton("Cut file 1"));
+      expect(getSlider(texts.cutLeftLabel).value).toBe("30");
+      await waitFor(() => {
+        expect(
+          screen.getByRole("dialog").contains(document.activeElement),
+        ).toBe(true);
+      });
+      fireEvent.click(getButton(texts.resetButton));
+      expect(getSlider(texts.cutLeftLabel).value).toBe("0");
+      expect(
+        document.querySelector("[data-slot='cut-status']")?.textContent,
+      ).toBe(texts.cutResetStatus);
+      closeDialog();
+      await waitFor(() => {
+        expect(screen.queryByRole("dialog")).toBeNull();
+      });
+      expect(getEdit().cut).toEqual(cut);
+    }
+
+    fireEvent.click(getButton("Cut file 1"));
+    fireEvent.click(getButton(texts.resetButton));
+    fireEvent.click(getButton(texts.applyButton));
+    expect(getEdit().cut).toEqual(emptyPictureCut);
+    expect(getStatus("list").textContent).toBe(
+      "File 1 shows the whole picture.",
+    );
+  });
+
+  it("test_corners_follow_the_pointer_that_holds_them", async () => {
+    renderPage();
+    await chooseFiles(buildPhotos("a"));
+    fireEvent.click(getButton("Cut file 1"));
+    const getCorner = (name: string) =>
+      document.querySelector(`[data-slot='cut-corner-${name}']`) as Element;
+    const getCut = () => pictureSideLabels.map((name) => getSlider(name).value);
+    const pictureSideLabels = [
+      texts.cutTopLabel,
+      texts.cutRightLabel,
+      texts.cutBottomLabel,
+      texts.cutLeftLabel,
+    ];
+
+    // Taken 4 pixels beside the corner: this distance stays.
+    const corner = getCorner("top-left");
+    fireEvent.pointerDown(corner, { pointerId: 1, clientX: 4, clientY: 4 });
+    fireEvent.pointerMove(corner, { pointerId: 2, clientX: 90, clientY: 90 });
+    expect(getCut()).toEqual(["0", "0", "0", "0"]);
+    fireEvent.pointerMove(corner, { pointerId: 1, clientX: 24, clientY: 84 });
+    expect(getCut()).toEqual(["20", "0", "0", "10"]);
+    fireEvent.pointerUp(corner, { pointerId: 1 });
+    fireEvent.pointerMove(corner, { pointerId: 1, clientX: 99, clientY: 99 });
+    expect(getCut()).toEqual(["20", "0", "0", "10"]);
+
+    // Over the other side: ten percent stay.
+    const lowerCorner = getCorner("bottom-right");
+    fireEvent.pointerDown(lowerCorner, {
+      pointerId: 1,
+      clientX: 200,
+      clientY: 400,
+    });
+    fireEvent.pointerMove(lowerCorner, {
+      pointerId: 1,
+      clientX: 0,
+      clientY: 300,
+    });
+    expect(getCut()).toEqual(["20", "80", "25", "10"]);
+  });
+
+  it("test_broken_picture_cannot_be_cut", async () => {
+    renderPage();
+    await chooseFiles(buildPhotos("a"));
+    fireEvent.click(getButton("Cut file 1"));
+
+    fireEvent.error(within(screen.getByRole("dialog")).getByRole("img"));
+
+    expect(screen.getByRole("alert").textContent).toBe(
+      texts.cutPictureBrokenText,
+    );
+    expect(
+      screen.queryByRole("button", { name: texts.applyButton }),
+    ).toBeNull();
+  });
+
+  it("test_end_of_the_session_closes_the_open_dialog", async () => {
+    renderPage();
+    await chooseFiles(buildPhotos("a"));
+    fireEvent.click(getButton("Cut file 1"));
+
+    act(() => {
+      letterUploadStore.clear();
+    });
+
+    expect(screen.queryByRole("dialog")).toBeNull();
+    // The files of the next user do not open it again.
+    await chooseFiles(buildPhotos("b"));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("test_replacing_opens_the_right_field_and_keeps_the_place", async () => {
+    renderPage();
+    await chooseFiles(buildPhotos("a", "b"));
+    const openedFields: string[] = [];
+    vi.spyOn(HTMLInputElement.prototype, "click").mockImplementation(function (
+      this: HTMLInputElement,
+    ) {
+      openedFields.push(
+        `${this.dataset.slot} ${this.getAttribute("capture") ?? "no camera"}`,
+      );
+    });
+
+    // A field that nobody opened replaces nothing.
+    chooseReplacement("file", buildPhotos("x"));
+    fireEvent.click(getButton("Take again: file 1"));
+    // A cancelled choice.
+    chooseReplacement("photo", []);
+    expect(getListedNames()).toEqual(["a", "b"]);
+    fireEvent.click(getButton("Choose another file: file 2"));
+    chooseReplacement("file", buildPhotos("c"));
+
+    await waitFor(() => {
+      expect(getListedNames()).toEqual(["a", "c"]);
+    });
+    expect(getStatus("list").textContent).toBe("File 2 was replaced.");
+    expect(openedFields).toEqual([
+      "letter-replace-photo-input environment",
+      "letter-replace-file-input no camera",
+    ]);
+  });
+
+  it("test_refused_replacement_keeps_the_file_and_says_why", async () => {
+    renderPage();
+    await chooseFiles(buildPhotos("a", "b"));
+    fireEvent.click(getButton("Choose another file: file 2"));
+    const wrongFile = buildFile("letter.docx", fileStarts.text);
+    chooseReplacement("file", [wrongFile]);
+
+    const firstAlert = await screen.findByRole("alert");
+    expect(firstAlert.textContent).toBe(
+      `${texts.replaceRefusedText} ${texts.refusedUnsupportedType}`,
+    );
+    expect(screen.getAllByRole("listitem")[1].contains(firstAlert)).toBe(true);
+    expect(getListedNames()).toEqual(["a", "b"]);
+
+    chooseReplacement("file", [wrongFile]);
+    await waitFor(() => {
+      expect(screen.getByRole("alert")).not.toBe(firstAlert);
+    });
+  });
+
+  it("test_failed_drawing_marks_the_file_with_its_text", async () => {
+    renderPage();
+    await chooseFiles(buildPhotos("a", "b"));
+    fireEvent.click(getButton("Rotate file 2"));
+    fakeDrawing.prepareLetterFile
+      .mockResolvedValueOnce(new Blob(["a"]))
+      .mockRejectedValueOnce(new Error("Invented drawing error"));
+
+    fireEvent.click(getButton("Send"));
+
+    expect((await screen.findByRole("alert")).textContent).toBe(
+      `${texts.problemTitle}File 2: ${texts.pictureDrawingFailedText}`,
+    );
+    expect(
+      document
+        .querySelector("[data-slot='letter-file-error']")
+        ?.closest("li")
+        ?.querySelector("bdi")?.textContent,
+    ).toBe("b");
+    expect(fakeConnection.uploadFiles).not.toHaveBeenCalled();
+  });
+
+  describe("dragging a file", () => {
+    /** Give the handle of a file. */
+    function getHandle(index: number): Element {
+      return document.querySelectorAll("[data-slot='letter-file-handle']")[
+        index
+      ];
+    }
+
+    beforeEach(async () => {
+      renderPage();
+      await chooseFiles(buildPhotos("a", "b", "c"));
+      fireEvent.pointerDown(getHandle(0), {
+        pointerId: 1,
+        isPrimary: true,
+        clientY: 240,
+      });
+      fireEvent.pointerMove(getHandle(0), { pointerId: 1, clientY: 445 });
+    });
+
+    it("test_dropped_file_gets_its_new_place_and_it_is_read_out", () => {
+      // The order changes only at the end; a line shows the new place.
+      expect(getListedNames()).toEqual(["a", "b", "c"]);
+      const dropLine = document.querySelector("[data-slot='letter-drop-line']");
+      expect(dropLine?.closest("li")?.querySelector("bdi")?.textContent).toBe(
+        "c",
+      );
+
+      // Another finger has no effect.
+      fireEvent.pointerUp(getHandle(0), { pointerId: 2 });
+      expect(getListedNames()).toEqual(["a", "b", "c"]);
+      fireEvent.pointerUp(getHandle(0), { pointerId: 1 });
+
+      expect(getListedNames()).toEqual(["b", "c", "a"]);
+      expect(getStatus("list").textContent).toBe(
+        "The file is now number 3 of 3.",
+      );
+      expect(document.querySelector("[data-dragged]")).toBeNull();
+    });
+
+    it.each([
+      ["escape", () => fireEvent.keyDown(document.body, { key: "Escape" })],
+      [
+        "a_scroll_of_the_browser",
+        () => fireEvent.pointerCancel(getHandle(0), { pointerId: 1 }),
+      ],
+      ["the_start_of_sending", () => fireEvent.click(getButton("Send"))],
+      ["the_end_of_the_session", () => act(() => letterUploadStore.clear())],
+    ])("test_%s_ends_the_drag_without_a_change", async (_name, endDrag) => {
+      const handle = getHandle(0);
+      const statusBefore = getStatus("list").textContent;
+      const namesAfter = _name === "the_end_of_the_session" ? [] : ["a", "b", "c"];
+      // The upload does not end during this test.
+      fakeConnection.readNewestLetter.mockReturnValue(new Promise(() => {}));
+
+      endDrag();
+      expect(document.querySelector("[data-dragged]")).toBeNull();
+      fireEvent.pointerUp(handle, { pointerId: 1 });
+      await act(async () => {});
+
+      expect(getListedNames()).toEqual(namesAfter);
+      expect(getStatus("list").textContent).toBe(statusBefore);
+    });
+
+    it("test_file_dropped_at_its_old_place_reads_nothing_out", () => {
+      const statusBefore = getStatus("list").textContent;
+      fireEvent.pointerMove(getHandle(0), { pointerId: 1, clientY: 250 });
+
+      fireEvent.pointerUp(getHandle(0), { pointerId: 1 });
+
+      expect(getListedNames()).toEqual(["a", "b", "c"]);
+      expect(getStatus("list").textContent).toBe(statusBefore);
+    });
   });
 });
 

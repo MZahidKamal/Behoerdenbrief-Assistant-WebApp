@@ -12,6 +12,14 @@ export type LetterFileType =
   | "image/heic"
   | "application/pdf";
 
+/**
+ * The `accept` value of the file fields. It is only a help for the file
+ * window of the browser; the first bytes of each file decide.
+ */
+export const acceptedLetterFileTypes =
+  "image/jpeg,image/png,image/heic,image/heif,application/pdf," +
+  ".jpg,.jpeg,.png,.heic,.heif,.pdf";
+
 const jpegStart = [0xff, 0xd8, 0xff];
 const pngStart = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 const pdfStart = [0x25, 0x50, 0x44, 0x46, 0x2d];

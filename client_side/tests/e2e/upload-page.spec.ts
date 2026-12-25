@@ -16,11 +16,11 @@ import {
 } from "@/tests/e2e/support/layout-helpers";
 import { buildOwnAccountResponse } from "@/tests/e2e/support/mock-api";
 import {
-  buildMockSupabaseSession,
   mockSupabaseLogout,
   mockSupabasePasswordLogin,
   mockUserEmail,
 } from "@/tests/e2e/support/mock-supabase-auth";
+import { logInAsSecondUserInOtherTab } from "@/tests/e2e/support/other-tab";
 import { storeThemeChoiceBeforeEveryLoad } from "@/tests/e2e/support/theme-helpers";
 import {
   buildPdfFile,
@@ -277,19 +277,10 @@ test("test_second_user_never_sees_files_of_a_page_that_was_left", async ({
   await expect(page).toHaveURL("/dashboard");
   expect(await isFileInMemory(page, pictureUrl)).toBe(true);
 
-  // Another tab logs in as another user. auth-js tells it to this tab
-  // exactly like this, and this tab is not loaded again.
-  const secondSession = buildMockSupabaseSession();
-  secondSession.user.id = "0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d";
-  await page.evaluate((session) => {
-    const channelName = "sb-127-auth-token";
-    localStorage.setItem(channelName, JSON.stringify(session));
+  await page.evaluate(() => {
     Object.assign(window, { isSamePageLoad: true });
-    new BroadcastChannel(channelName).postMessage({
-      event: "SIGNED_IN",
-      session,
-    });
-  }, secondSession);
+  });
+  await logInAsSecondUserInOtherTab(page);
 
   await expect.poll(() => isFileInMemory(page, pictureUrl)).toBe(false);
   expect(await page.content()).not.toContain("first-user");

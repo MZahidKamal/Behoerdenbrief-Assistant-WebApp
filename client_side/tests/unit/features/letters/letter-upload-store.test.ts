@@ -150,14 +150,17 @@ describe("moveEntry and removeEntry", () => {
   it("test_move_entry_changes_places_and_stops_at_both_ends", async () => {
     const [firstId, , lastId] = await addPhotos("a", "b", "c");
 
-    store.moveEntry(firstId, "up");
-    store.moveEntry(lastId, "down");
+    store.moveEntry(firstId, -1);
+    store.moveEntry(lastId, 3);
     expect(getFileNames()).toEqual(["a", "b", "c"]);
 
-    store.moveEntry(firstId, "down");
+    store.moveEntry(firstId, 1);
     expect(getFileNames()).toEqual(["b", "a", "c"]);
-    store.moveEntry(lastId, "up");
-    expect(getFileNames()).toEqual(["b", "c", "a"]);
+    // Over more than one place, like a drag.
+    store.moveEntry(lastId, 0);
+    expect(getFileNames()).toEqual(["c", "b", "a"]);
+    store.moveEntry(lastId, 2);
+    expect(getFileNames()).toEqual(["b", "a", "c"]);
   });
 
   it("test_remove_entry_releases_its_picture_and_allows_the_file_again", async () => {
@@ -177,8 +180,10 @@ describe("moveEntry and removeEntry", () => {
     await addPhotos("a");
     const stateBefore = store.getState();
 
-    store.moveEntry("unknown", "down");
+    store.moveEntry("unknown", 0);
     store.removeEntry("unknown");
+    store.rotateEntry("unknown");
+    expect(await store.replaceEntry("unknown", buildPhoto("b"))).toBe(false);
 
     expect(store.getState()).toBe(stateBefore);
   });
