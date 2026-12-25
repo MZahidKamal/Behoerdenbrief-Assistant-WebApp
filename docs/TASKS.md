@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.79
+**Document Version:** 1.80
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -2132,6 +2132,7 @@ Total: 457 tasks.
   - Depends on: T-204, T-093
   - Read: ARCHITECTURE §7.6, §7.8; DATA_MODEL §5; PRD B-01
   - Learn: Cross-feature calls through services
+  - Note: `is_trial` must fit the type of the plan: a trial row only with a `trial` plan. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-206** · Read-only status and the Plan user level
   - Part: backend
@@ -3046,7 +3047,7 @@ Total: 457 tasks.
   - Depends on: T-307, T-304
   - Read: ARCHITECTURE §7.6
   - Learn: Webhooks as the source of truth
-  - Note: A payment creates a new row that starts as `active`; the trial row only becomes `expired` (DATA_MODEL §11). Handle a second running paid subscription and log a warning; the database does not refuse it. A payment method type that we do not know is saved as `other`. A canceled subscription needs `canceled_at` (MEMORY D-223)
+  - Note: A payment creates a new row that starts as `active`; the trial row only becomes `expired` (DATA_MODEL §11). Handle a second running paid subscription and log a warning; the database does not refuse it. A payment method type that we do not know is saved as `other`. A canceled subscription needs `canceled_at`. `is_trial` must fit the type of the plan: a paid row only with a `paid` plan. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-309** · Webhook: invoice events
   - Part: backend
@@ -3211,6 +3212,7 @@ Total: 457 tasks.
   - Depends on: T-303, T-112
   - Read: API_DESIGN §5.5; PRD AD-11
   - Learn: Admin-configured business values
+  - Note: A trial plan never gets a price. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-330** · Admin: update plans and set prices
   - Part: backend
@@ -3218,6 +3220,7 @@ Total: 457 tasks.
   - Depends on: T-329
   - Read: API_DESIGN §5.5
   - Learn: Versioned prices
+  - Note: A trial plan never gets a price. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-331** · `GET /admin/audit-logs`
   - Part: backend
@@ -3801,3 +3804,4 @@ Total: 457 tasks.
 | 2026-12-25 | 1.77 | T-212, T-213, T-214 and T-407 done (one package): tables for letters, pages, explanations and translations (MEMORY D-222); Notes in T-134 (a page can change), T-181 (headings without text, MEMORY K-108), T-219 (clear `processing_step`) and T-409 (`letter_date` only for an uploaded letter); open point in T-404 (trigger and re-encryption) |
 | 2026-12-25 | 1.78 | Note in T-178 (`clean_pages` is fixed first, with the rule for changing numbers, MEMORY K-109); open point in T-247 (trigger and re-encryption) |
 | 2026-12-25 | 1.79 | T-202, T-203 and T-204 done (one package): the five billing tables and the seed of the two launch plans (MEMORY D-223); Notes in T-304 and T-308 (two paid subscriptions at the same time), T-309 (open cases of Stripe invoices) and T-192 (renamed authorities, MEMORY K-110) |
+| 2026-12-25 | 1.80 | Notes in T-205, T-308, T-329 and T-330: two rules that the database does not check, so the service checks them and a test proves it (MEMORY D-223) |
