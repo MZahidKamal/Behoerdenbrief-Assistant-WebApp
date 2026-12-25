@@ -20,8 +20,13 @@ vi.mock("@/features/billing/components/ReadOnlyBanner", () => ({
   ReadOnlyBanner: () => <p>Banner</p>,
 }));
 
+// The navigation has its own tests (UserNavigation.test.tsx).
+vi.mock("@/features/users/components/UserNavigation", () => ({
+  UserNavigation: () => <p>Navigation</p>,
+}));
+
 describe("UserLayout", () => {
-  it("test_render_user_layout_puts_banner_and_page_in_route_guard", () => {
+  it("test_render_user_layout_puts_navigation_and_banner_above_page", () => {
     // Act
     render(
       <UserLayout>
@@ -29,9 +34,11 @@ describe("UserLayout", () => {
       </UserLayout>,
     );
 
-    // Assert: both are inside the guard, the banner first.
+    // Assert: all are inside the guard, the navigation first.
     const userRouteGuard = screen.queryByTestId("user-route-guard");
     expect(userRouteGuard).not.toBeNull();
-    expect((userRouteGuard as HTMLElement).textContent).toBe("BannerUser page");
+    expect((userRouteGuard as HTMLElement).textContent).toBe(
+      "NavigationBannerUser page",
+    );
   });
 });

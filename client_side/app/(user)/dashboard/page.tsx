@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 import { UserPage, UserPageTitle } from "@/components/ui/UserPage";
 import { ProfileCompletedMessage } from "@/features/billing/components/ProfileCompletedMessage";
 import { UsageCard } from "@/features/billing/components/UsageCard";
+import { profilePath } from "@/features/users/user-navigation";
 import { getPageTitleMetadata } from "@/lib/page-title-metadata";
 
 // The guard in app/(user)/layout.tsx shows this page only after the
@@ -40,11 +41,11 @@ export default function DashboardPage() {
 
       <ProfileCompletedMessage />
 
-      {/* The card grid: one column, two from 768px, three from 1024px. Plain
-          links to the profile and to the subscription page until the user
-          navigation of SCREENS §2.1 exists (MEMORY K-67). */}
+      {/* The card grid: one column, two from 768px, three from 1024px. The
+          links also stand in the navigation; the cards stay, because S-09 is
+          approved with them. */}
       <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-3">
-        <Link href="/profile" className="link-card">
+        <Link href={profilePath} className="link-card">
           {/* Decoration: the name of the link is only its text. */}
           <span aria-hidden="true" className="link-card-tile">
             <UserRound className="size-5" />

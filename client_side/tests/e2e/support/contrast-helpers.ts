@@ -124,8 +124,14 @@ export async function measureTextContrasts(page: Page): Promise<TextContrast[]> 
   await waitForAnimationsToEnd(page.locator("html"));
   // Without this a colour fades back in after the hiding style is removed,
   // and the next measurement on the same page reads a see-through colour.
+  // The bottom bar of the user area covers a part of the window until the
+  // page is scrolled, and a full-page picture shows it at that place. It
+  // stands in the page here, so its texts and all texts of the page count.
   await page.addStyleTag({
-    content: "*, *::before, *::after { transition: none !important; }",
+    content: `
+      *, *::before, *::after { transition: none !important; }
+      .user-navigation { position: static !important; }
+    `,
   });
   // The fonts and the layout must be final before the boxes are read.
   await page.evaluate(async () => {

@@ -234,8 +234,11 @@ for (const locale of endToEndLocales) {
     await expect(
       page.getByRole("button", { name: profileTexts.editButton }),
     ).toHaveCount(0);
+    // The stop before the form is the last link of the navigation.
     await page.keyboard.press("Shift+Tab");
-    await expect(page.locator("main :focus")).toHaveCount(0);
+    await expect(
+      page.locator("[data-slot='user-navigation'] a").last(),
+    ).toBeFocused();
 
     // Cancel shows the button again and gives it the focus.
     await page.getByRole("button", { name: profileTexts.cancelButton }).click();

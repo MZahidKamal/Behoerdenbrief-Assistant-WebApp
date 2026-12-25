@@ -211,6 +211,13 @@
     "errorTitle": "আপনার অ্যাকাউন্ট লোড করা যায়নি",
     "retryButton": "আবার চেষ্টা করুন"
   },
+  "userNavigation": {
+    "navigationLabel": "প্রধান মেনু",
+    "homeLink": "হোম",
+    "subscriptionLink": "সাবস্ক্রিপশন",
+    "profileLink": "প্রোফাইল",
+    "adminLink": "অ্যাডমিন"
+  },
   "adminRouteGuard": {
     "loadingText": "আপনার অ্যাডমিন অ্যাক্সেস যাচাই করা হচ্ছে …",
     "twoFactorSetupTitle": "অ্যাডমিন অ্যাক্সেসের জন্য 2FA লাগে",

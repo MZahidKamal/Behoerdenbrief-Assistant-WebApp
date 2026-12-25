@@ -605,11 +605,11 @@
   }
 }
 
-/* A link of the admin rail (S-16 v1.3 design.html `admin-link`): icon and
-   text; a long text wraps. The rules of the open page come last, so it
-   keeps its look under the mouse. The focus ring lies inside the item,
-   because the rail cuts everything outside its edge. */
-@utility admin-rail-link {
+/* A link of the admin rail (S-16 v1.3 design.html `admin-link`) and of the
+   user area navigation: icon and text; a long text wraps. The rules of the
+   open page come last, so it keeps its look under the mouse. The focus ring
+   lies inside the item, because the rail cuts everything outside its edge. */
+@utility navigation-link {
   position: relative;
   display: flex;
   align-items: center;
@@ -688,6 +688,88 @@
 @utility admin-rail-back-link {
   margin-top: 4px;
   box-shadow: 0 -7px 0 -6px var(--border);
+}
+
+/* The navigation of the user area (UI_DESIGN §7.2, TASKS T-458), a basic
+   part on the glass panel of the admin rail. It is a bar in the page above
+   its content; items without space go to a second line. Below 768px it is
+   fixed at the bottom of the window, with the icon above the text. In a very
+   low window (400 % zoom, a phone on its side) it stays in the page, or it
+   would cover most of the content. */
+@utility user-navigation {
+  padding: 6px;
+  border-radius: var(--radius-card);
+  background: var(--card-glass);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  box-shadow: inset 0 0 0 1px var(--border);
+
+  & > ul {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  @media (width < 48rem) and (height >= 28rem) {
+    position: fixed;
+    inset: auto 0 0;
+    z-index: 20;
+    /* The links stay above the home indicator and beside a notch. */
+    padding: 4px max(8px, env(safe-area-inset-right, 0px)) calc(4px + env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px));
+    border-radius: 0;
+    /* Not glass: the page scrolls behind the texts. */
+    background: var(--card);
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    box-shadow: 0 -1px 0 var(--border-strong);
+
+    & > ul > li {
+      flex: 1 1 auto;
+    }
+
+    & .navigation-link {
+      flex-direction: column;
+      justify-content: center;
+      gap: 2px;
+      height: 100%;
+      min-height: 48px;
+      padding: 4px 6px;
+      font-size: var(--type-caption-size);
+      line-height: var(--type-caption-line-height);
+      text-align: center;
+    }
+
+    & .navigation-link > svg {
+      width: 20px;
+      height: 20px;
+    }
+
+    & .navigation-link > span {
+      flex: none;
+      max-width: 100%;
+      padding-block: 0;
+    }
+
+    & .navigation-link[aria-current="page"]::before {
+      inset: 0 12px auto;
+      width: auto;
+      height: 2px;
+    }
+
+    /* Never over a form above the keyboard of a phone. Only not seen: the
+       links stay in the focus order, and the focus on one shows the bar. */
+    :root:has(:focus:read-write) & {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* A press beside the bar takes the focus from a field, and the bar comes
+       back while the mouse button is still down. The press goes on to the
+       button that was pressed. */
+    :root:active &:not(:active) {
+      pointer-events: none;
+    }
+  }
 }
 
 /* The motion of the lost letter (S-25 v2.1, MEMORY D-324): one run under
@@ -1020,6 +1102,28 @@
     font-size: var(--type-body-size);
     font-weight: 300;
     line-height: var(--type-body-line-height);
+    /*
+     * The page reaches to the edges of the screen (viewport-fit=cover in
+     * app/layout.tsx), so its content keeps the safe areas of a phone free.
+     * Without a notch or a home indicator all four are 0.
+     */
+    padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px);
+  }
+
+  /*
+   * The space of the bottom bar, in the same windows as in
+   * `user-navigation`: the end of the page scrolls above it, and a focused
+   * element never stops behind it (WCAG 2.4.11). The variable comes from
+   * useBottomNavigationHeight; on a page without the bar it is not set.
+   */
+  @media (width < 48rem) and (height >= 28rem) {
+    :root {
+      scroll-padding-bottom: calc(var(--bottom-navigation-height) + 8px);
+    }
+
+    body {
+      padding-bottom: var(--bottom-navigation-height, env(safe-area-inset-bottom, 0px));
+    }
   }
 
   /*

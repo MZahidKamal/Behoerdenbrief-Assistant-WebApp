@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import {
   Geist,
   Geist_Mono,
@@ -90,8 +90,16 @@ const fontVariableClassNames = [
 export const instant = false;
 
 /**
- * Page title and other head data that Next.js adds to every page.
- * The title comes from the message file of the current UI language.
+ * The page reaches to the edges of a phone screen. Only then does the
+ * browser give the safe areas that the bottom bar of the user area needs
+ * (TASKS T-458); app/globals.css keeps them free on every page.
+ */
+export const viewport: Viewport = { viewportFit: "cover" };
+
+/**
+ * Page title and other head data that Next.js adds to every page. The
+ * title is the app name; each page with an own title replaces it
+ * (lib/page-title-metadata.ts).
  *
  * @returns The head data for every page.
  */

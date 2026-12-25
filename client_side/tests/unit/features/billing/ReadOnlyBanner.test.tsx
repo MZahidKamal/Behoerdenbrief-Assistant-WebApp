@@ -78,6 +78,14 @@ const queryBanner = (locale: Locale = "en") =>
 beforeEach(() => {
   fakeApiClient.requestApi.mockReset();
   fakeNavigation.router.replace.mockReset();
+  // jsdom has none, and the navigation of the layout measures itself with it.
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe(): void {}
+      disconnect(): void {}
+    },
+  );
 });
 
 describe("ReadOnlyBanner", () => {
