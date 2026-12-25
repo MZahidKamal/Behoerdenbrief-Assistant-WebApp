@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.89
+**Document Version:** 1.90
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -2529,7 +2529,7 @@ Total: 460 tasks.
 
 - [ ] **T-461** · Backend and frontend: one click makes one letter
   - Part: backend
-  - Done when: One click on "Send" gives at most one letter, also when the browser sends the upload twice. The page creates one random key per click and sends it with the upload; a new click after a clear failure gets a new key. The server stores the key per user: the same key of the same user returns the letter that already exists, creates no second letter, stores no second set of files and does not count for the monthly limit again; the same key of another user has no effect on the first user. Two requests with the same key at the same time also give only one letter, enforced by the database and not only by a check in the code. Tests for each of these rules
+  - Done when: One click on "Send" gives at most one letter, also when the browser sends the upload twice. The page creates one random key and sends it with the upload. After "not arrived" or an unknown result, the next click with the same files in the same order uses the same key again; only a changed list or a clear refusal by the server gives a new key. The server stores the key per user: the same key of the same user returns the letter that already exists, creates no second letter, stores no second set of files and does not count for the monthly limit again; the same key of another user has no effect on the first user. Two requests with the same key at the same time also give only one letter, enforced by the database and not only by a check in the code. Tests for each of these rules, and one for a letter that reaches the list only after the last look
   - Depends on: T-239
   - Read: MEMORY K-115, D-225, D-226, D-329; API_DESIGN §1.9, §4.5; DATA_MODEL §5; PRD B-07; SECURITY §8, §11
   - Learn: Requests that are safe to send twice (idempotency)
@@ -3899,3 +3899,4 @@ Total: 460 tasks.
 | 2026-12-25 | 1.87 | New task T-460 (font files in the repository, the first work of the next frontend package, MEMORY K-114); Note in T-457 (compare the font files of old runs); 460 tasks |
 | 2026-12-25 | 1.88 | T-460, T-237 and T-239 done (MEMORY D-329); T-239 comes before T-238: "remove", "up" and "down" belong to T-237, T-238 keeps rotate, crop, retake and dragging; Notes in T-135 (iPhone check), T-241 (success part), T-370 (`blob:` for images) and T-457 (fonts) |
 | 2026-12-25 | 1.89 | New task T-461 (one click makes one letter, high risk, before the launch, MEMORY K-115), linked in T-239 and in the launch checklist T-382; 461 tasks |
+| 2026-12-26 | 1.90 | T-461: the same files after "not arrived" or an unknown result keep their key; a test for the letter that arrives late (MEMORY K-115) |
