@@ -102,6 +102,40 @@ async def find_letter_of_user(
     )
 
 
+async def find_letter_with_page_of_user(
+    database_session: AsyncSession,
+    *,
+    letter_page_id: UUID,
+    letter_id: UUID,
+    user_id: UUID,
+) -> tuple[Letter, LetterPage] | None:
+    """Load one page together with its letter, when both belong to this user.
+
+    One query checks all three ids. So nobody can forget one of them, and the
+    status of the letter fits the page.
+
+    Args:
+        database_session: The session of the current request.
+        letter_page_id: The page.
+        letter_id: The letter that must have this page.
+        user_id: The user who asks.
+
+    Returns:
+        The letter and the page, or `None` when one of the ids does not fit.
+    """
+    result = await database_session.execute(
+        select(Letter, LetterPage)
+        .join(LetterPage, LetterPage.letter_id == Letter.id)
+        .where(
+            LetterPage.id == letter_page_id,
+            Letter.id == letter_id,
+            Letter.user_id == user_id,
+        )
+    )
+    row = result.one_or_none()
+    return None if row is None else (row[0], row[1])
+
+
 async def count_letters_of_user(database_session: AsyncSession, user_id: UUID) -> int:
     """Count all letters of this user.
 

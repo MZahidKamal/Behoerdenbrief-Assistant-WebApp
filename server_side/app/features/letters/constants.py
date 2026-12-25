@@ -74,6 +74,25 @@ RETRYABLE_LETTER_ERROR_CODES: Final = frozenset(
     }
 )
 
+# The work reaches these steps and errors only when every page has passed the
+# malware scan. `INTERNAL_ERROR` and `LETTER_UNREADABLE` are not here on purpose:
+# they can come before or during the scan. Only `is_letter_scanned` uses them.
+STEPS_AFTER_MALWARE_SCAN: Final = frozenset(
+    {
+        LetterProcessingStep.READING,
+        LetterProcessingStep.TRANSLATING,
+        LetterProcessingStep.ANALYSING,
+    }
+)
+ERROR_CODES_AFTER_MALWARE_SCAN: Final = frozenset(
+    {
+        LetterErrorCode.AUTHORITY_NOT_SUPPORTED,
+        LetterErrorCode.TRANSACTION_LIMIT_REACHED,
+        LetterErrorCode.INVALID_LLM_OUTPUT,
+        LetterErrorCode.LLM_UNAVAILABLE,
+    }
+)
+
 # The only field of the upload form (API_DESIGN §4.5).
 LETTER_PAGES_FIELD_NAME: Final = "pages"
 

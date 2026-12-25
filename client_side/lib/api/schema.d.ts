@@ -742,6 +742,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/letters/{letter_id}/pages/{letter_page_id}/download-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Letter Page Download Token
+         * @description Create a one-time link to view an original page (API_DESIGN §1.8, §4.5).
+         *
+         *     Access: User, also with a read-only account. The browser shows the file and
+         *     does not save it. A page of another letter, a page of another user and an
+         *     unknown id give the same `404 not_found`. A page that was not scanned for
+         *     malware, or that is a HEIC image, gives `409 invalid_state`.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         letter_page_id: The page of this letter.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         download_token_store: Stores the token.
+         *         clock: Gives the end time of the token.
+         *
+         *     Returns:
+         *         The path of the download and its end time.
+         */
+        post: operations["create_letter_page_download_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/plans": {
         parameters: {
             query?: never;
@@ -1013,6 +1049,25 @@ export interface components {
          * @enum {string}
          */
         Currency: "EUR";
+        /**
+         * DownloadTokenResponse
+         * @description The answer of every route that creates a download token (API_DESIGN §1.8).
+         *
+         *     Attributes:
+         *         download_url: The path of the download with the token. It is hidden
+         *             when the object is printed, because the token works like a
+         *             password for this file.
+         *         expires_at: The moment when the token stops working.
+         */
+        DownloadTokenResponse: {
+            /** Download Url */
+            download_url: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2758,6 +2813,82 @@ export interface operations {
             };
             /** @description The user has no letter with this id. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_letter_page_download_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+                letter_page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadTokenResponse"];
+                };
+            };
+            /** @description The user has no such page in this letter. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The page is not scanned for malware, or browsers cannot show it. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };
