@@ -5,15 +5,32 @@ transaction as the result of that call (RULES §6). `record_llm_tool_call`
 writes one run of a tool in the same way (RULES §6a). Both never commit: the
 caller's commit saves everything, and the caller's rollback removes it.
 
-The service gets its repository as a parameter (RULES §4.1). The real caller
-passes the module `app.features.transactions.repository`, which matches both
-protocols in this file.
+Both get their repository as a parameter (RULES §4.1). The real caller passes
+the module `app.features.transactions.repository`, which matches both protocols
+in this file.
+
+The monthly limits are below (PRD B-07, B-08). They use the repository module
+directly, and `billing.service` gives them the current plan.
 """
 
+from dataclasses import dataclass
+from datetime import date, datetime
 from typing import Protocol
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.date_and_time import (
+    UtcTimeRange,
+    get_berlin_calendar_day,
+    get_berlin_calendar_month,
+    get_utc_range_of_berlin_month,
+)
+from app.core.security import AccountReadOnlyError
+from app.features.billing import service as billing_service
+from app.features.billing.constants import LimitScope
+from app.features.transactions import repository
+from app.features.transactions.exceptions import TransactionLimitReachedError
 from app.features.transactions.models import LlmToolCall, TokenUsage
 from app.features.transactions.repository import NewLlmToolCall, NewTokenUsage
 
@@ -91,3 +108,183 @@ async def record_llm_tool_call(
     return await llm_tool_call_repository.add_llm_tool_call(
         database_session, new_llm_tool_call
     )
+
+
+@dataclass(frozen=True)
+class AuthorityUsage:
+    """The letters of this month for one authority."""
+
+    authority_id: UUID
+    used_count: int
+    remaining_count: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class MonthlyUsage:
+    """The numbers of the current month (API_DESIGN §4.8).
+
+    Attributes:
+        limit_scope: Whether the limit counts in total or per authority.
+        transaction_limit: The limit of the current plan.
+        used_count: All letters of this month that count.
+        remaining_count: The free places, never below 0; `None` when the limit
+            counts per authority.
+        per_authority: One entry per authority with a letter this month; `None`
+            when the limit counts in total.
+        resets_on: The first day of the next month in Berlin.
+    """
+
+    limit_scope: LimitScope
+    transaction_limit: int
+    used_count: int
+    remaining_count: int | None
+    per_authority: tuple[AuthorityUsage, ...] | None
+    resets_on: date
+
+
+async def check_total_monthly_limit(
+    database_session: AsyncSession, user_id: UUID, now: datetime
+) -> None:
+    """Refuse an upload when the total limit of the month is used up (PRD B-07).
+
+    A plan with a limit per authority passes: the authority is not known yet.
+
+    The caller must insert the transaction row in the same database
+    transaction, with `now` as `started_at`. The check locks the limit of this
+    user until that transaction ends, so two uploads at once cannot both take
+    the last free place. Keep the transaction short: do slow work, for example
+    the checks of the files, before this call.
+
+    Args:
+        database_session: The session that also saves the new transaction.
+        user_id: The user who uploads.
+        now: The current time, from the app clock.
+
+    Raises:
+        AccountReadOnlyError: The user has no usable plan.
+        TransactionLimitReachedError: No place is free.
+    """
+    plan = await billing_service.get_current_subscription(
+        database_session, user_id, now
+    )
+    if plan is None:
+        raise AccountReadOnlyError
+    if plan.limit_scope != LimitScope.TOTAL:
+        return
+
+    await repository.lock_monthly_limit_of_user(database_session, user_id)
+    counts = await repository.count_transactions_by_authority(
+        database_session, user_id, _get_month_range(now)
+    )
+    if sum(counts.values()) >= plan.transaction_limit:
+        raise TransactionLimitReachedError
+
+
+async def check_authority_monthly_limit(
+    database_session: AsyncSession,
+    transaction_id: UUID,
+    authority_id: UUID,
+    now: datetime,
+) -> None:
+    """Refuse a letter when the limit for its authority is used up (PRD B-07).
+
+    A plan with a total limit passes: the upload has checked it already. The
+    transaction itself is not counted, and its own `started_at` decides the
+    month, also when it is read in the next month.
+
+    The caller must save the authority of the transaction in the same database
+    transaction. The check locks the limit of this user until that transaction
+    ends, so keep it short: never call a model while it is open.
+
+    Args:
+        database_session: The session that also changes the transaction.
+        transaction_id: The saved transaction of the letter.
+        authority_id: The authority that the letter gets.
+        now: The current time, from the app clock. It decides about the plan.
+
+    Raises:
+        AccountReadOnlyError: The user has no usable plan.
+        TransactionLimitReachedError: No place is free for this authority.
+        RuntimeError: The transaction does not exist.
+    """
+    owner_and_start = await repository.find_transaction_owner_and_start(
+        database_session, transaction_id
+    )
+    if owner_and_start is None:
+        raise RuntimeError("The transaction does not exist.")
+    user_id, started_at = owner_and_start
+
+    plan = await billing_service.get_current_subscription(
+        database_session, user_id, now
+    )
+    if plan is None:
+        raise AccountReadOnlyError
+    if plan.limit_scope != LimitScope.PER_AUTHORITY:
+        return
+
+    await repository.lock_monthly_limit_of_user(database_session, user_id)
+    counts = await repository.count_transactions_by_authority(
+        database_session,
+        user_id,
+        _get_month_range(started_at),
+        excluded_transaction_id=transaction_id,
+    )
+    if counts.get(authority_id, 0) >= plan.transaction_limit:
+        raise TransactionLimitReachedError
+
+
+async def get_monthly_usage(
+    database_session: AsyncSession, user_id: UUID, now: datetime
+) -> MonthlyUsage | None:
+    """Get the limit and the used letters of the current month (API_DESIGN §4.8).
+
+    It only reads and takes no lock.
+
+    Args:
+        database_session: The session to read with.
+        user_id: The account.
+        now: The current time, from the app clock.
+
+    Returns:
+        The numbers, or `None` when the user has no usable plan.
+    """
+    plan = await billing_service.get_current_subscription(
+        database_session, user_id, now
+    )
+    if plan is None:
+        return None
+
+    month_range = _get_month_range(now)
+    counts = await repository.count_transactions_by_authority(
+        database_session, user_id, month_range
+    )
+    used_count = sum(counts.values())
+    is_total = plan.limit_scope == LimitScope.TOTAL
+    # An admin can lower the limit below the used number (API_DESIGN §5.5).
+    return MonthlyUsage(
+        limit_scope=LimitScope(plan.limit_scope),
+        transaction_limit=plan.transaction_limit,
+        used_count=used_count,
+        remaining_count=(
+            max(plan.transaction_limit - used_count, 0) if is_total else None
+        ),
+        per_authority=(
+            None
+            if is_total
+            else tuple(
+                AuthorityUsage(
+                    authority_id=authority_id,
+                    used_count=count,
+                    remaining_count=max(plan.transaction_limit - count, 0),
+                )
+                for authority_id, count in counts.items()
+                if authority_id is not None
+            )
+        ),
+        # The end of the range is the start of the next month in Berlin.
+        resets_on=get_berlin_calendar_day(month_range.end),
+    )
+
+
+def _get_month_range(moment: datetime) -> UtcTimeRange:
+    return get_utc_range_of_berlin_month(get_berlin_calendar_month(moment))
