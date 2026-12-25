@@ -135,11 +135,13 @@ test("test_everything_works_with_the_keyboard_only", async ({ page }) => {
   await openUploadPage(page);
   const chooseButton = getButton(page, texts.chooseFilesButton);
 
+  // The wait starts some steps before Enter: the browser needs a moment
+  // until it reports file windows to the test.
+  const fileWindow = page.waitForEvent("filechooser");
   // From the last link of the menu, the next stop is the button.
   await page.getByRole("link", { name: "Profile" }).focus();
   await page.keyboard.press("Tab");
   await expect(chooseButton).toBeFocused();
-  const fileWindow = page.waitForEvent("filechooser");
   await page.keyboard.press("Enter");
   await (await fileWindow).setFiles([
     buildPhotoFile("a.png"),
