@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.86
+**Document Version:** 1.87
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -34,7 +34,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M00 Repository and Tooling | T-001 – T-013, T-383 – T-387 (18) | Clean repository, Python project, checks, hooks, frontend test setup |
 | M01 Backend Skeleton | T-014 – T-031 (18) | FastAPI app with `/health`, settings, logging, Problem Details, Docker |
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
-| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-457 (49) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
+| M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-457, T-460 (50) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
 | M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402, T-432 (50) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
@@ -55,7 +55,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394, T-459 (6) | Landing page, legal pages, legal checks, launch checklist, private repository |
 
-Total: 459 tasks.
+Total: 460 tasks.
 
 ## 3. Tasks
 
@@ -823,7 +823,15 @@ Total: 459 tasks.
   - Depends on: T-450, T-452
   - Read: RULES §10.4; MEMORY D-318, K-81
   - Learn: Finding a cause that is only on another computer
-  - Note: First step built on 2026-12-24, together with T-175 and T-176: the job `visual` prints the processor model and whether it has `avx2` and `avx512f`, before the tests. Next: compare these lines of green and red runs. That the processor is the cause is only a guess until then
+  - Note: First step built on 2026-12-24, together with T-175 and T-176: the job `visual` prints the processor model and whether it has `avx2` and `avx512f`, before the tests. Next: compare these lines of green and red runs. That the processor is the cause is only a guess until then. Second idea since 2026-12-25, also not proven: compare the names and sizes of the font files of old red and green runs, because Google can give a build another font file (MEMORY K-114)
+
+- [ ] **T-460** · Frontend: font files in the repository
+  - Part: frontend
+  - Done when: No build needs Google: the font files are in the repository and are loaded with `next/font/local`. They are the files that the baselines were made with, proven by their hashes, with their OFL licence files. The weights, subsets, unicode ranges, preload, fallback fonts and CSS variables stay the same. No baseline changes. No new package
+  - Depends on: T-450
+  - Read: UI_DESIGN §4, §16; DESIGN_HANDOFF §3.4; RULES §10.4; MEMORY K-114
+  - Learn: Builds that always give the same result
+  - Note: The first work of the next frontend package. The Noto Sans Bengali file of the baselines has 107,884 bytes; its hash is in MEMORY K-114
 
 
 ### M04 Continuous Integration
@@ -3870,3 +3878,4 @@ Total: 459 tasks.
 | 2026-12-25 | 1.84 | T-209, T-235 and T-236 done (one package, with the limit for uploads at the same time): plan and usage, view of an original page, deadline of the user (MEMORY D-226); Notes in T-219 (`is_letter_scanned`), T-239 (own time limit of the page for an upload) and T-317 (where the reminders are added) |
 | 2026-12-25 | 1.85 | T-210 and T-211 done (one package, with K-66 and K-105): subscription page, usage card, message after the profile completion, read-only banner (MEMORY D-327); new tasks T-458 (user-area navigation, before T-237, with K-83) and T-459 (landing page, before the launch); Notes in T-237, T-239, T-241, T-274, T-275, T-276 and T-283 (disabled actions of a read-only account); 459 tasks |
 | 2026-12-25 | 1.86 | T-458 done, with K-83 and the document titles (MEMORY D-328); Notes in T-237, T-240 and T-322: each adds its item to the navigation |
+| 2026-12-25 | 1.87 | New task T-460 (font files in the repository, the first work of the next frontend package, MEMORY K-114); Note in T-457 (compare the font files of old runs); 460 tasks |
