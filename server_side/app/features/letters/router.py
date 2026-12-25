@@ -16,9 +16,11 @@ from app.core.dependencies import (
     PlanUser,
     get_background_task_sender,
     get_clock,
+    get_download_token_store,
     get_encryption_keys,
     get_storage_adapter,
 )
+from app.core.download_tokens import DownloadTokenResponse, DownloadTokenStore
 from app.core.encryption import EncryptionKeys
 from app.core.exceptions import describe_problem_answer
 from app.core.pagination import (
@@ -30,7 +32,11 @@ from app.core.uploaded_file_checks import MAX_UPLOADED_FILES
 from app.features.letters import service
 from app.features.letters.constants import LETTER_PAGES_FIELD_NAME
 from app.features.letters.dependencies import UploadedLetterFiles
-from app.features.letters.schemas import LetterListItemResponse, LetterResponse
+from app.features.letters.schemas import (
+    LetterListItemResponse,
+    LetterResponse,
+    LetterUpdateRequest,
+)
 from app.integrations.storage.base import StorageAdapter
 
 router = APIRouter(tags=["letters"])
@@ -73,6 +79,10 @@ _UPLOAD_FORM_DESCRIPTION: Final[dict[str, Any]] = {
     operation_id="upload_letter",
     openapi_extra=_UPLOAD_FORM_DESCRIPTION,
     responses={
+        400: describe_problem_answer(
+            "The form is broken or cut off, or the body did not arrive within "
+            "2 minutes (`request_timeout`)."
+        ),
         413: describe_problem_answer(
             "A file is larger than 10 MB, or the whole request than 30 MB.",
             has_file_position=True,
@@ -103,6 +113,10 @@ async def upload_letter(
     answer has the status `queued`. An error about one file names its position,
     counted from 0. When the files cannot be stored, there is no letter and
     nothing counts (`503 service_unavailable`).
+
+    A user has only one upload at a time (`429 rate_limited`). When too many
+    users upload at once, the request waits up to 10 seconds, and then the
+    answer is `503 service_unavailable`. Both have a `Retry-After` header.
 
     Args:
         plan_user: The user who uploads.
@@ -185,3 +199,90 @@ async def get_letter(
         database_session, user_id=current_user.user.id, letter_id=letter_id
     )
     return LetterResponse.model_validate(letter, from_attributes=True)
+
+
+@router.patch(
+    "/letters/{letter_id}",
+    operation_id="update_letter",
+    responses={
+        404: describe_problem_answer("The user has no letter with this id."),
+        409: describe_problem_answer("The letter is not ready."),
+    },
+)
+async def update_letter(
+    letter_id: UUID,
+    letter_update_request: LetterUpdateRequest,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+) -> LetterResponse:
+    """Correct the deadline of a letter (API_DESIGN §4.5).
+
+    Access: User, also with a read-only account. A date sets the deadline of
+    the user, `null` removes it, and an empty body changes nothing. The date of
+    the AI always stays. A letter that is not ready gives `409 invalid_state`.
+
+    Args:
+        letter_id: The letter.
+        letter_update_request: The changes.
+        current_user: The user who asks.
+        database_session: The session of the request.
+
+    Returns:
+        The letter after the change.
+    """
+    letter = await service.update_letter(
+        database_session,
+        user_id=current_user.user.id,
+        letter_id=letter_id,
+        is_deadline_sent="user_deadline" in letter_update_request.model_fields_set,
+        user_deadline=letter_update_request.user_deadline,
+    )
+    return LetterResponse.model_validate(letter, from_attributes=True)
+
+
+@router.post(
+    "/letters/{letter_id}/pages/{letter_page_id}/download-token",
+    operation_id="create_letter_page_download_token",
+    responses={
+        404: describe_problem_answer("The user has no such page in this letter."),
+        409: describe_problem_answer(
+            "The page is not scanned for malware, or browsers cannot show it."
+        ),
+    },
+)
+async def create_letter_page_download_token(
+    letter_id: UUID,
+    letter_page_id: UUID,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    download_token_store: Annotated[
+        DownloadTokenStore, Depends(get_download_token_store)
+    ],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> DownloadTokenResponse:
+    """Create a one-time link to view an original page (API_DESIGN §1.8, §4.5).
+
+    Access: User, also with a read-only account. The browser shows the file and
+    does not save it. A page of another letter, a page of another user and an
+    unknown id give the same `404 not_found`. A page that was not scanned for
+    malware, or that is a HEIC image, gives `409 invalid_state`.
+
+    Args:
+        letter_id: The letter.
+        letter_page_id: The page of this letter.
+        current_user: The user who asks.
+        database_session: The session of the request.
+        download_token_store: Stores the token.
+        clock: Gives the end time of the token.
+
+    Returns:
+        The path of the download and its end time.
+    """
+    return await service.create_page_download_token(
+        database_session,
+        user_id=current_user.user.id,
+        letter_id=letter_id,
+        letter_page_id=letter_page_id,
+        download_token_store=download_token_store,
+        clock=clock,
+    )

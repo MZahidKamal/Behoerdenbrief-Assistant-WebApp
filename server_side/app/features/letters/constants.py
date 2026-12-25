@@ -4,6 +4,7 @@ The values match the CHECK constraints of the tables. Tests compare them with
 the database (`tests/integration/features/letters/`).
 """
 
+from datetime import date
 from enum import StrEnum
 from typing import Final
 
@@ -74,8 +75,36 @@ RETRYABLE_LETTER_ERROR_CODES: Final = frozenset(
     }
 )
 
+# The work reaches these steps and errors only when every page has passed the
+# malware scan. `INTERNAL_ERROR` and `LETTER_UNREADABLE` are not here on purpose:
+# they can come before or during the scan. Only `is_letter_scanned` uses them.
+STEPS_AFTER_MALWARE_SCAN: Final = frozenset(
+    {
+        LetterProcessingStep.READING,
+        LetterProcessingStep.TRANSLATING,
+        LetterProcessingStep.ANALYSING,
+    }
+)
+ERROR_CODES_AFTER_MALWARE_SCAN: Final = frozenset(
+    {
+        LetterErrorCode.AUTHORITY_NOT_SUPPORTED,
+        LetterErrorCode.TRANSACTION_LIMIT_REACHED,
+        LetterErrorCode.INVALID_LLM_OUTPUT,
+        LetterErrorCode.LLM_UNAVAILABLE,
+    }
+)
+
+# A deadline of the user outside this range is a typing error, for example the
+# year 0226.
+EARLIEST_USER_DEADLINE: Final = date(2000, 1, 1)
+LATEST_USER_DEADLINE: Final = date(2100, 12, 31)
+
 # The only field of the upload form (API_DESIGN §4.5).
 LETTER_PAGES_FIELD_NAME: Final = "pages"
+
+# The time for the whole body of an upload, from the first read. A slow client
+# keeps one of the few upload places, but never longer than this.
+LETTER_BODY_TIMEOUT_SECONDS: Final = 120.0
 
 # The time to encrypt and store all files of one upload together. The adapter
 # has its own limit per file, and ten slow files would add up.

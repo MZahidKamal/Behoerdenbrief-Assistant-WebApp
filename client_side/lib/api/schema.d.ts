@@ -687,6 +687,10 @@ export interface paths {
          *     counted from 0. When the files cannot be stored, there is no letter and
          *     nothing counts (`503 service_unavailable`).
          *
+         *     A user has only one upload at a time (`429 rate_limited`). When too many
+         *     users upload at once, the request waits up to 10 seconds, and then the
+         *     answer is `503 service_unavailable`. Both have a `Retry-After` header.
+         *
          *     Args:
          *         plan_user: The user who uploads.
          *         file_contents: The files, read after the access checks.
@@ -730,6 +734,121 @@ export interface paths {
          *         The letter.
          */
         get: operations["get_letter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update Letter
+         * @description Correct the deadline of a letter (API_DESIGN §4.5).
+         *
+         *     Access: User, also with a read-only account. A date sets the deadline of
+         *     the user, `null` removes it, and an empty body changes nothing. The date of
+         *     the AI always stays. A letter that is not ready gives `409 invalid_state`.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         letter_update_request: The changes.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The letter after the change.
+         */
+        patch: operations["update_letter"];
+        trace?: never;
+    };
+    "/api/v1/letters/{letter_id}/pages/{letter_page_id}/download-token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Letter Page Download Token
+         * @description Create a one-time link to view an original page (API_DESIGN §1.8, §4.5).
+         *
+         *     Access: User, also with a read-only account. The browser shows the file and
+         *     does not save it. A page of another letter, a page of another user and an
+         *     unknown id give the same `404 not_found`. A page that was not scanned for
+         *     malware, or that is a HEIC image, gives `409 invalid_state`.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         letter_page_id: The page of this letter.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         download_token_store: Stores the token.
+         *         clock: Gives the end time of the token.
+         *
+         *     Returns:
+         *         The path of the download and its end time.
+         */
+        post: operations["create_letter_page_download_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/plans": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Plans
+         * @description Show the plans that can be subscribed to (API_DESIGN §4.8).
+         *
+         *     Access: User, also with an incomplete profile or a read-only account. The
+         *     cheapest plan is first.
+         *
+         *     Args:
+         *         _current_user: Only here so that the login check runs.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The active paid plans with their current price.
+         */
+        get: operations["list_plans"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/billing/subscription": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Subscription
+         * @description Show the plan of the user and the usage of this month (API_DESIGN §4.8).
+         *
+         *     Access: User, also with an incomplete profile or a read-only account. A
+         *     read-only account has no usage. When its payment failed, the answer still
+         *     has the subscription, so the user can repair it.
+         *
+         *     Args:
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         clock: Decides which month it is and whether a trial has ended.
+         *
+         *     Returns:
+         *         The plan and the usage.
+         */
+        get: operations["get_subscription"];
         put?: never;
         post?: never;
         delete?: never;
@@ -917,6 +1036,54 @@ export interface components {
             display_name: string;
             /** Description */
             description: string | null;
+        };
+        /**
+         * AuthorityUsageResponse
+         * @description The letters of this month for one authority.
+         *
+         *     Attributes:
+         *         authority_id: The authority.
+         *         display_name: The name of the authority.
+         *         used_this_month: The letters that count.
+         *         remaining_this_month: The free places, never below 0.
+         */
+        AuthorityUsageResponse: {
+            /**
+             * Authority Id
+             * Format: uuid
+             */
+            authority_id: string;
+            /** Display Name */
+            display_name: string;
+            /** Used This Month */
+            used_this_month: number;
+            /** Remaining This Month */
+            remaining_this_month: number;
+        };
+        /**
+         * Currency
+         * @description The currencies of prices and invoices.
+         * @enum {string}
+         */
+        Currency: "EUR";
+        /**
+         * DownloadTokenResponse
+         * @description The answer of every route that creates a download token (API_DESIGN §1.8).
+         *
+         *     Attributes:
+         *         download_url: The path of the download with the token. It is hidden
+         *             when the object is printed, because the token works like a
+         *             password for this file.
+         *         expires_at: The moment when the token stops working.
+         */
+        DownloadTokenResponse: {
+            /** Download Url */
+            download_url: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -1304,6 +1471,24 @@ export interface components {
             created_at: string;
         };
         /**
+         * LetterUpdateRequest
+         * @description The changes of a letter. A missing field changes nothing.
+         *
+         *     Attributes:
+         *         user_deadline: The date of the user, from 2000-01-01 to 2100-12-31.
+         *             `null` removes it, so the date of the AI is valid again.
+         */
+        LetterUpdateRequest: {
+            /** User Deadline */
+            user_deadline?: string | null;
+        };
+        /**
+         * LimitScope
+         * @description What the monthly limit of a plan counts (PRD B-07).
+         * @enum {string}
+         */
+        LimitScope: "per_authority" | "total";
+        /**
          * NotificationSettingsResponse
          * @description The reminder settings in `GET /api/v1/me` (API_DESIGN §4.3).
          *
@@ -1464,6 +1649,53 @@ export interface components {
             email: string;
         };
         /**
+         * PaymentMethodType
+         * @description How a user pays. Only the type, never a number (SECURITY §14).
+         * @enum {string}
+         */
+        PaymentMethodType: "visa" | "mastercard" | "paypal" | "sepa_debit" | "other";
+        /**
+         * PlanListResponse
+         * @description All plans that a user can subscribe to.
+         *
+         *     Attributes:
+         *         items: The plans, the cheapest first. Can be empty.
+         */
+        PlanListResponse: {
+            /** Items */
+            items: components["schemas"]["PlanResponse"][];
+        };
+        /**
+         * PlanResponse
+         * @description One plan that a user can subscribe to.
+         *
+         *     Attributes:
+         *         id: The plan.
+         *         display_name: The name of the plan.
+         *         price_amount_cents: The current price per month in cents.
+         *         currency: The currency of the price.
+         *         transaction_limit: The letters per month.
+         *         limit_scope: Whether the limit counts in total or per authority.
+         *         chat_message_limit_per_letter: The messages a user can write per letter.
+         */
+        PlanResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+            /** Price Amount Cents */
+            price_amount_cents: number;
+            currency: components["schemas"]["Currency"];
+            /** Transaction Limit */
+            transaction_limit: number;
+            limit_scope: components["schemas"]["LimitScope"];
+            /** Chat Message Limit Per Letter */
+            chat_message_limit_per_letter: number;
+        };
+        /**
          * RegistrationRequest
          * @description The body of `POST /api/v1/registrations` (API_DESIGN §4.2).
          *
@@ -1546,6 +1778,98 @@ export interface components {
              * @constant
              */
             account_status: "verified";
+        };
+        /**
+         * SubscriptionOverviewResponse
+         * @description The plan and the usage of the user.
+         *
+         *     Attributes:
+         *         is_read_only: Whether the user can only read, because no plan is usable.
+         *         subscription: The usable subscription. For a read-only account the one
+         *             with a failed payment, or `null`.
+         *         usage: The usage of this month; `null` for a read-only account.
+         *         chat_message_limit_per_letter: The messages per letter; `null` for a
+         *             read-only account.
+         */
+        SubscriptionOverviewResponse: {
+            /** Is Read Only */
+            is_read_only: boolean;
+            subscription: components["schemas"]["SubscriptionResponse"] | null;
+            usage: components["schemas"]["UsageResponse"] | null;
+            /** Chat Message Limit Per Letter */
+            chat_message_limit_per_letter: number | null;
+        };
+        /**
+         * SubscriptionResponse
+         * @description The trial or the paid subscription of the user.
+         *
+         *     Attributes:
+         *         plan_name: The name of the plan.
+         *         is_trial: Whether it is the free trial.
+         *         subscription_status: The state of the subscription.
+         *         current_period_end: The end of the trial or of the paid period.
+         *         canceled_at: When the user canceled it, or `null`.
+         *         payment_method_type: Only the type, never a number; `null` for a trial.
+         *         price_amount_cents: The price that this user pays per month. It can
+         *             differ from the current price of the plan. `null` for a trial.
+         *         currency: The currency of the price; `null` for a trial.
+         */
+        SubscriptionResponse: {
+            /** Plan Name */
+            plan_name: string;
+            /** Is Trial */
+            is_trial: boolean;
+            subscription_status: components["schemas"]["SubscriptionStatus"];
+            /**
+             * Current Period End
+             * Format: date-time
+             */
+            current_period_end: string;
+            /** Canceled At */
+            canceled_at: string | null;
+            payment_method_type: components["schemas"]["PaymentMethodType"] | null;
+            /** Price Amount Cents */
+            price_amount_cents: number | null;
+            currency: components["schemas"]["Currency"] | null;
+        };
+        /**
+         * SubscriptionStatus
+         * @description The state of a trial or of a paid subscription.
+         *
+         *     A trial is only `trialing` or `expired`. A paid subscription is only
+         *     `active`, `past_due` or `canceled`.
+         * @enum {string}
+         */
+        SubscriptionStatus: "trialing" | "active" | "past_due" | "canceled" | "expired";
+        /**
+         * UsageResponse
+         * @description The limit and the used letters of this month.
+         *
+         *     Attributes:
+         *         limit_scope: Whether the limit counts in total or per authority.
+         *         transaction_limit: The letters per month, in total or per authority.
+         *         used_this_month: All letters of this month that count.
+         *         remaining_this_month: The free places, never below 0; `null` when the
+         *             limit counts per authority.
+         *         per_authority: One entry per authority with a letter this month, sorted
+         *             by name; `null` when the limit counts in total.
+         *         resets_on: The first day of the next month in Berlin.
+         */
+        UsageResponse: {
+            limit_scope: components["schemas"]["LimitScope"];
+            /** Transaction Limit */
+            transaction_limit: number;
+            /** Used This Month */
+            used_this_month: number;
+            /** Remaining This Month */
+            remaining_this_month: number | null;
+            /** Per Authority */
+            per_authority: components["schemas"]["AuthorityUsageResponse"][] | null;
+            /**
+             * Resets On
+             * Format: date
+             */
+            resets_on: string;
         };
         /**
          * UserAddressResponse
@@ -2400,6 +2724,28 @@ export interface operations {
                     "application/json": components["schemas"]["LetterResponse"];
                 };
             };
+            /** @description The form is broken or cut off, or the body did not arrive within 2 minutes (`request_timeout`). */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
             /** @description A file is larger than 10 MB, or the whole request than 30 MB. */
             413: {
                 headers: {
@@ -2523,6 +2869,201 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_letter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LetterUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterResponse"];
+                };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The letter is not ready. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_letter_page_download_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+                letter_page_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DownloadTokenResponse"];
+                };
+            };
+            /** @description The user has no such page in this letter. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The page is not scanned for malware, or browsers cannot show it. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_plans: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlanListResponse"];
+                };
+            };
+        };
+    };
+    get_subscription: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubscriptionOverviewResponse"];
                 };
             };
         };

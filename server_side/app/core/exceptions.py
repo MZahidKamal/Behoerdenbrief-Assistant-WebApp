@@ -50,6 +50,7 @@ class CommonErrorCode(StrEnum):
     ADMIN_SESSION_EXPIRED = "admin_session_expired"
     RECENT_LOGIN_REQUIRED = "recent_login_required"
     NOT_FOUND = "not_found"
+    REQUEST_TIMEOUT = "request_timeout"
     INVALID_STATE = "invalid_state"
     REQUEST_TOO_LARGE = "request_too_large"
     VALIDATION_FAILED = "validation_failed"

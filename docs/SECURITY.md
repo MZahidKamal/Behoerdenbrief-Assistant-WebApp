@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.49
+**Document Version:** 0.50
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -186,7 +186,9 @@ PDFs of knowledge sources (T-173, MEMORY D-220) pass steps 1 to 3 with these dif
 Letters (T-215, T-216, MEMORY D-225):
 
 - The access checks and the upload rate limit come before the first byte of the body. A stranger, a read-only account and a user over the limit cannot make the server read a file.
-- While the body arrives, the request holds no database connection and no lock, so slow clients cannot use up the connections.
+- While the body arrives or the request waits for an upload place, it holds no database connection and no lock, so slow clients cannot use up the connections.
+- The files are in memory, so only a few uploads run at the same time (§11). The whole body must arrive within 120 seconds, also when the client sends a little all the time. After that the answer is `400 request_timeout` and nothing is saved. The status is 400 on purpose: with the status for a timeout, a browser sends the whole upload again by itself, so one slow upload would take a place twice (MEMORY D-226).
+- An original page is given out only when the state of the letter proves the malware scan. The rule is in one function, `is_letter_scanned`; a state that it does not know counts as not scanned. The states: API_DESIGN §4.5 (MEMORY D-226).
 - The form may have only the field `pages`. Reading stops at the first wrong part and at the 11th file. A form whose end never arrives is refused, so no letter silently loses its last page.
 - The file name and the content type of the client are never used, stored, logged or returned. The library that reads the form writes no log lines, because its lines can hold parts of the body.
 - Until T-219 no worker scans letters. They stay encrypted and `queued`, and nothing reads them.
@@ -305,6 +307,8 @@ Redis-backed, applied in `core/rate_limit.py`; the groups and their windows are 
 | Failed MCP token checks | 10 per 15 minutes per IP address (the authentication limit above) |
 
 Values come from configuration (ARCHITECTURE §11) so they can be tuned without code changes. The window and the Redis-down rule of each limit are fixed in code. The MCP limits are added with the MCP server (T-292).
+
+**Letter uploads at the same time** (MEMORY D-226). A number per hour does not protect the memory of the server, because the files of an upload are in memory until they are stored. So each server process runs at most 4 uploads at the same time, and at most 1 per user (`core/upload_places.py`). These are constants and not in Redis: they belong to the memory of one process (MEMORY K-98, K-113). An upload takes its place after the access checks, the rate limit and the end of their database transaction, and before the first byte of the body. It gives the place back when the files are stored or the upload has failed, also after a time limit, a cancelled request or a client that went away. A second upload of the same user gets `429` at once, also while the first one waits. When all places are taken, a request waits up to 10 seconds and then gets `503`. Four slow clients can block the others for at most the 120 seconds of §8. With two server processes there are 8 places, and a user can have two.
 
 **Counting.** A request is counted in a fixed window (for example one minute). The counter lives in Redis under a key with the name of the limit, the number of the window and who is counted, and it is deleted at most one window length after its first request. A request over the limit gets `429 rate_limited` with `Retry-After`: the seconds until the window ends, rounded up. The identifier is never written to a log. The windows start at fixed times (UTC); the one-day window of the data export limit starts at 00:00 UTC.
 
@@ -531,3 +535,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-24 | 0.47 | §12: the check of every resolved IP address is built; new row "Requests of the crawler" (T-175, T-176, MEMORY D-221) |
 | 2026-12-24 | 0.48 | §10: how a crawled page is parsed safely, with our own reader on lxml instead of trafilatura (T-177, MEMORY D-078) |
 | 2026-12-25 | 0.49 | §7: rows before files for letters, no page on the disk before it is encrypted; §8: rules for the upload of letters (T-215, T-216, MEMORY D-225) |
+| 2026-12-25 | 0.50 | §8: 120 seconds for the body of an upload, an original page only after the malware scan; §11: letter uploads at the same time (T-235, MEMORY D-226) |

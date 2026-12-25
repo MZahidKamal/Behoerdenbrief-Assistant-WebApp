@@ -68,6 +68,7 @@ def test_common_error_code_has_all_documented_codes_when_enum_is_read() -> None:
         "admin_session_expired",
         "recent_login_required",
         "not_found",
+        "request_timeout",
         "invalid_state",
         "request_too_large",
         "validation_failed",

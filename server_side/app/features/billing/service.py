@@ -11,7 +11,7 @@ from app.core.date_and_time import convert_to_utc
 from app.features.billing import repository
 from app.features.billing.constants import PlanType, SubscriptionStatus
 from app.features.billing.models import Plan
-from app.features.billing.repository import SubscriptionWithPlan
+from app.features.billing.repository import OfferedPlan, SubscriptionWithPlan
 
 logger = logging.getLogger(__name__)
 
@@ -139,6 +139,48 @@ async def is_account_read_only(
         database_session, user_id, now
     )
     return current_subscription is None
+
+
+async def get_past_due_subscription(
+    database_session: AsyncSession, user_id: UUID
+) -> SubscriptionWithPlan | None:
+    """Get the paid subscription whose payment the user must repair.
+
+    It gives no access. Ask for it only when `get_current_subscription` finds
+    nothing, so that the user sees why the account is read-only.
+
+    Args:
+        database_session: The session to read with.
+        user_id: The account.
+
+    Returns:
+        The subscription with the status `past_due`, or `None`. With several:
+        the one that ends last, then the one with the greatest id.
+    """
+    subscriptions = await repository.list_subscriptions_with_plan(
+        database_session, user_id
+    )
+    return max(
+        (
+            subscription
+            for subscription in subscriptions
+            if subscription.subscription_status == SubscriptionStatus.PAST_DUE
+        ),
+        key=lambda subscription: (subscription.current_period_end, subscription.id),
+        default=None,
+    )
+
+
+async def list_offered_plans(database_session: AsyncSession) -> list[OfferedPlan]:
+    """List the plans that a user can subscribe to now (API_DESIGN §4.8).
+
+    Args:
+        database_session: The session to read with.
+
+    Returns:
+        The plans, the cheapest first.
+    """
+    return await repository.list_offered_plans(database_session)
 
 
 async def expire_ended_trials(database_session: AsyncSession, now: datetime) -> int:

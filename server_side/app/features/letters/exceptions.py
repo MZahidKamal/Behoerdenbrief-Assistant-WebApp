@@ -15,6 +15,33 @@ class LetterNotFoundError(AppException):
     title = "Letter not found"
 
 
+class InvalidLetterStateError(AppException):
+    """The action does not fit the state of the letter (API_DESIGN §3.3).
+
+    Args:
+        processing_status: The state that the letter has now. The answer names
+            it, so the frontend can load the letter again.
+    """
+
+    code = CommonErrorCode.INVALID_STATE
+    status = 409
+    title = "Invalid state"
+
+    def __init__(self, processing_status: str) -> None:
+        super().__init__(f"The letter is in the state {processing_status}.")
+
+
+class PageCannotBeShownError(AppException):
+    """The page has a file type that most browsers cannot show (HEIC)."""
+
+    code = CommonErrorCode.INVALID_STATE
+    status = 409
+    title = "Invalid state"
+
+    def __init__(self) -> None:
+        super().__init__("Browsers cannot show the file type of this page.")
+
+
 class LetterStorageUnavailableError(AppException):
     """The files could not be stored, so there is no letter.
 

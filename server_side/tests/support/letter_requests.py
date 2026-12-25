@@ -150,7 +150,12 @@ async def read_upload_state(engine: AsyncEngine, user_id: UUID) -> UploadState:
                 select(Transaction).where(Transaction.user_id == user_id)
             )
         ).all()
-        pages = await list_saved_pages(engine)
+        letter_ids = {letter.id for letter in letters}
+        pages = [
+            page
+            for page in await list_saved_pages(engine)
+            if page.letter_id in letter_ids
+        ]
         usage = await get_monthly_usage(session, user_id, NOW)
     return UploadState(
         letter_statuses=[letter.processing_status for letter in letters],

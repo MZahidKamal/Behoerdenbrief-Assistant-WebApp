@@ -9,6 +9,7 @@ So a route calls `read_uploaded_files` itself, after its checks. The size limit
 of the whole request (`request_size_limit.py`) also limits the memory here.
 """
 
+import asyncio
 from collections.abc import AsyncGenerator
 from typing import Final
 
@@ -35,8 +36,23 @@ class MalformedFormError(AppException):
         super().__init__("The form data is broken or not complete.")
 
 
+class UploadTimeoutError(AppException):
+    """The client sent its form too slowly, so the server stopped reading."""
+
+    # Not 408: after a 408 on a reused connection, Chrome sends the whole upload
+    # again by itself. It would take a second place and count twice for the
+    # upload rate limit (MEMORY D-226).
+    code = CommonErrorCode.REQUEST_TIMEOUT
+    status = 400
+    title = "Request timeout"
+
+
 async def read_uploaded_files(
-    request: Request, *, field_name: str, maximum_file_count: int
+    request: Request,
+    *,
+    field_name: str,
+    maximum_file_count: int,
+    maximum_seconds: float,
 ) -> list[bytes]:
     """Read all files of one form field into memory.
 
@@ -48,6 +64,8 @@ async def read_uploaded_files(
         request: The request; nothing has read its body yet.
         field_name: The name of the only allowed field.
         maximum_file_count: The most files that the field may have.
+        maximum_seconds: The time for the whole body, from the first read. It
+            also ends a client that sends one byte from time to time.
 
     Returns:
         The bytes of each file, in the order of the form.
@@ -57,6 +75,7 @@ async def read_uploaded_files(
             or an unknown field.
         TooManyPagesError: There are more files than allowed.
         MalformedFormError: The form is broken or cut off.
+        UploadTimeoutError: The body did not arrive in time.
     """
     # Another kind of body has no files, so we do not read it.
     media_type, _ = parse_options_header(request.headers.get("content-type"))
@@ -70,7 +89,10 @@ async def read_uploaded_files(
         maximum_file_count=maximum_file_count,
     )
     try:
-        await parser.parse()
+        async with asyncio.timeout(maximum_seconds):
+            await parser.parse()
+    except TimeoutError as error:
+        raise UploadTimeoutError from error
     except (MultiPartException, ClientDisconnect) as error:
         raise MalformedFormError from error
 

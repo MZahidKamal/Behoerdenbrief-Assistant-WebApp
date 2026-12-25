@@ -14,6 +14,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.background_task_sender import BackgroundTaskSender
 from app.core.database import commit_and_run_after_commit_callbacks, run_after_commit
 from app.core.date_and_time import Clock
+from app.core.download_tokens import (
+    FILE_NAME_ENDINGS,
+    DownloadDisposition,
+    DownloadTokenResponse,
+    DownloadTokenStore,
+    FileDownload,
+    create_download_token,
+)
 from app.core.encryption import EncryptionKeys
 from app.core.file_storage import (
     build_personal_file_path,
@@ -25,15 +33,19 @@ from app.features.authorities import service as authorities_service
 from app.features.authorities.service import AuthoritySummary
 from app.features.letters import repository
 from app.features.letters.constants import (
+    ERROR_CODES_AFTER_MALWARE_SCAN,
     LETTER_STORAGE_TIMEOUT_SECONDS,
     PROCESS_LETTER_TASK_NAME,
     RETRYABLE_LETTER_ERROR_CODES,
+    STEPS_AFTER_MALWARE_SCAN,
     LetterPageContentType,
     LetterProcessingStatus,
 )
 from app.features.letters.exceptions import (
+    InvalidLetterStateError,
     LetterNotFoundError,
     LetterStorageUnavailableError,
+    PageCannotBeShownError,
 )
 from app.features.letters.models import Letter
 from app.features.letters.repository import NewLetterPage
@@ -252,6 +264,136 @@ async def get_letter(
     if letter is None:
         raise LetterNotFoundError
     return await _build_letter_details(database_session, letter)
+
+
+async def update_letter(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    letter_id: UUID,
+    is_deadline_sent: bool,
+    user_deadline: date | None,
+) -> LetterDetails:
+    """Change the deadline of the user in one letter (PRD E-07).
+
+    The date of the AI is never changed. So the user can always go back to it.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+        letter_id: The letter.
+        is_deadline_sent: `False` when the request does not name the deadline.
+            Then nothing changes, because `None` alone means "remove it".
+        user_deadline: The new date, or `None` to remove it.
+
+    Returns:
+        The letter after the change.
+
+    Raises:
+        LetterNotFoundError: This user has no letter with this id.
+        InvalidLetterStateError: The letter is not ready.
+    """
+    is_refused = False
+    if is_deadline_sent:
+        is_refused = not await repository.set_user_deadline_of_ready_letter(
+            database_session,
+            letter_id=letter_id,
+            user_id=user_id,
+            user_deadline=user_deadline,
+        )
+
+    # This read also finds out why the change was refused.
+    letter = await get_letter(database_session, user_id=user_id, letter_id=letter_id)
+    if is_refused:
+        raise InvalidLetterStateError(letter.processing_status)
+    return letter
+
+
+def is_letter_scanned(
+    processing_status: str, processing_step: str | None, error_code: str | None
+) -> bool:
+    """Tell whether all pages of a letter have passed the malware scan.
+
+    This is the only place with this rule (SECURITY §8). A state that is not
+    named here counts as not scanned. When the background work changes the
+    moment of the scan, this function must change with it.
+
+    Args:
+        processing_status: The state of the letter.
+        processing_step: The last step of the work. It counts only while the
+            work runs, because a failed letter keeps its last step.
+        error_code: Why the work failed, or `None`.
+
+    Returns:
+        `True` only when the state proves the scan.
+    """
+    if processing_status == LetterProcessingStatus.READY:
+        return True
+    if processing_status == LetterProcessingStatus.PROCESSING:
+        return processing_step in STEPS_AFTER_MALWARE_SCAN
+    if processing_status == LetterProcessingStatus.FAILED:
+        return error_code in ERROR_CODES_AFTER_MALWARE_SCAN
+    return False
+
+
+async def create_page_download_token(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    letter_id: UUID,
+    letter_page_id: UUID,
+    download_token_store: DownloadTokenStore,
+    clock: Clock,
+) -> DownloadTokenResponse:
+    """Create a one-time token to view one original page (API_DESIGN §4.5).
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+        letter_id: The letter.
+        letter_page_id: The page of this letter.
+        download_token_store: Stores the token.
+        clock: Gives the end time of the token.
+
+    Returns:
+        The path of the download and its end time.
+
+    Raises:
+        LetterNotFoundError: This user has no such page in this letter.
+        InvalidLetterStateError: The page is not scanned for malware yet, or
+            the scan found something.
+        PageCannotBeShownError: The page is a HEIC image.
+    """
+    letter_with_page = await repository.find_letter_with_page_of_user(
+        database_session,
+        letter_page_id=letter_page_id,
+        letter_id=letter_id,
+        user_id=user_id,
+    )
+    if letter_with_page is None:
+        raise LetterNotFoundError
+    letter, letter_page = letter_with_page
+
+    if not is_letter_scanned(
+        letter.processing_status, letter.processing_step, letter.error_code
+    ):
+        raise InvalidLetterStateError(letter.processing_status)
+    if letter_page.content_type == LetterPageContentType.HEIC:
+        raise PageCannotBeShownError
+
+    # The user owns the page and it is scanned. Only now a token may exist,
+    # because whoever has it gets the file (SECURITY §7).
+    file_name_ending = FILE_NAME_ENDINGS[letter_page.content_type]
+    file_download = FileDownload(
+        bucket=StorageBucket.LETTERS,
+        storage_path=letter_page.storage_path,
+        content_type=letter_page.content_type,
+        file_name=f"letter_page_{letter_page.page_number}.{file_name_ending}",
+        disposition=DownloadDisposition.INLINE,
+    )
+    return await create_download_token(
+        file_download, download_token_store=download_token_store, clock=clock
+    )
 
 
 async def _save_letter_rows(

@@ -42,6 +42,7 @@ from app.core.security import (
     SupabaseAccessTokenVerifier,
     VerifiedAccessToken,
 )
+from app.core.upload_places import UploadPlaces
 from app.features.billing.service import is_account_read_only
 from app.features.users.constants import (
     LAST_ACTIVITY_UPDATE_INTERVAL,
@@ -280,6 +281,26 @@ def get_download_token_store(request: Request) -> DownloadTokenStore:
     if not isinstance(download_token_store, DownloadTokenStore):
         raise RuntimeError("the app has no download token store")
     return download_token_store
+
+
+def get_upload_places(request: Request) -> UploadPlaces:
+    """Return the upload places that `create_app` stored in the app state.
+
+    There is one object per app, so all requests of this process share it.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The places for uploads that run at the same time.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    upload_places = getattr(request.app.state, "upload_places", None)
+    if not isinstance(upload_places, UploadPlaces):
+        raise RuntimeError("the app has no upload places")
+    return upload_places
 
 
 def get_identity_hash_key(request: Request) -> SecretBytes:
