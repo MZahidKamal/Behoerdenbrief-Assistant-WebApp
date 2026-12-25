@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.38
+**Document Version:** 0.39
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -65,14 +65,14 @@ Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/
 
 **As built (basic part, §2.4; TASKS T-458, MEMORY D-328):** one navigation on every user page except S-08, inside the route guard and above the read-only banner. It is not on the auth pages, S-25 and the admin area.
 
-- **Items, in this order:** Home (S-09), Subscription (S-15), Profile (S-13) and, only for the role `admin`, Admin (S-17). A task that builds a new page adds its item to the one list in `client_side/features/users/user-navigation.ts`; there is no link to a page that is not built. The item of the open page, or of a page above it, is marked.
+- **Items, in this order:** Home (S-09), New letter (S-10), Subscription (S-15), Profile (S-13) and, only for the role `admin`, Admin (S-17). A task that builds a new page adds its item to the one list in `client_side/features/users/user-navigation.ts`; there is no link to a page that is not built. The item of the open page, or of a page above it, is marked.
 - **From 768 px:** a horizontal bar under the site header, as wide as the page content. It is not sticky. Items without space go to a second line.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
 │ [logo] Behördenbrief Assistant                                  Log out   EN ▾   [theme]    │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
-│  [i]▌Home    [i] Subscription    [i] Profile    ([i] Admin)                                 │
+│  [i]▌Home   [i] New letter   [i] Subscription   [i] Profile   ([i] Admin)                   │
 │                                                                                             │
 │  [Read-only banner, only when is_read_only]                                                 │
 │  Page title                                                                                 │
@@ -89,8 +89,8 @@ Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/
 │ Page title                 │
 │ content                    │
 ├───────────────────────────┤
-│  [i]        [i]       [i]  │  bottom bar
-│ Home  Subscription Profile │
+│ [i]   [i]     [i]     [i]  │  bottom bar
+│ Home  New   Subscr. Profile│  (full words in the app)
 └───────────────────────────┘
 ```
 
@@ -430,6 +430,15 @@ Phone:
 
 On the phone, `[…]` opens a Drawer with crop, retake and remove.
 **Tablet:** drop zone above the page list (one column); camera button shown when the device has a camera.
+**Built so far** (T-237, T-239, MEMORY D-329), as a basic page (§2.4): the info line, adding files, the list with up, down and remove, the tips and the sending. Rotate, crop, retake and dragging come with T-238, the look with the final design round.
+
+- Adding: "Choose files" everywhere, dropping with a mouse, "Take a photo" on touch devices. The type comes from the first bytes, like on the server. A refused file is named with its reason; the good ones stay. A file dropped beside the zone does nothing.
+- List: each entry is called "File 1", "File 2" …, because one PDF can hold several pages. A photo has a small picture; a PDF, and a HEIC photo that the browser cannot show, has an icon.
+- Sending: photos (JPEG, PNG) are drawn again (rotation, at most 4000 px, no metadata), then the limits of 10 MB per file and 30 MB together are checked. The page shows the progress and "Stop sending"; the list is locked. Another page of the app does not stop the upload.
+- Errors: the wrong file is marked in the list and the message stands above "Send". `transaction_limit_reached` and `account_read_only` have a link to S-15 (an alert, no dialog). `rate_limited` says that another upload may still be running.
+- Unknown result (connection lost, no answer in time, stopped by the user): the app looks for a new letter after 2, 5 and 10 seconds. Found → success. Not found → "The letter did not arrive", and the user can send again. The look failed → "We do not know whether the letter arrived" with "Check again"; "Send" stays off.
+- Success: the letter number and "Add another letter". T-241 replaces this with the way to S-12.
+- Read-only: the banner of §2.2 gives the reason; adding and sending are off.
 
 ### S-11 Letter history — `/letters`
 
@@ -862,3 +871,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-24 | 0.36 | S-16: the navigation has the link "Sources"; S-18: "Built so far" with the list and the three forms (TASKS T-199, T-200, MEMORY D-326) |
 | 2026-12-25 | 0.37 | S-15: "Built so far" with plan, usage and read-only part; S-08, S-09: message after the profile completion and usage card; §2.2: rule of `ReadOnlyBanner`; §1, §2.1: tasks T-459 (landing page) and T-458 (navigation); S-16, S-17: a failed reload keeps the open page (TASKS T-210, T-211, MEMORY K-66, K-105, D-327) |
 | 2026-12-25 | 0.38 | §2.1: the user-area navigation as built, a horizontal bar and a bottom bar; the sidebar waits for the final design round; §1.1, §8, S-08: the same; new §2.5: document titles (TASKS T-458, MEMORY D-328) |
+| 2026-12-25 | 0.39 | S-10: "Built so far" with the file list, the sending, the unknown result and the errors; §2.1: item "New letter" (TASKS T-237, T-239, MEMORY D-329) |
