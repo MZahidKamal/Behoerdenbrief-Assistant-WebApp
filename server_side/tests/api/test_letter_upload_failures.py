@@ -20,6 +20,7 @@ from app.features.billing.models import Subscription
 from app.features.letters import service
 from app.features.letters.constants import LETTER_STORAGE_TIMEOUT_SECONDS
 from app.features.letters.models import Letter
+from app.features.transactions.models import Transaction
 from app.features.transactions.repository import lock_monthly_limit_of_user
 from app.features.users.models import User
 from app.integrations.storage.base import StorageUnavailableError
@@ -366,7 +367,7 @@ async def test_upload_letter_deletes_the_files_when_the_letter_is_gone(
     allure.dynamic.story("PRD H-04")
 
     # Arrange: the user deletes the letter while its last file is stored.
-    _, header = await save_letter_user(test_database_engine, signing_key)
+    user_id, header = await save_letter_user(test_database_engine, signing_key)
 
     async def _delete_the_letter() -> None:
         if storage_adapter.upload_count == 3:
@@ -384,6 +385,13 @@ async def test_upload_letter_deletes_the_files_when_the_letter_is_gone(
     assert_problem(response, 404, "not_found", "Letter not found")
     assert storage_adapter.files == {}
     assert task_sender.sent_tasks == []
+
+    # Assert: it still counts, or deleting would be a way around the limit.
+    state = await read_upload_state(test_database_engine, user_id)
+    assert state == UploadState([], ["started"], 0, 1)
+    async with create_session_factory(test_database_engine)() as session:
+        letter_ids = (await session.scalars(select(Transaction.letter_id))).all()
+    assert letter_ids == [None]
 
 
 async def test_two_uploads_at_once_take_the_last_free_place_only_once(
