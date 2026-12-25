@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.87
+**Document Version:** 1.90
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -43,7 +43,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M09 LLM Integration | T-141 – T-166 (26) | Model adapters, fallback, prompts, token accounting, tool calling (registry, loop, tool-call log) |
 | M10 Knowledge Ingestion and Retrieval | T-167 – T-201 (35) | Admin adds sources; chunks, embeddings, hybrid search, search tool, seed sources of all launch authorities |
 | M11 Plans, Trial and Limits | T-202 – T-211 (10) | Plans, trial start, read-only, monthly limits |
-| M12 Letters and Explanation | T-212 – T-244, T-403 – T-415, T-458 (47) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
+| M12 Letters and Explanation | T-212 – T-244, T-403 – T-415, T-458, T-461 (48) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
 | M13 Reply | T-245 – T-283, T-416 – T-422 (46) | Bengali preview, letter chat and reply chat with tools, German letter PDF from the current header, versions, email, authority change, new letters without upload, dashboard lookup |
 | M14 MCP Server | T-284 – T-300 (17) | MCP server at `/mcp` and as a local command, access tokens, protection, MCP tests |
 | M15 Payments | T-301 – T-313 (13) | Stripe Checkout, Portal, webhooks, invoices |
@@ -824,14 +824,16 @@ Total: 460 tasks.
   - Read: RULES §10.4; MEMORY D-318, K-81
   - Learn: Finding a cause that is only on another computer
   - Note: First step built on 2026-12-24, together with T-175 and T-176: the job `visual` prints the processor model and whether it has `avx2` and `avx512f`, before the tests. Next: compare these lines of green and red runs. That the processor is the cause is only a guess until then. Second idea since 2026-12-25, also not proven: compare the names and sizes of the font files of old red and green runs, because Google can give a build another font file (MEMORY K-114)
+  - Note: Since T-460 every build has the same font files, so another file from Google is excluded for all later runs. This does not prove that the fonts were the cause of the old noise. If the noise comes back, the fonts are not the cause (MEMORY K-81)
 
-- [ ] **T-460** · Frontend: font files in the repository
+- [x] **T-460** · Frontend: font files in the repository
   - Part: frontend
   - Done when: No build needs Google: the font files are in the repository and are loaded with `next/font/local`. They are the files that the baselines were made with, proven by their hashes, with their OFL licence files. The weights, subsets, unicode ranges, preload, fallback fonts and CSS variables stay the same. No baseline changes. No new package
   - Depends on: T-450
   - Read: UI_DESIGN §4, §16; DESIGN_HANDOFF §3.4; RULES §10.4; MEMORY K-114
   - Learn: Builds that always give the same result
   - Note: The first work of the next frontend package. The Noto Sans Bengali file of the baselines has 107,884 bytes; its hash is in MEMORY K-114
+  - Note: Done on 2026-12-25 (MEMORY D-329): 21 files, their hashes in UI_DESIGN §16. A build without any network access passes, the old code fails the same test; no baseline changed
 
 
 ### M04 Continuous Integration
@@ -1549,6 +1551,7 @@ Total: 460 tasks.
   - Learn: Image formats from iPhones
   - Note: One package with T-134, and one function for all three image types (MEMORY D-213). Only the main image of a HEIC file is used. pi-heif is not used, because it is discontinued.
   - Note: Test also with one real HEIC photo from an iPhone without private content. The developer gives the photo for a local check; it never goes into the repository.
+  - Note: In the same hand check with the real iPhone: the bottom bar of the user area stands above the home indicator (MEMORY K-116), and a HEIC photo can be chosen and sent on `/upload` (T-239)
 
 - [x] **T-136** **[Check K-12, K-14]** · ClamAV in the worker
   - Part: backend
@@ -2497,29 +2500,42 @@ Total: 460 tasks.
   - Learn: A navigation that grows with the app
   - Note: Done on 2026-12-25 (MEMORY D-328): a bar under the header from 768 px and a bottom bar below it, in place of the sidebar of SCREENS §2.1, which waits for the final design round; with K-83 and an own document title for every page. A task that builds a new page adds its item to `userNavigationItems` (T-237, T-240, T-322)
 
-- [ ] **T-237** · Frontend: add pages
+- [x] **T-237** · Frontend: add pages
   - Part: frontend
-  - Done when: Add pages by camera, file picker or drag and drop (no authority selection); page list; component tests
+  - Done when: Add pages by camera, file picker or drag and drop (no authority selection); page list with "up", "down" and "remove"; component tests
   - Depends on: T-211, T-216, T-458
   - Read: PRD U-01–U-04, U-08; SCREENS S-10
   - Learn: File inputs and camera capture in the browser
   - Note: For a read-only account (`is_read_only` of `GET /me`) the way to a new letter is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327). Add the item "New letter" to `userNavigationItems` (`client_side/features/users/user-navigation.ts`, MEMORY D-328)
+  - Note: Done on 2026-12-25 as a basic page, with T-239 (MEMORY D-329). "Remove" and the buttons "up" and "down" came here from T-238
 
 - [ ] **T-238** · Frontend: edit pages
   - Part: frontend
-  - Done when: Reorder, remove, rotate and crop pages; component tests
-  - Depends on: T-237
-  - Read: PRD U-05–U-06; SCREENS S-10
+  - Done when: Rotate and crop a photo, take it again, and reorder the pages by dragging; component tests
+  - Depends on: T-239
+  - Read: PRD U-04–U-06; SCREENS S-10; MEMORY D-329
   - Learn: Image editing with canvas
+  - Note: Comes after T-239 since 2026-12-25 (decision of the reviewer), so that the page works from the first day. "Remove", "up" and "down" are built in T-237. The files and their order are in `letter-upload-store.ts`; a photo is drawn in `letter-picture-drawing.ts`
 
-- [ ] **T-239** · Frontend: compress and submit
+- [x] **T-239** · Frontend: compress and submit
   - Part: frontend
   - Done when: HEIC handling, image compression, size and page checks, submit with progress, limit and read-only messages; component tests
-  - Depends on: T-238
+  - Depends on: T-237
   - Read: PRD U-07, U-09; API_DESIGN §4.5; SCREENS S-10
   - Learn: Client-side compression and upload progress
   - Note: For a read-only account (`is_read_only` of `GET /me`) the submit button is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: Chrome shows an early answer of the server only after it has sent the whole body, or after the connection is closed. So the page needs its own time limit for an upload and must not wait only for the answer of the server (MEMORY D-226)
+  - Note: Done on 2026-12-25 (MEMORY D-329): sending with progress, own time limits and the check after an unknown result. Open: a browser can send an upload a second time by itself (MEMORY K-115); T-461 solves it
+
+- [ ] **T-461** · Backend and frontend: one click makes one letter
+  - Part: backend
+  - Done when: One click on "Send" gives at most one letter, also when the browser sends the upload twice. The page creates one random key and sends it with the upload. After "not arrived" or an unknown result, the next click with the same files in the same order uses the same key again; only a changed list or a clear refusal by the server gives a new key. The server stores the key per user: the same key of the same user returns the letter that already exists, creates no second letter, stores no second set of files and does not count for the monthly limit again; the same key of another user has no effect on the first user. Two requests with the same key at the same time also give only one letter, enforced by the database and not only by a check in the code. Tests for each of these rules, and one for a letter that reaches the list only after the last look
+  - Depends on: T-239
+  - Read: MEMORY K-115, D-225, D-226, D-329; API_DESIGN §1.9, §4.5; DATA_MODEL §5; PRD B-07; SECURITY §8, §11
+  - Learn: Requests that are safe to send twice (idempotency)
+  - Note: High risk; must be done before the launch
+  - Note: To decide in this task: how long a key is kept, and how it is deleted with the letter and the account
+  - Note: To check in this task: whether the look at `GET /letters` after a lost connection can become simpler, and whether it can then tell a letter from another device apart
 
 - [ ] **T-240** · Frontend: letter history
   - Part: frontend
@@ -2538,6 +2554,7 @@ Total: 460 tasks.
   - Note: For a read-only account (`is_read_only` of `GET /me`) the retry button is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: This is the first S-12 frontend task. It starts only after the developer approved the S-12 sketch and the arrangement is in SCREENS S-12 (MEMORY D-320)
   - Note: Use `usePollingQuery` with `getBackgroundStatuses: (letter) => [letter.processing_status]`. After a retry, put the `202` letter into the cache with `setQueryData`; polling then starts again by itself (MEMORY D-147).
+  - Note: Replaces the success part of `/upload` (`LetterArrivedCard.tsx`, only the letter number and a button for the next letter) with the way to the letter page. After a lost connection the new letter is known only from `GET /letters`; its `id` must then go into the state of `letter-upload-store.ts` too (MEMORY D-329)
 
 - [ ] **T-242** · Frontend: explanation
   - Part: frontend
@@ -3579,6 +3596,7 @@ Total: 460 tasks.
   - Read: SECURITY §12
   - Learn: Content Security Policy
   - Note: `connect-src` must allow `NEXT_PUBLIC_SUPABASE_URL`: the browser calls Supabase Auth for login, logout and token refresh (MEMORY D-145). It must also allow `https://*.ingest.de.sentry.io`: the browser sends Sentry errors there when `NEXT_PUBLIC_SENTRY_DSN` is set (MEMORY D-302).
+  - Note: `img-src` must allow `blob:`: the small pictures of `/upload`, and the drawing of the photos before sending, use object URLs of the chosen files (MEMORY D-329)
 
 - [ ] **T-371** · Security tests
   - Part: backend
@@ -3677,7 +3695,7 @@ Total: 460 tasks.
 - [ ] **T-382** · Launch checklist
   - Part: other
   - Done when: Every other task in this file is done; all success criteria of PRD §11 checked and documented; no open check in MEMORY §3.1 blocks launch; Stripe live mode switched on by the developer; all documents in `docs/` up to date
-  - Depends on: T-378, T-381, T-356, T-371, T-459
+  - Depends on: T-378, T-381, T-356, T-371, T-459, T-461
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
 
@@ -3879,3 +3897,6 @@ Total: 460 tasks.
 | 2026-12-25 | 1.85 | T-210 and T-211 done (one package, with K-66 and K-105): subscription page, usage card, message after the profile completion, read-only banner (MEMORY D-327); new tasks T-458 (user-area navigation, before T-237, with K-83) and T-459 (landing page, before the launch); Notes in T-237, T-239, T-241, T-274, T-275, T-276 and T-283 (disabled actions of a read-only account); 459 tasks |
 | 2026-12-25 | 1.86 | T-458 done, with K-83 and the document titles (MEMORY D-328); Notes in T-237, T-240 and T-322: each adds its item to the navigation |
 | 2026-12-25 | 1.87 | New task T-460 (font files in the repository, the first work of the next frontend package, MEMORY K-114); Note in T-457 (compare the font files of old runs); 460 tasks |
+| 2026-12-25 | 1.88 | T-460, T-237 and T-239 done (MEMORY D-329); T-239 comes before T-238: "remove", "up" and "down" belong to T-237, T-238 keeps rotate, crop, retake and dragging; Notes in T-135 (iPhone check), T-241 (success part), T-370 (`blob:` for images) and T-457 (fonts) |
+| 2026-12-25 | 1.89 | New task T-461 (one click makes one letter, high risk, before the launch, MEMORY K-115), linked in T-239 and in the launch checklist T-382; 461 tasks |
+| 2026-12-26 | 1.90 | T-461: the same files after "not arrived" or an unknown result keep their key; a test for the letter that arrives late (MEMORY K-115) |

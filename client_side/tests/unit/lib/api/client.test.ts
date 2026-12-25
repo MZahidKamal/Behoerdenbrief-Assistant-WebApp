@@ -348,7 +348,30 @@ describe("sendApiRequest: errors", () => {
   });
 
   it.each([
-    ["an HTML page", "<html>Bad Gateway</html>", 502],
+    [0, 0],
+    [9, 9],
+    [-1, null],
+    [1.5, null],
+    ["1", null],
+    [undefined, null],
+  ])(
+    "test_send_api_request_reads_file_position_%s_as_%s",
+    async (sentPosition, readPosition) => {
+      fetchMock.mockResolvedValue(
+        createJsonResponse(
+          { code: "file_too_large", file_position: sentPosition },
+          413,
+        ),
+      );
+
+      const apiError = await catchApiError(sendApiRequest("/api/v1/letters"));
+
+      expect(apiError.filePosition).toBe(readPosition);
+    },
+  );
+
+  it.each([
+    ["an HTML page","<html>Bad Gateway</html>", 502],
     ["JSON without code", JSON.stringify({ title: "Bad Gateway" }), 502],
     ["JSON with an empty code", JSON.stringify({ code: "" }), 500],
     ["a JSON list", JSON.stringify(["error"]), 500],

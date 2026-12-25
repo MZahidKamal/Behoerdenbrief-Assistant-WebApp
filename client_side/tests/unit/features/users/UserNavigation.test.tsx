@@ -100,13 +100,14 @@ afterEach(() => {
 });
 
 describe("UserNavigation", () => {
-  it("test_render_user_navigation_shows_three_links_for_user", () => {
+  it("test_render_user_navigation_shows_four_links_for_user", () => {
     // Act
     render(buildUserNavigation());
 
     // Assert
     expect(readLinks()).toEqual([
       { text: navigationTexts.homeLink, path: "/dashboard", mark: "page" },
+      { text: navigationTexts.newLetterLink, path: "/upload", mark: null },
       {
         text: navigationTexts.subscriptionLink,
         path: "/subscription",
@@ -124,7 +125,7 @@ describe("UserNavigation", () => {
     render(buildUserNavigation());
 
     // Assert
-    expect(readLinks()).toHaveLength(4);
+    expect(readLinks()).toHaveLength(5);
     expect(readLinks().at(-1)).toEqual({
       text: navigationTexts.adminLink,
       path: "/admin/authorities",
@@ -140,7 +141,7 @@ describe("UserNavigation", () => {
     render(buildUserNavigation());
 
     // Assert
-    expect(readLinks()).toHaveLength(3);
+    expect(readLinks()).toHaveLength(4);
   });
 
   it("test_render_user_navigation_is_named_landmark_with_list", () => {
@@ -153,7 +154,7 @@ describe("UserNavigation", () => {
     });
     expect(navigation).not.toBeNull();
     expect(screen.queryAllByRole("list")).toHaveLength(1);
-    expect(screen.queryAllByRole("listitem")).toHaveLength(3);
+    expect(screen.queryAllByRole("listitem")).toHaveLength(4);
   });
 
   it("test_render_user_navigation_hides_icons_from_screen_readers", () => {
@@ -163,6 +164,7 @@ describe("UserNavigation", () => {
     // Assert
     const icons = Array.from(container.querySelectorAll("a svg"));
     expect(icons.map((icon) => icon.getAttribute("aria-hidden"))).toEqual([
+      "true",
       "true",
       "true",
       "true",
@@ -182,6 +184,7 @@ describe("UserNavigation", () => {
     ).not.toBeNull();
     expect(readLinks().map(({ text }) => text)).toEqual([
       "হোম",
+      "নতুন চিঠি",
       "সাবস্ক্রিপশন",
       "প্রোফাইল",
       "অ্যাডমিন",
@@ -192,6 +195,7 @@ describe("UserNavigation", () => {
     ["/subscription", navigationTexts.subscriptionLink],
     ["/subscription/invoices", navigationTexts.subscriptionLink],
     ["/profile", navigationTexts.profileLink],
+    ["/upload", navigationTexts.newLetterLink],
   ])("test_user_navigation_marks_one_item_on_%s", (pathname, markedText) => {
     // Arrange
     fakeNavigation.pathname = pathname;
@@ -208,9 +212,9 @@ describe("UserNavigation", () => {
     render(buildUserNavigation());
 
     // Assert
-    const [homeLink, subscriptionLink] = screen.queryAllByRole("link");
+    const [homeLink, newLetterLink] = screen.queryAllByRole("link");
     expect(Array.from(homeLink.classList)).toContain("font-medium");
-    expect(Array.from(subscriptionLink.classList)).toContain("font-normal");
+    expect(Array.from(newLetterLink.classList)).toContain("font-normal");
   });
 
   it("test_user_navigation_marks_no_item_on_page_with_similar_path", () => {

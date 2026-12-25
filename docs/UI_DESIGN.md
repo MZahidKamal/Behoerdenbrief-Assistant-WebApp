@@ -1,7 +1,7 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.29
+**Document Version:** 0.30
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -119,7 +119,7 @@ Every text pair below was computed against WCAG 2.2 AA (text at least 4.5:1, UI 
 
 | Item | Value |
 |---|---|
-| Fonts | **Geist** (Latin text, German umlauts), **Instrument Serif** (English titles), **Noto Sans Bengali** (Bengali text and titles), **Geist Mono** (numbers, codes, dates, reference numbers) and **Tiro Bangla** (the accent word of a Bengali title), loaded with `next/font/google` (§16) |
+| Fonts | **Geist** (Latin text, German umlauts), **Instrument Serif** (English titles), **Noto Sans Bengali** (Bengali text and titles), **Geist Mono** (numbers, codes, dates, reference numbers) and **Tiro Bangla** (the accent word of a Bengali title), loaded from files in the repository with `next/font/local` (§16) |
 | Font stack | Text: `Geist, "Noto Sans Bengali", system-ui, sans-serif`; English titles: `"Instrument Serif", "Noto Sans Bengali", serif` |
 | Base size | **14 px** body text (`text-body`); hints, labels and meta data 13 px (`text-small`). The v1.1 rule "never below 14 px for content" was a look rule; it is no longer binding (MEMORY D-294, D-298) |
 | Line height | English as `spec.md` §5.3; Bengali never below 1.6 (Bengali conjuncts and vowel signs need room), raised to the next whole pixel where `spec.md` is lower (MEMORY D-297 Q3) |
@@ -375,12 +375,38 @@ Every data area has these states. Texts come from the message files.
 
 | Topic | Rule |
 |---|---|
-| Font loading | `next/font/google` downloads the fonts at build time and serves them from our own domain, so the browser never calls Google and the frontend CSP needs no font host (SECURITY §12, TASKS T-370) |
+| Font loading | The 21 font files are in the repository (`client_side/app/fonts/`, one folder per family with its licence `OFL.txt`) and load with `next/font/local` from our own domain. No build and no browser calls Google, and the frontend CSP needs no font host (SECURITY §12, TASKS T-370, T-460). Each subset is a file of its own with a unicode range; the browser loads it only when a text needs it. The hashes are in the table below; `font-definitions.test.ts` checks them. A new font file needs new hashes in both places and new visual baselines |
 | Font subsets and weights | Geist, Geist Mono and Instrument Serif load only the `latin` and `latin-ext` (umlauts, ß) subsets; Noto Sans Bengali and Tiro Bangla only the `bengali` subset. Only the weights and styles of Design System v2.1 `spec.md` §5.3 load (TASKS T-436, MEMORY D-298). Geist Mono and Tiro Bangla are not preloaded, because few texts use them |
 | Font display | `display: swap`, so text is visible at once with the fallback font |
 | Images | Letter page thumbnails are made in the browser from the selected files; no large images on public pages; icons are SVG |
 | Code | Components are added only when needed (§9.1); heavy parts (the crop tool, the PDF preview frame) load only on the screens that use them |
 | Targets | Largest Contentful Paint under 2.5 s, layout shift under 0.1 and interaction delay under 200 ms on a mid-range phone (Core Web Vitals "good") **(verify with Lighthouse before launch)** |
+
+**Font files** (TASKS T-460; SHA-256). They are the files that the visual baselines were made with. Cyrillic, Vietnamese and the symbols were declared before too; the browser loads them only for such letters.
+
+| File in `client_side/app/fonts/` | SHA-256 |
+|---|---|
+| `geist/geist-cyrillic-ext.woff2` | `b7a545bbb08256bd809f11cfe66d88da3e22d169ea4407737b1ef0ec1ed3d791` |
+| `geist/geist-cyrillic.woff2` | `6129fc8571c3e0cb0a4c41f5160c974a843b055009dc4ad8858bd808e18a2d86` |
+| `geist/geist-vietnamese.woff2` | `f689f638f29fff460a2d5749edb5d5c38d7bef0389f32032d871f23fc6ebb008` |
+| `geist/geist-latin-ext.woff2` | `58a6b173d5ca1dec92166ea3c6cb1a84a4144556d10928ac14e8e6b40e4787bd` |
+| `geist/geist-latin.woff2` | `9b6f5ff45b278c744b5f379a2c4ecbaf858a842b8eaf82ac8d21b699ca16c608` |
+| `geist-mono/geist-mono-cyrillic-ext.woff2` | `e27f657e38d52887baa3b6b2f812bef93dfdd356f0810e40edd4ee284cc7e9f6` |
+| `geist-mono/geist-mono-cyrillic.woff2` | `75b3bedbebc35f347c0ae3b416aa871941555357e7b0f83767eb5987875589ed` |
+| `geist-mono/geist-mono-symbols2.woff2` | `d67e4a94ba498635f764ddca7d1ec4271f5642f032eb24b426764480f66f8497` |
+| `geist-mono/geist-mono-vietnamese.woff2` | `16e1d48b6dd29eb240aec5db36184eb182933c082cd43de7f35af686d58087d2` |
+| `geist-mono/geist-mono-latin-ext.woff2` | `745994b5cd950ec201b66526375f057d540847cccfc70f4f24f5f571d26d3923` |
+| `geist-mono/geist-mono-latin.woff2` | `5f3d6ad60f29d6cb708414ec6887163d63bf197377ef5417d2483ff31ace6c3b` |
+| `instrument-serif/instrument-serif-italic-latin-ext.woff2` | `a04fc7ed18a8037149ce0bfda58076709d8e0840e136ed00abbdc196b7992443` |
+| `instrument-serif/instrument-serif-italic-latin.woff2` | `6ee678c33f388dd7ba59700ebea635deb98821baafd817b09891f7927177f702` |
+| `instrument-serif/instrument-serif-latin-ext.woff2` | `a8c4bd7cd7073180e740d2d83a616b5cb0845579b73207eeafeae8532e70c901` |
+| `instrument-serif/instrument-serif-latin.woff2` | `60c06664b5a95c7de6cc3e00d1f9034d78bd1e40b564016b241674449a067d4d` |
+| `noto-sans-bengali/noto-sans-bengali-bengali.woff2` | `d8cebde0595ce46cfbf85911792fc7cb5525d8ba61e1a2f8979cb4389d40c948` |
+| `noto-sans-bengali/noto-sans-bengali-latin-ext.woff2` | `85c9d29c51eac14ad63c004c90a538d5f231ffe3ee0755ea2b8c029ccf08a4ff` |
+| `noto-sans-bengali/noto-sans-bengali-latin.woff2` | `58c6bc805295744df0cf1c11a2fab1f9aabc5edeabfd0cb32a5705e19967f006` |
+| `tiro-bangla/tiro-bangla-italic-bengali.woff2` | `f0c28b95ce37f2ca0147dad28d0556bac42a7b615107c8033938819392c594c8` |
+| `tiro-bangla/tiro-bangla-italic-latin-ext.woff2` | `f4b068e61629cd340aa6e9088204e0e573c9eac63686b4b31edf0433c19fa05f` |
+| `tiro-bangla/tiro-bangla-italic-latin.woff2` | `92fe98104822bc7c54411151b984595d3bfc4715d40ce37fe9efb7f82360c8bf` |
 
 ## 17. Illustrations and Images
 
@@ -462,3 +488,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-23 | 0.27 | §7.3: the navigation rail of the admin area as built, with the "Admin" label on top; type scale: `text-display` is also the title of the admin 2FA gate and the 404 page (TASKS T-449, T-447, MEMORY D-324) |
 | 2026-12-25 | 0.28 | §9.3: `ReadOnlyBanner` as built and the new `ProgressBar` (TASKS T-210, T-211, MEMORY D-327) |
 | 2026-12-25 | 0.29 | §7.2: the user-area navigation as built, a bar under the header and a bottom bar; the sidebar is planned for the final design round (TASKS T-458, MEMORY D-328) |
+| 2026-12-25 | 0.30 | §4, §16: the font files are in the repository and load with `next/font/local`; table with their hashes (TASKS T-460, MEMORY K-114, D-329) |

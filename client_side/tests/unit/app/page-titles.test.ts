@@ -14,6 +14,7 @@ import { generateMetadata as generateCompleteProfileMetadata } from "@/app/(user
 import { generateMetadata as generateDashboardMetadata } from "@/app/(user)/dashboard/page";
 import { generateMetadata as generateProfileMetadata } from "@/app/(user)/profile/page";
 import { generateMetadata as generateSubscriptionMetadata } from "@/app/(user)/subscription/page";
+import { generateMetadata as generateUploadMetadata } from "@/app/(user)/upload/page";
 import { generateMetadata as generateAuthoritiesMetadata } from "@/app/admin/authorities/page";
 import { generateMetadata as generateSourcesMetadata } from "@/app/admin/sources/page";
 import type { SupportedLocale } from "@/i18n/locale-settings";
@@ -53,6 +54,7 @@ describe("generateMetadata of the pages", () => {
     ["dashboard", generateDashboardMetadata],
     ["profile", generateProfileMetadata],
     ["subscription", generateSubscriptionMetadata],
+    ["letterUpload", generateUploadMetadata],
     ["adminAuthorities", generateAuthoritiesMetadata],
     ["adminKnowledgeSources", generateSourcesMetadata],
   ] as const)(

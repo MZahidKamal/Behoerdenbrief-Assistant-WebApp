@@ -27,6 +27,7 @@ import {
 } from "@/lib/supabase";
 import { isSecondFactorRequired } from "@/lib/second-factor-session";
 import { clearSentryUser } from "@/lib/sentry/sentry-user";
+import { runSessionDataCleanups } from "@/lib/session-data-cleanup";
 
 /**
  * Whether the session is known yet, and whether a user is logged in.
@@ -158,6 +159,7 @@ export function AuthSessionProvider({ children }: AuthSessionProviderProps) {
           )
         ) {
           queryClient.clear();
+          runSessionDataCleanups();
           clearSentryUser();
         }
         lastKnownUserIdReference.current = nextUserId;

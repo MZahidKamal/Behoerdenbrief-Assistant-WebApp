@@ -39,35 +39,13 @@ const cacheLifeSpy = vi.hoisted(() => vi.fn());
 
 vi.mock("next/cache", () => ({ cacheLife: cacheLifeSpy }));
 
-// The calls of the fake font loaders, as loader name and options. The
-// layout calls each loader once, when its module loads, before any test
-// runs; a plain list keeps the calls, whatever happens to mock state.
-const fontLoaderCalls = vi.hoisted(
-  () => [] as { loaderName: string; options: object }[],
-);
-
-// Fake font loaders. Each gives only the CSS variable class that the
-// layout uses, and records the options the layout passed.
-vi.mock("next/font/google", () => {
-  const buildFakeFontLoader =
-    (loaderName: string, variable: string) => (options: object) => {
-      fontLoaderCalls.push({ loaderName, options });
-      return { variable };
-    };
-  return {
-    Geist: buildFakeFontLoader("Geist", "geist-variable"),
-    Geist_Mono: buildFakeFontLoader("Geist_Mono", "geist-mono-variable"),
-    Instrument_Serif: buildFakeFontLoader(
-      "Instrument_Serif",
-      "instrument-serif-variable",
-    ),
-    Noto_Sans_Bengali: buildFakeFontLoader(
-      "Noto_Sans_Bengali",
-      "noto-sans-bengali-variable",
-    ),
-    Tiro_Bangla: buildFakeFontLoader("Tiro_Bangla", "tiro-bangla-variable"),
-  };
-});
+// Fake font loader. It gives only the CSS variable class that the layout
+// uses; font-definitions.test.ts checks the options of every font.
+vi.mock("next/font/local", () => ({
+  default: (options: { variable?: string }) => ({
+    variable: options.variable?.replace("--font-", "").concat("-variable"),
+  }),
+}));
 
 // getLocale gives the test's language. getTranslations uses the real
 // translator with the message file of that language.
@@ -245,75 +223,4 @@ describe("generateMetadata", () => {
     // Assert
     expect(metadata.title).toBe("Behördenbrief Assistant");
   });
-});
-
-// The options of each font of Design System v2.1 (spec.md §5.3; MEMORY
-// D-294, D-298): only the weights, styles and subsets the app uses.
-const expectedFontOptions: {
-  loaderName: string;
-  options: object;
-}[] = [
-  {
-    loaderName: "Geist",
-    options: {
-      subsets: ["latin", "latin-ext"],
-      weight: ["300", "400", "500", "600"],
-      display: "swap",
-      variable: "--font-geist",
-    },
-  },
-  {
-    loaderName: "Geist_Mono",
-    options: {
-      subsets: ["latin", "latin-ext"],
-      weight: ["400", "500"],
-      display: "swap",
-      preload: false,
-      variable: "--font-geist-mono",
-    },
-  },
-  {
-    loaderName: "Instrument_Serif",
-    options: {
-      subsets: ["latin", "latin-ext"],
-      weight: "400",
-      style: ["normal", "italic"],
-      display: "swap",
-      variable: "--font-instrument-serif",
-    },
-  },
-  {
-    loaderName: "Noto_Sans_Bengali",
-    options: {
-      subsets: ["bengali"],
-      weight: ["300", "400", "500"],
-      display: "swap",
-      variable: "--font-noto-sans-bengali",
-    },
-  },
-  {
-    loaderName: "Tiro_Bangla",
-    options: {
-      subsets: ["bengali"],
-      weight: "400",
-      style: "italic",
-      display: "swap",
-      preload: false,
-      variable: "--font-tiro-bangla",
-    },
-  },
-];
-
-describe("font loaders", () => {
-  for (const { loaderName, options } of expectedFontOptions) {
-    it(`test_root_layout_loads_${loaderName}_with_v2_1_options`, () => {
-      // Act
-      const optionsOfLoader = fontLoaderCalls
-        .filter((fontLoaderCall) => fontLoaderCall.loaderName === loaderName)
-        .map((fontLoaderCall) => fontLoaderCall.options);
-
-      // Assert: one call with exactly these options.
-      expect(optionsOfLoader).toEqual([options]);
-    });
-  }
 });

@@ -102,7 +102,7 @@ for (const locale of endToEndLocales) {
     // In both languages, unlike a Bengali h2 (S-13 v2.3 spec.md §2).
     await expect(page.locator("main h1 ~ p").first()).toHaveCSS(
       "font-family",
-      /^"?Instrument Serif/,
+      /^instrumentSerif,/,
     );
   });
 

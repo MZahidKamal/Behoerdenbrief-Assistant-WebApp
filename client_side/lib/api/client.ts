@@ -213,6 +213,11 @@ export type ApiErrorFields = {
   instance: string | null;
   /** Field errors of a `422 validation_failed`; empty otherwise. */
   fieldErrors: ApiFieldError[];
+  /**
+   * The wrong file of an upload, counted from 0 in the order of the request
+   * (`file_position`, API_DESIGN §3.1); left out or null otherwise.
+   */
+  filePosition?: number | null;
 };
 
 /** Code of an ApiError when the API could not be reached. */
@@ -232,6 +237,7 @@ export class ApiError extends Error {
   readonly detail: string | null;
   readonly instance: string | null;
   readonly fieldErrors: ApiFieldError[];
+  readonly filePosition: number | null;
 
   /**
    * Create an API error.
@@ -249,6 +255,7 @@ export class ApiError extends Error {
     this.detail = fields.detail;
     this.instance = fields.instance;
     this.fieldErrors = fields.fieldErrors;
+    this.filePosition = fields.filePosition ?? null;
   }
 }
 
@@ -274,9 +281,14 @@ function getApiBaseUrl(): string {
 /**
  * Join the base URL and the path.
  * The path must start with exactly one "/". Then the host always comes
- * from the base URL, so the token can never go to another server.
+ * from the base URL, so the token can never go to another server. Only for
+ * the two ways to send a request; not exported from `lib/api/index.ts`.
+ *
+ * @param path - Full API path, for example `/api/v1/letters`.
+ * @returns The full URL.
+ * @throws Error when the path does not start with one "/".
  */
-function buildRequestUrl(path: string): string {
+export function buildRequestUrl(path: string): string {
   if (!path.startsWith("/") || path.startsWith("//")) {
     throw new Error("The API path must start with a single '/'.");
   }
@@ -316,6 +328,13 @@ function readFieldErrors(errorsValue: unknown): ApiFieldError[] {
     }
   }
   return fieldErrors;
+}
+
+/** Read the position of a wrong file; anything but 0, 1, 2 … gives null. */
+function readFilePosition(filePositionValue: unknown): number | null {
+  return Number.isInteger(filePositionValue) && Number(filePositionValue) >= 0
+    ? Number(filePositionValue)
+    : null;
 }
 
 /** Read the response body as JSON, or give the invalid-JSON mark. */
@@ -367,6 +386,7 @@ async function createApiErrorFromResponse(
     detail: readOptionalString(responseBody, "detail"),
     instance: readOptionalString(responseBody, "instance"),
     fieldErrors: readFieldErrors(responseBody.errors),
+    filePosition: readFilePosition(responseBody.file_position),
   });
 }
 
@@ -457,7 +477,20 @@ export async function sendApiRequest(
       fieldErrors: [],
     });
   }
+  return readApiResponse(response);
+}
 
+/**
+ * Read the answer of the API. Only for the two ways to send a request,
+ * `sendApiRequest` and `uploadToApi`; not exported from `lib/api/index.ts`.
+ *
+ * @param response - The answer.
+ * @returns The body as JSON; `undefined` for `204` and for a `202` without a
+ *   body.
+ * @throws ApiError when the API answered with an error or the answer is not
+ *   valid.
+ */
+export async function readApiResponse(response: Response): Promise<unknown> {
   // Error status: turn the Problem Details into an ApiError.
   if (!response.ok) {
     throw await createApiErrorFromResponse(response);
