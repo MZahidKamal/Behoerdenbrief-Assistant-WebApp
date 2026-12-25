@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.82
+**Document Version:** 1.83
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -2232,41 +2232,45 @@ Total: 457 tasks.
   - Read: DATA_MODEL §3.12, §4, §7, §8; SECURITY §5.6; ARCHITECTURE §11.1; MEMORY D-252
   - Learn: Matching encrypted values with a keyed hash
 
-- [ ] **T-215** · `POST /letters`: request and checks
+- [x] **T-215** · `POST /letters`: request and checks
   - Part: backend
   - Done when: Multipart parsing (`pages` only, no authority), Plan user, upload rate limit, file checks, total monthly limit (`transaction_limit_reached`); nothing is stored yet on errors; no unencrypted page of a letter is ever written to a disk, also not to a temporary file, proven by a test; API tests for all error codes
   - Depends on: T-213, T-207, T-206, T-133, T-080
   - Read: API_DESIGN §4.5; PRD U-08
   - Learn: Validating multipart uploads
+  - Note: Done on 2026-12-25: `app/core/uploaded_form.py` reads the form only into memory and only after the access checks and the rate limit, so a stranger cannot make the server read a body. The error answer has `file_position` (API_DESIGN §3.1, MEMORY D-225)
   - Note: Use `check_uploaded_files` of `app/core/uploaded_file_checks.py` in a thread. Its errors have the codes of API_DESIGN §4.5 and `file_position`, the place of the wrong file in the list, counted from 0 (more than 10 files: 10). The API answer does not have the position yet; this task decides how the frontend learns it (MEMORY D-213).
   - Note: **Must be solved here:** Starlette (1.10.0) writes an uploaded file of more than 1 MiB to a temporary file on the disk (`MultiPartParser.spool_max_size`). A letter page would then lie on a disk without encryption (SECURITY §5.2). Keep the files in memory, and prove it with a test (MEMORY D-220)
   - Note: FastAPI reads the whole form before the login and role checks run. So a stranger can make the server read a body. The protection is the limit of 30 MB per request and the general rate limit per IP address. Decide here whether this is enough for letters (MEMORY D-220)
   - Note: FastAPI silently takes the last value of a repeated field. The admin routes refuse it with `refuse_repeated_form_fields`; here only `pages` may repeat (MEMORY D-220)
   - Note: `check_total_monthly_limit` (T-207) holds a lock of the user until the end of the database transaction. So the check and the insert of T-216 are in one short transaction, and the slow file checks happen before it (MEMORY D-224)
 
-- [ ] **T-216** · `POST /letters`: create transaction and letter
+- [x] **T-216** · `POST /letters`: create transaction and letter
   - Part: backend
   - Done when: Transaction (authority not yet known), letter and pages are created; pages stored encrypted; `process_letter` (empty task for now) enqueued after commit; `202` response; API tests
   - Depends on: T-215, T-131, T-036, T-123
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.1 steps 1–6
   - Learn: Transactions spanning database and storage
+  - Note: Done on 2026-12-25: the rows are saved before the files, so a stored file always has a row that names it. A failed upload deletes its files and its letter, and its transaction becomes `failed` (ARCHITECTURE §7.1, MEMORY D-225; known limit K-112)
   - Note: The storage is not part of the database transaction: a file that was uploaded before a rolled back transaction stays without a row. The caller deletes it when the transaction fails. An upload that ends at the time limit can be stored too, although it raised an error. This task decides how leftover files are found (MEMORY D-212)
   - Note: The storage adapter is already in the app state: use `get_storage_adapter` (T-140). Code that calls `create_download_token` checks the ownership of the file first (MEMORY D-215)
   - Note: Call `check_total_monthly_limit` and insert the transaction row in the same short database transaction, or two uploads at once can both take the last free place. No slow work, such as a file check, between them (MEMORY D-224)
 
-- [ ] **T-217** · `GET /letters`
+- [x] **T-217** · `GET /letters`
   - Part: backend
   - Done when: Paginated history items as in API_DESIGN §4.5; API tests
   - Depends on: T-216, T-026
   - Read: API_DESIGN §4.5
   - Learn: List responses
+  - Note: Done on 2026-12-25: `latest_version_number` is always `null` and `is_sent` always `false` until the reply table exists (T-247, MEMORY D-225)
 
-- [ ] **T-218** · `GET /letters/{letter_id}`
+- [x] **T-218** · `GET /letters/{letter_id}`
   - Part: backend
   - Done when: Detail response with `authority` (`null` until recognised), `authority_recognition_confidence`, `authority_changed_by_user_at` and explanation (`null` until ready); another user's letter → 404; API tests
   - Depends on: T-217
   - Read: API_DESIGN §4.5, §2.3
   - Learn: Nested response schemas
+  - Note: Done on 2026-12-25: without the fields whose data nothing writes yet; each owning task has a note (`translation` T-408, `explanation` T-230, `explanation_chat` T-416, `is_header_confirmed` T-409, `can_change_authority` T-280) (MEMORY D-225)
 
 - [ ] **T-409** · Letter header API
   - Part: backend
@@ -2274,6 +2278,7 @@ Total: 457 tasks.
   - Depends on: T-218, T-405
   - Read: API_DESIGN §4.5; PRD E-11, E-12
   - Learn: Versioned resources in a REST API
+  - Note: `GET /letters/{letter_id}` does not have `is_header_confirmed` yet; this task adds it (API_DESIGN §4.5, MEMORY D-225)
   - Note: `letters.letter_date` follows the current version (API_DESIGN §4.5), but only for an uploaded letter. A composed letter never has a value there, and a CHECK refuses one (DATA_MODEL §3.5, MEMORY D-222)
 
 - [ ] **T-411** · Build cases from each confirmed header version
@@ -2296,6 +2301,8 @@ Total: 457 tasks.
   - Depends on: T-216, T-138, T-135
   - Read: ARCHITECTURE §7.1 step 7a
   - Learn: Multi-step tasks with status updates
+  - Note: `process_letter` is now a placeholder in `features/letters/tasks.py`: it has its final name and argument, changes nothing and is not made with `create_background_task`. So all uploaded letters stay `queued`. This task replaces it and registers the kind of work; then the job for stuck work also sends the letters that wait since before (MEMORY D-225)
+  - Note: A letter whose upload failed and could not be cleaned up stays `queued`, and one or more of its files are missing in the storage. This task ends such a letter with `internal_error`, not with a retry without end; its transaction then becomes `failed` and does not count (MEMORY D-225)
   - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
   - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273). In both cases, child rows of the letter are written only at the end of the work or in short transactions of their own, because saving a child row locks the letter weakly until the commit, and a user who deletes the letter would wait for the AI work; a test deletes the letter while the work runs.
   - Note: The scan uses `ClamdMalwareScannerAdapter` (T-138, MEMORY D-214). An infected file is deleted and the letter fails with `malware_detected`. The delays between the retries must together be longer than a restart and a reload of the scanner (measured: 7 s and 11 s) and than the first download of the signatures (23 s with a fast connection, minutes with a slow one). A file that is "not fully scanned" is handled like a refused file, never like a clean one; proposal: `letter_unreadable`, to be confirmed in this task.
@@ -2353,6 +2360,7 @@ Total: 457 tasks.
   - Depends on: T-405, T-406, T-407, T-153
   - Read: RAG §1, §7.5, §8.1
   - Learn: Guardrails for marked output
+  - Note: `GET /letters/{letter_id}` does not have `translation` yet; this task adds it, `null` until this step is done (API_DESIGN §4.5, MEMORY D-225)
   - Note: The model reads the letter with `&lt;` and `&gt;` in place of `<` and `>` (RAG §7.2). Before the guardrail compares a `reference_value` with the letter, it turns both back in the model answer (MEMORY D-075)
 
 - [ ] **T-223** · Tools `list_authorities` and `get_authority_details`
@@ -2412,6 +2420,7 @@ Total: 457 tasks.
   - Depends on: T-229, T-228
   - Read: RAG §7; DATA_MODEL `letter_explanations`
   - Learn: Generation step of RAG
+  - Note: `GET /letters/{letter_id}` does not have `explanation` yet; this task adds it, `null` until the letter is ready (API_DESIGN §4.5, MEMORY D-225)
 
 - [ ] **T-231** · Guardrails for the explanation
   - Part: backend
@@ -2442,6 +2451,7 @@ Total: 457 tasks.
   - Depends on: T-233
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.4
   - Learn: Safe deletion while work is running
+  - Note: The letter can be deleted while its upload still stores files. The upload looks for its letter again at the end, deletes all its files when the letter is gone and answers `404 not_found`. So the deletion here needs no lock against the upload (MEMORY D-225)
 
 - [ ] **T-413** · Deletion and export of headers, translations and cases
   - Part: backend
@@ -2562,6 +2572,7 @@ Total: 457 tasks.
   - Read: DATA_MODEL `reply_documents`, §5, §11
   - Learn: Protecting finished records with triggers
   - Note: Open point, to decide before the code of this task: the trigger must not block the re-encryption (T-348). It lets only the columns named in DATA_MODEL §5 change on a locked document, and `german_text_encrypted` and `pdf_storage_path` are not among them. But the re-encryption rewrites all encrypted columns and files (SECURITY §5.3). T-404 has the same open point (MEMORY D-222)
+  - Note: The letter history always answers `latest_version_number: null` and `is_sent: false`, because there was no reply table (`list_letters` in `features/letters/service.py`). This task reads both from the new table, with one query per page of the list (MEMORY D-225)
 
 - [ ] **T-248** · Prompt and schema: reply preview
   - Part: backend
@@ -2802,6 +2813,7 @@ Total: 457 tasks.
   - Depends on: T-278, T-227
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.1 step 10; DATA_MODEL §5; PRD E-09
   - Learn: Redoing part of a pipeline safely when the user corrects the AI
+  - Note: `GET /letters/{letter_id}` does not have `can_change_authority` yet; this task adds it (API_DESIGN §4.5, MEMORY D-225)
 
 - [ ] **T-281** · Authority change: reset and new explanation
   - Part: backend
@@ -2832,6 +2844,7 @@ Total: 457 tasks.
   - Depends on: T-246, T-253, T-254, T-256
   - Read: API_DESIGN §4.5; RAG §7.5, §7.8; MEMORY D-254
   - Learn: Two chats on one table
+  - Note: `GET /letters/{letter_id}` does not have `explanation_chat` yet; this task adds it (API_DESIGN §4.5, MEMORY D-225)
   - Note: No task of its own: this task only adds the letter chat, with its `chat_kind` and its service function, to the one chat task of T-256, because both chats use `letter_chat_messages.processing_status` (RULES §4.4, MEMORY D-274).
   - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted, with the same cleaning function as in T-255 (MEMORY D-075)
 
@@ -3293,6 +3306,7 @@ Total: 457 tasks.
   - Depends on: T-337, T-234, T-308, T-320
   - Read: ARCHITECTURE §7.4
   - Learn: Deleting data across features
+  - Note: An upload can still run while the account is deleted. It saves its rows first and its files after them, and it checks the account only at its start. So this task must find a letter that appears after the deletion began, for example with a second look at the end (MEMORY D-225)
 
 - [ ] **T-339** · Data export: table and endpoints
   - Part: backend
@@ -3820,3 +3834,4 @@ Total: 457 tasks.
 | 2026-12-25 | 1.80 | Notes in T-205, T-308, T-329 and T-330: two rules that the database does not check, so the service checks them and a test proves it (MEMORY D-223) |
 | 2026-12-25 | 1.81 | Notes in T-308 and T-309: an upsert must not list the columns that a trigger keeps (MEMORY D-223) |
 | 2026-12-25 | 1.82 | T-205, T-206, T-207 and T-208 done (one package): trial start, read-only status, monthly limits and the end of a trial (MEMORY D-224); `send_trial_ending_emails` moved from T-208 to T-314; Notes in T-209 (which functions to use), T-215 and T-216 (one short transaction), T-227 (short transaction, plan that ends before the recognition), T-233 and T-282 (retry and the limit), T-308 (`past_due`) |
+| 2026-12-25 | 1.83 | T-215, T-216, T-217 and T-218 done (one package): upload, history and detail of a letter (MEMORY D-225); Notes in T-219 (placeholder, letters with missing files), T-408, T-409, T-230, T-280 and T-416 (fields of the detail answer), T-247 (fields of the history), T-234 and T-338 (deletion while an upload runs) |

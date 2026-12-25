@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.04
+**Document Version:** 2.05
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -1044,6 +1044,21 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Rules in the task prompt. The limits protect the costs of the AI, and nobody may lose paid access by a late message.
 - Alternatives: none, the prompt had no open question.
 - Details: DATA_MODEL §5; API_DESIGN §2.2, §4.3; ARCHITECTURE §7.6; TASKS T-205 – T-209, T-215, T-216, T-227, T-233, T-282, T-308, T-314; MEMORY D-197, D-223, K-70
+
+#### D-225 · 2026-12-25 · T-215 – T-218: upload, history and detail of a letter
+- Decision (reviewer), before the body: Plan user and upload rate limit come first, then the transaction of these checks ends. The route declares no form parameter and reads the form itself, because FastAPI reads a declared form before every check.
+- Decision (reviewer), form: only into memory. Chosen in the work: our own small parser on top of Starlette, which never makes an `UploadFile`, because each of them has a temporary file. It also refuses a form without its end; the library accepts one and loses the last file.
+- Decision (reviewer), rows first: limit check, letter, transaction and pages with their final paths in one short transaction, then the files. So a crash never leaves a file that no row knows. `file_storage.py` can build a path before the upload.
+- Decision (reviewer), failure while storing (one limit of 120 seconds for all files): all possible files are deleted, then letter deleted and transaction `failed`, answer 503. Chosen in the work: when a file cannot be deleted, the rows stay, because only they know its path. The same clean-up runs after an unexpected error and when the request is cancelled.
+- Chosen in the work: the letter is read again after the files. When the user has deleted it meanwhile, its files are deleted and the answer is 404.
+- Decision (reviewer): one uploaded file is one `letter_pages` row, also a PDF with more pages. Errors about one file have `file_position` in the answer; this now also shows on the admin PDF routes, which use the same errors.
+- Decision (reviewer), `process_letter`: a placeholder without `create_background_task`, so the job for stuck work does not touch the waiting letters until T-219.
+- Chosen in the work, sending a task: a sender in the app state behind a Protocol (`BackgroundTaskSender`), with its own connection and a limit of 3 seconds per network step. Without it, a Redis that never answers blocked the request for more than 40 seconds; now about 6 seconds. The answer is 202 in both cases (D-057, D-274).
+- Decision (reviewer), detail: fields without data are left out, not `null`; `latest_version_number` and `is_sent` of the history have fixed values until T-247.
+- Two exceptions to RULES in this route: more than one transaction per request (§4.2) and a task without `create_background_task` (§4.4, only until T-219).
+- Reason: Rules in the task prompt. A letter holds the most private data of the app, so no unencrypted page may reach a disk and no file may be without a row.
+- Alternatives: none, the prompt had no open question.
+- Details: API_DESIGN §3.1, §4.5; ARCHITECTURE §7.1; SECURITY §7, §8; TASKS T-215 – T-219, T-230, T-234, T-247, T-280, T-338, T-408, T-409, T-416; MEMORY D-212, D-213, D-220, D-224, K-98, K-112
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -2249,6 +2264,9 @@ Status: `open` until checked; then `done` with result and date.
 | K-108 | `build_chunks` dropped a heading without text ("Einkommensgrenze 565 Euro im Monat", "Frist: ein Monat") and the end of a title over 150 characters, so their words were in no chunk (T-181) | Done: every word of the cleaned blocks is in a title or a content of a chunk; tests with random texts keep it so (RAG §5.1). The first version of the fix failed for a source without text; now it gives an empty list, as T-184 needs it for `empty_content`. 2026-12-25 |
 | K-109 | `clean_pages` removes first or last lines of pages that differ only in their numbers, so amounts such as "Haushalt mit 2 Personen: 700 Euro" can be lost (T-179) | To fix in the first commit of the package with T-178, before anything uses this function; the rule is in the note of T-178 |
 | K-110 | The seed finds an authority by its name, so an authority that an admin has renamed is inserted again: after "Jobcenter" was renamed, the next seed gave seven authorities instead of six (proven on 2026-12-25, T-204) | To solve with T-192, before the seed also adds sources; plans do not have this problem (D-223) |
+| K-111 | One local test run ended with `OSError: [WinError 121]` in the setup of an API test, in the fixture `test_database_engine` (connection to the TestDB, 2026-12-25). It passed when run again, and two later full runs did not show it | If it comes back, run with `--tb=long` and note the step |
+| K-112 | A file of a letter can stay in the storage without a row: when the storage saves it after our time limit of 120 seconds and also after our delete (T-216) | Known limit, accepted. The file is encrypted, and its path is in no row and no answer (D-225) |
+| K-113 | The files of an upload, up to 30 MB, lie in the memory of the API while it runs, and the encryption needs more. Measured on 2026-12-25 in the local `server` container with 18 uploads of 30 MB, one after the other: one upload adds up to 80 MiB; the process needs about 210 MiB between uploads and reached 346 MiB, because Python does not free the memory at once. No steady growth. Uploads at the same time were not measured and add up | To consider with the hosting decision (K-98): choose the memory of the server for several uploads at once, or limit how many run at the same time |
 
 ## 4. Models and Evaluation Results
 
@@ -2511,3 +2529,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-25 | 2.02 | D-223 (five billing tables and the seed of the two launch plans, T-202 – T-204); K-110 (a renamed authority is inserted again by the seed) new, to solve with T-192 |
 | 2026-12-25 | 2.03 | D-223: triggers keep five columns of subscriptions, invoices and plans |
 | 2026-12-25 | 2.04 | D-224 (trial start, read-only status, monthly limits and the end of a trial, T-205 – T-208); D-161 (lean checks and mutations, RULES §1.5 and §10.5) |
+| 2026-12-25 | 2.05 | D-225 (upload, history and detail of a letter, T-215 – T-218); K-111 (`WinError 121` in a test run), K-112 (a late file without a row), K-113 (memory of one upload) |
