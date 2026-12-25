@@ -50,6 +50,10 @@ HTTPCORE_LOGGER_NAME = "httpcore"
 # repeat values of the file, so text of a letter (SECURITY §15).
 PYPDF_LOGGER_NAME = "pypdf"
 
+# The library that finds the files in an upload form. Its warnings about a
+# broken form can repeat bytes of the request, so of a letter (SECURITY §15).
+FORM_PARSER_LOGGER_NAME = "python_multipart"
+
 # The id of the request that is running now, or None outside a request.
 # A context variable is like a global variable, but each request has its own
 # value. So two requests at the same time never see each other's id.
@@ -397,6 +401,7 @@ def configure_logging(settings: Settings) -> None:
     logging.getLogger(HTTPX_LOGGER_NAME).setLevel(logging.WARNING)
     logging.getLogger(HTTPCORE_LOGGER_NAME).setLevel(logging.WARNING)
 
-    # Our code says in its own words that a PDF is not allowed. pypdf uses no
-    # level above ERROR, so this turns its lines off.
+    # Our code says in its own words that a PDF or a form is not allowed. Both
+    # libraries use no level above ERROR, so this turns their lines off.
     logging.getLogger(PYPDF_LOGGER_NAME).setLevel(logging.CRITICAL)
+    logging.getLogger(FORM_PARSER_LOGGER_NAME).setLevel(logging.CRITICAL)

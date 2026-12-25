@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.22
+**Document Version:** 1.23
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -434,12 +434,20 @@ client_side/
 
 ```
 1.  Browser: add pages (camera/file/drag & drop), preview, compress (no authority selection)
-2.  POST letter → router verifies JWT, rate limit, file type and size
-3.  transactions.service: check account is not read-only and, for plans with a total limit, the total monthly limit
-    (via billing.service; plans with a per-authority limit are checked after recognition, step 7a2)
-    → create transaction (started, authority not yet known)
-4.  letters.service: save pages to private bucket, create letter (status: queued)
-5.  Enqueue process_letter → respond 202 with letter ID
+2.  POST letter (MEMORY D-225):
+      a. JWT, plan user and rate limit; no byte of the body is read before. The database transaction of these
+         checks ends, so a slow client holds no connection and no lock
+      b. the form is read only into memory, never into a temporary file → file size, type and page count
+3.  One short database transaction, committed before any file is stored:
+      a. transactions.service: account not read-only and, for plans with a total limit, the total monthly limit
+         (via billing.service; plans with a per-authority limit are checked after recognition, step 7a2)
+      b. letter (status: queued), its transaction (started, authority not yet known), its pages with their
+         final storage paths
+4.  Files encrypted and stored under these paths, one time limit of 120 seconds for all files
+      → failed: all files of the letter deleted, then in one transaction letter deleted and transaction failed
+        (not counted) → 503. Clean-up failed too: the letter stays queued, step 7 ends it
+      → letter deleted by the user meanwhile: its files deleted → 404
+5.  Enqueue process_letter → respond 202 with the letter (queue not reachable: also 202, the letter stays queued)
 6.  Browser polls letter status every few seconds
 7.  Worker (process_letter):
       a. status: processing, step: scanning  → ClamAV scans every page; infected → failed (malware_detected)
@@ -1118,7 +1126,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Service | Build / image | Command | Port | Notes |
 |---|---|---|---|---|
 | `redis` | Official `redis` image | default | 6379 | Healthcheck with `redis-cli ping` |
-| `server` | `./server_side` | API with `--reload` | 8000 | `env_file: server_side/.env`; source code mounted as volume for auto-reload; `depends_on: redis (healthy)`; healthcheck on `/health` |
+| `server` | `./server_side` | API with `--reload` | 8000 | `env_file: server_side/.env`; source code mounted as volume for auto-reload; `server_side/seed` mounted read-only at `/app/seed`, so a seed command in the container reads the current files; `depends_on: redis (healthy)`; healthcheck on `/health` |
 | `worker` | `./server_side` (same image) | The command of §12.2 (Beat embedded, two processes) | — | `env_file: server_side/.env`; source mounted read-only, no reload: after a change of backend code `docker compose restart worker`; `depends_on: redis (healthy)`; exactly one instance: the fixed `container_name` refuses `--scale worker=2`; `stop_grace_period: 30s`; no healthcheck, because nothing waits for it (MEMORY D-272) |
 | `client` | `./client_side` | `npm run dev` | 3000 | `env_file: client_side/.env.local`; `DEVELOPMENT_FILE_WATCH_POLL_INTERVAL_MS: "1000"` (file polling, MEMORY D-126); port only on `127.0.0.1`; source mounted; `node_modules` and `.next` kept in the container (anonymous volumes); `init: true`; `depends_on: server (healthy)`; healthcheck on `/` with `node` |
 | `clamav` | `./server_side/clamav` | `start-clamd.sh` | — | Scans files for the worker on port 3310, which is not published. Only in the network `malware_scan`; volume `clamav_signatures` read-only; `/tmp` in memory; limit 2 GiB; healthcheck with our `check-clamd.sh` |
@@ -1425,3 +1433,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-24 | 1.20 | §13.3: the `visual` job prints the processor model, `avx2` and `avx512f` before the tests (T-457, MEMORY K-81) |
 | 2026-12-24 | 1.21 | §3.1, §7.3: our own reader on lxml instead of trafilatura; §4.2: the modules from a page to its chunks; §11.1: the three chunk settings are optional and are checked at the start (T-177, T-179 – T-181, MEMORY D-078) |
 | 2026-12-25 | 1.22 | §7.6, §12.2: trial in the transaction of the completed profile, command `start_missing_trials`, time of `expire_trials`, read-only does not wait for the job, how the limits are checked; §4.3, §7.6, §9.2: `send_trial_ending_emails` belongs to T-314 (T-205 – T-208, MEMORY D-224) |
+| 2026-12-25 | 1.23 | §7.1: new order of the upload (access before the body, rows before files, clean-up after a failure); §12.3: the folder `server_side/seed` is shared with the `server` container (T-215 – T-218, MEMORY D-225) |

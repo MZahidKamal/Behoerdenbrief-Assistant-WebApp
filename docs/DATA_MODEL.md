@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.37
+**Document Version:** 0.38
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -1145,7 +1145,7 @@ Only these transitions are allowed; services reject all others.
 | `reply_documents.document_status` | `draft → locked → sent` (no way back) |
 | `reply_documents.email_delivery_status` | `NULL → queued` ("Email me" or first "send again"); `queued → sent`; `queued → failed`; `failed → queued` and `sent → queued` ("send again", API_DESIGN §4.6) |
 | `knowledge_sources.indexing_status` | `pending → processing → indexed`; `pending → failed`; `processing → failed`; `indexed → pending` and `failed → pending` (edit or re-crawl) |
-| `transactions.transaction_status` | `started → completed` (no way back); `started → failed` (letter failed with a retryable error); `failed → started` (retry, or authority changed by the user) |
+| `transactions.transaction_status` | `started → completed` (no way back); `started → failed` (letter failed with a retryable error, or its files could not be stored and the upload removed the letter); `failed → started` (retry, or authority changed by the user). A letter that the user deletes changes nothing here, also during its upload: the status stays, only `letter_id` becomes `NULL`, and it keeps counting for the month, or deleting would be a way around the limit (decision of the reviewer, 2026-12-25, T-216) |
 | `subscriptions.subscription_status` | Trial: `trialing → expired`. Paid, following Stripe events: a paid subscription is a new row and starts as `active`; `active → past_due → active`; `active → canceled`; `past_due → canceled` |
 | `plan_prices.stripe_sync_status` | `pending → synced`; `pending → failed → pending` |
 | `reminders.reminder_status` | `scheduled → sent`; `scheduled → canceled` |
@@ -1236,3 +1236,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-25 | 0.35 | T-202 – T-204: checks of the five billing tables, payment method type `other`, number and date of a draft invoice can be `NULL` (§3.8); `plan_prices` keeps only `created_at` (§1); two foreign keys over two columns (§4); rules (§5), indexes (§7), rights (§8), triggers (§9); a trial never becomes a paid row, a paid row starts as `active`, no `draft → void`, new `uncollectible → void` (§11); the seed finds a plan by its type, not by its name (§12) (MEMORY D-223) |
 | 2026-12-25 | 0.36 | T-202, T-203: triggers keep the user and the kind of a subscription, the user and the subscription of an invoice, and the type of a plan (§5, §9) (MEMORY D-223) |
 | 2026-12-25 | 0.37 | §5: start and length of a trial; when an account is usable, a paid `active` row without a time check, the order of several usable rows; what counts for the monthly limit, the month of the upload, the lock per user (T-205 – T-207, MEMORY D-224) |
+| 2026-12-25 | 0.38 | §11: `started → failed` also after a failed upload; a letter deleted during its upload keeps counting (T-216, MEMORY D-225) |

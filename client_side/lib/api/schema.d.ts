@@ -652,6 +652,92 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/letters": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Letters
+         * @description Show the letter history, the newest letter first (API_DESIGN §4.5).
+         *
+         *     Access: User, also with a read-only account. The list has only the letters
+         *     of this user, in every status.
+         *
+         *     Args:
+         *         current_user: The user who asks.
+         *         pagination: The page number and the page size.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         One page of the letters.
+         */
+        get: operations["list_letters"];
+        put?: never;
+        /**
+         * Upload Letter
+         * @description Upload the pages of a new letter (API_DESIGN §4.5).
+         *
+         *     Access: Plan user, with the upload rate limit. The form has only the field
+         *     `pages` with 1 to 10 files in page order. Each upload creates a new letter,
+         *     which counts for the monthly limit. Its work runs in the background, so the
+         *     answer has the status `queued`. An error about one file names its position,
+         *     counted from 0. When the files cannot be stored, there is no letter and
+         *     nothing counts (`503 service_unavailable`).
+         *
+         *     Args:
+         *         plan_user: The user who uploads.
+         *         file_contents: The files, read after the access checks.
+         *         database_session: The session of the request.
+         *         clock: Gives the time of the upload.
+         *         storage_adapter: Stores the encrypted files.
+         *         encryption_keys: The keys for the files.
+         *         task_sender: Sends the background task.
+         *
+         *     Returns:
+         *         The new letter.
+         */
+        post: operations["upload_letter"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/letters/{letter_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Letter
+         * @description Show one letter of the user (API_DESIGN §4.5).
+         *
+         *     Access: User, also with a read-only account. The frontend asks again while
+         *     the status is `queued` or `processing`. A letter of another user, a deleted
+         *     letter and an unknown id give the same `404 not_found`.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         The letter.
+         */
+        get: operations["get_letter"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -805,6 +891,12 @@ export interface components {
             /** Items */
             items: components["schemas"]["AuthorityResponse"][];
         };
+        /**
+         * AuthorityRecognitionConfidence
+         * @description How sure the AI is about the authority of a letter (RAG §7.9).
+         * @enum {string}
+         */
+        AuthorityRecognitionConfidence: "high" | "low";
         /**
          * AuthorityResponse
          * @description One active authority (API_DESIGN §4.4).
@@ -1024,6 +1116,194 @@ export interface components {
             text_content?: string | null;
         };
         /**
+         * LetterAuthorityResponse
+         * @description The authority of a letter.
+         *
+         *     Attributes:
+         *         id: The authority id.
+         *         display_name: The name of the authority.
+         */
+        LetterAuthorityResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /**
+         * LetterDeadlineResponse
+         * @description The deadline of a letter (PRD E-07).
+         *
+         *     Attributes:
+         *         extracted_deadline: The date that the AI found, or `None`.
+         *         user_deadline: The date that the user set, or `None`.
+         *         effective_deadline: The valid date: the one of the user, else the one
+         *             of the AI.
+         */
+        LetterDeadlineResponse: {
+            /** Extracted Deadline */
+            extracted_deadline: string | null;
+            /** User Deadline */
+            user_deadline: string | null;
+            /** Effective Deadline */
+            effective_deadline: string | null;
+        };
+        /**
+         * LetterErrorCode
+         * @description Why the work on a letter failed (API_DESIGN §3.4).
+         *
+         *     `INTERNAL_ERROR` has the same value as in `CommonErrorCode`: the background
+         *     work stores it when no other code fits (MEMORY D-273).
+         * @enum {string}
+         */
+        LetterErrorCode: "malware_detected" | "letter_unreadable" | "authority_not_supported" | "transaction_limit_reached" | "invalid_llm_output" | "llm_unavailable" | "internal_error";
+        /**
+         * LetterKind
+         * @description How a letter came into the app (PRD U-08, C-04).
+         *
+         *     An `UPLOADED` letter has pages that the AI reads. A `COMPOSED` letter is
+         *     made from a case, so it has no pages and is ready at once.
+         * @enum {string}
+         */
+        LetterKind: "uploaded" | "composed";
+        /**
+         * LetterListItemResponse
+         * @description One letter in the history (API_DESIGN §4.5).
+         *
+         *     Attributes:
+         *         id: The letter id.
+         *         authority: The authority, or `None` until the AI has recognised it.
+         *         transaction_number: The number that the user sees.
+         *         processing_status: The state of the background work.
+         *         effective_deadline: The valid date: the one of the user, else the one
+         *             of the AI.
+         *         reply_needed: Whether the letter wants a reply, or `None` when it is
+         *             not known yet.
+         *         latest_version_number: The number of the newest reply version, or
+         *             `None` when there is no reply.
+         *         is_sent: Whether the user has sent the reply.
+         *         created_at: When the letter was uploaded.
+         */
+        LetterListItemResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            authority: components["schemas"]["LetterAuthorityResponse"] | null;
+            /** Transaction Number */
+            transaction_number: string;
+            processing_status: components["schemas"]["LetterProcessingStatus"];
+            /** Effective Deadline */
+            effective_deadline: string | null;
+            /** Reply Needed */
+            reply_needed: boolean | null;
+            /** Latest Version Number */
+            latest_version_number: number | null;
+            /** Is Sent */
+            is_sent: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * LetterPageContentType
+         * @description The type of a stored page, as the browser gets it (DATA_MODEL §3.5).
+         * @enum {string}
+         */
+        LetterPageContentType: "image/jpeg" | "image/png" | "image/heic" | "application/pdf";
+        /**
+         * LetterPageResponse
+         * @description One uploaded file of a letter.
+         *
+         *     Attributes:
+         *         id: The page id.
+         *         page_number: The place in the upload, from 1. A PDF is one entry, also
+         *             when it has more than one page.
+         *         content_type: The real type of the file.
+         */
+        LetterPageResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Page Number */
+            page_number: number;
+            content_type: components["schemas"]["LetterPageContentType"];
+        };
+        /**
+         * LetterProcessingStatus
+         * @description The state of the background work on a letter (DATA_MODEL §11).
+         * @enum {string}
+         */
+        LetterProcessingStatus: "queued" | "processing" | "ready" | "failed";
+        /**
+         * LetterProcessingStep
+         * @description What the background work does at this moment (ARCHITECTURE §7.1).
+         *
+         *     A failed letter can still have its last step. So the step has a meaning only
+         *     while the status is `PROCESSING`.
+         * @enum {string}
+         */
+        LetterProcessingStep: "scanning" | "reading" | "translating" | "analysing";
+        /**
+         * LetterResponse
+         * @description One letter of the user (API_DESIGN §4.5).
+         *
+         *     Attributes:
+         *         id: The letter id.
+         *         authority: The authority, or `None` until the AI has recognised it.
+         *         transaction_number: The number that the user sees, for example
+         *             `TX-2026-000123`.
+         *         processing_status: The state of the background work.
+         *         processing_step: What the work does now; only while the status is
+         *             `processing`.
+         *         error_code: Why the work failed; only for a failed letter.
+         *         is_retryable: Whether the user can start the work again.
+         *         authority_recognition_confidence: How sure the AI is, or `None` until
+         *             it has recognised the authority.
+         *         authority_changed_by_user_at: When the user chose another authority.
+         *         letter_kind: Uploaded, or made from a case.
+         *         letter_date: The date on the letter, or `None` when it is not known.
+         *         deadline: The three dates of the deadline.
+         *         pages: The uploaded files in their order.
+         *         created_at: When the letter was uploaded.
+         */
+        LetterResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            authority: components["schemas"]["LetterAuthorityResponse"] | null;
+            /** Transaction Number */
+            transaction_number: string;
+            processing_status: components["schemas"]["LetterProcessingStatus"];
+            processing_step: components["schemas"]["LetterProcessingStep"] | null;
+            error_code: components["schemas"]["LetterErrorCode"] | null;
+            /** Is Retryable */
+            is_retryable: boolean;
+            authority_recognition_confidence: components["schemas"]["AuthorityRecognitionConfidence"] | null;
+            /** Authority Changed By User At */
+            authority_changed_by_user_at: string | null;
+            letter_kind: components["schemas"]["LetterKind"];
+            /** Letter Date */
+            letter_date: string | null;
+            deadline: components["schemas"]["LetterDeadlineResponse"];
+            /** Pages */
+            pages: components["schemas"]["LetterPageResponse"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * NotificationSettingsResponse
          * @description The reminder settings in `GET /api/v1/me` (API_DESIGN §4.3).
          *
@@ -1129,6 +1409,19 @@ export interface components {
         PaginatedResponse_KnowledgeSourceResponse_: {
             /** Items */
             items: components["schemas"]["KnowledgeSourceResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Items */
+            total_items: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** PaginatedResponse[LetterListItemResponse] */
+        PaginatedResponse_LetterListItemResponse_: {
+            /** Items */
+            items: components["schemas"]["LetterListItemResponse"][];
             /** Page */
             page: number;
             /** Page Size */
@@ -2046,6 +2339,190 @@ export interface operations {
                         /** Code */
                         code: string;
                     };
+                };
+            };
+        };
+    };
+    list_letters: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_LetterListItemResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upload_letter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": {
+                    /** Pages */
+                    pages: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterResponse"];
+                };
+            };
+            /** @description A file is larger than 10 MB, or the whole request than 30 MB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                        /** File Position */
+                        file_position?: number;
+                    };
+                };
+            };
+            /** @description A file is not a JPEG, PNG, HEIC or PDF. */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                        /** File Position */
+                        file_position?: number;
+                    };
+                };
+            };
+            /** @description The form is wrong, there are too many pages, or a PDF is not allowed. */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                        /** File Position */
+                        file_position?: number;
+                    };
+                };
+            };
+        };
+    };
+    get_letter: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LetterResponse"];
+                };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

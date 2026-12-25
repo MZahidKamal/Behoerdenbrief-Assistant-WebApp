@@ -1,0 +1,187 @@
+"""Routes of the `letters` feature (API_DESIGN §4.5).
+
+The app includes this router with the prefix `/api/v1`.
+"""
+
+from typing import Annotated, Any, Final
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, status
+
+from app.core.background_task_sender import BackgroundTaskSender
+from app.core.date_and_time import Clock
+from app.core.dependencies import (
+    CurrentUser,
+    DatabaseSession,
+    PlanUser,
+    get_background_task_sender,
+    get_clock,
+    get_encryption_keys,
+    get_storage_adapter,
+)
+from app.core.encryption import EncryptionKeys
+from app.core.exceptions import describe_problem_answer
+from app.core.pagination import (
+    PaginatedResponse,
+    PaginationParameters,
+    get_pagination_parameters,
+)
+from app.core.uploaded_file_checks import MAX_UPLOADED_FILES
+from app.features.letters import service
+from app.features.letters.constants import LETTER_PAGES_FIELD_NAME
+from app.features.letters.dependencies import UploadedLetterFiles
+from app.features.letters.schemas import LetterListItemResponse, LetterResponse
+from app.integrations.storage.base import StorageAdapter
+
+router = APIRouter(tags=["letters"])
+
+# The route reads its form itself, after the access checks. FastAPI knows
+# nothing about this form, so the API documentation gets it from here.
+_UPLOAD_FORM_DESCRIPTION: Final[dict[str, Any]] = {
+    "requestBody": {
+        "required": True,
+        "content": {
+            "multipart/form-data": {
+                "schema": {
+                    "title": "LetterUploadForm",
+                    "type": "object",
+                    "properties": {
+                        LETTER_PAGES_FIELD_NAME: {
+                            "title": "Pages",
+                            "type": "array",
+                            "items": {
+                                "type": "string",
+                                "format": "binary",
+                                "contentMediaType": "application/octet-stream",
+                            },
+                            "minItems": 1,
+                            "maxItems": MAX_UPLOADED_FILES,
+                        }
+                    },
+                    "required": [LETTER_PAGES_FIELD_NAME],
+                    "additionalProperties": False,
+                }
+            }
+        },
+    }
+}
+
+
+@router.post(
+    "/letters",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="upload_letter",
+    openapi_extra=_UPLOAD_FORM_DESCRIPTION,
+    responses={
+        413: describe_problem_answer(
+            "A file is larger than 10 MB, or the whole request than 30 MB.",
+            has_file_position=True,
+        ),
+        415: describe_problem_answer(
+            "A file is not a JPEG, PNG, HEIC or PDF.", has_file_position=True
+        ),
+        422: describe_problem_answer(
+            "The form is wrong, there are too many pages, or a PDF is not allowed.",
+            has_file_position=True,
+        ),
+    },
+)
+async def upload_letter(
+    plan_user: PlanUser,
+    file_contents: UploadedLetterFiles,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+) -> LetterResponse:
+    """Upload the pages of a new letter (API_DESIGN §4.5).
+
+    Access: Plan user, with the upload rate limit. The form has only the field
+    `pages` with 1 to 10 files in page order. Each upload creates a new letter,
+    which counts for the monthly limit. Its work runs in the background, so the
+    answer has the status `queued`. An error about one file names its position,
+    counted from 0. When the files cannot be stored, there is no letter and
+    nothing counts (`503 service_unavailable`).
+
+    Args:
+        plan_user: The user who uploads.
+        file_contents: The files, read after the access checks.
+        database_session: The session of the request.
+        clock: Gives the time of the upload.
+        storage_adapter: Stores the encrypted files.
+        encryption_keys: The keys for the files.
+        task_sender: Sends the background task.
+
+    Returns:
+        The new letter.
+    """
+    letter = await service.upload_letter(
+        database_session,
+        user_id=plan_user.user.id,
+        file_contents=file_contents,
+        clock=clock,
+        storage_adapter=storage_adapter,
+        encryption_keys=encryption_keys,
+        task_sender=task_sender,
+    )
+    return LetterResponse.model_validate(letter, from_attributes=True)
+
+
+@router.get("/letters", operation_id="list_letters")
+async def list_letters(
+    current_user: CurrentUser,
+    pagination: Annotated[PaginationParameters, Depends(get_pagination_parameters)],
+    database_session: DatabaseSession,
+) -> PaginatedResponse[LetterListItemResponse]:
+    """Show the letter history, the newest letter first (API_DESIGN §4.5).
+
+    Access: User, also with a read-only account. The list has only the letters
+    of this user, in every status.
+
+    Args:
+        current_user: The user who asks.
+        pagination: The page number and the page size.
+        database_session: The session of the request.
+
+    Returns:
+        One page of the letters.
+    """
+    letters, total_items = await service.list_letters(
+        database_session, user_id=current_user.user.id, pagination=pagination
+    )
+    items = [
+        LetterListItemResponse.model_validate(letter, from_attributes=True)
+        for letter in letters
+    ]
+    return PaginatedResponse[LetterListItemResponse].create(
+        items, total_items, pagination
+    )
+
+
+@router.get(
+    "/letters/{letter_id}",
+    operation_id="get_letter",
+    responses={404: describe_problem_answer("The user has no letter with this id.")},
+)
+async def get_letter(
+    letter_id: UUID, current_user: CurrentUser, database_session: DatabaseSession
+) -> LetterResponse:
+    """Show one letter of the user (API_DESIGN §4.5).
+
+    Access: User, also with a read-only account. The frontend asks again while
+    the status is `queued` or `processing`. A letter of another user, a deleted
+    letter and an unknown id give the same `404 not_found`.
+
+    Args:
+        letter_id: The letter.
+        current_user: The user who asks.
+        database_session: The session of the request.
+
+    Returns:
+        The letter.
+    """
+    letter = await service.get_letter(
+        database_session, user_id=current_user.user.id, letter_id=letter_id
+    )
+    return LetterResponse.model_validate(letter, from_attributes=True)

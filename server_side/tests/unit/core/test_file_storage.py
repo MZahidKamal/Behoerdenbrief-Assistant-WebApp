@@ -23,9 +23,11 @@ from app.core.encryption import (
 from app.core.exceptions import TemporaryError
 from app.core.file_storage import (
     StorageBucketNotAllowedError,
+    build_personal_file_path,
     read_encrypted_file,
     read_public_source_file,
     store_encrypted_file,
+    store_encrypted_file_at_path,
     store_public_source_file,
 )
 from app.integrations.storage.base import (
@@ -373,6 +375,79 @@ async def test_store_encrypted_file_refuses_a_wrong_letter_id(
             bucket,
             user_id=USER_ID,
             letter_id=letter_id,
+            storage_adapter=storage.adapter,
+            encryption_keys=KEYS,
+        )
+
+    # Assert
+    assert storage.state.files == {}
+
+
+@pytest.mark.parametrize(("bucket", "letter_id", "folder"), ENCRYPTED_BUCKETS)
+async def test_file_is_stored_encrypted_under_a_path_built_before(
+    storage: StorageUnderTest,
+    bucket: StorageBucket,
+    letter_id: UUID | None,
+    folder: str,
+) -> None:
+    allure.dynamic.story(ENCRYPTION_STORY)
+
+    # Arrange: the path is known before anything is stored.
+    storage_path = build_personal_file_path(
+        bucket, user_id=USER_ID, letter_id=letter_id
+    )
+    assert re.fullmatch(f"{folder}/{UUID_4}", storage_path) is not None
+    assert storage.state.files == {}
+
+    # Act
+    await store_encrypted_file_at_path(
+        CONTENT,
+        bucket,
+        storage_path,
+        storage_adapter=storage.adapter,
+        encryption_keys=KEYS,
+    )
+
+    # Assert
+    [stored_file] = storage.state.files.items()
+    assert stored_file[0] == (bucket, storage_path)
+    assert CONTENT not in stored_file[1]
+    assert await _read_file(storage, storage_path, bucket) == CONTENT
+
+
+def test_build_personal_file_path_gives_a_new_path_each_time() -> None:
+    allure.dynamic.story(FILE_STORY)
+
+    # Act
+    paths = {
+        build_personal_file_path(
+            StorageBucket.LETTERS, user_id=USER_ID, letter_id=LETTER_ID
+        )
+        for _ in range(20)
+    }
+
+    # Assert
+    assert len(paths) == 20
+
+
+def test_build_personal_file_path_refuses_the_bucket_for_public_files() -> None:
+    allure.dynamic.story(FILE_STORY)
+
+    with pytest.raises(StorageBucketNotAllowedError):
+        build_personal_file_path(StorageBucket.SOURCES, user_id=USER_ID, letter_id=None)
+
+
+async def test_store_at_path_refuses_the_bucket_for_public_files(
+    storage: StorageUnderTest,
+) -> None:
+    allure.dynamic.story(FILE_STORY)
+
+    # Act
+    with pytest.raises(StorageBucketNotAllowedError):
+        await store_encrypted_file_at_path(
+            CONTENT,
+            StorageBucket.SOURCES,
+            f"{AUTHORITY_ID}/{LETTER_ID}",
             storage_adapter=storage.adapter,
             encryption_keys=KEYS,
         )

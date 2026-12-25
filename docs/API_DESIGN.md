@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.45
+**Document Version:** 0.46
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -235,6 +235,7 @@ Every error response uses **Problem Details for HTTP APIs (RFC 9457)** with medi
 | `instance` | Request path, e.g. `/api/v1/letters` |
 | `code` | Extension: the error code as snake_case string; the frontend translates by this value (§1.10) |
 | `errors` | Extension, only for `422 validation_failed`: list of `{ "pointer": "<JSON pointer>", "code": "<field error code>", "detail": "<English text>" }`. Body fields have a pointer into the JSON body (`/password`, `/items/0`); other request parts start with their name (`/query/page`, `/path/letter_id`, `/header/<name>`) |
+| `file_position` | Extension, only for an error about one uploaded file (`file_too_large`, `unsupported_file_type`, `too_many_pages`, `invalid_pdf`): the place of this file in the form, counted from 0. For `too_many_pages` it is the first file that goes over the limit. The file name is never in an answer (SECURITY §7) |
 
 Example (limit reached):
 
@@ -285,7 +286,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 
 | Status | `code` | When |
 |---|---|---|
-| 400 | `malformed_request` | Body is not valid JSON or multipart, for example a form without a boundary |
+| 400 | `malformed_request` | Body is not valid JSON or multipart, for example a form without a boundary or a letter upload whose end never arrived |
 | 401 | `authentication_required` | No Bearer token |
 | 401 | `invalid_token` | Token invalid or expired |
 | 401 | `session_expired` | Session started 30 days ago or earlier (SECURITY §4.2) |
@@ -672,7 +673,15 @@ Access: Plan user. Rate limit **upload**. `multipart/form-data`:
 |---|---|
 | `pages` | 1–10 files in page order (JPEG, PNG, HEIC, PDF; pages of PDFs count towards the 10) |
 
-No authority is sent; the AI recognises it (PRD U-08, RAG §7.9). The API checks size, type and page count (SECURITY §8 steps 1–4), checks the **total** monthly limit (plans with `limit_scope = total`), creates the transaction (authority not yet known) and the letter, and starts `process_letter` (ARCHITECTURE §7.1). The per-authority limit is checked in the background after recognition; a letter stopped there fails with `transaction_limit_reached` (§3.4).
+No authority is sent; the AI recognises it (PRD U-08, RAG §7.9). The order (ARCHITECTURE §7.1, MEMORY D-225):
+
+1. Access and rate limit. No byte of the body is read before both have passed.
+2. The form: only the field `pages`, and only this one may repeat. No file, a text instead of a file or an unknown field gives `422 validation_failed` with the pointer. File names and content types of the client are ignored.
+3. Size, type and page count (SECURITY §8 steps 1–4).
+4. The **total** monthly limit (plans with `limit_scope = total`). The letter, its transaction (authority not yet known) and its pages are saved.
+5. The encrypted files are stored, and `process_letter` starts.
+
+The per-authority limit is checked in the background after recognition; a letter stopped there fails with `transaction_limit_reached` (§3.4). When the files cannot be stored within 2 minutes, the letter is removed again, nothing counts, and the answer is `503 service_unavailable`.
 
 Response `202`: Letter (the response of `GET /letters/{letter_id}`) with `processing_status: queued`. The frontend disables the submit button while the request runs; every successful request creates a new letter and transaction.
 
@@ -684,6 +693,9 @@ Response `202`: Letter (the response of `GET /letters/{letter_id}`) with `proces
 | 415 | `unsupported_file_type` | Content is not JPEG, PNG, HEIC or PDF |
 | 422 | `too_many_pages` | More than 10 pages |
 | 422 | `invalid_pdf` | PDF is encrypted, damaged or without a page, or has JavaScript, a launch action, attachments, rich media or a form to fill in; signature fields are allowed (SECURITY §8) |
+| 503 | `service_unavailable` | The files could not be stored; no letter is left and nothing counts |
+
+`file_too_large`, `unsupported_file_type`, `too_many_pages` and `invalid_pdf` have the member `file_position` (§3.1), so the frontend can mark the wrong file.
 
 #### `POST /api/v1/letters/composed` — New letter without upload
 
@@ -711,6 +723,8 @@ Access: User. Paginated (§1.6). Item:
   "created_at": "2026-11-19T21:43:00Z"
 }
 ```
+
+Newest first, then by id. `effective_deadline` is the date of the user, else the one of the AI. `latest_version_number` is `null` without a reply version; until the reply table exists (T-247) it is always `null`, and `is_sent` always `false`.
 
 #### `GET /api/v1/letters/{letter_id}` — Letter with explanation
 
@@ -758,6 +772,10 @@ Access: User. Poll while `processing_status` is `queued` or `processing`. Respon
 }
 ```
 
+- Not in the answer yet, because nothing writes their data: `translation` (T-408), `explanation` (T-230), `explanation_chat` (T-416), `is_header_confirmed` (T-409) and `can_change_authority` (T-280). The field is missing, not `null`; the named task adds it (MEMORY D-225).
+- `processing_step` is `null` unless `processing_status = processing`. `is_retryable` follows the last column of §3.4.
+- `pages` has one entry per uploaded file, in the order of the upload; a PDF with more pages is one entry. The answer never has a storage path.
+- Another user's letter, a deleted letter and an unknown id give the same `404 not_found` (§2.3).
 - `explanation` is `null` until `processing_status = ready`.
 - `authority` is `null` until the AI has recognised it, and stays `null` when the letter failed with `authority_not_supported` (also in the history list).
 - `authority_recognition_confidence = low` → the frontend shows a note at the top asking the user to check the authority (PRD E-09, RAG §7.9).
@@ -1521,3 +1539,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-24 | 0.43 | §3.3: `malformed_request` and `validation_failed` for forms; §5.3: rules and errors for PDF files, 500 pages with `knowledge_source_pdf_too_long`, the malware scan is not part of the request, corrected (T-173, MEMORY D-220) |
 | 2026-12-25 | 0.44 | §4.8, §5.7: `invoice_number` and `issued_at` are `null` only for a draft; payment method type `other` (T-203, MEMORY D-223) |
 | 2026-12-25 | 0.45 | §2.2: when an account is a Plan user; §4.3: `GET /me` and `PATCH /me` return `is_read_only`, the first completed profile starts the trial (T-205, T-206, MEMORY D-224) |
+| 2026-12-25 | 0.46 | §3.1: `file_position`; §3.3: a cut-off form; §4.5: order of the upload, `503` when the files cannot be stored, rules of the history and of the detail answer, fields that come later (T-215 to T-218, MEMORY D-225) |

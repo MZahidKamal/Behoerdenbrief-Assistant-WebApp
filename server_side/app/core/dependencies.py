@@ -15,6 +15,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import SecretBytes, SecretStr
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background_task_sender import BackgroundTaskSender
 from app.core.client_ip_address import identify_client
 from app.core.database import (
     commit_and_run_after_commit_callbacks,
@@ -241,6 +242,26 @@ def get_storage_adapter(request: Request) -> StorageAdapter:
     if not isinstance(storage_adapter, StorageAdapter):
         raise RuntimeError("the app has no storage adapter")
     return storage_adapter
+
+
+def get_background_task_sender(request: Request) -> BackgroundTaskSender:
+    """Return the task sender that `create_app` stored in the app state.
+
+    A test can put a fake there, so it needs no Redis.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The sender of tasks for the worker.
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    task_sender = getattr(request.app.state, "background_task_sender", None)
+    if not isinstance(task_sender, BackgroundTaskSender):
+        raise RuntimeError("the app has no background task sender")
+    return task_sender
 
 
 def get_download_token_store(request: Request) -> DownloadTokenStore:

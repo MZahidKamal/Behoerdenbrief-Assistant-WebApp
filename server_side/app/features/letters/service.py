@@ -1,0 +1,388 @@
+"""Business rules of the `letters` feature (ARCHITECTURE §7.1, API_DESIGN §4.5)."""
+
+import asyncio
+import logging
+from collections.abc import Sequence
+from dataclasses import dataclass
+from datetime import date, datetime
+from functools import partial
+from uuid import UUID
+
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.background_task_sender import BackgroundTaskSender
+from app.core.database import commit_and_run_after_commit_callbacks, run_after_commit
+from app.core.date_and_time import Clock
+from app.core.encryption import EncryptionKeys
+from app.core.file_storage import (
+    build_personal_file_path,
+    store_encrypted_file_at_path,
+)
+from app.core.pagination import PaginationParameters
+from app.core.uploaded_file_checks import CheckedFile, check_uploaded_files
+from app.features.authorities import service as authorities_service
+from app.features.authorities.service import AuthoritySummary
+from app.features.letters import repository
+from app.features.letters.constants import (
+    LETTER_STORAGE_TIMEOUT_SECONDS,
+    PROCESS_LETTER_TASK_NAME,
+    RETRYABLE_LETTER_ERROR_CODES,
+    LetterPageContentType,
+    LetterProcessingStatus,
+)
+from app.features.letters.exceptions import (
+    LetterNotFoundError,
+    LetterStorageUnavailableError,
+)
+from app.features.letters.models import Letter
+from app.features.letters.repository import NewLetterPage
+from app.features.transactions import service as transactions_service
+from app.integrations.storage.base import (
+    StorageAdapter,
+    StorageAdapterError,
+    StorageBucket,
+)
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True, kw_only=True)
+class LetterDeadline:
+    """The deadline of a letter: from the AI, from the user, and the valid one."""
+
+    extracted_deadline: date | None
+    user_deadline: date | None
+    effective_deadline: date | None
+
+
+@dataclass(frozen=True, kw_only=True)
+class LetterPageSummary:
+    """One page of a letter, without its place in the storage."""
+
+    id: UUID
+    page_number: int
+    content_type: str
+
+
+@dataclass(frozen=True, kw_only=True)
+class LetterDetails:
+    """One letter as its owner sees it (API_DESIGN §4.5)."""
+
+    id: UUID
+    authority: AuthoritySummary | None
+    transaction_number: str
+    processing_status: str
+    processing_step: str | None
+    error_code: str | None
+    is_retryable: bool
+    authority_recognition_confidence: str | None
+    authority_changed_by_user_at: datetime | None
+    letter_kind: str
+    letter_date: date | None
+    deadline: LetterDeadline
+    pages: tuple[LetterPageSummary, ...]
+    created_at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class LetterListItem:
+    """One letter in the history of its owner (API_DESIGN §4.5)."""
+
+    id: UUID
+    authority: AuthoritySummary | None
+    transaction_number: str
+    processing_status: str
+    effective_deadline: date | None
+    reply_needed: bool | None
+    latest_version_number: int | None
+    is_sent: bool
+    created_at: datetime
+
+
+async def upload_letter(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    file_contents: Sequence[bytes],
+    clock: Clock,
+    storage_adapter: StorageAdapter,
+    encryption_keys: EncryptionKeys,
+    task_sender: BackgroundTaskSender,
+) -> LetterDetails:
+    """Check and save a new letter and start the work on it (PRD U-01, B-07).
+
+    The rows are saved before the files. So every stored file has a row that
+    names it, and no database lock waits for the storage.
+
+    Args:
+        database_session: The session of the request, with no open transaction.
+        user_id: The user who uploads.
+        file_contents: The files in the order of the upload.
+        clock: Gives the time that decides the month of the limit.
+        storage_adapter: Stores the encrypted files.
+        encryption_keys: The keys for the files.
+        task_sender: Sends the task for the background work.
+
+    Returns:
+        The new letter. Its work waits in the queue.
+
+    Raises:
+        UploadedFileError: A file is not allowed.
+        AccountReadOnlyError: The plan of the user has ended meanwhile.
+        TransactionLimitReachedError: The monthly limit is used up.
+        LetterStorageUnavailableError: The files could not be stored. Nothing
+            of the letter is left, and it does not count.
+        LetterNotFoundError: The user deleted the letter during the upload.
+    """
+    # Reading a PDF keeps the processor busy, so it runs in a thread.
+    checked_files = await asyncio.to_thread(check_uploaded_files, file_contents)
+
+    letter_id, storage_paths = await _save_letter_rows(
+        database_session, user_id, checked_files, clock.now()
+    )
+
+    # From here on the letter exists. When the files do not arrive, for any
+    # reason, it must disappear again.
+    are_files_stored = False
+    try:
+        async with asyncio.timeout(LETTER_STORAGE_TIMEOUT_SECONDS):
+            for file_content, storage_path in zip(
+                file_contents, storage_paths, strict=True
+            ):
+                await store_encrypted_file_at_path(
+                    file_content,
+                    StorageBucket.LETTERS,
+                    storage_path,
+                    storage_adapter=storage_adapter,
+                    encryption_keys=encryption_keys,
+                )
+        are_files_stored = True
+    except (StorageAdapterError, TimeoutError) as error:
+        raise LetterStorageUnavailableError from error
+    finally:
+        if not are_files_stored:
+            await _remove_failed_upload(
+                database_session, storage_adapter, letter_id, storage_paths
+            )
+
+    # The user could have deleted the letter while the files were stored. The
+    # deletion did not know the later files, so they are deleted here.
+    letter = await repository.find_letter_of_user(database_session, letter_id, user_id)
+    if letter is None:
+        await _delete_files(storage_adapter, letter_id, storage_paths)
+        raise LetterNotFoundError
+
+    # When the queue is down, the letter stays `queued` and the answer is the
+    # same; a planned job sends the task again (MEMORY D-057, D-274).
+    run_after_commit(
+        database_session,
+        partial(task_sender.send_task, PROCESS_LETTER_TASK_NAME, letter_id),
+    )
+    return await _build_letter_details(database_session, letter)
+
+
+async def list_letters(
+    database_session: AsyncSession, *, user_id: UUID, pagination: PaginationParameters
+) -> tuple[list[LetterListItem], int]:
+    """List the letters of a user, the newest first (API_DESIGN §4.5).
+
+    The number of queries is the same for every page size.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+        pagination: Which page the client wants.
+
+    Returns:
+        The letters of this page, and the number of all letters of the user.
+    """
+    total_items = await repository.count_letters_of_user(database_session, user_id)
+    if pagination.is_beyond_last_page(total_items):
+        return [], total_items
+
+    letters = await repository.list_letters_of_user(
+        database_session, user_id, offset=pagination.offset, limit=pagination.limit
+    )
+    transaction_numbers = await transactions_service.get_transaction_numbers(
+        database_session, [letter.id for letter in letters]
+    )
+    authorities = await authorities_service.get_authority_summaries(
+        database_session, _collect_authority_ids(letters)
+    )
+    items = [
+        LetterListItem(
+            id=letter.id,
+            authority=_find_authority(letter, authorities),
+            transaction_number=transaction_numbers[letter.id],
+            processing_status=letter.processing_status,
+            effective_deadline=_get_effective_deadline(letter),
+            reply_needed=letter.reply_needed,
+            # There are no reply tables yet. The task that adds them fills
+            # these two values.
+            latest_version_number=None,
+            is_sent=False,
+            created_at=letter.created_at,
+        )
+        for letter in letters
+        # A letter that was deleted between two queries has no number any more.
+        if letter.id in transaction_numbers
+    ]
+    return items, total_items
+
+
+async def get_letter(
+    database_session: AsyncSession, *, user_id: UUID, letter_id: UUID
+) -> LetterDetails:
+    """Read one letter of a user (API_DESIGN §4.5).
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+        letter_id: The letter.
+
+    Returns:
+        The letter.
+
+    Raises:
+        LetterNotFoundError: This user has no letter with this id. The answer
+            does not say whether another user has one (API_DESIGN §2.3).
+    """
+    letter = await repository.find_letter_of_user(database_session, letter_id, user_id)
+    if letter is None:
+        raise LetterNotFoundError
+    return await _build_letter_details(database_session, letter)
+
+
+async def _save_letter_rows(
+    database_session: AsyncSession,
+    user_id: UUID,
+    checked_files: Sequence[CheckedFile],
+    now: datetime,
+) -> tuple[UUID, list[str]]:
+    # One short transaction. The check locks the limit of the user until its
+    # end, so nothing slow may happen here (MEMORY D-224).
+    await transactions_service.check_total_monthly_limit(database_session, user_id, now)
+    letter = await repository.add_uploaded_letter(database_session, user_id)
+    await transactions_service.start_uploaded_letter_transaction(
+        database_session, user_id=user_id, letter_id=letter.id, now=now
+    )
+    new_pages = [
+        NewLetterPage(
+            storage_path=build_personal_file_path(
+                StorageBucket.LETTERS, user_id=user_id, letter_id=letter.id
+            ),
+            content_type=LetterPageContentType(checked_file.file_type),
+        )
+        for checked_file in checked_files
+    ]
+    await repository.add_letter_pages(database_session, letter.id, new_pages)
+    await commit_and_run_after_commit_callbacks(database_session)
+    return letter.id, [new_page.storage_path for new_page in new_pages]
+
+
+async def _remove_failed_upload(
+    database_session: AsyncSession,
+    storage_adapter: StorageAdapter,
+    letter_id: UUID,
+    storage_paths: Sequence[str],
+) -> None:
+    # The files go first. While one of them can still exist, the rows must
+    # stay, because only they know its path.
+    if not await _delete_files(storage_adapter, letter_id, storage_paths):
+        return
+
+    # The transaction stays as `failed`, so the upload does not count.
+    try:
+        await transactions_service.fail_transaction_of_letter(
+            database_session, letter_id
+        )
+        await repository.delete_letter(database_session, letter_id)
+        await commit_and_run_after_commit_callbacks(database_session)
+    except SQLAlchemyError, OSError:
+        await database_session.rollback()
+        _log_failed_clean_up(letter_id)
+
+
+async def _delete_files(
+    storage_adapter: StorageAdapter, letter_id: UUID, storage_paths: Sequence[str]
+) -> bool:
+    # All paths, also the ones that were never reached. The storage may have
+    # kept a file although the upload raised an error.
+    try:
+        await storage_adapter.delete_files(StorageBucket.LETTERS, storage_paths)
+    except StorageAdapterError:
+        _log_failed_clean_up(letter_id)
+        return False
+    return True
+
+
+def _log_failed_clean_up(letter_id: UUID) -> None:
+    # Only the id: a traceback could show more than that (SECURITY §15).
+    logger.error(
+        "A failed letter upload could not be cleaned up",
+        extra={"letter_id": str(letter_id)},
+    )
+
+
+async def _build_letter_details(
+    database_session: AsyncSession, letter: Letter
+) -> LetterDetails:
+    transaction_numbers = await transactions_service.get_transaction_numbers(
+        database_session, [letter.id]
+    )
+    # A letter that was deleted between two queries has no number any more.
+    if letter.id not in transaction_numbers:
+        raise LetterNotFoundError
+    authorities = await authorities_service.get_authority_summaries(
+        database_session, _collect_authority_ids([letter])
+    )
+    letter_pages = await repository.list_letter_pages(database_session, letter.id)
+
+    is_processing = letter.processing_status == LetterProcessingStatus.PROCESSING
+    return LetterDetails(
+        id=letter.id,
+        authority=_find_authority(letter, authorities),
+        transaction_number=transaction_numbers[letter.id],
+        processing_status=letter.processing_status,
+        # A failed letter can still have its last step (MEMORY D-222).
+        processing_step=letter.processing_step if is_processing else None,
+        error_code=letter.error_code,
+        # The database has an error code exactly for a failed letter.
+        is_retryable=letter.error_code in RETRYABLE_LETTER_ERROR_CODES,
+        authority_recognition_confidence=letter.authority_recognition_confidence,
+        authority_changed_by_user_at=letter.authority_changed_by_user_at,
+        letter_kind=letter.letter_kind,
+        letter_date=letter.letter_date,
+        deadline=LetterDeadline(
+            extracted_deadline=letter.extracted_deadline,
+            user_deadline=letter.user_deadline,
+            effective_deadline=_get_effective_deadline(letter),
+        ),
+        pages=tuple(
+            LetterPageSummary(
+                id=letter_page.id,
+                page_number=letter_page.page_number,
+                content_type=letter_page.content_type,
+            )
+            for letter_page in letter_pages
+        ),
+        created_at=letter.created_at,
+    )
+
+
+def _get_effective_deadline(letter: Letter) -> date | None:
+    # The date of the user counts before the one of the AI (PRD E-07).
+    return letter.user_deadline or letter.extracted_deadline
+
+
+def _collect_authority_ids(letters: Sequence[Letter]) -> set[UUID]:
+    return {
+        letter.authority_id for letter in letters if letter.authority_id is not None
+    }
+
+
+def _find_authority(
+    letter: Letter, authorities: dict[UUID, AuthoritySummary]
+) -> AuthoritySummary | None:
+    return None if letter.authority_id is None else authorities[letter.authority_id]

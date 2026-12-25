@@ -63,6 +63,7 @@ from tests.support.in_memory_rate_limit_counter_store import (
 from tests.support.manual_clock import ManualClock
 from tests.support.mfa_factors import empty_mfa_factors
 from tests.support.observed_storage_adapter import ObservedStorageAdapter
+from tests.support.recorded_task_sender import RecordedTaskSender
 
 
 def _describe_authenticated_user(
@@ -166,6 +167,16 @@ def storage_adapter() -> ObservedStorageAdapter:
 
 
 @pytest.fixture
+def task_sender() -> RecordedTaskSender:
+    """Give a task sender for the app that only remembers the tasks.
+
+    Returns:
+        The fake. A test can read `sent_tasks` and set `is_unavailable`.
+    """
+    return RecordedTaskSender()
+
+
+@pytest.fixture
 def registration_application(
     test_database_engine: AsyncEngine,
     rate_limit_counter_store: InMemoryRateLimitCounterStore,
@@ -222,6 +233,7 @@ def access_level_application(
     fake_authentication_adapter: FakeAuthenticationAdapter,
     fake_leaked_password_checker: FakeLeakedPasswordChecker,
     storage_adapter: ObservedStorageAdapter,
+    task_sender: RecordedTaskSender,
 ) -> FastAPI:
     """Give the real app with the test-only routes.
 
@@ -232,6 +244,7 @@ def access_level_application(
         fake_authentication_adapter: The fake that replaces the Supabase adapter.
         fake_leaked_password_checker: Replaces Have I Been Pwned.
         storage_adapter: The file storage in memory.
+        task_sender: Replaces the queue in Redis.
 
     Returns:
         The app. A test can change its state, for example the rate limit groups.
@@ -262,6 +275,9 @@ def access_level_application(
 
     # The admin routes store and delete the PDFs of knowledge sources (T-173).
     application.state.storage_adapter = storage_adapter
+
+    # The upload of a letter sends a background task (T-216).
+    application.state.background_task_sender = task_sender
 
     # One route per access level. Each one shows what its dependency gave
     # it (API_DESIGN §2.2).

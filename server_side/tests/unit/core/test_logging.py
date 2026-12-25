@@ -10,6 +10,8 @@ import allure
 import asyncpg  # type: ignore[import-untyped]  # the package has no types
 import httpx
 import pytest
+from python_multipart.exceptions import MultipartParseError
+from python_multipart.multipart import MultipartParser
 from starlette.types import Message, Receive, Scope, Send
 
 from app.core.config import Settings
@@ -437,6 +439,26 @@ def test_configure_logging_hides_values_when_pypdf_warns_about_a_file(
     assert page_count == 1
     assert "The check is done" in output
     assert "Invented text" not in output
+
+
+def test_configure_logging_hides_bytes_when_the_form_parser_warns(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange: the parser repeats the first wrong byte of a broken form.
+    configure_logging(Settings(app_env="production", log_level="DEBUG"))
+    parser = MultipartParser(b"grenze")
+
+    # Act
+    with pytest.raises(MultipartParseError):
+        parser.write(b"--grenzeQ")
+    logging.getLogger("app.test").info("The form is read")
+
+    # Assert: the line of our own code is there, the one of the parser is not.
+    output = capsys.readouterr().out
+    assert "The form is read" in output
+    assert "python_multipart" not in output
 
 
 def test_request_id_log_filter_adds_request_id_when_request_is_running() -> None:

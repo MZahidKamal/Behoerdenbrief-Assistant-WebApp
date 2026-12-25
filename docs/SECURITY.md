@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.48
+**Document Version:** 0.49
 **Status:** Draft
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -164,7 +164,8 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 | Overwriting | An upload never overwrites a file; an existing path is an error |
 | Viewing and download | No signed storage URLs. After an ownership check the API issues a **one-time download token valid for 15 minutes**, stored in Redis only as its SHA-256 hash; the download endpoint takes the token (one `GETDEL`, so two requests can never both use it), decrypts the file and sends it with `Content-Disposition` and `Cache-Control: no-store`. The file name has only safe ASCII characters. If Redis is down, nothing is given out (`503`). The endpoint sends the whole file in one response and does not offer partial (range) requests, so a single-use token works for the PDF preview: Chrome 158, Edge 159 and Firefox 162 on Windows show the PDF with one request. The download button of the viewer in Chrome and Edge sends a second request and gets `404`; Safari and iPhone are not tested (MEMORY D-215, K-100) |
 | PDF preview | The preview frame loads the same token-protected download endpoint. Download responses shown inline (PDF preview, original page view) may be framed only by the frontend origin (`frame-ancestors` with `FRONTEND_BASE_URL`); on phones the screen also offers "open in a new tab" (SCREENS §9 SC-O6) |
-| Deletion | Files are deleted together with their rows (DATA_MODEL §4, ARCHITECTURE §7.4). The file of a knowledge source is deleted only after the commit, so a rollback never leaves a row without its file. An error after an upload deletes the new file again. A failed commit can leave a public PDF without a row (accepted, MEMORY D-220) |
+| Deletion | Files are deleted together with their rows (DATA_MODEL §4, ARCHITECTURE §7.4). The file of a knowledge source is deleted only after the commit, so a rollback never leaves a row without its file. An error after an upload deletes the new file again. A failed commit can leave a public PDF without a row (accepted, MEMORY D-220). Letters go the other way: the rows with the paths are committed first and the files are stored after them. So every file of a letter has a row that names it, and a deleted account finds all its files. A failed upload deletes the files first and the rows only when the files are gone; one rare case stays open (MEMORY D-225, K-112) |
+| Upload in memory | A page of a letter is never written to the disk of the server before it is encrypted, also not as a temporary file. The form is read by our own reader `core/uploaded_form.py`; a test makes every way to create a file fail (MEMORY D-225) |
 
 ## 8. File Upload
 
@@ -181,6 +182,16 @@ Steps 1 to 4 run in the API request, in this order and in a thread; any failure 
 | 7. Storage | Encrypted (§5.2) under a generated path (§7) |
 
 PDFs of knowledge sources (T-173, MEMORY D-220) pass steps 1 to 3 with these differences: one file, only the type PDF, at most 500 pages, stored without encryption because they are public documents. The API does not scan them, because only the worker reaches the scanner. The worker scans such a file before it reads it (T-185); until then nothing reads it.
+
+Letters (T-215, T-216, MEMORY D-225):
+
+- The access checks and the upload rate limit come before the first byte of the body. A stranger, a read-only account and a user over the limit cannot make the server read a file.
+- While the body arrives, the request holds no database connection and no lock, so slow clients cannot use up the connections.
+- The form may have only the field `pages`. Reading stops at the first wrong part and at the 11th file. A form whose end never arrives is refused, so no letter silently loses its last page.
+- The file name and the content type of the client are never used, stored, logged or returned. The library that reads the form writes no log lines, because its lines can hold parts of the body.
+- Until T-219 no worker scans letters. They stay encrypted and `queued`, and nothing reads them.
+
+For every upload:
 
 - Uploaded content is never executed, rendered as HTML, or served from the frontend domain.
 
@@ -519,3 +530,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-24 | 0.46 | §7: when files of knowledge sources are deleted; §8: the differences for PDFs of knowledge sources, and that the worker scans them (T-173, MEMORY D-220) |
 | 2026-12-24 | 0.47 | §12: the check of every resolved IP address is built; new row "Requests of the crawler" (T-175, T-176, MEMORY D-221) |
 | 2026-12-24 | 0.48 | §10: how a crawled page is parsed safely, with our own reader on lxml instead of trafilatura (T-177, MEMORY D-078) |
+| 2026-12-25 | 0.49 | §7: rows before files for letters, no page on the disk before it is encrypted; §8: rules for the upload of letters (T-215, T-216, MEMORY D-225) |
