@@ -1160,34 +1160,11 @@
         "summary": "Upload Letter",
         "description": "Upload the pages of a new letter (API_DESIGN §4.5).\n\nAccess: Plan user, with the upload rate limit. The form has only the field\n`pages` with 1 to 10 files in page order. Each upload creates a new letter,\nwhich counts for the monthly limit. Its work runs in the background, so the\nanswer has the status `queued`. An error about one file names its position,\ncounted from 0. When the files cannot be stored, there is no letter and\nnothing counts (`503 service_unavailable`).\n\nArgs:\n    plan_user: The user who uploads.\n    file_contents: The files, read after the access checks.\n    database_session: The session of the request.\n    clock: Gives the time of the upload.\n    storage_adapter: Stores the encrypted files.\n    encryption_keys: The keys for the files.\n    task_sender: Sends the background task.\n\nReturns:\n    The new letter.",
         "operationId": "upload_letter",
-        "requestBody": {
-          "content": {
-            "multipart/form-data": {
-              "schema": {
-                "properties": {
-                  "pages": {
-                    "items": {
-                      "type": "string",
-                      "format": "binary",
-                      "contentMediaType": "application/octet-stream"
-                    },
-                    "type": "array",
-                    "maxItems": 10,
-                    "minItems": 1,
-                    "title": "Pages"
-                  }
-                },
-                "additionalProperties": false,
-                "type": "object",
-                "required": [
-                  "pages"
-                ],
-                "title": "LetterUploadForm"
-              }
-            }
-          },
-          "required": true
-        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
         "responses": {
           "202": {
             "description": "Successful Response",
@@ -1204,38 +1181,38 @@
             "content": {
               "application/problem+json": {
                 "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
                   "properties": {
                     "type": {
-                      "type": "string",
-                      "title": "Type"
+                      "title": "Type",
+                      "type": "string"
                     },
                     "title": {
-                      "type": "string",
-                      "title": "Title"
+                      "title": "Title",
+                      "type": "string"
                     },
                     "status": {
-                      "type": "integer",
-                      "title": "Status"
+                      "title": "Status",
+                      "type": "integer"
                     },
                     "detail": {
-                      "type": "string",
-                      "title": "Detail"
+                      "title": "Detail",
+                      "type": "string"
                     },
                     "instance": {
-                      "type": "string",
-                      "title": "Instance"
+                      "title": "Instance",
+                      "type": "string"
                     },
                     "code": {
-                      "type": "string",
-                      "title": "Code"
+                      "title": "Code",
+                      "type": "string"
                     },
                     "file_position": {
+                      "title": "File Position",
                       "type": "integer",
-                      "minimum": 0.0,
-                      "title": "File Position"
+                      "minimum": 0
                     }
                   },
-                  "type": "object",
                   "required": [
                     "type",
                     "title",
@@ -1245,7 +1222,7 @@
                     "code"
                   ],
                   "title": "ProblemDetailsResponse",
-                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out."
+                  "type": "object"
                 }
               }
             }
@@ -1255,38 +1232,38 @@
             "content": {
               "application/problem+json": {
                 "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
                   "properties": {
                     "type": {
-                      "type": "string",
-                      "title": "Type"
+                      "title": "Type",
+                      "type": "string"
                     },
                     "title": {
-                      "type": "string",
-                      "title": "Title"
+                      "title": "Title",
+                      "type": "string"
                     },
                     "status": {
-                      "type": "integer",
-                      "title": "Status"
+                      "title": "Status",
+                      "type": "integer"
                     },
                     "detail": {
-                      "type": "string",
-                      "title": "Detail"
+                      "title": "Detail",
+                      "type": "string"
                     },
                     "instance": {
-                      "type": "string",
-                      "title": "Instance"
+                      "title": "Instance",
+                      "type": "string"
                     },
                     "code": {
-                      "type": "string",
-                      "title": "Code"
+                      "title": "Code",
+                      "type": "string"
                     },
                     "file_position": {
+                      "title": "File Position",
                       "type": "integer",
-                      "minimum": 0.0,
-                      "title": "File Position"
+                      "minimum": 0
                     }
                   },
-                  "type": "object",
                   "required": [
                     "type",
                     "title",
@@ -1296,7 +1273,7 @@
                     "code"
                   ],
                   "title": "ProblemDetailsResponse",
-                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out."
+                  "type": "object"
                 }
               }
             }
@@ -1306,38 +1283,38 @@
             "content": {
               "application/problem+json": {
                 "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
                   "properties": {
                     "type": {
-                      "type": "string",
-                      "title": "Type"
+                      "title": "Type",
+                      "type": "string"
                     },
                     "title": {
-                      "type": "string",
-                      "title": "Title"
+                      "title": "Title",
+                      "type": "string"
                     },
                     "status": {
-                      "type": "integer",
-                      "title": "Status"
+                      "title": "Status",
+                      "type": "integer"
                     },
                     "detail": {
-                      "type": "string",
-                      "title": "Detail"
+                      "title": "Detail",
+                      "type": "string"
                     },
                     "instance": {
-                      "type": "string",
-                      "title": "Instance"
+                      "title": "Instance",
+                      "type": "string"
                     },
                     "code": {
-                      "type": "string",
-                      "title": "Code"
+                      "title": "Code",
+                      "type": "string"
                     },
                     "file_position": {
+                      "title": "File Position",
                       "type": "integer",
-                      "minimum": 0.0,
-                      "title": "File Position"
+                      "minimum": 0
                     }
                   },
-                  "type": "object",
                   "required": [
                     "type",
                     "title",
@@ -1347,17 +1324,100 @@
                     "code"
                   ],
                   "title": "ProblemDetailsResponse",
-                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out."
+                  "type": "object"
                 }
               }
             }
           }
         },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "title": "LetterUploadForm",
+                "type": "object",
+                "properties": {
+                  "pages": {
+                    "title": "Pages",
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "format": "binary",
+                      "contentMediaType": "application/octet-stream"
+                    },
+                    "minItems": 1,
+                    "maxItems": 10
+                  }
+                },
+                "required": [
+                  "pages"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "tags": [
+          "letters"
+        ],
+        "summary": "List Letters",
+        "description": "Show the letter history, the newest letter first (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. The list has only the letters\nof this user, in every status.\n\nArgs:\n    current_user: The user who asks.\n    pagination: The page number and the page size.\n    database_session: The session of the request.\n\nReturns:\n    One page of the letters.",
+        "operationId": "list_letters",
         "security": [
           {
             "HTTPBearer": []
           }
-        ]
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_LetterListItemResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
       }
     }
   },
@@ -2071,6 +2131,89 @@
         "title": "LetterKind",
         "description": "How a letter came into the app (PRD U-08, C-04).\n\nAn `UPLOADED` letter has pages that the AI reads. A `COMPOSED` letter is\nmade from a case, so it has no pages and is ready at once."
       },
+      "LetterListItemResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "authority": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/LetterAuthorityResponse"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "transaction_number": {
+            "type": "string",
+            "title": "Transaction Number"
+          },
+          "processing_status": {
+            "$ref": "#/components/schemas/LetterProcessingStatus"
+          },
+          "effective_deadline": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Effective Deadline"
+          },
+          "reply_needed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reply Needed"
+          },
+          "latest_version_number": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Latest Version Number"
+          },
+          "is_sent": {
+            "type": "boolean",
+            "title": "Is Sent"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "authority",
+          "transaction_number",
+          "processing_status",
+          "effective_deadline",
+          "reply_needed",
+          "latest_version_number",
+          "is_sent",
+          "created_at"
+        ],
+        "title": "LetterListItemResponse",
+        "description": "One letter in the history (API_DESIGN §4.5).\n\nAttributes:\n    id: The letter id.\n    authority: The authority, or `None` until the AI has recognised it.\n    transaction_number: The number that the user sees.\n    processing_status: The state of the background work.\n    effective_deadline: The valid date: the one of the user, else the one\n        of the AI.\n    reply_needed: Whether the letter wants a reply, or `None` when it is\n        not known yet.\n    latest_version_number: The number of the newest reply version, or\n        `None` when there is no reply.\n    is_sent: Whether the user has sent the reply.\n    created_at: When the letter was uploaded."
+      },
       "LetterPageContentType": {
         "type": "string",
         "enum": [
@@ -2477,6 +2620,44 @@
           "total_pages"
         ],
         "title": "PaginatedResponse[KnowledgeSourceResponse]"
+      },
+      "PaginatedResponse_LetterListItemResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/LetterListItemResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_items": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Items"
+          },
+          "total_pages": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total_items",
+          "total_pages"
+        ],
+        "title": "PaginatedResponse[LetterListItemResponse]"
       },
       "PasswordChangeRequest": {
         "properties": {

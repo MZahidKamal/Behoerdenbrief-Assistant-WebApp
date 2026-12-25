@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, status
 from app.core.background_task_sender import BackgroundTaskSender
 from app.core.date_and_time import Clock
 from app.core.dependencies import (
+    CurrentUser,
     DatabaseSession,
     PlanUser,
     get_background_task_sender,
@@ -19,11 +20,16 @@ from app.core.dependencies import (
 )
 from app.core.encryption import EncryptionKeys
 from app.core.exceptions import describe_problem_answer
+from app.core.pagination import (
+    PaginatedResponse,
+    PaginationParameters,
+    get_pagination_parameters,
+)
 from app.core.uploaded_file_checks import MAX_UPLOADED_FILES
 from app.features.letters import service
 from app.features.letters.constants import LETTER_PAGES_FIELD_NAME
 from app.features.letters.dependencies import UploadedLetterFiles
-from app.features.letters.schemas import LetterResponse
+from app.features.letters.schemas import LetterListItemResponse, LetterResponse
 from app.integrations.storage.base import StorageAdapter
 
 router = APIRouter(tags=["letters"])
@@ -119,3 +125,34 @@ async def upload_letter(
         task_sender=task_sender,
     )
     return LetterResponse.model_validate(letter, from_attributes=True)
+
+
+@router.get("/letters", operation_id="list_letters")
+async def list_letters(
+    current_user: CurrentUser,
+    pagination: Annotated[PaginationParameters, Depends(get_pagination_parameters)],
+    database_session: DatabaseSession,
+) -> PaginatedResponse[LetterListItemResponse]:
+    """Show the letter history, the newest letter first (API_DESIGN §4.5).
+
+    Access: User, also with a read-only account. The list has only the letters
+    of this user, in every status.
+
+    Args:
+        current_user: The user who asks.
+        pagination: The page number and the page size.
+        database_session: The session of the request.
+
+    Returns:
+        One page of the letters.
+    """
+    letters, total_items = await service.list_letters(
+        database_session, user_id=current_user.user.id, pagination=pagination
+    )
+    items = [
+        LetterListItemResponse.model_validate(letter, from_attributes=True)
+        for letter in letters
+    ]
+    return PaginatedResponse[LetterListItemResponse].create(
+        items, total_items, pagination
+    )

@@ -11,10 +11,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
 from app.features.billing.constants import LimitScope, SubscriptionStatus
+from app.features.letters.constants import LetterKind, LetterProcessingStatus
 from app.features.letters.models import Letter, LetterPage
 from app.features.transactions.models import Transaction
 from app.features.transactions.service import get_monthly_usage
 from app.features.users.constants import AccountStatus
+from tests.factories.letters import build_letter, build_letter_page
+from tests.factories.transactions import build_transaction
 from tests.support.access_tokens import sign_access_token
 from tests.support.authenticated_requests import (
     NOW,
@@ -22,7 +25,7 @@ from tests.support.authenticated_requests import (
     build_claims,
     save_user,
 )
-from tests.support.database_rows import save_subscription_of_user
+from tests.support.database_rows import add_and_flush, save_subscription_of_user
 
 LETTERS_ROUTE_PATH = "/api/v1/letters"
 
@@ -60,6 +63,34 @@ async def save_letter_user(
     )
     access_token = sign_access_token(build_claims(user_id), signing_key)
     return user_id, build_bearer_header(access_token)
+
+
+async def save_letter(
+    engine: AsyncEngine,
+    user_id: UUID,
+    processing_status: str = LetterProcessingStatus.QUEUED,
+    **column_values: object,
+) -> tuple[UUID, str]:
+    """Save an uploaded letter of this user, with its transaction and a page.
+
+    Args:
+        engine: The engine for the TestDB.
+        user_id: The owner.
+        processing_status: The state of the background work.
+        **column_values: Columns of the letter to set.
+
+    Returns:
+        The letter id and the transaction number.
+    """
+    async with create_session_factory(engine).begin() as session:
+        letter = build_letter(
+            user_id, LetterKind.UPLOADED, processing_status, **column_values
+        )
+        await add_and_flush(session, letter)
+        transaction = build_transaction(user_id, letter_id=letter.id)
+        await add_and_flush(session, transaction)
+        await add_and_flush(session, build_letter_page(letter.id))
+        return letter.id, transaction.transaction_number
 
 
 def build_page_files(

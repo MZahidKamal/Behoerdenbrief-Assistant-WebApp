@@ -98,3 +98,32 @@ class LetterResponse(BaseModel):
     deadline: LetterDeadlineResponse
     pages: list[LetterPageResponse]
     created_at: datetime
+
+
+class LetterListItemResponse(BaseModel):
+    """One letter in the history (API_DESIGN §4.5).
+
+    Attributes:
+        id: The letter id.
+        authority: The authority, or `None` until the AI has recognised it.
+        transaction_number: The number that the user sees.
+        processing_status: The state of the background work.
+        effective_deadline: The valid date: the one of the user, else the one
+            of the AI.
+        reply_needed: Whether the letter wants a reply, or `None` when it is
+            not known yet.
+        latest_version_number: The number of the newest reply version, or
+            `None` when there is no reply.
+        is_sent: Whether the user has sent the reply.
+        created_at: When the letter was uploaded.
+    """
+
+    id: UUID
+    authority: LetterAuthorityResponse | None
+    transaction_number: str
+    processing_status: LetterProcessingStatus
+    effective_deadline: date | None
+    reply_needed: bool | None
+    latest_version_number: int | None
+    is_sent: bool
+    created_at: datetime

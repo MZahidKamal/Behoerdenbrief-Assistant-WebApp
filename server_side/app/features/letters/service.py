@@ -19,6 +19,7 @@ from app.core.file_storage import (
     build_personal_file_path,
     store_encrypted_file_at_path,
 )
+from app.core.pagination import PaginationParameters
 from app.core.uploaded_file_checks import CheckedFile, check_uploaded_files
 from app.features.authorities import service as authorities_service
 from app.features.authorities.service import AuthoritySummary
@@ -81,6 +82,21 @@ class LetterDetails:
     letter_date: date | None
     deadline: LetterDeadline
     pages: tuple[LetterPageSummary, ...]
+    created_at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class LetterListItem:
+    """One letter in the history of its owner (API_DESIGN §4.5)."""
+
+    id: UUID
+    authority: AuthoritySummary | None
+    transaction_number: str
+    processing_status: str
+    effective_deadline: date | None
+    reply_needed: bool | None
+    latest_version_number: int | None
+    is_sent: bool
     created_at: datetime
 
 
@@ -164,6 +180,55 @@ async def upload_letter(
         partial(task_sender.send_task, PROCESS_LETTER_TASK_NAME, letter_id),
     )
     return await _build_letter_details(database_session, letter)
+
+
+async def list_letters(
+    database_session: AsyncSession, *, user_id: UUID, pagination: PaginationParameters
+) -> tuple[list[LetterListItem], int]:
+    """List the letters of a user, the newest first (API_DESIGN §4.5).
+
+    The number of queries is the same for every page size.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+        pagination: Which page the client wants.
+
+    Returns:
+        The letters of this page, and the number of all letters of the user.
+    """
+    total_items = await repository.count_letters_of_user(database_session, user_id)
+    if pagination.is_beyond_last_page(total_items):
+        return [], total_items
+
+    letters = await repository.list_letters_of_user(
+        database_session, user_id, offset=pagination.offset, limit=pagination.limit
+    )
+    transaction_numbers = await transactions_service.get_transaction_numbers(
+        database_session, [letter.id for letter in letters]
+    )
+    authorities = await authorities_service.get_authority_summaries(
+        database_session, _collect_authority_ids(letters)
+    )
+    items = [
+        LetterListItem(
+            id=letter.id,
+            authority=_find_authority(letter, authorities),
+            transaction_number=transaction_numbers[letter.id],
+            processing_status=letter.processing_status,
+            effective_deadline=_get_effective_deadline(letter),
+            reply_needed=letter.reply_needed,
+            # There are no reply tables yet. The task that adds them fills
+            # these two values.
+            latest_version_number=None,
+            is_sent=False,
+            created_at=letter.created_at,
+        )
+        for letter in letters
+        # A letter that was deleted between two queries has no number any more.
+        if letter.id in transaction_numbers
+    ]
+    return items, total_items
 
 
 async def _save_letter_rows(

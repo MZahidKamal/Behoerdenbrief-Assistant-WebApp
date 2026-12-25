@@ -659,7 +659,22 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /**
+         * List Letters
+         * @description Show the letter history, the newest letter first (API_DESIGN §4.5).
+         *
+         *     Access: User, also with a read-only account. The list has only the letters
+         *     of this user, in every status.
+         *
+         *     Args:
+         *         current_user: The user who asks.
+         *         pagination: The page number and the page size.
+         *         database_session: The session of the request.
+         *
+         *     Returns:
+         *         One page of the letters.
+         */
+        get: operations["list_letters"];
         put?: never;
         /**
          * Upload Letter
@@ -1122,6 +1137,48 @@ export interface components {
          */
         LetterKind: "uploaded" | "composed";
         /**
+         * LetterListItemResponse
+         * @description One letter in the history (API_DESIGN §4.5).
+         *
+         *     Attributes:
+         *         id: The letter id.
+         *         authority: The authority, or `None` until the AI has recognised it.
+         *         transaction_number: The number that the user sees.
+         *         processing_status: The state of the background work.
+         *         effective_deadline: The valid date: the one of the user, else the one
+         *             of the AI.
+         *         reply_needed: Whether the letter wants a reply, or `None` when it is
+         *             not known yet.
+         *         latest_version_number: The number of the newest reply version, or
+         *             `None` when there is no reply.
+         *         is_sent: Whether the user has sent the reply.
+         *         created_at: When the letter was uploaded.
+         */
+        LetterListItemResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            authority: components["schemas"]["LetterAuthorityResponse"] | null;
+            /** Transaction Number */
+            transaction_number: string;
+            processing_status: components["schemas"]["LetterProcessingStatus"];
+            /** Effective Deadline */
+            effective_deadline: string | null;
+            /** Reply Needed */
+            reply_needed: boolean | null;
+            /** Latest Version Number */
+            latest_version_number: number | null;
+            /** Is Sent */
+            is_sent: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * LetterPageContentType
          * @description The type of a stored page, as the browser gets it (DATA_MODEL §3.5).
          * @enum {string}
@@ -1320,6 +1377,19 @@ export interface components {
         PaginatedResponse_KnowledgeSourceResponse_: {
             /** Items */
             items: components["schemas"]["KnowledgeSourceResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Items */
+            total_items: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** PaginatedResponse[LetterListItemResponse] */
+        PaginatedResponse_LetterListItemResponse_: {
+            /** Items */
+            items: components["schemas"]["LetterListItemResponse"][];
             /** Page */
             page: number;
             /** Page Size */
@@ -2237,6 +2307,38 @@ export interface operations {
                         /** Code */
                         code: string;
                     };
+                };
+            };
+        };
+    };
+    list_letters: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_LetterListItemResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

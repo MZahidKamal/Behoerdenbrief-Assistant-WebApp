@@ -9,7 +9,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from uuid import UUID
 
-from sqlalchemy import delete, select
+from sqlalchemy import delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.letters.constants import (
@@ -100,6 +100,47 @@ async def find_letter_of_user(
         .where(Letter.id == letter_id, Letter.user_id == user_id)
         .execution_options(populate_existing=True)
     )
+
+
+async def count_letters_of_user(database_session: AsyncSession, user_id: UUID) -> int:
+    """Count all letters of this user.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+
+    Returns:
+        The number of letters, in every status.
+    """
+    result = await database_session.execute(
+        select(func.count()).select_from(Letter).where(Letter.user_id == user_id)
+    )
+    return result.scalar_one()
+
+
+async def list_letters_of_user(
+    database_session: AsyncSession, user_id: UUID, *, offset: int, limit: int
+) -> list[Letter]:
+    """Load one page of the letters of this user, the newest first.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+        offset: How many letters to skip.
+        limit: How many letters to load at most.
+
+    Returns:
+        The letters. The id decides between two letters of the same moment, so
+        no letter is on two pages.
+    """
+    letters = await database_session.scalars(
+        select(Letter)
+        .where(Letter.user_id == user_id)
+        .order_by(Letter.created_at.desc(), Letter.id)
+        .offset(offset)
+        .limit(limit)
+    )
+    return list(letters)
 
 
 async def list_letter_pages(
