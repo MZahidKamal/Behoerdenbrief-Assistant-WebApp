@@ -237,7 +237,6 @@ def test_get_field_error_code_returns_our_code_when_pydantic_type_is_given(
         (400, "malformed_request"),
         (401, "authentication_required"),
         (404, "not_found"),
-        (408, "request_timeout"),
         (413, "request_too_large"),
         (429, "rate_limited"),
         (405, "method_not_allowed"),

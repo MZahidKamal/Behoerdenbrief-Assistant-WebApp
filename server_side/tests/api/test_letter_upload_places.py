@@ -330,7 +330,7 @@ async def test_refused_user_never_waits_for_a_place(upload_app: _UploadApp) -> N
     assert upload_places.asked_count == 4
 
 
-async def test_four_slow_clients_get_408_and_make_room_for_the_next(
+async def test_four_slow_clients_get_400_and_make_room_for_the_next(
     upload_app: _UploadApp,
 ) -> None:
     # Arrange: four clients send one piece and then nothing more.
@@ -347,7 +347,8 @@ async def test_four_slow_clients_get_408_and_make_room_for_the_next(
     # Assert
     assert response.status_code == 202
     for upload in slow:
-        assert_problem(await upload.answer, 408, "request_timeout", "Request timeout")
+        # Never 408, or a browser sends the whole upload again by itself.
+        assert_problem(await upload.answer, 400, "request_timeout", "Request timeout")
 
     # Assert: only the file and the rows of the fifth user exist.
     assert len(upload_app.storage_adapter.files) == 1
@@ -375,7 +376,7 @@ async def _send_too_slowly(upload_app: _UploadApp, header: dict[str, str]) -> No
     with upload_app.monkeypatch.context() as short_limit:
         short_limit.setattr(dependencies, "LETTER_BODY_TIMEOUT_SECONDS", 0.1)
         response = await upload_app.start_upload(header).answer
-    assert response.status_code == 408
+    assert_problem(response, 400, "request_timeout", "Request timeout")
 
 
 async def _fail_in_the_storage(

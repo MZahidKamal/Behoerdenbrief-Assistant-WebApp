@@ -39,8 +39,11 @@ class MalformedFormError(AppException):
 class UploadTimeoutError(AppException):
     """The client sent its form too slowly, so the server stopped reading."""
 
+    # Not 408: after a 408 on a reused connection, Chrome sends the whole upload
+    # again by itself. It would take a second place and count twice for the
+    # upload rate limit (MEMORY D-226).
     code = CommonErrorCode.REQUEST_TIMEOUT
-    status = 408
+    status = 400
     title = "Request timeout"
 
 

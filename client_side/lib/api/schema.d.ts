@@ -2724,8 +2724,8 @@ export interface operations {
                     "application/json": components["schemas"]["LetterResponse"];
                 };
             };
-            /** @description The body did not arrive within 2 minutes. */
-            408: {
+            /** @description The form is broken or cut off, or the body did not arrive within 2 minutes (`request_timeout`). */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

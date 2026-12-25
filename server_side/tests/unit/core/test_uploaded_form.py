@@ -345,5 +345,5 @@ async def test_read_uploaded_files_stops_a_client_that_sends_too_slowly() -> Non
         await _read(sent_body, maximum_seconds=0.1)
 
     # Assert: the limit came while the client was still sending.
-    assert (error_info.value.status, error_info.value.code) == (408, "request_timeout")
+    assert (error_info.value.status, error_info.value.code) == (400, "request_timeout")
     assert pieces != []
