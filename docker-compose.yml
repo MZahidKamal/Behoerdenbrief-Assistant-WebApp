@@ -82,6 +82,9 @@ services:
       # with `docker compose exec server alembic upgrade head` without a
       # rebuild (ARCHITECTURE §12.4).
       - ./server_side/migrations:/app/migrations:ro
+      # The seed file, read-only: a changed value works with the next seed
+      # command, without a rebuild (ARCHITECTURE §12.4).
+      - ./server_side/seed:/app/seed:ro
     depends_on:
       # Start the API only when Redis answers "PONG".
       redis:
