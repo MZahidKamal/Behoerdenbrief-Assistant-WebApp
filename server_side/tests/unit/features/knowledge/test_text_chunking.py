@@ -8,10 +8,12 @@ import itertools
 import random
 import re
 from collections import Counter
+from collections.abc import Callable
 
 import allure
 import pytest
 
+from app.features.knowledge.html_extraction import extract_html_page
 from app.features.knowledge.plain_text_blocks import (
     build_blocks_from_pages,
     build_blocks_from_text,
@@ -32,6 +34,11 @@ from app.features.knowledge.text_chunking import (
     build_chunk_header,
     build_chunks,
     estimate_token_count,
+)
+from app.features.knowledge.text_cleaning import (
+    clean_blocks,
+    clean_pages,
+    clean_text,
 )
 
 pytestmark = [allure.feature("knowledge")]
@@ -238,6 +245,44 @@ def test_full_title_stands_only_in_its_first_chunk() -> None:
         "b" * 100,
         "Text.",
     ]
+
+
+# A source without text. The indexing needs the empty list for `empty_content`.
+
+
+def _read_empty_text() -> list[TextBlock]:
+    return build_blocks_from_text(clean_text(" \n\u200b\n "))
+
+
+def _read_pages_without_text() -> list[TextBlock]:
+    return build_blocks_from_pages(clean_pages(["", " \n ", ""]))
+
+
+def _read_page_with_only_a_menu() -> list[TextBlock]:
+    html = (
+        b"<html><body><nav><a href='/'>Start</a></nav>"
+        b"<script>let a = 1;</script></body></html>"
+    )
+    return clean_blocks(extract_html_page(html, "utf-8").blocks)
+
+
+def test_no_blocks_give_no_chunks() -> None:
+    allure.dynamic.story(CHUNK_STORY)
+
+    assert build_chunks([], _create_sizes(500, 800, 75)) == []
+
+
+@pytest.mark.parametrize(
+    "read_blocks",
+    [_read_empty_text, _read_pages_without_text, _read_page_with_only_a_menu],
+    ids=["text", "pages", "html"],
+)
+def test_source_without_text_gives_no_chunks(
+    read_blocks: Callable[[], list[TextBlock]],
+) -> None:
+    allure.dynamic.story(CHUNK_STORY)
+
+    assert build_chunks(read_blocks(), _create_sizes(500, 800, 75)) == []
 
 
 # Packing units.
@@ -574,7 +619,8 @@ def _create_random_text(generator: random.Random) -> str:
 
 def _create_random_blocks(generator: random.Random) -> list[TextBlock]:
     blocks: list[TextBlock] = []
-    for _ in range(generator.randint(1, 25)):
+    # From 0: a source without text is a real case too.
+    for _ in range(generator.randint(0, 25)):
         text = _create_random_text(generator)
         match generator.randint(0, 5):
             case 0:
@@ -659,7 +705,8 @@ def _create_numbered_blocks(generator: random.Random) -> list[TextBlock]:
         return " ".join(f"wort{next(numbers)}" for _ in range(word_count))
 
     blocks: list[TextBlock] = []
-    for _ in range(generator.randint(1, 30)):
+    # From 0: a source without text is a real case too.
+    for _ in range(generator.randint(0, 30)):
         match generator.randint(0, 6):
             case 0:
                 text = create_text(40) + generator.choice([".", ":"])

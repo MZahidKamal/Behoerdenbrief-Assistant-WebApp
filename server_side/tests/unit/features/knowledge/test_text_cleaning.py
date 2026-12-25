@@ -198,6 +198,7 @@ def test_clean_blocks_leaves_out_what_is_empty() -> None:
         ListBlock(items=(ListItem(text="Pass"),)),
         TableBlock(rows=((TableCell(text="1"),),)),
     ]
+    assert clean_blocks([]) == []
 
 
 _NOISE_IN_A_WORD = ["\u00ad", "\u200b", "\u00ad\n", "-\n", "- \r\n  "]

@@ -138,6 +138,10 @@ class _Section:
 
 
 def _build_sections(blocks: Sequence[TextBlock]) -> list[_Section]:
+    if not blocks:
+        # A source without text. The list of the following blocks below always
+        # ends with `None`, so it would be longer than an empty list.
+        return []
     sections: list[_Section] = []
     # The headings above the current place, from the outside to the inside.
     path: tuple[HeadingBlock, ...] = ()

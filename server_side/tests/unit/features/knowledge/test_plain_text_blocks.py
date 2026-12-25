@@ -198,6 +198,13 @@ def test_legal_paragraph_starts_a_new_paragraph() -> None:
 # Pages.
 
 
+@pytest.mark.parametrize("pages", [[], [""], ["", "", ""]])
+def test_pages_without_text_give_no_blocks(pages: list[str]) -> None:
+    allure.dynamic.story("RAG §4")
+
+    assert build_blocks_from_pages(pages) == []
+
+
 def test_blocks_from_pages_know_their_page() -> None:
     allure.dynamic.story(BLOCK_STORY)
 
@@ -274,10 +281,11 @@ def test_builders_lose_no_text() -> None:
     # A fixed seed: the same documents in every run.
     generator = random.Random(179)  # noqa: S311
     for _ in range(1000):
-        pages = [_create_random_page(generator) for _ in range(generator.randint(1, 4))]
+        text = _create_random_page(generator)
+        pages = [_create_random_page(generator) for _ in range(generator.randint(0, 4))]
 
-        assert _read_signs_with_a_meaning(_read(pages[0])) == (
-            _read_signs_with_a_meaning(pages[0])
+        assert _read_signs_with_a_meaning(_read(text)) == (
+            _read_signs_with_a_meaning(text)
         )
         assert _read_signs_with_a_meaning(
             build_whole_text(build_blocks_from_pages(pages))
