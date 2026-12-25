@@ -16,6 +16,7 @@ import {
   useAuthSession,
 } from "@/lib/AuthSessionProvider";
 import { createQueryClient } from "@/lib/query-client";
+import { registerSessionDataCleanup } from "@/lib/session-data-cleanup";
 import type { AuthChangeEvent, Session, User } from "@/lib/supabase";
 import {
   buildAccessTokenWithAssuranceLevel,
@@ -314,6 +315,30 @@ describe("AuthSessionProvider and useAuthSession", () => {
 
     // Assert
     expect(queryClient.getQueryData(sampleQueryKey)).toBeUndefined();
+  });
+
+  it("test_data_outside_the_cache_is_removed_on_user_change_and_logout_only", () => {
+    // Arrange: a feature keeps chosen files outside the query cache.
+    const statusesAtCleanUp: string[] = [];
+    const { result } = renderAuthSessionHook();
+    const stopCleanUp = registerSessionDataCleanup(() => {
+      statusesAtCleanUp.push(result.current.user?.id ?? "nobody");
+    });
+
+    // Act and Assert: the same user keeps the data.
+    fireAuthEvent("INITIAL_SESSION", createFakeSession("user-a", "access-token-a"));
+    fireAuthEvent("TOKEN_REFRESHED", createFakeSession("user-a", "access-token-b"));
+    expect(statusesAtCleanUp).toEqual([]);
+
+    // The data is gone before a component shows the next user.
+    fireAuthEvent("SIGNED_IN", createFakeSession("user-b", "access-token-c"));
+    expect(statusesAtCleanUp).toEqual(["user-a"]);
+    fireAuthEvent("SIGNED_OUT", null);
+    expect(statusesAtCleanUp).toEqual(["user-a", "user-b"]);
+
+    stopCleanUp();
+    fireAuthEvent("SIGNED_OUT", null);
+    expect(statusesAtCleanUp).toHaveLength(2);
   });
 
   it("test_get_access_token_returns_token_of_current_session_when_called", async () => {

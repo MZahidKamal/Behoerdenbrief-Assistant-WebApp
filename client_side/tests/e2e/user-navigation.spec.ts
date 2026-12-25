@@ -40,11 +40,11 @@ const adminAccount = buildOwnAccountResponse({ role: "admin" });
 // The size of a small phone, so the pages are longer than the window.
 const phoneSize = { width: 375, height: 667 };
 
-// The items of later tasks (Letters, New letter, Reminders); their texts
-// are only examples of a usual length.
+// The items of later tasks (Letters, Reminders); their texts are only
+// examples of a usual length.
 const laterItemTexts = {
-  en: ["Letters", "New letter", "Reminders"],
-  bn: ["চিঠিপত্র", "নতুন চিঠি", "রিমাইন্ডার"],
+  en: ["Letters", "Reminders"],
+  bn: ["চিঠিপত্র", "রিমাইন্ডার"],
 };
 
 /** The navigation landmark by its English name. */
@@ -82,6 +82,9 @@ async function expectFullPageContent(page: Page, path: string): Promise<void> {
     "/profile": page.getByRole("button", { name: "Turn on 2FA" }),
     "/subscription": page.getByRole("region", {
       name: englishMessages.subscription.planTitle,
+    }),
+    "/upload": page.getByRole("region", {
+      name: englishMessages.letterUpload.tipsTitle,
     }),
   };
   await expect(lastLoadedParts[path]).toBeVisible();
@@ -228,6 +231,11 @@ for (const width of [1440, 375]) {
 
     for (const { linkName, path, title } of [
       {
+        linkName: "New letter",
+        path: "/upload",
+        title: englishMessages.letterUpload.title,
+      },
+      {
         linkName: "Subscription",
         path: "/subscription",
         title: englishMessages.subscription.title,
@@ -275,13 +283,15 @@ test("test_navigation_has_no_admin_link_for_a_user", async ({ page }) => {
 
   await expect(getNavigation(page).getByRole("link")).toHaveText([
     "Home",
+    "New letter",
     "Subscription",
     "Profile",
   ]);
 });
 
 for (const builtPage of builtPages.filter(
-  ({ name }) => !["dashboard", "profile", "subscription"].includes(name),
+  ({ name }) =>
+    !["dashboard", "profile", "subscription", "upload"].includes(name),
 )) {
   test(`test_${builtPage.name}_page_has_no_user_navigation`, async ({ page }) => {
     await builtPage.prepare?.(page);
@@ -300,7 +310,7 @@ for (const width of [1440, 375]) {
     await expect(getNavigation(page)).toBeVisible();
 
     const focusedTexts: string[] = [];
-    for (let stop = 0; stop < 8; stop += 1) {
+    for (let stop = 0; stop < 9; stop += 1) {
       await page.keyboard.press("Tab");
       focusedTexts.push(
         await page.evaluate(() => document.activeElement?.textContent ?? ""),
@@ -311,6 +321,7 @@ for (const width of [1440, 375]) {
     // Stops 1 to 3 are Log out and the two switches of the header.
     expect(focusedTexts.slice(4)).toEqual([
       "Home",
+      "New letter",
       "Subscription",
       "Profile",
       "Profile", // the link card of the page
@@ -333,7 +344,7 @@ test("test_enter_on_focused_navigation_link_opens_its_page", async ({ page }) =>
 
 for (const locale of endToEndLocales) {
   for (const width of [320, 375, 768, 1024, 1440]) {
-    test(`test_navigation_fits_with_4_and_7_items_at_${width}px_in_${locale}`, async ({
+    test(`test_navigation_fits_with_5_and_7_items_at_${width}px_in_${locale}`, async ({
       page,
     }) => {
       await setLocaleCookie(page, locale);
@@ -341,6 +352,7 @@ for (const locale of endToEndLocales) {
       const texts = messagesByLocale[locale].userNavigation;
       await expect(page.locator(`${navigationSelector} a`)).toHaveText([
         texts.homeLink,
+        texts.newLetterLink,
         texts.subscriptionLink,
         texts.profileLink,
         texts.adminLink,
@@ -434,7 +446,7 @@ test("test_bottom_bar_stays_at_window_bottom_with_icon_above_text", async ({
   );
 });
 
-for (const path of ["/profile", "/subscription", "/dashboard"]) {
+for (const path of ["/profile", "/subscription", "/dashboard", "/upload"]) {
   test(`test_end_of_page_shows_above_bottom_bar_on_${path.slice(1)}`, async ({
     page,
   }) => {
@@ -586,7 +598,7 @@ test.describe("touch mode", () => {
 
     // evaluateAll does not wait, and the links come with the account.
     const links = page.locator(`${navigationSelector} a`);
-    await expect(links).toHaveCount(3);
+    await expect(links).toHaveCount(4);
     const linkHeights = await links.evaluateAll((elements) =>
       elements.map((element) => element.getBoundingClientRect().height),
     );

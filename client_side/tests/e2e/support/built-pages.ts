@@ -78,6 +78,14 @@ export const builtPages: BuiltPage[] = [
     },
   },
   {
+    name: "upload",
+    path: "/upload",
+    prepare: async (page) => {
+      await startLoggedIn(page);
+      await mockGetOwnAccount(page, buildOwnAccountResponse());
+    },
+  },
+  {
     name: "admin_gate",
     path: "/admin/authorities",
     prepare: async (page) => {

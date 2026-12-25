@@ -12,6 +12,7 @@ export type PageTitleMessageGroup =
   | "adminKnowledgeSources"
   | "completeProfile"
   | "dashboard"
+  | "letterUpload"
   | "login"
   | "notFound"
   | "passwordReset"

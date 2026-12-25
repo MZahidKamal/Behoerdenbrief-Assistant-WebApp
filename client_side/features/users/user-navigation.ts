@@ -4,6 +4,7 @@
  */
 import {
   CreditCard,
+  FilePlus,
   House,
   type LucideIcon,
   ShieldUser,
@@ -12,6 +13,7 @@ import {
 
 import { adminAuthoritiesPath } from "@/features/admin/admin-paths";
 import { subscriptionPath } from "@/features/billing/subscription-types";
+import { newLetterPath } from "@/features/letters/letter-paths";
 import {
   completeProfilePath,
   dashboardPath,
@@ -25,7 +27,12 @@ export type UserNavigationItem = {
   /** The path the link opens. */
   path: string;
   /** The key of the link text in the `userNavigation` messages. */
-  messageKey: "homeLink" | "subscriptionLink" | "profileLink" | "adminLink";
+  messageKey:
+    | "homeLink"
+    | "newLetterLink"
+    | "subscriptionLink"
+    | "profileLink"
+    | "adminLink";
   /** The decorative icon of the link. */
   icon: LucideIcon;
   /** True when only an account with the role `admin` sees the item. */
@@ -39,6 +46,7 @@ export type UserNavigationItem = {
  */
 export const userNavigationItems: readonly UserNavigationItem[] = [
   { path: dashboardPath, messageKey: "homeLink", icon: House },
+  { path: newLetterPath, messageKey: "newLetterLink", icon: FilePlus },
   { path: subscriptionPath, messageKey: "subscriptionLink", icon: CreditCard },
   { path: profilePath, messageKey: "profileLink", icon: UserRound },
   {
