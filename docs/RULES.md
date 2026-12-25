@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.39
+**Document Version:** 0.40
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -233,6 +233,7 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
 ### 4.2 Database transactions
 
 - One database transaction per request (`get_database_session`) and per `run_async` call in the worker. Both commit on success and roll back on any exception.
+- Only exception for a request: `POST /letters` commits after the access checks, so a slow client holds no connection and no lock, and again after the rows, before the files are stored. A failed upload then removes its rows in a transaction of its own (ARCHITECTURE §7.1, MEMORY D-225). Another route needs a new decision for this.
 - A background task has several steps, each with its own transaction, because the status `processing` must be visible while the work runs (MEMORY D-273): (a) claim the work and commit; (b) do the work and set the final status; (c) only after a final failure: set `failed` with the error code. `create_background_task` does this for every task.
 - Repositories may `flush` but never `commit`.
 - **Enqueue Celery tasks only after the commit**, so a worker never reads a row that does not exist yet (use the session's after-commit hook in the service).
@@ -246,7 +247,7 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
 ### 4.4 Background tasks
 
 - Every task is **safe to run twice** (retry, worker restart): at the start it loads the current status and does nothing if the work is already done or failed, the item no longer exists, or another run is working on it. So no double email, no double AI cost, no double version.
-- A task for the work of one row is made only with `create_background_task` (`app/worker/background_tasks.py`). The feature names its `BackgroundWorkKind`, its time limit (at most 30 minutes) and one service function, nothing else. The lock, the start count, the retries, the failure and the log lines come from there (MEMORY D-273).
+- A task for the work of one row is made only with `create_background_task` (`app/worker/background_tasks.py`). The feature names its `BackgroundWorkKind`, its time limit (at most 30 minutes) and one service function, nothing else. The lock, the start count, the retries, the failure and the log lines come from there (MEMORY D-273). Only exception, until T-219: `process_letter` is a plain task that changes nothing, so the job for stuck work does not touch the waiting letters (MEMORY D-225).
 - A table with background work has a start count column (`create_work_start_count_column`, DATA_MODEL §11). A service that sends the same work again for the user sets it to 0 together with the waiting status.
 - Work that is stuck is sent again by the job `restart_stuck_background_work` (every 5 minutes, MEMORY D-274). A feature takes part without an extra step, because the job finds every task made with `create_background_task`. It only needs:
   1. its `tasks.py` in `TASK_MODULES` (`app/worker/celery_app.py`), or the worker does not know the task; a test checks this;
@@ -338,6 +339,7 @@ What may and may not be logged: **SECURITY §15**. In addition:
 | Levels | `DEBUG` local details · `INFO` important state changes (letter ready, version locked, source indexed) · `WARNING` handled problems (retry, fallback model used, weak retrieval) · `ERROR` failed task or request · `CRITICAL` the app cannot work (database or encryption keys missing) |
 | httpx and httpcore | `configure_logging` sets the loggers of httpx and httpcore to `WARNING`, whatever `LOG_LEVEL` says. At `INFO` httpx writes the full address of every request, and an address can hold a user id (storage paths, admin calls to Supabase Auth). At `DEBUG` httpcore writes IP addresses and headers. An integration writes its own line: operation, status and error code, never the address (MEMORY D-212, D-221) |
 | pypdf | `configure_logging` sets the logger of pypdf to `CRITICAL`, whatever `LOG_LEVEL` says. Its warnings can repeat values of the file, so text of a letter. Our code says in its own words that a PDF is not allowed (MEMORY D-213) |
+| python-multipart | `configure_logging` sets the logger `python_multipart` to `CRITICAL`, whatever `LOG_LEVEL` says. The library reads the forms, and its lines can hold parts of the body, so content of a letter (SECURITY §8) |
 | Forbidden | Request bodies, model inputs and outputs, decrypted values, tokens and download tokens, email addresses |
 
 ## 9. Database and Migrations
@@ -484,3 +486,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-24 | 0.37 | §8: the logger of httpcore stays at `WARNING` too, because at `DEBUG` it writes IP addresses and headers (T-175, MEMORY D-221) |
 | 2026-12-24 | 0.38 | §10.3: a value that cannot be written as UTF-8 is never a test parameter; `tests/conftest.py` stops the run (T-179) |
 | 2026-12-25 | 0.39 | §1.5: which checks run before every commit, once per package and at the reviewer; §10.5: which rules get a mutation check, and how many (MEMORY D-161) |
+| 2026-12-25 | 0.40 | §4.2: the letter upload has more than one transaction; §4.4: `process_letter` is a plain task until T-219; §8: the logger of python-multipart is off (T-215, T-216, MEMORY D-225) |
