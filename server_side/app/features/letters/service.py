@@ -231,6 +231,29 @@ async def list_letters(
     return items, total_items
 
 
+async def get_letter(
+    database_session: AsyncSession, *, user_id: UUID, letter_id: UUID
+) -> LetterDetails:
+    """Read one letter of a user (API_DESIGN §4.5).
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+        letter_id: The letter.
+
+    Returns:
+        The letter.
+
+    Raises:
+        LetterNotFoundError: This user has no letter with this id. The answer
+            does not say whether another user has one (API_DESIGN §2.3).
+    """
+    letter = await repository.find_letter_of_user(database_session, letter_id, user_id)
+    if letter is None:
+        raise LetterNotFoundError
+    return await _build_letter_details(database_session, letter)
+
+
 async def _save_letter_rows(
     database_session: AsyncSession,
     user_id: UUID,
@@ -308,6 +331,9 @@ async def _build_letter_details(
     transaction_numbers = await transactions_service.get_transaction_numbers(
         database_session, [letter.id]
     )
+    # A letter that was deleted between two queries has no number any more.
+    if letter.id not in transaction_numbers:
+        raise LetterNotFoundError
     authorities = await authorities_service.get_authority_summaries(
         database_session, _collect_authority_ids([letter])
     )

@@ -4,6 +4,7 @@ The app includes this router with the prefix `/api/v1`.
 """
 
 from typing import Annotated, Any, Final
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, status
 
@@ -156,3 +157,31 @@ async def list_letters(
     return PaginatedResponse[LetterListItemResponse].create(
         items, total_items, pagination
     )
+
+
+@router.get(
+    "/letters/{letter_id}",
+    operation_id="get_letter",
+    responses={404: describe_problem_answer("The user has no letter with this id.")},
+)
+async def get_letter(
+    letter_id: UUID, current_user: CurrentUser, database_session: DatabaseSession
+) -> LetterResponse:
+    """Show one letter of the user (API_DESIGN §4.5).
+
+    Access: User, also with a read-only account. The frontend asks again while
+    the status is `queued` or `processing`. A letter of another user, a deleted
+    letter and an unknown id give the same `404 not_found`.
+
+    Args:
+        letter_id: The letter.
+        current_user: The user who asks.
+        database_session: The session of the request.
+
+    Returns:
+        The letter.
+    """
+    letter = await service.get_letter(
+        database_session, user_id=current_user.user.id, letter_id=letter_id
+    )
+    return LetterResponse.model_validate(letter, from_attributes=True)
