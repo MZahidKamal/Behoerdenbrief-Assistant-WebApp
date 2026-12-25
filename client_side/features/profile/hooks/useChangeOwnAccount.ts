@@ -7,6 +7,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 
 import { ownAccountQueryKey } from "@/features/users/hooks/useOwnAccount";
 import type { OwnAccount } from "@/features/users/login-redirect";
+import { markProfileCompletion } from "@/features/users/profile-completion-mark";
 import { requestApi } from "@/lib/api";
 import type { components } from "@/lib/api/schema";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
@@ -47,6 +48,9 @@ export function useChangeOwnAccount() {
         body: ownAccountChangeRequest,
       }),
     onSuccess: (ownAccount) => {
+      // The home page tells the user that the profile is complete; the
+      // mark compares with the account from before the save.
+      markProfileCompletion(queryClient, ownAccount);
       queryClient.setQueryData(ownAccountQueryKey, ownAccount);
     },
   });

@@ -17,6 +17,10 @@ import {
 // The page title in each UI language (messages: dashboard.title).
 const pageTitles: Record<EndToEndLocale, string> = { en: "Home", bn: "হোম" };
 
+// The link card to the profile; the usage card beside it has its own spec
+// (subscription-page.spec.ts).
+const linkCardSelector = "main a.link-card";
+
 for (const locale of ["en", "bn"] as const) {
   test(`test_home_title_lies_on_the_aurora_field_in_${locale}`, async ({
     page,
@@ -38,13 +42,13 @@ for (const locale of ["en", "bn"] as const) {
 test("test_home_link_card_is_one_link_named_profile", async ({ page }) => {
   await openLoggedInPageAtWidth(page, "/dashboard", 320);
 
-  const pageLinks = page.locator("main").getByRole("link");
-  await expect(pageLinks).toHaveCount(1);
-  await expect(pageLinks).toHaveAccessibleName("Profile");
-  await expect(pageLinks).toHaveAttribute("href", "/profile");
+  const linkCards = page.locator(linkCardSelector);
+  await expect(linkCards).toHaveCount(1);
+  await expect(linkCards).toHaveAccessibleName("Profile");
+  await expect(linkCards).toHaveAttribute("href", "/profile");
   await expectNoHorizontalScroll(page);
   // The whole card is the link, at least 88px high (design.html).
-  const linkBox = await getBox(page, "main a");
+  const linkBox = await getBox(page, linkCardSelector);
   expect(linkBox.height).toBeGreaterThanOrEqual(88);
 });
 
@@ -60,7 +64,7 @@ for (const { motion, arrowTranslate } of [
     const arrow = page.locator("main a .link-card-arrow");
     await expect(arrow).toHaveCSS("translate", "none");
 
-    await page.locator("main a").hover();
+    await page.locator(linkCardSelector).hover();
 
     await expect(arrow).toHaveCSS("translate", arrowTranslate);
   });
