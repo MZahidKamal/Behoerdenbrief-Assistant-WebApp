@@ -8,6 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.database import Base, create_session_factory
 from app.features.authorities.models import Authority
+from app.features.billing.constants import (
+    InvoiceStatus,
+    PlanType,
+    StripeSyncStatus,
+    SubscriptionStatus,
+)
+from app.features.billing.models import Invoice, Plan, PlanPrice, Subscription
 from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
 from app.features.knowledge.models import KnowledgeSource
 from app.features.letters.constants import LetterKind, LetterProcessingStatus
@@ -16,6 +23,12 @@ from app.features.mcp_access.models import McpAccessToken
 from app.features.transactions.models import Transaction
 from app.features.users.models import User
 from tests.factories.authorities import build_authority
+from tests.factories.billing import (
+    build_invoice,
+    build_plan,
+    build_plan_price,
+    build_subscription,
+)
 from tests.factories.knowledge import build_knowledge_source
 from tests.factories.letters import build_letter
 from tests.factories.mcp_access_tokens import build_mcp_access_token
@@ -142,6 +155,99 @@ async def add_new_letter(
     letter = build_letter(user.id, letter_kind, processing_status, **column_values)
     await add_and_flush(session, letter)
     return letter
+
+
+async def add_new_plan(
+    session: AsyncSession, plan_type: str = PlanType.PAID, **column_values: object
+) -> Plan:
+    """Save a new, valid plan.
+
+    Args:
+        session: The session of the test.
+        plan_type: Free trial or paid plan.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The saved plan, with the values that the database set.
+    """
+    plan = build_plan(plan_type, **column_values)
+    await add_and_flush(session, plan)
+    return plan
+
+
+async def add_new_plan_price(
+    session: AsyncSession,
+    stripe_sync_status: str = StripeSyncStatus.PENDING,
+    **column_values: object,
+) -> PlanPrice:
+    """Save a new, valid current price of a new paid plan.
+
+    Args:
+        session: The session of the test.
+        stripe_sync_status: Whether Stripe knows the price.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The saved price, with the values that the database set.
+    """
+    plan = await add_new_plan(session)
+    plan_price = build_plan_price(plan.id, stripe_sync_status, **column_values)
+    await add_and_flush(session, plan_price)
+    return plan_price
+
+
+async def add_new_subscription(
+    session: AsyncSession,
+    subscription_status: str = SubscriptionStatus.TRIALING,
+    **column_values: object,
+) -> Subscription:
+    """Save a new, valid subscription of a new user.
+
+    Args:
+        session: The session of the test.
+        subscription_status: The state. `trialing` and `expired` give a trial,
+            every other one a paid subscription with a new plan and price.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The saved subscription, with the values that the database set.
+    """
+    user = await add_new_user(session)
+    if subscription_status in {SubscriptionStatus.TRIALING, SubscriptionStatus.EXPIRED}:
+        # Not active, so a test can save more than one trial.
+        plan_id = (await add_new_plan(session, PlanType.TRIAL, is_active=False)).id
+        plan_price_id = None
+    else:
+        plan_price = await add_new_plan_price(session, StripeSyncStatus.SYNCED)
+        plan_id, plan_price_id = plan_price.plan_id, plan_price.id
+    subscription = build_subscription(
+        user.id, plan_id, plan_price_id, subscription_status, **column_values
+    )
+    await add_and_flush(session, subscription)
+    return subscription
+
+
+async def add_new_invoice(
+    session: AsyncSession,
+    invoice_status: str = InvoiceStatus.OPEN,
+    **column_values: object,
+) -> Invoice:
+    """Save a new, valid invoice of a new user with a paid subscription.
+
+    Args:
+        session: The session of the test.
+        invoice_status: The state of the invoice.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The saved invoice, with the values that the database set.
+    """
+    subscription = await add_new_subscription(session, SubscriptionStatus.ACTIVE)
+    invoice = build_invoice(
+        subscription.user_id, subscription.id, invoice_status, **column_values
+    )
+    await add_and_flush(session, invoice)
+    return invoice
 
 
 async def count_rows(session: AsyncSession, model: type[Base]) -> int:
