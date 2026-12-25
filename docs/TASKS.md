@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.88
+**Document Version:** 1.89
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -43,7 +43,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M09 LLM Integration | T-141 – T-166 (26) | Model adapters, fallback, prompts, token accounting, tool calling (registry, loop, tool-call log) |
 | M10 Knowledge Ingestion and Retrieval | T-167 – T-201 (35) | Admin adds sources; chunks, embeddings, hybrid search, search tool, seed sources of all launch authorities |
 | M11 Plans, Trial and Limits | T-202 – T-211 (10) | Plans, trial start, read-only, monthly limits |
-| M12 Letters and Explanation | T-212 – T-244, T-403 – T-415, T-458 (47) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
+| M12 Letters and Explanation | T-212 – T-244, T-403 – T-415, T-458, T-461 (48) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
 | M13 Reply | T-245 – T-283, T-416 – T-422 (46) | Bengali preview, letter chat and reply chat with tools, German letter PDF from the current header, versions, email, authority change, new letters without upload, dashboard lookup |
 | M14 MCP Server | T-284 – T-300 (17) | MCP server at `/mcp` and as a local command, access tokens, protection, MCP tests |
 | M15 Payments | T-301 – T-313 (13) | Stripe Checkout, Portal, webhooks, invoices |
@@ -2525,7 +2525,17 @@ Total: 460 tasks.
   - Learn: Client-side compression and upload progress
   - Note: For a read-only account (`is_read_only` of `GET /me`) the submit button is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: Chrome shows an early answer of the server only after it has sent the whole body, or after the connection is closed. So the page needs its own time limit for an upload and must not wait only for the answer of the server (MEMORY D-226)
-  - Note: Done on 2026-12-25 (MEMORY D-329): sending with progress, own time limits and the check after an unknown result. Open: a browser can send an upload a second time by itself (MEMORY K-115)
+  - Note: Done on 2026-12-25 (MEMORY D-329): sending with progress, own time limits and the check after an unknown result. Open: a browser can send an upload a second time by itself (MEMORY K-115); T-461 solves it
+
+- [ ] **T-461** · Backend and frontend: one click makes one letter
+  - Part: backend
+  - Done when: One click on "Send" gives at most one letter, also when the browser sends the upload twice. The page creates one random key per click and sends it with the upload; a new click after a clear failure gets a new key. The server stores the key per user: the same key of the same user returns the letter that already exists, creates no second letter, stores no second set of files and does not count for the monthly limit again; the same key of another user has no effect on the first user. Two requests with the same key at the same time also give only one letter, enforced by the database and not only by a check in the code. Tests for each of these rules
+  - Depends on: T-239
+  - Read: MEMORY K-115, D-225, D-226, D-329; API_DESIGN §1.9, §4.5; DATA_MODEL §5; PRD B-07; SECURITY §8, §11
+  - Learn: Requests that are safe to send twice (idempotency)
+  - Note: High risk; must be done before the launch
+  - Note: To decide in this task: how long a key is kept, and how it is deleted with the letter and the account
+  - Note: To check in this task: whether the look at `GET /letters` after a lost connection can become simpler, and whether it can then tell a letter from another device apart
 
 - [ ] **T-240** · Frontend: letter history
   - Part: frontend
@@ -3685,7 +3695,7 @@ Total: 460 tasks.
 - [ ] **T-382** · Launch checklist
   - Part: other
   - Done when: Every other task in this file is done; all success criteria of PRD §11 checked and documented; no open check in MEMORY §3.1 blocks launch; Stripe live mode switched on by the developer; all documents in `docs/` up to date
-  - Depends on: T-378, T-381, T-356, T-371, T-459
+  - Depends on: T-378, T-381, T-356, T-371, T-459, T-461
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
 
@@ -3888,3 +3898,4 @@ Total: 460 tasks.
 | 2026-12-25 | 1.86 | T-458 done, with K-83 and the document titles (MEMORY D-328); Notes in T-237, T-240 and T-322: each adds its item to the navigation |
 | 2026-12-25 | 1.87 | New task T-460 (font files in the repository, the first work of the next frontend package, MEMORY K-114); Note in T-457 (compare the font files of old runs); 460 tasks |
 | 2026-12-25 | 1.88 | T-460, T-237 and T-239 done (MEMORY D-329); T-239 comes before T-238: "remove", "up" and "down" belong to T-237, T-238 keeps rotate, crop, retake and dragging; Notes in T-135 (iPhone check), T-241 (success part), T-370 (`blob:` for images) and T-457 (fonts) |
+| 2026-12-25 | 1.89 | New task T-461 (one click makes one letter, high risk, before the launch, MEMORY K-115), linked in T-239 and in the launch checklist T-382; 461 tasks |
