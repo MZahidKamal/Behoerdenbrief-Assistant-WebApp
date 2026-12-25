@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.37
+**Document Version:** 0.38
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -52,7 +52,7 @@ All routes are named in ARCHITECTURE §6 (0.48); the place of the 2FA set-up is 
 |---|---|
 | Not logged in, user or admin route | `/login?next=<route>` |
 | `account_status = verified` and `is_profile_complete = false` | `/complete-profile` (all other user routes redirect here) (TASKS T-104) |
-| `role = admin` | Lands on `/dashboard` like a user; the sidebar shows an "Admin" link |
+| `role = admin` | Lands on `/dashboard` like a user; the navigation shows an "Admin" link |
 | `is_read_only = true` | Pages open normally with the read-only banner (UI_DESIGN §10) |
 | API returns `403 account_deleted` | Logout → `/login` with the info "account deleted; you can reactivate it" and a link to S-07 |
 | Logged in, opens `/`, `/login` or `/register` | `/dashboard` |
@@ -63,7 +63,38 @@ Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/
 
 ### 2.1 App shell (user area)
 
-T-458 builds a basic version with only the routes that exist (MEMORY K-67, D-327). Until then the cards on S-09 link to S-13 and S-15.
+**As built (basic part, §2.4; TASKS T-458, MEMORY D-328):** one navigation on every user page except S-08, inside the route guard and above the read-only banner. It is not on the auth pages, S-25 and the admin area.
+
+- **Items, in this order:** Home (S-09), Subscription (S-15), Profile (S-13) and, only for the role `admin`, Admin (S-17). A task that builds a new page adds its item to the one list in `client_side/features/users/user-navigation.ts`; there is no link to a page that is not built. The item of the open page, or of a page above it, is marked.
+- **From 768 px:** a horizontal bar under the site header, as wide as the page content. It is not sticky. Items without space go to a second line.
+
+```
+┌─────────────────────────────────────────────────────────────────────────────────────────────┐
+│ [logo] Behördenbrief Assistant                                  Log out   EN ▾   [theme]    │
+├─────────────────────────────────────────────────────────────────────────────────────────────┤
+│  [i]▌Home    [i] Subscription    [i] Profile    ([i] Admin)                                 │
+│                                                                                             │
+│  [Read-only banner, only when is_read_only]                                                 │
+│  Page title                                                                                 │
+│  content (max 1180 px)                                                                      │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
+```
+
+- **Below 768 px:** a bar fixed at the bottom of the window, icon above the text. The end of the page scrolls above it. It is not shown while a text field has the focus. In a window under 448 px high (400 % zoom, a phone on its side) it is not fixed and stands in the page, like the bar from 768 px.
+
+```
+┌───────────────────────────┐
+│ [logo] Behördenbrief  …    │  site header
+│ [Read-only banner]         │
+│ Page title                 │
+│ content                    │
+├───────────────────────────┤
+│  [i]        [i]       [i]  │  bottom bar
+│ Home  Subscription Profile │
+└───────────────────────────┘
+```
+
+**Planned, not built:** the sidebar, the icon rail, the page header and the top bar below wait for the final design round (DESIGN_HANDOFF §1.2). The developer decided for the bar on 2026-12-25: the page keeps its full content width of 1180 px (MEMORY D-316, D-328).
 
 Desktop (≥ 1024 px):
 
@@ -123,6 +154,10 @@ A page or a part of a page without an approved design (DESIGN_HANDOFF §6) is bu
 - **Files:** the logic (hooks, API calls, validation, state) is in other files than the look, so that the final design changes only the look.
 - **Tests:** functions, roles, texts and focus, not the look; no visual baselines (RULES §10.4, §10.5).
 - **Right from the start:** accessibility (UI_DESIGN §12), English and Bengali, the light and the dark theme, and all four widths (1440, 1024, 768 and 375 px).
+
+### 2.5 Document titles
+
+Every page has its own document title in the UI language (WCAG 2.4.2, MEMORY D-328): the text of its title key, without the app name, given by `getPageTitleMetadata` (`client_side/lib/page-title-metadata.ts`). One title per route, also for S-06 with its steps. `/` keeps the app name until T-459, and `/admin` only redirects. A new page adds its title there.
 
 ---
 
@@ -274,7 +309,7 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 **API:** `PATCH /me` with all three address fields together → `200`.
 **After:** → S-09, which shows one message with the answer of `GET /billing/subscription`: "Your free trial has started. It ends on DD.MM.YYYY."; without a trial (reactivated accounts) "Your profile is complete. You have no active plan." with a link to S-15; when the subscription cannot be loaded only "Your profile is complete." It shows once, takes no focus and does not come back after a reload (MEMORY D-327).
 **Layout:** the full content width (1180 px, no narrow centred column; S-08 v1.3, MEMORY D-316, D-322) inside the app shell without the sidebar items (only logo and logout), because nothing else works before this step. A page head with the initials, the title, name and date of birth and the short reason; under it one card with the address fields (three in one row from 1024 px, one per row on phones).
-**Built so far:** T-105 adds the form (MEMORY D-238), T-444 the layout of S-08 v1.3 (MEMORY D-322); after saving, the route guard leads to S-09. T-210 adds the message on S-09 (MEMORY K-66, D-327). The app shell without sidebar items comes with the app-shell task.
+**Built so far:** T-105 adds the form (MEMORY D-238), T-444 the layout of S-08 v1.3 (MEMORY D-322); after saving, the route guard leads to S-09. T-210 adds the message on S-09 (MEMORY K-66, D-327). The navigation of §2.1 is not on this page (T-458, MEMORY D-328).
 
 ```
 ┌──────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -555,7 +590,7 @@ In the explanation tab instead of the content: `ProcessingSteps` with three step
 | My data | "Download my data" → `POST /me/data-exports`; list with status (poll `GET /me/data-exports`), download when `ready`, expiry date (7 days) | H-06; `410 data_export_expired` |
 | Delete account | Danger zone: what happens (H-05) → password again (Supabase login) → `ConfirmDialog` → `DELETE /me` with `{ "confirmation": "delete_my_account" }` → logout → S-26 | `403 recent_login_required` → ask for the password again |
 
-**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). T-392 adds the Security card with "Change password": current password, new password twice; Save logs in again with the current password, then sends `POST /me/password`; the user stays logged in (MEMORY D-242). T-108 adds the 2FA part of the Security card: the state with "Turn on 2FA" or "Turn off 2FA"; the setup shows the QR code as an image, the setup key hidden like a password, and a code field; Cancel removes the unconfirmed factor; turning off asks for a current code first. For a user with 2FA the password form also asks for the code, and `POST /me/password` is sent with the `aal2` token (MEMORY D-292). T-446 and T-456 put the three parts on one sheet in the look of S-13 v2.3: first and last name as two values; "Edit personal data" and "Change password" are hidden while their form is open; the status text stands under the button; the edit form has one, two or three columns; the postal code field takes five characters. The password form follows the 2FA state of the moment: if it is not known, Save loads it first and sends nothing when that fails (MEMORY D-323). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-322, T-350, T-351). Reference numbers are not part of the profile; they come from the letter headers (MEMORY D-250). `/dashboard` links to this page until the user navigation exists (K-67).
+**Built so far:** T-106 adds the Account card (customer number, email) and the Personal data card with read view and edit form; only changed fields are sent (MEMORY D-240). T-392 adds the Security card with "Change password": current password, new password twice; Save logs in again with the current password, then sends `POST /me/password`; the user stays logged in (MEMORY D-242). T-108 adds the 2FA part of the Security card: the state with "Turn on 2FA" or "Turn off 2FA"; the setup shows the QR code as an image, the setup key hidden like a password, and a code field; Cancel removes the unconfirmed factor; turning off asks for a current code first. For a user with 2FA the password form also asks for the code, and `POST /me/password` is sent with the `aal2` token (MEMORY D-292). T-446 and T-456 put the three parts on one sheet in the look of S-13 v2.3: first and last name as two values; "Edit personal data" and "Change password" are hidden while their form is open; the status text stands under the button; the edit form has one, two or three columns; the postal code field takes five characters. The password form follows the 2FA state of the moment: if it is not known, Save loads it first and sends nothing when that fails (MEMORY D-323). The section navigation, the language switch and Logout in the card (they stay in the header), and the other sections come with their tasks (T-322, T-350, T-351). Reference numbers are not part of the profile; they come from the letter headers (MEMORY D-250). The navigation (§2.1) and the link card of `/dashboard` lead to this page.
 
 ```
    (RU)  Profile
@@ -764,7 +799,7 @@ Read-only table: time, admin customer number, action, table, target id, details 
 
 | Screen | Desktop (≥ 1024) | Tablet (768–1023) | Phone (< 768) |
 |---|---|---|---|
-| App shell | Sidebar 256 px | Icon rail 80 px | Top bar and bottom tabs |
+| App shell | Horizontal bar under the header (planned: sidebar 256 px) | The same bar (planned: icon rail 80 px) | Bottom bar (planned: with a top bar) |
 | Auth pages | Two columns | Form only, centered | Form only |
 | Home | Two cards side by side, tables | Two cards side by side, lists | One column, cards |
 | Upload | Drop zone and page list side by side | One column, drop zone and camera | Camera and file buttons, sticky send |
@@ -826,3 +861,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-23 | 0.35 | S-06: a user with 2FA enters the code before the new password; S-03: the way to the login page after `403 mfa_required` (TASKS T-432, MEMORY D-211) |
 | 2026-12-24 | 0.36 | S-16: the navigation has the link "Sources"; S-18: "Built so far" with the list and the three forms (TASKS T-199, T-200, MEMORY D-326) |
 | 2026-12-25 | 0.37 | S-15: "Built so far" with plan, usage and read-only part; S-08, S-09: message after the profile completion and usage card; §2.2: rule of `ReadOnlyBanner`; §1, §2.1: tasks T-459 (landing page) and T-458 (navigation); S-16, S-17: a failed reload keeps the open page (TASKS T-210, T-211, MEMORY K-66, K-105, D-327) |
+| 2026-12-25 | 0.38 | §2.1: the user-area navigation as built, a horizontal bar and a bottom bar; the sidebar waits for the final design round; §1.1, §8, S-08: the same; new §2.5: document titles (TASKS T-458, MEMORY D-328) |

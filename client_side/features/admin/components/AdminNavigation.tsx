@@ -45,7 +45,7 @@ export function AdminNavigation() {
                 href={path}
                 aria-current={isOpenPage ? "page" : undefined}
                 className={cn(
-                  "admin-rail-link text-body",
+                  "navigation-link text-body",
                   isOpenPage ? "font-medium" : "font-normal",
                 )}
               >
@@ -58,7 +58,7 @@ export function AdminNavigation() {
       </ul>
       <Link
         href={dashboardPath}
-        className="admin-rail-link admin-rail-back-link text-body font-normal"
+        className="navigation-link admin-rail-back-link text-body font-normal"
       >
         <ArrowLeft aria-hidden="true" />
         <span>{translateAdminNavigation("userAreaLink")}</span>

@@ -211,6 +211,13 @@
     "errorTitle": "Your account could not be loaded",
     "retryButton": "Try again"
   },
+  "userNavigation": {
+    "navigationLabel": "Main navigation",
+    "homeLink": "Home",
+    "subscriptionLink": "Subscription",
+    "profileLink": "Profile",
+    "adminLink": "Admin"
+  },
   "adminRouteGuard": {
     "loadingText": "Checking your admin access …",
     "twoFactorSetupTitle": "Admin access needs 2FA",

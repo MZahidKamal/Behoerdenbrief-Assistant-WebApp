@@ -836,12 +836,16 @@ test("test_tab_order_reaches_logout_then_language_switch_when_logged_in", async 
   page,
 }) => {
   await openLoggedInDashboard(page);
+  const navigation = page.getByRole("navigation", { name: "Main navigation" });
   const expectedTabOrder = [
     getHomeLink(page),
     getLogoutButton(page),
     getEnglishTrigger(page),
     page.getByRole("button", { name: "Theme: System" }),
-    page.getByRole("link", { name: "Profile" }),
+    navigation.getByRole("link", { name: "Home" }),
+    navigation.getByRole("link", { name: "Subscription" }),
+    navigation.getByRole("link", { name: "Profile" }),
+    page.locator("a.link-card"),
   ];
 
   for (const expectedFocusedElement of expectedTabOrder) {
@@ -854,7 +858,8 @@ test("test_escape_refocuses_trigger_after_profile_link_had_focus", async ({
   page,
 }) => {
   await openLoggedInDashboard(page);
-  const profileLink = page.getByRole("link", { name: "Profile" });
+  // The link card: the navigation has a link with the same name.
+  const profileLink = page.locator("a.link-card");
   const trigger = getEnglishTrigger(page);
   const menu = page.getByRole("menu");
   await profileLink.focus();

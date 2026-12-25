@@ -111,7 +111,10 @@ for (const locale of endToEndLocales) {
       }
       // No part of T-311 to T-313 is promised: no button and no link.
       await expect(pageContent.getByRole("button")).toHaveCount(0);
-      await expect(pageContent.getByRole("link")).toHaveCount(0);
+      // The links of the navigation above the page do not count.
+      await expect(
+        pageContent.locator("a:not([data-slot='user-navigation'] a)"),
+      ).toHaveCount(0);
     });
 
     for (const theme of ["light", "dark"]) {
