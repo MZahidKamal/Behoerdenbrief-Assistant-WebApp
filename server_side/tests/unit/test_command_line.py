@@ -22,7 +22,14 @@ from app.command_line import (
     main,
 )
 from app.core.config import InvalidSettingsError
-from app.initial_data_seed import InitialAuthority, InitialData, load_initial_data
+from app.features.billing.constants import Currency, LimitScope
+from app.initial_data_seed import (
+    InitialAuthority,
+    InitialData,
+    InitialPaidPlan,
+    InitialTrialPlan,
+    load_initial_data,
+)
 
 # Allure groups the results by feature. The commands belong to no feature.
 pytestmark = [allure.feature("server")]
@@ -336,6 +343,24 @@ VALID_AUTHORITY_ENTRY = (
     'alternative_names = ["Invented Office", "Invented"]\n'
     "is_active = true\n"
 )
+VALID_PLAN_SECTIONS = (
+    "[trial_plan]\n"
+    'display_name = "Invented trial"\n'
+    "trial_duration_days = 14\n"
+    "transaction_limit = 3\n"
+    'limit_scope = "per_authority"\n'
+    "chat_message_limit_per_letter = 4\n"
+    "is_active = true\n"
+    "[paid_plan]\n"
+    'display_name = "Invented plan"\n'
+    "transaction_limit = 7\n"
+    'limit_scope = "total"\n'
+    "chat_message_limit_per_letter = 9\n"
+    "is_active = false\n"
+    "price_amount_cents = 650\n"
+    'currency = "EUR"\n'
+)
+VALID_SEED_TEXT = VALID_AUTHORITY_ENTRY + VALID_PLAN_SECTIONS
 # An exit code that no branch of `seed_initial_data` returns by itself.
 RUNNER_EXIT_CODE = 7
 
@@ -391,7 +416,7 @@ def test_seed_initial_data_passes_url_and_seed_file_to_runner(
 ) -> None:
     # Arrange
     received_arguments = _install_recording_seed_runner(monkeypatch)
-    seed_file_path = _write_seed_file(tmp_path, VALID_AUTHORITY_ENTRY)
+    seed_file_path = _write_seed_file(tmp_path, VALID_SEED_TEXT)
 
     # Act
     exit_code = main(["seed_initial_data", "--seed-file", str(seed_file_path)])
@@ -407,7 +432,24 @@ def test_seed_initial_data_passes_url_and_seed_file_to_runner(
                     alternative_names=["Invented Office", "Invented"],
                     is_active=True,
                 )
-            ]
+            ],
+            trial_plan=InitialTrialPlan(
+                display_name="Invented trial",
+                trial_duration_days=14,
+                transaction_limit=3,
+                limit_scope=LimitScope.PER_AUTHORITY,
+                chat_message_limit_per_letter=4,
+                is_active=True,
+            ),
+            paid_plan=InitialPaidPlan(
+                display_name="Invented plan",
+                transaction_limit=7,
+                limit_scope=LimitScope.TOTAL,
+                chat_message_limit_per_letter=9,
+                is_active=False,
+                price_amount_cents=650,
+                currency=Currency.EUR,
+            ),
         ),
     ]
 
@@ -421,7 +463,7 @@ def test_seed_initial_data_returns_1_when_file_has_duplicate_names(
     received_arguments = _install_recording_seed_runner(monkeypatch)
     seed_file_path = _write_seed_file(
         tmp_path,
-        VALID_AUTHORITY_ENTRY.replace('"Invented Office", "Invented"', '"A", "a"'),
+        VALID_SEED_TEXT.replace('"Invented Office", "Invented"', '"A", "a"'),
     )
 
     # Act
@@ -477,10 +519,24 @@ def test_seed_initial_data_returns_1_when_file_is_missing(
 @pytest.mark.parametrize(
     "seed_text",
     [
-        pytest.param('unknown_key = "x"\n' + VALID_AUTHORITY_ENTRY, id="top level"),
+        pytest.param('unknown_key = "x"\n' + VALID_SEED_TEXT, id="top level"),
         pytest.param(
-            VALID_AUTHORITY_ENTRY + 'alternative_name = ["Invented"]\n',
+            VALID_AUTHORITY_ENTRY
+            + 'alternative_name = ["Invented"]\n'
+            + VALID_PLAN_SECTIONS,
             id="inside an entry",
+        ),
+        pytest.param(
+            VALID_SEED_TEXT.replace("[paid_plan]", "trial_days = 14\n[paid_plan]"),
+            id="inside the trial plan",
+        ),
+        pytest.param(VALID_SEED_TEXT + "price = 650\n", id="inside the paid plan"),
+        # The free trial costs nothing, so its section knows no price.
+        pytest.param(
+            VALID_SEED_TEXT.replace(
+                "[paid_plan]", "price_amount_cents = 650\n[paid_plan]"
+            ),
+            id="trial with a price",
         ),
     ],
 )
@@ -576,7 +632,7 @@ def test_seed_initial_data_returns_1_and_inserts_nothing_for_long_name(
     received_arguments = _install_recording_seed_runner(monkeypatch)
     seed_file_path = _write_seed_file(
         tmp_path,
-        VALID_AUTHORITY_ENTRY.replace("Invented Office", "A" * 101, 1),
+        VALID_SEED_TEXT.replace("Invented Office", "A" * 101, 1),
     )
 
     # Act

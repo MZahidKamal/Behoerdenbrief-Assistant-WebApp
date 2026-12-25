@@ -72,6 +72,8 @@ async def test_seed_inserts_six_launch_authorities_when_table_is_empty(
     assert capsys.readouterr().out == (
         f"Authorities inserted (6): {JOINED_LAUNCH_AUTHORITY_NAMES}\n"
         "Authorities kept as they are (0): -\n"
+        "Plans inserted (2): Free trial, Monthly\n"
+        "Plans kept as they are (0): -\n"
     )
 
 
@@ -97,6 +99,8 @@ async def test_seed_changes_nothing_when_run_a_second_time(
     assert capsys.readouterr().out == (
         "Authorities inserted (0): -\n"
         f"Authorities kept as they are (6): {JOINED_LAUNCH_AUTHORITY_NAMES}\n"
+        "Plans inserted (0): -\n"
+        "Plans kept as they are (2): Free trial, Monthly\n"
     )
 
 
