@@ -3,6 +3,9 @@
 All texts are invented.
 """
 
+import random
+import re
+
 import allure
 import pytest
 
@@ -17,6 +20,7 @@ from app.features.knowledge.text_blocks import (
     ParagraphBlock,
     build_whole_text,
 )
+from app.features.knowledge.text_cleaning import clean_text
 
 pytestmark = [allure.feature("knowledge")]
 
@@ -194,6 +198,13 @@ def test_legal_paragraph_starts_a_new_paragraph() -> None:
 # Pages.
 
 
+@pytest.mark.parametrize("pages", [[], [""], ["", "", ""]])
+def test_pages_without_text_give_no_blocks(pages: list[str]) -> None:
+    allure.dynamic.story("RAG §4")
+
+    assert build_blocks_from_pages(pages) == []
+
+
 def test_blocks_from_pages_know_their_page() -> None:
     allure.dynamic.story(BLOCK_STORY)
 
@@ -237,3 +248,45 @@ def test_new_page_after_a_whole_sentence_starts_a_new_paragraph() -> None:
         HeadingBlock(text="Fristen", level=2, page_number=2),
         ParagraphBlock(text="Zwei.", page_number=2),
     ]
+
+
+# No text is lost.
+
+_LINE_STARTS = [
+    *[""] * 6,
+    *["- ", "• ", "* ", "1. ", "2. ", "12) ", "a) ", "(2) "],
+    *["§ 27 ", "§ 10 Abs. 1 ", "Art. 6 ", "2.1 ", "2.1.3 ", "3. ", "Frist: "],
+]
+_WORDS = ["Antrag", "Frist", "gilt", "und", "Januar", "565", "Euro", "E-Mail", "18."]
+
+
+def _create_random_page(generator: random.Random) -> str:
+    lines = []
+    for _ in range(generator.randint(0, 15)):
+        words = " ".join(generator.choices(_WORDS, k=generator.randint(0, 9)))
+        line_end = generator.choice(["", "", "", ".", ":", ",", "-"])
+        lines.append(f"{generator.choice(_LINE_STARTS)}{words}{line_end}")
+        lines.extend([""] * generator.randint(0, 1))
+    return clean_text("\n".join(lines))
+
+
+def _read_signs_with_a_meaning(text: str) -> str:
+    # Without spaces, the signs of a list and the "#" of a heading.
+    return re.sub(r"[^\w§().,:]", "", text)
+
+
+def test_builders_lose_no_text() -> None:
+    allure.dynamic.story(BLOCK_STORY)
+
+    # A fixed seed: the same documents in every run.
+    generator = random.Random(179)  # noqa: S311
+    for _ in range(1000):
+        text = _create_random_page(generator)
+        pages = [_create_random_page(generator) for _ in range(generator.randint(0, 4))]
+
+        assert _read_signs_with_a_meaning(_read(text)) == (
+            _read_signs_with_a_meaning(text)
+        )
+        assert _read_signs_with_a_meaning(
+            build_whole_text(build_blocks_from_pages(pages))
+        ) == _read_signs_with_a_meaning("".join(pages))

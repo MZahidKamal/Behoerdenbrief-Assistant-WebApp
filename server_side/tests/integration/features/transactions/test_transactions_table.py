@@ -34,7 +34,7 @@ from tests.factories.transactions import (
 )
 from tests.support.database_cleanup import empty_application_tables
 from tests.support.database_errors import get_sqlstate_of_statement
-from tests.support.database_rows import add_and_flush, add_new_user
+from tests.support.database_rows import add_and_flush, add_new_letter, add_new_user
 from tests.support.default_rights import (
     DATA_API_ROLE_NAMES,
     read_function_rights,
@@ -265,22 +265,32 @@ async def test_transaction_number_rejects_wrong_format(
         )
 
 
-@pytest.mark.parametrize(
-    ("column_name", "shared_value"),
-    [("transaction_number", "TX-2026-000500"), ("letter_id", uuid4())],
-    ids=["transaction_number", "letter_id"],
-)
-async def test_insert_transaction_fails_when_unique_value_is_used(
-    test_database_session: AsyncSession, column_name: str, shared_value: object
+async def test_insert_transaction_fails_when_transaction_number_is_used(
+    test_database_session: AsyncSession,
 ) -> None:
     allure.dynamic.story("DATA_MODEL §5")
 
     # Arrange
-    await _add_transaction(test_database_session, **{column_name: shared_value})
+    number = "TX-2026-000500"
+    await _add_transaction(test_database_session, transaction_number=number)
 
     # Act and assert
-    with pytest.raises(IntegrityError, match=f"uq_transactions_{column_name}"):
-        await _add_transaction(test_database_session, **{column_name: shared_value})
+    with pytest.raises(IntegrityError, match="uq_transactions_transaction_number"):
+        await _add_transaction(test_database_session, transaction_number=number)
+
+
+async def test_insert_transaction_fails_when_letter_already_has_one(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story("DATA_MODEL §5")
+
+    # Arrange
+    letter = await add_new_letter(test_database_session)
+    await _add_transaction(test_database_session, letter_id=letter.id)
+
+    # Act and assert
+    with pytest.raises(IntegrityError, match="uq_transactions_letter_id"):
+        await _add_transaction(test_database_session, letter_id=letter.id)
 
 
 @pytest.mark.parametrize("transaction_kind", list(TransactionKind))

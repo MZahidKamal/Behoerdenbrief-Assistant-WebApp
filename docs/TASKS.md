@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.76
+**Document Version:** 1.78
 **Status:** Draft
-**Last updated:** 2026-12-24
+**Last updated:** 2026-12-25
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -1531,7 +1531,7 @@ Total: 457 tasks.
   - Read: SECURITY §8 step 5; RULES §4.3
   - Learn: Removing EXIF data; blocking work in threads
   - Note: Waits for a Pillow version that fixes GHSA-rr9w-vmjp-9cg9 and is older than 7 days (MEMORY K-96). Pillow and pillow-heif are approved for the package T-134 + T-135, with a clean pip-audit and without an exception. All rules are decided in MEMORY D-213.
-  - Note: To settle in this package or in T-219: the cleaned file gets a new path and the original is deleted, and `content_type` becomes `image/jpeg`. But DATA_MODEL says that `letter_pages` is append-only and has no `updated_at`.
+  - Note: To settle in this package or in T-219: the cleaned file gets a new path and the original is deleted, and `content_type` becomes `image/jpeg`. But DATA_MODEL says that `letter_pages` is append-only and has no `updated_at`. Settled on 2026-12-25 with T-213: a page can change, and it still has only `created_at` (MEMORY D-222).
 
 - [ ] **T-135** · HEIC images
   - Part: backend
@@ -1900,6 +1900,7 @@ Total: 457 tasks.
   - Learn: Text layers in PDFs
   - Note: A crawled PDF comes as bytes (at most 10 MB). The crawler has checked only that it starts with `%PDF-`; the other checks come in T-186, before this extraction reads it (MEMORY D-221)
   - Note: Give the text of each page as one list, with an empty string for a page without text. The functions exist already: `clean_pages`, then `build_blocks_from_pages`, which keeps the page numbers (MEMORY D-078)
+  - Note: The first commit of this package fixes `clean_pages`, before anything uses it (MEMORY K-109). Decision (reviewer): a line with changing numbers is removed only when the numbers behave like a page counter, so they grow with the page, or when a number is the same on every page. In doubt the line stays, because a foreign line is better than a lost rule. The general test with random texts then also covers `clean_pages`
 
 - [x] **T-179** · Text cleaning
   - Part: backend
@@ -1925,6 +1926,7 @@ Total: 457 tasks.
   - Learn: Chunk size and overlap trade-offs
   - Note: The token count (characters ÷ 4) is rounded up, so it is never 0. The database refuses a chunk with 0 tokens (RAG §5.2, MEMORY D-218)
   - Note: Done on 2026-12-24: `build_chunks` and `build_chunk_header` in `text_chunking.py`, and the three settings (MEMORY D-078)
+  - Note: Corrected on 2026-12-25: a heading without text is no longer lost (RAG §5.1, MEMORY K-108)
 
 - [ ] **T-182** · Embeddings for chunks
   - Part: backend
@@ -2173,27 +2175,30 @@ Total: 457 tasks.
 
 ### M12 Letters and Explanation
 
-- [ ] **T-212** · Table `letters`
+- [x] **T-212** · Table `letters`
   - Part: backend
   - Done when: Migration and model with all columns and checks, including `letter_kind` and the step `translating`; no recipient, file-reference or contact columns (MEMORY D-250); integration test
   - Depends on: T-143
   - Read: DATA_MODEL `letters`
   - Learn: One-to-one relation to transactions
   - Note: The migration also adds the foreign key `transactions.letter_id` → `letters.id` with `ON DELETE SET NULL`. The column and its unique constraint exist since T-143 (MEMORY D-216). A test deletes a letter and checks that its transaction and its usage rows stay.
+  - Note: Done on 2026-12-25 with 13 checks, for example: an error code exactly when the letter is `failed`. The shared background work was tested on real rows of this table (MEMORY D-222)
 
-- [ ] **T-213** · Table `letter_pages`
+- [x] **T-213** · Table `letter_pages`
   - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-212
   - Read: DATA_MODEL `letter_pages`
   - Learn: One-to-many relations
+  - Note: Done on 2026-12-25. `storage_path` is unique. The table has no trigger against updates, because T-219 replaces an image by its cleaned copy (MEMORY D-222)
 
-- [ ] **T-214** · Table `letter_explanations`
+- [x] **T-214** · Table `letter_explanations`
   - Part: backend
   - Done when: Migration and model; integration test
   - Depends on: T-212
   - Read: DATA_MODEL `letter_explanations`
   - Learn: Storing AI results
+  - Note: Done on 2026-12-25. The database refuses an explanation with low confidence or without an official source when it is not marked as uncertain (MEMORY D-222)
 
 - [ ] **T-404** · Table `letter_header_versions`
   - Part: backend
@@ -2201,13 +2206,15 @@ Total: 457 tasks.
   - Depends on: T-212
   - Read: DATA_MODEL `letter_header_versions`, §7, §8; MEMORY D-251
   - Learn: Append-only versions with a database trigger
+  - Note: Open point, to decide before the code of this task: the planned trigger refuses every `UPDATE` except `confirmed_at`. But the re-encryption (T-348) rewrites all encrypted columns (SECURITY §5.3), so `header_encrypted` could never get a new key. Decide how the trigger lets only the re-encryption through (MEMORY D-222)
 
-- [ ] **T-407** · Table `letter_translations`
+- [x] **T-407** · Table `letter_translations`
   - Part: backend
   - Done when: Migration and model (one row per letter, `CASCADE`); integration test
   - Depends on: T-212
   - Read: DATA_MODEL `letter_translations`
   - Learn: One-to-one tables for optional results
+  - Note: Done on 2026-12-25. The id of the letter is the primary key, so a letter has at most one translation (MEMORY D-222)
 
 - [ ] **T-410** · Tables for cases and contact history
   - Part: backend
@@ -2256,6 +2263,7 @@ Total: 457 tasks.
   - Depends on: T-218, T-405
   - Read: API_DESIGN §4.5; PRD E-11, E-12
   - Learn: Versioned resources in a REST API
+  - Note: `letters.letter_date` follows the current version (API_DESIGN §4.5), but only for an uploaded letter. A composed letter never has a value there, and a CHECK refuses one (DATA_MODEL §3.5, MEMORY D-222)
 
 - [ ] **T-411** · Build cases from each confirmed header version
   - Part: backend
@@ -2281,6 +2289,7 @@ Total: 457 tasks.
   - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273). In both cases, child rows of the letter are written only at the end of the work or in short transactions of their own, because saving a child row locks the letter weakly until the commit, and a user who deletes the letter would wait for the AI work; a test deletes the letter while the work runs.
   - Note: The scan uses `ClamdMalwareScannerAdapter` (T-138, MEMORY D-214). An infected file is deleted and the letter fails with `malware_detected`. The delays between the retries must together be longer than a restart and a reload of the scanner (measured: 7 s and 11 s) and than the first download of the signatures (23 s with a fast connection, minutes with a slow one). A file that is "not fully scanned" is handled like a refused file, never like a clean one; proposal: `letter_unreadable`, to be confirmed in this task.
   - Note: Open point, to decide in this task: `record_token_usage` (T-146) writes in the caller's transaction. When the work rolls back, the usage row is lost although the model call cost money. Decide how the cost of failed attempts is kept (MEMORY D-216).
+  - Note: The shared background work changes only the status and the error code, so `processing_step` stays after the end. This task clears the step at the end of the work, and the API shows it only while the status is `processing`. No CHECK enforces this (MEMORY D-222)
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -2538,6 +2547,7 @@ Total: 457 tasks.
   - Depends on: T-245
   - Read: DATA_MODEL `reply_documents`, §5, §11
   - Learn: Protecting finished records with triggers
+  - Note: Open point, to decide before the code of this task: the trigger must not block the re-encryption (T-348). It lets only the columns named in DATA_MODEL §5 change on a locked document, and `german_text_encrypted` and `pdf_storage_path` are not among them. But the re-encryption rewrites all encrypted columns and files (SECURITY §5.3). T-404 has the same open point (MEMORY D-222)
 
 - [ ] **T-248** · Prompt and schema: reply preview
   - Part: backend
@@ -3782,3 +3792,5 @@ Total: 457 tasks.
 | 2026-12-24 | 1.74 | T-177, T-179, T-180 and T-181 done (one package): own reader on lxml, text cleaning and chunking; T-177: "Done when" without trafilatura; notes in T-178, T-182, T-184, T-186, T-191 and T-192 (MEMORY D-078) |
 | 2026-12-24 | 1.75 | Notes in T-184 (the warning also says whether the page had a main part) and T-356 (many very small chunks on overview pages) |
 | 2026-12-24 | 1.76 | T-199 and T-200 done (one package): the admin page for knowledge sources with its list and three forms (MEMORY D-326); Note in T-201 (what already exists) |
+| 2026-12-25 | 1.77 | T-212, T-213, T-214 and T-407 done (one package): tables for letters, pages, explanations and translations (MEMORY D-222); Notes in T-134 (a page can change), T-181 (headings without text, MEMORY K-108), T-219 (clear `processing_step`) and T-409 (`letter_date` only for an uploaded letter); open point in T-404 (trigger and re-encryption) |
+| 2026-12-25 | 1.78 | Note in T-178 (`clean_pages` is fixed first, with the rule for changing numbers, MEMORY K-109); open point in T-247 (trigger and re-encryption) |

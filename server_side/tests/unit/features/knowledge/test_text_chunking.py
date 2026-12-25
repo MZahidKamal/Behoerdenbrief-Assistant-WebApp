@@ -4,12 +4,20 @@ All texts are invented. Most tests use small sizes, so that the texts stay
 short: one token is four characters.
 """
 
+import itertools
 import random
+import re
+from collections import Counter
+from collections.abc import Callable
 
 import allure
 import pytest
 
-from app.features.knowledge.plain_text_blocks import build_blocks_from_pages
+from app.features.knowledge.html_extraction import extract_html_page
+from app.features.knowledge.plain_text_blocks import (
+    build_blocks_from_pages,
+    build_blocks_from_text,
+)
 from app.features.knowledge.text_blocks import (
     HeadingBlock,
     ListBlock,
@@ -26,6 +34,11 @@ from app.features.knowledge.text_chunking import (
     build_chunk_header,
     build_chunks,
     estimate_token_count,
+)
+from app.features.knowledge.text_cleaning import (
+    clean_blocks,
+    clean_pages,
+    clean_text,
 )
 
 pytestmark = [allure.feature("knowledge")]
@@ -76,10 +89,12 @@ def test_chunk_never_crosses_a_heading() -> None:
     assert [(chunk.section_title, chunk.content) for chunk in chunks] == [
         (None, "Ohne Titel."),
         ("Hilfe", "Eins."),
+        ("Hilfe", "Leer"),
         ("Voraussetzungen", "Zwei."),
         ("Voraussetzungen › Kinder", "Drei."),
         ("Voraussetzungen › Alter", "Vier."),
-        ("Muster", "Fünf."),
+        ("Muster", "Anlage\n\nFünf."),
+        ("Anlage", "Ende"),
     ]
     # An overlap never crosses a heading either.
     assert all(chunk.repeated_character_count == 0 for chunk in chunks)
@@ -105,6 +120,169 @@ def test_section_title_of_a_long_heading_is_shortened() -> None:
         ("Wort " * 30).strip() + "…",
         "W" * 150 + "…",
     ]
+    # The end of the heading is not lost: its full text is the first line.
+    assert [chunk.content for chunk in chunks] == [
+        "Eins.",
+        "Wort " * 30 + "Worte\n\nZwei.",
+        "W" * 151 + "\n\nDrei.",
+    ]
+
+
+# Headings without a text of their own.
+
+
+def _read_sections(blocks: list[TextBlock]) -> list[tuple[str | None, str]]:
+    chunks = build_chunks(blocks, _create_sizes(500, 800, 75))
+    return [(chunk.section_title, chunk.content) for chunk in chunks]
+
+
+def test_short_fact_that_looks_like_a_heading_is_kept() -> None:
+    allure.dynamic.story(CHUNK_STORY)
+
+    blocks = build_blocks_from_text(
+        "Einkommensgrenze 565 Euro im Monat\n\n"
+        "Wer ist mitversichert\n\n"
+        "Kinder und Ehepartner können mitversichert sein."
+    )
+
+    assert _read_sections(blocks) == [
+        (None, "Einkommensgrenze 565 Euro im Monat"),
+        ("Wer ist mitversichert", "Kinder und Ehepartner können mitversichert sein."),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("headings", "sections"),
+    [
+        (
+            [(2, "Familie"), (3, "Frist: ein Monat"), (3, "Kosten")],
+            [("Familie", "Frist: ein Monat"), ("Familie › Kosten", "Text.")],
+        ),
+        (
+            [(1, "Hilfe"), (2, "Familie"), (2, "Geld"), (2, "Wohnen"), (2, "Amt")],
+            [("Hilfe", "Familie\n\nGeld\n\nWohnen"), ("Amt", "Text.")],
+        ),
+        (
+            [(2, "Familie"), (3, "Kinder"), (2, "Geld"), (2, "Amt")],
+            [("Familie", "Kinder"), (None, "Geld"), ("Amt", "Text.")],
+        ),
+        (
+            [(1, "Hilfe"), (2, "Familie"), (3, "Kinder"), (4, "Alter")],
+            [("Familie › Alter", "Hilfe\n\nKinder\n\nText.")],
+        ),
+        (
+            [(1, "Hilfe"), (2, "Familie"), (3, "Kinder"), (3, "Alter")],
+            [("Familie", "Hilfe\n\nKinder"), ("Familie › Alter", "Text.")],
+        ),
+        ([(1, "Hilfe"), (2, "Hilfe")], [("Hilfe", "Text.")]),
+        (
+            [(2, "Wort " * 30 + "Worte"), (3, "Kinder")],
+            [
+                (
+                    "Wort " * 29 + "Wort… › Kinder",
+                    "Wort " * 30 + "Worte\n\nText.",
+                )
+            ],
+        ),
+    ],
+    ids=[
+        "same-level",
+        "several-in-a-row",
+        "higher-level",
+        "not-in-the-title",
+        "above-a-heading-without-text",
+        "same-text",
+        "shortened-title",
+    ],
+)
+def test_heading_without_text_is_kept(
+    headings: list[tuple[int, str]], sections: list[tuple[str | None, str]]
+) -> None:
+    allure.dynamic.story(CHUNK_STORY)
+
+    blocks: list[TextBlock] = [
+        HeadingBlock(text=text, level=level) for level, text in headings
+    ]
+
+    assert _read_sections([*blocks, ParagraphBlock(text="Text.")]) == sections
+
+
+def test_headings_at_the_end_are_kept() -> None:
+    allure.dynamic.story(CHUNK_STORY)
+
+    blocks: list[TextBlock] = [
+        HeadingBlock(text="Hilfe", level=2),
+        ParagraphBlock(text="Text."),
+        HeadingBlock(text="Frist: ein Monat", level=3, page_number=2),
+        HeadingBlock(text="Kosten: keine", level=3, page_number=3),
+    ]
+
+    chunks = build_chunks(blocks, _create_sizes(500, 800, 75))
+
+    # The own text of "Hilfe" is another section, so nothing is repeated.
+    assert [
+        (chunk.section_title, chunk.content, chunk.page_number) for chunk in chunks
+    ] == [
+        ("Hilfe", "Text.", None),
+        ("Hilfe", "Frist: ein Monat\n\nKosten: keine", 2),
+    ]
+
+
+def test_full_title_stands_only_in_its_first_chunk() -> None:
+    allure.dynamic.story(CHUNK_STORY)
+
+    title = "Wort " * 30 + "Worte"
+    blocks: list[TextBlock] = [
+        HeadingBlock(text=title, level=2),
+        ParagraphBlock(text="a" * 100),
+        ParagraphBlock(text="b" * 100),
+        HeadingBlock(text="Kinder", level=3),
+        ParagraphBlock(text="Text."),
+    ]
+
+    assert _read_contents(blocks, _create_sizes(60, 70)) == [
+        f"{title}\n\n{'a' * 100}",
+        "b" * 100,
+        "Text.",
+    ]
+
+
+# A source without text. The indexing needs the empty list for `empty_content`.
+
+
+def _read_empty_text() -> list[TextBlock]:
+    return build_blocks_from_text(clean_text(" \n\u200b\n "))
+
+
+def _read_pages_without_text() -> list[TextBlock]:
+    return build_blocks_from_pages(clean_pages(["", " \n ", ""]))
+
+
+def _read_page_with_only_a_menu() -> list[TextBlock]:
+    html = (
+        b"<html><body><nav><a href='/'>Start</a></nav>"
+        b"<script>let a = 1;</script></body></html>"
+    )
+    return clean_blocks(extract_html_page(html, "utf-8").blocks)
+
+
+def test_no_blocks_give_no_chunks() -> None:
+    allure.dynamic.story(CHUNK_STORY)
+
+    assert build_chunks([], _create_sizes(500, 800, 75)) == []
+
+
+@pytest.mark.parametrize(
+    "read_blocks",
+    [_read_empty_text, _read_pages_without_text, _read_page_with_only_a_menu],
+    ids=["text", "pages", "html"],
+)
+def test_source_without_text_gives_no_chunks(
+    read_blocks: Callable[[], list[TextBlock]],
+) -> None:
+    allure.dynamic.story(CHUNK_STORY)
+
+    assert build_chunks(read_blocks(), _create_sizes(500, 800, 75)) == []
 
 
 # Packing units.
@@ -441,7 +619,8 @@ def _create_random_text(generator: random.Random) -> str:
 
 def _create_random_blocks(generator: random.Random) -> list[TextBlock]:
     blocks: list[TextBlock] = []
-    for _ in range(generator.randint(1, 25)):
+    # From 0: a source without text is a real case too.
+    for _ in range(generator.randint(0, 25)):
         text = _create_random_text(generator)
         match generator.randint(0, 5):
             case 0:
@@ -503,11 +682,94 @@ def test_chunks_lose_no_text(sizes: ChunkSizes) -> None:
     generator = random.Random(181)  # noqa: S311
     for _ in range(150):
         blocks = _create_random_blocks(generator)
+        _check_chunks(build_chunks(blocks, sizes), sizes)
+
+        # Without headings, the new texts of the chunks are the whole text.
+        texts = [block for block in blocks if not isinstance(block, HeadingBlock)]
+        new_text = "".join(
+            chunk.content[chunk.repeated_character_count :]
+            for chunk in build_chunks(texts, sizes)
+        )
+        assert _remove_spaces(new_text) == _remove_spaces(build_whole_text(texts))
+
+
+# Every word has its own number, so a lost word cannot hide behind an equal one.
+_NUMBERED_WORD = re.compile(r"wort\d+")
+
+
+def _create_numbered_blocks(generator: random.Random) -> list[TextBlock]:
+    numbers = itertools.count()
+
+    def create_text(max_words: int) -> str:
+        word_count = generator.randint(1, max_words)
+        return " ".join(f"wort{next(numbers)}" for _ in range(word_count))
+
+    blocks: list[TextBlock] = []
+    # From 0: a source without text is a real case too.
+    for _ in range(generator.randint(0, 30)):
+        match generator.randint(0, 6):
+            case 0:
+                text = create_text(40) + generator.choice([".", ":"])
+                blocks.append(ParagraphBlock(text=text))
+            case 1:
+                item_count = generator.randint(1, 6)
+                blocks.append(
+                    _create_list(*(create_text(8) for _ in range(item_count)))
+                )
+            case 2:
+                rows = tuple(
+                    tuple(
+                        TableCell(text=create_text(5), is_header=row == 0)
+                        for _ in range(3)
+                    )
+                    for row in range(generator.randint(1, 5))
+                )
+                blocks.append(TableBlock(rows=rows))
+            case _:
+                # Most blocks are headings, and many are too long for a title.
+                text = create_text(generator.choice([3, 40]))
+                blocks.append(HeadingBlock(text=text, level=generator.randint(1, 4)))
+    return blocks
+
+
+@pytest.mark.parametrize(
+    "sizes",
+    [
+        _create_sizes(500, 800, 75),
+        _create_sizes(50, 80, 10),
+        _create_sizes(20, 20, 19),
+    ],
+    ids=["real", "small", "tight"],
+)
+def test_every_word_is_in_a_title_or_a_content(sizes: ChunkSizes) -> None:
+    allure.dynamic.story(CHUNK_STORY)
+
+    # A fixed seed: the same documents in every run.
+    generator = random.Random(78)  # noqa: S311
+    for _ in range(300):
+        blocks = _create_numbered_blocks(generator)
         chunks = build_chunks(blocks, sizes)
 
         _check_chunks(chunks, sizes)
-        new_text = "".join(
-            chunk.content[chunk.repeated_character_count :] for chunk in chunks
+        found_words = {
+            word
+            for chunk in chunks
+            for word in _NUMBERED_WORD.findall(f"{chunk.section_title} {chunk.content}")
+        }
+        assert found_words == set(_NUMBERED_WORD.findall(build_whole_text(blocks)))
+
+        # A heading is never repeated in the new texts.
+        new_word_counts = Counter(
+            word
+            for chunk in chunks
+            for word in _NUMBERED_WORD.findall(
+                chunk.content[chunk.repeated_character_count :]
+            )
         )
-        texts = [block for block in blocks if not isinstance(block, HeadingBlock)]
-        assert _remove_spaces(new_text) == _remove_spaces(build_whole_text(texts))
+        heading_words = [
+            word
+            for block in blocks
+            if isinstance(block, HeadingBlock)
+            for word in _NUMBERED_WORD.findall(block.text)
+        ]
+        assert all(new_word_counts[word] <= 1 for word in heading_words)

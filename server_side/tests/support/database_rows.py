@@ -10,11 +10,14 @@ from app.core.database import Base, create_session_factory
 from app.features.authorities.models import Authority
 from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
 from app.features.knowledge.models import KnowledgeSource
+from app.features.letters.constants import LetterKind, LetterProcessingStatus
+from app.features.letters.models import Letter
 from app.features.mcp_access.models import McpAccessToken
 from app.features.transactions.models import Transaction
 from app.features.users.models import User
 from tests.factories.authorities import build_authority
 from tests.factories.knowledge import build_knowledge_source
+from tests.factories.letters import build_letter
 from tests.factories.mcp_access_tokens import build_mcp_access_token
 from tests.factories.transactions import build_transaction
 from tests.factories.users import build_user
@@ -112,6 +115,33 @@ async def add_new_knowledge_source(
     )
     await add_and_flush(session, knowledge_source)
     return knowledge_source
+
+
+async def add_new_letter(
+    session: AsyncSession,
+    letter_kind: str = LetterKind.UPLOADED,
+    processing_status: str = LetterProcessingStatus.QUEUED,
+    **column_values: object,
+) -> Letter:
+    """Save a new, valid letter of a new user.
+
+    Args:
+        session: The session of the test.
+        letter_kind: How the letter came into the app.
+        processing_status: The state of the background work. A ready letter
+            also gets a new authority.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The saved letter, with the values that the database set.
+    """
+    user = await add_new_user(session)
+    if processing_status == LetterProcessingStatus.READY:
+        authority = await add_new_authority(session)
+        column_values = {"authority_id": authority.id} | column_values
+    letter = build_letter(user.id, letter_kind, processing_status, **column_values)
+    await add_and_flush(session, letter)
+    return letter
 
 
 async def count_rows(session: AsyncSession, model: type[Base]) -> int:

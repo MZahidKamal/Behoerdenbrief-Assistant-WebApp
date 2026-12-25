@@ -3,6 +3,11 @@
 All texts are invented.
 """
 
+import itertools
+import random
+import re
+from collections.abc import Iterator
+
 import allure
 import pytest
 
@@ -13,6 +18,8 @@ from app.features.knowledge.text_blocks import (
     ParagraphBlock,
     TableBlock,
     TableCell,
+    TextBlock,
+    build_whole_text,
 )
 from app.features.knowledge.text_cleaning import clean_blocks, clean_pages, clean_text
 
@@ -191,6 +198,82 @@ def test_clean_blocks_leaves_out_what_is_empty() -> None:
         ListBlock(items=(ListItem(text="Pass"),)),
         TableBlock(rows=((TableCell(text="1"),),)),
     ]
+    assert clean_blocks([]) == []
+
+
+_NOISE_IN_A_WORD = ["\u00ad", "\u200b", "\u00ad\n", "-\n", "- \r\n  "]
+_BETWEEN_WORDS = [" ", "  ", "\u00a0", "\n", " \n\n\n", ". ", ": ", "\n(2) ", "\n§ 10 "]
+
+
+def _create_noisy_text(generator: random.Random, numbers: Iterator[int]) -> str:
+    text = ""
+    for _ in range(generator.randint(0, 12)):
+        noise = generator.choice([*[""] * 5, *_NOISE_IN_A_WORD])
+        text += f"wo{noise}rt{next(numbers)}{generator.choice(_BETWEEN_WORDS)}"
+    return text
+
+
+def _create_noisy_blocks(generator: random.Random) -> list[TextBlock]:
+    numbers = itertools.count()
+
+    def create_text() -> str:
+        return _create_noisy_text(generator, numbers)
+
+    blocks: list[TextBlock] = []
+    for _ in range(generator.randint(0, 12)):
+        match generator.randint(0, 3):
+            case 0:
+                blocks.append(HeadingBlock(text=create_text(), level=2))
+            case 1:
+                blocks.append(ParagraphBlock(text=create_text()))
+            case 2:
+                items = tuple(
+                    ListItem(text=create_text()) for _ in range(generator.randint(1, 5))
+                )
+                blocks.append(ListBlock(items=items))
+            case _:
+                rows = tuple(
+                    tuple(
+                        TableCell(text=create_text(), is_header=row == 0)
+                        for _ in range(3)
+                    )
+                    for row in range(generator.randint(1, 4))
+                )
+                blocks.append(TableBlock(rows=rows))
+    return blocks
+
+
+def _read_block_texts(blocks: list[TextBlock]) -> str:
+    # Without spaces, hyphens and invisible signs.
+    texts: list[str] = []
+    for block in blocks:
+        match block:
+            case ListBlock():
+                texts += [item.text for item in block.items]
+            case TableBlock():
+                texts += [cell.text for row in block.rows for cell in row]
+            case _:
+                texts.append(block.text)
+    return re.sub(r"[^\w§().,:]", "", "".join(texts))
+
+
+def test_clean_blocks_loses_no_text() -> None:
+    allure.dynamic.story(CLEANING_STORY)
+
+    # A fixed seed: the same documents in every run.
+    generator = random.Random(177)  # noqa: S311
+    for _ in range(500):
+        blocks = _create_noisy_blocks(generator)
+
+        cleaned_blocks = clean_blocks(blocks)
+
+        text = _read_block_texts(blocks)
+        assert _read_block_texts(cleaned_blocks) == text
+        # Every word is whole again, and the whole text has it too.
+        numbered_word = re.compile(r"wort\d+")
+        assert set(numbered_word.findall(build_whole_text(cleaned_blocks))) == set(
+            numbered_word.findall(text)
+        )
 
 
 # Pages of a PDF.

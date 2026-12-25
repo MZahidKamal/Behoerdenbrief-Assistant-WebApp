@@ -93,8 +93,10 @@ class Transaction(Base):
     authority_id: Mapped[UUID | None] = mapped_column(
         ForeignKey("authorities.id", ondelete="RESTRICT"), index=True
     )
-    # T-212 creates the table `letters` and adds the foreign key (`SET NULL`).
-    letter_id: Mapped[UUID | None] = mapped_column(unique=True)
+    # `None` after the user has deleted the letter. The transaction stays.
+    letter_id: Mapped[UUID | None] = mapped_column(
+        ForeignKey("letters.id", ondelete="SET NULL"), unique=True
+    )
     transaction_status: Mapped[str] = mapped_column(Text)
     # The upload time decides the calendar month for the limits.
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
