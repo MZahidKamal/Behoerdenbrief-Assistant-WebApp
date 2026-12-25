@@ -289,6 +289,7 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | Status | `code` | When |
 |---|---|---|
 | 400 | `malformed_request` | Body is not valid JSON or multipart, for example a form without a boundary or a letter upload whose end never arrived |
+| 400 | `request_timeout` | The body of an upload did not arrive in time (§4.5); nothing is saved. Not the status "Request Timeout", because a browser sends the whole upload again by itself after it (MEMORY D-226) |
 | 401 | `authentication_required` | No Bearer token |
 | 401 | `invalid_token` | Token invalid or expired |
 | 401 | `session_expired` | Session started 30 days ago or earlier (SECURITY §4.2) |
@@ -300,7 +301,6 @@ These can occur on many endpoints and are not repeated in the endpoint tables.
 | 403 | `admin_session_expired` | Admin login older than 8 hours |
 | 403 | `recent_login_required` | Endpoint needs a login within the last 5 minutes (§2.4) |
 | 404 | `not_found` | Resource missing or owned by another user |
-| 408 | `request_timeout` | The body of an upload did not arrive in time (§4.5); nothing is saved |
 | 409 | `invalid_state` | Action not allowed in the resource's current status (the `detail` names the status) |
 | 413 | `request_too_large` | Body larger than the server limit |
 | 422 | `validation_failed` | Field validation failed (`errors` lists the fields). In a form also an unknown field, a text instead of a file and a field sent more than once (`invalid_format`) |
@@ -690,8 +690,9 @@ Response `202`: Letter (the response of `GET /letters/{letter_id}`) with `proces
 
 | Status | `code` | When |
 |---|---|---|
+| 400 | `malformed_request` | The form is broken, or its end never arrived; nothing is saved |
+| 400 | `request_timeout` | The body did not arrive within 2 minutes; nothing is saved |
 | 403 | `transaction_limit_reached` | Total monthly limit of the plan used up (PRD B-07); the frontend shows the upgrade message |
-| 408 | `request_timeout` | The body did not arrive within 2 minutes; nothing is saved |
 | 413 | `file_too_large` | A file is larger than 10 MB |
 | 413 | `request_too_large` | The whole request is larger than 30 MB |
 | 415 | `unsupported_file_type` | Content is not JPEG, PNG, HEIC or PDF |
@@ -1557,4 +1558,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-25 | 0.44 | §4.8, §5.7: `invoice_number` and `issued_at` are `null` only for a draft; payment method type `other` (T-203, MEMORY D-223) |
 | 2026-12-25 | 0.45 | §2.2: when an account is a Plan user; §4.3: `GET /me` and `PATCH /me` return `is_read_only`, the first completed profile starts the trial (T-205, T-206, MEMORY D-224) |
 | 2026-12-25 | 0.46 | §3.1: `file_position`; §3.3: a cut-off form; §4.5: order of the upload, `503` when the files cannot be stored, rules of the history and of the detail answer, fields that come later (T-215 to T-218, MEMORY D-225) |
-| 2026-12-25 | 0.47 | §1.8: no token for a HEIC page; §1.9: letter uploads at the same time; §3.3: `408 request_timeout`; §4.5: upload place and 2 minutes for the body, rules of the deadline and of the page view; §4.8: order of the plans, a `past_due` subscription is shown, corrected, own price, usage per authority (T-209, T-235, T-236, MEMORY D-226) |
+| 2026-12-25 | 0.47 | §1.8: no token for a HEIC page; §1.9: letter uploads at the same time; §3.3: `400 request_timeout`; §4.5: upload place and 2 minutes for the body, rules of the deadline and of the page view; §4.8: order of the plans, a `past_due` subscription is shown, corrected, own price, usage per authority (T-209, T-235, T-236, MEMORY D-226) |

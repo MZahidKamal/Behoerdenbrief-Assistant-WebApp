@@ -2499,6 +2499,7 @@ Total: 457 tasks.
   - Depends on: T-238
   - Read: PRD U-07, U-09; API_DESIGN §4.5; SCREENS S-10
   - Learn: Client-side compression and upload progress
+  - Note: Chrome shows an early answer of the server only after it has sent the whole body, or after the connection is closed. So the page needs its own time limit for an upload and must not wait only for the answer of the server (MEMORY D-226)
 
 - [ ] **T-240** · Frontend: letter history
   - Part: frontend
@@ -3840,4 +3841,4 @@ Total: 457 tasks.
 | 2026-12-25 | 1.81 | Notes in T-308 and T-309: an upsert must not list the columns that a trigger keeps (MEMORY D-223) |
 | 2026-12-25 | 1.82 | T-205, T-206, T-207 and T-208 done (one package): trial start, read-only status, monthly limits and the end of a trial (MEMORY D-224); `send_trial_ending_emails` moved from T-208 to T-314; Notes in T-209 (which functions to use), T-215 and T-216 (one short transaction), T-227 (short transaction, plan that ends before the recognition), T-233 and T-282 (retry and the limit), T-308 (`past_due`) |
 | 2026-12-25 | 1.83 | T-215, T-216, T-217 and T-218 done (one package): upload, history and detail of a letter (MEMORY D-225); Notes in T-219 (placeholder, letters with missing files), T-408, T-409, T-230, T-280 and T-416 (fields of the detail answer), T-247 (fields of the history), T-234 and T-338 (deletion while an upload runs) |
-| 2026-12-25 | 1.84 | T-209, T-235 and T-236 done (one package, with the limit for uploads at the same time): plan and usage, view of an original page, deadline of the user (MEMORY D-226); Notes in T-219 (`is_letter_scanned`) and T-317 (where the reminders are added) |
+| 2026-12-25 | 1.84 | T-209, T-235 and T-236 done (one package, with the limit for uploads at the same time): plan and usage, view of an original page, deadline of the user (MEMORY D-226); Notes in T-219 (`is_letter_scanned`), T-239 (own time limit of the page for an upload) and T-317 (where the reminders are added) |

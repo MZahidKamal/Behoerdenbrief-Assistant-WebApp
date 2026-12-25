@@ -442,7 +442,7 @@ client_side/
          checks ends, so a slow client holds no connection and no lock
       a2. a free upload place (4 per server process, 1 per user; SECURITY §11, MEMORY D-226), held until step 4
          has ended → second upload of the user: 429; no place within 10 seconds: 503
-      b. the form is read only into memory, never into a temporary file, within 120 seconds (else 408)
+      b. the form is read only into memory, never into a temporary file, within 120 seconds (else 400)
          → file size, type and page count
 3.  One short database transaction, committed before any file is stored:
       a. transactions.service: account not read-only and, for plans with a total limit, the total monthly limit

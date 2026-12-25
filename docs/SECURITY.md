@@ -187,7 +187,7 @@ Letters (T-215, T-216, MEMORY D-225):
 
 - The access checks and the upload rate limit come before the first byte of the body. A stranger, a read-only account and a user over the limit cannot make the server read a file.
 - While the body arrives or the request waits for an upload place, it holds no database connection and no lock, so slow clients cannot use up the connections.
-- The files are in memory, so only a few uploads run at the same time (§11). The whole body must arrive within 120 seconds, also when the client sends a little all the time. After that the answer is `408 request_timeout` and nothing is saved.
+- The files are in memory, so only a few uploads run at the same time (§11). The whole body must arrive within 120 seconds, also when the client sends a little all the time. After that the answer is `400 request_timeout` and nothing is saved. The status is 400 on purpose: with the status for a timeout, a browser sends the whole upload again by itself, so one slow upload would take a place twice (MEMORY D-226).
 - An original page is given out only when the state of the letter proves the malware scan. The rule is in one function, `is_letter_scanned`; a state that it does not know counts as not scanned. The states: API_DESIGN §4.5 (MEMORY D-226).
 - The form may have only the field `pages`. Reading stops at the first wrong part and at the 11th file. A form whose end never arrives is refused, so no letter silently loses its last page.
 - The file name and the content type of the client are never used, stored, logged or returned. The library that reads the form writes no log lines, because its lines can hold parts of the body.
