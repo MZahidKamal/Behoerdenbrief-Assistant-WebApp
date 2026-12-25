@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.80
+**Document Version:** 1.81
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -3047,7 +3047,7 @@ Total: 457 tasks.
   - Depends on: T-307, T-304
   - Read: ARCHITECTURE §7.6
   - Learn: Webhooks as the source of truth
-  - Note: A payment creates a new row that starts as `active`; the trial row only becomes `expired` (DATA_MODEL §11). Handle a second running paid subscription and log a warning; the database does not refuse it. A payment method type that we do not know is saved as `other`. A canceled subscription needs `canceled_at`. `is_trial` must fit the type of the plan: a paid row only with a `paid` plan. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
+  - Note: A payment creates a new row that starts as `active`; the trial row only becomes `expired` (DATA_MODEL §11). Handle a second running paid subscription and log a warning; the database does not refuse it. A payment method type that we do not know is saved as `other`. A canceled subscription needs `canceled_at`. A trigger refuses every UPDATE that names `user_id` or `is_trial`, also with the same value, so an upsert must not list these columns in its SET part. `is_trial` must fit the type of the plan: a paid row only with a `paid` plan. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-309** · Webhook: invoice events
   - Part: backend
@@ -3055,7 +3055,7 @@ Total: 457 tasks.
   - Depends on: T-308
   - Read: ARCHITECTURE §7.6; DATA_MODEL §11
   - Learn: Mirroring provider data
-  - Note: The table refuses a negative amount and any status except `draft` without number or date, so check these values before saving. Decide three cases (Stripe documentation, read on 2026-12-25): Stripe deletes a draft, but our row can never be deleted; Stripe can set `paid` back to `open` when a payment is removed; a total below 0 (MEMORY D-223)
+  - Note: The table refuses a negative amount and any status except `draft` without number or date, so check these values before saving. A trigger refuses every UPDATE that names `user_id` or `subscription_id`, also with the same value, so an upsert must not list these columns in its SET part. Decide three cases (Stripe documentation, read on 2026-12-25): Stripe deletes a draft, but our row can never be deleted; Stripe can set `paid` back to `open` when a payment is removed; a total below 0 (MEMORY D-223)
 
 - [ ] **T-310** · Task `sync_subscription_status`
   - Part: backend
@@ -3805,3 +3805,4 @@ Total: 457 tasks.
 | 2026-12-25 | 1.78 | Note in T-178 (`clean_pages` is fixed first, with the rule for changing numbers, MEMORY K-109); open point in T-247 (trigger and re-encryption) |
 | 2026-12-25 | 1.79 | T-202, T-203 and T-204 done (one package): the five billing tables and the seed of the two launch plans (MEMORY D-223); Notes in T-304 and T-308 (two paid subscriptions at the same time), T-309 (open cases of Stripe invoices) and T-192 (renamed authorities, MEMORY K-110) |
 | 2026-12-25 | 1.80 | Notes in T-205, T-308, T-329 and T-330: two rules that the database does not check, so the service checks them and a test proves it (MEMORY D-223) |
+| 2026-12-25 | 1.81 | Notes in T-308 and T-309: an upsert must not list the columns that a trigger keeps (MEMORY D-223) |

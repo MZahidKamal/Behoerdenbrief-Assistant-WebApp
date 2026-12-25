@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.02
+**Document Version:** 2.03
 **Status:** Draft
 **Last updated:** 2026-12-25
 
@@ -1020,6 +1020,8 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), invoices: links only with `https://`; `paid_at` exactly when `paid`; number and date can be missing only for a draft.
 - Checked on 2026-12-25: Stripe has no `draft → void`; a draft can only be deleted (docs.stripe.com/invoicing/integration/workflow-transitions, docs.stripe.com/api/invoices/void). `uncollectible → void` exists and was added in the work.
 - Decision (reviewer), deletes: rows of plans, prices, subscriptions and invoices are never deleted; Stripe events never change and are kept for 1 year.
+- Decision (reviewer), fixed columns, after the check of PR #240: triggers with `reject_update()` keep `user_id` and `is_trial` of a subscription, `user_id` and `subscription_id` of an invoice, and `plan_type` of a plan. Before, one UPDATE could turn a trial into a paid row or give it to another user, and the user could get a second trial.
+- Such a trigger also refuses the old value when an UPDATE names the column. So an upsert from a webhook never lists these columns in its SET part (T-308, T-309).
 - Decision (reviewer), seed: a plan is found by its type, because an admin can rename it. A deactivated trial never comes back. Everything is one transaction behind a transaction lock, because no unique rule stops a second paid plan.
 - Added in the work: the file has two required sections, `[trial_plan]` and `[paid_plan]`; the output names existing plans as they are called now; three more foreign key indexes.
 - Not checked by the database: that `is_trial` fits the type of the plan, and that a trial plan has no price row. The service must do it.
@@ -2483,3 +2485,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-25 | 2.00 | K-109 (`clean_pages` can remove lines with amounts) new, to fix with T-178 |
 | 2026-12-25 | 2.01 | K-108: a source without text gives no chunks |
 | 2026-12-25 | 2.02 | D-223 (five billing tables and the seed of the two launch plans, T-202 – T-204); K-110 (a renamed authority is inserted again by the seed) new, to solve with T-192 |
+| 2026-12-25 | 2.03 | D-223: triggers keep five columns of subscriptions, invoices and plans |
