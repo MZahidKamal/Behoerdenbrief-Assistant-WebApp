@@ -32,6 +32,7 @@ from app.core.security import (
     build_json_web_key_set_url,
 )
 from app.core.security_headers import SecurityHeadersMiddleware
+from app.core.upload_places import UploadPlaces
 from app.features.authorities.admin_router import (
     router as authorities_admin_router,
 )
@@ -196,6 +197,10 @@ def create_app() -> FastAPI:
     # One sender for the tasks of the worker. Creating it makes no call; every
     # send opens its own connection to the queue.
     application.state.background_task_sender = CeleryTaskSender(celery_app)
+
+    # The places for letter uploads at the same time. All requests of this
+    # process share them, so the memory stays limited (MEMORY K-113).
+    application.state.upload_places = UploadPlaces()
 
     # The one-time download tokens are in the same Redis (SECURITY §7).
     application.state.download_token_store = RedisDownloadTokenStore(redis_client)

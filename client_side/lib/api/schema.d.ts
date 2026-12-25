@@ -687,6 +687,10 @@ export interface paths {
          *     counted from 0. When the files cannot be stored, there is no letter and
          *     nothing counts (`503 service_unavailable`).
          *
+         *     A user has only one upload at a time (`429 rate_limited`). When too many
+         *     users upload at once, the request waits up to 10 seconds, and then the
+         *     answer is `503 service_unavailable`. Both have a `Retry-After` header.
+         *
          *     Args:
          *         plan_user: The user who uploads.
          *         file_contents: The files, read after the access checks.
@@ -2398,6 +2402,28 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["LetterResponse"];
+                };
+            };
+            /** @description The body did not arrive within 2 minutes. */
+            408: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
                 };
             };
             /** @description A file is larger than 10 MB, or the whole request than 30 MB. */

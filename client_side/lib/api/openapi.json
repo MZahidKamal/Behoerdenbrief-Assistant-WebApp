@@ -1158,7 +1158,7 @@
           "letters"
         ],
         "summary": "Upload Letter",
-        "description": "Upload the pages of a new letter (API_DESIGN §4.5).\n\nAccess: Plan user, with the upload rate limit. The form has only the field\n`pages` with 1 to 10 files in page order. Each upload creates a new letter,\nwhich counts for the monthly limit. Its work runs in the background, so the\nanswer has the status `queued`. An error about one file names its position,\ncounted from 0. When the files cannot be stored, there is no letter and\nnothing counts (`503 service_unavailable`).\n\nArgs:\n    plan_user: The user who uploads.\n    file_contents: The files, read after the access checks.\n    database_session: The session of the request.\n    clock: Gives the time of the upload.\n    storage_adapter: Stores the encrypted files.\n    encryption_keys: The keys for the files.\n    task_sender: Sends the background task.\n\nReturns:\n    The new letter.",
+        "description": "Upload the pages of a new letter (API_DESIGN §4.5).\n\nAccess: Plan user, with the upload rate limit. The form has only the field\n`pages` with 1 to 10 files in page order. Each upload creates a new letter,\nwhich counts for the monthly limit. Its work runs in the background, so the\nanswer has the status `queued`. An error about one file names its position,\ncounted from 0. When the files cannot be stored, there is no letter and\nnothing counts (`503 service_unavailable`).\n\nA user has only one upload at a time (`429 rate_limited`). When too many\nusers upload at once, the request waits up to 10 seconds, and then the\nanswer is `503 service_unavailable`. Both have a `Retry-After` header.\n\nArgs:\n    plan_user: The user who uploads.\n    file_contents: The files, read after the access checks.\n    database_session: The session of the request.\n    clock: Gives the time of the upload.\n    storage_adapter: Stores the encrypted files.\n    encryption_keys: The keys for the files.\n    task_sender: Sends the background task.\n\nReturns:\n    The new letter.",
         "operationId": "upload_letter",
         "security": [
           {
@@ -1172,6 +1172,52 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/LetterResponse"
+                }
+              }
+            }
+          },
+          "408": {
+            "description": "The body did not arrive within 2 minutes.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
                 }
               }
             }

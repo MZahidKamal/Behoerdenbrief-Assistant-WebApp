@@ -36,6 +36,7 @@
     "mfa_required": "Please complete two-step verification first.",
     "admin_session_expired": "Your admin session has expired. Please log in again.",
     "not_found": "This item could not be found.",
+    "request_timeout": "The upload took too long. Check your connection and try again.",
     "invalid_state": "This action is not possible right now.",
     "request_too_large": "The upload is too large. All files together may be at most 30 MB.",
     "validation_failed": "Some entries are not correct. Please check the marked fields.",

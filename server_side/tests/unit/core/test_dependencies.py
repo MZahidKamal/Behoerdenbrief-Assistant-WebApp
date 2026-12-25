@@ -26,6 +26,7 @@ from app.core.dependencies import (
     get_rate_limit_hash_key,
     get_rate_limiter,
     get_storage_adapter,
+    get_upload_places,
 )
 from app.core.encryption import EncryptionKeys
 from app.core.rate_limit import RateLimiter
@@ -276,6 +277,13 @@ def test_app_state_getter_returns_value_when_app_state_has_it(
             object(),
             "no download token store",
             id="token_store_object",
+        ),
+        pytest.param(
+            get_upload_places,
+            "upload_places",
+            None,
+            "no upload places",
+            id="upload_places_missing",
         ),
         pytest.param(
             get_identity_hash_key,

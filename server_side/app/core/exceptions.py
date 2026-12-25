@@ -50,6 +50,7 @@ class CommonErrorCode(StrEnum):
     ADMIN_SESSION_EXPIRED = "admin_session_expired"
     RECENT_LOGIN_REQUIRED = "recent_login_required"
     NOT_FOUND = "not_found"
+    REQUEST_TIMEOUT = "request_timeout"
     INVALID_STATE = "invalid_state"
     REQUEST_TOO_LARGE = "request_too_large"
     VALIDATION_FAILED = "validation_failed"
@@ -94,6 +95,7 @@ _DOCUMENTED_ERROR_CODES_BY_STATUS: Mapping[int, CommonErrorCode] = {
     400: CommonErrorCode.MALFORMED_REQUEST,
     401: CommonErrorCode.AUTHENTICATION_REQUIRED,
     404: CommonErrorCode.NOT_FOUND,
+    408: CommonErrorCode.REQUEST_TIMEOUT,
     413: CommonErrorCode.REQUEST_TOO_LARGE,
     429: CommonErrorCode.RATE_LIMITED,
     500: CommonErrorCode.INTERNAL_ERROR,

@@ -1,5 +1,6 @@
 """Unit tests for the form reader in `app/core/uploaded_form.py`."""
 
+import asyncio
 import tempfile
 from collections.abc import Sequence
 
@@ -11,7 +12,11 @@ from starlette.types import Message
 
 from app.core.request_size_limit import RequestBodyTooLargeError
 from app.core.uploaded_file_checks import TooManyPagesError
-from app.core.uploaded_form import MalformedFormError, read_uploaded_files
+from app.core.uploaded_form import (
+    MalformedFormError,
+    UploadTimeoutError,
+    read_uploaded_files,
+)
 from tests.support.disk_writes import DiskWriteRefusedError, refuse_disk_writes
 from tests.support.form_requests import (
     FORM_CONTENT_TYPE,
@@ -67,9 +72,12 @@ class _SentBody:
         return {"type": "http.request", "body": b"", "more_body": False}
 
 
-async def _read(sent_body: _SentBody) -> list[bytes]:
+async def _read(sent_body: _SentBody, maximum_seconds: float = 60) -> list[bytes]:
     return await read_uploaded_files(
-        sent_body.request, field_name="pages", maximum_file_count=10
+        sent_body.request,
+        field_name="pages",
+        maximum_file_count=10,
+        maximum_seconds=maximum_seconds,
     )
 
 
@@ -312,4 +320,30 @@ async def test_read_uploaded_files_passes_on_the_limit_of_the_request() -> None:
 
     # Act and assert: still the 413, never a 400.
     with pytest.raises(RequestBodyTooLargeError):
-        await read_uploaded_files(request, field_name="pages", maximum_file_count=10)
+        await read_uploaded_files(
+            request, field_name="pages", maximum_file_count=10, maximum_seconds=60
+        )
+
+
+async def test_read_uploaded_files_stops_a_client_that_sends_too_slowly() -> None:
+    allure.dynamic.story("API_DESIGN §1.9")
+
+    # Arrange: a piece arrives all the time, so a limit for one piece would
+    # never end this client. The whole body needs about one second.
+    pieces = _cut(build_form(build_form_part(b"x" * 1000)), 10)
+
+    async def _receive_slowly() -> Message:
+        await asyncio.sleep(0.01)
+        piece = pieces.pop(0) if pieces else b""
+        return {"type": "http.request", "body": piece, "more_body": bool(pieces)}
+
+    sent_body = _SentBody([])
+    sent_body.request = Request(sent_body.request.scope, _receive_slowly)
+
+    # Act
+    with pytest.raises(UploadTimeoutError) as error_info:
+        await _read(sent_body, maximum_seconds=0.1)
+
+    # Assert: the limit came while the client was still sending.
+    assert (error_info.value.status, error_info.value.code) == (408, "request_timeout")
+    assert pieces != []

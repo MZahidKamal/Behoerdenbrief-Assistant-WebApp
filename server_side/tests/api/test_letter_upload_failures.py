@@ -15,6 +15,7 @@ from sqlalchemy import AsyncAdaptedQueuePool, delete, select, text, update
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from app.core import upload_places
 from app.core.database import create_session_factory
 from app.features.billing.models import Subscription
 from app.features.letters import service
@@ -39,6 +40,7 @@ from tests.support.letter_requests import (
     UploadState,
     build_page_files,
     read_upload_state,
+    save_letter,
     save_letter_user,
 )
 from tests.support.observed_storage_adapter import ObservedStorageAdapter
@@ -87,6 +89,11 @@ async def test_upload_letter_leaves_nothing_when_a_file_cannot_be_stored(
         test_database_engine, signing_key, transaction_limit=1
     )
 
+    # Arrange: an older letter of the same user, and one of another user.
+    other_user_id, _ = await save_letter_user(test_database_engine, signing_key)
+    for owner_id in (user_id, other_user_id):
+        await save_letter(test_database_engine, owner_id)
+
     async def _fail() -> None:
         if storage_adapter.upload_count == failing_upload_number:
             raise StorageUnavailableError("The fake storage answers too late.")
@@ -102,10 +109,15 @@ async def test_upload_letter_leaves_nothing_when_a_file_cannot_be_stored(
     # that the app knows as stored.
     assert_problem(response, 503, "service_unavailable", "Service unavailable")
     state = await read_upload_state(test_database_engine, user_id)
-    assert state == FAILED_AND_CLEANED_UP
+    assert state == UploadState(["queued"], ["failed", "started"], 1, 0)
     assert storage_adapter.files == {}
     assert len(set(storage_adapter.deleted_paths)) == 3
     assert task_sender.sent_tasks == []
+
+    # Assert: only this upload failed. Otherwise one failed upload would give
+    # every user the whole limit of the month back.
+    other_state = await read_upload_state(test_database_engine, other_user_id)
+    assert other_state == UploadState(["queued"], ["started"], 1, 0)
 
     # Assert: the user has not lost the place of this month.
     storage_adapter.after_upload = None
@@ -395,6 +407,7 @@ async def test_upload_letter_deletes_the_files_when_the_letter_is_gone(
 
 
 async def test_two_uploads_at_once_take_the_last_free_place_only_once(
+    monkeypatch: pytest.MonkeyPatch,
     server_error_client: httpx.AsyncClient,
     storage_adapter: ObservedStorageAdapter,
     task_sender: RecordedTaskSender,
@@ -402,6 +415,10 @@ async def test_two_uploads_at_once_take_the_last_free_place_only_once(
     signing_key: ec.EllipticCurvePrivateKey,
 ) -> None:
     allure.dynamic.story(LIMIT_STORY)
+
+    # Arrange: one process allows one upload for each user. Two processes
+    # count alone, so the user can have two. Only the database stops them.
+    monkeypatch.setattr(upload_places, "MAXIMUM_UPLOADS_AT_ONCE_PER_USER", 2)
 
     # Arrange: another connection holds the limit until both uploads wait for
     # it, so they really run at the same time.

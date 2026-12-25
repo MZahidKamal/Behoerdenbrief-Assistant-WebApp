@@ -77,6 +77,10 @@ RETRYABLE_LETTER_ERROR_CODES: Final = frozenset(
 # The only field of the upload form (API_DESIGN §4.5).
 LETTER_PAGES_FIELD_NAME: Final = "pages"
 
+# The time for the whole body of an upload, from the first read. A slow client
+# keeps one of the few upload places, but never longer than this.
+LETTER_BODY_TIMEOUT_SECONDS: Final = 120.0
+
 # The time to encrypt and store all files of one upload together. The adapter
 # has its own limit per file, and ten slow files would add up.
 LETTER_STORAGE_TIMEOUT_SECONDS: Final = 120.0

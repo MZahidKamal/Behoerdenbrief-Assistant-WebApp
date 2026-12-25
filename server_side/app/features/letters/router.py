@@ -73,6 +73,7 @@ _UPLOAD_FORM_DESCRIPTION: Final[dict[str, Any]] = {
     operation_id="upload_letter",
     openapi_extra=_UPLOAD_FORM_DESCRIPTION,
     responses={
+        408: describe_problem_answer("The body did not arrive within 2 minutes."),
         413: describe_problem_answer(
             "A file is larger than 10 MB, or the whole request than 30 MB.",
             has_file_position=True,
@@ -103,6 +104,10 @@ async def upload_letter(
     answer has the status `queued`. An error about one file names its position,
     counted from 0. When the files cannot be stored, there is no letter and
     nothing counts (`503 service_unavailable`).
+
+    A user has only one upload at a time (`429 rate_limited`). When too many
+    users upload at once, the request waits up to 10 seconds, and then the
+    answer is `503 service_unavailable`. Both have a `Retry-After` header.
 
     Args:
         plan_user: The user who uploads.
