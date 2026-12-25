@@ -47,14 +47,17 @@ export function ErrorSummary({ title, items, ref }: ErrorSummaryProps) {
             (16px icon, 8px gap, 18px), with red bullets. */}
         <ul className="flex list-disc flex-col gap-0.5 pl-[18px] text-destructive">
           {items.map(({ targetId, text }) => (
-            <li key={targetId}>
+            <li key={targetId} className="leading-6">
               {/* The 13px text-small line is 18px; inline-block with a
                   24px line gives each link the 24px target size of
                   WCAG 2.2 AA (MEMORY D-298), and 44px on touch screens
-                  (DESIGN_HANDOFF §5). */}
+                  (DESIGN_HANDOFF §5). An inline-block passes on the baseline
+                  of its last line, and the bullet follows it; align-top
+                  leaves the bullet on the 24px line of the entry, beside the
+                  first line of the link (MEMORY K-83). */}
               <a
                 href={`#${targetId}`}
-                className="inline-block leading-6 text-destructive underline decoration-destructive/45 underline-offset-3 pointer-coarse:min-h-11"
+                className="inline-block align-top leading-6 text-destructive underline decoration-destructive/45 underline-offset-3 pointer-coarse:min-h-11"
               >
                 {text}
               </a>
