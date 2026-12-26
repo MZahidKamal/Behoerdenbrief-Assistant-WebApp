@@ -42,6 +42,21 @@ const eslintConfig = defineConfig([
       ],
     },
   },
+  // Only lib/browser-logout.ts may log out with Supabase: a page load must
+  // wait for the logout request (SECURITY §4.2, MEMORY D-351). Tests are
+  // left out, because they set up a fake signOut.
+  {
+    ignores: ["lib/browser-logout.ts", "tests/**"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        {
+          property: "signOut",
+          message: "Call endBrowserSession from '@/lib/browser-logout'.",
+        },
+      ],
+    },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

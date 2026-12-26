@@ -208,6 +208,7 @@
   },
   "userRouteGuard": {
     "loadingText": "আপনার অ্যাকাউন্ট লোড হচ্ছে …",
+    "loggingOutText": "আপনাকে লগআউট করা হচ্ছে …",
     "errorTitle": "আপনার অ্যাকাউন্ট লোড করা যায়নি",
     "retryButton": "আবার চেষ্টা করুন"
   },

@@ -31,11 +31,11 @@ import {
   type SecondFactorCodeFormValues,
 } from "@/features/users/second-factor-code-schema";
 import { useApiErrorText } from "@/lib/api";
+import { endBrowserSession } from "@/lib/browser-logout";
 import {
   joinDescriptionIds,
   keepFieldFocusOnMouseDown,
 } from "@/lib/form-fields";
-import { getSupabaseAuthClient } from "@/lib/supabase";
 
 /** One key of the `fieldErrors` group in the message files. */
 type FieldErrorMessageKey = keyof Messages["fieldErrors"];
@@ -181,7 +181,7 @@ export function SecondFactorCodeStep<Result>({
   // shows next.
   async function cancelSecondFactor() {
     setIsCancelling(true);
-    await getSupabaseAuthClient().signOut({ scope: "local" });
+    await endBrowserSession();
     onCancelled();
   }
 

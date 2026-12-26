@@ -21,9 +21,9 @@ import { getSupabaseAuthClient } from "@/lib/supabase";
 export function useVerifySecondFactor() {
   return useMutation({
     mutationFn: async (code: string): Promise<OwnAccount> => {
-      const supabaseAuthClient = getSupabaseAuthClient();
-      const accessToken = await verifyOwnTotpCode(supabaseAuthClient, code);
-      return readOwnAccountAfterLogin(supabaseAuthClient, accessToken);
+      return readOwnAccountAfterLogin(
+        await verifyOwnTotpCode(getSupabaseAuthClient(), code),
+      );
     },
   });
 }

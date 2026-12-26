@@ -140,7 +140,15 @@ export function UserRouteGuard({ children }: UserRouteGuardProps) {
             </p>
           </>
         ) : (
-          <LoadingText text={translateUserRouteGuard("loadingText")} />
+          // After the end of a session, ExpiredSessionHandler leads to the
+          // login page, but the logout request may still run (MEMORY D-351).
+          <LoadingText
+            text={translateUserRouteGuard(
+              status === "unauthenticated" && hasBeenAuthenticated
+                ? "loggingOutText"
+                : "loadingText",
+            )}
+          />
         )}
       </StatusSheet>
     </UserPage>

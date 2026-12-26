@@ -208,6 +208,7 @@
   },
   "userRouteGuard": {
     "loadingText": "Loading your account …",
+    "loggingOutText": "You are being logged out …",
     "errorTitle": "Your account could not be loaded",
     "retryButton": "Try again"
   },

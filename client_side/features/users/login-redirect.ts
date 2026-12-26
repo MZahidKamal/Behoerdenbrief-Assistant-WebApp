@@ -5,6 +5,7 @@
  * another site after the login (open redirect).
  */
 import type { components } from "@/lib/api/schema";
+import { dashboardPath } from "@/lib/session-end";
 
 /** The answer of `GET /api/v1/me` (generated type). */
 export type OwnAccount = components["schemas"]["OwnAccountResponse"];
@@ -19,8 +20,8 @@ const loginPath = "/login";
 /** The page for a verified account without a complete profile. */
 export const completeProfilePath = "/complete-profile";
 
-/** The home page of a logged-in user. */
-export const dashboardPath = "/dashboard";
+// The home page of a logged-in user; lib/ needs it too.
+export { dashboardPath };
 
 /**
  * Give the `next` value as a path of this site, or null when it is not

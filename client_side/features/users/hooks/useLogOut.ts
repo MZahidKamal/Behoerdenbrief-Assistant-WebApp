@@ -4,11 +4,11 @@
  */
 import { useMutation } from "@tanstack/react-query";
 
+import { endBrowserSession } from "@/lib/browser-logout";
 import {
   rememberDeliberateLogout,
   takeDeliberateLogout,
 } from "@/lib/session-end";
-import { getSupabaseAuthClient } from "@/lib/supabase";
 
 /**
  * Give a mutation that ends this browser's session.
@@ -16,7 +16,8 @@ import { getSupabaseAuthClient } from "@/lib/supabase";
  * With scope `local`, Supabase removes the session from the browser
  * before it asks the server to revoke the refresh token. So an `error` in
  * the answer (for example no network) does not keep the user logged in,
- * and it is not shown. ExpiredSessionHandler leads to the login page.
+ * and it is not shown. ExpiredSessionHandler leads to the login page once
+ * the request has ended (`lib/browser-logout.ts`).
  *
  * @returns The TanStack Query mutation. Its `error` is set only when the
  *   logout threw, for example when the browser storage failed.
@@ -26,7 +27,7 @@ export function useLogOut() {
     mutationFn: async (): Promise<void> => {
       rememberDeliberateLogout();
       try {
-        await getSupabaseAuthClient().signOut({ scope: "local" });
+        await endBrowserSession();
       } catch (logoutError) {
         // The logout did not finish, so the mark must not stay for a
         // later ended session.
