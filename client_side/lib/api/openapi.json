@@ -844,6 +844,55 @@
         }
       }
     },
+    "/api/v1/admin/knowledge-sources/{knowledge_source_id}/reindex": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Reindex Knowledge Source",
+        "description": "Index a knowledge source again now (API_DESIGN §5.3).\n\nAccess: Admin. The source is `pending` again. Its chunks stay until the\nworker has read it, and unchanged content is not embedded again. A source\nthat is `pending` already stays as it is, and its task is sent again. The\nchange and its audit entry are saved in the same database transaction\n(PRD AD-13). An unknown id gives `404 not_found`, and a source that is\n`processing` gives `409 invalid_state`.\n\nArgs:\n    knowledge_source_id: The id of the source.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    task_sender: Sends the task that indexes the source.\n\nReturns:\n    The source, without its text.",
+        "operationId": "reindex_knowledge_source",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "knowledge_source_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Knowledge Source Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/KnowledgeSourceResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/admin/settings": {
       "get": {
         "tags": [

@@ -578,6 +578,42 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/knowledge-sources/{knowledge_source_id}/reindex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reindex Knowledge Source
+         * @description Index a knowledge source again now (API_DESIGN §5.3).
+         *
+         *     Access: Admin. The source is `pending` again. Its chunks stay until the
+         *     worker has read it, and unchanged content is not embedded again. A source
+         *     that is `pending` already stays as it is, and its task is sent again. The
+         *     change and its audit entry are saved in the same database transaction
+         *     (PRD AD-13). An unknown id gives `404 not_found`, and a source that is
+         *     `processing` gives `409 invalid_state`.
+         *
+         *     Args:
+         *         knowledge_source_id: The id of the source.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *         task_sender: Sends the task that indexes the source.
+         *
+         *     Returns:
+         *         The source, without its text.
+         */
+        post: operations["reindex_knowledge_source"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings": {
         parameters: {
             query?: never;
@@ -2508,6 +2544,37 @@ export interface operations {
                 "multipart/form-data": components["schemas"]["KnowledgeSourcePdfReplaceRequest"];
             };
         };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["KnowledgeSourceResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reindex_knowledge_source: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                knowledge_source_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description Successful Response */
             202: {

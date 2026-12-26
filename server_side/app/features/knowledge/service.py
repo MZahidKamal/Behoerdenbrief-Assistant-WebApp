@@ -694,6 +694,62 @@ async def change_source(
     return admin_source
 
 
+async def reindex_source(
+    database_session: AsyncSession,
+    *,
+    task_sender: BackgroundTaskSender,
+    admin_audit_repository: AdminAuditRepository,
+    admin_user_id: UUID,
+    knowledge_source_id: UUID,
+) -> AdminKnowledgeSource:
+    """Index a source again now and log it (PRD AD-05, AD-13).
+
+    The chunks and the hash stay, so unchanged content costs nothing. A source
+    that waits already stays as it is, and only its task is sent again.
+
+    Args:
+        database_session: The session of the current request.
+        task_sender: Sends the task after the commit.
+        admin_audit_repository: The audit write: the module
+            `app.features.admin.repository` or a fake.
+        admin_user_id: The id of the admin who acts.
+        knowledge_source_id: The id of the source.
+
+    Returns:
+        The source in the admin view, without its text.
+
+    Raises:
+        KnowledgeSourceNotFoundError: No source has this id.
+        KnowledgeSourceIsProcessingError: The worker reads the source now.
+    """
+    knowledge_source = await repository.get_source_by_id_for_update(
+        database_session, knowledge_source_id
+    )
+    if knowledge_source is None:
+        raise KnowledgeSourceNotFoundError
+    if knowledge_source.indexing_status == IndexingStatus.PROCESSING:
+        raise KnowledgeSourceIsProcessingError
+    old_status = knowledge_source.indexing_status
+    if old_status != IndexingStatus.PENDING:
+        await repository.restart_indexing(database_session, knowledge_source)
+    await record_admin_action(
+        database_session,
+        admin_audit_repository=admin_audit_repository,
+        admin_user_id=admin_user_id,
+        action_type=AdminAuditActionType.UPDATE,
+        target_model=KnowledgeSource,
+        target_id=knowledge_source_id,
+        field_changes={
+            "indexing_status": FieldChange(
+                old_value=old_status, new_value=IndexingStatus.PENDING
+            )
+        },
+    )
+    _start_indexing_after_commit(database_session, task_sender, knowledge_source_id)
+    [admin_source] = await _build_admin_sources(database_session, [knowledge_source])
+    return admin_source
+
+
 async def delete_source(
     database_session: AsyncSession,
     *,

@@ -347,6 +347,45 @@ async def replace_knowledge_source_pdf(
     return KnowledgeSourceResponse.model_validate(admin_source, from_attributes=True)
 
 
+@router.post(
+    "/knowledge-sources/{knowledge_source_id}/reindex",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="reindex_knowledge_source",
+)
+async def reindex_knowledge_source(
+    knowledge_source_id: UUID,
+    admin_user: AdminUser,
+    database_session: DatabaseSession,
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+) -> KnowledgeSourceResponse:
+    """Index a knowledge source again now (API_DESIGN §5.3).
+
+    Access: Admin. The source is `pending` again. Its chunks stay until the
+    worker has read it, and unchanged content is not embedded again. A source
+    that is `pending` already stays as it is, and its task is sent again. The
+    change and its audit entry are saved in the same database transaction
+    (PRD AD-13). An unknown id gives `404 not_found`, and a source that is
+    `processing` gives `409 invalid_state`.
+
+    Args:
+        knowledge_source_id: The id of the source.
+        admin_user: The admin account; its id goes into the audit entry.
+        database_session: The session of the request.
+        task_sender: Sends the task that indexes the source.
+
+    Returns:
+        The source, without its text.
+    """
+    admin_source = await service.reindex_source(
+        database_session,
+        task_sender=task_sender,
+        admin_audit_repository=admin_repository,
+        admin_user_id=admin_user.user.id,
+        knowledge_source_id=knowledge_source_id,
+    )
+    return KnowledgeSourceResponse.model_validate(admin_source, from_attributes=True)
+
+
 @router.delete(
     "/knowledge-sources/{knowledge_source_id}",
     status_code=status.HTTP_204_NO_CONTENT,
