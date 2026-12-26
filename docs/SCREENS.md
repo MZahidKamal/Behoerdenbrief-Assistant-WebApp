@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.39
+**Document Version:** 0.40
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -25,7 +25,7 @@
 | S-06 | Reset password | `/reset-password` | Auth | Public | T-102 |
 | S-07 | Reactivate account | `/reactivate` | Auth | Public | T-103 |
 | S-08 | Complete profile | `/complete-profile` | User | User | T-105 |
-| S-09 | Home | `/dashboard` | User | User | T-104, T-210, T-211 |
+| S-09 | Home | `/dashboard` | User | User | T-104, T-210, T-211, T-462 |
 | S-10 | Upload letter | `/upload` | User | Plan user | T-237–T-239 |
 | S-11 | Letter history | `/letters` | User | User | T-240 |
 | S-12 | Letter detail (tabs) | `/letters/[id]?tab=explanation\|reply\|original` | User | User | T-241–T-244, T-274–T-278, T-283 |
@@ -65,14 +65,14 @@ Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/
 
 **As built (basic part, §2.4; TASKS T-458, MEMORY D-328):** one navigation on every user page except S-08, inside the route guard and above the read-only banner. It is not on the auth pages, S-25 and the admin area.
 
-- **Items, in this order:** Home (S-09), New letter (S-10), Subscription (S-15), Profile (S-13) and, only for the role `admin`, Admin (S-17). A task that builds a new page adds its item to the one list in `client_side/features/users/user-navigation.ts`; there is no link to a page that is not built. The item of the open page, or of a page above it, is marked.
+- **Items, in this order:** Home (S-09), Letters (S-11), New letter (S-10), Subscription (S-15), Profile (S-13) and, only for the role `admin`, Admin (S-17). A task that builds a new page adds its item to the one list in `client_side/features/users/user-navigation.ts`; there is no link to a page that is not built. The item of the open page, or of a page above it, is marked.
 - **From 768 px:** a horizontal bar under the site header, as wide as the page content. It is not sticky. Items without space go to a second line.
 
 ```
 ┌─────────────────────────────────────────────────────────────────────────────────────────────┐
 │ [logo] Behördenbrief Assistant                                  Log out   EN ▾   [theme]    │
 ├─────────────────────────────────────────────────────────────────────────────────────────────┤
-│  [i]▌Home   [i] New letter   [i] Subscription   [i] Profile   ([i] Admin)                   │
+│  [i]▌Home   [i] Letters   [i] New letter   [i] Subscription   [i] Profile   ([i] Admin)     │
 │                                                                                             │
 │  [Read-only banner, only when is_read_only]                                                 │
 │  Page title                                                                                 │
@@ -89,8 +89,8 @@ Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/
 │ Page title                 │
 │ content                    │
 ├───────────────────────────┤
-│ [i]   [i]     [i]     [i]  │  bottom bar
-│ Home  New   Subscr. Profile│  (full words in the app)
+│ [i]  [i]  [i]  [i]    [i]  │  bottom bar (a second line
+│ Home Lett. New Subscr. Prof│  when needed; full words)
 └───────────────────────────┘
 ```
 
@@ -430,11 +430,13 @@ Phone:
 
 On the phone, `[…]` opens a Drawer with crop, retake and remove.
 **Tablet:** drop zone above the page list (one column); camera button shown when the device has a camera.
-**Built so far** (T-237, T-239, MEMORY D-329), as a basic page (§2.4): the info line, adding files, the list with up, down and remove, the tips and the sending. Rotate, crop, retake and dragging come with T-238, the look with the final design round.
+**Built so far** (T-237, T-239, MEMORY D-329; T-238, MEMORY D-350), as a basic page (§2.4): the info line, adding files, the list with all its actions, the tips and the sending. The look comes with the final design round.
 
 - Adding: "Choose files" everywhere, dropping with a mouse, "Take a photo" on touch devices. The type comes from the first bytes, like on the server. A refused file is named with its reason; the good ones stay. A file dropped beside the zone does nothing.
-- List: each entry is called "File 1", "File 2" …, because one PDF can hold several pages. A photo has a small picture; a PDF, and a HEIC photo that the browser cannot show, has an icon.
-- Sending: photos (JPEG, PNG) are drawn again (rotation, at most 4000 px, no metadata), then the limits of 10 MB per file and 30 MB together are checked. The page shows the progress and "Stop sending"; the list is locked. Another page of the app does not stop the upload.
+- List: each entry is called "File 1", "File 2" …, because one PDF can hold several pages. A photo has a small picture; a PDF, and a HEIC photo that the browser cannot show, has an icon. Every entry has a handle to drag it with the mouse or a finger, the buttons up, down and remove, and "Choose another file"; a photo has "Take again" on touch devices. The new file takes the same place; a refused or cancelled choice changes nothing.
+- Rotate and cut: only for JPEG and PNG; a short text says so at the other files. "Rotate" turns the photo a quarter to the right. "Cut" opens a dialog on every width: the picture with four corners to drag, a slider for each side, "Apply", "Reset" and "Cancel". At least 10 percent of each side stay. The small picture shows the result; the chosen file never changes. When the browser cannot draw pictures, both are off and a text gives the reason.
+- Sending: photos (JPEG, PNG) are drawn again (rotation mark of the camera, then the rotation of the user, then the cut, at most 4000 px, no metadata), then the limits of 10 MB per file and 30 MB together are checked. The page shows the progress and "Stop sending"; the list is locked. Another page of the app does not stop the upload.
+- Failed drawing: a rotated or cut photo that cannot be drawn is never sent as the original. Nothing is sent, all files stay, and the message marks this file.
 - Errors: the wrong file is marked in the list and the message stands above "Send". `transaction_limit_reached` and `account_read_only` have a link to S-15 (an alert, no dialog). `rate_limited` says that another upload may still be running.
 - Unknown result (connection lost, no answer in time, stopped by the user): the app looks for a new letter after 2, 5 and 10 seconds. Found → success. Not found → "The letter did not arrive", and the user can send again. The look failed → "We do not know whether the letter arrived" with "Check again"; "Send" stays off.
 - Success: the letter number and "Add another letter". T-241 replaces this with the way to S-12.
@@ -444,25 +446,35 @@ On the phone, `[…]` opens a Drawer with crop, retake and remove.
 
 **Purpose:** all letters (PRD H-01).
 **API:** `GET /letters?page=&page_size=20` (newest first).
-**Columns:** authority (or "Authority not recognised" when `null`), uploaded (`created_at`), status (`processing_status`), deadline (`DeadlineBadge` from `effective_deadline`), reply (`latest_version_number` "v2", `is_sent` "sent", or "reply needed"), transaction number (small text).
-**States:** skeleton rows; empty → `EmptyState` and "New letter"; error → `ErrorState`; Pagination at the bottom.
+**Built** (T-240, MEMORY D-350) as a basic page (§2.4): one card for each letter on every width, no table.
+
+- **Card:** the authority as its title ("Authority not recognised yet" when `null`; "Authority not recognised" for a failed letter), then status (`processing_status`, icon and text), deadline (`effective_deadline`, only when there is one), reply, upload date (`created_at`, the day in Berlin) and letter number. No link yet: S-12 does not exist (T-241).
+- **Reply:** "v2" (`latest_version_number`) and "sent" (`is_sent`); "reply needed" when a reply is needed and there is none; nothing when it is not needed or not known.
+- **Deadline (`DeadlineBadge`):** "12 days left", "Tomorrow is the last day", "Today is the last day" or "The deadline has passed", always with the date and always amber. The days are calendar days in Berlin.
+- **Pages:** 20 letters, "Previous" and "Next" with "Page 1 of 3". The number is in the address (`?page=2`). A wrong number shows page 1; a number after the last page goes to the last page. After a page change the focus goes to the title of the list.
+- **Loading again:** by itself while a letter on the page is `queued` or `processing` (API_DESIGN §1.7), and after a new letter arrived. It moves no focus and is not read out.
+- **States:** loading text; empty → a short text and a button to S-10; error → alert with "Try again", a list that was loaded before stays. A read-only account sees the same; S-10 gives its reason.
 
 ```
-┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
-│ (sidebar)            │  Letters                                           [ + New letter ]   │
-│                      ├───────────────────────────────────────────────────────────────────────┤
-│                      │ Authority               Uploaded    Status          Deadline     Reply│
-│                      │ Techniker Krankenkasse  19.11.2026  ✓ Ready         12 days left v2 ✓ │
-│                      │ TX-2026-000123                                      03.12.2026   sent │
-│                      │ ───────────────────────────────────────────────────────────────────── │
-│                      │ Authority not recognised 18.11.2026 [i] Not supported  —         —    │
-│                      │ TX-2026-000122                                                        │
-│                      │ ───────────────────────────────────────────────────────────────────── │
-│                      │                              ‹ 1 2 3 ›                                │
-└──────────────────────┴───────────────────────────────────────────────────────────────────────┘
+┌─────────────────────────────────────────────────────────────────────────────────────────────┐
+│  Letters                                                                                    │
+│  Your letters                                                                               │
+│ ┌─────────────────────────────────────────────────────────────────────────────────────────┐ │
+│ │ Techniker Krankenkasse                                                                  │ │
+│ │ Status       ✓ Ready               Deadline        [clock] 12 days left · 03.12.2026    │ │
+│ │ Reply        v2  ✓ sent            Uploaded on     19.11.2026                           │ │
+│ │ Letter number  TX-2026-000123                                                           │ │
+│ └─────────────────────────────────────────────────────────────────────────────────────────┘ │
+│ ┌─────────────────────────────────────────────────────────────────────────────────────────┐ │
+│ │ Authority not recognised yet                                                            │ │
+│ │ Status       [i] Waiting           Uploaded on     20.11.2026                           │ │
+│ │ Letter number  TX-2026-000124                                                           │ │
+│ └─────────────────────────────────────────────────────────────────────────────────────────┘ │
+│  [ Previous ]  Page 1 of 3  [ Next ]                                                        │
+└─────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-**Tablet:** the same table without the transaction number line. **Phone:** each letter is a card (authority, date and status, deadline and reply state).
+**Phone:** the same card with one value per line.
 
 ### S-12 Letter detail — `/letters/[id]`
 
@@ -872,3 +884,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-25 | 0.37 | S-15: "Built so far" with plan, usage and read-only part; S-08, S-09: message after the profile completion and usage card; §2.2: rule of `ReadOnlyBanner`; §1, §2.1: tasks T-459 (landing page) and T-458 (navigation); S-16, S-17: a failed reload keeps the open page (TASKS T-210, T-211, MEMORY K-66, K-105, D-327) |
 | 2026-12-25 | 0.38 | §2.1: the user-area navigation as built, a horizontal bar and a bottom bar; the sidebar waits for the final design round; §1.1, §8, S-08: the same; new §2.5: document titles (TASKS T-458, MEMORY D-328) |
 | 2026-12-25 | 0.39 | S-10: "Built so far" with the file list, the sending, the unknown result and the errors; §2.1: item "New letter" (TASKS T-237, T-239, MEMORY D-329) |
+| 2026-12-26 | 0.40 | S-10: rotate, cut, replace and dragging, the failed drawing; S-11 as built: cards on every width in place of the table, pages in the address, deadline texts; §2.1: item "Letters"; §1: S-09 with T-462 (TASKS T-238, T-240, MEMORY D-350) |

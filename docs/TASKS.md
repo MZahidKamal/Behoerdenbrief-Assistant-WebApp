@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.90
+**Document Version:** 1.91
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -43,7 +43,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M09 LLM Integration | T-141 – T-166 (26) | Model adapters, fallback, prompts, token accounting, tool calling (registry, loop, tool-call log) |
 | M10 Knowledge Ingestion and Retrieval | T-167 – T-201 (35) | Admin adds sources; chunks, embeddings, hybrid search, search tool, seed sources of all launch authorities |
 | M11 Plans, Trial and Limits | T-202 – T-211 (10) | Plans, trial start, read-only, monthly limits |
-| M12 Letters and Explanation | T-212 – T-244, T-403 – T-415, T-458, T-461 (48) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
+| M12 Letters and Explanation | T-212 – T-244, T-403 – T-415, T-458, T-461, T-462 (49) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
 | M13 Reply | T-245 – T-283, T-416 – T-422 (46) | Bengali preview, letter chat and reply chat with tools, German letter PDF from the current header, versions, email, authority change, new letters without upload, dashboard lookup |
 | M14 MCP Server | T-284 – T-300 (17) | MCP server at `/mcp` and as a local command, access tokens, protection, MCP tests |
 | M15 Payments | T-301 – T-313 (13) | Stripe Checkout, Portal, webhooks, invoices |
@@ -55,7 +55,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394, T-459 (6) | Landing page, legal pages, legal checks, launch checklist, private repository |
 
-Total: 460 tasks.
+Total: 462 tasks.
 
 ## 3. Tasks
 
@@ -2317,6 +2317,7 @@ Total: 460 tasks.
   - Learn: Multi-step tasks with status updates
   - Note: `process_letter` is now a placeholder in `features/letters/tasks.py`: it has its final name and argument, changes nothing and is not made with `create_background_task`. So all uploaded letters stay `queued`. This task replaces it and registers the kind of work; then the job for stuck work also sends the letters that wait since before (MEMORY D-225)
   - Note: A letter whose upload failed and could not be cleaned up stays `queued`, and one or more of its files are missing in the storage. This task ends such a letter with `internal_error`, not with a retry without end; its transaction then becomes `failed` and does not count (MEMORY D-225)
+  - Note: The page `/letters` loads its list again every few seconds while a letter on it is `queued` or `processing`. Until this task all letters stay `queued`, so an open page does this all the time (T-240)
   - Note: The view of an original page trusts `is_letter_scanned` in `features/letters/service.py`: it reads from the status, the step and the error code whether all pages have passed the scan. If this task changes when a file counts as scanned, for example with a new step or error code, or a step `reading` before the end of the scan, it changes this function too (MEMORY D-226)
   - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
   - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273). In both cases, child rows of the letter are written only at the end of the work or in short transactions of their own, because saving a child row locks the letter weakly until the commit, and a user who deletes the letter would wait for the AI work; a test deletes the letter while the work runs.
@@ -2509,13 +2510,14 @@ Total: 460 tasks.
   - Note: For a read-only account (`is_read_only` of `GET /me`) the way to a new letter is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327). Add the item "New letter" to `userNavigationItems` (`client_side/features/users/user-navigation.ts`, MEMORY D-328)
   - Note: Done on 2026-12-25 as a basic page, with T-239 (MEMORY D-329). "Remove" and the buttons "up" and "down" came here from T-238
 
-- [ ] **T-238** · Frontend: edit pages
+- [x] **T-238** · Frontend: edit pages
   - Part: frontend
   - Done when: Rotate and crop a photo, take it again, and reorder the pages by dragging; component tests
   - Depends on: T-239
   - Read: PRD U-04–U-06; SCREENS S-10; MEMORY D-329
   - Learn: Image editing with canvas
   - Note: Comes after T-239 since 2026-12-25 (decision of the reviewer), so that the page works from the first day. "Remove", "up" and "down" are built in T-237. The files and their order are in `letter-upload-store.ts`; a photo is drawn in `letter-picture-drawing.ts`
+  - Note: Done on 2026-12-26 (MEMORY D-350): rotate, cut, take again, choose another file and dragging. An edited photo that cannot be drawn is never sent
 
 - [x] **T-239** · Frontend: compress and submit
   - Part: frontend
@@ -2537,13 +2539,14 @@ Total: 460 tasks.
   - Note: To decide in this task: how long a key is kept, and how it is deleted with the letter and the account
   - Note: To check in this task: whether the look at `GET /letters` after a lost connection can become simpler, and whether it can then tell a letter from another device apart
 
-- [ ] **T-240** · Frontend: letter history
+- [x] **T-240** · Frontend: letter history
   - Part: frontend
   - Done when: List with status, deadline and reply state; pagination; component tests
   - Depends on: T-239, T-217
   - Read: PRD H-01; SCREENS S-11
   - Learn: Paginated lists
   - Note: Add the item "Letters" to `userNavigationItems` (`client_side/features/users/user-navigation.ts`); it is then also marked on `/letters/[id]` (MEMORY D-328)
+  - Note: Done on 2026-12-26 as a basic page with cards (MEMORY D-350)
 
 - [ ] **T-241** · Frontend: processing status
   - Part: frontend
@@ -2555,6 +2558,15 @@ Total: 460 tasks.
   - Note: This is the first S-12 frontend task. It starts only after the developer approved the S-12 sketch and the arrangement is in SCREENS S-12 (MEMORY D-320)
   - Note: Use `usePollingQuery` with `getBackgroundStatuses: (letter) => [letter.processing_status]`. After a retry, put the `202` letter into the cache with `setQueryData`; polling then starts again by itself (MEMORY D-147).
   - Note: Replaces the success part of `/upload` (`LetterArrivedCard.tsx`, only the letter number and a button for the next letter) with the way to the letter page. After a lost connection the new letter is known only from `GET /letters`; its `id` must then go into the state of `letter-upload-store.ts` too (MEMORY D-329)
+  - Note: The cards of `/letters` (`LetterHistoryList.tsx`) have no link, because S-12 does not exist yet. This task adds the link from each card to its letter (MEMORY D-350)
+
+- [ ] **T-462** · Frontend: letter cards of the home page
+  - Part: frontend
+  - Done when: The home page shows the cards "Nearest deadline", "Reply still open" and "Recent letters" of SCREENS S-09, each with links to the letters, an empty state, and an error that does not block the other cards; component tests
+  - Depends on: T-241
+  - Read: PRD E-07, H-01; SCREENS S-09, §9 SC-O2; API_DESIGN §4.5; MEMORY D-350
+  - Learn: Several views of the same data
+  - Note: Use `DeadlineBadge` (`features/letters/components/`). `GET /letters` has no filter and no order by deadline (SCREENS §9 SC-O2); decide first how the two upper cards get their letters
 
 - [ ] **T-242** · Frontend: explanation
   - Part: frontend
@@ -3900,3 +3912,4 @@ Total: 460 tasks.
 | 2026-12-25 | 1.88 | T-460, T-237 and T-239 done (MEMORY D-329); T-239 comes before T-238: "remove", "up" and "down" belong to T-237, T-238 keeps rotate, crop, retake and dragging; Notes in T-135 (iPhone check), T-241 (success part), T-370 (`blob:` for images) and T-457 (fonts) |
 | 2026-12-25 | 1.89 | New task T-461 (one click makes one letter, high risk, before the launch, MEMORY K-115), linked in T-239 and in the launch checklist T-382; 461 tasks |
 | 2026-12-26 | 1.90 | T-461: the same files after "not arrived" or an unknown result keep their key; a test for the letter that arrives late (MEMORY K-115) |
+| 2026-12-26 | 1.91 | T-238 and T-240 done (one package, MEMORY D-350); new task T-462 (letter cards of the home page, after T-241); Notes in T-219 (`/letters` loads again all the time until then) and T-241 (link from a card to its letter); total 462, the line "Total" had missed T-461 |
