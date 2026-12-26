@@ -292,5 +292,7 @@ def test_preview_prompt_has_its_structure_and_most_important_rules() -> None:
         " `knowledge` block.",
         "Do not say how good the chances of the reader are.",
         "Do not write a disclaimer.",
+        "You do not know the date of today. Never turn words of the letter such as"
+        ' "innerhalb eines Monats" into a date. Write the words, do not calculate.',
     ):
         assert rule in prompt_text

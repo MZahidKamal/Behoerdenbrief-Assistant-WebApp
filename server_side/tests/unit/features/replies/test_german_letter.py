@@ -277,6 +277,7 @@ AMOUNT_FORMS = {
 }
 DATES = [(3, 12, 2026), (3, 12, 2027), (3, 12, None), (4, 12, 2026), (5, 1, 2027)]
 MONTH_NAMES = {1: "Januar", 12: "Dezember"}
+BENGALI_MONTH_NAMES = {1: "জানুয়ারি", 12: "ডিসেম্বর"}
 REFERENCE_NUMBERS = ["K 123 456", "BG-98765", "77"]
 
 
@@ -289,6 +290,12 @@ def _write_random_date(
         f"{day}. {MONTH_NAMES[month]} {year_text}".strip(),
     ]
     return random_numbers.choice(forms)
+
+
+def _write_bengali_date(day: int, month: int, year: int | None) -> str:
+    year_text = "" if year is None else f" {year}"
+    ascii_text = f"{day} {BENGALI_MONTH_NAMES[month]}{year_text}"
+    return ascii_text.translate(str.maketrans("0123456789", "০১২৩৪৫৬৭৮৯"))
 
 
 def test_random_german_letters_give_the_same_as_a_simple_model() -> None:
@@ -305,14 +312,21 @@ def test_random_german_letters_give_the_same_as_a_simple_model() -> None:
         known_dates = random_numbers.sample(
             DATES, k=random_numbers.randint(0, value_limit)
         )
-        source_values = [
-            *(random_numbers.choice(AMOUNT_FORMS[amount]) for amount in known_amounts),
-            *(_write_random_date(random_numbers, *known) for known in known_dates),
-        ]
         # Each value stands in the preview or in the letter.
         sources = ["চিঠি", "Brief"]
-        for source_value in source_values:
-            sources[random_numbers.randrange(2)] += f" / {source_value}"
+        for amount in known_amounts:
+            form = random_numbers.choice(AMOUNT_FORMS[amount])
+            sources[random_numbers.randrange(2)] += f" / {form}"
+        # A date with a Bengali month name counts only in the preview.
+        bengali_dates = [
+            known for known in known_dates if random_numbers.random() < 0.3
+        ]
+        for known_date in known_dates:
+            if known_date in bengali_dates:
+                sources[0] += f" / {_write_bengali_date(*known_date)}"
+            else:
+                form = _write_random_date(random_numbers, *known_date)
+                sources[random_numbers.randrange(2)] += f" / {form}"
 
         used_amounts = random_numbers.choices(
             sorted(AMOUNT_FORMS), k=random_numbers.randint(0, value_limit)
@@ -368,6 +382,9 @@ def test_random_german_letters_give_the_same_as_a_simple_model() -> None:
             used_amounts and used_dates
         )
         outcomes["short reference"] += expected is None and has_short_reference
+        outcomes["bengali date"] += expected is None and bool(
+            set(used_dates) & set(bengali_dates)
+        )
 
     # Each rare case really occurs.
     assert outcomes["has_reference_number"] >= 50
@@ -375,6 +392,7 @@ def test_random_german_letters_give_the_same_as_a_simple_model() -> None:
     assert outcomes["invented_amount"] >= 50
     assert outcomes["good with values"] >= 20
     assert outcomes["short reference"] >= 20
+    assert outcomes["bengali date"] >= 20
 
 
 async def test_removed_template_phrases_give_one_log_line_with_the_count(
@@ -520,5 +538,8 @@ def test_german_letter_prompt_has_its_structure_and_most_important_rules() -> No
         " sender wants it.",
         "without a legal argument that is not in the preview",
         "no word about the chances of the sender",
+        "The `letter_text` can show the name and the address of the sender, because the"
+        " authority wrote to them. Never copy them. Write the placeholder, and only"
+        " when the sentence needs it.",
     ):
         assert rule in prompt_text

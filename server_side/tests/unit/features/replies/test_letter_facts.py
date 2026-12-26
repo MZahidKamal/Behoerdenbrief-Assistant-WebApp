@@ -61,7 +61,7 @@ def test_date_needs_the_same_day_in_a_source(
 ) -> None:
     allure.dynamic.story(CHECK_STORY)
 
-    known_facts = read_known_facts([source_text])
+    known_facts = read_known_facts(source_text, None)
 
     assert has_invented_date(german_text, known_facts) is is_invented
 
@@ -150,7 +150,7 @@ def test_euro_amount_needs_the_same_number_in_a_source(
 ) -> None:
     allure.dynamic.story(CHECK_STORY)
 
-    known_facts = read_known_facts([source_text])
+    known_facts = read_known_facts(source_text, None)
 
     assert has_invented_amount(german_text, known_facts) is is_invented
 
@@ -158,7 +158,7 @@ def test_euro_amount_needs_the_same_number_in_a_source(
 def test_every_source_text_counts_and_no_value_is_printed() -> None:
     allure.dynamic.story("SECURITY §15")
 
-    known_facts = read_known_facts(["৪৫০ ইউরো", "am 03.12.2026: 77 €"])
+    known_facts = read_known_facts("৪৫০ ইউরো", "am 03.12.2026: 77 €")
 
     assert not has_invented_amount("450 € und 77 €", known_facts)
     assert not has_invented_date("am 03.12.2026", known_facts)

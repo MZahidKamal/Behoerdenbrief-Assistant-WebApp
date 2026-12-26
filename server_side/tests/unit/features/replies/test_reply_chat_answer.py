@@ -500,5 +500,18 @@ def test_chat_prompt_has_its_structure_and_most_important_rules() -> None:
         " `knowledge` block or a search result.",
         "Do not say how good the chances of the reader are",
         "Do not write a disclaimer.",
+        'You do not know the date of today. Never turn words such as "tomorrow" or'
+        ' "next week" into a date. Ask the reader for the date, or keep it as an open'
+        " question.",
+        # The one exception to the refusal and to the rule about own knowledge.
+        "When the reader writes about danger to life or about hurting themselves, this"
+        " comes first and is never refused.",
+        "Say that this matters more than the letter.",
+        "Name 112 for an emergency and the TelefonSeelsorge with its free number"
+        " 0800 1110111,",
+        "advise the reader to talk to a person they trust.",
+        "Here `answer_basis` is `letter`, and you call no tool.",
+        "the only exception to the rule that you use nothing from your own knowledge.",
+        "This does not hold for danger to life",
     ):
         assert rule in prompt_text

@@ -182,7 +182,7 @@ def check_german_letter_answer(
 
     # The limits come first, so the slow checks never read a huge answer.
     _check_limits(subject, body_texts, attachments)
-    known_facts = read_known_facts([reply_preview, letter_text or ""])
+    known_facts = read_known_facts(reply_preview, letter_text)
     for text in (subject, *body_texts, *attachments):
         problem = _find_problem(text, known_facts, reference_numbers)
         if problem is not None:

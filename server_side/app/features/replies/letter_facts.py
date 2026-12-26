@@ -13,13 +13,14 @@ wrong refusal costs a second try, but a wrong amount harms the user.
 
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Final
 
 from app.features.letters.answer_checks import collapse_spaces
 from app.features.letters.printed_dates import find_printed_dates
+from app.features.replies.bengali_dates import find_bengali_dates
 
 # No amount of a letter is longer. A longer one would only cost time.
 _MAX_NUMBER_CHARACTERS: Final = 30
@@ -75,21 +76,31 @@ class KnownFacts:
     numbers: frozenset[Decimal] = field(repr=False)
 
 
-def read_known_facts(source_texts: Iterable[str]) -> KnownFacts:
+def read_known_facts(reply_preview: str, letter_text: str | None) -> KnownFacts:
     """Read all dates and numbers of the sources.
 
     Args:
-        source_texts: The preview and, when there is one, the text of the letter.
+        reply_preview: The Bengali preview. Only here, a date can also have a
+            Bengali month name.
+        letter_text: The text of the letter, or `None`.
 
     Returns:
         The values, whatever their form was.
     """
+    preview_source = _prepare_text(reply_preview)
+    letter_source = _prepare_text(letter_text or "")
+
     years_by_day: dict[tuple[int, int], frozenset[int | None]] = {}
+    for year, month, day in (
+        *find_printed_dates(preview_source),
+        *find_bengali_dates(preview_source),
+        *find_printed_dates(letter_source),
+    ):
+        known_years = years_by_day.get((month, day), frozenset())
+        years_by_day[month, day] = known_years | {year}
+
     numbers: set[Decimal] = set()
-    for source_text in map(_prepare_text, source_texts):
-        for year, month, day in find_printed_dates(source_text):
-            known_years = years_by_day.get((month, day), frozenset())
-            years_by_day[month, day] = known_years | {year}
+    for source_text in (preview_source, letter_source):
         for pattern in _SOURCE_NUMBERS:
             for match in pattern.finditer(source_text):
                 number = _read_number(match.group())
@@ -139,11 +150,13 @@ def has_invented_amount(text: str, known_facts: KnownFacts) -> bool:
 def _prepare_text(text: str) -> str:
     # The digits of every script become 0 to 9, so "৪৫০" is 450. Invisible signs
     # inside a number would hide it.
-    normal_text = "".join(
+    visible_text = "".join(
         str(unicodedata.decimal(sign)) if sign.isdecimal() else sign
-        for sign in unicodedata.normalize("NFC", text)
+        for sign in text
         if unicodedata.category(sign) != "Cf"
     )
+    # Last, because an invisible sign can stand between two parts of one letter.
+    normal_text = unicodedata.normalize("NFC", visible_text)
     spaced_text = _BETWEEN_DIGIT_AND_LETTER.sub(" ", normal_text)
     return collapse_spaces(spaced_text).casefold()
 

@@ -16,6 +16,7 @@ Write only the preview and the open questions. Do not write the German letter. D
 - Keep an official German term in German and put a short Bengali meaning in brackets after it, for example: Bescheid (সরকারি সিদ্ধান্তপত্র).
 - Use only the digits 0 to 9, never Bengali digits. Write a date as DD.MM.YYYY and an amount as 123,45 €. Only the form may change, never the value.
 - When the letter prints a date without a year, do not add a year.
+- You do not know the date of today. Never turn words of the letter such as "innerhalb eines Monats" into a date. Write the words, do not calculate.
 
 ## The three sections
 

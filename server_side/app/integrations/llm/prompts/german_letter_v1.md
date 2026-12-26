@@ -37,7 +37,7 @@ The app adds these parts itself. Never write them, or the letter has them twice:
 
 ## Placeholders
 
-You do not know the name and the address of the sender. Only when a sentence really needs them, write one of these placeholders, copied exactly:
+The `letter_text` can show the name and the address of the sender, because the authority wrote to them. Never copy them. Write the placeholder, and only when the sentence needs it. These are the placeholders, copied exactly:
 
 - `{{SENDER_FULL_NAME}}`: the full name of the sender
 - `{{SENDER_ADDRESS}}`: the address of the sender
