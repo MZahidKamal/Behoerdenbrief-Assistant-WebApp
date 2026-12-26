@@ -8,8 +8,23 @@ from types import MappingProxyType
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, delete, func, not_, or_, select, update
-from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy import (
+    ColumnElement,
+    Float,
+    Select,
+    Text,
+    and_,
+    cast,
+    collate,
+    delete,
+    func,
+    literal_column,
+    not_,
+    or_,
+    select,
+    update,
+)
+from sqlalchemy.dialects.postgresql import TSQUERY, insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
@@ -718,3 +733,263 @@ async def count_chunks_by_source(
     return {
         knowledge_source_id: chunk_count for knowledge_source_id, chunk_count in result
     }
+
+
+# The search (RAG §6.1).
+
+
+@dataclass(frozen=True, kw_only=True)
+class SearchScope:
+    """Which chunks a search may use (RAG §6.1, "Searchable source").
+
+    Attributes:
+        authority_id: Only the chunks of this authority.
+        embedding_model_name: The full name of the current embedding model.
+            Vectors of two models cannot be compared.
+        oldest_web_page_time: A web page that was indexed before this time is
+            too old to trust.
+    """
+
+    authority_id: UUID
+    embedding_model_name: str
+    oldest_web_page_time: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class FoundChunk:
+    """One chunk with everything that a prompt and a source list need.
+
+    Attributes:
+        chunk_id: The id of the chunk.
+        knowledge_source_id: The id of its source.
+        source_title: The title of the source.
+        source_url: The address of a web page; `None` for a PDF and a text.
+        section_title: The headings above the text, when it has some.
+        document_url: The page or the linked PDF where the text comes from.
+        page_number: The page in a PDF.
+        content: The text of the chunk.
+        chunk_position: The place of the chunk in its source.
+        similarity: 1 minus the cosine distance to the nearest query.
+    """
+
+    chunk_id: UUID
+    knowledge_source_id: UUID
+    source_title: str
+    source_url: str | None
+    section_title: str | None
+    document_url: str | None
+    page_number: int | None
+    content: str = field(repr=False)
+    chunk_position: int
+    similarity: float
+
+
+def _keep_searchable_chunks[*Columns](
+    statement: Select[*Columns], search_scope: SearchScope
+) -> Select[*Columns]:
+    # The only place that decides which chunks a search may use. The status of
+    # the source is no rule. A NULL is never equal and never larger, so a source
+    # without a model or without a time is left out.
+    return statement.join_from(
+        KnowledgeChunk,
+        KnowledgeSource,
+        KnowledgeSource.id == KnowledgeChunk.knowledge_source_id,
+    ).where(
+        KnowledgeChunk.authority_id == search_scope.authority_id,
+        KnowledgeSource.embedding_model == search_scope.embedding_model_name,
+        or_(
+            KnowledgeSource.source_type != KnowledgeSourceType.URL,
+            KnowledgeSource.last_indexed_at >= search_scope.oldest_web_page_time,
+        ),
+    )
+
+
+# The order of chunks with equal values: by the place where a reader finds them.
+# The random id decides only between two sources with the same title and address.
+# "C" compares the characters by their number, as Python does.
+_TIE_COLUMNS: Final = (
+    collate(KnowledgeSource.title, "C").label("title"),
+    collate(func.coalesce(KnowledgeSource.source_url, ""), "C").label("source_url"),
+    KnowledgeChunk.chunk_position.label("chunk_position"),
+    KnowledgeChunk.id.label("chunk_id"),
+)
+
+
+def _build_cosine_distance(query_vector: Sequence[float]) -> ColumnElement[float]:
+    # The vector type of pgvector takes only a list.
+    return KnowledgeChunk.embedding.op("<=>", return_type=Float())(list(query_vector))
+
+
+async def has_searchable_chunk(
+    database_session: AsyncSession, search_scope: SearchScope
+) -> bool:
+    """Tell whether an authority has at least one searchable source (RAG §6.1).
+
+    Args:
+        database_session: The session of the search.
+        search_scope: The authority and the rules.
+
+    Returns:
+        True when a search has something to look at.
+    """
+    searchable_chunks = _keep_searchable_chunks(select(KnowledgeChunk.id), search_scope)
+    result = await database_session.execute(select(searchable_chunks.exists()))
+    return result.scalar_one()
+
+
+async def find_nearest_chunks(
+    database_session: AsyncSession,
+    search_scope: SearchScope,
+    *,
+    query_vector: Sequence[float],
+    limit: int,
+) -> list[UUID]:
+    """Find the chunks whose vectors are nearest to one query (RAG §6.1 step 2).
+
+    The search is exact: it measures every searchable chunk of the authority.
+    The HNSW index looks at the chunks of all authorities first and filters
+    then, so it can miss most or all chunks of a small authority (MEMORY D-332).
+
+    Args:
+        database_session: The session of the search.
+        search_scope: The authority and the rules.
+        query_vector: The vector of the query.
+        limit: How many chunks to find at most.
+
+    Returns:
+        The ids of the chunks, the nearest first.
+    """
+    # `MATERIALIZED` makes Postgres finish this part before it sorts. The index
+    # can only serve a sort, so it cannot be used here.
+    searchable_chunks = (
+        _keep_searchable_chunks(
+            select(
+                _build_cosine_distance(query_vector).label("distance"), *_TIE_COLUMNS
+            ),
+            search_scope,
+        )
+        .cte("searchable_chunks")
+        .prefix_with("MATERIALIZED")
+    )
+    chunk_ids = await database_session.scalars(
+        select(searchable_chunks.c.chunk_id)
+        .order_by(
+            searchable_chunks.c.distance,
+            searchable_chunks.c.title,
+            searchable_chunks.c.source_url,
+            searchable_chunks.c.chunk_position,
+            searchable_chunks.c.chunk_id,
+        )
+        .limit(limit)
+    )
+    return list(chunk_ids)
+
+
+def _build_any_word_query(search_query: str) -> ColumnElement[object]:
+    # Postgres cuts the query into its German word stems, as it does with the
+    # chunks. They are joined with OR: `websearch_to_tsquery` wants all words in
+    # one chunk. The stems are quoted, so no character of the query can become a
+    # part of the syntax. Without a stem the result is NULL and finds nothing.
+    #
+    # "SGB-5" gives the stems "sgb" and "-5". The second text without hyphens
+    # adds the "5", so "SGB 5" is found too.
+    stems = func.unnest(
+        func.tsvector_to_array(
+            func.to_tsvector(
+                literal_column("'pg_catalog.german'::regconfig"),
+                f"{search_query} {search_query.replace('-', ' ')}",
+            )
+        ),
+        type_=Text,
+    ).column_valued("stem")
+    escaped_stem = func.replace(func.replace(stems, "\\", "\\\\"), "'", "''")
+    quoted_stem = func.concat("'", escaped_stem, "'")
+    return select(cast(func.string_agg(quoted_stem, " | "), TSQUERY)).scalar_subquery()
+
+
+async def find_chunks_with_words(
+    database_session: AsyncSession,
+    search_scope: SearchScope,
+    *,
+    search_query: str,
+    limit: int,
+) -> list[UUID]:
+    """Find the chunks that have words of one query (RAG §6.1 step 3).
+
+    One word is enough. `ts_rank` puts a chunk with more different words before
+    a chunk that repeats one word. It gets no option for the length of a chunk:
+    each of them puts short chunks with fewer words first (MEMORY D-332).
+
+    Args:
+        database_session: The session of the search.
+        search_scope: The authority and the rules.
+        search_query: The cleaned query. Quotes, minus and "or" are normal text.
+        limit: How many chunks to find at most.
+
+    Returns:
+        The ids of the chunks, the best first. Empty when the query has only
+        words such as "der" and "und".
+    """
+    any_word_query = _build_any_word_query(search_query)
+    search_vector = KnowledgeChunk.content_search_vector
+    result = await database_session.execute(
+        _keep_searchable_chunks(select(KnowledgeChunk.id), search_scope)
+        .where(search_vector.bool_op("@@")(any_word_query))
+        .order_by(func.ts_rank(search_vector, any_word_query).desc(), *_TIE_COLUMNS)
+        .limit(limit)
+    )
+    return list(result.scalars())
+
+
+async def load_found_chunks(
+    database_session: AsyncSession,
+    chunk_ids: Collection[UUID],
+    *,
+    query_vectors: Sequence[Sequence[float]],
+) -> list[FoundChunk]:
+    """Load chunks with their source and their best similarity (RAG §6.1).
+
+    Every chunk gets its real similarity, also one that only the full-text
+    search has found.
+
+    Args:
+        database_session: The session that found the chunks. In one snapshot,
+            none of them can be gone.
+        chunk_ids: The ids of the chunks.
+        query_vectors: The vectors of all queries, at least one.
+
+    Returns:
+        The chunks in no fixed order.
+    """
+    nearest_distance = func.least(*map(_build_cosine_distance, query_vectors))
+    result = await database_session.execute(
+        select(
+            KnowledgeChunk.id,
+            KnowledgeChunk.knowledge_source_id,
+            KnowledgeSource.title,
+            KnowledgeSource.source_url,
+            KnowledgeChunk.section_title,
+            KnowledgeChunk.document_url,
+            KnowledgeChunk.page_number,
+            KnowledgeChunk.content,
+            KnowledgeChunk.chunk_position,
+            nearest_distance.label("nearest_distance"),
+        )
+        .join(KnowledgeSource, KnowledgeSource.id == KnowledgeChunk.knowledge_source_id)
+        .where(KnowledgeChunk.id.in_(chunk_ids))
+    )
+    return [
+        FoundChunk(
+            chunk_id=row.id,
+            knowledge_source_id=row.knowledge_source_id,
+            source_title=row.title,
+            source_url=row.source_url,
+            section_title=row.section_title,
+            document_url=row.document_url,
+            page_number=row.page_number,
+            content=row.content,
+            chunk_position=row.chunk_position,
+            similarity=1 - row.nearest_distance,
+        )
+        for row in result
+    ]

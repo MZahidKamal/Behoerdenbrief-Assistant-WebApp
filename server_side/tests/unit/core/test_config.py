@@ -53,6 +53,10 @@ SETTING_NAMES = [
     "CHUNK_TARGET_TOKENS",
     "CHUNK_MAX_TOKENS",
     "CHUNK_OVERLAP_TOKENS",
+    "RETRIEVAL_TOP_K",
+    "RETRIEVAL_CANDIDATES_PER_METHOD",
+    "RRF_K",
+    "RETRIEVAL_MIN_SIMILARITY",
 ]
 
 # An invented address for the required FRONTEND_BASE_URL.
@@ -140,6 +144,9 @@ CRAWLER_SETTINGS_STORY = "ARCHITECTURE §11"
 
 # The rule for the sizes of the chunks.
 CHUNK_SETTINGS_STORY = "RAG §5.2"
+
+# The story in the Allure report for the settings of the search.
+RETRIEVAL_SETTINGS_STORY = "RAG §6.1"
 
 # The rule for the settings of the AI model.
 LLM_SETTINGS_STORY = "ARCHITECTURE §11"
@@ -1816,6 +1823,89 @@ def test_load_settings_refuses_chunk_sizes_that_do_not_fit(
     # Arrange
     _set_other_required_settings(monkeypatch)
     _set_chunk_sizes(monkeypatch, sizes)
+
+    # Act and assert: the message names the setting.
+    with pytest.raises(InvalidSettingsError, match=wrong_setting):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize(
+    ("environment", "loaded_values"),
+    [
+        ({}, (6, 20, 60, 0.5)),
+        # The smallest values. The candidates may be equal to the top chunks.
+        (
+            {
+                "RETRIEVAL_TOP_K": "1",
+                "RETRIEVAL_CANDIDATES_PER_METHOD": "1",
+                "RRF_K": "1",
+                "RETRIEVAL_MIN_SIMILARITY": "0",
+            },
+            (1, 1, 1, 0.0),
+        ),
+        # The largest values.
+        (
+            {
+                "RETRIEVAL_TOP_K": "50",
+                "RETRIEVAL_CANDIDATES_PER_METHOD": "200",
+                "RRF_K": "1000",
+                "RETRIEVAL_MIN_SIMILARITY": "1",
+            },
+            (50, 200, 1000, 1.0),
+        ),
+    ],
+    ids=["defaults", "smallest", "largest"],
+)
+def test_load_settings_reads_the_retrieval_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    environment: dict[str, str],
+    loaded_values: tuple[int, int, int, float],
+) -> None:
+    allure.dynamic.story(RETRIEVAL_SETTINGS_STORY)
+
+    # Arrange: the fixture above removes all four settings.
+    _set_other_required_settings(monkeypatch)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert (
+        settings.retrieval_top_k,
+        settings.retrieval_candidates_per_method,
+        settings.rrf_k,
+        settings.retrieval_min_similarity,
+    ) == loaded_values
+
+
+@pytest.mark.parametrize(
+    ("environment", "wrong_setting"),
+    [
+        ({"RETRIEVAL_TOP_K": "0"}, "RETRIEVAL_TOP_K"),
+        ({"RETRIEVAL_TOP_K": "51"}, "RETRIEVAL_TOP_K"),
+        ({"RETRIEVAL_CANDIDATES_PER_METHOD": "5"}, "RETRIEVAL_CANDIDATES_PER_METHOD"),
+        ({"RETRIEVAL_CANDIDATES_PER_METHOD": "201"}, "RETRIEVAL_CANDIDATES_PER_METHOD"),
+        # The default of the candidates is smaller than the new top K.
+        ({"RETRIEVAL_TOP_K": "21"}, "RETRIEVAL_CANDIDATES_PER_METHOD"),
+        ({"RRF_K": "0"}, "RRF_K"),
+        ({"RRF_K": "1001"}, "RRF_K"),
+        ({"RETRIEVAL_MIN_SIMILARITY": "-0.01"}, "RETRIEVAL_MIN_SIMILARITY"),
+        ({"RETRIEVAL_MIN_SIMILARITY": "1.01"}, "RETRIEVAL_MIN_SIMILARITY"),
+        # Every comparison with "nan" is false, so no search would be weak.
+        ({"RETRIEVAL_MIN_SIMILARITY": "nan"}, "RETRIEVAL_MIN_SIMILARITY"),
+    ],
+)
+def test_load_settings_refuses_wrong_retrieval_settings(
+    monkeypatch: pytest.MonkeyPatch, environment: dict[str, str], wrong_setting: str
+) -> None:
+    allure.dynamic.story(RETRIEVAL_SETTINGS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    for name, value in environment.items():
+        monkeypatch.setenv(name, value)
 
     # Act and assert: the message names the setting.
     with pytest.raises(InvalidSettingsError, match=wrong_setting):

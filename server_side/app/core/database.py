@@ -6,7 +6,8 @@ opens its first connection only when code uses it.
 """
 
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from enum import StrEnum
 
 import asyncpg  # type: ignore[import-untyped]  # the package has no types
@@ -121,6 +122,35 @@ def create_session_factory(engine: AsyncEngine) -> async_sessionmaker[AsyncSessi
     # values. Otherwise reading a field would start a hidden database call,
     # and in async code that raises an error.
     return async_sessionmaker(engine, expire_on_commit=False)
+
+
+@asynccontextmanager
+async def open_read_only_snapshot(
+    session_factory: async_sessionmaker[AsyncSession],
+) -> AsyncIterator[AsyncSession]:
+    """Open a short transaction in which all statements see the same data.
+
+    Normally each statement sees what was committed just before it. Here a
+    change of another transaction between two statements stays invisible. The
+    transaction can write nothing, and it ends with the block.
+
+    Args:
+        session_factory: Gives a session of its own. So the transaction does
+            not depend on the session of the caller, and it does not see rows
+            that the caller has not committed.
+
+    Yields:
+        The session, only for reading.
+    """
+    async with session_factory() as session:
+        # The pool takes both options back when the connection returns.
+        await session.connection(
+            execution_options={
+                "isolation_level": "REPEATABLE READ",
+                "postgresql_readonly": True,
+            }
+        )
+        yield session
 
 
 class DatabaseUnavailableError(TemporaryError):
