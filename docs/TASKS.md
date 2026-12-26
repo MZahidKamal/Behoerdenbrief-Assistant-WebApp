@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.93
+**Document Version:** 1.94
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -36,7 +36,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M02 Database Foundation | T-032 – T-046, T-388 (16) | Local Supabase, Alembic, test database, encryption and time helpers |
 | M03 Frontend Foundation | T-047 – T-060, T-395, T-423 – T-431, T-433 – T-457, T-460 (50) | Layout, translations, API client, generated types, auth client, PWA shell, Playwright E2E of the M03 screens |
 | M04 Continuous Integration | T-061 – T-069 (9) | Every pull request is checked automatically |
-| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402, T-432, T-463 (51) | Register, verify, log in, profile; manual reference numbers removed |
+| M05 Users and Authentication | T-070 – T-108, T-390 – T-393, T-396, T-398 – T-402, T-432, T-463, T-464 (52) | Register, verify, log in, profile; manual reference numbers removed |
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
 | M07 Background Worker | T-120 – T-127, T-389 (9) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
@@ -55,7 +55,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394, T-459 (6) | Landing page, legal pages, legal checks, launch checklist, private repository |
 
-Total: 463 tasks.
+Total: 464 tasks.
 
 ## 3. Tasks
 
@@ -1322,6 +1322,14 @@ Total: 463 tasks.
   - Learn: What a page load does to a running request
   - Note: High risk (RULES §10.5)
   - Note: Done on 2026-12-26 (MEMORY D-351): `lib/browser-logout.ts`, used by all eight places and protected by an ESLint rule. While it waits, the page says "You are being logged out …". The known limit is in SECURITY §4.2
+
+- [ ] **T-464** · Frontend: a logout never leaves the page waiting
+  - Part: frontend
+  - Done when: Every end of a session on a user page leads to the login page, also while the second factor is asked for, for example during a password change; after a click on "Log out" the content of the user leaves the page at once, with every state of the token and of the network; it is decided and built whether a page load after `403 mfa_required` or after the end of a session may stop a running save, and what the user is told; tests with real servers for each point
+  - Depends on: T-463
+  - Read: SECURITY §4.1, §4.2; SCREENS §1.1, §2.3; MEMORY D-211, D-234, D-237, D-292, D-351
+  - Learn: Safe ends for every state of a session
+  - Note: High risk (RULES §10.5); must be done before the launch
 
 
 ### M06 Admin Basics and Authorities
@@ -3717,7 +3725,7 @@ Total: 463 tasks.
 - [ ] **T-382** · Launch checklist
   - Part: other
   - Done when: Every other task in this file is done; all success criteria of PRD §11 checked and documented; no open check in MEMORY §3.1 blocks launch; Stripe live mode switched on by the developer; all documents in `docs/` up to date
-  - Depends on: T-378, T-381, T-356, T-371, T-459, T-461
+  - Depends on: T-378, T-381, T-356, T-371, T-459, T-461, T-464
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
 
@@ -3925,3 +3933,4 @@ Total: 463 tasks.
 | 2026-12-26 | 1.91 | T-238 and T-240 done (one package, MEMORY D-350); new task T-462 (letter cards of the home page, after T-241); Notes in T-219 (`/letters` loads again all the time until then) and T-241 (link from a card to its letter); total 462, the line "Total" had missed T-461 |
 | 2026-12-26 | 1.92 | Notes in T-135 (cut dialog in the hand check with a real iPhone) and T-322 (two E2E files that list the menu items) |
 | 2026-12-26 | 1.93 | New task T-463 (the logout request reaches the server) in M05, done in the same package (MEMORY D-351); 463 tasks |
+| 2026-12-26 | 1.94 | New task T-464 (a logout never leaves the page waiting, high risk, before the launch) in M05, linked in the launch checklist T-382; 464 tasks |
