@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.54
+**Document Version:** 0.55
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -182,7 +182,18 @@ Steps 1 to 4 run in the API request, in this order and in a thread; any failure 
 | 6. Malware scan | **ClamAV** scans every file in the worker before any other processing; an infected file is deleted and the letter is set to `failed` with error code `malware_detected`. **Fail closed:** if the scanner or its signatures are unavailable, the task retries and the file is never processed unscanned. The scanner and its adapter are built (T-137, T-138); the letter task uses them from T-219 on |
 | 7. Storage | Encrypted (§5.2) under a generated path (§7) |
 
-PDFs of knowledge sources (T-173, MEMORY D-220) pass steps 1 to 3 with these differences: one file, only the type PDF, at most 500 pages, stored without encryption because they are public documents. The API does not scan them, because only the worker reaches the scanner. The worker scans such a file before it reads it (T-185); until then nothing reads it.
+PDFs of knowledge sources (T-173, MEMORY D-220) pass steps 1 to 3 with these differences: one file, only the type PDF, at most 500 pages, stored without encryption because they are public documents. The API does not scan them, because only the worker reaches the scanner. The worker scans such a file before it reads it (`index_knowledge_source`, T-185).
+
+Scan of knowledge sources (T-184 – T-186, MEMORY D-330). It holds for an uploaded PDF, for a crawled page and for each linked PDF. Nothing reads a file before the result `CLEAN`, not even to count its pages or to look for links in a page:
+
+| Result | Uploaded PDF, or the page of a URL source | Linked PDF |
+|---|---|---|
+| Clean | Pages counted (at most 500), then the text is read | The same |
+| Infected | The source fails with `malware_detected` | Skipped and counted |
+| Not fully scanned | The source fails: `pdf_not_readable` for a PDF, `fetch_failed` for a page | Skipped and counted |
+| Scanner or storage not available | The whole task is tried again later. The file is never used unscanned | The same |
+
+The log lines of the indexing hold only the id of the source, codes and numbers, never a text, a file name or an address. `document_url` of a chunk is an address that is safe to show as a link: `https` and a public host name (§12). A linked PDF with another address is skipped.
 
 Reading the text of a PDF (`extract_pdf_pages`, T-178, MEMORY D-079). The check of step 3 never unpacks the content of a page, so a small file that passes it can still cause a huge work. The extraction has a budget of its own for the whole file:
 
@@ -364,7 +375,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | XSS | React escaping; no `dangerouslySetInnerHTML`; AI output and user text always rendered as text |
 | Input validation | Every request body validated by Pydantic schemas; unknown fields rejected |
 | Addresses that our server opens | An admin saves the address of a web page, and the worker opens it later. Such an address must never lead into our own network, for example to Redis (server-side request forgery). Two checks: (1) when it is saved, `core/public_web_address.py` accepts only `https` and a public host name. It refuses a user name, a port, an IP address in any form, a host without a dot or with a dot at the end, `localhost`, `.local`, `.internal` and control characters (T-171). (2) A normal name can still lead to an internal IP address, so the crawler checks every resolved IP address before each request, also for robots.txt, each redirect and each linked PDF. One address that is not public refuses the host; an IPv6 address with an IPv4 address inside (mapped, NAT64, 6to4, Teredo) is never public (T-175). Check and crawler use the same parser, `httpx.URL`, so they never read two different hosts in one address (MEMORY D-219) |
-| Requests of the crawler | It connects to exactly the checked IP address; the name goes only into the `Host` header and the certificate check, so a changed answer of the name service has no effect. No proxy or other value from the environment, no cookies, no login data, no `Referer`, a new connection for each request. Redirects: at most 5, only `https`, only the same site, all checks again. The size is counted while reading (robots.txt 500 KiB, HTML 5 MB, PDF 10 MB), and a packed answer is refused. Time limits: `CRAWLER_TIMEOUT_SECONDS` for one request, 10 minutes for a crawl. The crawler does not scan a file: that must happen before anything reads it (T-186). Logs hold only host, status and reason (MEMORY D-221) |
+| Requests of the crawler | It connects to exactly the checked IP address; the name goes only into the `Host` header and the certificate check, so a changed answer of the name service has no effect. No proxy or other value from the environment, no cookies, no login data, no `Referer`, a new connection for each request. Redirects: at most 5, only `https`, only the same site, all checks again. The size is counted while reading (robots.txt 500 KiB, HTML 5 MB, PDF 10 MB), and a packed answer is refused. Time limits: `CRAWLER_TIMEOUT_SECONDS` for one request, 10 minutes for a crawl. The crawler does not scan a file. It hands the page over first and looks for links in it only when the caller asks for the next document, so the caller has scanned the page before (T-186, §8). Logs hold only host, status and reason (MEMORY D-221) |
 | Error responses | Uniform error format (API_DESIGN.md) with an error code; no stack traces, SQL or internal ids of other users |
 | API documentation | `/docs` and `/openapi.json` disabled in production; ReDoc (`/redoc`) disabled everywhere (MEMORY D-109) |
 | Caching | `Cache-Control: no-store` on every API response; the PWA service worker never caches API requests (API_DESIGN §1.3) |
@@ -558,3 +569,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-26 | 0.52 | §4.2: the known limit of the logout also covers a device with a wrong clock (T-463) |
 | 2026-12-26 | 0.53 | §8: the key of an upload counts only for its own user and is never logged; §12: request header `Idempotency-Key` allowed (T-461, MEMORY D-227) |
 | 2026-12-26 | 0.54 | §8: the limits for reading the text of a PDF of a knowledge source (T-178, MEMORY D-079) |
+| 2026-12-26 | 0.55 | §8: every file of a knowledge source is scanned before anything reads it, and what each result means; §12: the crawler reads the links of a page only after its scan (T-184 – T-186, MEMORY D-330) |

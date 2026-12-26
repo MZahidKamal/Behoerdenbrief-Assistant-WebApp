@@ -117,6 +117,9 @@ async def test_knowledge_source_saves_with_database_defaults(
     assert knowledge_source.error_code is None
     assert knowledge_source.last_indexed_at is None
     assert knowledge_source.next_crawl_at is None
+    assert knowledge_source.page_count is None
+    assert knowledge_source.empty_page_count is None
+    assert knowledge_source.skipped_document_count is None
 
 
 @pytest.mark.parametrize(
@@ -224,6 +227,9 @@ def test_error_codes_contain_the_code_of_the_background_work() -> None:
                 "last_indexed_at": INVENTED_INDEXING_TIME,
             },
         ),
+        ("pdf", "pending", {"page_count": 0, "empty_page_count": 0}),
+        ("pdf", "pending", {"page_count": 3, "empty_page_count": 3}),
+        ("url", "pending", {"skipped_document_count": 0}),
     ],
     ids=[
         "shortest_title",
@@ -231,6 +237,9 @@ def test_error_codes_contain_the_code_of_the_background_work() -> None:
         "shortest_source_url",
         "next_crawl_at_for_url",
         "pending_after_indexed",
+        "no_pages",
+        "all_pages_empty",
+        "no_skipped_documents",
     ],
 )
 async def test_source_accepts_values_at_the_limits(
@@ -370,6 +379,32 @@ async def test_source_accepts_a_random_source_url_with_2000_characters(
             "indexed",
             {"content_hash": None},
             "indexed_has_time_and_content_hash",
+        ),
+        ("pdf", "pending", {"page_count": -1}, "page_count_not_negative"),
+        (
+            "pdf",
+            "pending",
+            {"page_count": 3, "empty_page_count": -1},
+            "empty_page_count_not_negative",
+        ),
+        (
+            "url",
+            "pending",
+            {"skipped_document_count": -1},
+            "skipped_document_count_not_negative",
+        ),
+        (
+            "pdf",
+            "pending",
+            {"page_count": 3, "empty_page_count": 4},
+            "empty_page_count_at_most_page_count",
+        ),
+        # Without the number of pages, nobody can compare.
+        (
+            "pdf",
+            "pending",
+            {"empty_page_count": 0},
+            "empty_page_count_at_most_page_count",
         ),
     ],
 )

@@ -240,7 +240,12 @@ class KnowledgeSourceResponse(BaseModel):
             source returns it; every other answer has `None`.
         indexing_status: The state of the background work.
         error_code: Why the last indexing failed, or `None`.
-        chunk_count: How many pieces of this source the search has.
+        chunk_count: How many pieces of this source are saved.
+        page_count: The pages of all PDFs in the last good run, or `None`
+            when no PDF was read.
+        empty_page_count: How many of these pages have no text, or `None`.
+        skipped_document_count: How many linked PDFs of a web page the last
+            good run did not read; `None` for the other types.
         last_indexed_at: When the source was indexed last, or `None`.
         next_crawl_at: When the web page is read again, or `None`.
         created_at: When the source was created.
@@ -256,6 +261,9 @@ class KnowledgeSourceResponse(BaseModel):
     indexing_status: IndexingStatus
     error_code: KnowledgeSourceErrorCode | None
     chunk_count: int
+    page_count: int | None
+    empty_page_count: int | None
+    skipped_document_count: int | None
     last_indexed_at: datetime | None
     next_crawl_at: datetime | None
     created_at: datetime

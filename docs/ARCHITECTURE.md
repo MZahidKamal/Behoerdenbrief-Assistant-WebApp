@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.26
+**Document Version:** 1.27
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -293,7 +293,7 @@ features/letters/
 └── tools.py           # AI tools of this feature: definitions and handlers that call this feature's service
 ```
 
-The `knowledge/` feature additionally contains `embedding.py`, `retrieval.py` and the steps from a page to its chunks. These steps are plain, synchronous functions without database and settings, so the caller runs them in a thread. `text_blocks.py` is their common form: headings, paragraphs, lists and tables in reading order. `html_extraction.py` (with `html_page_preparation.py` and `html_block_reading.py`) reads a page into blocks, `pdf_extraction.py` reads the text of each page of a PDF with the reader and the budget of `core/pdf_checks.py` and limits of its own (MEMORY D-079), `text_cleaning.py` cleans blocks, texts and PDF pages, `plain_text_blocks.py` finds the blocks of a plain text, and `text_chunking.py` (with `german_sentences.py`) builds the chunks and their header (MEMORY D-078). `embedding.py` is asynchronous: it builds the batches for chunks and queries, calls the provider and checks each answer, without the database (MEMORY D-079). Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218). The global settings have their own module too, `application_settings_service.py`: the admin routes and the job for the next crawl (T-192) read the re-crawl interval there, with one default of 30 days (MEMORY D-219).
+The `knowledge/` feature additionally contains `embedding.py`, `retrieval.py` and the steps from a page to its chunks. These steps are plain, synchronous functions without database and settings, so the caller runs them in a thread. `text_blocks.py` is their common form: headings, paragraphs, lists and tables in reading order. `html_extraction.py` (with `html_page_preparation.py` and `html_block_reading.py`) reads a page into blocks, `pdf_extraction.py` reads the text of each page of a PDF with the reader and the budget of `core/pdf_checks.py` and limits of its own (MEMORY D-079), `text_cleaning.py` cleans blocks, texts and PDF pages, `plain_text_blocks.py` finds the blocks of a plain text, and `text_chunking.py` (with `german_sentences.py`) builds the chunks and their header (MEMORY D-078). `embedding.py` is asynchronous: it builds the batches for chunks and queries, calls the provider and checks each answer, without the database (MEMORY D-079). `document_reading.py` puts the steps for one document together and builds the hash, also without the database. `ingestion_service.py` leads a whole indexing: it scans before it reads, checks what has changed and saves everything in one transaction (MEMORY D-330). Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218). The global settings have their own module too, `application_settings_service.py`: the admin routes and the job for the next crawl (T-192) read the re-crawl interval there, with one default of 30 days (MEMORY D-219).
 
 The `billing/` feature has `overview_service.py` for the page of the plan. It asks `transactions` for the usage, and `transactions` asks `billing/service.py` for the plan, so both in one module would be an import circle (MEMORY D-226).
 
@@ -305,7 +305,7 @@ The `billing/` feature has `overview_service.py` for the page of the plan. It as
 | `authorities` | Authority records, active flag, other names for recognition; tools `list_authorities`, `get_authority_details` (also on MCP) | — |
 | `downloads` | One endpoint: a one-time download token gives one decrypted file. The feature that creates the token checks the ownership first | — |
 | `cases` | Cases (Vorgänge) per user and authority, found by the HMAC of a reference number (SECURITY §5.6); their reference numbers and contact history, rebuilt from every confirmed header version; the dashboard lookup (PRD C-01–C-05) | — (runs inside the request that confirms or corrects a header) |
-| `knowledge` | Knowledge sources (PDF, text, URL), crawling, chunks, embeddings, retrieval, one global re-crawl interval (admin setting); tool `search_official_sources` (also on MCP); authority catalog for the MCP resource | `ingest_source`, `crawl_source`, `recrawl_due_sources` (Beat, hourly; also picks up new seeded sources), `delete_source_files` |
+| `knowledge` | Knowledge sources (PDF, text, URL), crawling, chunks, embeddings, retrieval, one global re-crawl interval (admin setting); tool `search_official_sources` (also on MCP); authority catalog for the MCP resource | `index_knowledge_source` (all types of sources), `recrawl_due_sources` (Beat, hourly; also picks up new seeded sources), `delete_source_files` |
 | `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan), `delete_letter_files` |
 | `replies` | Bengali reply preview, reply chat messages (with per-letter limit), the single current draft (German letter + PDF), locked versions (v1, v2, …), sent status, email delivery; tool `update_reply_preview` (own letter only) | `create_reply_preview`, `answer_reply_chat_message`, `generate_german_letter`, `send_reply_letter_email` |
 | `transactions` | Transaction records, token usage (including chat and every tool-calling round), tool-call log without content (`llm_tool_calls`, 1 year), monthly limit checks (calendar month): the total limit at upload, the per-authority limit after the authority is recognised | `purge_old_tool_calls` (Beat, 1 year) |
@@ -548,21 +548,24 @@ client_side/
 ### 7.3 Knowledge ingestion (admin)
 
 ```
-Add PDF/text: source (pending) → enqueue ingest_source
-              → worker: extract → clean → chunk → embed → store → indexed / failed
+Add source:   source (pending) → after the commit: enqueue index_knowledge_source (all types)
 
-Add URL:      source (pending) → enqueue crawl_source
-              → worker: robots.txt check → fetch page and linked PDFs → extract text (own reader on lxml)
-              → ingest (as above) → indexed / failed
-              → next_crawl_at set from the global re-crawl interval
+Worker:       PDF:  load the file → malware scan → count the pages → extract the text
+              Text: the text of the row
+              URL:  robots.txt check → fetch the page → scan → extract (own reader on lxml)
+                    → each linked PDF, one after the other: fetch → scan → pages → extract
+              → clean → chunk → change check
+              → unchanged: keep the chunks; changed: embed
+              → lock the row again: still there, processing, same content? → if not, save nothing
+              → one transaction: chunks, content_hash, dates, counts, tokens → indexed
+              → URL: next_crawl_at set from the global re-crawl interval
 
-Re-crawl:     Admin clicks "re-crawl" → enqueue crawl_source
-              Celery Beat (periodic) → recrawl_due_sources → crawl_source for each due source
-              (one global interval for all URL sources, set by admin)
-              Content unchanged → keep chunks; changed → replace chunks
+Re-crawl:     Admin clicks "re-crawl" → enqueue index_knowledge_source
+              Celery Beat (periodic) → recrawl_due_sources → index_knowledge_source for each due
+              source (one global interval for all URL sources, set by admin)
 
 Edit:         Admin changes title or text, replaces PDF or changes URL → old chunks deleted
-              → source (pending) → ingest_source / crawl_source → indexed / failed
+              → source (pending) → index_knowledge_source → indexed / failed
               Refused with invalid_state while the source is processing; same values → nothing happens
 
 Delete:       Admin confirms → source and all its chunks deleted immediately, in every status
@@ -575,7 +578,11 @@ PDF upload:   check file → check authority or source, without a lock → uploa
               An error after the upload → the new file is deleted again
 ```
 
-The admin routes save the source, its chunks and the audit entry in one transaction. They send no task yet: T-185 adds this, after the commit. A source can be deleted while the worker reads it. So the worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (T-184, T-185, MEMORY D-219).
+The admin routes save the source, its chunks and the audit entry in one transaction. After the commit they send the task; a `PATCH` that changes nothing sends none. When the queue is down, the answer of the API stays the same, and the job for stuck work (§7.9) sends the task later.
+
+One task and one `BackgroundWorkKind` serve all types, because they share the status column (RULES §4.4, MEMORY D-274, D-330). No row lock is held during a crawl, a scan, an extraction or an embedding. A source can be deleted or changed while the worker reads it. So the worker locks the row again before it saves, and compares the file path, the address or the text, the title, the authority and `content_hash` with what it has read. When anything is different, it saves nothing. Also an error of old content is never written on a changed source.
+
+Extraction, cleaning and chunking run in a thread, one document after the other. The way of each document, and what happens to a linked PDF that cannot be used, is in RAG §4.
 
 ### 7.4 User deletes letter content or account
 
@@ -754,6 +761,9 @@ message with the id
 - **A worker process dies:** Celery puts the message back at once (`acks_late`, `reject_on_worker_lost`), and the row starts again.
 - **The whole worker dies:** the job for stuck work (below) sends the task again after about 15 to 20 minutes. Redis also gives the old message out again, after the visibility timeout of 1 hour. A process takes only one message at a time, so none waits behind a long task while this time runs.
 - **Limits:** our own limit (at most 30 minutes) rolls the work back and sets `failed`. Celery's hard limit, 30 seconds later, only stops a process that hangs.
+- **Longest task:** `index_knowledge_source` has a limit of 1,700 seconds. The longest way, a web page with 10 PDFs, needs at most 1,555: the crawl with the work between its documents (600), the scan of the last document (185), its text (50), the embeddings (600) and the save (120).
+- **Failure function:** a task can give a function that runs at step (c) in the same transaction as `failed`. The indexing uses it to record the tokens that were already paid (MEMORY D-330).
+- **The content has changed:** when a service finds that its row now has other content, the work ends without an error and without a save, and the new content has its own task.
 
 **Stuck work** (`restart_stuck_background_work`, every 5 minutes, MEMORY D-274). A row can stay open, for example when Redis is down after the commit, or the database is down at step (c). For each kind of work, the job does this:
 
@@ -906,7 +916,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
   - `answer_reply_chat_message`: scripted tool calls run and their results reach the model; preview updated only through `update_reply_preview`; "nothing found" answer when the search returns nothing; tokens of every round recorded.
   - `generate_german_letter`: German-only PDF stored as the single draft; previous draft replaced; tokens recorded.
   - `send_reply_letter_email`: email with PDF attachment sent to the registered address; retried on failure.
-  - `ingest_source`, `crawl_source`: pending → indexed; chunks stored; unchanged content keeps chunks.
+  - `index_knowledge_source`: every type pending → indexed; chunks stored; unchanged content keeps chunks; no file is read before a clean scan; nothing is saved when the source is gone or changed.
   - `recrawl_due_sources`: only due sources are crawled.
   - `send_due_reminders`: only letters on the user's reminder days; corrected deadline used; email and push sent according to settings; invalid push subscriptions removed; no duplicates.
   - `expire_trials`: only ended trials become `expired`, a second run changes nothing, the log holds only the number (T-208).
@@ -1020,7 +1030,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `LLM_MAX_TOOL_ROUNDS` | Maximum tool-calling rounds per AI step (5), §7.11 |
 | `TOOL_SEARCH_RESULTS_LIMIT` | Chunks returned by `search_official_sources` (4), RAG §6.3 |
 | `TOOL_SEARCH_QUERY_MAX_CHARACTERS` | Maximum length of a search query sent to a tool by the model or an MCP client (500), SECURITY §10a |
-| `EMBEDDING_MODEL` | Embedding model name |
+| `EMBEDDING_MODEL` | Embedding model name. Optional, default `text-multilingual-embedding-002`; the provider comes from `LLM_PROVIDER` |
 | `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS` | Chunking (500 / 800 / 75, RAG §5.2). Optional. The app does not start when the overlap is not smaller than the target, the target is larger than the maximum, or the maximum is over 1,900 (MEMORY D-078) |
 | `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RRF_K`, `RETRIEVAL_MIN_SIMILARITY` | Retrieval (6 / 20 / 60 / 0.50, RAG §6) |
 | `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` | Chat messages sent as history (10) and maximum length of a user message (1,000), RAG §7.3, §8.3 |
@@ -1452,3 +1462,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-25 | 1.24 | §4.1: `core/upload_places.py`; §4.2: `billing/overview_service.py`, without an import circle to `transactions`; §7.1: upload place and time for the body (T-209, MEMORY D-226) |
 | 2026-12-26 | 1.25 | §7.1: the key of an upload, looked for before the body, saved before the limit, and `files_stored_at` at the end (T-461, MEMORY D-227) |
 | 2026-12-26 | 1.26 | §4.1: `integrations/embeddings/`; §4.2: `pdf_extraction.py` and `embedding.py` of `knowledge/` (T-178, T-182, T-183, MEMORY D-079) |
+| 2026-12-26 | 1.27 | §4.2, §4.3, §7.3: one task `index_knowledge_source` instead of `ingest_source` and `crawl_source`, sent after the commit, and its way from the file to the chunks; §7.9: its time limit with the sum, the failure function, changed content; §11: default of `EMBEDDING_MODEL` (T-184 – T-186, MEMORY D-330) |

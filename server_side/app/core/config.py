@@ -274,6 +274,9 @@ class Settings(BaseSettings):
             like `llm_provider`.
         llm_timeout_seconds: How long one model call may take. Optional, the
             default is 60. Must be larger than 0.
+        embedding_model: The model that turns texts into vectors (RAG §2).
+            Optional, the default is `text-multilingual-embedding-002`. After
+            a change, every knowledge source must be indexed again.
         chunk_max_tokens: The largest size of a chunk, its overlap included
             (RAG §5.2). Optional, the default is 800. At most 1,900.
         chunk_target_tokens: The size at which a chunk is full. Optional, the
@@ -364,11 +367,13 @@ class Settings(BaseSettings):
         pattern=r"^[A-Za-z_-]+(/[A-Za-z0-9.]+)?( [ -~]+)?$",
     )
     crawler_timeout_seconds: int = Field(default=20, gt=0)
-    # Nothing calls a model yet, so a missing value does not stop the start.
+    # A missing value does not stop the start: only the work that needs a model
+    # fails, with a log line that names the setting.
     llm_provider: Literal["vertex_gemini", "fake"] | None = None
     llm_model_vision: str | None = None
     llm_model_text: str | None = None
     llm_timeout_seconds: int = Field(default=60, gt=0)
+    embedding_model: str = "text-multilingual-embedding-002"
     # The embedding model reads at most 2,048 tokens, and the chunk header needs
     # room too. The maximum comes first, so the other two can be compared with
     # it. `validate_default`: a default can be wrong beside a changed value.

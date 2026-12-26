@@ -551,7 +551,7 @@
           "admin"
         ],
         "summary": "Create Knowledge Source",
-        "description": "Add a text or URL source to an authority (API_DESIGN §5.3).\n\nAccess: Admin. The authority may be inactive. The new source is `pending`,\nand the answer does not repeat the text. The source and its audit entry are\nsaved in the same database transaction (PRD AD-13). An unknown authority\ngives `422 authority_not_found`, a content of another type gives\n`422 field_not_allowed_for_source_type`, and an address that the authority\nhas already gives `409 knowledge_source_url_exists`.\n\nArgs:\n    source_create_request: The checked values, with the address in its\n        fixed form.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n\nReturns:\n    The new source.",
+        "description": "Add a text or URL source to an authority (API_DESIGN §5.3).\n\nAccess: Admin. The authority may be inactive. The new source is `pending`,\nand the answer does not repeat the text. The source and its audit entry are\nsaved in the same database transaction (PRD AD-13), and the worker indexes\nit after that. An unknown authority gives `422 authority_not_found`, a\ncontent of another type gives `422 field_not_allowed_for_source_type`, and\nan address that the authority has already gives\n`409 knowledge_source_url_exists`.\n\nArgs:\n    source_create_request: The checked values, with the address in its\n        fixed form.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    task_sender: Sends the task that indexes the source.\n\nReturns:\n    The new source.",
         "operationId": "create_knowledge_source",
         "security": [
           {
@@ -645,7 +645,7 @@
           "admin"
         ],
         "summary": "Update Knowledge Source",
-        "description": "Change a knowledge source and index it again (API_DESIGN §5.3).\n\nAccess: Admin. Only the sent fields change. After a real change, the old\nchunks are gone and the source is `pending` again. The same values write\nnothing. The change and its audit entry are saved in the same database\ntransaction (PRD AD-13). An unknown id gives `404 not_found`, a source that\nis `processing` gives `409 invalid_state`, a content of another type gives\n`422 field_not_allowed_for_source_type`, and an address that the authority\nhas already gives `409 knowledge_source_url_exists`.\n\nArgs:\n    knowledge_source_id: The id of the source.\n    source_update_request: The checked values, with the address in its\n        fixed form.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n\nReturns:\n    The source after the change, without its text.",
+        "description": "Change a knowledge source and index it again (API_DESIGN §5.3).\n\nAccess: Admin. Only the sent fields change. After a real change, the old\nchunks are gone and the source is `pending` again. The same values write\nnothing and start nothing. The change and its audit entry are saved in the\nsame database transaction (PRD AD-13). An unknown id gives `404 not_found`,\na source that is `processing` gives `409 invalid_state`, a content of\nanother type gives `422 field_not_allowed_for_source_type`, and an address\nthat the authority has already gives `409 knowledge_source_url_exists`.\n\nArgs:\n    knowledge_source_id: The id of the source.\n    source_update_request: The checked values, with the address in its\n        fixed form.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    task_sender: Sends the task that indexes the source.\n\nReturns:\n    The source after the change, without its text.",
         "operationId": "update_knowledge_source",
         "security": [
           {
@@ -744,7 +744,7 @@
           "admin"
         ],
         "summary": "Upload Knowledge Source Pdf",
-        "description": "Add a PDF source to an authority (API_DESIGN §5.3).\n\nAccess: Admin. The authority may be inactive. The new source is `pending`.\nThe source and its audit entry are saved in the same database transaction\n(PRD AD-13). A file over 10 MB gives `413 file_too_large`, a file that is\nno PDF gives `415 unsupported_file_type`, a PDF that is encrypted, damaged\nor has parts that are not allowed gives `422 invalid_pdf`, and more than\n500 pages give `422 knowledge_source_pdf_too_long`. An unknown authority\ngives `422 authority_not_found`. When the storage is down, nothing is saved\n(`503 service_unavailable`).\n\nArgs:\n    pdf_create_request: The checked text fields and the file.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    storage_adapter: Stores the file.\n\nReturns:\n    The new source.",
+        "description": "Add a PDF source to an authority (API_DESIGN §5.3).\n\nAccess: Admin. The authority may be inactive. The new source is `pending`.\nThe source and its audit entry are saved in the same database transaction\n(PRD AD-13), and the worker scans and indexes the file after that. A file\nover 10 MB gives `413 file_too_large`, a file that is no PDF gives\n`415 unsupported_file_type`, a PDF that is encrypted, damaged or has parts\nthat are not allowed gives `422 invalid_pdf`, and more than 500 pages give\n`422 knowledge_source_pdf_too_long`. An unknown authority gives\n`422 authority_not_found`. When the storage is down, nothing is saved\n(`503 service_unavailable`).\n\nArgs:\n    pdf_create_request: The checked text fields and the file.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    storage_adapter: Stores the file.\n    task_sender: Sends the task that indexes the source.\n\nReturns:\n    The new source.",
         "operationId": "upload_knowledge_source_pdf",
         "requestBody": {
           "content": {
@@ -791,7 +791,7 @@
           "admin"
         ],
         "summary": "Replace Knowledge Source Pdf",
-        "description": "Replace the PDF of a source and index it again (API_DESIGN §5.3).\n\nAccess: Admin. It is always a real change, also with the same file: the old\nchunks are gone and the source is `pending` again. The change and its audit\nentry are saved in the same database transaction (PRD AD-13); the old file\nis deleted after it. The file has the same checks and errors as a new one.\nAn unknown id gives `404 not_found`, a text or URL source gives\n`422 field_not_allowed_for_source_type`, and a source that is `processing`\ngives `409 invalid_state`. When the storage is down, nothing is saved\n(`503 service_unavailable`).\n\nArgs:\n    knowledge_source_id: The id of the source.\n    pdf_replace_request: The form with the new file.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    storage_adapter: Stores the new file and deletes the old one.\n\nReturns:\n    The source after the change.",
+        "description": "Replace the PDF of a source and index it again (API_DESIGN §5.3).\n\nAccess: Admin. It is always a real change, also with the same file: the old\nchunks are gone and the source is `pending` again. The change and its audit\nentry are saved in the same database transaction (PRD AD-13); the old file\nis deleted after it. The file has the same checks and errors as a new one.\nAn unknown id gives `404 not_found`, a text or URL source gives\n`422 field_not_allowed_for_source_type`, and a source that is `processing`\ngives `409 invalid_state`. When the storage is down, nothing is saved\n(`503 service_unavailable`).\n\nArgs:\n    knowledge_source_id: The id of the source.\n    pdf_replace_request: The form with the new file.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    storage_adapter: Stores the new file and deletes the old one.\n    task_sender: Sends the task that indexes the source.\n\nReturns:\n    The source after the change.",
         "operationId": "replace_knowledge_source_pdf",
         "security": [
           {
@@ -2404,6 +2404,8 @@
           "robots_disallowed",
           "fetch_failed",
           "no_text_layer",
+          "pdf_not_readable",
+          "malware_detected",
           "empty_content",
           "embedding_failed",
           "internal_error"
@@ -2516,6 +2518,39 @@
             "type": "integer",
             "title": "Chunk Count"
           },
+          "page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Page Count"
+          },
+          "empty_page_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Empty Page Count"
+          },
+          "skipped_document_count": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Skipped Document Count"
+          },
           "last_indexed_at": {
             "anyOf": [
               {
@@ -2562,13 +2597,16 @@
           "indexing_status",
           "error_code",
           "chunk_count",
+          "page_count",
+          "empty_page_count",
+          "skipped_document_count",
           "last_indexed_at",
           "next_crawl_at",
           "created_at",
           "updated_at"
         ],
         "title": "KnowledgeSourceResponse",
-        "description": "One knowledge source in the admin view (API_DESIGN §5.3).\n\nAttributes:\n    id: The id of the source.\n    authority_id: The authority that owns the source.\n    source_type: Where the text comes from: `pdf`, `text` or `url`.\n    title: The name of the source.\n    source_url: The address of a web page; `None` for other types.\n    text_content: The text of a text source. Only the route for one\n        source returns it; every other answer has `None`.\n    indexing_status: The state of the background work.\n    error_code: Why the last indexing failed, or `None`.\n    chunk_count: How many pieces of this source the search has.\n    last_indexed_at: When the source was indexed last, or `None`.\n    next_crawl_at: When the web page is read again, or `None`.\n    created_at: When the source was created.\n    updated_at: When the source was changed last."
+        "description": "One knowledge source in the admin view (API_DESIGN §5.3).\n\nAttributes:\n    id: The id of the source.\n    authority_id: The authority that owns the source.\n    source_type: Where the text comes from: `pdf`, `text` or `url`.\n    title: The name of the source.\n    source_url: The address of a web page; `None` for other types.\n    text_content: The text of a text source. Only the route for one\n        source returns it; every other answer has `None`.\n    indexing_status: The state of the background work.\n    error_code: Why the last indexing failed, or `None`.\n    chunk_count: How many pieces of this source are saved.\n    page_count: The pages of all PDFs in the last good run, or `None`\n        when no PDF was read.\n    empty_page_count: How many of these pages have no text, or `None`.\n    skipped_document_count: How many linked PDFs of a web page the last\n        good run did not read; `None` for the other types.\n    last_indexed_at: When the source was indexed last, or `None`.\n    next_crawl_at: When the web page is read again, or `None`.\n    created_at: When the source was created.\n    updated_at: When the source was changed last."
       },
       "KnowledgeSourceType": {
         "type": "string",

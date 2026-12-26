@@ -21,11 +21,13 @@ from uuid import UUID
 
 from celery import Celery, Task
 from celery.exceptions import Ignore
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background_work import (
     MAXIMUM_WORK_STARTS,
     BackgroundWorkKind,
     BackgroundWorkStoppedError,
+    WorkFailureFunction,
     WorkServiceFunction,
     WorkStopReason,
     claim_background_work,
@@ -65,6 +67,7 @@ def create_background_task(
     service_function: WorkServiceFunction,
     timeout_seconds: int,
     retry_delays_seconds: tuple[float, ...] = DEFAULT_RETRY_DELAYS_SECONDS,
+    failure_function: WorkFailureFunction | None = None,
 ) -> Task[[str], None]:
     """Create and register the task for one kind of background work.
 
@@ -81,6 +84,9 @@ def create_background_task(
             the AI would cost its money again.
         retry_delays_seconds: The delay before each retry after a temporary
             error. Their number is the number of retries.
+        failure_function: Saves more after the final failure, in the same
+            transaction as the status. It does not run before a retry or when
+            the row is gone. When it fails, the row stays open too.
 
     Returns:
         The task.
@@ -157,7 +163,7 @@ def create_background_task(
                 # message in Redis do not show the error text.
                 raise task.retry(countdown=delay_seconds, throw=False) from None
 
-            _end_failed_work(work_kind, work_id, error, log_fields)
+            _end_failed_work(work_kind, work_id, error, failure_function, log_fields)
             # `Ignore`: Celery removes the message and writes no second error.
             raise Ignore from None
 
@@ -220,21 +226,40 @@ def _add_jitter(delay_seconds: float) -> float:
     return round(delay_seconds * factor, 1)
 
 
+async def _save_failure(
+    session: AsyncSession,
+    work_kind: BackgroundWorkKind,
+    work_id: UUID,
+    error: Exception,
+    failure_function: WorkFailureFunction | None,
+) -> bool:
+    row_exists = await mark_background_work_failed(
+        session,
+        work_kind=work_kind,
+        work_id=work_id,
+        error_code=work_kind.get_error_code(error),
+    )
+    if row_exists and failure_function is not None:
+        await failure_function(session, work_id, error)
+    return row_exists
+
+
 def _end_failed_work(
     work_kind: BackgroundWorkKind,
     work_id: UUID,
     error: Exception,
+    failure_function: WorkFailureFunction | None,
     log_fields: dict[str, object],
 ) -> None:
-    error_code = work_kind.get_error_code(error)
     row_exists = True
     try:
         row_exists = run_async(
             partial(
-                mark_background_work_failed,
+                _save_failure,
                 work_kind=work_kind,
                 work_id=work_id,
-                error_code=error_code,
+                error=error,
+                failure_function=failure_function,
             ),
             timeout_seconds=STATUS_STEP_TIMEOUT_SECONDS,
         )
@@ -256,7 +281,7 @@ def _end_failed_work(
     logger.error(
         "A background task failed finally",
         exc_info=error,
-        extra={**log_fields, "error_code": error_code},
+        extra={**log_fields, "error_code": work_kind.get_error_code(error)},
     )
 
 

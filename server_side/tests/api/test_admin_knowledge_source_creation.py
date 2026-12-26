@@ -80,6 +80,9 @@ async def test_create_url_source_returns_202_with_fixed_address(
         "indexing_status": "pending",
         "error_code": None,
         "chunk_count": 0,
+        "page_count": None,
+        "empty_page_count": None,
+        "skipped_document_count": None,
         "last_indexed_at": None,
         "next_crawl_at": None,
     }

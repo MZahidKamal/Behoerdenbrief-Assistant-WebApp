@@ -304,6 +304,54 @@ describe("AdminKnowledgeSourcesView: list", () => {
     expect(within(card).queryByText(texts.addressLabel)).toBeNull();
   });
 
+  it.each([
+    ["pdf_not_readable", errorTexts.pdf_not_readable],
+    ["malware_detected", texts.malwareDetectedText],
+  ] as const)(
+    "test_card_shows_a_clear_text_for_%s",
+    async (errorCode, expectedText) => {
+      renderView([{ ...pdfSource, error_code: errorCode }]);
+      const card = await findCard(pdfSource.title);
+      expect(within(card).queryByText(expectedText)).not.toBeNull();
+    },
+  );
+
+  it.each([
+    { counts: [null, null, null], expectedLines: [] },
+    { counts: [12, 0, 0], expectedLines: [] },
+    {
+      counts: [12, 3, 0],
+      expectedLines: ["3 of 12 PDF pages have no text."],
+    },
+    { counts: [12, 1, null], expectedLines: ["1 of 12 PDF pages has no text."] },
+    { counts: [null, null, 1], expectedLines: ["1 linked PDF was skipped."] },
+    {
+      counts: [12, 3, 2],
+      expectedLines: [
+        "3 of 12 PDF pages have no text.",
+        "2 linked PDFs were skipped.",
+      ],
+    },
+  ])(
+    "test_card_says_what_was_not_read_for_$counts",
+    async ({ counts, expectedLines }) => {
+      const [pageCount, emptyPageCount, skippedPdfCount] = counts;
+      renderView([
+        {
+          ...urlSource,
+          page_count: pageCount,
+          empty_page_count: emptyPageCount,
+          skipped_document_count: skippedPdfCount,
+        },
+      ]);
+      const card = await findCard(urlSource.title);
+      const lines = within(card)
+        .queryAllByText(/(no text|skipped)\.$/)
+        .map((line) => line.textContent);
+      expect(lines).toEqual(expectedLines);
+    },
+  );
+
   it("test_only_a_pdf_source_has_the_replace_file_button", async () => {
     renderView([urlSource, textSource, pdfSource]);
     await findCard(urlSource.title);

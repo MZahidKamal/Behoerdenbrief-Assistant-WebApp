@@ -7,6 +7,7 @@ import allure
 import httpx
 import pytest
 
+from app.integrations.crawler import web_crawler
 from app.integrations.crawler.base import (
     CrawledDocument,
     CrawledDocumentKind,
@@ -78,7 +79,10 @@ async def test_crawl_page_returns_linked_pdfs_after_page() -> None:
     # Assert: the order of the page, and one second between two requests.
     assert results == [
         CrawledDocument(
-            kind=CrawledDocumentKind.PDF, final_address=address, content=PDF_CONTENT
+            kind=CrawledDocumentKind.PDF,
+            requested_address=address,
+            final_address=address,
+            content=PDF_CONTENT,
         )
         for address in (SECOND_PDF, FIRST_PDF)
     ]
@@ -98,6 +102,55 @@ async def test_crawl_page_fetches_pdf_only_when_caller_asks_for_it() -> None:
 
     # Assert
     assert web.requested_addresses == [ROBOTS, PAGE]
+
+
+async def test_crawl_page_reads_no_link_before_the_caller_asks_for_it(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story("SECURITY §8")
+
+    # Arrange: remember when the page is read for its links.
+    read_pages: list[bytes] = []
+
+    def remember_page(
+        content: bytes, _charset: str | None, **_options: str
+    ) -> list[str]:
+        read_pages.append(content)
+        return []
+
+    monkeypatch.setattr(web_crawler, "find_linked_pdfs", remember_page)
+    web = SimulatedWeb({PAGE: _page_with_links("/first.pdf")})
+
+    # Act: the caller scans the page while the crawler waits here.
+    async with aclosing(web.build_crawler().crawl_page(PAGE)) as results:
+        await anext(results)
+        pages_read_before_the_scan = list(read_pages)
+        with pytest.raises(StopAsyncIteration):
+            await anext(results)
+
+    # Assert
+    assert pages_read_before_the_scan == []
+    assert len(read_pages) == 1
+
+
+async def test_crawl_page_keeps_the_address_of_the_link_after_a_redirect() -> None:
+    allure.dynamic.story(LINKS_STORY)
+
+    # Arrange
+    web = SimulatedWeb(
+        {
+            PAGE: _page_with_links("/first.pdf"),
+            FIRST_PDF: redirect_to("/second.pdf"),
+            SECOND_PDF: _pdf(),
+        }
+    )
+
+    # Act
+    [pdf] = await _crawl(web)
+
+    # Assert
+    assert isinstance(pdf, CrawledDocument)
+    assert (pdf.requested_address, pdf.final_address) == (FIRST_PDF, SECOND_PDF)
 
 
 async def test_crawl_page_fetches_ten_pdfs_when_page_links_to_more() -> None:

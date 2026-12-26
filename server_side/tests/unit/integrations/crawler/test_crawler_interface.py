@@ -69,7 +69,10 @@ async def test_fake_web_crawler_returns_documents_when_test_has_set_them() -> No
 
     # Arrange
     document = CrawledDocument(
-        kind=CrawledDocumentKind.HTML, final_address=PAGE, content=b"<p>"
+        kind=CrawledDocumentKind.HTML,
+        requested_address=PAGE,
+        final_address=PAGE,
+        content=b"<p>",
     )
     crawler = FakeWebCrawler({PAGE: [document]})
 

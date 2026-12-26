@@ -86,6 +86,7 @@ async def test_crawl_page_returns_html_when_page_is_html() -> None:
     assert documents == [
         CrawledDocument(
             kind=CrawledDocumentKind.HTML,
+            requested_address=PAGE,
             final_address=PAGE,
             content=b"<html>\xc3\xa4</html>",
             charset="utf-8",

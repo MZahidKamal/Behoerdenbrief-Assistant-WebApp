@@ -57,10 +57,14 @@ def test_source_count_service_reaches_only_modules_of_knowledge() -> None:
         reached_modules |= new_modules
         waiting_modules.extend(new_modules)
 
-    # Assert: the walk found the repository and the models, and nothing else.
+    # Assert: the walk found the repository with its models and the chunk type
+    # with its two helpers, and nothing else.
     assert reached_modules == {
         start_module,
         "app.features.knowledge.repository",
         "app.features.knowledge.models",
         "app.features.knowledge.constants",
+        "app.features.knowledge.text_chunking",
+        "app.features.knowledge.text_blocks",
+        "app.features.knowledge.german_sentences",
     }

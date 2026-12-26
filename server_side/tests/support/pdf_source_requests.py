@@ -86,6 +86,8 @@ async def save_pdf_source(
         storage_path=storage_path,
         content_hash=OLD_CONTENT_HASH,
         last_indexed_at=INDEXED_AT,
+        page_count=12,
+        empty_page_count=3,
         work_start_count=2,
     )
     return knowledge_source_id, storage_path

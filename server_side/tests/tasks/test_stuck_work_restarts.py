@@ -369,8 +369,8 @@ def test_job_goes_on_with_next_kind_when_one_kind_fails(
         except LookupError as error:
             job_error = error
 
-    # Assert
-    assert prepared_kinds == ["broken_work", "example_work"]
+    # Assert: the kinds of the app itself come before the two of this test.
+    assert prepared_kinds[-2:] == ["broken_work", "example_work"]
     assert sent_ids == [work_id]
     assert job_error is None
     [record] = _get_app_records(caplog)

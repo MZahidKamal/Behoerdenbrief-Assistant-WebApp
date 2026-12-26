@@ -404,16 +404,18 @@ export interface paths {
          *
          *     Access: Admin. The authority may be inactive. The new source is `pending`,
          *     and the answer does not repeat the text. The source and its audit entry are
-         *     saved in the same database transaction (PRD AD-13). An unknown authority
-         *     gives `422 authority_not_found`, a content of another type gives
-         *     `422 field_not_allowed_for_source_type`, and an address that the authority
-         *     has already gives `409 knowledge_source_url_exists`.
+         *     saved in the same database transaction (PRD AD-13), and the worker indexes
+         *     it after that. An unknown authority gives `422 authority_not_found`, a
+         *     content of another type gives `422 field_not_allowed_for_source_type`, and
+         *     an address that the authority has already gives
+         *     `409 knowledge_source_url_exists`.
          *
          *     Args:
          *         source_create_request: The checked values, with the address in its
          *             fixed form.
          *         admin_user: The admin account; its id goes into the audit entry.
          *         database_session: The session of the request.
+         *         task_sender: Sends the task that indexes the source.
          *
          *     Returns:
          *         The new source.
@@ -476,11 +478,11 @@ export interface paths {
          *
          *     Access: Admin. Only the sent fields change. After a real change, the old
          *     chunks are gone and the source is `pending` again. The same values write
-         *     nothing. The change and its audit entry are saved in the same database
-         *     transaction (PRD AD-13). An unknown id gives `404 not_found`, a source that
-         *     is `processing` gives `409 invalid_state`, a content of another type gives
-         *     `422 field_not_allowed_for_source_type`, and an address that the authority
-         *     has already gives `409 knowledge_source_url_exists`.
+         *     nothing and start nothing. The change and its audit entry are saved in the
+         *     same database transaction (PRD AD-13). An unknown id gives `404 not_found`,
+         *     a source that is `processing` gives `409 invalid_state`, a content of
+         *     another type gives `422 field_not_allowed_for_source_type`, and an address
+         *     that the authority has already gives `409 knowledge_source_url_exists`.
          *
          *     Args:
          *         knowledge_source_id: The id of the source.
@@ -488,6 +490,7 @@ export interface paths {
          *             fixed form.
          *         admin_user: The admin account; its id goes into the audit entry.
          *         database_session: The session of the request.
+         *         task_sender: Sends the task that indexes the source.
          *
          *     Returns:
          *         The source after the change, without its text.
@@ -510,11 +513,12 @@ export interface paths {
          *
          *     Access: Admin. The authority may be inactive. The new source is `pending`.
          *     The source and its audit entry are saved in the same database transaction
-         *     (PRD AD-13). A file over 10 MB gives `413 file_too_large`, a file that is
-         *     no PDF gives `415 unsupported_file_type`, a PDF that is encrypted, damaged
-         *     or has parts that are not allowed gives `422 invalid_pdf`, and more than
-         *     500 pages give `422 knowledge_source_pdf_too_long`. An unknown authority
-         *     gives `422 authority_not_found`. When the storage is down, nothing is saved
+         *     (PRD AD-13), and the worker scans and indexes the file after that. A file
+         *     over 10 MB gives `413 file_too_large`, a file that is no PDF gives
+         *     `415 unsupported_file_type`, a PDF that is encrypted, damaged or has parts
+         *     that are not allowed gives `422 invalid_pdf`, and more than 500 pages give
+         *     `422 knowledge_source_pdf_too_long`. An unknown authority gives
+         *     `422 authority_not_found`. When the storage is down, nothing is saved
          *     (`503 service_unavailable`).
          *
          *     Args:
@@ -522,6 +526,7 @@ export interface paths {
          *         admin_user: The admin account; its id goes into the audit entry.
          *         database_session: The session of the request.
          *         storage_adapter: Stores the file.
+         *         task_sender: Sends the task that indexes the source.
          *
          *     Returns:
          *         The new source.
@@ -561,6 +566,7 @@ export interface paths {
          *         admin_user: The admin account; its id goes into the audit entry.
          *         database_session: The session of the request.
          *         storage_adapter: Stores the new file and deletes the old one.
+         *         task_sender: Sends the task that indexes the source.
          *
          *     Returns:
          *         The source after the change.
@@ -1165,7 +1171,7 @@ export interface components {
          *     work stores it when no other code fits (MEMORY D-273).
          * @enum {string}
          */
-        KnowledgeSourceErrorCode: "robots_disallowed" | "fetch_failed" | "no_text_layer" | "empty_content" | "embedding_failed" | "internal_error";
+        KnowledgeSourceErrorCode: "robots_disallowed" | "fetch_failed" | "no_text_layer" | "pdf_not_readable" | "malware_detected" | "empty_content" | "embedding_failed" | "internal_error";
         /**
          * KnowledgeSourcePdfCreateRequest
          * @description The form of `POST /api/v1/admin/knowledge-sources/pdf-uploads`.
@@ -1220,7 +1226,12 @@ export interface components {
          *             source returns it; every other answer has `None`.
          *         indexing_status: The state of the background work.
          *         error_code: Why the last indexing failed, or `None`.
-         *         chunk_count: How many pieces of this source the search has.
+         *         chunk_count: How many pieces of this source are saved.
+         *         page_count: The pages of all PDFs in the last good run, or `None`
+         *             when no PDF was read.
+         *         empty_page_count: How many of these pages have no text, or `None`.
+         *         skipped_document_count: How many linked PDFs of a web page the last
+         *             good run did not read; `None` for the other types.
          *         last_indexed_at: When the source was indexed last, or `None`.
          *         next_crawl_at: When the web page is read again, or `None`.
          *         created_at: When the source was created.
@@ -1248,6 +1259,12 @@ export interface components {
             error_code: components["schemas"]["KnowledgeSourceErrorCode"] | null;
             /** Chunk Count */
             chunk_count: number;
+            /** Page Count */
+            page_count: number | null;
+            /** Empty Page Count */
+            empty_page_count: number | null;
+            /** Skipped Document Count */
+            skipped_document_count: number | null;
             /** Last Indexed At */
             last_indexed_at: string | null;
             /** Next Crawl At */

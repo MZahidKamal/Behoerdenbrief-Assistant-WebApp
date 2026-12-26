@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.53
+**Document Version:** 0.54
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -676,6 +676,7 @@ An error alert shows the text of its error code (`errors.<code>`). Designs show 
 - `errors.robots_disallowed`: The website does not allow reading this page. / ওয়েবসাইটটি এই পাতা পড়ার অনুমতি দেয় না।
 - `errors.fetch_failed`: The page could not be loaded. / পাতাটি লোড করা যায়নি।
 - `errors.no_text_layer`: The PDF has no text that can be read. / PDF-এ পড়ার মতো কোনো লেখা নেই।
+- `errors.pdf_not_readable`: The PDF could not be read. It may be damaged, protected or too long. Please use another file. / PDF-টি পড়া যায়নি। এটি নষ্ট, সুরক্ষিত বা খুব লম্বা হতে পারে। অনুগ্রহ করে অন্য একটি ফাইল ব্যবহার করুন।
 - `errors.empty_content`: The source has no content. / উৎসে কোনো লেখা নেই।
 - `errors.embedding_failed`: The source could not be indexed. Please try again. / উৎসটি ইনডেক্স করা যায়নি। অনুগ্রহ করে আবার চেষ্টা করুন।
 - `errors.network_error`: No connection to the server. Please check your internet and try again. / সার্ভারের সাথে সংযোগ হয়নি। অনুগ্রহ করে ইন্টারনেট সংযোগ দেখে আবার চেষ্টা করুন।
@@ -795,3 +796,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-25 | 0.51 | §3.4: the font files are in the repository; §6 row S-10: built as a basic page; §7.8: menu item "New letter" (TASKS T-460, T-237, T-239, MEMORY D-329) |
 | 2026-12-26 | 0.52 | §6 rows S-10 (rotate, cut, replace, dragging) and S-11 (built as a basic page); §7.8: menu item "Letters" and the icons of both letter items (TASKS T-238, T-240, MEMORY D-350) |
 | 2026-12-26 | 0.53 | §7.8: the text while a logout ends (TASKS T-463, MEMORY D-351) |
+| 2026-12-26 | 0.54 | §7: the text of the error `pdf_not_readable` for S-18 (TASKS T-184, MEMORY D-330) |

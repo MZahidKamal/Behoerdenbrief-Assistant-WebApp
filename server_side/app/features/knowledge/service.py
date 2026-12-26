@@ -20,6 +20,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.background_task_sender import BackgroundTaskSender
 from app.core.database import run_after_commit
 from app.core.file_storage import store_public_source_file
 from app.core.pagination import PaginationParameters
@@ -38,6 +39,7 @@ from app.features.admin.service import (
 from app.features.authorities.service import require_authority_by_id
 from app.features.knowledge import repository
 from app.features.knowledge.constants import (
+    INDEX_KNOWLEDGE_SOURCE_TASK_NAME,
     MAX_KNOWLEDGE_SOURCE_PDF_PAGES,
     IndexingStatus,
     KnowledgeSourceType,
@@ -70,7 +72,12 @@ class AdminKnowledgeSource:
     Attributes:
         text_content: The text of a text source. Only `get_source` fills it,
             because it can have 200,000 characters.
-        chunk_count: How many pieces of this source the search has.
+        chunk_count: How many pieces of this source are saved.
+        page_count: The pages of all PDFs in the last good run; `None` when
+            no PDF was read.
+        empty_page_count: How many of these pages have no text.
+        skipped_document_count: The linked PDFs of a web page that this run
+            did not read; `None` for the other types.
     """
 
     id: UUID
@@ -82,6 +89,9 @@ class AdminKnowledgeSource:
     indexing_status: str
     error_code: str | None
     chunk_count: int
+    page_count: int | None
+    empty_page_count: int | None
+    skipped_document_count: int | None
     last_indexed_at: datetime | None
     next_crawl_at: datetime | None
     created_at: datetime
@@ -116,6 +126,9 @@ async def _build_admin_sources(
             indexing_status=knowledge_source.indexing_status,
             error_code=knowledge_source.error_code,
             chunk_count=chunk_counts.get(knowledge_source.id, 0),
+            page_count=knowledge_source.page_count,
+            empty_page_count=knowledge_source.empty_page_count,
+            skipped_document_count=knowledge_source.skipped_document_count,
             last_indexed_at=knowledge_source.last_indexed_at,
             next_crawl_at=knowledge_source.next_crawl_at,
             created_at=knowledge_source.created_at,
@@ -223,9 +236,26 @@ class NewKnowledgeSource:
     storage_path: str | None = None
 
 
+def _start_indexing_after_commit(
+    database_session: AsyncSession,
+    task_sender: BackgroundTaskSender,
+    knowledge_source_id: UUID,
+) -> None:
+    # Before the commit, the worker would not see the row. When the queue is
+    # down, the answer stays the same and the source stays `pending`. The job
+    # for stuck work sends the task later (ARCHITECTURE §7.3).
+    run_after_commit(
+        database_session,
+        partial(
+            task_sender.send_task, INDEX_KNOWLEDGE_SOURCE_TASK_NAME, knowledge_source_id
+        ),
+    )
+
+
 async def _save_and_log_new_source(
     database_session: AsyncSession,
     *,
+    task_sender: BackgroundTaskSender,
     admin_audit_repository: AdminAuditRepository,
     admin_user_id: UUID,
     new_source: NewKnowledgeSource,
@@ -263,6 +293,7 @@ async def _save_and_log_new_source(
             for field_name, new_value in new_values.items()
         },
     )
+    _start_indexing_after_commit(database_session, task_sender, knowledge_source.id)
     [admin_source] = await _build_admin_sources(database_session, [knowledge_source])
     return admin_source
 
@@ -270,16 +301,19 @@ async def _save_and_log_new_source(
 async def create_source(
     database_session: AsyncSession,
     *,
+    task_sender: BackgroundTaskSender,
     admin_audit_repository: AdminAuditRepository,
     admin_user_id: UUID,
     new_source: NewKnowledgeSource,
 ) -> AdminKnowledgeSource:
     """Save a new source and its audit entry together (PRD AD-02, AD-13).
 
-    The source is `pending`. T-185 sends the task that indexes it.
+    The source is `pending`. After the commit, the worker gets the task that
+    indexes it.
 
     Args:
         database_session: The session of the current request.
+        task_sender: Sends the task after the commit.
         admin_audit_repository: The audit write: the module
             `app.features.admin.repository` or a fake.
         admin_user_id: The id of the admin who acts.
@@ -308,6 +342,7 @@ async def create_source(
         )
     return await _save_and_log_new_source(
         database_session,
+        task_sender=task_sender,
         admin_audit_repository=admin_audit_repository,
         admin_user_id=admin_user_id,
         new_source=new_source,
@@ -393,6 +428,7 @@ async def create_pdf_source(
     database_session: AsyncSession,
     *,
     storage_adapter: StorageAdapter,
+    task_sender: BackgroundTaskSender,
     admin_audit_repository: AdminAuditRepository,
     admin_user_id: UUID,
     authority_id: UUID,
@@ -401,14 +437,15 @@ async def create_pdf_source(
 ) -> AdminKnowledgeSource:
     """Store a PDF and save its source and its audit entry (PRD AD-02, AD-13).
 
-    The source is `pending`. T-185 sends the task that indexes it. No malware
-    scan runs here: only the worker reaches the scanner, and it scans the file
-    before it reads it (SECURITY §8).
+    The source is `pending`. After the commit, the worker gets the task that
+    indexes it. No malware scan runs here: only the worker reaches the scanner,
+    and it scans the file before it reads its text (SECURITY §8).
 
     Args:
         database_session: The session of the current request.
         storage_adapter: Stores the file, without encryption, because it is a
             public official document.
+        task_sender: Sends the task after the commit.
         admin_audit_repository: The audit write: the module
             `app.features.admin.repository` or a fake.
         admin_user_id: The id of the admin who acts.
@@ -433,6 +470,7 @@ async def create_pdf_source(
     async with _delete_new_file_after_an_error(storage_adapter, storage_path):
         return await _save_and_log_new_source(
             database_session,
+            task_sender=task_sender,
             admin_audit_repository=admin_audit_repository,
             admin_user_id=admin_user_id,
             new_source=NewKnowledgeSource(
@@ -461,6 +499,7 @@ async def replace_pdf_file(
     database_session: AsyncSession,
     *,
     storage_adapter: StorageAdapter,
+    task_sender: BackgroundTaskSender,
     admin_audit_repository: AdminAuditRepository,
     admin_user_id: UUID,
     knowledge_source_id: UUID,
@@ -469,12 +508,13 @@ async def replace_pdf_file(
     """Give a PDF source a new file and index it again (PRD AD-05, AD-13).
 
     It is always a real change, also with the same bytes: the chunks are
-    deleted and the source is `pending` again. The old file is deleted after
-    the commit.
+    deleted and the source is `pending` again. After the commit, the worker
+    gets the task that indexes it, and the old file is deleted.
 
     Args:
         database_session: The session of the current request.
         storage_adapter: Stores the new file and deletes the old one.
+        task_sender: Sends the task after the commit.
         admin_audit_repository: The audit write: the module
             `app.features.admin.repository` or a fake.
         admin_user_id: The id of the admin who acts.
@@ -531,6 +571,7 @@ async def replace_pdf_file(
                 "file": FieldChange(old_value=None, new_value=file_description)
             },
         )
+        _start_indexing_after_commit(database_session, task_sender, knowledge_source_id)
         _delete_file_after_commit(database_session, storage_adapter, old_storage_path)
         [admin_source] = await _build_admin_sources(database_session, [locked_source])
         return admin_source
@@ -583,6 +624,7 @@ def _describe_changes_for_audit_log(
 async def change_source(
     database_session: AsyncSession,
     *,
+    task_sender: BackgroundTaskSender,
     admin_audit_repository: AdminAuditRepository,
     admin_user_id: UUID,
     knowledge_source_id: UUID,
@@ -591,11 +633,12 @@ async def change_source(
     """Change a source, delete its chunks and log it together (PRD AD-05, AD-13).
 
     After every real change, also of the title alone, the source is `pending`
-    again. T-185 sends the task that indexes it. When no value changes, nothing
-    is written and nothing is logged.
+    again. After the commit, the worker gets the task that indexes it. When no
+    value changes, nothing is written, logged or sent.
 
     Args:
         database_session: The session of the current request.
+        task_sender: Sends the task after the commit.
         admin_audit_repository: The audit write: the module
             `app.features.admin.repository` or a fake.
         admin_user_id: The id of the admin who acts.
@@ -646,6 +689,7 @@ async def change_source(
             target_id=knowledge_source_id,
             field_changes=field_changes,
         )
+        _start_indexing_after_commit(database_session, task_sender, knowledge_source_id)
     [admin_source] = await _build_admin_sources(database_session, [knowledge_source])
     return admin_source
 

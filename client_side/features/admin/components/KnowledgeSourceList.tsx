@@ -45,6 +45,35 @@ function SourceDetail({
   );
 }
 
+/**
+ * Quiet lines about text that the search does not have: PDF pages without text
+ * and linked PDFs that were skipped. Nothing shows when there is nothing to
+ * say (SCREENS S-18).
+ */
+function SourceReadingNotes({ source }: { source: KnowledgeSource }) {
+  const translateSources = useTranslations("adminKnowledgeSources");
+  const emptyPageCount = source.empty_page_count ?? 0;
+  const skippedPdfCount = source.skipped_document_count ?? 0;
+  if (emptyPageCount === 0 && skippedPdfCount === 0) {
+    return null;
+  }
+  return (
+    <div className="flex flex-col gap-1 text-small text-muted-foreground">
+      {emptyPageCount > 0 && (
+        <p>
+          {translateSources("emptyPagesText", {
+            emptyPageCount,
+            pageCount: source.page_count ?? emptyPageCount,
+          })}
+        </p>
+      )}
+      {skippedPdfCount > 0 && (
+        <p>{translateSources("skippedPdfsText", { skippedPdfCount })}</p>
+      )}
+    </div>
+  );
+}
+
 /** The props of the source list. */
 type KnowledgeSourceListProps = {
   /** The sources of this page, in the order the server gave them. */
@@ -125,7 +154,11 @@ export function KnowledgeSourceList({
                   </SourceDetail>
                   {source.error_code !== null && (
                     <SourceDetail label={translateSources("errorLabel")} isWide>
-                      {translateErrors(source.error_code)}
+                      {/* The shared text of this code is about the upload of a
+                          letter, but a source can also be a web page. */}
+                      {source.error_code === "malware_detected"
+                        ? translateSources("malwareDetectedText")
+                        : translateErrors(source.error_code)}
                     </SourceDetail>
                   )}
                   <SourceDetail label={translateSources("lastIndexedLabel")}>
@@ -153,6 +186,7 @@ export function KnowledgeSourceList({
                     </SourceDetail>
                   )}
                 </dl>
+                <SourceReadingNotes source={source} />
 
                 {/* The buttons name their source for screen readers; the
                     visible word stays inside the name. They stay usable

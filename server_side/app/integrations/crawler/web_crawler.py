@@ -180,6 +180,10 @@ class HttpWebCrawler:
         normalized_address = _normalize_page_address(page_address)
         page = await crawl.fetch_page(normalized_address)
 
+        # The caller scans the page now. When it is infected, the caller stops
+        # here, so nobody reads it for its links (SECURITY §8).
+        yield page
+
         # A PDF has no links that we follow. Reading a big page takes time, so
         # it runs in a thread and does not stop other work.
         pdf_addresses: list[str] = []
@@ -191,7 +195,6 @@ class HttpWebCrawler:
                 page_address=normalized_address,
                 final_address=page.final_address,
             )
-        yield page
 
         # Only one document is in memory at a time.
         del page
@@ -248,6 +251,7 @@ class _Crawl:
             raise
         return CrawledDocument(
             kind=answer.kind,
+            requested_address=address,
             final_address=final_address,
             content=answer.content,
             charset=answer.charset,

@@ -60,6 +60,9 @@ export function buildMockKnowledgeSource(
     indexing_status: "indexed",
     error_code: null,
     chunk_count: 12,
+    page_count: null,
+    empty_page_count: null,
+    skipped_document_count: null,
     last_indexed_at: "2026-12-18T10:00:00Z",
     next_crawl_at: "2027-01-17T10:00:00Z",
     created_at: "2026-12-01T09:15:00Z",
@@ -100,6 +103,9 @@ export async function mockKnowledgeSources(
       indexing_status: "pending",
       error_code: null,
       chunk_count: 0,
+      page_count: null,
+      empty_page_count: null,
+      skipped_document_count: null,
     };
     sources = sources.map((source) =>
       source.id === storedSource.id ? changedSource : source,

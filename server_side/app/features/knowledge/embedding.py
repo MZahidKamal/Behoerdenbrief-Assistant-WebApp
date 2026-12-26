@@ -71,6 +71,21 @@ class EmbeddedTexts:
     input_tokens: int
 
 
+@dataclass(kw_only=True)
+class UsedTokens:
+    """Counts the tokens while the batches run, also when a later one fails.
+
+    An error has no result, but the provider wants its money for the batches
+    before it. The caller keeps this object and reads it after the error.
+
+    Attributes:
+        input_tokens: The tokens of all answers until now, also of an answer
+            that was refused as wrong.
+    """
+
+    input_tokens: int = 0
+
+
 async def embed_chunks(
     provider: EmbeddingProvider,
     model_name: str,
@@ -78,8 +93,9 @@ async def embed_chunks(
     *,
     authority_name: str,
     source_title: str,
+    used_tokens: UsedTokens | None = None,
 ) -> EmbeddedTexts:
-    """Embed the chunks of one document, each with its header (RAG §5.3).
+    """Embed the chunks of one source, each with its header (RAG §5.3).
 
     Args:
         provider: The embedding provider.
@@ -87,6 +103,8 @@ async def embed_chunks(
         chunks: The chunks in reading order. An empty list makes no call.
         authority_name: The display name of the authority.
         source_title: The title of the knowledge source.
+        used_tokens: Gets the tokens of every answer at once, so the caller
+            knows them also after an error.
 
     Returns:
         One vector for each chunk, in the same order, and the tokens.
@@ -111,7 +129,11 @@ async def embed_chunks(
         for chunk in chunks
     ]
     return await _embed(
-        provider, model_name, EmbeddingTaskType.RETRIEVAL_DOCUMENT, texts
+        provider,
+        model_name,
+        EmbeddingTaskType.RETRIEVAL_DOCUMENT,
+        texts,
+        used_tokens or UsedTokens(),
     )
 
 
@@ -135,7 +157,9 @@ async def embed_queries(
         EmbeddingAnswerInvalidError: The answer does not fit the request.
     """
     texts = [EmbeddingText(text=query) for query in queries]
-    return await _embed(provider, model_name, EmbeddingTaskType.RETRIEVAL_QUERY, texts)
+    return await _embed(
+        provider, model_name, EmbeddingTaskType.RETRIEVAL_QUERY, texts, UsedTokens()
+    )
 
 
 async def _embed(
@@ -143,16 +167,22 @@ async def _embed(
     model_name: str,
     task_type: EmbeddingTaskType,
     texts: Sequence[EmbeddingText],
+    used_tokens: UsedTokens,
 ) -> EmbeddedTexts:
     vectors: list[tuple[float, ...]] = []
-    input_tokens = 0
+    tokens_before = used_tokens.input_tokens
     for batch in _build_batches(texts):
         request = EmbeddingRequest(task_type=task_type, texts=batch)
         result = await _send_request(provider, model_name, request)
+        # Count before the check: a wrong answer was paid too. A negative
+        # number is wrong itself, so it never makes the sum smaller.
+        used_tokens.input_tokens += max(result.input_tokens, 0)
         _check_answer(request, result)
         vectors += result.vectors
-        input_tokens += result.input_tokens
-    return EmbeddedTexts(vectors=tuple(vectors), input_tokens=input_tokens)
+    return EmbeddedTexts(
+        vectors=tuple(vectors),
+        input_tokens=used_tokens.input_tokens - tokens_before,
+    )
 
 
 def _add_header(content: str, *, header: str, title: str) -> str:

@@ -96,6 +96,17 @@ class KnowledgeSource(Base):
             "OR (last_indexed_at IS NOT NULL AND content_hash IS NOT NULL)",
             name="indexed_has_time_and_content_hash",
         ),
+        CheckConstraint("page_count >= 0", name="page_count_not_negative"),
+        CheckConstraint("empty_page_count >= 0", name="empty_page_count_not_negative"),
+        CheckConstraint(
+            "skipped_document_count >= 0", name="skipped_document_count_not_negative"
+        ),
+        # `IS NOT NULL` is needed: a comparison with NULL refuses nothing.
+        CheckConstraint(
+            "empty_page_count IS NULL "
+            "OR (page_count IS NOT NULL AND empty_page_count <= page_count)",
+            name="empty_page_count_at_most_page_count",
+        ),
         # Explicit names: the naming convention would name only the first
         # column. The chunks refer to this pair, so a chunk always has the
         # authority of its source.
@@ -141,6 +152,11 @@ class KnowledgeSource(Base):
     work_start_count: Mapped[int] = create_work_start_count_column()
     last_indexed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     next_crawl_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # What the last good indexing found: the pages of all its PDFs, the pages
+    # without any text, and the linked PDFs that a web page lost (RAG §4).
+    page_count: Mapped[int | None] = mapped_column(Integer)
+    empty_page_count: Mapped[int | None] = mapped_column(Integer)
+    skipped_document_count: Mapped[int | None] = mapped_column(Integer)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

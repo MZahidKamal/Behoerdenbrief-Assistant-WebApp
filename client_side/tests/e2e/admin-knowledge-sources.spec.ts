@@ -83,6 +83,9 @@ const crowdedSource = buildMockKnowledgeSource(4, {
   title: longGermanTitle,
   source_url: longAddress,
   indexing_status: "processing",
+  page_count: 5000,
+  empty_page_count: 4999,
+  skipped_document_count: 10,
 });
 const crowdedSources = [
   crowdedSource,
@@ -208,6 +211,53 @@ for (const locale of endToEndLocales) {
     const pdfCard = getCard(page, pdfSource.title);
     await expect(pdfCard.getByText(texts.statusFailed)).toBeVisible();
     await expect(pdfCard.getByText(messages.errors.no_text_layer)).toBeVisible();
+  });
+
+  test(`test_sources_say_what_was_not_read_in_${locale}`, async ({ page }) => {
+    const partlyReadSource = buildMockKnowledgeSource(5, {
+      page_count: 12,
+      empty_page_count: 3,
+      skipped_document_count: 2,
+    });
+    const infectedSource: KnowledgeSource = {
+      ...pdfSource,
+      error_code: "malware_detected",
+    };
+    const unreadableSource = buildMockKnowledgeSource(6, {
+      indexing_status: "failed",
+      error_code: "pdf_not_readable",
+    });
+    await prepareAdmin(page, locale, [
+      partlyReadSource,
+      infectedSource,
+      unreadableSource,
+      urlSource,
+    ]);
+    await openHydratedPage(page, adminSourcesPath);
+
+    const expectedLines = {
+      en: ["3 of 12 PDF pages have no text.", "2 linked PDFs were skipped."],
+      bn: [
+        "12টি PDF পৃষ্ঠার মধ্যে 3টিতে কোনো লেখা নেই।",
+        "লিংক করা 2টি PDF বাদ দেওয়া হয়েছে।",
+      ],
+    }[locale];
+    const partlyReadCard = getCard(page, partlyReadSource.title);
+    await expect(partlyReadCard.getByRole("paragraph")).toHaveText(
+      expectedLines,
+    );
+    await expect(
+      getCard(page, infectedSource.title).getByText(texts.malwareDetectedText),
+    ).toBeVisible();
+    await expect(
+      getCard(page, unreadableSource.title).getByText(
+        messages.errors.pdf_not_readable,
+      ),
+    ).toBeVisible();
+    // A source without a problem has no such line.
+    await expect(
+      getCard(page, urlSource.title).getByRole("paragraph"),
+    ).toHaveCount(0);
   });
 
   test(`test_sources_empty_error_and_retry_states_in_${locale}`, async ({

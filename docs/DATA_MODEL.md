@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.39
+**Document Version:** 0.40
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -334,6 +334,9 @@ CHECK constraints of `authorities` (T-074, MEMORY D-175):
 | `work_start_count` | integer | no | Starts of the background work, default `0` (§11) |
 | `last_indexed_at` | timestamptz | yes | Set when `indexed` |
 | `next_crawl_at` | timestamptz | yes | URL sources only; from the global re-crawl interval |
+| `page_count` | integer | yes | Pages of all PDFs that the last good indexing read; `NULL` without a PDF and before the first indexing |
+| `empty_page_count` | integer | yes | Those of them without any text, for example scanned pages |
+| `skipped_document_count` | integer | yes | URL sources: linked PDFs that the last good indexing left out (RAG §4) |
 | `created_at`, `updated_at` | timestamptz | no | |
 
 CHECK constraints of `knowledge_sources` (T-167, MEMORY D-218):
@@ -342,7 +345,7 @@ CHECK constraints of `knowledge_sources` (T-167, MEMORY D-218):
 |---|---|
 | `ck_knowledge_sources_source_type_allowed_values` | the three types |
 | `ck_knowledge_sources_indexing_status_allowed_values` | the four status values |
-| `ck_knowledge_sources_error_code_allowed_values` | `robots_disallowed`, `fetch_failed`, `no_text_layer`, `empty_content`, `embedding_failed`, `internal_error` |
+| `ck_knowledge_sources_error_code_allowed_values` | `robots_disallowed`, `fetch_failed`, `no_text_layer`, `pdf_not_readable`, `malware_detected`, `empty_content`, `embedding_failed`, `internal_error` |
 | `ck_knowledge_sources_title_length` | `char_length(title) BETWEEN 1 AND 300` |
 | `ck_knowledge_sources_title_trimmed` | `title = btrim(title)` |
 | `ck_knowledge_sources_source_url_set_exactly_for_url` | `(source_url IS NOT NULL) = (source_type = 'url')` |
@@ -356,6 +359,12 @@ CHECK constraints of `knowledge_sources` (T-167, MEMORY D-218):
 | `ck_knowledge_sources_error_code_set_exactly_when_failed` | `(error_code IS NOT NULL) = (indexing_status = 'failed')` |
 | `ck_knowledge_sources_next_crawl_at_only_for_url` | `next_crawl_at IS NULL OR source_type = 'url'` |
 | `ck_knowledge_sources_indexed_has_time_and_content_hash` | `indexing_status <> 'indexed' OR (last_indexed_at IS NOT NULL AND content_hash IS NOT NULL)` |
+| `ck_knowledge_sources_page_count_not_negative` | `page_count >= 0` |
+| `ck_knowledge_sources_empty_page_count_not_negative` | `empty_page_count >= 0` |
+| `ck_knowledge_sources_skipped_document_count_not_negative` | `skipped_document_count >= 0` |
+| `ck_knowledge_sources_empty_page_count_at_most_page_count` | `empty_page_count IS NULL OR (page_count IS NOT NULL AND empty_page_count <= page_count)` |
+
+The three counts and the two codes `pdf_not_readable` and `malware_detected` came with one migration (T-184, MEMORY D-330). Its downgrade changes these two codes to `internal_error` before it makes the older rule again: the rows stay `failed`, and no source and no chunk is lost.
 
 #### `knowledge_chunks` (vector table)
 
@@ -429,7 +438,7 @@ CHECK constraints of `transactions` (T-143, MEMORY D-216):
 
 #### `token_usages`
 
-One row per LLM or embedding call. User costs are summed per transaction; knowledge ingestion costs have no transaction and are summed separately for the admin statistics.
+One row per LLM or embedding call. The indexing of a source is one row for the whole run, with the sum of its batches (T-184, MEMORY D-330). User costs are summed per transaction; knowledge ingestion costs have no transaction and are summed separately for the admin statistics.
 
 | Column | Type | Null | Description |
 |---|---|---|---|
@@ -1243,3 +1252,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-25 | 0.37 | §5: start and length of a trial; when an account is usable, a paid `active` row without a time check, the order of several usable rows; what counts for the monthly limit, the month of the upload, the lock per user (T-205 – T-207, MEMORY D-224) |
 | 2026-12-25 | 0.38 | §11: `started → failed` also after a failed upload; a letter deleted during its upload keeps counting (T-216, MEMORY D-225) |
 | 2026-12-26 | 0.39 | `letters.upload_key` and `letters.files_stored_at` (§3.5, ERD); three rules (§5) and the unique index for one letter per key (§7) (T-461, MEMORY D-227) |
+| 2026-12-26 | 0.40 | `knowledge_sources`: `page_count`, `empty_page_count` and `skipped_document_count` with four rules, two more error codes (§3.3, ERD); one row in `token_usages` for each indexing run (§3.4) (T-184 – T-186, MEMORY D-330) |

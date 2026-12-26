@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.48
+**Document Version:** 0.49
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -327,7 +327,7 @@ Background work does not return an HTTP error; the resource gets `failed` and an
 | Letter, preview, chat answer, draft | `invalid_llm_output`, `llm_unavailable` | RAG §8.1 | Yes |
 | Letter, preview, chat answer, draft, data export, knowledge source | `internal_error` (an unexpected error, our time limit, or 6 starts without an end) | this document | Yes; a knowledge source: Admin edits or re-indexes |
 | Draft | `pdf_rendering_failed` | §4.6 | Yes |
-| Knowledge source | `robots_disallowed`, `fetch_failed`, `no_text_layer`, `empty_content`, `embedding_failed` | RAG §4 | Admin edits or re-indexes |
+| Knowledge source | `robots_disallowed`, `fetch_failed`, `no_text_layer`, `pdf_not_readable`, `malware_detected`, `empty_content`, `embedding_failed` | RAG §4 | Admin edits or re-indexes |
 | Reply version email | `email_delivery_status = failed` (no code) | §4.6 | Yes ("send again") |
 
 ### 3.5 Where codes live
@@ -1271,6 +1271,9 @@ KnowledgeSource:
   "indexing_status": "indexed",
   "error_code": null,
   "chunk_count": 14,
+  "page_count": 12,
+  "empty_page_count": 3,
+  "skipped_document_count": 2,
   "last_indexed_at": "2026-11-19T21:43:00Z",
   "next_crawl_at": "2026-12-19T21:43:00Z",
   "created_at": "…",
@@ -1278,20 +1281,24 @@ KnowledgeSource:
 }
 ```
 
+The three counts come from the last good indexing (T-184, MEMORY D-330); before it, and after a change of the source, they are `null`. `page_count` and `empty_page_count` (pages without any text) count the pages of all PDFs that were read; without a PDF they are `null`. `skipped_document_count` counts the linked PDFs of a web page that were left out, for example because they are infected or not readable; it is `null` for the other types.
+
 `text_content` is returned only by the single-source `GET`; lists and the answers of `POST` and `PATCH` return `null`. The internal path of a stored PDF is never returned.
 
 | Endpoint | Request | Response |
 |---|---|---|
 | `GET /admin/knowledge-sources?authority_id=&indexing_status=&page=&page_size=` | — | `200` paginated KnowledgeSource, the newest first |
 | `GET /admin/knowledge-sources/{knowledge_source_id}` | — | `200` KnowledgeSource |
-| `POST /admin/knowledge-sources` | `{ "authority_id": "…", "source_type": "url", "title": "…", "source_url": "https://…" }` or `{ …, "source_type": "text", "title": "…", "text_content": "…" }` | `202` KnowledgeSource (`pending`), starts `crawl_source` / `ingest_source` |
-| `POST /admin/knowledge-sources/pdf-uploads` | multipart: `authority_id`, `title`, `file` (one PDF) | `202` KnowledgeSource (`pending`), starts `ingest_source` |
+| `POST /admin/knowledge-sources` | `{ "authority_id": "…", "source_type": "url", "title": "…", "source_url": "https://…" }` or `{ …, "source_type": "text", "title": "…", "text_content": "…" }` | `202` KnowledgeSource (`pending`), starts `index_knowledge_source` |
+| `POST /admin/knowledge-sources/pdf-uploads` | multipart: `authority_id`, `title`, `file` (one PDF) | `202` KnowledgeSource (`pending`), starts `index_knowledge_source` |
 | `PATCH /admin/knowledge-sources/{knowledge_source_id}` | Any subset of `title`, `text_content` (text sources), `source_url` (URL sources) | `202` KnowledgeSource: old chunks deleted, re-index started (ARCHITECTURE §7.3) |
 | `POST /admin/knowledge-sources/{knowledge_source_id}/pdf-file` | multipart: `file` | `202` KnowledgeSource, re-index started |
-| `POST /admin/knowledge-sources/{knowledge_source_id}/reindex` | — | `202` KnowledgeSource: URL → `crawl_source`; PDF and text → `ingest_source` |
+| `POST /admin/knowledge-sources/{knowledge_source_id}/reindex` | — | `202` KnowledgeSource, starts `index_knowledge_source` |
 | `DELETE /admin/knowledge-sources/{knowledge_source_id}` | — | `204`: source and chunks deleted, `delete_source_files` started |
 
-PDF files pass the size and PDF checks of letter uploads (SECURITY §8), but only the type PDF is allowed, and the limit is 500 pages. The malware scan is not part of the request: the worker scans the file before it reads it (T-185). Ingestion error codes: RAG §4.
+PDF files pass the size and PDF checks of letter uploads (SECURITY §8), but only the type PDF is allowed, and the limit is 500 pages. The malware scan is not part of the request: the worker scans the file before it reads it (T-185). An infected file ends as `malware_detected`, a file that cannot be scanned fully or read ends as `pdf_not_readable`. Ingestion error codes: RAG §4.
+
+The task is sent after the commit. A `PATCH` that changes nothing sends none. When the queue is down, the answer stays `202`, and the source is indexed later (ARCHITECTURE §7.9).
 
 **Form of `source_url`** (T-171, T-172, MEMORY D-218): the database accepts only `https://` and printable ASCII characters without a space, at most 2,000 characters. So the address is changed into this form before it is saved (`core/public_web_address.py`): Unicode in NFC, the host in IDNA form and in lowercase, path and query percent-encoded with capital letters, no fragment, no port 443, `/` for an empty path. The 2,000 characters are counted after this change (`too_long`). Without this form, one page could be saved twice, once with an umlaut and once encoded. The unique index of the database decides whether the authority already has the address, also when two requests run at the same time. Two authorities can have the same address.
 
@@ -1304,7 +1311,7 @@ Refused with `invalid_format`: anything but `https`, a user name or password, an
 - `DELETE` works in every status. A second `DELETE` gives `404 not_found`. The token usages of the source stay.
 - A NUL character in `title` or `text_content` gives `invalid_format`.
 - Each of the three writes one audit entry in the same transaction (DATA_MODEL §3.10).
-- The background tasks are started from T-185 on. Until then, a source stays `pending`. The file of a deleted source is deleted after the commit; T-187 makes a task with new tries out of it.
+- Sources saved before T-185 are still `pending`; the job for stuck work starts them (ARCHITECTURE §7.9). The file of a deleted source is deleted after the commit; T-187 makes a task with new tries out of it.
 
 **Rules for PDF files** (T-173, MEMORY D-220):
 
@@ -1575,3 +1582,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-25 | 0.46 | §3.1: `file_position`; §3.3: a cut-off form; §4.5: order of the upload, `503` when the files cannot be stored, rules of the history and of the detail answer, fields that come later (T-215 to T-218, MEMORY D-225) |
 | 2026-12-25 | 0.47 | §1.8: no token for a HEIC page; §1.9: letter uploads at the same time; §3.3: `400 request_timeout`; §4.5: upload place and 2 minutes for the body, rules of the deadline and of the page view; §4.8: order of the plans, a `past_due` subscription is shown, corrected, own price, usage per authority (T-209, T-235, T-236, MEMORY D-226) |
 | 2026-12-26 | 0.48 | §4.5: required header `Idempotency-Key` for the upload, the answers for a known key, `404` and `422 validation_failed` in the error table, filter `upload_key` of the history; §1.9: the same key in several server processes (T-461, MEMORY D-227) |
+| 2026-12-26 | 0.49 | §5.3: `page_count`, `empty_page_count` and `skipped_document_count` of a source, one task `index_knowledge_source` that is sent after the commit; §3.4: error codes `pdf_not_readable` and `malware_detected` of a source (T-184 – T-186, MEMORY D-330) |
