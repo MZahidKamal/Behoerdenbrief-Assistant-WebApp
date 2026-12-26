@@ -18,6 +18,7 @@ from app.integrations.llm.prompt_building import (
     DataBlockName,
     KnowledgeBlock,
     TextBlock,
+    build_optional_text_blocks,
     build_tool_result_text,
     build_user_message_text,
 )
@@ -79,6 +80,7 @@ def _create_chat_block(text: str = "Invented question") -> ChatHistoryBlock:
         (DataBlockName.TRANSLATION, "translation"),
         (DataBlockName.EXPLANATION, "explanation"),
         (DataBlockName.REPLY_PREVIEW, "reply_preview"),
+        (DataBlockName.OPEN_QUESTIONS, "open_questions"),
         (DataBlockName.USER_MESSAGE, "user_message"),
     ],
 )
@@ -309,6 +311,21 @@ def test_block_without_visible_text_is_refused(text: str) -> None:
         _create_knowledge_block(text=text)
     with pytest.raises(ValueError, match="must not be empty"):
         _create_chat_block(text)
+
+
+@pytest.mark.parametrize("text", [None, "", " \n\t", HIDDEN_TEXT, "\x00"])
+def test_optional_block_without_visible_text_is_left_out(text: str | None) -> None:
+    allure.dynamic.story(BLOCK_STORY)
+
+    assert build_optional_text_blocks(DataBlockName.LETTER_TEXT, text) == ()
+
+
+def test_optional_block_with_a_text_is_a_normal_block() -> None:
+    allure.dynamic.story(BLOCK_STORY)
+
+    text_blocks = build_optional_text_blocks(DataBlockName.LETTER_TEXT, " a ")
+
+    assert text_blocks == (_create_letter_block(" a "),)
 
 
 def test_chat_history_without_messages_is_refused() -> None:

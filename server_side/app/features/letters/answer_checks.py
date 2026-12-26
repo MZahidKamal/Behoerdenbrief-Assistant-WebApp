@@ -10,6 +10,7 @@ All functions are pure. No log line holds a text of the letter (SECURITY §15).
 import logging
 import re
 import unicodedata
+from collections.abc import Sequence
 from datetime import date
 from typing import Final
 from uuid import UUID
@@ -36,6 +37,8 @@ _PRINTED_ID: Final = re.compile("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 
 _FIRST_BENGALI_SIGN: Final = "\u0980"
 _LAST_BENGALI_SIGN: Final = "\u09ff"
+# Unicode keeps these two in the block of another Indian script.
+_BENGALI_SENTENCE_ENDS: Final = "\u0964\u0965"
 
 logger = logging.getLogger(__name__)
 
@@ -126,6 +129,43 @@ def has_enough_bengali(text: str) -> bool:
     # Whole numbers, so exactly 20 percent is always enough.
     return bool(letters) and (
         bengali_letter_count * 100 >= MIN_BENGALI_LETTER_PERCENT * len(letters)
+    )
+
+
+def has_bengali_sign(text: str) -> bool:
+    """Find out whether a text has any Bengali sign, for a text that is German.
+
+    Args:
+        text: Any text of an answer.
+
+    Returns:
+        Whether there is a letter, a digit, a vowel sign or another sign of the
+        Bengali script. The two signs for the end of a Bengali sentence count too.
+    """
+    return any(
+        _FIRST_BENGALI_SIGN <= sign <= _LAST_BENGALI_SIGN
+        or sign in _BENGALI_SENTENCE_ENDS
+        for sign in text
+    )
+
+
+def keep_known_ids(
+    named_ids: Sequence[str], known_ids: Sequence[UUID]
+) -> tuple[UUID, ...]:
+    """Keep only the ids that the model really got.
+
+    Args:
+        named_ids: The ids as the model wrote them.
+        known_ids: The ids of the knowledge blocks and of the search results, in
+            the order in which the model got them.
+
+    Returns:
+        The known ones, each once, in the order of `known_ids`. So the best
+        source stands first.
+    """
+    read_ids = {read_answer_id(named_id) for named_id in named_ids}
+    return tuple(
+        known_id for known_id in dict.fromkeys(known_ids) if known_id in read_ids
     )
 
 

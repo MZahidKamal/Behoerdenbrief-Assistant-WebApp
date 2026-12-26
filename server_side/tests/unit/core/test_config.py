@@ -62,6 +62,10 @@ SETTING_NAMES = [
     "PROMPT_VERSION_TRANSLATION",
     "PROMPT_VERSION_AUTHORITY_RECOGNITION",
     "PROMPT_VERSION_EXPLANATION",
+    "PROMPT_VERSION_REPLY_PREVIEW",
+    "PROMPT_VERSION_REPLY_CHAT_ANSWER",
+    "PROMPT_VERSION_GERMAN_LETTER",
+    "REPLY_CHAT_HISTORY_MESSAGES",
 ]
 
 # Every setting with the version of a prompt file (RAG §7.1).
@@ -1956,6 +1960,41 @@ def test_load_settings_refuses_a_wrong_results_limit_of_the_search_tool(
 
     # Act and assert: the message names the setting.
     with pytest.raises(InvalidSettingsError, match="TOOL_SEARCH_RESULTS_LIMIT"):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize(
+    ("saved_value", "loaded_value"), [(None, 10), ("1", 1), ("50", 50)]
+)
+def test_load_settings_reads_the_length_of_the_chat_history(
+    monkeypatch: pytest.MonkeyPatch, saved_value: str | None, loaded_value: int
+) -> None:
+    allure.dynamic.story("RAG §7.3")
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    if saved_value is not None:
+        monkeypatch.setenv("REPLY_CHAT_HISTORY_MESSAGES", saved_value)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.reply_chat_history_messages == loaded_value
+
+
+@pytest.mark.parametrize("wrong_value", ["0", "51", "-1", "4.5", "ten"])
+def test_load_settings_refuses_a_wrong_length_of_the_chat_history(
+    monkeypatch: pytest.MonkeyPatch, wrong_value: str
+) -> None:
+    allure.dynamic.story("RAG §7.3")
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("REPLY_CHAT_HISTORY_MESSAGES", wrong_value)
+
+    # Act and assert: the message names the setting.
+    with pytest.raises(InvalidSettingsError, match="REPLY_CHAT_HISTORY_MESSAGES"):
         load_settings(environment_file=None)
 
 

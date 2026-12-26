@@ -5,6 +5,7 @@ the database (`tests/integration/features/replies/`).
 """
 
 from enum import StrEnum
+from typing import Final
 
 
 class GenerationStatus(StrEnum):
@@ -112,3 +113,58 @@ class ReplyDocumentErrorCode(StrEnum):
     LLM_UNAVAILABLE = "llm_unavailable"
     PDF_RENDERING_FAILED = "pdf_rendering_failed"
     INTERNAL_ERROR = "internal_error"
+
+
+class GermanLetterPlaceholder(StrEnum):
+    """The only placeholders of a German letter (SECURITY §9.1).
+
+    The model never gets the data of the user. It writes one of these instead,
+    and the backend fills it in.
+    """
+
+    SENDER_FULL_NAME = "{{SENDER_FULL_NAME}}"
+    SENDER_ADDRESS = "{{SENDER_ADDRESS}}"
+    CITY_AND_DATE = "{{CITY_AND_DATE}}"
+
+
+# The Bengali preview (RAG §7.5, §8.1). A page of a letter has about 3,000
+# characters, and a reply to an authority needs at most two pages. A longer text
+# is refused and never cut: the user would not see that its end is missing.
+MAX_REPLY_PREVIEW_CHARACTERS: Final = 6_000
+# More questions would scare the user away, and one question is one sentence.
+MAX_OPEN_QUESTIONS: Final = 10
+MAX_OPEN_QUESTION_CHARACTERS: Final = 300
+REPLY_PREVIEW_TEMPERATURE: Final = 0.2
+# The largest preview with all questions has 9,000 Bengali characters, at most
+# 9,000 tokens. The rest is for the hidden thinking, which counts too. T-150 and
+# T-151 measure all three values with real models.
+REPLY_PREVIEW_MAX_OUTPUT_TOKENS: Final = 16_000
+
+# The reply chat (RAG §7.5, §7.8). Exactly these tools: without one of them the
+# model could not do what its prompt says.
+REPLY_CHAT_TOOL_NAMES: Final = frozenset(
+    {"search_official_sources", "get_letter_details", "update_reply_preview"}
+)
+# As long as the longest summary of a letter. A chat answer is much shorter.
+MAX_CHAT_ANSWER_CHARACTERS: Final = 4_000
+REPLY_CHAT_TEMPERATURE: Final = 0.4
+# One round writes an answer (4,000 tokens) or a tool call with the largest
+# preview and all questions (9,000 tokens). The rest is for the hidden thinking.
+REPLY_CHAT_MAX_OUTPUT_TOKENS: Final = 16_000
+
+# The German letter (RAG §7.6, §8.1). A subject has at most two printed lines.
+MAX_GERMAN_SUBJECT_CHARACTERS: Final = 150
+# German can be a third longer than the largest preview. The PDF then has about
+# three pages.
+MAX_GERMAN_BODY_CHARACTERS: Final = 8_000
+# Many tiny paragraphs would fill many pages and still be under the limit above.
+MAX_GERMAN_BODY_PARAGRAPHS: Final = 40
+MAX_GERMAN_ATTACHMENTS: Final = 20
+MAX_GERMAN_ATTACHMENT_CHARACTERS: Final = 200
+# A shorter reference number, such as "12", would be found by chance in a date
+# or in an amount.
+MIN_CHECKED_REFERENCE_NUMBER_SIGNS: Final = 5
+GERMAN_LETTER_TEMPERATURE: Final = 0.2
+# The largest letter has 12,000 German characters, about 4,000 tokens. The rest
+# is for the hidden thinking.
+GERMAN_LETTER_MAX_OUTPUT_TOKENS: Final = 12_000

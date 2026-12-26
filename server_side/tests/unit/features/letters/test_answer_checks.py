@@ -7,6 +7,7 @@ import allure
 import pytest
 
 from app.features.letters.answer_checks import (
+    has_bengali_sign,
     has_enough_bengali,
     has_visible_text,
     read_answer_id,
@@ -56,6 +57,36 @@ def test_text_needs_twenty_percent_bengali_letters(text: str, is_enough: bool) -
     allure.dynamic.story(CHECK_STORY)
 
     assert has_enough_bengali(text) is is_enough
+
+
+@pytest.mark.parametrize(
+    ("sign", "is_bengali"),
+    [
+        ("\u0980", True),
+        (KA, True),
+        (VOWEL_SIGN, True),
+        (BENGALI_DIGIT, True),
+        ("\u09ff", True),
+        # The end of a Bengali sentence.
+        ("\u0964", True),
+        ("\u0965", True),
+        # The signs directly beside these two ranges.
+        ("\u097f", False),
+        ("\u0a00", False),
+        ("\u0963", False),
+        ("\u0966", False),
+        (JOINER, False),
+        ("ß", False),
+        ("", False),
+    ],
+    ids=lambda value: f"U+{ord(value):04X}" if value and value is not True else None,
+)
+def test_one_bengali_sign_in_a_german_text_is_found(
+    sign: str, is_bengali: bool
+) -> None:
+    allure.dynamic.story(CHECK_STORY)
+
+    assert has_bengali_sign(f"Straße 1 {sign}") is is_bengali
 
 
 @pytest.mark.parametrize(
