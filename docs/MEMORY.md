@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.12
+**Document Version:** 2.13
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2204,6 +2204,24 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (not chosen): stop the upload when the user leaves the page; block the links of the app while it runs; a number of pages for a PDF, which only the server can count.
 - Details: `features/letters/`, `lib/api/upload-client.ts`, `app/fonts/`; `tests/e2e/upload-page.spec.ts`, `upload-sending.spec.ts`, `fonts.spec.ts`; SCREENS S-10; UI_DESIGN §16; MEMORY D-142, D-144, D-225, D-226, D-327, K-114, K-115, K-116
 
+#### D-350 · 2026-12-26 · Rotate, cut, replace and drag the pages of a new letter; letter history (T-238, T-240)
+- Decision (reviewer), editing: the chosen file never changes. The store keeps the rotation and the cut of each photo, and the one drawing before sending uses them: first the rotation mark of the camera, then the rotation of the user, then the cut, then the limit of 4000 px. A rotation turns the cut with the picture; at least 10 percent of each side stay.
+- Decision (reviewer), safety: a photo with a rotation or a cut never goes out as the original. When it cannot be drawn, nothing is sent, all files stay, and the message marks the file. This changes D-329 (drawing) only for edited photos. When the browser cannot draw at all, rotating and cutting are off.
+- Own choice, cut line: the kept part is rounded inward, and up to 3 pixels of the sent picture beside each cut line are left out, so no colour of the removed part runs over the line when the picture is made smaller and compressed.
+- Own choice, cache of the drawn files: it belongs to the edit it was made for, so an edit always makes a new drawing.
+- Own choice, small picture: only one drawing runs for each photo; the last edit wins. Every object URL is released when its picture is replaced or removed, and at every end of a session.
+- Decision (reviewer), dialog: four corners to drag and four native sliders, with the Base UI dialog that was already installed. Own choice: a click beside it does nothing, and it has no opening motion.
+- Decision (reviewer), replacing and dragging: "Take again" on touch devices, "Choose another file" for every entry; a handle with pointer events. "Up" and "down" stay as the way without dragging; the handle is hidden from screen readers (own choice).
+- Decision (reviewer), history: cards on every width, no table; the page number in the address; polling with `usePollingQuery`; no link to a letter before S-12 exists.
+- Own choice, focus of the history: only a press on a page button moves it to the title of the list, also when the new page fails to load. A poll never does.
+- Decision (reviewer), deadline: `DeadlineBadge`, always amber, also for a date in the past. The days are the difference of two calendar dates in Berlin, so a day with 23 or 25 hours counts as one. Own choice: an open page looks for a new day every minute.
+- Decision (reviewer), page buttons: those of S-18 are now `components/ui/PageNavigation.tsx`; their texts come as props, and S-18 behaves as before.
+- Decision (reviewer), new task: T-462 (letter cards of the home page).
+- Reason: a wrong cut could send something that the user removed on purpose, so every doubt ends in "not sent".
+- Known limit: until T-219 all letters stay `queued`, so an open history loads its list all the time.
+- Alternatives (not chosen): a picture package; a changed copy of the file after each edit (compressed more than once); the original with a warning; a table; "load more" in place of pages.
+- Details: `features/letters/letter-picture-edit.ts`, `letter-picture-drawing.ts`, `letter-upload-store.ts`, `letter-history.ts`, `components/LetterCutDialog.tsx`, `DeadlineBadge.tsx`, `LetterHistoryView.tsx`; `components/ui/ModalDialog.tsx`, `lib/calendar-days.ts`; `tests/e2e/upload-editing.spec.ts`, `letter-history.spec.ts`; SCREENS S-10, S-11; MEMORY D-147, D-225, D-328, D-329
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -2603,3 +2621,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-25 | 2.10 | D-329 (upload page, sending, unknown result, font files, T-460, T-237, T-239); K-114 done; K-81: fonts excluded for later runs; K-115 (a browser can send an upload twice) and K-116 (bottom bar on a real iPhone) new |
 | 2026-12-25 | 2.11 | K-115: solved by the new task T-461; §2.7: new numbers D-350 – D-369 for the user interface |
 | 2026-12-26 | 2.12 | K-115: a second way to two letters (a letter that arrives after the last look), also solved by T-461 |
+| 2026-12-26 | 2.13 | D-350 (rotate, cut, replace and drag the pages of a new letter; letter history, T-238, T-240) |

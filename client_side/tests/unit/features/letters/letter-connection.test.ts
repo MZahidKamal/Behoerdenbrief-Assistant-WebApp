@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { subscriptionOverviewQueryKey } from "@/features/billing/hooks/useSubscriptionOverview";
 import { createLetterConnection } from "@/features/letters/letter-connection";
+import { letterHistoryQueryKey } from "@/features/letters/letter-history";
 import type { LetterConnection } from "@/features/letters/letter-upload-store";
 import { buildApiError } from "@/tests/support/api-error";
 
@@ -129,13 +130,21 @@ describe("sending the files", () => {
     });
   });
 
-  it("test_arrived_letter_loads_the_usage_again", () => {
-    queryClient.setQueryData(subscriptionOverviewQueryKey, {});
+  it("test_arrived_letter_loads_the_usage_and_the_history_again", () => {
+    // Also a page of the history that is not open now.
+    const queryKeys = [
+      subscriptionOverviewQueryKey,
+      [...letterHistoryQueryKey, 1],
+      [...letterHistoryQueryKey, 2],
+    ];
+    queryKeys.forEach((queryKey) => queryClient.setQueryData(queryKey, {}));
 
     connection.onArrived();
 
     expect(
-      queryClient.getQueryState(subscriptionOverviewQueryKey)?.isInvalidated,
-    ).toBe(true);
+      queryKeys.map(
+        (queryKey) => queryClient.getQueryState(queryKey)?.isInvalidated,
+      ),
+    ).toEqual([true, true, true]);
   });
 });

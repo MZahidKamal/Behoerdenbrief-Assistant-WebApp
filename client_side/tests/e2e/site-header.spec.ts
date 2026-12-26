@@ -843,6 +843,7 @@ test("test_tab_order_reaches_logout_then_language_switch_when_logged_in", async 
     getEnglishTrigger(page),
     page.getByRole("button", { name: "Theme: System" }),
     navigation.getByRole("link", { name: "Home" }),
+    navigation.getByRole("link", { name: "Letters" }),
     navigation.getByRole("link", { name: "New letter" }),
     navigation.getByRole("link", { name: "Subscription" }),
     navigation.getByRole("link", { name: "Profile" }),

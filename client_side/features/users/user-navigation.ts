@@ -7,13 +7,17 @@ import {
   FilePlus,
   House,
   type LucideIcon,
+  Mails,
   ShieldUser,
   UserRound,
 } from "lucide-react";
 
 import { adminAuthoritiesPath } from "@/features/admin/admin-paths";
 import { subscriptionPath } from "@/features/billing/subscription-types";
-import { newLetterPath } from "@/features/letters/letter-paths";
+import {
+  letterHistoryPath,
+  newLetterPath,
+} from "@/features/letters/letter-paths";
 import {
   completeProfilePath,
   dashboardPath,
@@ -29,6 +33,7 @@ export type UserNavigationItem = {
   /** The key of the link text in the `userNavigation` messages. */
   messageKey:
     | "homeLink"
+    | "lettersLink"
     | "newLetterLink"
     | "subscriptionLink"
     | "profileLink"
@@ -46,6 +51,7 @@ export type UserNavigationItem = {
  */
 export const userNavigationItems: readonly UserNavigationItem[] = [
   { path: dashboardPath, messageKey: "homeLink", icon: House },
+  { path: letterHistoryPath, messageKey: "lettersLink", icon: Mails },
   { path: newLetterPath, messageKey: "newLetterLink", icon: FilePlus },
   { path: subscriptionPath, messageKey: "subscriptionLink", icon: CreditCard },
   { path: profilePath, messageKey: "profileLink", icon: UserRound },

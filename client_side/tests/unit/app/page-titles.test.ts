@@ -12,6 +12,7 @@ import { generateMetadata as generateResetPasswordMetadata } from "@/app/(auth)/
 import { generateMetadata as generateVerifyCodeMetadata } from "@/app/(auth)/verify-code/page";
 import { generateMetadata as generateCompleteProfileMetadata } from "@/app/(user)/complete-profile/page";
 import { generateMetadata as generateDashboardMetadata } from "@/app/(user)/dashboard/page";
+import { generateMetadata as generateLettersMetadata } from "@/app/(user)/letters/page";
 import { generateMetadata as generateProfileMetadata } from "@/app/(user)/profile/page";
 import { generateMetadata as generateSubscriptionMetadata } from "@/app/(user)/subscription/page";
 import { generateMetadata as generateUploadMetadata } from "@/app/(user)/upload/page";
@@ -54,6 +55,7 @@ describe("generateMetadata of the pages", () => {
     ["dashboard", generateDashboardMetadata],
     ["profile", generateProfileMetadata],
     ["subscription", generateSubscriptionMetadata],
+    ["letterHistory", generateLettersMetadata],
     ["letterUpload", generateUploadMetadata],
     ["adminAuthorities", generateAuthoritiesMetadata],
     ["adminKnowledgeSources", generateSourcesMetadata],

@@ -11,12 +11,7 @@ import { useRef, type ChangeEvent } from "react";
 
 import { Button } from "@/components/ui/button";
 import { useFileDrop } from "@/features/letters/hooks/useFileDrop";
-
-// Only a help for the file window of the browser. The first bytes of each
-// file decide (letter-file-type.ts).
-const acceptedFileTypes =
-  "image/jpeg,image/png,image/heic,image/heif,application/pdf," +
-  ".jpg,.jpeg,.png,.heic,.heif,.pdf";
+import { acceptedLetterFileTypes } from "@/features/letters/letter-file-type";
 
 /** Props of {@link LetterFilePicker}. */
 export type LetterFilePickerProps = {
@@ -92,7 +87,7 @@ export function LetterFilePicker({
       <input
         ref={fileInputRef}
         type="file"
-        accept={acceptedFileTypes}
+        accept={acceptedLetterFileTypes}
         multiple
         hidden
         data-slot="letter-file-input"

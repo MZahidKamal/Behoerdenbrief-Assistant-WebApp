@@ -17,9 +17,10 @@ import {
   letterSendButtonId,
   useLetterSending,
 } from "@/features/letters/hooks/useLetterSending";
-import type {
-  LetterUploadProblem,
-  LetterUploadState,
+import {
+  pictureDrawingFailedCode,
+  type LetterUploadProblem,
+  type LetterUploadState,
 } from "@/features/letters/letter-upload-store";
 import { ApiError, useApiErrorText } from "@/lib/api";
 
@@ -37,12 +38,18 @@ const errorCodesWithPlanLink = [
 export function useLetterErrorText(): (error: unknown) => string {
   const translateUpload = useTranslations("letterUpload");
   const getApiErrorText = useApiErrorText();
-  // Here this code also means that another upload is not done yet
-  // (API_DESIGN §4.5).
-  return (error) =>
-    error instanceof ApiError && error.code === "rate_limited"
+  return (error) => {
+    const errorCode = error instanceof ApiError ? error.code : null;
+    // This error comes from the browser, so the texts of the API lack it.
+    if (errorCode === pictureDrawingFailedCode) {
+      return translateUpload("pictureDrawingFailedText");
+    }
+    // Here this code also means that another upload is not done yet
+    // (API_DESIGN §4.5).
+    return errorCode === "rate_limited"
       ? translateUpload("uploadRunningText")
       : getApiErrorText(error);
+  };
 }
 
 /** Why the letter was not sent, and what the user can do. */

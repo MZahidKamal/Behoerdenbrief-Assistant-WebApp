@@ -1,9 +1,9 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.51
+**Document Version:** 0.52
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
 > The design team cannot see the code or the other documents. Everything it needs is in this file.
@@ -244,8 +244,8 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 | S-01 Landing page | `/` | planned | planned: design only when the developer asks | `docs/design/S-01/` | `/` is an empty placeholder today |
 | S-02 Legal pages | `/legal/impressum`, `/legal/datenschutz`, `/legal/agb` | planned | planned: design only when the developer asks | `docs/design/S-02/` | Language open (SC-O5) |
 | S-07 Reactivate account | `/reactivate` | planned | planned: design only when the developer asks | `docs/design/S-07/` | |
-| S-10 Upload letter | `/upload` | partly | planned: design only when the developer asks | `docs/design/S-10/` | Built as a basic page (SCREENS §2.4; T-237, T-239, MEMORY D-329) from glass cards, alerts, icon buttons and the progress bar: drop zone and buttons, file list, tips, sending with progress, every error, the unknown result and the success part. Planned: rotate, crop, retake, dragging (T-238) |
-| S-11 Letter history | `/letters` | planned | planned: design only when the developer asks | `docs/design/S-11/` | |
+| S-10 Upload letter | `/upload` | partly | planned: design only when the developer asks | `docs/design/S-10/` | Built as a basic page (SCREENS §2.4; T-237, T-239, MEMORY D-329; T-238, MEMORY D-350) from glass cards, alerts, icon buttons, a dialog and the progress bar: drop zone and buttons, file list with rotate, cut, replace and a drag handle, tips, sending with progress, every error, the unknown result and the success part |
+| S-11 Letter history | `/letters` | partly | planned: design only when the developer asks | `docs/design/S-11/` | Built as a basic page (SCREENS §2.4; T-240, MEMORY D-350) from cards, badges and the page buttons of S-18. Planned: the link from a card to its letter (T-241) |
 | S-12 Letter detail | `/letters/[id]` | planned | planned: design only when the developer asks | `docs/design/S-12/` | Tabs; S-12a header box, translation, letter chat; S-12b reply; S-12c original pages. The most complex page: the developer approves a simple sketch of the arrangement (desktop and phone) before it is built as a basic page (MEMORY D-320) |
 | S-14 Reminder settings | `/notifications` | planned | planned: design only when the developer asks | `docs/design/S-14/` | |
 | S-15 Subscription | `/subscription` | partly | planned: design only when the developer asks | `docs/design/S-15/` | Built as a basic page (SCREENS §2.4) from glass cards, badges and a progress bar: current plan, usage and the read-only part (T-210, MEMORY D-327). Planned: plan cards, payment and invoices (T-311 to T-313) |
@@ -465,10 +465,10 @@ Every user page and admin page first shows the account check: loading (`userRout
 - **"Try again" while the account loads again:** the alert and the button stay; the button is busy (spinner after its text, no icon), keeps the focus, also after a second click, and starts no second request. A status region hidden from view says `userRouteGuard.loadingText`. A second error is read out again. After success the page shows and the focus goes back to the page.
 - **Wide user page (S-08, S-09, S-13, S-16):** the full content width of 1180 px; 32 / 48 / 56 px above the content (below 768 px, from 768 px, from 1024 px), 64 px below it, 32 px between the blocks.
 - **Navigation of the user area (basic part without a design, TASKS T-458, MEMORY D-328):** on every user page except S-08, after the account check and above the read-only banner; not on the auth pages, S-25 and S-16. Its look comes with the final design round; the decision for a bar in place of the sidebar of SCREENS §2.1 is the developer's (2026-12-25).
-  - **Links:** the look of the admin rail (§7.13): a 15 px icon hidden from screen readers and the text; the open page has `aria-current="page"`, weight 500, a light primary fill and a 2 px line. Order: Home (`house`), Subscription (`credit-card`), Profile (`user-round`), and Admin (`shield-user`) only for admins. In the focus order it comes after the site header.
+  - **Links:** the look of the admin rail (§7.13): a 15 px icon hidden from screen readers and the text; the open page has `aria-current="page"`, weight 500, a light primary fill and a 2 px line. Order: Home (`house`), Letters (`mails`), New letter (`file-plus`), Subscription (`credit-card`), Profile (`user-round`), and Admin (`shield-user`) only for admins. In the focus order it comes after the site header.
   - **From 768 px:** a horizontal glass panel in the page, under the site header; not sticky; items wrap to a second line.
   - **Below 768 px:** a bar fixed at the bottom of the window on `--card`, the icon (20 px) above the text (`text-caption`), links at least 48 px high, plus the safe area of the phone. The end of the page and every focused element stay above it. While a text field has the focus it is not shown. In a window under 448 px high it stands in the page.
-  - **Texts:** `userNavigation.navigationLabel` (screen reader name): Main navigation / প্রধান মেনু · `homeLink`: Home / হোম · `newLetterLink` (T-237): New letter / নতুন চিঠি · `subscriptionLink`: Subscription / সাবস্ক্রিপশন · `profileLink`: Profile / প্রোফাইল · `adminLink`: Admin / অ্যাডমিন
+  - **Texts:** `userNavigation.navigationLabel` (screen reader name): Main navigation / প্রধান মেনু · `homeLink`: Home / হোম · `lettersLink` (T-240): Letters / চিঠিপত্র · `newLetterLink` (T-237): New letter / নতুন চিঠি · `subscriptionLink`: Subscription / সাবস্ক্রিপশন · `profileLink`: Profile / প্রোফাইল · `adminLink`: Admin / অ্যাডমিন
 - **Document title of every page (TASKS T-458, MEMORY D-328):** the title text of the page without the app name (SCREENS §2.5).
 
 ### 7.9 S-08 Complete profile — `/complete-profile`
@@ -792,3 +792,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-25 | 0.49 | §6 rows S-08, S-09 and S-15 and §7.10: usage card, message after the profile completion, read-only banner, and the basic page `/subscription` (TASKS T-210, T-211, MEMORY D-327) |
 | 2026-12-25 | 0.50 | §7.8: the navigation of the user area and the document titles; §6 rows site header, S-09 and S-13, and §7.10: the navigation stands above the pages (TASKS T-458, MEMORY D-328) |
 | 2026-12-25 | 0.51 | §3.4: the font files are in the repository; §6 row S-10: built as a basic page; §7.8: menu item "New letter" (TASKS T-460, T-237, T-239, MEMORY D-329) |
+| 2026-12-26 | 0.52 | §6 rows S-10 (rotate, cut, replace, dragging) and S-11 (built as a basic page); §7.8: menu item "Letters" and the icons of both letter items (TASKS T-238, T-240, MEMORY D-350) |

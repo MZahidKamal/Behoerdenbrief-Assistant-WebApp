@@ -13,7 +13,18 @@ import {
   readLetterFileType,
   type LetterFileType,
 } from "@/features/letters/letter-file-type";
-import { prepareLetterFile } from "@/features/letters/letter-picture-drawing";
+import {
+  drawSmallLetterPicture,
+  isDrawnLetterFileType,
+  prepareLetterFile,
+} from "@/features/letters/letter-picture-drawing";
+import {
+  emptyPictureEdit,
+  isPictureEdited,
+  turnPictureRight,
+  type PictureCut,
+  type PictureEdit,
+} from "@/features/letters/letter-picture-edit";
 import { ApiError, UploadResultUnknownError } from "@/lib/api";
 import { registerSessionDataCleanup } from "@/lib/session-data-cleanup";
 
@@ -39,11 +50,18 @@ export const arrivalCheckWaitMilliseconds = [2_000, 3_000, 5_000] as const;
 export type LetterFileEntry = {
   /** Names the entry while its place in the list changes. */
   id: string;
-  /** The file as the user chose it. */
+  /** The file as the user chose it; an edit never changes it. */
   file: File;
   /** The type that the first bytes show. */
   fileType: LetterFileType;
-  /** The address of the picture in the memory; null for a PDF. */
+  /** The rotation and the cut of the user. */
+  edit: PictureEdit;
+  /** The address of the whole picture in the memory; null for a PDF. */
+  pictureUrl: string | null;
+  /**
+   * The address of the picture for the list, with the rotation and the cut.
+   * Null for a PDF, and when an edited picture could not be drawn.
+   */
   previewUrl: string | null;
 };
 
@@ -60,6 +78,16 @@ export type RefusedLetterFile = {
   fileName: string;
   reason: LetterFileRefusalReason;
 };
+
+/** Why a file did not take the place of another; the old one is still there. */
+export type RefusedLetterReplacement = {
+  /** The entry that kept its old file. */
+  entryId: string;
+  reason: LetterFileRefusalReason;
+};
+
+/** The code of the error for an edited photo that could not be drawn. */
+export const pictureDrawingFailedCode = "picture_drawing_failed";
 
 /**
  * Where the letter is on its way. The list changes only while `editing`.
@@ -97,6 +125,8 @@ export type LetterUploadState = {
   entries: readonly LetterFileEntry[];
   /** The refused files of the last choice. */
   refusedFiles: readonly RefusedLetterFile[];
+  /** The refused file of the last replacement, or null. */
+  refusedReplacement: RefusedLetterReplacement | null;
   /** Counts the choices, so the same message is read out again. */
   choiceCount: number;
   /** True while chosen files are checked. */
@@ -118,6 +148,7 @@ export type LetterUploadState = {
 export const emptyLetterUploadState: LetterUploadState = {
   entries: [],
   refusedFiles: [],
+  refusedReplacement: null,
   choiceCount: 0,
   isReadingFiles: false,
   phase: "editing",
@@ -255,6 +286,22 @@ async function checkLetterFile(file: File): Promise<LetterFileCheck> {
   return { fileType, reason: null };
 }
 
+/** Build the fields of an entry for a checked file, without any edit. */
+function createEntryContent(
+  file: File,
+  fileType: LetterFileType,
+): Omit<LetterFileEntry, "id"> {
+  const pictureUrl =
+    fileType === "application/pdf" ? null : URL.createObjectURL(file);
+  return {
+    file,
+    fileType,
+    edit: emptyPictureEdit,
+    pictureUrl,
+    previewUrl: pictureUrl,
+  };
+}
+
 /**
  * Create a store for the files of one new letter. The app uses the one
  * `letterUploadStore`; tests create their own.
@@ -273,7 +320,10 @@ export function createLetterUploadStore() {
   // Looks for the letter once more; set while the result is not known.
   let checkArrivalOnceMore: (() => Promise<void>) | undefined;
   // The files that are ready to send, so a second try draws nothing again.
-  let preparedFiles = new WeakMap<File, Blob>();
+  // Each one belongs to one edit; after another edit it is not used.
+  let preparedFiles = new WeakMap<File, { edit: PictureEdit; blob: Blob }>();
+  // The entries whose small picture is drawn right now.
+  const previewDrawings = new Set<string>();
   const listeners = new Set<() => void>();
 
   function changeState(changedFields: Partial<LetterUploadState>): void {
@@ -290,9 +340,103 @@ export function createLetterUploadStore() {
     }
   }
 
-  function releasePreview({ previewUrl }: LetterFileEntry): void {
-    if (previewUrl !== null) {
+  /** Take the small picture out of the memory, but not the whole one. */
+  function releasePreview({ pictureUrl, previewUrl }: LetterFileEntry): void {
+    if (previewUrl !== null && previewUrl !== pictureUrl) {
       URL.revokeObjectURL(previewUrl);
+    }
+  }
+
+  /** Take both pictures of an entry out of the memory. */
+  function releasePictures(entry: LetterFileEntry): void {
+    releasePreview(entry);
+    if (entry.pictureUrl !== null) {
+      URL.revokeObjectURL(entry.pictureUrl);
+    }
+  }
+
+  function findEntry(entryId: string): LetterFileEntry | undefined {
+    return state.entries.find(({ id }) => id === entryId);
+  }
+
+  /** Give the entries with some fields of one entry changed. */
+  function changeEntry(
+    entryId: string,
+    changedFields: Partial<LetterFileEntry>,
+  ): LetterFileEntry[] {
+    return state.entries.map((entry) =>
+      entry.id === entryId ? { ...entry, ...changedFields } : entry,
+    );
+  }
+
+  /** Give the messages without the ones about this entry. */
+  function getMessagesWithout(
+    entryId: string,
+  ): Pick<LetterUploadState, "problem" | "refusedReplacement"> {
+    const { problem, refusedReplacement } = state;
+    const isProblemGone =
+      problem?.kind === "error" && problem.entryId === entryId;
+    return {
+      problem: isProblemGone ? null : problem,
+      refusedReplacement:
+        refusedReplacement?.entryId === entryId ? null : refusedReplacement,
+    };
+  }
+
+  /**
+   * Draw the small picture of an edited photo. Only one drawing runs for
+   * each entry; when the photo changes meanwhile, it is drawn once more.
+   */
+  async function drawPreview(entryId: string): Promise<void> {
+    if (previewDrawings.has(entryId)) {
+      return;
+    }
+    previewDrawings.add(entryId);
+    // The id of a removed entry never comes back, so a drawing that ends
+    // after a logout finds no entry and shows nothing.
+    let entry = findEntry(entryId);
+    while (entry !== undefined && isPictureEdited(entry.edit)) {
+      const { file, edit } = entry;
+      const smallPicture = await drawSmallLetterPicture(file, edit);
+      entry = findEntry(entryId);
+      if (entry?.file === file && entry.edit === edit) {
+        const previewUrl =
+          smallPicture === null ? null : URL.createObjectURL(smallPicture);
+        changeState({ entries: changeEntry(entryId, { previewUrl }) });
+        releasePreview(entry);
+        break;
+      }
+    }
+    previewDrawings.delete(entryId);
+  }
+
+  /** Give a photo a new edit; its small picture follows a moment later. */
+  function changePicture(
+    entryId: string,
+    getNewEdit: (edit: PictureEdit) => PictureEdit,
+  ): void {
+    const entry = findEntry(entryId);
+    if (
+      state.phase !== "editing" ||
+      entry === undefined ||
+      !isDrawnLetterFileType(entry.fileType)
+    ) {
+      return;
+    }
+    // The edit counts at once, also when "Send" comes before the picture.
+    const edit = getNewEdit(entry.edit);
+    const isEdited = isPictureEdited(edit);
+    changeState({
+      ...getMessagesWithout(entryId),
+      entries: changeEntry(entryId, {
+        edit,
+        previewUrl: isEdited ? entry.previewUrl : entry.pictureUrl,
+      }),
+    });
+    if (isEdited) {
+      void drawPreview(entryId);
+    } else {
+      releasePreview(entry);
     }
   }
 
@@ -317,7 +461,7 @@ export function createLetterUploadStore() {
     transactionNumber: string,
     connection: LetterConnection,
   ): void {
-    state.entries.forEach(releasePreview);
+    state.entries.forEach(releasePictures);
     preparedFiles = new WeakMap();
     changeState({
       ...emptyLetterUploadState,
@@ -327,17 +471,32 @@ export function createLetterUploadStore() {
     connection.onArrived();
   }
 
-  /** Make all files ready, one after the other, so the memory stays small. */
-  async function prepareFiles(): Promise<Blob[]> {
+  /**
+   * Make all files ready, one after the other, so the memory stays small.
+   * Gives null when nothing may be sent: an edited photo could not be drawn,
+   * or the session has ended.
+   */
+  async function prepareFiles(): Promise<Blob[] | null> {
     const startedSessionNumber = sessionNumber;
     const readyFiles: Blob[] = [];
-    for (const { file, fileType } of state.entries) {
-      const readyFile =
-        preparedFiles.get(file) ?? (await prepareLetterFile(file, fileType));
-      if (startedSessionNumber !== sessionNumber) {
-        break;
+    for (const [position, entry] of state.entries.entries()) {
+      const { file, fileType, edit } = entry;
+      const preparedFile = preparedFiles.get(file);
+      let readyFile = preparedFile?.edit === edit ? preparedFile.blob : null;
+      try {
+        readyFile ??= await prepareLetterFile(file, fileType, edit);
+      } catch {
+        // Never the original in its place: it shows what the user cut away.
+        readyFile = null;
       }
-      preparedFiles.set(file, readyFile);
+      if (startedSessionNumber !== sessionNumber) {
+        return null;
+      }
+      if (readyFile === null) {
+        showError(createBrowserCheckError(pictureDrawingFailedCode), position);
+        return null;
+      }
+      preparedFiles.set(file, { edit, blob: readyFile });
       readyFiles.push(readyFile);
     }
     return readyFiles;
@@ -432,10 +591,7 @@ export function createLetterUploadStore() {
         } else {
           newEntries.push({
             id: `letter-file-${nextEntryNumber}`,
-            file,
-            fileType,
-            previewUrl:
-              fileType === "application/pdf" ? null : URL.createObjectURL(file),
+            ...createEntryContent(file, fileType),
           });
           nextEntryNumber += 1;
         }
@@ -443,6 +599,7 @@ export function createLetterUploadStore() {
       changeState({
         entries: [...state.entries, ...newEntries],
         refusedFiles,
+        refusedReplacement: null,
         choiceCount: state.choiceCount + 1,
         isReadingFiles: runningChoices > 0,
       });
@@ -450,29 +607,90 @@ export function createLetterUploadStore() {
     },
 
     /**
-     * Move a file one place up or down. At the end of the list, nothing
-     * changes.
+     * Move a file to another place. A place outside the list changes
+     * nothing.
      *
      * @param entryId - The id of the entry.
-     * @param direction - Up is nearer to the first page.
+     * @param newIndex - The new place; the first page is 0.
      */
-    moveEntry(entryId: string, direction: "up" | "down"): void {
-      const oldIndex = state.entries.findIndex(({ id }) => id === entryId);
-      const newIndex = direction === "up" ? oldIndex - 1 : oldIndex + 1;
+    moveEntry(entryId: string, newIndex: number): void {
+      const movedEntry = findEntry(entryId);
       if (
         state.phase !== "editing" ||
-        oldIndex < 0 ||
+        movedEntry === undefined ||
         newIndex < 0 ||
         newIndex >= state.entries.length
       ) {
         return;
       }
-      const entries = [...state.entries];
-      [entries[oldIndex], entries[newIndex]] = [
-        entries[newIndex],
-        entries[oldIndex],
-      ];
+      const entries = state.entries.filter((entry) => entry !== movedEntry);
+      entries.splice(newIndex, 0, movedEntry);
       changeState({ entries });
+    },
+
+    /**
+     * Turn a photo by 90 degrees to the right; its cut turns with it.
+     *
+     * @param entryId - The id of the entry.
+     */
+    rotateEntry(entryId: string): void {
+      changePicture(entryId, turnPictureRight);
+    },
+
+    /**
+     * Cut a photo. The new cut takes the place of the old one.
+     *
+     * @param entryId - The id of the entry.
+     * @param cut - The part to cut away from each side.
+     */
+    cutEntry(entryId: string, cut: PictureCut): void {
+      changePicture(entryId, ({ rotation }) => ({ rotation, cut }));
+    },
+
+    /**
+     * Put another file in the place of an entry, without rotation and cut.
+     * A refused file changes nothing but the message.
+     *
+     * @param entryId - The id of the entry.
+     * @param file - The new file.
+     * @returns True when the entry has the new file.
+     */
+    async replaceEntry(entryId: string, file: File): Promise<boolean> {
+      if (state.phase !== "editing" || findEntry(entryId) === undefined) {
+        return false;
+      }
+      const startedSessionNumber = sessionNumber;
+      runningChoices += 1;
+      changeState({ isReadingFiles: true });
+      const { fileType, reason } = await checkLetterFile(file);
+      if (startedSessionNumber !== sessionNumber) {
+        return false;
+      }
+      runningChoices -= 1;
+      const isReadingFiles = runningChoices > 0;
+
+      // The entry could be gone, because the list works while a file is read.
+      const oldEntry = findEntry(entryId);
+      if (oldEntry === undefined) {
+        changeState({ isReadingFiles });
+        return false;
+      }
+      if (fileType === null) {
+        changeState({
+          isReadingFiles,
+          refusedFiles: [],
+          refusedReplacement: { entryId, reason },
+          choiceCount: state.choiceCount + 1,
+        });
+        return false;
+      }
+      changeState({
+        ...getMessagesWithout(entryId),
+        isReadingFiles,
+        entries: changeEntry(entryId, createEntryContent(file, fileType)),
+      });
+      releasePictures(oldEntry);
+      return true;
     },
 
     /**
@@ -481,17 +699,15 @@ export function createLetterUploadStore() {
      * @param entryId - The id of the entry.
      */
     removeEntry(entryId: string): void {
-      const removedEntry = state.entries.find(({ id }) => id === entryId);
+      const removedEntry = findEntry(entryId);
       if (state.phase !== "editing" || removedEntry === undefined) {
         return;
       }
-      releasePreview(removedEntry);
+      releasePictures(removedEntry);
       // A message about this file goes away with it.
-      const isProblemGone =
-        state.problem?.kind === "error" && state.problem.entryId === entryId;
       changeState({
+        ...getMessagesWithout(entryId),
         entries: state.entries.filter(({ id }) => id !== entryId),
-        problem: isProblemGone ? null : state.problem,
       });
     },
 
@@ -515,12 +731,13 @@ export function createLetterUploadStore() {
         phase: "preparing",
         problem: null,
         refusedFiles: [],
+        refusedReplacement: null,
         sentPercent: 0,
         isStoppedByUser: false,
       });
 
       const readyFiles = await prepareFiles();
-      if (isSessionOver()) {
+      if (readyFiles === null || isSessionOver()) {
         return;
       }
       const tooLargeFilePosition = readyFiles.findIndex(
@@ -626,7 +843,7 @@ export function createLetterUploadStore() {
       uploadStopper = undefined;
       checkArrivalOnceMore = undefined;
       preparedFiles = new WeakMap();
-      state.entries.forEach(releasePreview);
+      state.entries.forEach(releasePictures);
       changeState(emptyLetterUploadState);
     },
   };

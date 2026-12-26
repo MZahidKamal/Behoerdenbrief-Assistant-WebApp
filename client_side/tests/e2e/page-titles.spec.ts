@@ -30,6 +30,7 @@ function getTitlesByPath(
     "/dashboard": messages.dashboard.title,
     "/profile": messages.profile.title,
     "/subscription": messages.subscription.title,
+    "/letters": messages.letterHistory.title,
     "/upload": messages.letterUpload.title,
     "/admin/authorities": messages.adminAuthorities.title,
     "/admin/sources": messages.adminKnowledgeSources.title,
