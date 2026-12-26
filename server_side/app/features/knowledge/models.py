@@ -107,6 +107,11 @@ class KnowledgeSource(Base):
             "OR (page_count IS NOT NULL AND empty_page_count <= page_count)",
             name="empty_page_count_at_most_page_count",
         ),
+        CheckConstraint("embedding_model <> ''", name="embedding_model_not_empty"),
+        CheckConstraint(
+            "documents_kept_since IS NULL OR source_type = 'url'",
+            name="documents_kept_since_only_for_url",
+        ),
         # Explicit names: the naming convention would name only the first
         # column. The chunks refer to this pair, so a chunk always has the
         # authority of its source.
@@ -157,6 +162,14 @@ class KnowledgeSource(Base):
     page_count: Mapped[int | None] = mapped_column(Integer)
     empty_page_count: Mapped[int | None] = mapped_column(Integer)
     skipped_document_count: Mapped[int | None] = mapped_column(Integer)
+    # Which provider and model made the vectors, for example
+    # "fake/text-multilingual-embedding-002". One source never has the vectors
+    # of two models (RAG §6.1).
+    embedding_model: Mapped[str | None] = mapped_column(Text)
+    # Since when at least one linked PDF lives only from old chunks (RAG §4).
+    documents_kept_since: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True)
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

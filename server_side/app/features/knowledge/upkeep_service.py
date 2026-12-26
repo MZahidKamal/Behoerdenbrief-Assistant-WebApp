@@ -1,15 +1,18 @@
-"""Keeps the storage of the knowledge sources clean (SECURITY §7).
+"""Keeps the knowledge sources fresh and their storage clean (RAG §10).
 
-The daily job deletes files that no source names.
+The hourly job reads web pages again, and the daily job deletes files that
+no source names.
 """
 
 import logging
 from datetime import datetime
+from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.knowledge import repository
 from app.features.knowledge.constants import (
+    MAX_RECRAWLS_PER_RUN,
     MAX_UNUSED_FILE_SHARE,
     MAX_UNUSED_FILES,
     MIN_FILES_FOR_SHARE_CHECK,
@@ -22,6 +25,26 @@ from app.integrations.storage.base import (
 )
 
 logger = logging.getLogger(__name__)
+
+
+async def restart_due_web_pages(
+    database_session: AsyncSession, *, now: datetime
+) -> list[UUID]:
+    """Put a few due web pages back to `pending`, the oldest first.
+
+    The caller commits and then sends the task of each page. When this fails,
+    the job for stuck work sends it later (ARCHITECTURE §7.9).
+
+    Args:
+        database_session: The session of the job.
+        now: The current time.
+
+    Returns:
+        The ids of the pages.
+    """
+    return await repository.restart_due_web_pages(
+        database_session, now=now, limit=MAX_RECRAWLS_PER_RUN
+    )
 
 
 async def delete_unused_source_files(

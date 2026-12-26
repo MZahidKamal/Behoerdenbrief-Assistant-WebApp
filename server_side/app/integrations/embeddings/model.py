@@ -21,6 +21,14 @@ class EmbeddingModel:
     provider_name: str
     model_name: str
 
+    @property
+    def full_name(self) -> str:
+        """Provider and model in one text, for example `fake/example-model`.
+
+        Only vectors with the same full name can be compared (RAG §6.1).
+        """
+        return f"{self.provider_name}/{self.model_name}"
+
 
 def build_embedding_model(settings: Settings) -> EmbeddingModel:
     """Build the provider that the settings name.

@@ -1,9 +1,10 @@
 """Background tasks of the `knowledge` feature (ARCHITECTURE §7.3).
 
-Beat sends the daily job. Its time is in `BEAT_SCHEDULE`
+Beat sends the two periodic jobs. Their times are in `BEAT_SCHEDULE`
 (`app/worker/celery_app.py`).
 """
 
+import logging
 from functools import partial
 from uuid import UUID
 
@@ -21,8 +22,8 @@ from app.features.knowledge.constants import (
 )
 from app.features.knowledge.ingestion_service import (
     IngestionTools,
+    finish_failed_source,
     index_source,
-    record_tokens_of_failed_source,
 )
 from app.features.knowledge.models import KnowledgeSource
 from app.features.knowledge.text_chunking import ChunkSizes
@@ -34,13 +35,21 @@ from app.integrations.storage.supabase import SupabaseStorageAdapter
 from app.worker.background_tasks import create_background_task
 from app.worker.celery_app import (
     DELETE_UNUSED_SOURCE_FILES_TASK_NAME,
+    RECRAWL_DUE_SOURCES_TASK_NAME,
     celery_app,
 )
 from app.worker.task_base import run_async
 
+# Enough for the locks of 5 rows, also when the database is slow. The hard
+# limit of Celery also ends a run that hangs while it sends to Redis.
+RECRAWL_TIMEOUT_SECONDS = 30.0
+RECRAWL_TIME_LIMIT_SECONDS = 4 * 60
+
 # Enough to list and delete many files, also when the storage is slow.
 DELETE_FILES_TIMEOUT_SECONDS = 4 * 60.0
 DELETE_FILES_TIME_LIMIT_SECONDS = 5 * 60
+
+logger = logging.getLogger(__name__)
 
 # All types of sources share one status column, so they are one kind of work.
 # With a kind for each type, the job for stuck work would start the wrong one
@@ -111,14 +120,43 @@ async def _index_source(
     )
 
 
+async def _finish_failed_source(
+    database_session: AsyncSession, knowledge_source_id: UUID, error: Exception
+) -> None:
+    await finish_failed_source(
+        database_session, knowledge_source_id, error, now=SystemClock().now()
+    )
+
+
 index_knowledge_source = create_background_task(
     celery_app,
     name=INDEX_KNOWLEDGE_SOURCE_TASK_NAME,
     work_kind=KNOWLEDGE_SOURCE_INDEXING,
     service_function=_index_source,
-    failure_function=record_tokens_of_failed_source,
+    failure_function=_finish_failed_source,
     timeout_seconds=INDEXING_TIMEOUT_SECONDS,
 )
+
+
+@celery_app.task(
+    name=RECRAWL_DUE_SOURCES_TASK_NAME,
+    shared=False,
+    time_limit=RECRAWL_TIME_LIMIT_SECONDS,
+)
+def recrawl_due_sources() -> None:
+    """Start the web pages that must be read again (RAG §10)."""
+    knowledge_source_ids = run_async(
+        partial(upkeep_service.restart_due_web_pages, now=SystemClock().now()),
+        timeout_seconds=RECRAWL_TIMEOUT_SECONDS,
+    )
+    logger.info(
+        "Due web pages wait for the worker again",
+        extra={"web_page_count": len(knowledge_source_ids)},
+    )
+    # Here the rows are committed, so a worker can start at once (RULES §4.2).
+    # When Redis is down, the job for stuck work sends the tasks later.
+    for knowledge_source_id in knowledge_source_ids:
+        index_knowledge_source.delay(str(knowledge_source_id))
 
 
 @celery_app.task(

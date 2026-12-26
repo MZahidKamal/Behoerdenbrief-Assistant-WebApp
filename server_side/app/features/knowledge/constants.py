@@ -86,6 +86,19 @@ MAX_EMBEDDING_SECONDS: Final = 600.0
 # the save (120). Together these are 1,555 seconds.
 INDEXING_TIMEOUT_SECONDS: Final = 1_700
 
+# A linked PDF that fails again and again for a short time keeps its old chunks
+# only so long. After that its content is too old to trust (RAG §4).
+MAX_KEPT_DOCUMENT_AGE: Final = timedelta(days=30)
+
+# When a web page is read again after a final failure. A try that reaches the
+# embeddings can cost money every time, so it waits longer (RAG §10).
+RECRAWL_WAIT_AFTER_FAILURE: Final = timedelta(days=1)
+RECRAWL_WAIT_AFTER_FAILED_EMBEDDING: Final = timedelta(days=7)
+
+# How many web pages one run of the hourly job starts. One crawl can hold a
+# worker process for many minutes, and letters must not wait behind it.
+MAX_RECRAWLS_PER_RUN: Final = 5
+
 # A file without a source is deleted only when it is older than this. A younger
 # one can belong to an upload that has not saved its row yet (SECURITY §7).
 MIN_UNUSED_FILE_AGE: Final = timedelta(hours=24)

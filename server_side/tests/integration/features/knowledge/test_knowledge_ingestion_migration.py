@@ -26,10 +26,13 @@ pytestmark = [allure.feature("knowledge")]
 
 MIGRATION_STORY = "RULES §9"
 
-# The migration just before the one of this file.
+# The migration before the two of this file, and these two in their order.
 PREVIOUS_MIGRATION_REVISION_ID = "4d7e1b90c6a3"
+INGESTION_MIGRATION_REVISION_ID = "b27c5e90d14f"
+UPKEEP_MIGRATION_REVISION_ID = "c81d4f07a2be"
 
 NEW_COLUMN_NAMES = {"page_count", "empty_page_count", "skipped_document_count"}
+UPKEEP_COLUMN_NAMES = {"embedding_model", "documents_kept_since"}
 
 
 @pytest.fixture
@@ -83,12 +86,33 @@ def _count_chunks(database_url: SecretStr) -> int:
     return asyncio.run(use_own_connection(database_url, count_rows))
 
 
-def test_upgrade_keeps_the_sources_and_leaves_the_counts_empty(
-    alembic_configuration_at_head: Config, emptied_database_url: SecretStr
+@pytest.mark.parametrize(
+    ("old_revision_id", "new_revision_id", "new_column_names"),
+    [
+        pytest.param(
+            PREVIOUS_MIGRATION_REVISION_ID,
+            INGESTION_MIGRATION_REVISION_ID,
+            NEW_COLUMN_NAMES,
+            id="ingestion",
+        ),
+        pytest.param(
+            INGESTION_MIGRATION_REVISION_ID,
+            UPKEEP_MIGRATION_REVISION_ID,
+            UPKEEP_COLUMN_NAMES,
+            id="upkeep",
+        ),
+    ],
+)
+def test_upgrade_keeps_the_sources_and_leaves_new_columns_empty(
+    alembic_configuration_at_head: Config,
+    emptied_database_url: SecretStr,
+    old_revision_id: str,
+    new_revision_id: str,
+    new_column_names: set[str],
 ) -> None:
     allure.dynamic.story(MIGRATION_STORY)
 
-    # Arrange: rows as they were before this migration.
+    # Arrange: rows as they were before the migration.
     asyncio.run(
         _save_sources(
             emptied_database_url,
@@ -98,20 +122,44 @@ def test_upgrade_keeps_the_sources_and_leaves_the_counts_empty(
             },
         )
     )
-    command.downgrade(alembic_configuration_at_head, PREVIOUS_MIGRATION_REVISION_ID)
+    command.downgrade(alembic_configuration_at_head, old_revision_id)
     old_rows = _read_sources(emptied_database_url)
 
     # Act
-    command.upgrade(alembic_configuration_at_head, "head")
+    command.upgrade(alembic_configuration_at_head, new_revision_id)
 
     # Assert: every old value is the same, also `updated_at`.
     new_rows = _read_sources(emptied_database_url)
     assert len(old_rows) == 2
     assert {
-        source_id: {**row, **dict.fromkeys(NEW_COLUMN_NAMES)}
+        source_id: {**row, **dict.fromkeys(new_column_names)}
         for source_id, row in old_rows.items()
     } == {source_id: dict(row) for source_id, row in new_rows.items()}
     assert _count_chunks(emptied_database_url) == 2
+
+
+def test_downgrade_removes_filled_upkeep_columns_and_keeps_rows(
+    alembic_configuration_at_head: Config, emptied_database_url: SecretStr
+) -> None:
+    allure.dynamic.story(MIGRATION_STORY)
+
+    # Arrange
+    source_id = uuid4()
+    asyncio.run(
+        _save_sources(
+            emptied_database_url,
+            {source_id: ("indexed", {"embedding_model": "fake/example-model"})},
+        )
+    )
+
+    # Act
+    command.downgrade(alembic_configuration_at_head, INGESTION_MIGRATION_REVISION_ID)
+
+    # Assert
+    rows = _read_sources(emptied_database_url)
+    assert rows[source_id]["indexing_status"] == "indexed"
+    assert UPKEEP_COLUMN_NAMES.isdisjoint(rows[source_id])
+    assert _count_chunks(emptied_database_url) == 1
 
 
 def test_downgrade_gives_rows_with_a_new_error_code_an_old_one(

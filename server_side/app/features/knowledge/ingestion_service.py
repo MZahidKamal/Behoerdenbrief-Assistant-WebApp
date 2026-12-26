@@ -17,7 +17,7 @@ import logging
 from collections.abc import Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass, field
-from datetime import timedelta
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -37,6 +37,9 @@ from app.features.knowledge.application_settings_service import (
 from app.features.knowledge.constants import (
     MAX_CHUNKS_PER_SOURCE,
     MAX_EMBEDDING_SECONDS,
+    MAX_KEPT_DOCUMENT_AGE,
+    RECRAWL_WAIT_AFTER_FAILED_EMBEDDING,
+    RECRAWL_WAIT_AFTER_FAILURE,
     IndexingStatus,
     KnowledgeSourceErrorCode,
     KnowledgeSourceType,
@@ -86,8 +89,9 @@ class IngestionTools:
         storage_adapter: Holds the files of PDF sources.
         malware_scanner: Scans every file before it is read.
         web_crawler: Fetches web pages and their linked PDFs.
-        build_embedding_model: Builds the embedding model of the settings. It
-            is called only when there is something to embed.
+        build_embedding_model: Builds the embedding model of the settings, once
+            for each run. A missing setting stops only a source that needs new
+            vectors.
         chunk_sizes: The sizes of the chunks.
         clock: Tells the time of the save.
     """
@@ -156,6 +160,8 @@ class _SourceContent:
     storage_path: str | None = field(repr=False)
     text_content: str | None = field(repr=False)
     content_hash: str | None
+    embedding_model: str | None
+    documents_kept_since: datetime | None
 
     @classmethod
     def from_source(cls, knowledge_source: KnowledgeSource) -> _SourceContent:
@@ -168,7 +174,25 @@ class _SourceContent:
             storage_path=knowledge_source.storage_path,
             text_content=knowledge_source.text_content,
             content_hash=knowledge_source.content_hash,
+            embedding_model=knowledge_source.embedding_model,
+            documents_kept_since=knowledge_source.documents_kept_since,
         )
+
+    def can_keep_old_chunks(self, current_model: str | None, now: datetime) -> bool:
+        # Vectors of two models never stand in one source. Without a provider
+        # setting there is no current model, and then nothing new is embedded.
+        if current_model is not None and self.embedding_model != current_model:
+            return False
+        return not _are_documents_kept_too_long(self.documents_kept_since, now)
+
+
+def _are_documents_kept_too_long(
+    documents_kept_since: datetime | None, now: datetime
+) -> bool:
+    return (
+        documents_kept_since is not None
+        and now - documents_kept_since >= MAX_KEPT_DOCUMENT_AGE
+    )
 
 
 @dataclass(kw_only=True)
@@ -248,7 +272,17 @@ async def _index_content(
     authority = await require_authority_by_id(database_session, content.authority_id)
     recrawl_interval = timedelta(days=await get_recrawl_interval_days(database_session))
 
-    read_source = await _read_source(database_session, content, tools)
+    embedding_model, setting_problem = _find_embedding_model(tools)
+    current_model = None if embedding_model is None else embedding_model.full_name
+
+    read_source = await _read_source(
+        database_session,
+        content,
+        tools,
+        can_keep_old_chunks=content.can_keep_old_chunks(
+            current_model, tools.clock.now()
+        ),
+    )
     if not read_source.chunk_count and not read_source.kept_addresses:
         raise DocumentNotUsableError(KnowledgeSourceErrorCode.EMPTY_CONTENT)
     if read_source.chunk_count > MAX_CHUNKS_PER_SOURCE:
@@ -291,6 +325,15 @@ async def _index_content(
                 page_count=page_count,
                 empty_page_count=empty_page_count,
                 skipped_document_count=read_source.skipped_document_count,
+                # Without new vectors, the ones that stay keep their model.
+                embedding_model=(
+                    current_model if new_chunks else content.embedding_model
+                ),
+                documents_kept_since=(
+                    content.documents_kept_since or indexed_at
+                    if read_source.kept_addresses
+                    else None
+                ),
             ),
         )
         if paid_tokens is not None:
@@ -300,7 +343,10 @@ async def _index_content(
     old_chunk_counts = await repository.count_chunks_by_source(
         database_session, [knowledge_source_id]
     )
-    if new_hash == content.content_hash and old_chunk_counts:
+    # The same text with another model needs new vectors. Without a provider
+    # setting nobody can say so, and the source stays as it is.
+    has_current_model = current_model in {None, content.embedding_model}
+    if new_hash == content.content_hash and old_chunk_counts and has_current_model:
         await save(None, None)
         return
 
@@ -309,7 +355,16 @@ async def _index_content(
         await save([], None)
         return
 
-    embedding_model = _build_embedding_model(tools, knowledge_source_id)
+    if embedding_model is None:
+        # The text names only the setting, never its value.
+        logger.error(
+            "No embedding model for a knowledge source",
+            extra={
+                "knowledge_source_id": knowledge_source_id,
+                "setting_problem": setting_problem,
+            },
+        )
+        raise DocumentNotUsableError(KnowledgeSourceErrorCode.EMBEDDING_FAILED)
     used_tokens = UsedTokens()
 
     def count_paid_tokens() -> PaidTokens:
@@ -340,30 +395,78 @@ async def _index_content(
         raise _build_ingestion_error(error, count_paid_tokens()) from error
 
 
-async def record_tokens_of_failed_source(
-    database_session: AsyncSession, knowledge_source_id: UUID, error: Exception
+async def finish_failed_source(
+    database_session: AsyncSession,
+    knowledge_source_id: UUID,
+    error: Exception,
+    *,
+    now: datetime,
 ) -> None:
-    """Record the tokens that a finally failed run has used (ARCHITECTURE §7.3).
+    """Save what belongs to a final failure (ARCHITECTURE §7.3).
 
-    The task calls it in the transaction that sets the source to `failed`.
+    The task calls it in the transaction that sets the source to `failed`:
+
+    1. An infected source loses all its content, so nothing of it can come
+       back while it is indexed again (SECURITY §8).
+    2. A web page gets the time of its next try.
+    3. The tokens that the run has used are recorded.
 
     Args:
         database_session: The session of the failure step.
         knowledge_source_id: The id of the source.
         error: The last error of the task.
+        now: The current time.
     """
+    # The row can belong to another run or be good by now. So its own status
+    # and code decide, not the error of this run.
+    failed_source = await repository.get_source_by_id_for_update(
+        database_session, knowledge_source_id
+    )
+    if (
+        failed_source is not None
+        and failed_source.indexing_status == IndexingStatus.FAILED
+    ):
+        is_infected = (
+            failed_source.error_code == KnowledgeSourceErrorCode.MALWARE_DETECTED
+        )
+        # The page was read and has no text, and its PDFs are kept too long. So
+        # everything that is left of it is too old.
+        has_only_old_documents = (
+            failed_source.error_code == KnowledgeSourceErrorCode.EMPTY_CONTENT
+            and _are_documents_kept_too_long(failed_source.documents_kept_since, now)
+        )
+        if is_infected or has_only_old_documents:
+            await repository.remove_all_content(database_session, failed_source)
+        if failed_source.source_type == KnowledgeSourceType.URL:
+            failed_source.next_crawl_at = now + (
+                RECRAWL_WAIT_AFTER_FAILED_EMBEDDING
+                if failed_source.error_code == KnowledgeSourceErrorCode.EMBEDDING_FAILED
+                else RECRAWL_WAIT_AFTER_FAILURE
+            )
+            await database_session.flush()
+
     if isinstance(error, IngestionFailedError) and error.paid_tokens.input_tokens:
         await _record_tokens(database_session, knowledge_source_id, error.paid_tokens)
 
 
 async def _read_source(
-    database_session: AsyncSession, content: _SourceContent, tools: IngestionTools
+    database_session: AsyncSession,
+    content: _SourceContent,
+    tools: IngestionTools,
+    *,
+    can_keep_old_chunks: bool,
 ) -> _ReadSource:
     # The database checks that each type has exactly its own content.
     if content.source_url is not None:
-        return await _read_web_page(
-            database_session, content, content.source_url, tools
+        # Without an old address, no linked PDF can be kept.
+        old_addresses = (
+            await repository.list_document_urls(
+                database_session, content.knowledge_source_id
+            )
+            if can_keep_old_chunks
+            else set[str]()
         )
+        return await _read_web_page(content, content.source_url, tools, old_addresses)
     if content.storage_path is not None:
         document = await _read_stored_pdf(
             database_session, content, content.storage_path, tools
@@ -410,14 +513,11 @@ async def _read_stored_pdf(
 
 
 async def _read_web_page(
-    database_session: AsyncSession,
     content: _SourceContent,
     page_address: str,
     tools: IngestionTools,
+    old_addresses: set[str],
 ) -> _ReadSource:
-    old_addresses = await repository.list_document_urls(
-        database_session, content.knowledge_source_id
-    )
     read_source = _ReadSource()
     skipped_document_count = 0
 
@@ -533,23 +633,15 @@ def _is_safe_link(address: str) -> bool:
         return False
 
 
-def _build_embedding_model(
-    tools: IngestionTools, knowledge_source_id: UUID
-) -> EmbeddingModel:
+def _find_embedding_model(
+    tools: IngestionTools,
+) -> tuple[EmbeddingModel | None, str | None]:
+    # The current model, or the problem of the setting. A missing setting must
+    # not stop a source that needs no new vectors.
     try:
-        return tools.build_embedding_model()
+        return tools.build_embedding_model(), None
     except InvalidSettingsError as error:
-        # The text names only the setting, never its value.
-        logger.error(  # noqa: TRY400  (the traceback says nothing more)
-            "No embedding model for a knowledge source",
-            extra={
-                "knowledge_source_id": knowledge_source_id,
-                "setting_problem": str(error),
-            },
-        )
-        raise DocumentNotUsableError(
-            KnowledgeSourceErrorCode.EMBEDDING_FAILED
-        ) from None
+        return None, str(error)
 
 
 async def _embed_documents(

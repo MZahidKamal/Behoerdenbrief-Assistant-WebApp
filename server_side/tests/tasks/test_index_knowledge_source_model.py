@@ -484,10 +484,12 @@ def _check_source(
         } == {chunk for chunk in old_chunks if chunk[1] in expectation.kept_links}
         return
 
-    # Nothing of a run that did not end well is saved.
-    assert after.chunks == old_chunks
-    assert after.content_hash == (None if was_changed else before.content_hash)
-    assert after.counts == ((None, None, None) if was_changed else before.counts)
+    # Nothing of a run that did not end well is saved, and an infected source
+    # loses everything.
+    is_empty = was_changed or after.error_code == "malware_detected"
+    assert after.chunks == (() if is_empty else old_chunks)
+    assert after.content_hash == (None if is_empty else before.content_hash)
+    assert after.counts == ((None, None, None) if is_empty else before.counts)
     if after.status == "pending":
         assert was_changed
         return
