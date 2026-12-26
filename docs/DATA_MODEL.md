@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.41
+**Document Version:** 0.43
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -142,6 +142,7 @@ erDiagram
     letter_chat_messages {
         uuid id PK
         uuid letter_id FK
+        bigint message_sequence
     }
     reply_documents {
         uuid id PK
@@ -648,11 +649,14 @@ Known limit: the database cannot read the header, so it cannot see whether the n
 | `id` | uuid | no | Primary key |
 | `letter_id` | uuid | no | → `letters.id`; unique (one preview per letter) |
 | `bengali_preview_encrypted` | bytea | yes | Current Bengali reply preview |
-| `open_questions_encrypted` | bytea | yes | Information the user should still add (JSON list before encryption, RAG §7.5) |
+| `open_questions_encrypted` | bytea | yes | Information the user should still add (JSON list before encryption, RAG §7.5). No open question is an encrypted empty list, not `NULL` |
+| `text_changed_at` | timestamptz | yes | When the content of the text changed. Decides whether a draft is outdated (API_DESIGN §4.6, MEMORY D-336) |
 | `generation_status` | text | no | `queued`, `processing`, `ready`, `failed` |
-| `error_code` | text | yes | |
+| `error_code` | text | yes | `invalid_llm_output`, `llm_unavailable`, `internal_error` |
 | `work_start_count` | integer | no | Starts of the background work, default `0` (§11) |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+Checks: `error_code` is set exactly when the status is `failed`. The text and the open questions are both set exactly when it is `ready`. `text_changed_at` is set exactly when the text is set. So the service saves the text, the questions, the time and the status `ready` in one `UPDATE`.
 
 #### `letter_chat_messages`
 
@@ -660,6 +664,7 @@ Known limit: the database cannot read the header, so it cannot see whether the n
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
 | `letter_id` | uuid | no | → `letters.id` |
+| `message_sequence` | bigint | no | Order of the messages; always made by the database (identity), unique. A question and its answer are saved in one transaction, so `created_at` gives no order. Never part of an API answer |
 | `sender_role` | text | no | `user`, `assistant` |
 | `chat_kind` | text | no | `explanation` (letter chat next to the translation, PRD E-14) or `reply` (reply chat, PRD R-02) |
 | `message_text_encrypted` | bytea | yes | Message; `NULL` while an assistant answer is still being generated |
@@ -670,6 +675,11 @@ Known limit: the database cannot read the header, so it cannot see whether the n
 | `answer_basis` | text | yes | Assistant answers: `official_sources`, `letter`, `both`, `not_found` (RAG §7.5); `NULL` for user messages and unfinished answers |
 | `source_references` | jsonb | no | Assistant answers: knowledge chunk ids, source titles and URLs used (public information); empty list otherwise |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+Checks:
+- A user message is `ready` with start count 0. It has a text, and no basis, no error, no source and no changed preview.
+- An answer has its text and its basis exactly when it is `ready`, and an `error_code` (`invalid_llm_output`, `llm_unavailable`, `internal_error`) exactly when it is `failed`. Before `ready` it has no source and no changed preview. So the service saves the whole answer and the status `ready` in one `UPDATE`.
+- `source_references` is a JSON array. `official_sources` and `both` need at least one source.
 
 #### `reply_documents`
 
@@ -682,12 +692,12 @@ Holds both the single current **draft** and all **locked versions** of a letter'
 | `document_status` | text | no | `draft`, `locked`, `sent` |
 | `version_number` | integer | yes | `NULL` for the draft; 1, 2, 3 … when locked |
 | `generation_status` | text | no | `queued`, `processing`, `ready`, `failed` |
-| `error_code` | text | yes | |
+| `error_code` | text | yes | `invalid_llm_output`, `llm_unavailable`, `pdf_rendering_failed`, `internal_error` |
 | `work_start_count` | integer | no | Starts of the generation, default `0` (§11) |
 | `german_text_encrypted` | bytea | yes | German letter text |
-| `pdf_storage_path` | text | yes | Encrypted PDF in the private bucket |
+| `pdf_storage_path` | text | yes | Encrypted PDF in the private bucket `replies`; unique, not empty |
 | `delivery_method` | text | yes | `download`, `email` (how the version was locked) |
-| `generation_requested_at` | timestamptz | yes | When the current generation was requested; the draft is outdated if the preview changed later (API_DESIGN §4.6) |
+| `generation_requested_at` | timestamptz | no | When the current generation was requested; the draft is outdated if `reply_previews.text_changed_at` is later (API_DESIGN §4.6) |
 | `locked_at` | timestamptz | yes | |
 | `downloaded_at` | timestamptz | yes | Last download |
 | `emailed_at` | timestamptz | yes | Last successful email |
@@ -695,6 +705,15 @@ Holds both the single current **draft** and all **locked versions** of a letter'
 | `email_delivery_start_count` | integer | no | Starts of the email sending, default `0` (§11). An own count, because the email is another kind of work than the generation |
 | `sent_on` | date | yes | Sending date entered by the user |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+Checks:
+- A draft has no version number, no delivery method, no lock time, no download, no email, no email status, email start count 0 and no sending date.
+- A locked or sent document has a version number from 1, a delivery method and a lock time, and its generation is `ready`.
+- The text and the path of the PDF are always set together, and `ready` needs both. A draft keeps the old ones while a new generation runs or has failed. `error_code` is set exactly when the generation `failed`.
+- `sent_on` is set exactly when the document is `sent`. Its rule against `locked_at` depends on the time zone and stays in the service.
+- Delivery method `email` needs an email status. The email status `sent` needs `emailed_at`.
+
+Two triggers protect a locked or sent document, and the update that locks a draft (§5, §9).
 
 ### 3.7 Feature `notifications`
 
@@ -1006,7 +1025,12 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | At most one draft per letter (R-05) | Partial unique index on `reply_documents(letter_id)` where `document_status = 'draft'` |
 | Draft has no version number; locked and sent documents have one (R-08) | `CHECK ((document_status = 'draft') = (version_number IS NULL))` |
 | Version numbers are unique per letter and assigned only on lock: v1, v2, … (R-08) | Unique index on `(letter_id, version_number)`; `replies.service` assigns `MAX + 1` inside the locking transaction |
-| A locked document's text and PDF never change; only `locked → sent`, `sent_on`, `downloaded_at`, `emailed_at`, `email_delivery_status`, `email_delivery_start_count` and `updated_at` may change, `updated_at` also alone (R-06, R-07, R-09) | Database trigger rejecting other updates; `replies.service` |
+| A locked document is the exact letter that the user got (R-06, R-07, R-09). One update does exactly one of two things: **use** (`locked → sent`, `sent_on`, `downloaded_at`, `emailed_at`, `email_delivery_status`, `email_delivery_start_count`), or a **new encryption key** (`german_text_encrypted` and `pdf_storage_path` together and nothing else: another key version, the same length, another path in the same folder). `updated_at` may always change, also alone. A draft can change or become locked, never directly sent. The update that locks it changes neither the text, the PDF path nor the generation (`generation_status`, `generation_requested_at`, `error_code`, `work_start_count`), so the user gets exactly the PDF that the user has seen, and only a draft that was already `ready` can be locked (R-06) | The trigger function `reject_locked_document_change()` (§9, MEMORY D-336); `replies.service`; T-349 compares the content of text and PDF |
+| A locked document is deleted only with its letter; a draft can be deleted alone (E-09) | The trigger function `reject_locked_document_delete()` |
+| The files of all reply documents are deleted with the letter: their paths are read before the rows are gone (H-04, H-05) | `letters.service`, `users.service` |
+| A new key and a restart of stuck work never make a draft outdated; only a changed preview text does (R-05) | `reply_previews.text_changed_at`; `replies.service` sets it only when the content changes |
+| At most one waiting or running answer per letter and chat, also with two clicks at the same moment (R-02, E-14) | Partial unique index on `letter_chat_messages(letter_id, chat_kind)`; the service turns its error into `409 invalid_state` |
+| The history shows the highest version number of a letter, and whether exactly this version is sent (H-01) | `replies.service.get_latest_versions`, one query for the whole page |
 | The German letter is never edited directly; a new generation replaces the draft (R-05) | No API to edit German text; `replies.service` |
 | Effective deadline = `user_deadline` if set, otherwise `extracted_deadline`; changing it reschedules reminders (E-07) | `letters.service` → `notifications.service` |
 | Changing the reminder days in the settings cancels the scheduled reminders of all open deadlines and creates new ones (N-03) | `users.service` → `notifications.service` |
@@ -1078,8 +1102,9 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `mcp_access_tokens` | `created_by_admin_user_id` | Foreign key index |
 | `letter_pages` | `(letter_id, page_number)` (unique); `storage_path` (unique) | Page order, also the foreign key index; no shared file |
 | `letter_explanations` | `letter_id` (unique) | One explanation per letter, also the foreign key index |
-| `letter_chat_messages` | `(letter_id, created_at)` | Chat display; chat limit count (both chats count together, MEMORY D-254) |
-| `reply_documents` | `(letter_id)` partial where draft (unique); `(letter_id, version_number)` (unique) | Draft and version rules |
+| `reply_previews` | `letter_id` (unique) | One preview per letter, also the foreign key index |
+| `letter_chat_messages` | `(letter_id, message_sequence)`; `message_sequence` (unique); `(letter_id, chat_kind)` partial where `queued` or `processing` (unique) | Chat display in order; chat limit count (both chats count together, MEMORY D-254); one open answer per chat |
+| `reply_documents` | `(letter_id)` partial where draft (unique); `(letter_id, version_number)` (unique); `pdf_storage_path` (unique) | Draft and version rules; newest version in the history; a file belongs to one document |
 | `reminders` | `(remind_on, reminder_status)`; `(letter_id, remind_on)` (unique) | Daily reminder job; no duplicates |
 | `subscriptions` | `(subscription_status, current_period_end)` for trial jobs; `(user_id, subscription_status)`; `user_id` partial where `is_trial` (unique); `stripe_subscription_id` (unique); `(plan_id, plan_price_id)`; `(id, user_id)` (unique) | Read-only check; one trial; webhooks; foreign key index for plan and price; target of the pair key of `invoices` (§4) |
 | `plans` | `plan_type` partial where `plan_type = 'trial' AND is_active` (unique); `stripe_product_id` (unique) | One active trial plan; one plan per Stripe product |
@@ -1105,6 +1130,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `llm_tool_calls` (T-157) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; the two trigger functions already have no rights (T-111); RLS is enabled, not forced (MEMORY D-217) |
 | `knowledge_sources`, `knowledge_chunks`, `application_settings` (T-167 – T-169) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-218) |
 | `letters`, `letter_pages`, `letter_explanations`, `letter_translations` (T-212 – T-214, T-407) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-222) |
+| `reply_previews`, `letter_chat_messages`, `reply_documents` (T-245 – T-247) | Rights on the tables and on `letter_chat_messages_message_sequence_seq` are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_locked_document_change()` and `reject_locked_document_delete()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-336) |
 | `plans`, `plan_prices`, `subscriptions`, `invoices`, `stripe_events` (T-202, T-203) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-223) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
@@ -1127,9 +1153,9 @@ Storage bucket access rules: SECURITY.md.
 | Local and test | `alembic upgrade head` against the local development database (`postgres`) or `behoerdenbrief_assistant_webapp_testdb` |
 | Initial data | Never inside migrations; created by the seed command (§12) |
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
-| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` they are `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`) and `reject_header_version_delete_on_letter_header_versions` (`BEFORE DELETE`; MEMORY D-334), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`), on `knowledge_sources` it is `set_updated_at_on_knowledge_sources`, on `knowledge_chunks` it is `reject_update_on_knowledge_chunks` (`BEFORE UPDATE`), on `application_settings` it is `set_updated_at_on_application_settings`, on `letters` it is `set_updated_at_on_letters`, on `plans`, `subscriptions` and `invoices` they are `set_updated_at_on_<table>`, `reject_delete_on_<table>` and `reject_update_on_<table>` (`BEFORE UPDATE OF plan_type`, `OF user_id, is_trial` and `OF user_id, subscription_id`), on `plan_prices` they are `reject_update_on_plan_prices` (`BEFORE UPDATE OF plan_id, price_amount_cents, currency`) and `reject_delete_on_plan_prices`, on `stripe_events` they are `reject_delete_before_retention_period_on_stripe_events` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_stripe_events` (MEMORY D-223). `letter_pages`, `letter_explanations` and `letter_translations` have no trigger (MEMORY D-222) |
+| Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` they are `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`) and `reject_header_version_delete_on_letter_header_versions` (`BEFORE DELETE`; MEMORY D-334), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`), on `knowledge_sources` it is `set_updated_at_on_knowledge_sources`, on `knowledge_chunks` it is `reject_update_on_knowledge_chunks` (`BEFORE UPDATE`), on `application_settings` it is `set_updated_at_on_application_settings`, on `letters` it is `set_updated_at_on_letters`, on `plans`, `subscriptions` and `invoices` they are `set_updated_at_on_<table>`, `reject_delete_on_<table>` and `reject_update_on_<table>` (`BEFORE UPDATE OF plan_type`, `OF user_id, is_trial` and `OF user_id, subscription_id`), on `plan_prices` they are `reject_update_on_plan_prices` (`BEFORE UPDATE OF plan_id, price_amount_cents, currency`) and `reject_delete_on_plan_prices`, on `stripe_events` they are `reject_delete_before_retention_period_on_stripe_events` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_stripe_events` (MEMORY D-223). On `reply_previews` and `letter_chat_messages` it is `set_updated_at_on_<table>`, on `reply_documents` they are `set_updated_at_on_reply_documents`, `reject_locked_document_change_on_reply_documents` (`BEFORE UPDATE`) and `reject_locked_document_delete_on_reply_documents` (`BEFORE DELETE`; MEMORY D-336). `letter_pages`, `letter_explanations` and `letter_translations` have no trigger (MEMORY D-222) |
 | Foreign key to a later table | `add_knowledge_sources_table` (T-167) also adds the foreign key of `token_usages.knowledge_source_id`. Its downgrade removes this key and then sets the column to `NULL`, because the sources are gone and an old id would stop the next upgrade (MEMORY D-218). `add_letters_table` (T-212) does the same for `transactions.letter_id` (MEMORY D-222) |
-| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). The billing tables use all three functions, and their downgrades keep them (MEMORY D-223). `reject_delete()` does not fire on `TRUNCATE`, which only the test cleanup uses. `public.reject_header_version_change()` and `public.reject_header_version_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_letter_header_versions_table` (T-404) and dropped by its downgrade (MEMORY D-334) |
+| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). The billing tables use all three functions, and their downgrades keep them (MEMORY D-223). `reject_delete()` does not fire on `TRUNCATE`, which only the test cleanup uses. `public.reject_header_version_change()` and `public.reject_header_version_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_letter_header_versions_table` (T-404) and dropped by its downgrade (MEMORY D-334). `public.reject_locked_document_change()` and `public.reject_locked_document_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_reply_documents_table` (T-247) and dropped by its downgrade (MEMORY D-336) |
 
 ## 10. ORM Models
 
@@ -1178,7 +1204,7 @@ Only these transitions are allowed; services reject all others.
 | `users.account_status` | `registered → verified → active`; `active → deleted`; `deleted → verified` (reactivation, no trial; the address is entered again); `deleted → purged` (no way back) |
 | `data_exports.export_status` | `queued → processing → ready → expired`; `queued → failed`; `processing → failed` |
 | `letters.processing_status` | `queued → processing → ready`; `queued → failed`; `processing → failed`; `failed → queued` (retry, only for retryable error codes, API_DESIGN §4.5; not for `authority_not_supported` or `transaction_limit_reached`); `ready → processing` and `failed → processing` for `authority_not_supported` (authority changed by the user, step `analysing`, PRD E-09, E-10) |
-| `reply_previews.generation_status`, `letter_chat_messages.processing_status`, `reply_documents.generation_status` | `queued → processing → ready`; `queued → failed`; `processing → failed`; a failed item can be requested again (new `queued`) |
+| `reply_previews.generation_status`, `letter_chat_messages.processing_status`, `reply_documents.generation_status` | `queued → processing → ready`; `queued → failed`; `processing → failed`; a failed item can be requested again (new `queued`). A `ready` draft of a German letter can be requested again too, and keeps its old text and PDF until the new ones are ready |
 | `reply_documents.document_status` | `draft → locked → sent` (no way back) |
 | `reply_documents.email_delivery_status` | `NULL → queued` ("Email me" or first "send again"); `queued → sent`; `queued → failed`; `failed → queued` and `sent → queued` ("send again", API_DESIGN §4.6) |
 | `knowledge_sources.indexing_status` | `pending → processing → indexed`; `pending → failed`; `processing → failed`; `indexed → pending` and `failed → pending` (edit or re-crawl) |
@@ -1205,6 +1231,7 @@ Only these transitions are allowed; services reject all others.
 - Every new request for the work sets it to `0` together with the waiting status: a retry by the user, an edit or re-crawl of a source, a changed authority, "send again".
 - A row in `processing` whose advisory lock is free was left by a worker that died, and it may start again. The lock is no column: Postgres frees it at the end of the transaction or of the connection.
 - Open work whose `updated_at` is older than 15 minutes and whose lock is free is stuck, and its task is sent again (MEMORY D-274). This restart changes only `updated_at`, never the status or the start count. So every table here needs `updated_at` with its trigger (§1); all six have it. The job compares it with the time of the database.
+- The shared code sets the last status in an `UPDATE` of its own, after the service function. `reply_previews` and `letter_chat_messages` refuse a text without `ready`. So their service functions set the result and `ready` in one `UPDATE`; the shared code accepts that (tested in T-245 and T-246). The email needs `emailed_at` before the status `sent` (T-247).
 
 ## 12. Seed Data
 
@@ -1278,3 +1305,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-26 | 0.40 | `knowledge_sources`: `page_count`, `empty_page_count` and `skipped_document_count` with four rules, two more error codes (§3.3, ERD); one row in `token_usages` for each indexing run (§3.4) (T-184 – T-186, MEMORY D-330) |
 | 2026-12-26 | 0.41 | `knowledge_sources`: `embedding_model` and `documents_kept_since` with two rules (§3.3, ERD), two rules in §5; audit entry of "re-index" (§3.10); §12: the job for stuck work starts the seeded sources (T-187 – T-190, MEMORY D-331) |
 | 2026-12-26 | 0.42 | `letter_header_versions`: the four checks and the two updates that the trigger allows (§3.5), one foreign key over letter and owner (§4), a rule (§5), the unique pair of `letters` (§7), rights (§8), the delete trigger and two functions (§9) (T-404, MEMORY D-334) |
+| 2026-12-26 | 0.43 | The three reply tables: `text_changed_at`, `message_sequence`, `generation_requested_at` never `NULL`, and their checks (§3.6, ERD text); rules (§5), indexes (§7), rights (§8), triggers and two functions (§9), result and `ready` in one `UPDATE` (§11) (T-245 – T-247, MEMORY D-336) |

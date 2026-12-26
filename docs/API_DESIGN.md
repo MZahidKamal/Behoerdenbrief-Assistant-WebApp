@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.50
+**Document Version:** 0.53
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -746,7 +746,7 @@ Access: User. Paginated (§1.6). The optional filter `upload_key` (a UUID) shows
 }
 ```
 
-Newest first, then by id. `effective_deadline` is the date of the user, else the one of the AI. `latest_version_number` is `null` without a reply version; until the reply table exists (T-247) it is always `null`, and `is_sent` always `false`.
+Newest first, then by id. `effective_deadline` is the date of the user, else the one of the AI. `latest_version_number` is the highest version number of the letter, and `null` without a version; a draft is not a version. `is_sent` belongs to exactly this newest version: with v1 sent and v2 only locked, the values are `2` and `false`.
 
 #### `GET /api/v1/letters/{letter_id}` — Letter with explanation
 
@@ -949,10 +949,11 @@ Access: User. One response for preview, chat, draft and versions; poll while any
 
 - For a letter that is not `ready` yet, the response is `200` with `preview: null`, empty `messages`, `draft: null`, empty `versions`.
 - `preview` is `null` if no preview was ever requested (e.g., `reply_needed = false`).
-- `chat.messages` are oldest first, all messages of the letter (small, limited by plan).
+- `preview.updated_at` is the time when its text changed (`reply_previews.text_changed_at`), and `null` while there is no text.
+- `chat.messages` are oldest first, all messages of the letter (small, limited by plan). The order comes from the column `message_sequence`, because a question and its answer have the same `created_at`. The number itself is never in an answer.
 - Assistant messages have `answer_basis` (`official_sources`, `letter`, `both`, `not_found`) and `sources` (`title`, `url`, `is_still_available`) of the official sources used (RAG §7.5); user messages have `null` and an empty list. `answer_basis = not_found` → the frontend shows a small "not found in official sources" mark under the answer (PRD R-02).
 - `draft` is `null` when there is no current draft. The German text is never returned as editable text; it is shown only as PDF (PRD R-04, R-05).
-- `draft.is_outdated` is `true` when the Bengali preview changed after the draft generation was requested (`reply_previews.updated_at > generation_requested_at`); the frontend warns "generate again", but locking is still allowed (PRD R-05).
+- `draft.is_outdated` is `true` when the text of the Bengali preview changed after the draft generation was requested (`reply_previews.text_changed_at > generation_requested_at`); the frontend warns "generate again", but locking is still allowed (PRD R-05). The column `updated_at` of the table never decides this: a new encryption key and a restart of stuck work change it too (MEMORY D-336).
 - `versions` are sorted by `version_number`.
 
 #### `POST /api/v1/letters/{letter_id}/reply/preview` — Create the Bengali preview
@@ -1591,3 +1592,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-26 | 0.50 | §5.3: the rules of `reindex`; a daily job deletes files without a source, in place of `delete_source_files` (T-187, T-189, MEMORY D-331) |
 | 2026-12-26 | 0.51 | §5.3: `searchable_until`, until when the search uses a web page (T-201, MEMORY D-352) |
 | 2026-12-26 | 0.52 | §1.12: an address of the header has at most 200 characters, limits for the name of the receiver (100) and the quote of a deadline (300) (T-221, MEMORY D-334) |
+| 2026-12-26 | 0.53 | §4.5: `latest_version_number` and `is_sent` of the history have real values, and `is_sent` belongs to the newest version; §4.6: `is_outdated` and `preview.updated_at` use `text_changed_at`, order of the chat messages (T-245 – T-247, MEMORY D-336) |

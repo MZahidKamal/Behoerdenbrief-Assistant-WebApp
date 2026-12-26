@@ -13,6 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from app.features.letters.constants import LetterProcessingStatus
 from app.features.transactions.models import Transaction
 from tests.factories.authorities import build_authority
+from tests.factories.replies import build_reply_document
 from tests.support.authenticated_requests import NOW, assert_problem
 from tests.support.database_rows import save_and_commit_rows
 from tests.support.letter_requests import (
@@ -219,13 +220,20 @@ async def test_list_letters_needs_the_same_number_of_queries_for_every_page(
 ) -> None:
     allure.dynamic.story("API_DESIGN §1.6")
 
-    # Arrange: six letters, each with its own authority. The first request
-    # writes the last activity, so it is not measured.
+    # Arrange: six letters, each with its own authority and two versions. The
+    # first request writes the last activity, so it is not measured.
     user_id, header = await save_letter_user(test_database_engine, signing_key)
     for _ in range(6):
         authority = build_authority()
         await save_and_commit_rows(test_database_engine, authority)
-        await save_letter(test_database_engine, user_id, authority_id=authority.id)
+        letter_id, _ = await save_letter(
+            test_database_engine, user_id, authority_id=authority.id
+        )
+        await save_and_commit_rows(
+            test_database_engine,
+            build_reply_document(letter_id, "sent"),
+            build_reply_document(letter_id, "locked", version_number=2),
+        )
     await server_error_client.get(LETTERS_ROUTE_PATH, headers=header)
 
     # Act
@@ -240,6 +248,113 @@ async def test_list_letters_needs_the_same_number_of_queries_for_every_page(
 
     # Assert
     assert counts[0] == counts[1]
+
+
+@pytest.mark.parametrize(
+    ("documents", "latest_version_number", "is_sent"),
+    [
+        pytest.param([], None, False, id="no-reply"),
+        pytest.param([("draft", None)], None, False, id="only-a-draft"),
+        pytest.param([("locked", 1)], 1, False, id="one-locked"),
+        pytest.param([("sent", 1)], 1, True, id="one-sent"),
+        pytest.param([("sent", 1), ("draft", None)], 1, True, id="sent-and-draft"),
+        pytest.param([("sent", 1), ("locked", 2)], 2, False, id="only-old-one-sent"),
+        pytest.param([("locked", 1), ("sent", 2)], 2, True, id="only-new-one-sent"),
+        # The number decides, not the order of saving and not the text order.
+        pytest.param([("sent", 10), ("locked", 9)], 10, True, id="other-order"),
+    ],
+)
+async def test_list_letters_shows_the_newest_version_and_whether_it_is_sent(
+    documents: list[tuple[str, int | None]],
+    latest_version_number: int | None,
+    is_sent: bool,
+    server_error_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(HISTORY_STORY)
+
+    # Arrange
+    user_id, header = await save_letter_user(test_database_engine, signing_key)
+    letter_id, _ = await save_letter(test_database_engine, user_id)
+    for document_status, version_number in documents:
+        await save_and_commit_rows(
+            test_database_engine,
+            build_reply_document(
+                letter_id, document_status, version_number=version_number
+            ),
+        )
+
+    # Act
+    response = await server_error_client.get(LETTERS_ROUTE_PATH, headers=header)
+
+    # Assert
+    [item] = response.json().get("items")
+    assert item.get("latest_version_number") == latest_version_number
+    assert item.get("is_sent") is is_sent
+
+
+async def test_list_letters_keeps_the_versions_of_many_letters_apart(
+    server_error_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(HISTORY_STORY)
+
+    # Arrange: letter number n has n versions. Only the newest version of every
+    # second letter is sent.
+    user_id, header = await save_letter_user(test_database_engine, signing_key)
+    expected_values: dict[str, tuple[int | None, bool]] = {}
+    for version_count in range(8):
+        letter_id, _ = await save_letter(test_database_engine, user_id)
+        is_sent = version_count > 0 and version_count % 2 == 0
+        for version_number in range(1, version_count + 1):
+            is_newest = version_number == version_count
+            await save_and_commit_rows(
+                test_database_engine,
+                build_reply_document(
+                    letter_id,
+                    "sent" if is_newest and is_sent else "locked",
+                    version_number=version_number,
+                ),
+            )
+        expected_values[str(letter_id)] = (version_count or None, is_sent)
+
+    # Act
+    response = await server_error_client.get(LETTERS_ROUTE_PATH, headers=header)
+
+    # Assert
+    values = {
+        item.get("id"): (item.get("latest_version_number"), item.get("is_sent"))
+        for item in response.json().get("items")
+    }
+    assert values == expected_values
+
+
+async def test_list_letters_never_shows_versions_of_another_user(
+    server_error_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story(OWNERSHIP_STORY)
+
+    # Arrange: only the letter of the other user has a version.
+    user_id, header = await save_letter_user(test_database_engine, signing_key)
+    other_user_id, _ = await save_letter_user(test_database_engine, signing_key)
+    letter_id, _ = await save_letter(test_database_engine, user_id)
+    other_letter_id, _ = await save_letter(test_database_engine, other_user_id)
+    await save_and_commit_rows(
+        test_database_engine, build_reply_document(other_letter_id, "sent")
+    )
+
+    # Act
+    response = await server_error_client.get(LETTERS_ROUTE_PATH, headers=header)
+
+    # Assert
+    [item] = response.json().get("items")
+    assert item.get("id") == str(letter_id)
+    assert item.get("latest_version_number") is None
+    assert item.get("is_sent") is False
 
 
 async def test_list_letters_leaves_out_a_letter_that_is_just_deleted(

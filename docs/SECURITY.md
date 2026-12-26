@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.57
+**Document Version:** 0.59
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -128,6 +128,8 @@ Provider disk encryption (Supabase, Render) is an additional layer **(verify)**,
 1. Add the new key to `ENCRYPTION_KEYS`, set `ENCRYPTION_KEY_CURRENT_VERSION` to it, redeploy.
 2. New writes use the new key; old values stay readable.
 3. Run `start_reencryption`; the `reencrypt_with_current_key` task rewrites all columns and files in batches. In a table whose content may never change (`letter_header_versions`), a trigger allows this update only when the key version in the first byte is different, the length is the same and no other column changes; the task compares the content itself before it writes (DATA_MODEL §3.5, MEMORY D-334).
+   - A locked reply document changes its text and its PDF together, in one `UPDATE` (DATA_MODEL §5, MEMORY D-336). The database cannot see the key of a file, but it sees the key of the text. So its trigger accepts a new PDF path only together with a new key of the text, and only in the same folder.
+   - The order is: upload the PDF with the new key to a new path; read both files and both texts back and compare them; update the row; delete the old file only after the commit. A crash then leaves at most one file too many, never a row without its file.
 4. When the task reports zero old values, remove the old key.
 
 Rotate immediately if a key may have leaked; otherwise review yearly.
@@ -576,3 +578,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-26 | 0.56 | §7: the daily job for files without a source and its safety brake; §8: an infected source loses all its chunks (T-187, T-188, MEMORY D-331) |
 | 2026-12-26 | 0.57 | §10a.1: the tools of the letter chat, the check for a tool that needs an authority, who pays the tokens; §10a.2: how the authority of an MCP client is handled; the query limit is a constant (T-198, T-223, MEMORY D-333) |
 | 2026-12-26 | 0.58 | §5.3: what a trigger allows when a new key rewrites a header version (T-404, MEMORY D-334) |
+| 2026-12-26 | 0.59 | §5.3: text and PDF of a locked reply document get a new key together, and the order of the steps (T-247, MEMORY D-336) |

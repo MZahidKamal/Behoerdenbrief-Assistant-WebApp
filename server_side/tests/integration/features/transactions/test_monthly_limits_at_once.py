@@ -4,8 +4,7 @@ Each check runs in its own real connection to the TestDB, like two requests.
 """
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable
-from contextlib import suppress
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
@@ -37,15 +36,16 @@ from tests.support.database_rows import (
     add_subscription_of_user,
     count_rows,
 )
-from tests.support.knowledge_requests import wait_until_a_statement_waits
+from tests.support.sessions_at_once import (
+    MAXIMUM_WAIT_SECONDS,
+    run_second_while_first_is_open,
+)
 
 pytestmark = [allure.feature("transactions")]
 
 LIMIT_AT_ONCE_STORY = "PRD B-07"
 
 NOW = datetime(2026, 5, 15, 10, 0, tzinfo=UTC)
-# No deadlock and no endless wait can stop the whole run.
-MAXIMUM_WAIT_SECONDS = 20
 
 
 @pytest.fixture
@@ -106,31 +106,6 @@ async def _set_authority(
     return True
 
 
-async def _run_second_while_first_is_open(
-    engine: AsyncEngine,
-    first_session: AsyncSession,
-    second: Awaitable[bool],
-    *,
-    first_commits: bool,
-) -> tuple[bool, bool]:
-    # Start the second check while the first transaction is open. Wait until it
-    # is blocked or has ended, then end the first one. Give the second result
-    # and whether it had to wait.
-    second_task = asyncio.ensure_future(second)
-    waiting_task = asyncio.create_task(wait_until_a_statement_waits(engine))
-    await asyncio.wait({second_task, waiting_task}, return_when=asyncio.FIRST_COMPLETED)
-    has_waited = not second_task.done()
-    waiting_task.cancel()
-    with suppress(asyncio.CancelledError):
-        await waiting_task
-
-    if first_commits:
-        await first_session.commit()
-    else:
-        await first_session.rollback()
-    return await second_task, has_waited
-
-
 @pytest.mark.parametrize("first_commits", [True, False], ids=["commit", "rollback"])
 async def test_two_uploads_never_share_the_last_free_place(
     test_database_session: AsyncSession, engine: AsyncEngine, first_commits: bool
@@ -152,7 +127,7 @@ async def test_two_uploads_never_share_the_last_free_place(
         create_session() as second_session,
     ):
         first_passed = await _upload(first_session, user_id)
-        second_passed, second_has_waited = await _run_second_while_first_is_open(
+        second_passed, second_has_waited = await run_second_while_first_is_open(
             engine,
             first_session,
             _upload(second_session, user_id),
@@ -192,7 +167,7 @@ async def test_two_letters_never_share_the_last_place_of_an_authority(
         create_session() as second_session,
     ):
         first_passed = await _set_authority(first_session, first_id, authority_id)
-        second_passed, second_has_waited = await _run_second_while_first_is_open(
+        second_passed, second_has_waited = await run_second_while_first_is_open(
             engine,
             first_session,
             _set_authority(second_session, second_id, authority_id),
@@ -254,7 +229,7 @@ async def test_uploads_of_two_users_do_not_wait_for_each_other(
         create_session() as second_session,
     ):
         await _upload(first_session, first_user_id)
-        second_passed, second_has_waited = await _run_second_while_first_is_open(
+        second_passed, second_has_waited = await run_second_while_first_is_open(
             engine,
             first_session,
             _upload(second_session, second_user_id),

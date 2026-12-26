@@ -1419,8 +1419,9 @@ export interface components {
          *         reply_needed: Whether the letter wants a reply, or `None` when it is
          *             not known yet.
          *         latest_version_number: The number of the newest reply version, or
-         *             `None` when there is no reply.
-         *         is_sent: Whether the user has sent the reply.
+         *             `None` when there is no version yet. A draft is not a version.
+         *         is_sent: Whether the user has sent exactly this newest version. An
+         *             older version that was sent does not count.
          *         created_at: When the letter was uploaded.
          */
         LetterListItemResponse: {

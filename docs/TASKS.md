@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.08
+**Document Version:** 2.09
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2521,6 +2521,7 @@ Total: 464 tasks.
   - Depends on: T-233
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.4
   - Learn: Safe deletion while work is running
+  - Note: The rows of the reply disappear with the letter (`CASCADE`), but their files do not. Read the `pdf_storage_path` of all its reply documents, the draft and every version, before the rows are gone, and delete these files in the bucket `replies` (MEMORY D-336)
   - Note: The letter can be deleted while its upload still stores files. The upload looks for its letter again at the end, deletes all its files when the letter is gone and answers `404 not_found`. So the deletion here needs no lock against the upload (MEMORY D-225)
   - Note: The key of the upload is a column of the letter and disappears with it. An upload with this key after the deletion makes a new letter, which counts again. So the row must really be deleted here; a row that stays with its key would give back the deleted letter (MEMORY D-227)
 
@@ -2664,28 +2665,29 @@ Total: 464 tasks.
 
 ### M13 Reply
 
-- [ ] **T-245** · Table `reply_previews`
+- [x] **T-245** · Table `reply_previews`
   - Part: backend
-  - Done when: Migration and model; integration test
+  - Done when: Migration and model; text and open questions exactly when the status is `ready`; `text_changed_at` exactly with the text, for the outdated draft; integration tests
   - Depends on: T-212
-  - Read: DATA_MODEL `reply_previews`
+  - Read: DATA_MODEL `reply_previews`; MEMORY D-336
   - Learn: One preview per letter
+  - Note: Done on 2026-12-26 with 6 checks (MEMORY D-336)
 
-- [ ] **T-246** · Table `letter_chat_messages`
+- [x] **T-246** · Table `letter_chat_messages`
   - Part: backend
-  - Done when: Migration and model with `chat_kind` (`explanation`, `reply`); integration test
+  - Done when: Migration and model with `chat_kind` (`explanation`, `reply`); `message_sequence` from the database orders the messages; checks for user messages and answers; a partial unique index allows one open answer per letter and chat; integration tests, also with two sessions at the same moment
   - Depends on: T-245
-  - Read: DATA_MODEL `letter_chat_messages`; MEMORY D-254
+  - Read: DATA_MODEL `letter_chat_messages`; MEMORY D-254, D-336
   - Learn: Storing a conversation
+  - Note: Done on 2026-12-26 with 14 checks (MEMORY D-336)
 
-- [ ] **T-247** · Table `reply_documents`
+- [x] **T-247** · Table `reply_documents`
   - Part: backend
-  - Done when: Migration and model with the partial unique index (one draft), checks and the trigger that protects locked versions; integration tests
+  - Done when: Migration and model with the partial unique index (one draft), checks, and two triggers: a locked version changes only by its use or by a new key for text and PDF path together, and it is deleted only with its letter; the letter history shows the newest version and whether exactly it is sent; integration and API tests
   - Depends on: T-245
-  - Read: DATA_MODEL `reply_documents`, §5, §11
+  - Read: DATA_MODEL `reply_documents`, §5, §9, §11; MEMORY D-336
   - Learn: Protecting finished records with triggers
-  - Note: Decided (MEMORY D-334): the trigger also lets `german_text_encrypted` of a locked document change for a new key, as on `letter_header_versions`: the first byte (key version) is different, the length is the same, and nothing else changes. No session switch. Look at `reject_header_version_change()` in `add_letter_header_versions_table`. Not covered by this decision: `pdf_storage_path`. An upload never overwrites a file, so a PDF with a new key gets a new path. Ask the reviewer how the trigger allows that
-  - Note: The letter history always answers `latest_version_number: null` and `is_sent: false`, because there was no reply table (`list_letters` in `features/letters/service.py`). This task reads both from the new table, with one query per page of the list (MEMORY D-225)
+  - Note: Done on 2026-12-26 with 18 checks. The open point about `pdf_storage_path` is closed: a new path needs a new key of the text in the same update, and the same folder. The history reads both values with one query for the whole page (MEMORY D-336)
 
 - [ ] **T-248** · Prompt and schema: reply preview
   - Part: backend
@@ -2707,6 +2709,7 @@ Total: 464 tasks.
   - Depends on: T-247, T-248, T-249
   - Read: ARCHITECTURE §7.2 step 1; RAG §7.3
   - Learn: Chaining background tasks
+  - Note: Register the `BackgroundWorkKind` of `reply_previews` (example: `PREVIEW_WORK_KIND` in `test_reply_previews_table.py`). The service function saves text, open questions, `text_changed_at` and the status `ready` in one `UPDATE`; the checks refuse a text before `ready`. No open question is an encrypted empty list, not `NULL`. `text_changed_at` is set only when the content changes, never with a new key (MEMORY D-336)
 
 - [ ] **T-251** · `GET /letters/{letter_id}/reply`
   - Part: backend
@@ -2714,6 +2717,7 @@ Total: 464 tasks.
   - Depends on: T-250
   - Read: API_DESIGN §4.6
   - Learn: One read endpoint for a whole screen
+  - Note: `preview.updated_at` comes from `text_changed_at`, not from the column `updated_at`. The messages are ordered by `message_sequence`, and this number is never in the answer. `letters.service` imports `replies.service`, so `replies.service` must not import `letters.service`: the reply state needs the letter and gets a module of its own, like `billing/overview_service.py` (MEMORY D-336)
 
 - [ ] **T-252** · `POST /letters/{letter_id}/reply/preview`
   - Part: backend
@@ -2737,6 +2741,7 @@ Total: 464 tasks.
   - Learn: Tools that read or change the user's own data, and why they must never reach MCP
   - Note: The input class of `update_reply_preview` checks the text with the same shared rules as a normal preview update, never with a copy of them. A wrong text gives `invalid_tool_input`; there is no new error code. The tool does not set `preview_was_updated` and `ToolScope` gets no chat message id: the chat service sets the mark (T-257, MEMORY D-076)
   - Note: Add both tools to `TOOL_NAMES_BY_STEP`: `get_letter_details` for the letter chat and the reply chat, `update_reply_preview` only for the reply chat. The handlers get `ToolScope` and `ToolResources`, and both definitions have `needs_authority=False` (MEMORY D-333). `tests/unit/test_tool_registry.py` compares the tools of every step with a fixed list
+  - Note: `update_reply_preview` sets `text_changed_at` only when the new text is different from the old one. An update with the same text must not make the draft outdated (MEMORY D-336)
 
 - [ ] **T-255** · `POST …/reply/chat-messages`
   - Part: backend
@@ -2745,6 +2750,7 @@ Total: 464 tasks.
   - Read: API_DESIGN §4.6; PRD R-02, R-12
   - Learn: Limits and validation for chat
   - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted. Use the cleaning function of `integrations/llm/prompt_building.py` (still private; this task makes it public), not a second one (MEMORY D-075)
+  - Note: Save the question and its waiting answer in one transaction, but flush the question first and then the answer. SQLAlchemy does not promise the order of database numbers for several rows of one flush, and `message_sequence` orders the chat. A second click at the same moment breaks the index `uq_letter_chat_messages_open_answer`; the service turns exactly this error into `409 invalid_state`, and then the second question is not saved and not counted (MEMORY D-336)
 
 - [ ] **T-256** · Task `answer_reply_chat_message`
   - Part: backend
@@ -2754,6 +2760,7 @@ Total: 464 tasks.
   - Learn: Asynchronous chat
   - Note: Reply chat and letter chat share `letter_chat_messages.processing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its service function by `chat_kind` (one task per status column, RULES §4.4, MEMORY D-274). This task builds it so that T-416 only adds its kind of chat.
   - Note: No lock and no uncommitted transaction row while a tool runs: commit the status step before the loop, and lock nothing until it has ended. The scope names the payer as `TransactionTokenPayer`; a chat without its transaction is an error. The search tool records its own tokens (MEMORY D-333)
+  - Note: Register the `BackgroundWorkKind` of `letter_chat_messages` (example: `CHAT_WORK_KIND` in `test_letter_chat_messages_table.py`). The service function saves text, `answer_basis`, sources, `preview_was_updated` and the status `ready` in one `UPDATE`; the checks refuse a part of them before `ready` (MEMORY D-336)
 
 - [ ] **T-257** · Chat answers: basis, sources and preview flag
   - Part: backend
@@ -2762,6 +2769,7 @@ Total: 464 tasks.
   - Read: RAG §7.5, §8.2; DATA_MODEL `letter_chat_messages`; PRD R-02
   - Learn: Showing where an AI answer comes from
   - Note: The chat service sets `preview_was_updated` from the result of the tool-calling loop: `true` when `update_reply_preview` ran with success (T-165, MEMORY D-076)
+  - Note: A check of the table needs at least one source for `official_sources` and `both`. First remove unknown source ids. When the model names one of these two and no known source is left, the answer is invalid output: one retry, then the fallback model, then `invalid_llm_output` (RAG §8.1). The code never changes the basis itself, because `letter` or `not_found` would then say something about the text that nobody checked. With `letter` and `not_found`, sources are not an error (MEMORY D-336)
 
 - [ ] **T-258** · Retry a failed chat answer
   - Part: backend
@@ -2769,6 +2777,7 @@ Total: 464 tasks.
   - Depends on: T-257
   - Read: API_DESIGN §4.6
   - Learn: Retry without double counting
+  - Note: A retry sets the failed answer back to `queued`, so it also breaks the index `uq_letter_chat_messages_open_answer` when another answer of this chat is waiting or running. The service turns this error into `409 invalid_state`, as in T-255 (MEMORY D-336)
 
 - [ ] **T-259** **[Check K-15]** · WeasyPrint system packages
   - Part: backend
@@ -2811,6 +2820,7 @@ Total: 464 tasks.
   - Depends on: T-258, T-261, T-263, T-131
   - Read: API_DESIGN §4.6; ARCHITECTURE §7.2 step 4
   - Learn: Replacing a draft safely
+  - Note: Register the `BackgroundWorkKind` of the document generation (example: `GENERATION_WORK_KIND` in `test_reply_documents_table.py`). Text and PDF path change together in one `UPDATE`. A new PDF gets a new path, and the old file is deleted only after the commit. While a new generation runs or after it failed, the draft keeps its old text and PDF. Two first clicks at the same moment break the index `uq_reply_documents_draft`; the service turns this error into `409 invalid_state` (MEMORY D-336)
 
 - [ ] **T-265** · Outdated draft and chat blocking
   - Part: backend
@@ -2818,6 +2828,7 @@ Total: 464 tasks.
   - Depends on: T-264
   - Read: API_DESIGN §4.6; PRD R-05
   - Learn: Avoiding race conditions
+  - Note: `is_outdated` compares `reply_previews.text_changed_at` with `generation_requested_at`, never `updated_at`. Test that a new encryption key and a restart of stuck work do not make a draft outdated (API_DESIGN §4.6, MEMORY D-336)
 
 - [ ] **T-266** · Draft PDF preview
   - Part: backend
@@ -2833,6 +2844,7 @@ Total: 464 tasks.
   - Depends on: T-265
   - Read: API_DESIGN §4.6; DATA_MODEL §5; PRD R-06–R-08
   - Learn: Turning a draft into an unchangeable record
+  - Note: The database refuses two versions with the same number and every later change. The update that locks the draft may set only `document_status`, `version_number`, `delivery_method`, `locked_at`, `downloaded_at` and the email columns; the trigger refuses a change of the text, the PDF path or the generation. A draft that is not `ready` cannot be locked, so check this first and answer `409 invalid_state`. For `email`, the lock sets the email status `queued` in the same `UPDATE` (MEMORY D-336)
   - Note: `create_download_token` does not check the ownership; this endpoint checks it first (MEMORY D-215)
 
 - [ ] **T-268** · Version download and sent date
@@ -2863,6 +2875,7 @@ Total: 464 tasks.
   - Depends on: T-267, T-270, T-126
   - Read: API_DESIGN §4.6; SECURITY §14a
   - Learn: Reliable delivery with retries
+  - Note: Register a second `BackgroundWorkKind` for the email status (example: `EMAIL_WORK_KIND` in `test_reply_documents_table.py`): it stays `queued` while the work runs (`running_status`), because there is no `processing`, and it ends with `sent` (`done_status`). The status column can be `NULL`, so mypy needs a `cast`. The service function sets `emailed_at` before the work ends, because the status `sent` needs it (MEMORY D-336)
 
 - [ ] **T-272** · Send a version again
   - Part: backend
@@ -2939,6 +2952,7 @@ Total: 464 tasks.
   - Depends on: T-280
   - Read: ARCHITECTURE §7.1 step 10; DATA_MODEL §5; PRD E-09
   - Learn: Redoing part of a pipeline safely when the user corrects the AI
+  - Note: Read the `pdf_storage_path` of the draft before its row is deleted, and delete the file in the bucket `replies` after the commit. The delete trigger lets a draft go alone, but never a locked or sent version (MEMORY D-336)
 
 - [ ] **T-282** · Authority change after `authority_not_supported`
   - Part: backend
@@ -3431,6 +3445,7 @@ Total: 464 tasks.
   - Read: ARCHITECTURE §7.4
   - Learn: Deleting data across features
   - Note: An upload can still run while the account is deleted. It saves its rows first and its files after them, and it checks the account only at its start. So this task must find a letter that appears after the deletion began, for example with a second look at the end (MEMORY D-225)
+  - Note: As in T-234, read the `pdf_storage_path` of all reply documents of the account, drafts and versions, before the rows are gone, and delete these files in the bucket `replies`. A locked version cannot be deleted alone, only together with its letter. T-343 reuses this (MEMORY D-336)
 
 - [ ] **T-339** · Data export: table and endpoints
   - Part: backend
@@ -3511,7 +3526,9 @@ Total: 464 tasks.
   - Depends on: T-348, T-127, T-131
   - Read: SECURITY §5.3
   - Learn: Rotating keys without downtime
-  - Note: Decided (MEMORY D-334): on `letter_header_versions` (T-404) and `reply_documents` (T-247) a trigger allows the update only with another key version in the first byte, the same length and no other changed column. So update only this one column, and only rows with an old key. The database cannot see the content: decrypt the new value and compare it with the old text before the update. Write the JSON text back as it was, because a new form can have another length
+  - Note: Decided (MEMORY D-334): on `letter_header_versions` (T-404) a trigger allows the update only with another key version in the first byte, the same length and no other changed column. So update only this one column, and only rows with an old key. The database cannot see the content: decrypt the new value and compare it with the old text before the update. Write the JSON text back as it was, because a new form can have another length
+  - Note: Decided (MEMORY D-336): on a locked or sent row of `reply_documents` the trigger allows `german_text_encrypted` and `pdf_storage_path` only together, in one `UPDATE`, with no other changed column; for the text the same rule as above holds. Order: upload the PDF with the new key to a new path in the same folder, compare both texts and both files, update the row, delete the old file only after the commit (SECURITY §5.3). Do the same for a draft
+  - Note: A new key never changes `reply_previews.text_changed_at`, or every draft would look outdated (MEMORY D-336)
 
 - [ ] **T-350** · Frontend: delete account
   - Part: frontend
@@ -3995,3 +4012,4 @@ Total: 464 tasks.
 | 2026-12-26 | 2.06 | T-221, T-403 and T-404 done (one package, MEMORY D-334), each with a corrected "Done when"; the open point of the re-encryption is decided in T-404, T-247 and T-349 (still open in T-247: the path of a PDF); Notes in T-222, T-231, T-405 (dropped values are counted) and T-409 (limits) |
 | 2026-12-26 | 2.07 | T-406, T-224 and T-228 done (one package, MEMORY D-335), each with a corrected "Done when"; T-408: "Done when" names the checks of T-406, and the open point of a very long translation; Notes in T-225, T-226, T-230, T-231 (which functions to use) and T-354 (what the code does not check) |
 | 2026-12-26 | 2.08 | Notes in T-231 (a dropped due date asks the user to check the letter) and T-354 (every way to object and its time limit) (MEMORY D-335) |
+| 2026-12-26 | 2.09 | T-245, T-246 and T-247 done (one package, MEMORY D-336), each with a corrected "Done when"; the open point about the path of a PDF is closed; Notes in T-234, T-281 and T-338 (delete the PDF files), T-250, T-256, T-264 and T-271 (background work, one `UPDATE`), T-251, T-254 and T-265 (`text_changed_at`), T-255 and T-258 (one open answer), T-257 (a basis without a source), T-267 (lock) and T-349 (new key for text and PDF together) |

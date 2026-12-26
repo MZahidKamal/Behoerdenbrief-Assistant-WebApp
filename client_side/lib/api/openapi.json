@@ -2898,7 +2898,7 @@
           "created_at"
         ],
         "title": "LetterListItemResponse",
-        "description": "One letter in the history (API_DESIGN §4.5).\n\nAttributes:\n    id: The letter id.\n    authority: The authority, or `None` until the AI has recognised it.\n    transaction_number: The number that the user sees.\n    processing_status: The state of the background work.\n    effective_deadline: The valid date: the one of the user, else the one\n        of the AI.\n    reply_needed: Whether the letter wants a reply, or `None` when it is\n        not known yet.\n    latest_version_number: The number of the newest reply version, or\n        `None` when there is no reply.\n    is_sent: Whether the user has sent the reply.\n    created_at: When the letter was uploaded."
+        "description": "One letter in the history (API_DESIGN §4.5).\n\nAttributes:\n    id: The letter id.\n    authority: The authority, or `None` until the AI has recognised it.\n    transaction_number: The number that the user sees.\n    processing_status: The state of the background work.\n    effective_deadline: The valid date: the one of the user, else the one\n        of the AI.\n    reply_needed: Whether the letter wants a reply, or `None` when it is\n        not known yet.\n    latest_version_number: The number of the newest reply version, or\n        `None` when there is no version yet. A draft is not a version.\n    is_sent: Whether the user has sent exactly this newest version. An\n        older version that was sent does not count.\n    created_at: When the letter was uploaded."
       },
       "LetterPageContentType": {
         "type": "string",

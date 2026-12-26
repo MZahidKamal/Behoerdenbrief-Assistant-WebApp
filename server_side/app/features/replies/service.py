@@ -1,0 +1,56 @@
+"""Business rules of the `replies` feature that other features use.
+
+The service of the `letters` feature imports this module. So this module must
+never import `letters.service`: that would be a circle. A function that needs
+both goes into a module of its own, like `billing/overview_service.py`.
+"""
+
+from collections.abc import Collection
+from dataclasses import dataclass
+from uuid import UUID
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.features.replies import repository
+from app.features.replies.constants import DocumentStatus
+
+
+@dataclass(frozen=True, kw_only=True)
+class LatestReplyVersion:
+    """The newest locked version of the reply to one letter.
+
+    Attributes:
+        version_number: The highest version number of the letter.
+        is_sent: Whether the user has sent exactly this version. An older
+            version that was sent does not count.
+    """
+
+    version_number: int
+    is_sent: bool
+
+
+async def get_latest_versions(
+    database_session: AsyncSession, letter_ids: Collection[UUID]
+) -> dict[UUID, LatestReplyVersion]:
+    """Return the newest locked version of letters, with one query for all.
+
+    The caller has checked before that the letters belong to the user.
+
+    Args:
+        database_session: The session of the current request.
+        letter_ids: The letters.
+
+    Returns:
+        The newest version per letter id. A letter with no reply, or with only
+        a draft, is missing.
+    """
+    latest_versions = await repository.list_latest_versions(
+        database_session, letter_ids
+    )
+    return {
+        letter_id: LatestReplyVersion(
+            version_number=version_number,
+            is_sent=document_status == DocumentStatus.SENT,
+        )
+        for letter_id, (version_number, document_status) in latest_versions.items()
+    }
