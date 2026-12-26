@@ -2388,7 +2388,7 @@
           "failed"
         ],
         "title": "IndexingStatus",
-        "description": "The state of the background work on a source (DATA_MODEL §11).\n\nThe search uses only sources that are `INDEXED` (RAG §6.1)."
+        "description": "The state of the background work on a source (DATA_MODEL §11).\n\nThe status alone never hides a source from the search: its good chunks stay\nwhile it is read again, and after most failures (RAG §6.1)."
       },
       "KnowledgeSourceCreateRequest": {
         "properties": {
