@@ -26,8 +26,8 @@ from app.features.letters.answer_checks import (
     cut_text,
     has_enough_bengali,
     has_visible_text,
+    keep_known_ids,
     read_answer_date,
-    read_answer_id,
     tidy_line,
 )
 from app.features.letters.constants import (
@@ -195,7 +195,7 @@ def check_explanation_answer(
         for action, answer_action in zip(required_actions, shown_actions, strict=True)
     )
 
-    used_knowledge_ids = _keep_known_ids(answer.used_knowledge_ids, knowledge_ids)
+    used_knowledge_ids = keep_known_ids(answer.used_knowledge_ids, knowledge_ids)
     # The model named its sources, and all of them are invented.
     has_only_unknown_ids = bool(answer.used_knowledge_ids) and not used_knowledge_ids
 
@@ -259,18 +259,6 @@ def _find_filled_documents(answer: RequiredActionAnswer) -> list[str]:
     return [
         document for document in answer.needed_documents if has_visible_text(document)
     ]
-
-
-def _keep_known_ids(
-    named_ids: Sequence[str], knowledge_ids: Sequence[UUID]
-) -> tuple[UUID, ...]:
-    # In the order of the blocks, so the best source stands first.
-    read_ids = {read_answer_id(named_id) for named_id in named_ids}
-    return tuple(
-        knowledge_id
-        for knowledge_id in dict.fromkeys(knowledge_ids)
-        if knowledge_id in read_ids
-    )
 
 
 def _read_confidence(confidence_text: str | None) -> ExplanationConfidenceLevel:

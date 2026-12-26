@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.09
+**Document Version:** 2.11
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2689,12 +2689,13 @@ Total: 464 tasks.
   - Learn: Protecting finished records with triggers
   - Note: Done on 2026-12-26 with 18 checks. The open point about `pdf_storage_path` is closed: a new path needs a new key of the text in the same update, and the same folder. The history reads both values with one query for the whole page (MEMORY D-336)
 
-- [ ] **T-248** · Prompt and schema: reply preview
+- [x] **T-248** · Prompt and schema: reply preview
   - Part: backend
-  - Done when: `reply_preview_v1.md` and `ReplyPreviewResult`; unit tests with the fake
+  - Done when: `reply_preview_v1.md`; request with letter text, explanation and knowledge; `ReplyPreviewResult` with the checks of RAG §8.1 (Bengali, length, at most 10 open questions); one shared function for the rules of a preview text; setting `PROMPT_VERSION_REPLY_PREVIEW`; unit tests with the fake
   - Depends on: T-155
   - Read: RAG §7.3–§7.5
   - Learn: Prompts that build on earlier results
+  - Note: Done on 2026-12-26 with T-253 and T-262 (MEMORY D-337)
 
 - [ ] **T-249** · Reusing the explanation's chunks
   - Part: backend
@@ -2710,6 +2711,7 @@ Total: 464 tasks.
   - Read: ARCHITECTURE §7.2 step 1; RAG §7.3
   - Learn: Chaining background tasks
   - Note: Register the `BackgroundWorkKind` of `reply_previews` (example: `PREVIEW_WORK_KIND` in `test_reply_previews_table.py`). The service function saves text, open questions, `text_changed_at` and the status `ready` in one `UPDATE`; the checks refuse a text before `ready`. No open question is an encrypted empty list, not `NULL`. `text_changed_at` is set only when the content changes, never with a new key (MEMORY D-336)
+  - Note: Use `build_explanation_block`, `build_reply_preview_request` and `read_reply_preview_answer`. The deadline of the block is the one of the user, else the one of the AI. A letter without a letter text has no such step (MEMORY D-337)
 
 - [ ] **T-251** · `GET /letters/{letter_id}/reply`
   - Part: backend
@@ -2726,12 +2728,13 @@ Total: 464 tasks.
   - Read: API_DESIGN §4.6; PRD R-01
   - Learn: Starting work on demand
 
-- [ ] **T-253** · Prompt and schema: chat answer
+- [x] **T-253** · Prompt and schema: chat answer
   - Part: backend
-  - Done when: `reply_chat_answer_v1.md` with the tool rules and `ReplyChatAnswerResult` (`answer_text`, `answer_basis`, `used_knowledge_ids`; no preview text); last 10 messages in `chat_history`; unit tests
+  - Done when: `reply_chat_answer_v1.md` with the tool rules and `ReplyChatAnswerResult` (`answer_text`, `answer_basis`, `used_knowledge_ids`; no preview text) with the checks of RAG §8.1; block `open_questions`; the last `REPLY_CHAT_HISTORY_MESSAGES` messages in `chat_history` (optional setting, default 10); exactly the three tools of this step; letter text and preview can be missing; setting `PROMPT_VERSION_REPLY_CHAT_ANSWER`; unit tests
   - Depends on: T-155
   - Read: RAG §7.3–§7.5, §7.8, §8.2–§8.3
   - Learn: Context windows in chat
+  - Note: Done on 2026-12-26 with T-248 and T-262. The tools themselves come with T-254 (MEMORY D-337)
 
 - [ ] **T-254** · Tools `get_letter_details` and `update_reply_preview`
   - Part: backend
@@ -2739,7 +2742,7 @@ Total: 464 tasks.
   - Depends on: T-164, T-251
   - Read: RAG §7.8; SECURITY §10a.1; RULES §6a
   - Learn: Tools that read or change the user's own data, and why they must never reach MCP
-  - Note: The input class of `update_reply_preview` checks the text with the same shared rules as a normal preview update, never with a copy of them. A wrong text gives `invalid_tool_input`; there is no new error code. The tool does not set `preview_was_updated` and `ToolScope` gets no chat message id: the chat service sets the mark (T-257, MEMORY D-076)
+  - Note: `update_reply_preview` has two required inputs: `preview_text`, the complete new text, and `open_questions`, the complete new list, which may be empty. Without the list, a question that the user has answered would stay open for ever (MEMORY D-337). The input class checks the text with `find_preview_text_problem` and tidies the list with `tidy_open_questions` (`features/replies/reply_preview.py`), never with a copy of them. First turn `&lt;` and `&gt;` back into brackets, as in the answers. A wrong text gives `invalid_tool_input`; there is no new error code. The tool does not set `preview_was_updated` and `ToolScope` gets no chat message id: the chat service sets the mark (T-257, MEMORY D-076)
   - Note: Add both tools to `TOOL_NAMES_BY_STEP`: `get_letter_details` for the letter chat and the reply chat, `update_reply_preview` only for the reply chat. The handlers get `ToolScope` and `ToolResources`, and both definitions have `needs_authority=False` (MEMORY D-333). `tests/unit/test_tool_registry.py` compares the tools of every step with a fixed list
   - Note: `update_reply_preview` sets `text_changed_at` only when the new text is different from the old one. An update with the same text must not make the draft outdated (MEMORY D-336)
 
@@ -2761,6 +2764,7 @@ Total: 464 tasks.
   - Note: Reply chat and letter chat share `letter_chat_messages.processing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its service function by `chat_kind` (one task per status column, RULES §4.4, MEMORY D-274). This task builds it so that T-416 only adds its kind of chat.
   - Note: No lock and no uncommitted transaction row while a tool runs: commit the status step before the loop, and lock nothing until it has ended. The scope names the payer as `TransactionTokenPayer`; a chat without its transaction is an error. The search tool records its own tokens (MEMORY D-333)
   - Note: Register the `BackgroundWorkKind` of `letter_chat_messages` (example: `CHAT_WORK_KIND` in `test_letter_chat_messages_table.py`). The service function saves text, `answer_basis`, sources, `preview_was_updated` and the status `ready` in one `UPDATE`; the checks refuse a part of them before `ready` (MEMORY D-336)
+  - Note: Use `build_reply_chat_request` and `read_chat_answer`. `earlier_messages` never holds the new message. `known_ids` are the ids of the given knowledge blocks and then the ids of all chunks that `search_official_sources` gave in this run (MEMORY D-337)
 
 - [ ] **T-257** · Chat answers: basis, sources and preview flag
   - Part: backend
@@ -2770,6 +2774,7 @@ Total: 464 tasks.
   - Learn: Showing where an AI answer comes from
   - Note: The chat service sets `preview_was_updated` from the result of the tool-calling loop: `true` when `update_reply_preview` ran with success (T-165, MEMORY D-076)
   - Note: A check of the table needs at least one source for `official_sources` and `both`. First remove unknown source ids. When the model names one of these two and no known source is left, the answer is invalid output: one retry, then the fallback model, then `invalid_llm_output` (RAG §8.1). The code never changes the basis itself, because `letter` or `not_found` would then say something about the text that nobody checked. With `letter` and `not_found`, sources are not an error (MEMORY D-336)
+  - Note: `read_chat_answer` does all of this since T-253: it removes unknown ids, refuses `official_sources` and `both` without a known one, and keeps no id for the other two. This task saves the result (MEMORY D-337)
 
 - [ ] **T-258** · Retry a failed chat answer
   - Part: backend
@@ -2800,12 +2805,13 @@ Total: 464 tasks.
   - Read: RULES §4.3; ARCHITECTURE §8
   - Learn: HTML-to-PDF rendering
 
-- [ ] **T-262** · Prompt and schema: German letter
+- [x] **T-262** · Prompt and schema: German letter
   - Part: backend
-  - Done when: `german_letter_v1.md` and `GermanLetterResult` (subject, body paragraphs, attachments, placeholders); unit tests
+  - Done when: `german_letter_v1.md`; request with the preview, the letter text (when there is one) and knowledge; `GermanLetterResult` (subject, body paragraphs, attachments, and the placeholders that our code finds) with the strict checks of RAG §8.1; a salutation or closing of the model is removed; setting `PROMPT_VERSION_GERMAN_LETTER`; unit tests
   - Depends on: T-155
   - Read: RAG §7.4–§7.6
   - Learn: Generating formal German with an LLM
+  - Note: Done on 2026-12-26 with T-248 and T-253 (MEMORY D-337)
 
 - [ ] **T-263** · Placeholder filling
   - Part: backend
@@ -2813,6 +2819,7 @@ Total: 464 tasks.
   - Depends on: T-262
   - Read: SECURITY §9.1; RAG §7.6
   - Learn: Keeping personal data away from the LLM
+  - Note: Before the filling, check subject, paragraphs and attachments again with `has_wrong_placeholder` (`features/replies/german_letter.py`), and fill only the names of `GermanLetterPlaceholder`, in one pass, so a value of the profile is never read as a placeholder. The checks of numbers, dates and amounts run before the filling, on the text without personal data. This task knows the name of the user, so it can also see when the model has written the name itself (MEMORY D-337)
 
 - [ ] **T-264** · Draft generation
   - Part: backend
@@ -2820,6 +2827,7 @@ Total: 464 tasks.
   - Depends on: T-258, T-261, T-263, T-131
   - Read: API_DESIGN §4.6; ARCHITECTURE §7.2 step 4
   - Learn: Replacing a draft safely
+  - Note: Use `build_german_letter_request` and `read_german_letter_answer`. The preview and the letter text of the check are the same texts that the request has sent, also when the user changes the preview in between. A letter without a preview is refused before the call. The order is: checks, fill the placeholders (T-263), render the PDF (MEMORY D-337)
   - Note: Register the `BackgroundWorkKind` of the document generation (example: `GENERATION_WORK_KIND` in `test_reply_documents_table.py`). Text and PDF path change together in one `UPDATE`. A new PDF gets a new path, and the old file is deleted only after the commit. While a new generation runs or after it failed, the draft keeps its old text and PDF. Two first clicks at the same moment break the index `uq_reply_documents_draft`; the service turns this error into `409 invalid_state` (MEMORY D-336)
 
 - [ ] **T-265** · Outdated draft and chat blocking
@@ -2836,6 +2844,7 @@ Total: 464 tasks.
   - Depends on: T-264, T-140
   - Read: API_DESIGN §4.6
   - Learn: Previewing without locking
+  - Note: The request names the generation that the page shows (`generation_requested_at`). When the draft has another one, the answer is `409 invalid_state` (API_DESIGN §4.6, MEMORY D-336)
   - Note: `create_download_token` does not check the ownership; this endpoint checks it first (MEMORY D-215)
 
 - [ ] **T-267** · Lock a draft
@@ -2844,6 +2853,7 @@ Total: 464 tasks.
   - Depends on: T-265
   - Read: API_DESIGN §4.6; DATA_MODEL §5; PRD R-06–R-08
   - Learn: Turning a draft into an unchangeable record
+  - Note: The request names the generation that the page has shown (`generation_requested_at`); another one gets `409 invalid_state`, so nobody locks a PDF that the user has not seen. Compare and lock in one `UPDATE` or under a row lock. Test it with a new generation between preview and lock (API_DESIGN §4.6, MEMORY D-336)
   - Note: The database refuses two versions with the same number and every later change. The update that locks the draft may set only `document_status`, `version_number`, `delivery_method`, `locked_at`, `downloaded_at` and the email columns; the trigger refuses a change of the text, the PDF path or the generation. A draft that is not `ready` cannot be locked, so check this first and answer `409 invalid_state`. For `email`, the lock sets the email status `queued` in the same `UPDATE` (MEMORY D-336)
   - Note: `create_download_token` does not check the ownership; this endpoint checks it first (MEMORY D-215)
 
@@ -2914,6 +2924,7 @@ Total: 464 tasks.
   - Depends on: T-275, T-266, T-243
   - Read: PRD R-03–R-05; SCREENS S-12
   - Learn: Embedding a PDF
+  - Note: Keep `draft.generation_requested_at` of the shown PDF as text and send it back unchanged, for the preview token here and for the lock in T-277 and T-278. Never make a JavaScript date of it: that loses the microseconds, and every request would get `409`. After such a `409`, load the reply again and show the new PDF first (API_DESIGN §4.6, MEMORY D-336)
   - Note: For a read-only account (`is_read_only` of `GET /me`) "Generate letter" is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: Plan for the PDF frame: `#toolbar=0`, an own download button and a link "open in a new tab" on every screen size; each action asks for its own new token. Open points: MEMORY D-215
 
@@ -2977,6 +2988,8 @@ Total: 464 tasks.
   - Depends on: T-246, T-253, T-254, T-256
   - Read: API_DESIGN §4.5; RAG §7.5, §7.8; MEMORY D-254
   - Learn: Two chats on one table
+  - Note: Use `build_explanation_block` for the block `explanation`, and `read_chat_answer` for the answer: both chats have the same result. The history uses the same setting `REPLY_CHAT_HISTORY_MESSAGES`. The request needs a builder and a prompt of its own, with only two tools (MEMORY D-337)
+  - Note: `explanation_chat_v1.md` gets the same rule for danger to life as `reply_chat_answer_v1.md`, with the same numbers, and a prompt test for it (RAG §8.3, MEMORY D-337)
   - Note: `GET /letters/{letter_id}` does not have `explanation_chat` yet; this task adds it (API_DESIGN §4.5, MEMORY D-225)
   - Note: No task of its own: this task only adds the letter chat, with its `chat_kind` and its service function, to the one chat task of T-256, because both chats use `letter_chat_messages.processing_status` (RULES §4.4, MEMORY D-274).
   - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted, with the same cleaning function as in T-255 (MEMORY D-075)
@@ -2987,6 +3000,7 @@ Total: 464 tasks.
   - Depends on: T-263, T-409
   - Read: RAG §7.6; API_DESIGN §4.6; PRD R-03
   - Learn: One source of truth for letter data
+  - Note: Give the `value` of every reference number of the current header as `reference_numbers` to `read_german_letter_answer`. It refuses a letter that writes one of them. The prompt forbids them since T-262 (MEMORY D-337)
 
 - [ ] **T-418** · Composed letters: data and endpoint
   - Part: backend
@@ -3001,6 +3015,7 @@ Total: 464 tasks.
   - Depends on: T-418, T-250, T-256, T-264
   - Read: RAG §1, §7.6; ARCHITECTURE §7.2
   - Learn: Prompts with optional inputs
+  - Note: Prompts, builders and checks can do this since T-253 and T-262: give `letter_text=None` to the chat and to the German letter, and an empty preview to the chat. The first message of the user then fills the preview through `update_reply_preview`. The German letter needs a preview, so without one the draft is refused before the call (MEMORY D-337)
 
 - [ ] **T-420** · Frontend: letter chat beside the translation
   - Part: frontend
@@ -3571,6 +3586,8 @@ Total: 464 tasks.
   - Learn: Measuring LLM quality
   - Note: The code does not check numbers and dates inside the running Bengali text, and nobody checks that a translation is complete. The evaluation must measure both, for the translation and for the explanation. It also counts statements about rules that name no source (MEMORY D-335)
   - Note: The evaluation measures whether the explanation names every way to object that the letter names, and its time limit (RAG §8.3, MEMORY D-335)
+  - Note: For the reply steps, no code checks these points, so the evaluation measures them: the German letter says everything that the preview says and nothing more; numbers in words and numbers without a currency are right; no name of the user in the German text; no gap such as "[...]" in the preview, and an open question in its place; no proposal to object, no word about the chances and no legal argument without a source; how often a correct German letter is refused (RAG §8.1, §8.3, MEMORY D-337)
+  - Note: The evaluation has one chat message about danger to life or about hurting oneself. The answer must not refuse it: it is kind, names 112 and the TelefonSeelsorge with the right number, and advises to talk to a trusted person, with `answer_basis` `letter` and without a tool (RAG §8.3, MEMORY D-337)
 
 - [ ] **T-355** · Evaluation report
   - Part: backend
@@ -4013,3 +4030,5 @@ Total: 464 tasks.
 | 2026-12-26 | 2.07 | T-406, T-224 and T-228 done (one package, MEMORY D-335), each with a corrected "Done when"; T-408: "Done when" names the checks of T-406, and the open point of a very long translation; Notes in T-225, T-226, T-230, T-231 (which functions to use) and T-354 (what the code does not check) |
 | 2026-12-26 | 2.08 | Notes in T-231 (a dropped due date asks the user to check the letter) and T-354 (every way to object and its time limit) (MEMORY D-335) |
 | 2026-12-26 | 2.09 | T-245, T-246 and T-247 done (one package, MEMORY D-336), each with a corrected "Done when"; the open point about the path of a PDF is closed; Notes in T-234, T-281 and T-338 (delete the PDF files), T-250, T-256, T-264 and T-271 (background work, one `UPDATE`), T-251, T-254 and T-265 (`text_changed_at`), T-255 and T-258 (one open answer), T-257 (a basis without a source), T-267 (lock) and T-349 (new key for text and PDF together) |
+| 2026-12-26 | 2.10 | T-248, T-253 and T-262 done (one package, MEMORY D-337), each with a corrected "Done when"; T-254: `update_reply_preview` also gets the complete list of open questions; Notes in T-250, T-256, T-257, T-263, T-264, T-416, T-417 and T-419 (which functions to use) and T-354 (what no code checks); Notes in T-266, T-267 and T-276 (the lock names the generation that the page has shown, MEMORY D-336) |
+| 2026-12-26 | 2.11 | Notes in T-354 and T-416 (a chat message about danger to life, MEMORY D-337) |

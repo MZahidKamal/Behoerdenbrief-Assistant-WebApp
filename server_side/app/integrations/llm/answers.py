@@ -52,6 +52,15 @@ class LlmAnswerProblem(StrEnum):
     INVENTED_VALUE = "invented_value"
     # The model guessed without the tool that has the facts.
     TOOL_NOT_USED = "tool_not_used"
+    # A chat answer that does not say what it is based on, or names no real source.
+    UNKNOWN_BASIS = "unknown_basis"
+    MISSING_SOURCE = "missing_source"
+    # The next ones make a German letter wrong. The user may not be able to see it.
+    HAS_BENGALI = "has_bengali"
+    WRONG_PLACEHOLDER = "wrong_placeholder"
+    HAS_REFERENCE_NUMBER = "has_reference_number"
+    INVENTED_DATE = "invented_date"
+    INVENTED_AMOUNT = "invented_amount"
 
 
 class LlmAnswerInvalidError(Exception):

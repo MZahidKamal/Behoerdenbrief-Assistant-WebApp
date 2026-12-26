@@ -308,6 +308,11 @@ class Settings(BaseSettings):
         prompt_version_authority_recognition: The same for the recognition of
             the authority.
         prompt_version_explanation: The same for the explanation.
+        prompt_version_reply_preview: The same for the Bengali reply preview.
+        prompt_version_reply_chat_answer: The same for the reply chat.
+        prompt_version_german_letter: The same for the German letter.
+        reply_chat_history_messages: How many earlier messages of a chat the
+            model reads (RAG §7.3). Optional, the default is 10. From 1 to 50.
     """
 
     model_config = SettingsConfigDict(
@@ -424,6 +429,13 @@ class Settings(BaseSettings):
         default=1, ge=1, validate_default=True
     )
     prompt_version_explanation: int = Field(default=1, ge=1, validate_default=True)
+    prompt_version_reply_preview: int = Field(default=1, ge=1, validate_default=True)
+    prompt_version_reply_chat_answer: int = Field(
+        default=1, ge=1, validate_default=True
+    )
+    prompt_version_german_letter: int = Field(default=1, ge=1, validate_default=True)
+    # Every message of the history is paid again with each new question.
+    reply_chat_history_messages: int = Field(default=10, ge=1, le=50)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -1116,6 +1128,9 @@ class Settings(BaseSettings):
         "prompt_version_translation",
         "prompt_version_authority_recognition",
         "prompt_version_explanation",
+        "prompt_version_reply_preview",
+        "prompt_version_reply_chat_answer",
+        "prompt_version_german_letter",
     )
     @classmethod
     def check_prompt_version(

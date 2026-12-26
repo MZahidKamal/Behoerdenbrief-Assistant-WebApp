@@ -54,6 +54,7 @@ class DataBlockName(StrEnum):
     EXPLANATION = "explanation"
     KNOWLEDGE = "knowledge"
     REPLY_PREVIEW = "reply_preview"
+    OPEN_QUESTIONS = "open_questions"
     CHAT_HISTORY = "chat_history"
     USER_MESSAGE = "user_message"
     TOOL_RESULT = "tool_result"
@@ -156,6 +157,26 @@ class ChatHistoryBlock:
 
 
 type DataBlock = TextBlock | KnowledgeBlock | ChatHistoryBlock
+
+
+def build_optional_text_blocks(
+    block_name: DataBlockName, text: str | None
+) -> tuple[TextBlock, ...]:
+    """Build a text block only when there is a text.
+
+    The prompt of the step says what a missing block means.
+
+    Args:
+        block_name: The name of the block.
+        text: The untrusted text, or `None`.
+
+    Returns:
+        One block, or none when the text is missing or has only spaces and
+        hidden characters.
+    """
+    if not remove_dangerous_characters(text or "").strip():
+        return ()
+    return (TextBlock(block_name=block_name, text=text or ""),)
 
 
 def build_user_message_text(data_blocks: Sequence[DataBlock]) -> str:

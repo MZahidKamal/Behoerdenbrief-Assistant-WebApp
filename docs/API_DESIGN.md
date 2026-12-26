@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.53
+**Document Version:** 0.54
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1003,9 +1003,11 @@ Async failure codes on the draft: `invalid_llm_output`, `llm_unavailable` (RAG �
 
 Access: User. Response `200`: `{ "download_url": "…", "expires_at": "…" }` (inline, §1.8). Does not lock anything.
 
+Request: `{ "generation_requested_at": "2026-11-19T21:50:00.123456Z" }`, the value of `draft.generation_requested_at` that the page shows. So the page always knows which generation its PDF is. The client sends the text back unchanged: a JavaScript date would lose the microseconds.
+
 | Status | `code` | When |
 |---|---|---|
-| 409 | `invalid_state` | No draft, or draft not `ready` |
+| 409 | `invalid_state` | No draft, draft not `ready`, or the draft has another generation than the request |
 
 #### `POST /api/v1/letters/{letter_id}/reply/draft/lock` — Download or "Email me"
 
@@ -1014,10 +1016,11 @@ Access: User (also read-only). Locks the current draft as the next version (v1, 
 Request:
 
 ```json
-{ "delivery_method": "download" }
+{ "delivery_method": "download", "generation_requested_at": "2026-11-19T21:50:00.123456Z" }
 ```
 
-`delivery_method`: `download` or `email`.
+- `delivery_method`: `download` or `email`.
+- `generation_requested_at`: the generation that the page has shown, sent back unchanged as for the preview token. The user can look at a PDF in one tab and generate a new one in another. Without this value, a click in the first tab would lock a letter that the user has never seen. The comparison and the lock happen in one `UPDATE` or under a row lock, so nothing can change between them (MEMORY D-336).
 
 Response `201`:
 
@@ -1033,7 +1036,7 @@ Response `201`:
 
 | Status | `code` | When |
 |---|---|---|
-| 409 | `invalid_state` | No draft, or draft not `ready` |
+| 409 | `invalid_state` | No draft, draft not `ready`, or the draft has another generation than the request |
 
 Locking turns the draft row into the version, so a second click finds no draft and gets `409`; no duplicate version is created.
 
@@ -1593,3 +1596,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-26 | 0.51 | §5.3: `searchable_until`, until when the search uses a web page (T-201, MEMORY D-352) |
 | 2026-12-26 | 0.52 | §1.12: an address of the header has at most 200 characters, limits for the name of the receiver (100) and the quote of a deadline (300) (T-221, MEMORY D-334) |
 | 2026-12-26 | 0.53 | §4.5: `latest_version_number` and `is_sent` of the history have real values, and `is_sent` belongs to the newest version; §4.6: `is_outdated` and `preview.updated_at` use `text_changed_at`, order of the chat messages (T-245 – T-247, MEMORY D-336) |
+| 2026-12-26 | 0.54 | §4.6: the preview token and the lock of a draft name the generation that the page has shown (`generation_requested_at`); another one gets `409 invalid_state` (T-266, T-267, MEMORY D-336) |
