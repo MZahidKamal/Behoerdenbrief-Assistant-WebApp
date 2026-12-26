@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.49
+**Document Version:** 0.50
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1293,8 +1293,8 @@ The three counts come from the last good indexing (T-184, MEMORY D-330); before 
 | `POST /admin/knowledge-sources/pdf-uploads` | multipart: `authority_id`, `title`, `file` (one PDF) | `202` KnowledgeSource (`pending`), starts `index_knowledge_source` |
 | `PATCH /admin/knowledge-sources/{knowledge_source_id}` | Any subset of `title`, `text_content` (text sources), `source_url` (URL sources) | `202` KnowledgeSource: old chunks deleted, re-index started (ARCHITECTURE §7.3) |
 | `POST /admin/knowledge-sources/{knowledge_source_id}/pdf-file` | multipart: `file` | `202` KnowledgeSource, re-index started |
-| `POST /admin/knowledge-sources/{knowledge_source_id}/reindex` | — | `202` KnowledgeSource, starts `index_knowledge_source` |
-| `DELETE /admin/knowledge-sources/{knowledge_source_id}` | — | `204`: source and chunks deleted, `delete_source_files` started |
+| `POST /admin/knowledge-sources/{knowledge_source_id}/reindex` | — | `202` KnowledgeSource (`pending`), starts `index_knowledge_source`; for every type |
+| `DELETE /admin/knowledge-sources/{knowledge_source_id}` | — | `204`: source and chunks deleted, the stored file after the commit |
 
 PDF files pass the size and PDF checks of letter uploads (SECURITY §8), but only the type PDF is allowed, and the limit is 500 pages. The malware scan is not part of the request: the worker scans the file before it reads it (T-185). An infected file ends as `malware_detected`, a file that cannot be scanned fully or read ends as `pdf_not_readable`. Ingestion error codes: RAG §4.
 
@@ -1309,9 +1309,10 @@ Refused with `invalid_format`: anything but `https`, a user name or password, an
 - `POST`: the authority must exist, active or not. A missing `source_url` or `text_content` of the type gives the field error `required`. `source_type: "pdf"` gives `invalid_format`, because a PDF has its own route.
 - `PATCH`: a sent `null` and unknown fields, also `authority_id` and `source_type`, give `invalid_format`. A real change, also of the title alone, deletes all chunks and gives the source the status `pending`; `error_code` and `next_crawl_at` become `null`, and `last_indexed_at` stays. The same values or an empty body write nothing and keep the status; the answer is also `202`.
 - `DELETE` works in every status. A second `DELETE` gives `404 not_found`. The token usages of the source stay.
+- `POST …/reindex` (T-189, MEMORY D-331): the source becomes `pending`, `error_code` becomes `null`, and the task is sent after the commit. The chunks and the hash stay, so unchanged content costs nothing, and the search still has the old chunks. A source that is already `pending` stays as it is, and only its task is sent again. While `processing`: `409 invalid_state`.
 - A NUL character in `title` or `text_content` gives `invalid_format`.
-- Each of the three writes one audit entry in the same transaction (DATA_MODEL §3.10).
-- Sources saved before T-185 are still `pending`; the job for stuck work starts them (ARCHITECTURE §7.9). The file of a deleted source is deleted after the commit; T-187 makes a task with new tries out of it.
+- Each of the four writes one audit entry in the same transaction (DATA_MODEL §3.10).
+- Sources saved before T-185 are still `pending`; the job for stuck work starts them (ARCHITECTURE §7.9). The file of a deleted source is deleted after the commit. When this fails, the daily job `delete_unused_source_files` deletes it later (SECURITY §7).
 
 **Rules for PDF files** (T-173, MEMORY D-220):
 
@@ -1583,3 +1584,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-25 | 0.47 | §1.8: no token for a HEIC page; §1.9: letter uploads at the same time; §3.3: `400 request_timeout`; §4.5: upload place and 2 minutes for the body, rules of the deadline and of the page view; §4.8: order of the plans, a `past_due` subscription is shown, corrected, own price, usage per authority (T-209, T-235, T-236, MEMORY D-226) |
 | 2026-12-26 | 0.48 | §4.5: required header `Idempotency-Key` for the upload, the answers for a known key, `404` and `422 validation_failed` in the error table, filter `upload_key` of the history; §1.9: the same key in several server processes (T-461, MEMORY D-227) |
 | 2026-12-26 | 0.49 | §5.3: `page_count`, `empty_page_count` and `skipped_document_count` of a source, one task `index_knowledge_source` that is sent after the commit; §3.4: error codes `pdf_not_readable` and `malware_detected` of a source (T-184 – T-186, MEMORY D-330) |
+| 2026-12-26 | 0.50 | §5.3: the rules of `reindex`; a daily job deletes files without a source, in place of `delete_source_files` (T-187, T-189, MEMORY D-331) |

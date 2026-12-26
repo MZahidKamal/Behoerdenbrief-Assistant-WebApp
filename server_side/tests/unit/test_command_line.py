@@ -336,8 +336,13 @@ def test_promote_user_to_admin_stops_with_exit_code_2_when_email_is_missing(
     assert exit_information.value.code == 2
 
 
-def test_start_missing_trials_passes_database_url_to_runner(
-    monkeypatch: pytest.MonkeyPatch,
+# The commands without options that change rows of the database.
+DATABASE_COMMAND_NAMES = ["start_missing_trials", "reindex_all_sources"]
+
+
+@pytest.mark.parametrize("command_name", DATABASE_COMMAND_NAMES)
+def test_database_command_passes_database_url_to_runner(
+    monkeypatch: pytest.MonkeyPatch, command_name: str
 ) -> None:
     # Arrange: fake settings and a runner that records what it gets.
     received_arguments: list[object] = []
@@ -348,21 +353,39 @@ def test_start_missing_trials_passes_database_url_to_runner(
 
     monkeypatch.setattr(app.core.config, "get_settings", _return_fake_settings)
     monkeypatch.setattr(
-        app.command_line,
-        "_start_missing_trials_with_new_engine",
-        record_runner_arguments,
+        app.command_line, f"_{command_name}_with_new_engine", record_runner_arguments
     )
 
     # Act
-    exit_code = main(["start_missing_trials"])
+    exit_code = main([command_name])
 
     # Assert: the runner's exit code is passed through.
     assert exit_code == 7
     assert received_arguments == [FAKE_DATABASE_URL]
 
 
-def test_start_missing_trials_returns_1_when_settings_are_invalid(
-    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+def test_reindex_all_sources_help_warns_about_costs_and_waiting_letters(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    # Act: argparse prints the help and stops.
+    with pytest.raises(SystemExit) as exit_information:
+        main(["reindex_all_sources", "--help"])
+
+    # Assert: line breaks depend on the width of the window.
+    help_text = " ".join(capsys.readouterr().out.split())
+    assert exit_information.value.code == 0
+    assert "This costs money: every source is embedded again." in help_text
+    assert (
+        "Do not use it on a live system before letters have their own worker or "
+        "queue: up to 100 sources stand in the queue before the next letter."
+    ) in help_text
+
+
+@pytest.mark.parametrize("command_name", DATABASE_COMMAND_NAMES)
+def test_database_command_returns_1_when_settings_are_invalid(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    command_name: str,
 ) -> None:
     # Arrange
     def raise_invalid_settings_error() -> None:
@@ -373,7 +396,7 @@ def test_start_missing_trials_returns_1_when_settings_are_invalid(
     monkeypatch.setattr(app.core.config, "get_settings", raise_invalid_settings_error)
 
     # Act
-    exit_code = main(["start_missing_trials"])
+    exit_code = main([command_name])
 
     # Assert
     assert exit_code == 1

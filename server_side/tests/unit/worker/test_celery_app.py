@@ -270,6 +270,20 @@ def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
             {},
             {"expires": 3600},
         ),
+        "delete-unused-source-files-every-day-at-04-30": (
+            "app.features.knowledge.tasks.delete_unused_source_files",
+            crontab(hour=4, minute=30),
+            (),
+            {},
+            {"expires": 3600},
+        ),
+        "recrawl-due-sources-every-hour": (
+            "app.features.knowledge.tasks.recrawl_due_sources",
+            crontab(minute=0),
+            (),
+            {},
+            {"expires": 3000},
+        ),
     }
 
 

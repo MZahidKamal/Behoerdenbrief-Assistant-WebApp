@@ -289,7 +289,7 @@ def seed_initial_data(parsed_arguments: argparse.Namespace) -> int:
 
 
 def _add_no_arguments(parser: argparse.ArgumentParser) -> None:
-    # `start_missing_trials` has no options.
+    # `start_missing_trials` and `reindex_all_sources` have no options.
     pass
 
 
@@ -365,6 +365,66 @@ def run_start_missing_trials(parsed_arguments: argparse.Namespace) -> int:
     return asyncio.run(_start_missing_trials_with_new_engine(settings.database_url))
 
 
+async def reindex_all_sources_in_database(database_session: AsyncSession) -> int:
+    """Let the worker index and embed every knowledge source again (RAG §10).
+
+    It sends no task and needs no Redis: the job for stuck work finds the
+    waiting sources. The messages show only numbers.
+
+    Args:
+        database_session: The session to read and write with.
+
+    Returns:
+        0, also when there is no source.
+    """
+    # Import here, not at the top: listing the commands needs no settings.
+    from app.features.knowledge.upkeep_service import restart_all_sources
+
+    restart_counts = await restart_all_sources(database_session)
+    await database_session.commit()
+    print(
+        f"Sources that wait now: {restart_counts.restarted}. "
+        f"Waited already: {restart_counts.already_waiting}. "
+        f"Left out, because the worker reads them now: {restart_counts.processing}."
+    )
+    return 0
+
+
+async def _reindex_all_sources_with_new_engine(database_url: SecretStr) -> int:
+    from app.core.database import create_database_engine, create_session_factory
+
+    database_engine = create_database_engine(database_url)
+    try:
+        async with create_session_factory(database_engine)() as database_session:
+            return await reindex_all_sources_in_database(database_session)
+    finally:
+        # Close the pooled connections before `asyncio.run` ends its loop.
+        await database_engine.dispose()
+
+
+def run_reindex_all_sources(parsed_arguments: argparse.Namespace) -> int:
+    """Index all knowledge sources again in the database of the settings.
+
+    Args:
+        parsed_arguments: The read options. This command has none.
+
+    Returns:
+        0 when the sources wait for the worker; 1 when a setting is missing
+        or wrong.
+    """
+    from app.core.config import get_settings
+
+    # Without correct settings there is no database address. Show the short
+    # message (it never contains values), not a long traceback.
+    try:
+        settings = get_settings()
+    except InvalidSettingsError as error:
+        print(f"Cannot read the settings: {error}", file=sys.stderr)
+        return 1
+
+    return asyncio.run(_reindex_all_sources_with_new_engine(settings.database_url))
+
+
 # All real commands. Later tasks add one entry each.
 DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
     DeveloperCommand(
@@ -390,6 +450,17 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         description="Start a trial for every active account that never got one.",
         add_arguments=_add_no_arguments,
         run=run_start_missing_trials,
+    ),
+    DeveloperCommand(
+        name="reindex_all_sources",
+        description=(
+            "Index all knowledge sources again. This costs money: "
+            "every source is embedded again. Do not use it on a live system "
+            "before letters have their own worker or queue: up to 100 sources "
+            "stand in the queue before the next letter."
+        ),
+        add_arguments=_add_no_arguments,
+        run=run_reindex_all_sources,
     ),
 )
 

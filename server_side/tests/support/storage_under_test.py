@@ -6,6 +6,7 @@ has, and whether it is down or refuses requests.
 
 from collections.abc import Callable
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 import httpx
@@ -25,6 +26,7 @@ class StorageState(Protocol):
     """The storage behind an adapter, as a test sees and changes it."""
 
     files: dict[tuple[StorageBucket, str], bytes]
+    creation_times: dict[str, datetime]
     is_unavailable: bool
     is_refusing_requests: bool
 

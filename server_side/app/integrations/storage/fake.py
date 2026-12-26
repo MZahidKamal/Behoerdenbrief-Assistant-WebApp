@@ -7,6 +7,7 @@ or that refuses every request (`is_refusing_requests`).
 """
 
 from collections.abc import Sequence
+from datetime import UTC, datetime
 
 from app.integrations.storage.base import (
     STORAGE_BUCKET_RULES,
@@ -16,6 +17,7 @@ from app.integrations.storage.base import (
     StorageFileTooLargeError,
     StorageRequestRefusedError,
     StorageUnavailableError,
+    StoredFile,
     check_storage_path,
 )
 
@@ -30,10 +32,13 @@ class FakeStorageAdapter:
             `StorageUnavailableError`.
         is_refusing_requests: When `True`, every request raises
             `StorageRequestRefusedError`, as with a wrong key.
+        creation_times: When a file of the bucket `sources` was stored, by its
+            path. Only a test fills it, for example to make a file old.
     """
 
     def __init__(self) -> None:
         self.files: dict[tuple[StorageBucket, str], bytes] = {}
+        self.creation_times: dict[str, datetime] = {}
         self.is_unavailable = False
         self.is_refusing_requests = False
 
@@ -113,6 +118,27 @@ class FakeStorageAdapter:
         self._raise_when_not_working()
         for storage_path in storage_paths:
             self.files.pop((bucket, storage_path), None)
+
+    async def list_source_files(self) -> list[StoredFile]:
+        """List every file of the bucket `sources`, sorted by path.
+
+        Returns:
+            All files. A file without a time in `creation_times` is new.
+
+        Raises:
+            StorageUnavailableError: `is_unavailable` is `True`.
+            StorageRequestRefusedError: `is_refusing_requests` is `True`.
+        """
+        self._raise_when_not_working()
+        now = datetime.now(UTC)
+        return [
+            StoredFile(
+                storage_path=storage_path,
+                created_at=self.creation_times.get(storage_path, now),
+            )
+            for bucket, storage_path in sorted(self.files)
+            if bucket == StorageBucket.SOURCES
+        ]
 
     def _raise_when_not_working(self) -> None:
         # Every request starts here, so the two switches stop all of them.

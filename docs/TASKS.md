@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.99
+**Document Version:** 2.01
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1685,7 +1685,7 @@ Total: 464 tasks.
   - Read: RAG §2, §7.3
   - Learn: Calling a hosted LLM; structured JSON output
   - Note: The real embedding provider belongs here too: one class with `embed_texts` for the protocol `EmbeddingProvider` (`integrations/embeddings/base.py`), with `autoTruncate` always off. A temporary failure becomes `EmbeddingProviderUnavailableError`, a refused request `EmbeddingRequestRefusedError`, both without a text of the request. The smoke script checks the points of T-142 (MEMORY D-079)
-  - Note: The vectors of the fake are worthless for a real search. After the change to the real embedding model, every source must be indexed again, also when its text is unchanged. So `content_hash` of all sources must be cleared first, or the change check keeps the old vectors (T-190, MEMORY D-330)
+  - Note: The vectors of the fake are worthless for a real search. A source now knows its model, so a run with the real model embeds it again, also with the same text (MEMORY D-331). PDF and text sources never run by themselves: run `reindex_all_sources` once after the change
 
 - [ ] **T-150** · Gemini provider: images
   - Part: backend
@@ -2023,40 +2023,37 @@ Total: 464 tasks.
   - Note: The text of a hostile PDF takes at most about 20 seconds and 725 MB of memory, then the extraction ends by itself with `PdfNotReadableError`. A normal PDF with 500 pages takes 1.2 seconds. Run it in a thread, one file after the other, and count 20 seconds for each of the 10 linked PDFs into the time limit. Decide in the plan what a linked PDF that cannot be read means for its source: skipped with a reason, as when its download fails (D-221), or the whole source fails (MEMORY D-079)
   - Note: Done on 2026-12-26: a linked PDF that cannot be used is skipped and counted, and a short failure keeps its old chunks (MEMORY D-330)
 
-- [ ] **T-187** · Task `delete_source_files`
+- [x] **T-187** · Daily job `delete_unused_source_files`
   - Part: backend
-  - Done when: Deleting a source removes its chunks and stored files; task tests
+  - Done when: Every day, the files of the bucket `sources` that no source names are deleted, with a safety brake; task tests
   - Depends on: T-185
-  - Read: ARCHITECTURE §7.3
+  - Read: ARCHITECTURE §7.3; SECURITY §7
   - Learn: Cleaning up storage
-  - Note: The file of a deleted source and the old file of a replaced PDF are already deleted after the commit (`_delete_file_after_commit` in `knowledge/service.py`), with one try. Missing: new tries when the storage is down, and files without a row. These come from a failed commit, a failed delete, or an upload that ended at the time limit but was stored (MEMORY D-212, D-220)
+  - Note: Done on 2026-12-26 in one package with T-188, T-189 and T-190: one daily job covers a failed delete, a failed commit and a late upload, in place of the planned task `delete_source_files` for each file (MEMORY D-331)
 
-- [ ] **T-188** · Task `recrawl_due_sources`
+- [x] **T-188** · Task `recrawl_due_sources`
   - Part: backend
   - Done when: Hourly in Beat; sets due URL sources to `pending` and enqueues `index_knowledge_source`; task tests
   - Depends on: T-186, T-125, T-174
   - Read: RAG §10; ARCHITECTURE §4
   - Learn: Periodic refresh of knowledge
-  - Note: `next_crawl_at` does not change when a crawl fails, so a failed source stays due. Decide here how long the job waits before it tries such a source again, or it crawls it every hour (MEMORY D-330)
-  - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
+  - Note: Done on 2026-12-26: at most 5 pages in one run, the oldest first. After a final failure the next try is in 1 day, but in 7 days when the run has used tokens or ended with `embedding_failed`. In the same package: `embedding_model` in the change check, an infected source loses its chunks, and a linked PDF is kept for at most 30 days (RAG §4, §10, MEMORY D-331)
 
-- [ ] **T-189** · Admin: re-index now
+- [x] **T-189** · Admin: re-index now
   - Part: backend
   - Done when: `POST /admin/knowledge-sources/{id}/reindex` (URL → crawl, others → ingest; `invalid_state` while processing); API tests
   - Depends on: T-186
   - Read: API_DESIGN §5.3; PRD AD-03
   - Learn: Manual triggers
-  - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
+  - Note: Done on 2026-12-26: it keeps the chunks and the hash, so unchanged content costs nothing; a source that waits already only gets its task again (MEMORY D-331)
 
-- [ ] **T-190** · Command `reindex_all_sources`
+- [x] **T-190** · Command `reindex_all_sources`
   - Part: backend
   - Done when: Sets all sources to `pending`; the worker re-indexes them; test
   - Depends on: T-189, T-027
   - Read: RAG §10
   - Learn: Rebuilding an index after a change
-  - Note: The command must also clear `content_hash`. With the same hash, a source with unchanged text keeps its old vectors, also after a change of the embedding model or of the chunk sizes, because the hash holds neither of them (MEMORY D-330)
-  - Note: The status does not hide a source from the search (MEMORY K-120). After a change of the embedding model, old vectors would be compared with new queries, so decide in the plan how old chunks stay out of the search until their source is indexed again (RAG §10)
-  - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
+  - Note: Done on 2026-12-26: it clears `content_hash`, leaves out and counts the sources that are `processing`, needs no Redis and says that it costs money. It must not be used on a live system before letters have their own worker or queue (T-219). Old vectors stay out of the search by `embedding_model`, which T-195 builds (MEMORY D-331)
 
 - [ ] **T-191** **[Check K-36, K-37]** · Terms of use and robots.txt of the seed sites
   - Part: other
@@ -2074,6 +2071,7 @@ Total: 464 tasks.
   - Depends on: T-116, T-188, T-191
   - Read: DATA_MODEL §12; RAG §3.2
   - Learn: Bootstrapping a knowledge base
+  - Note: The seeded sources are `pending`, so the job for stuck work starts them, not `recrawl_due_sources` (DATA_MODEL §12, MEMORY D-331)
   - Note: Seen on 2026-12-24 (MEMORY D-078): the Wohngeld address of bmwsb.bund.de in RAG §3.2 is dead, two candidates are in T-191. verwaltung.bund.de has almost no text without JavaScript, so its content comes as a text block or from another official page. The pages of tk.de about the Familienversicherung and the Krankengeld are overviews with short answers; the full answers are on sub pages, which need sources of their own. Check the whole seed list again before the launch. Solve MEMORY K-110 here: an authority that an admin has renamed is inserted again by the next seed, and its sources would come again too
   - Note: The two PDFs of the Familienkasse (Merkblatt Kindergeld, Merkblatt Kinderzuschlag) are encrypted with an empty password and stay refused (decided on 2026-12-26). Take their content from the official web pages of the Familienkasse, or as a text block when a page does not have it, and correct the list in RAG §3.2 (MEMORY D-079, K-118)
 
@@ -2099,7 +2097,7 @@ Total: 464 tasks.
   - Read: RAG §6.1 steps 2, filter
   - Learn: Vector similarity search with pgvector
   - Note: With the filter on the authority, an HNSW index can return fewer rows than asked, because the filter runs after the index search. Test this with many chunks of another authority, and check the iterative scan of pgvector (`hnsw.iterative_scan`; the database has 0.8.2) (MEMORY D-218)
-  - Note: Decided (MEMORY K-120): the search uses the chunks of a source when it has chunks, its `error_code` is not `malware_detected`, and for a URL source `last_indexed_at` is at most 60 days old (a named constant). The status alone never hides a source. Two points for the plan: (1) how the 60 days fit to a re-crawl interval above 30 days, because a healthy source must never disappear only because its next crawl is not due yet; (2) how an infected source stays hidden while it is indexed again, because the change to `pending` clears `error_code`. Also correct the docstring of `IndexingStatus` (`features/knowledge/constants.py`): it still says that the search uses only `INDEXED` sources
+  - Note: Decided (MEMORY K-120, D-331): the search uses the chunks of a source when it has chunks, its `embedding_model` is the current model (`EmbeddingModel.full_name`), and for a URL source `last_indexed_at` is not older than the larger of 60 days and "re-crawl interval + 30 days" (named constants). The status alone never hides a source. An infected source needs no rule, because it has no chunks. Test: a source with vectors of another model, and one with an empty `embedding_model`, are never found. Also correct the docstring of `IndexingStatus` (`features/knowledge/constants.py`): it still says that the search uses only `INDEXED` sources
 
 - [ ] **T-196** · Retrieval: German full-text search
   - Part: backend
@@ -2146,7 +2144,8 @@ Total: 464 tasks.
   - Read: PRD AD-03, AD-05; API_DESIGN §5.4; SCREENS S-18
   - Learn: Confirmation for destructive actions
   - Note: The page `/admin/sources` exists since T-199 and T-200 (MEMORY D-326). The new buttons go into the card of `KnowledgeSourceList`. `useKnowledgeSourceMutations.ts` has the shared save (token, reload of both lists, 403 and 404), and `refreshKnowledgeSourceLists` reloads the authority list without taking the page away. The texts for `invalid_state` and `not_found` exist (`useKnowledgeSourceErrorText`). After a delete the button is gone, so the focus goes to the page title
-  - Note: An admin must see the sources that have failed for a long time, because the old content of a URL source disappears from the search 60 days after its last good run (RAG §6.1, MEMORY K-120)
+  - Note: An admin must see the sources that have failed for a long time, because the old content of a URL source disappears from the search some time after its last good run (60 days or more, RAG §6.1, MEMORY K-120)
+  - Note: The route for "re-index" exists (T-189): `POST /admin/knowledge-sources/{id}/reindex`, `409 invalid_state` while `processing` (API_DESIGN §5.3)
 
 
 ### M11 Plans, Trial and Limits
@@ -2353,6 +2352,7 @@ Total: 464 tasks.
   - Depends on: T-216, T-138, T-135
   - Read: ARCHITECTURE §7.1 step 7a
   - Learn: Multi-step tasks with status updates
+  - Note: Before the launch, letters need their own worker process or their own queue. One crawl can hold one of the two worker processes for up to 28 minutes. The hourly job starts at most 5 web pages, but after `reindex_all_sources` up to 100 sources stand in the queue before the next letter. So the command must not be used on a live system before letters have their own worker or queue (MEMORY D-331, K-98)
   - Note: `process_letter` is now a placeholder in `features/letters/tasks.py`: it has its final name and argument, changes nothing and is not made with `create_background_task`. So all uploaded letters stay `queued`. This task replaces it and registers the kind of work; then the job for stuck work also sends the letters that wait since before (MEMORY D-225)
   - Note: A letter whose upload failed and could not be cleaned up stays `queued`, and one or more of its files are missing in the storage. This task ends such a letter with `internal_error`, not with a retry without end; its transaction then becomes `failed` and does not count (MEMORY D-225)
   - Note: A letter without `files_stored_at` has no complete files (T-461). While it is younger than `LONGEST_UPLOAD_DURATION`, its upload can still run, so the job for stuck work leaves it alone; an older one is ended as in the Note above. Exception: letters from before T-461 have no `files_stored_at` either, although they are complete. Decide here how they are told apart, for example by filling the column once in a migration (MEMORY D-227)
@@ -3964,3 +3964,5 @@ Total: 464 tasks.
 | 2026-12-26 | 1.97 | Notes in T-184 and T-185 (one package, error code `pdf_not_readable`, pages without text, tables written column by column) and T-192 (content of the encrypted PDFs) (MEMORY D-079, K-118, K-119) |
 | 2026-12-26 | 1.98 | T-184, T-185 and T-186 done (one package, one task `index_knowledge_source`, MEMORY D-330); Notes in T-149 and T-190 (clear `content_hash` after a change of the embedding model), T-188 (failed sources stay due) and T-195 (which sources the search uses, MEMORY K-120) |
 | 2026-12-26 | 1.99 | K-120 decided: "Done when" and Notes of T-195, "searchable sources" in T-197, T-223 and T-289; Notes in T-190 (old vectors) and T-201 (sources that have failed for a long time) |
+| 2026-12-26 | 2.00 | T-187, T-188, T-189 and T-190 done (one package, MEMORY D-331); T-187 has a new title and "Done when" (one daily job); Notes in T-149, T-192, T-195 (only vectors of the current model, age limit), T-201 and T-219 (own worker process or queue for letters) |
+| 2026-12-26 | 2.01 | Notes in T-188 (7 days after a failed run that has used tokens), T-190 and T-219 (`reindex_all_sources` not on a live system before letters have their own worker or queue) (MEMORY D-331) |

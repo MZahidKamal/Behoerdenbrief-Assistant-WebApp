@@ -406,6 +406,19 @@ async def test_source_accepts_a_random_source_url_with_2000_characters(
             {"empty_page_count": 0},
             "empty_page_count_at_most_page_count",
         ),
+        ("url", "pending", {"embedding_model": ""}, "embedding_model_not_empty"),
+        (
+            "pdf",
+            "pending",
+            {"documents_kept_since": INVENTED_INDEXING_TIME},
+            "documents_kept_since_only_for_url",
+        ),
+        (
+            "text",
+            "pending",
+            {"documents_kept_since": INVENTED_INDEXING_TIME},
+            "documents_kept_since_only_for_url",
+        ),
     ],
 )
 async def test_source_rejects_values_that_break_a_check(

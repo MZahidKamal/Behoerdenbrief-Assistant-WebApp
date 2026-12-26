@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.27
+**Document Version:** 1.29
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -305,7 +305,7 @@ The `billing/` feature has `overview_service.py` for the page of the plan. It as
 | `authorities` | Authority records, active flag, other names for recognition; tools `list_authorities`, `get_authority_details` (also on MCP) | — |
 | `downloads` | One endpoint: a one-time download token gives one decrypted file. The feature that creates the token checks the ownership first | — |
 | `cases` | Cases (Vorgänge) per user and authority, found by the HMAC of a reference number (SECURITY §5.6); their reference numbers and contact history, rebuilt from every confirmed header version; the dashboard lookup (PRD C-01–C-05) | — (runs inside the request that confirms or corrects a header) |
-| `knowledge` | Knowledge sources (PDF, text, URL), crawling, chunks, embeddings, retrieval, one global re-crawl interval (admin setting); tool `search_official_sources` (also on MCP); authority catalog for the MCP resource | `index_knowledge_source` (all types of sources), `recrawl_due_sources` (Beat, hourly; also picks up new seeded sources), `delete_source_files` |
+| `knowledge` | Knowledge sources (PDF, text, URL), crawling, chunks, embeddings, retrieval, one global re-crawl interval (admin setting); tool `search_official_sources` (also on MCP); authority catalog for the MCP resource | `index_knowledge_source` (all types of sources), `recrawl_due_sources` (Beat, hourly), `delete_unused_source_files` (Beat, daily, 04:30 Berlin) |
 | `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan), `delete_letter_files` |
 | `replies` | Bengali reply preview, reply chat messages (with per-letter limit), the single current draft (German letter + PDF), locked versions (v1, v2, …), sent status, email delivery; tool `update_reply_preview` (own letter only) | `create_reply_preview`, `answer_reply_chat_message`, `generate_german_letter`, `send_reply_letter_email` |
 | `transactions` | Transaction records, token usage (including chat and every tool-calling round), tool-call log without content (`llm_tool_calls`, 1 year), monthly limit checks (calendar month): the total limit at upload, the per-authority limit after the authority is recognised | `purge_old_tool_calls` (Beat, 1 year) |
@@ -560,16 +560,28 @@ Worker:       PDF:  load the file → malware scan → count the pages → extra
               → one transaction: chunks, content_hash, dates, counts, tokens → indexed
               → URL: next_crawl_at set from the global re-crawl interval
 
-Re-crawl:     Admin clicks "re-crawl" → enqueue index_knowledge_source
-              Celery Beat (periodic) → recrawl_due_sources → index_knowledge_source for each due
-              source (one global interval for all URL sources, set by admin)
+Failure:      infected → all chunks and the hash deleted, in the transaction of the status
+              URL → next_crawl_at = in 1 day; in 7 days when the run has used tokens
+                    or ended with embedding_failed
+
+Index again:  Admin clicks "re-index" (every type) → pending → index_knowledge_source
+              Celery Beat (hourly) → recrawl_due_sources → at most 5 due URL sources → pending
+              → after the commit: index_knowledge_source for each (rules: RAG §10)
+              Command reindex_all_sources → all sources pending, hash cleared; no task is sent,
+              the job for stuck work (§7.9) finds them
+              The old chunks stay until a run saves something new
 
 Edit:         Admin changes title or text, replaces PDF or changes URL → old chunks deleted
               → source (pending) → index_knowledge_source → indexed / failed
               Refused with invalid_state while the source is processing; same values → nothing happens
 
 Delete:       Admin confirms → source and all its chunks deleted immediately, in every status
-              → after the commit: stored file deleted (T-187: task delete_source_files)
+              → after the commit: stored file deleted, with one try
+
+Clean files:  Celery Beat (daily) → delete_unused_source_files
+              → list all files of the bucket sources → then read the paths of all rows
+              → too many files without a row? → delete nothing, one ERROR line
+              → files without a row, older than 24 hours → ask the database again → delete
 
 PDF upload:   check file → check authority or source, without a lock → upload
               → new source: write row and audit entry
@@ -581,6 +593,8 @@ PDF upload:   check file → check authority or source, without a lock → uploa
 The admin routes save the source, its chunks and the audit entry in one transaction. After the commit they send the task; a `PATCH` that changes nothing sends none. When the queue is down, the answer of the API stays the same, and the job for stuck work (§7.9) sends the task later.
 
 One task and one `BackgroundWorkKind` serve all types, because they share the status column (RULES §4.4, MEMORY D-274, D-330). No row lock is held during a crawl, a scan, an extraction or an embedding. A source can be deleted or changed while the worker reads it. So the worker locks the row again before it saves, and compares the file path, the address or the text, the title, the authority and `content_hash` with what it has read. When anything is different, it saves nothing. Also an error of old content is never written on a changed source.
+
+There is no task for each deleted file. One daily job covers every way in which a file can stay without a row: a failed delete, a failed commit and an upload that the storage saved too late. Its safety rules are in SECURITY §7 (MEMORY D-331).
 
 Extraction, cleaning and chunking run in a thread, one document after the other. The way of each document, and what happens to a linked PDF that cannot be used, is in RAG §4.
 
@@ -762,7 +776,7 @@ message with the id
 - **The whole worker dies:** the job for stuck work (below) sends the task again after about 15 to 20 minutes. Redis also gives the old message out again, after the visibility timeout of 1 hour. A process takes only one message at a time, so none waits behind a long task while this time runs.
 - **Limits:** our own limit (at most 30 minutes) rolls the work back and sets `failed`. Celery's hard limit, 30 seconds later, only stops a process that hangs.
 - **Longest task:** `index_knowledge_source` has a limit of 1,700 seconds. The longest way, a web page with 10 PDFs, needs at most 1,555: the crawl with the work between its documents (600), the scan of the last document (185), its text (50), the embeddings (600) and the save (120).
-- **Failure function:** a task can give a function that runs at step (c) in the same transaction as `failed`. The indexing uses it to record the tokens that were already paid (MEMORY D-330).
+- **Failure function:** a task can give a function that runs at step (c) in the same transaction as `failed`. The indexing uses it to record the tokens that were already paid, to delete the chunks of an infected source and to set the next crawl (MEMORY D-330, D-331). It does not run when step (a) sets `failed` after 6 starts.
 - **The content has changed:** when a service finds that its row now has other content, the work ends without an error and without a save, and the new content has its own task.
 
 **Stuck work** (`restart_stuck_background_work`, every 5 minutes, MEMORY D-274). A row can stay open, for example when Redis is down after the commit, or the database is down at step (c). For each kind of work, the job does this:
@@ -917,12 +931,13 @@ What data is sent to each external service and how long they keep it: SECURITY.m
   - `generate_german_letter`: German-only PDF stored as the single draft; previous draft replaced; tokens recorded.
   - `send_reply_letter_email`: email with PDF attachment sent to the registered address; retried on failure.
   - `index_knowledge_source`: every type pending → indexed; chunks stored; unchanged content keeps chunks; no file is read before a clean scan; nothing is saved when the source is gone or changed.
-  - `recrawl_due_sources`: only due sources are crawled.
+  - `recrawl_due_sources`: exactly the due web pages, at most 5, the oldest first; no hourly loop when the worker always dies; two jobs, or a job and an admin, at the same moment.
+  - `delete_unused_source_files`: a file that a row names is never deleted, also when files and rows change in the middle of the job (random test); the safety brake; only the bucket `sources`.
   - `send_due_reminders`: only letters on the user's reminder days; corrected deadline used; email and push sent according to settings; invalid push subscriptions removed; no duplicates.
   - `expire_trials`: only ended trials become `expired`, a second run changes nothing, the log holds only the number (T-208).
   - `send_trial_ending_emails`: correct users selected; each user gets one email (T-314).
   - `sync_subscription_status`: local subscription matches Stripe state.
-  - `delete_letter_files`, `delete_source_files`, `delete_account_files`: all stored files removed; retried on storage errors.
+  - `delete_letter_files`, `delete_account_files`: all stored files removed; retried on storage errors.
   - Failure paths: LLM timeout triggers retry, then fallback; permanent error sets status `failed` with an error code.
 - Retries, lock, start count and final failure are tested once for all tasks, with the example in `tests/support/example_background_work.py`: a real table that the fixture `example_work_database` creates in the TestDB and drops again. It also shows how a feature builds its own task. These tests call `task.apply(..., throw=False)`, so a retry runs at once and does not end the test.
 - Tasks still contain no business logic (§5); these tests verify wiring, status handling and retries.
@@ -1128,7 +1143,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Seed data | `python -m app.command_line seed_initial_data` (DATA_MODEL §12) |
 | Missing trials | `python -m app.command_line start_missing_trials` (complete accounts without a trial get one; §7.6) |
 | Key rotation | `python -m app.command_line start_reencryption` (enqueues `reencrypt_with_current_key`) |
-| Re-index | `python -m app.command_line reindex_all_sources` (RAG §10) |
+| Re-index | `python -m app.command_line reindex_all_sources` (every source is embedded again, and this costs money; not on a live system before letters have their own worker or queue; RAG §10) |
 | RAG evaluation | `python -m app.command_line run_rag_evaluation --dataset <path>` (RAG §9) |
 | Admin role | `python -m app.command_line promote_user_to_admin --email <email>` |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
@@ -1463,3 +1478,5 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-26 | 1.25 | §7.1: the key of an upload, looked for before the body, saved before the limit, and `files_stored_at` at the end (T-461, MEMORY D-227) |
 | 2026-12-26 | 1.26 | §4.1: `integrations/embeddings/`; §4.2: `pdf_extraction.py` and `embedding.py` of `knowledge/` (T-178, T-182, T-183, MEMORY D-079) |
 | 2026-12-26 | 1.27 | §4.2, §4.3, §7.3: one task `index_knowledge_source` instead of `ingest_source` and `crawl_source`, sent after the commit, and its way from the file to the chunks; §7.9: its time limit with the sum, the failure function, changed content; §11: default of `EMBEDDING_MODEL` (T-184 – T-186, MEMORY D-330) |
+| 2026-12-26 | 1.28 | §4.3, §7.3, §9.2: one daily job `delete_unused_source_files` instead of a task `delete_source_files` for each file, the hourly job, `reindex` and the command; §7.9: what the failure function of the indexing does; §12.2: the command costs money (T-187 – T-190, MEMORY D-331) |
+| 2026-12-26 | 1.29 | §7.3: 7 days until the next try after a failed run that has used tokens; §12.2: the command is not for a live system before letters have their own worker or queue (T-188, T-190, MEMORY D-331) |

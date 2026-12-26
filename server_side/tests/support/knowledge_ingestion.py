@@ -11,14 +11,14 @@ import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable, Sequence
 from contextlib import aclosing
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from enum import Enum, auto
 from uuid import UUID, uuid4
 
 import pytest
 from celery import states
 from pydantic import SecretStr
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import InvalidSettingsError
@@ -118,7 +118,9 @@ class IngestionWorld:
         crawl_results: What a crawl of each address gives.
         provider: The embedding provider. A test can put in another one.
         has_provider: When `False`, the setting for the provider is missing.
-        clock: Tells the time of the save.
+        model_name: The embedding model of the settings.
+        clock: Tells the time of the save, of a failure and of the jobs.
+        sent_source_ids: The source of every task that the hourly job sent.
         actions: Runs once, just before the step, for example a delete.
         read_files: The content of every file that was read for its text.
         unscanned_reads: Those of them that no clean scan came before.
@@ -131,7 +133,9 @@ class IngestionWorld:
         self.crawl_results: dict[str, CrawlResults] = {}
         self.provider = FakeEmbeddingProvider()
         self.has_provider = True
+        self.model_name = FAKE_MODEL_NAME
         self.clock = ManualClock(INDEXING_TIME)
+        self.sent_source_ids: list[UUID] = []
         self.actions: dict[Step, Callable[[], Awaitable[None]]] = {}
         self.read_files: list[bytes] = []
         self.unscanned_reads: list[bytes] = []
@@ -177,7 +181,7 @@ class IngestionWorld:
         return EmbeddingModel(
             provider=_ProviderWithActions(self),
             provider_name=FAKE_PROVIDER_NAME,
-            model_name=FAKE_MODEL_NAME,
+            model_name=self.model_name,
         )
 
 
@@ -274,6 +278,14 @@ def install_ingestion_world(
     monkeypatch.setattr(
         tasks, "build_ingestion_tools", lambda _settings: world.build_tools()
     )
+    monkeypatch.setattr(tasks, "build_storage_adapter", lambda _settings: world.storage)
+    monkeypatch.setattr(tasks, "SystemClock", lambda: world.clock)
+    # Without this, the hourly job would send real messages to Redis.
+    monkeypatch.setattr(
+        tasks.index_knowledge_source,
+        "delay",
+        lambda source_id: world.sent_source_ids.append(UUID(source_id)),
+    )
     monkeypatch.setattr(ingestion_service, "read_pdf_document", read_observed_pdf)
     monkeypatch.setattr(ingestion_service, "read_html_document", read_observed_html)
     # The pause before the second try of an embedding call.
@@ -300,14 +312,16 @@ def add_source(
     world: IngestionWorld,
     source_type: str,
     *,
+    indexing_status: str = "pending",
     file_content: bytes | None = None,
     **column_values: object,
 ) -> UUID:
-    """Save a waiting source, and the file of a PDF source.
+    """Save a source without chunks, and the file of a PDF source.
 
     Args:
         world: The fakes.
         source_type: The type of the source.
+        indexing_status: The status. Without another value, it is waiting.
         file_content: The file of a PDF source. `None` stores no file.
         **column_values: Columns to set instead of the invented values.
 
@@ -328,7 +342,7 @@ def add_source(
             return await save_source(
                 engine,
                 source_type,
-                "pending",
+                indexing_status,
                 knowledge_source_id=None,
                 authority_id=None,
                 chunk_count=0,
@@ -338,6 +352,64 @@ def add_source(
             await engine.dispose()
 
     return asyncio.run(save())
+
+
+def add_stored_file(
+    world: IngestionWorld, *, age: timedelta, storage_path: str | None = None
+) -> str:
+    """Put a file into the bucket `sources`, without a row that names it.
+
+    Args:
+        world: The fakes.
+        age: How long the storage has the file already.
+        storage_path: Its path. `None` makes a new one, as the app does.
+
+    Returns:
+        The path of the file.
+    """
+    storage_path = storage_path or f"{uuid4()}/{uuid4()}"
+    world.storage.files[StorageBucket.SOURCES, storage_path] = b"invented"
+    world.storage.creation_times[storage_path] = world.clock.now() - age
+    return storage_path
+
+
+async def change_source_columns(
+    world: IngestionWorld, knowledge_source_id: UUID, **new_values: object
+) -> None:
+    """Write values into the row of a source, from another connection.
+
+    Args:
+        world: The fakes with the database URL.
+        knowledge_source_id: The id of the source.
+        **new_values: The columns and their new values.
+    """
+
+    async def change(session: AsyncSession) -> None:
+        await session.execute(
+            update(KnowledgeSource)
+            .where(KnowledgeSource.id == knowledge_source_id)
+            .values(**new_values)
+        )
+
+    await use_own_session(world.database_url, change)
+
+
+def make_source_wait_again(world: IngestionWorld, knowledge_source_id: UUID) -> None:
+    """Set a source to `pending` with the same content.
+
+    Args:
+        world: The fakes with the database URL.
+        knowledge_source_id: The id of the source.
+    """
+    asyncio.run(
+        change_source_columns(
+            world,
+            knowledge_source_id,
+            indexing_status="pending",
+            error_code=None,
+            work_start_count=0,
+        )
+    )
 
 
 @dataclass(frozen=True, kw_only=True)

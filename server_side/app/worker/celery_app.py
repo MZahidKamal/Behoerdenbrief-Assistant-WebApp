@@ -43,6 +43,10 @@ RESTART_STUCK_WORK_TASK_NAME = (
     "app.worker.maintenance_tasks.restart_stuck_background_work"
 )
 EXPIRE_TRIALS_TASK_NAME = "app.features.billing.tasks.expire_trials"
+RECRAWL_DUE_SOURCES_TASK_NAME = "app.features.knowledge.tasks.recrawl_due_sources"
+DELETE_UNUSED_SOURCE_FILES_TASK_NAME = (
+    "app.features.knowledge.tasks.delete_unused_source_files"
+)
 
 # The planned tasks that Beat sends (ARCHITECTURE §4). The times are Berlin
 # times. Never plan a daily task between 02:00 and 03:00: on the days of the
@@ -59,6 +63,16 @@ BEAT_SCHEDULE: dict[str, dict[str, object]] = {
         "task": EXPIRE_TRIALS_TASK_NAME,
         "schedule": crontab(hour=4, minute=0),
         "options": {"expires": 60 * 60},
+    },
+    "delete-unused-source-files-every-day-at-04-30": {
+        "task": DELETE_UNUSED_SOURCE_FILES_TASK_NAME,
+        "schedule": crontab(hour=4, minute=30),
+        "options": {"expires": 60 * 60},
+    },
+    "recrawl-due-sources-every-hour": {
+        "task": RECRAWL_DUE_SOURCES_TASK_NAME,
+        "schedule": crontab(minute=0),
+        "options": {"expires": 50 * 60},
     },
 }
 

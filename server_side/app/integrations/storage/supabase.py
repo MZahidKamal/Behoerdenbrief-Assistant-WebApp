@@ -21,6 +21,7 @@ import logging
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import datetime
 from http import HTTPStatus
 from itertools import batched
 from typing import Final
@@ -28,6 +29,7 @@ from typing import Final
 import httpx
 from pydantic import SecretStr
 
+from app.core.date_and_time import convert_to_utc
 from app.integrations.storage.base import (
     STORAGE_BUCKET_RULES,
     StorageBucket,
@@ -36,6 +38,7 @@ from app.integrations.storage.base import (
     StorageFileTooLargeError,
     StorageRequestRefusedError,
     StorageUnavailableError,
+    StoredFile,
     check_storage_path,
 )
 
@@ -54,6 +57,14 @@ SUPABASE_STORAGE_REQUEST_TIMEOUT_SECONDS: Final = 60.0
 
 # The Storage API deletes at most 1000 files per request.
 MAX_FILES_PER_DELETE_REQUEST: Final = 1000
+
+# The second list endpoint gives the full paths of all folders at once. The
+# first one shows only one folder and cuts it silently after 100 files.
+LIST_OBJECTS_PATH: Final = "/storage/v1/object/list-v2"
+# A larger number is cut to 1000 without an error (measured on 2026-12-26).
+MAX_FILES_PER_LIST_REQUEST: Final = 1000
+# 100,000 files are far more than we have, so a longer list is an error.
+MAX_LIST_REQUESTS: Final = 100
 
 # The error codes of the Storage API that the adapter reads.
 FILE_NOT_FOUND_ERROR_CODE: Final = "NoSuchKey"
@@ -144,6 +155,39 @@ def _raise_for_error_answer(
     if is_temporary:
         raise StorageUnavailableError("Supabase Storage is not available for now.")
     raise StorageRequestRefusedError("Supabase Storage refused the request.")
+
+
+def _read_list_page(answer: StorageAnswer) -> tuple[list[StoredFile], str | None]:
+    # The files of one page and the cursor of the next page, or `None` after
+    # the last page. Nothing is skipped: whoever deletes files by this list
+    # must be able to trust it, so any other form of the answer is an error.
+    page: tuple[list[StoredFile], str | None] | None = None
+    try:
+        body = json.loads(answer.content)
+        files = [_read_stored_file(entry) for entry in body["objects"]]
+        has_next, next_cursor = body["hasNext"], body.get("nextCursor")
+        # Folders would hide the files inside them. We ask for none.
+        if not body["folders"]:
+            if has_next is False:
+                page = files, None
+            elif has_next is True and isinstance(next_cursor, str) and next_cursor:
+                page = files, next_cursor
+    except ValueError, KeyError, TypeError, AttributeError:
+        # The error can hold a part of the answer, so it is not attached.
+        page = None
+    if page is None:
+        raise StorageUnavailableError(
+            "Supabase Storage sent an unexpected answer to a list request."
+        )
+    return page
+
+
+def _read_stored_file(entry: dict[str, object]) -> StoredFile:
+    storage_path, created_at = entry["name"], entry["created_at"]
+    if not isinstance(storage_path, str) or not isinstance(created_at, str):
+        raise TypeError("An entry of the list has another form.")
+    # A time without a time zone raises a ValueError.
+    return StoredFile(storage_path, convert_to_utc(datetime.fromisoformat(created_at)))
 
 
 class SupabaseStorageAdapter:
@@ -274,6 +318,42 @@ class SupabaseStorageAdapter:
             )
             _raise_for_error_answer(answer, "delete_files", bucket)
             self._check_deleted_files(answer, len(path_batch), bucket)
+
+    async def list_source_files(self) -> list[StoredFile]:
+        """List every file of the bucket `sources`, page by page.
+
+        The Storage API gives at most 1000 files per answer. It also cuts a
+        larger limit without a sign, so only `hasNext` tells the end.
+
+        Returns:
+            All files, complete. A missing bucket looks like an empty one.
+
+        Raises:
+            StorageRequestRefusedError: Supabase refuses the request.
+            StorageUnavailableError: Supabase cannot be reached or fails, or
+                an answer is not complete or has another form.
+        """
+        bucket = StorageBucket.SOURCES
+        stored_files: list[StoredFile] = []
+        cursor: str | None = None
+        for _ in range(MAX_LIST_REQUESTS):
+            options: dict[str, object] = {"limit": MAX_FILES_PER_LIST_REQUEST}
+            if cursor is not None:
+                options["cursor"] = cursor
+            answer = await self._send_request(
+                "POST",
+                f"{LIST_OBJECTS_PATH}/{bucket}",
+                "list_source_files",
+                bucket,
+                headers={"Content-Type": "application/json"},
+                content=json.dumps(options).encode("utf-8"),
+            )
+            _raise_for_error_answer(answer, "list_source_files", bucket)
+            page_files, cursor = _read_list_page(answer)
+            stored_files.extend(page_files)
+            if cursor is None:
+                return stored_files
+        raise StorageUnavailableError("The list of Supabase Storage has no end.")
 
     def _check_deleted_files(
         self, answer: StorageAnswer, requested_file_count: int, bucket: StorageBucket

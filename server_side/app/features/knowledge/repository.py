@@ -4,16 +4,21 @@ import itertools
 from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import datetime
+from types import MappingProxyType
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, delete, func, or_, select
+from sqlalchemy import ColumnElement, and_, delete, func, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
+from app.features.knowledge.constants import (
+    RECRAWL_WAIT_AFTER_FAILURE,
+    IndexingStatus,
+    KnowledgeSourceType,
+)
 from app.features.knowledge.models import (
     ApplicationSetting,
     KnowledgeChunk,
@@ -223,6 +228,21 @@ async def get_source_by_id_for_update(
     )
 
 
+# These values describe the chunks of a source, so they go with its chunks.
+_VALUES_WITHOUT_CHUNKS: Final[Mapping[str, None]] = MappingProxyType(
+    dict.fromkeys(
+        (
+            "content_hash",
+            "embedding_model",
+            "documents_kept_since",
+            "page_count",
+            "empty_page_count",
+            "skipped_document_count",
+        )
+    )
+)
+
+
 async def update_source_and_restart_indexing(
     database_session: AsyncSession,
     *,
@@ -250,14 +270,11 @@ async def update_source_and_restart_indexing(
     """
     new_values = {
         **changed_values,
+        **_VALUES_WITHOUT_CHUNKS,
         "indexing_status": IndexingStatus.PENDING,
         "error_code": None,
         "work_start_count": 0,
         "next_crawl_at": None,
-        "content_hash": None,
-        "page_count": None,
-        "empty_page_count": None,
-        "skipped_document_count": None,
     }
     try:
         async with database_session.begin_nested():
@@ -270,6 +287,181 @@ async def update_source_and_restart_indexing(
             raise
         return None
     return knowledge_source
+
+
+async def restart_indexing(
+    database_session: AsyncSession, knowledge_source: KnowledgeSource
+) -> None:
+    """Put a source back to `pending` with the same content (API_DESIGN §5.3).
+
+    The chunks and the hash stay, so unchanged content costs nothing.
+
+    Args:
+        database_session: The session that loaded and locked the source.
+        knowledge_source: The locked source.
+    """
+    knowledge_source.indexing_status = IndexingStatus.PENDING
+    knowledge_source.error_code = None
+    knowledge_source.work_start_count = 0
+    await database_session.flush()
+
+
+async def restart_due_web_pages(
+    database_session: AsyncSession, *, now: datetime, limit: int
+) -> list[UUID]:
+    """Put the web pages that must be read again back to `pending` (RAG §10).
+
+    Chunks, hash and counts stay until a run saves something new.
+    `next_crawl_at` moves on at once: without this, a worker that dies in
+    every try would bring the page back in every hour.
+
+    Args:
+        database_session: The session of the job.
+        now: The current time.
+        limit: How many pages to take at most.
+
+    Returns:
+        The ids of the pages, the one that waits longest first.
+    """
+    # A failed page without a planned time is due one day after its last
+    # change. `pending` and `processing` belong to the job for stuck work.
+    due_since = func.coalesce(
+        KnowledgeSource.next_crawl_at,
+        KnowledgeSource.updated_at + RECRAWL_WAIT_AFTER_FAILURE,
+    )
+    # `skip_locked`: a row that an admin or a second job holds is in use. When
+    # the other transaction ends first, Postgres checks the status again.
+    result = await database_session.scalars(
+        select(KnowledgeSource.id)
+        .where(
+            KnowledgeSource.source_type == KnowledgeSourceType.URL,
+            or_(
+                KnowledgeSource.indexing_status == IndexingStatus.FAILED,
+                and_(
+                    KnowledgeSource.indexing_status == IndexingStatus.INDEXED,
+                    KnowledgeSource.next_crawl_at.is_not(None),
+                ),
+            ),
+            due_since <= now,
+        )
+        .order_by(due_since, KnowledgeSource.id)
+        .limit(limit)
+        .with_for_update(skip_locked=True)
+    )
+    knowledge_source_ids = list(result)
+    await database_session.execute(
+        update(KnowledgeSource)
+        .where(KnowledgeSource.id.in_(knowledge_source_ids))
+        .values(
+            indexing_status=IndexingStatus.PENDING,
+            error_code=None,
+            work_start_count=0,
+            next_crawl_at=now + RECRAWL_WAIT_AFTER_FAILURE,
+        )
+        .execution_options(synchronize_session=False)
+    )
+    return knowledge_source_ids
+
+
+@dataclass(frozen=True, kw_only=True)
+class RestartCounts:
+    """What the command `reindex_all_sources` found (RAG §10).
+
+    Attributes:
+        restarted: The sources that wait now and did not wait before.
+        already_waiting: The sources that waited already without a hash.
+        processing: The sources that the worker reads now. They stay as
+            they are.
+    """
+
+    restarted: int
+    already_waiting: int
+    processing: int
+
+
+async def restart_all_sources(database_session: AsyncSession) -> RestartCounts:
+    """Put all sources back to `pending` and clear their hash (RAG §10).
+
+    Without a hash, every source is embedded again. The chunks stay until then.
+    A source that waits already without a hash is not written again, or a
+    second run would start its waiting time for the job for stuck work anew.
+
+    Args:
+        database_session: The session of the command.
+
+    Returns:
+        The number of sources in each group.
+    """
+    is_waiting_without_hash = and_(
+        KnowledgeSource.indexing_status == IndexingStatus.PENDING,
+        KnowledgeSource.content_hash.is_(None),
+    )
+    result = await database_session.execute(
+        update(KnowledgeSource)
+        .where(
+            KnowledgeSource.indexing_status != IndexingStatus.PROCESSING,
+            not_(is_waiting_without_hash),
+        )
+        .values(
+            indexing_status=IndexingStatus.PENDING,
+            error_code=None,
+            work_start_count=0,
+            content_hash=None,
+        )
+        .returning(KnowledgeSource.id)
+        .execution_options(synchronize_session=False)
+    )
+    restarted = len(result.scalars().all())
+    counts = await database_session.execute(
+        select(
+            func.count().filter(is_waiting_without_hash),
+            func.count().filter(
+                KnowledgeSource.indexing_status == IndexingStatus.PROCESSING
+            ),
+        )
+    )
+    waiting, processing = counts.one()
+    return RestartCounts(
+        restarted=restarted,
+        already_waiting=waiting - restarted,
+        processing=processing,
+    )
+
+
+async def remove_all_content(
+    database_session: AsyncSession, knowledge_source: KnowledgeSource
+) -> None:
+    """Delete the chunks of a source and every value that describes them.
+
+    Args:
+        database_session: The session that locked the source.
+        knowledge_source: The locked source.
+    """
+    await delete_chunks_of_source(database_session, knowledge_source.id)
+    for column_name, empty_value in _VALUES_WITHOUT_CHUNKS.items():
+        setattr(knowledge_source, column_name, empty_value)
+    await database_session.flush()
+
+
+async def list_storage_paths(
+    database_session: AsyncSession, *, among: Collection[str] | None = None
+) -> set[str]:
+    """List the files that a source names (SECURITY §7).
+
+    Args:
+        database_session: The session of the job.
+        among: Ask only for these paths; `None` asks for all.
+
+    Returns:
+        The paths.
+    """
+    statement = select(KnowledgeSource.storage_path).where(
+        KnowledgeSource.storage_path.is_not(None)
+    )
+    if among is not None:
+        statement = statement.where(KnowledgeSource.storage_path.in_(among))
+    storage_paths = await database_session.scalars(statement)
+    return {storage_path for storage_path in storage_paths if storage_path is not None}
 
 
 async def delete_chunks_of_source(
@@ -400,6 +592,9 @@ class IndexingResult:
         empty_page_count: Those of them without any text.
         skipped_document_count: The linked PDFs that were skipped; only for a
             web page.
+        embedding_model: The full name of the model of all its vectors.
+        documents_kept_since: Since when a linked PDF lives only from old
+            chunks, or `None` when no PDF is kept.
     """
 
     content_hash: str
@@ -408,6 +603,8 @@ class IndexingResult:
     page_count: int | None
     empty_page_count: int | None
     skipped_document_count: int | None
+    embedding_model: str | None
+    documents_kept_since: datetime | None
 
 
 async def save_indexing_result(
@@ -431,6 +628,8 @@ async def save_indexing_result(
     knowledge_source.page_count = indexing_result.page_count
     knowledge_source.empty_page_count = indexing_result.empty_page_count
     knowledge_source.skipped_document_count = indexing_result.skipped_document_count
+    knowledge_source.embedding_model = indexing_result.embedding_model
+    knowledge_source.documents_kept_since = indexing_result.documents_kept_since
     await database_session.flush()
 
 

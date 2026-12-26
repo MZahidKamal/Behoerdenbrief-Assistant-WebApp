@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 import allure
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import delete, insert, select, update
+from sqlalchemy import delete, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background_work import (
@@ -63,9 +63,11 @@ from tests.support.knowledge_ingestion import (
     Step,
     add_source,
     build_pdf,
+    change_source_columns,
     crawl_html,
     crawl_pdf,
     install_ingestion_world,
+    make_source_wait_again,
     read_indexing,
     run_indexing,
 )
@@ -108,19 +110,6 @@ def _count_sent_tokens(world: IngestionWorld) -> int:
     )
 
 
-async def _change_source(
-    world: IngestionWorld, knowledge_source_id: UUID, **new_values: object
-) -> None:
-    async def change(session: AsyncSession) -> None:
-        await session.execute(
-            update(KnowledgeSource)
-            .where(KnowledgeSource.id == knowledge_source_id)
-            .values(**new_values)
-        )
-
-    await use_own_session(world.database_url, change)
-
-
 async def _delete_source(world: IngestionWorld, knowledge_source_id: UUID) -> None:
     async def delete_row(session: AsyncSession) -> None:
         await session.execute(
@@ -128,19 +117,6 @@ async def _delete_source(world: IngestionWorld, knowledge_source_id: UUID) -> No
         )
 
     await use_own_session(world.database_url, delete_row)
-
-
-def _send_again(world: IngestionWorld, knowledge_source_id: UUID) -> None:
-    # What the job for the re-crawls will do: only the status changes.
-    asyncio.run(
-        _change_source(
-            world,
-            knowledge_source_id,
-            indexing_status="pending",
-            error_code=None,
-            work_start_count=0,
-        )
-    )
 
 
 def _set_crawl(
@@ -373,7 +349,7 @@ def test_index_source_tries_again_when_scanner_or_storage_is_down(
 
     # Act and assert: later it works.
     part.is_unavailable = False
-    _send_again(world, source_id)
+    make_source_wait_again(world, source_id)
     assert run_indexing(source_id)
     assert read_indexing(world, source_id).status == ("indexed", None)
 
@@ -443,7 +419,7 @@ def test_failed_new_crawl_keeps_the_old_chunks(
     run_indexing(source_id)
     before = read_indexing(world, source_id)
     world.crawl_results[PAGE_ADDRESS] = create_crawl_error(reason)
-    _send_again(world, source_id)
+    make_source_wait_again(world, source_id)
 
     # Act
     run_indexing(source_id)
@@ -568,7 +544,7 @@ def test_linked_pdf_keeps_its_chunks_after_a_short_failure(
             address=SECOND_PDF_ADDRESS, reason=CrawlFailureReason.UNEXPECTED_STATUS
         ),
     )
-    _send_again(world, source_id)
+    make_source_wait_again(world, source_id)
     run_indexing(source_id)
 
     # Assert: the old chunk stays with its id and position.
@@ -583,7 +559,7 @@ def test_linked_pdf_keeps_its_chunks_after_a_short_failure(
     # Act: the first PDF is back, with a new text.
     new_text = "Die Frist ist jetzt zwei Monate."
     _set_crawl(world, page, crawl_pdf(FIRST_PDF_ADDRESS, build_pdf(new_text)))
-    _send_again(world, source_id)
+    make_source_wait_again(world, source_id)
     run_indexing(source_id)
 
     # Assert
@@ -613,7 +589,7 @@ def test_page_without_text_is_indexed_when_its_pdf_keeps_chunks(
             address=FIRST_PDF_ADDRESS, reason=CrawlFailureReason.CONNECTION_FAILED
         ),
     )
-    _send_again(world, source_id)
+    make_source_wait_again(world, source_id)
 
     # Act: nothing is left to embed.
     assert run_indexing(source_id)
@@ -646,7 +622,7 @@ def test_next_crawl_comes_from_the_setting_also_for_an_unchanged_page(
     asyncio.run(use_own_session(world.database_url, save_setting))
     world.clock.move_forward(timedelta(days=30))
     _set_crawl(world, crawl_html(page_text))
-    _send_again(world, source_id)
+    make_source_wait_again(world, source_id)
 
     # Act
     run_indexing(source_id)
@@ -678,7 +654,7 @@ def test_unchanged_source_keeps_its_chunks_without_an_embedding_call(
     before = read_indexing(world, source_id)
     _set_crawl(world, page, second_pdf, first_pdf)
     world.has_provider = False
-    _send_again(world, source_id)
+    make_source_wait_again(world, source_id)
 
     # Act
     assert run_indexing(source_id)
@@ -704,7 +680,7 @@ def test_source_with_the_same_hash_is_embedded_when_it_has_no_chunks(
         await session.execute(delete(KnowledgeChunk))
 
     asyncio.run(use_own_session(world.database_url, delete_chunks))
-    _send_again(world, source_id)
+    make_source_wait_again(world, source_id)
 
     # Act
     run_indexing(source_id)
@@ -796,7 +772,7 @@ def test_task_saves_nothing_when_the_source_changes_meanwhile(
     world.actions[step] = (
         partial(_delete_source, world, source_id)
         if new_values is None
-        else partial(_change_source, world, source_id, **new_values)
+        else partial(change_source_columns, world, source_id, **new_values)
     )
 
     # Act: this is no failure.
@@ -824,7 +800,7 @@ def test_failure_of_old_content_never_reaches_the_new_content(
             [EmbeddingRequestRefusedError("invented problem")]
         )
     world.actions[Step.SCAN if problem == "infected" else Step.EMBED] = partial(
-        _change_source,
+        change_source_columns,
         world,
         source_id,
         indexing_status="pending",
