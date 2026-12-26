@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.40
+**Document Version:** 0.41
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -333,10 +333,12 @@ CHECK constraints of `authorities` (T-074, MEMORY D-175):
 | `error_code` | text | yes | Set exactly when `failed`: one of the codes of RAG §4 or `internal_error` |
 | `work_start_count` | integer | no | Starts of the background work, default `0` (§11) |
 | `last_indexed_at` | timestamptz | yes | Set when `indexed` |
-| `next_crawl_at` | timestamptz | yes | URL sources only; from the global re-crawl interval |
+| `next_crawl_at` | timestamptz | yes | URL sources only; from the global re-crawl interval, or the next try after a failure (RAG §4, §10) |
 | `page_count` | integer | yes | Pages of all PDFs that the last good indexing read; `NULL` without a PDF and before the first indexing |
 | `empty_page_count` | integer | yes | Those of them without any text, for example scanned pages |
 | `skipped_document_count` | integer | yes | URL sources: linked PDFs that the last good indexing left out (RAG §4) |
+| `embedding_model` | text | yes | Provider and model of all vectors of the source, for example `fake/text-multilingual-embedding-002`; saved together with the chunks; `NULL` without chunks and for a source that was last embedded before T-188 |
+| `documents_kept_since` | timestamptz | yes | URL sources only: since when at least one linked PDF lives only from old chunks; `NULL` when no PDF is kept (RAG §4) |
 | `created_at`, `updated_at` | timestamptz | no | |
 
 CHECK constraints of `knowledge_sources` (T-167, MEMORY D-218):
@@ -363,8 +365,12 @@ CHECK constraints of `knowledge_sources` (T-167, MEMORY D-218):
 | `ck_knowledge_sources_empty_page_count_not_negative` | `empty_page_count >= 0` |
 | `ck_knowledge_sources_skipped_document_count_not_negative` | `skipped_document_count >= 0` |
 | `ck_knowledge_sources_empty_page_count_at_most_page_count` | `empty_page_count IS NULL OR (page_count IS NOT NULL AND empty_page_count <= page_count)` |
+| `ck_knowledge_sources_embedding_model_not_empty` | `embedding_model <> ''` |
+| `ck_knowledge_sources_documents_kept_since_only_for_url` | `documents_kept_since IS NULL OR source_type = 'url'` |
 
 The three counts and the two codes `pdf_not_readable` and `malware_detected` came with one migration (T-184, MEMORY D-330). Its downgrade changes these two codes to `internal_error` before it makes the older rule again: the rows stay `failed`, and no source and no chunk is lost.
+
+`embedding_model` and `documents_kept_since` came with a second migration (T-187 – T-190, MEMORY D-331). It changes no old row. Its downgrade drops only these two columns; after a new upgrade, every source is embedded once more, because its model is not known.
 
 #### `knowledge_chunks` (vector table)
 
@@ -816,6 +822,7 @@ Entries for `knowledge_sources` and `application_settings` (T-171, T-172, T-174,
 |---|---|
 | Source `create` | `authority_id`, `source_type`, `title` and the content of the type |
 | Source `update` | Only the changed fields of `title`, `source_url`, `text_content`; the reset of the indexing state is not listed |
+| Source `update` by "re-index" (T-189) | Only `indexing_status`: the old status and `pending`; also when the source waited already |
 | Source `delete` | `authority_id`, `source_type`, `title`, `source_url` as old values (`source_url` is `null` for text and PDF) |
 | Setting `update` | `recrawl_interval_days`; `target_id` is the `setting_key`. The first change has the default 30 as the old value |
 
@@ -1006,6 +1013,8 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | A chunk always belongs to the authority of its source, because the search filters only by the authority of the chunk (T-168) | Foreign key over both columns (§4) |
 | A chunk is never changed, only deleted and written again (T-168) | The shared trigger function `reject_update()` rejects every `UPDATE` |
 | An `indexed` source has `content_hash` and `last_indexed_at` (T-167) | `CHECK` on `knowledge_sources`; the indexing saves them in the same transaction as the chunks (T-184) |
+| All vectors of a source come from one model, and `embedding_model` names it (T-188) | The indexing saves both in one transaction. The model is not in `knowledge_chunks`, so no `CHECK` can see it; a random test compares both after every step |
+| A source with `malware_detected` has no chunks (T-188) | The indexing deletes them in the transaction that sets the status |
 | A letter has an error code exactly when it is `failed`, a `ready` uploaded letter has its authority and its text, and a composed letter is always `ready` (T-212) | `CHECK`s on `letters` (§3.5) |
 | Two pages never share one stored file, so deleting one letter never takes a page from another (T-213) | Unique `letter_pages.storage_path` |
 | An explanation with low confidence or without an official source is always marked as uncertain (T-214) | `CHECK` on `letter_explanations` (§3.5) |
@@ -1195,7 +1204,7 @@ Initial data comes from a versioned file and a command, not from migrations.
 | Idempotent | Inserts only rows that do not exist yet (authorities matched by `display_name` with case ignored; plans matched only by `plan_type`, because an admin can rename a plan); never updates or deletes, so changes made by admin are kept; writes no admin audit entry (`admin_audit_logs.admin_user_id` needs an admin). An authority that an admin has renamed is inserted again (MEMORY K-110) |
 | Transaction | Everything in one transaction, so a failed seed saves nothing. It first takes an advisory lock; a second seed waits for it and then finds the plans of the first one (MEMORY D-223) |
 | Stripe | The seed writes database rows only. Missing Stripe products and prices are created by the worker task `create_missing_stripe_prices` (Stripe keys stay in Render) |
-| Crawling | Seeded URL sources get `indexing_status = pending` and `next_crawl_at = now`; the worker's periodic `recrawl_due_sources` job crawls and indexes them (no broker access needed from CI) |
+| Crawling | Seeded URL sources get `indexing_status = pending`; the job for stuck work sends their tasks after about 15 to 20 minutes (ARCHITECTURE §7.9), so CI needs no access to the broker. `recrawl_due_sources` never takes a `pending` source (MEMORY D-331) |
 
 **Content of `initial_data.toml`**
 
@@ -1253,3 +1262,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-25 | 0.38 | §11: `started → failed` also after a failed upload; a letter deleted during its upload keeps counting (T-216, MEMORY D-225) |
 | 2026-12-26 | 0.39 | `letters.upload_key` and `letters.files_stored_at` (§3.5, ERD); three rules (§5) and the unique index for one letter per key (§7) (T-461, MEMORY D-227) |
 | 2026-12-26 | 0.40 | `knowledge_sources`: `page_count`, `empty_page_count` and `skipped_document_count` with four rules, two more error codes (§3.3, ERD); one row in `token_usages` for each indexing run (§3.4) (T-184 – T-186, MEMORY D-330) |
+| 2026-12-26 | 0.41 | `knowledge_sources`: `embedding_model` and `documents_kept_since` with two rules (§3.3, ERD), two rules in §5; audit entry of "re-index" (§3.10); §12: the job for stuck work starts the seeded sources (T-187 – T-190, MEMORY D-331) |

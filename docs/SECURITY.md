@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.55
+**Document Version:** 0.56
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -165,7 +165,8 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 | Overwriting | An upload never overwrites a file; an existing path is an error |
 | Viewing and download | No signed storage URLs. After an ownership check the API issues a **one-time download token valid for 15 minutes**, stored in Redis only as its SHA-256 hash; the download endpoint takes the token (one `GETDEL`, so two requests can never both use it), decrypts the file and sends it with `Content-Disposition` and `Cache-Control: no-store`. The file name has only safe ASCII characters. If Redis is down, nothing is given out (`503`). The endpoint sends the whole file in one response and does not offer partial (range) requests, so a single-use token works for the PDF preview: Chrome 158, Edge 159 and Firefox 162 on Windows show the PDF with one request. The download button of the viewer in Chrome and Edge sends a second request and gets `404`; Safari and iPhone are not tested (MEMORY D-215, K-100) |
 | PDF preview | The preview frame loads the same token-protected download endpoint. Download responses shown inline (PDF preview, original page view) may be framed only by the frontend origin (`frame-ancestors` with `FRONTEND_BASE_URL`); on phones the screen also offers "open in a new tab" (SCREENS §9 SC-O6) |
-| Deletion | Files are deleted together with their rows (DATA_MODEL §4, ARCHITECTURE §7.4). The file of a knowledge source is deleted only after the commit, so a rollback never leaves a row without its file. An error after an upload deletes the new file again. A failed commit can leave a public PDF without a row (accepted, MEMORY D-220). Letters go the other way: the rows with the paths are committed first and the files are stored after them. So every file of a letter has a row that names it, and a deleted account finds all its files. A failed upload deletes the files first and the rows only when the files are gone; one rare case stays open (MEMORY D-225, K-112) |
+| Deletion | Files are deleted together with their rows (DATA_MODEL §4, ARCHITECTURE §7.4). The file of a knowledge source is deleted only after the commit, so a rollback never leaves a row without its file. An error after an upload deletes the new file again. A failed commit or a failed delete can leave a public PDF without a row; the daily job in the next row deletes it (MEMORY D-220, D-331). Letters go the other way: the rows with the paths are committed first and the files are stored after them. So every file of a letter has a row that names it, and a deleted account finds all its files. A failed upload deletes the files first and the rows only when the files are gone; one rare case stays open (MEMORY D-225, K-112) |
+| Files without a source | The daily job `delete_unused_source_files` (T-187, MEMORY D-331) deletes a file of the bucket `sources` only when no row names it, it is older than 24 hours, its path has the form of our app, and a second look at the database directly before the delete says the same. It lists the files first and reads the rows after that, so a source that is saved in between is never taken for a missing one. **Safety brake:** with more than 20 files without a row, or with more than half of at least 4 files, it deletes nothing and writes one `ERROR` line, because this looks like a wrong database or a wrong storage. A list that is cut or fails deletes nothing. The method that lists files takes no bucket, so nobody can clean `letters` with it by mistake. Log lines hold only numbers |
 | Upload in memory | A page of a letter is never written to the disk of the server before it is encrypted, also not as a temporary file. The form is read by our own reader `core/uploaded_form.py`; a test makes every way to create a file fail (MEMORY D-225) |
 
 ## 8. File Upload
@@ -189,7 +190,7 @@ Scan of knowledge sources (T-184 – T-186, MEMORY D-330). It holds for an uploa
 | Result | Uploaded PDF, or the page of a URL source | Linked PDF |
 |---|---|---|
 | Clean | Pages counted (at most 500), then the text is read | The same |
-| Infected | The source fails with `malware_detected` | Skipped and counted |
+| Infected | The source fails with `malware_detected` and loses all its chunks and its hash in the same transaction, so nothing of it is shown until a good run (MEMORY D-331) | Skipped and counted, and its old chunks go away |
 | Not fully scanned | The source fails: `pdf_not_readable` for a PDF, `fetch_failed` for a page | Skipped and counted |
 | Scanner or storage not available | The whole task is tried again later. The file is never used unscanned | The same |
 
@@ -570,3 +571,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-26 | 0.53 | §8: the key of an upload counts only for its own user and is never logged; §12: request header `Idempotency-Key` allowed (T-461, MEMORY D-227) |
 | 2026-12-26 | 0.54 | §8: the limits for reading the text of a PDF of a knowledge source (T-178, MEMORY D-079) |
 | 2026-12-26 | 0.55 | §8: every file of a knowledge source is scanned before anything reads it, and what each result means; §12: the crawler reads the links of a page only after its scan (T-184 – T-186, MEMORY D-330) |
+| 2026-12-26 | 0.56 | §7: the daily job for files without a source and its safety brake; §8: an infected source loses all its chunks (T-187, T-188, MEMORY D-331) |

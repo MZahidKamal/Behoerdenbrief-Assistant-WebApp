@@ -170,6 +170,13 @@ gives all such accounts a trial that starts now:
 It prints only how many trials it started, and a second run changes nothing
 (MEMORY D-224).
 
+After a change of the chunk sizes or of the embedding model, all knowledge
+sources must be indexed again:
+`docker compose exec server python -m app.command_line reindex_all_sources`.
+**This embeds every source again and costs money** with a real provider. It
+asks no question and prints only numbers; the worker starts about 15 to 20
+minutes later (RAG §10, MEMORY D-331).
+
 The malware scanner starts with the other services too (MEMORY D-214).
 `clamav-updater` downloads the virus signatures (about 110 MB) at the first
 start and keeps them in a volume; `clamav` waits for them and then scans files

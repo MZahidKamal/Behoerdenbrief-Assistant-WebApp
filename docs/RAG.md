@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.22
+**Document Version:** 0.23
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -170,22 +170,24 @@ Runs in the worker as the one task `index_knowledge_source` for all types of sou
 | 1. Fetch (URL) | httpx with `CRAWLER_USER_AGENT`; robots.txt checked first; follow links to **PDFs on the same domain** found on the page (at most 10 per source); no other link following. The exact rules are below the table |
 | 2. Extract | HTML: our own reader on lxml takes the main text **with headings** (menus, footers, cookie banners dropped); the exact rules are below. PDF: text layer with **pypdf**, page numbers kept. A PDF without a text layer is marked `failed` with `no_text_layer` (admin adds the text as a text block instead) |
 | 3. Clean | Normalise Unicode and whitespace, join words split by line-end hyphens, remove repeated headers/footers and page numbers, keep headings, lists and paragraph numbers (`§`, `Abs.`) |
-| 4. Change check | SHA-256 over all documents of the source = `content_hash`, from their cleaned text with its headings (`build_whole_text`). Unchanged, and the source has chunks → the chunks stay and no embedding call is made; `last_indexed_at`, `next_crawl_at`, the counts and the status are saved. The exact rules are below |
+| 4. Change check | SHA-256 over all documents of the source = `content_hash`, from their cleaned text with its headings (`build_whole_text`). Unchanged, the source has chunks, and `embedding_model` is the current model → the chunks stay and no embedding call is made; `last_indexed_at`, `next_crawl_at`, the counts and the status are saved. The exact rules are below |
 | 5. Chunk | §5. At most 5,000 chunks for one source |
 | 6. Embed | `RETRIEVAL_DOCUMENT`, batched (§2); input = chunk header + chunk text (§5.3); at most 10 minutes for one source; tokens recorded as `knowledge_ingestion` |
-| 7. Store | One transaction: delete the source's old chunks, insert new ones (`content`, `embedding`, `document_url`, `page_number`, `section_title`, `token_count`), save `content_hash`, `last_indexed_at`, the three counts, the status and the tokens; the full-text column is filled by the database (DATA_MODEL §6) |
-| 8. Status | `indexed` with `last_indexed_at`; on any error `failed` with an error code (`robots_disallowed`, `fetch_failed`, `no_text_layer`, `pdf_not_readable`, `malware_detected`, `empty_content`, `embedding_failed`, `internal_error`). A failed source keeps its old chunks |
+| 7. Store | One transaction: delete the source's old chunks, insert new ones (`content`, `embedding`, `document_url`, `page_number`, `section_title`, `token_count`), save `content_hash`, `embedding_model`, `last_indexed_at`, `documents_kept_since`, the three counts, the status and the tokens; the full-text column is filled by the database (DATA_MODEL §6) |
+| 8. Status | `indexed` with `last_indexed_at`; on any error `failed` with an error code (`robots_disallowed`, `fetch_failed`, `no_text_layer`, `pdf_not_readable`, `malware_detected`, `empty_content`, `embedding_failed`, `internal_error`). A failed source keeps its old chunks, but an infected one loses them all in the same transaction |
 
-Exact rules of the change check, of linked PDFs and of failures (T-184 to T-186, MEMORY D-330):
+Exact rules of the change check, of linked PDFs and of failures (T-184 to T-188, MEMORY D-330, D-331):
 
 | Topic | Rule |
 |---|---|
-| Hash | Each document gives its address and a digest of its text and its page numbers. The entries are sorted by address, and each part has its length in front, so two documents never flow into each other. The names of the embedding model and the chunk sizes are not in the hash: after a change of one of them, `content_hash` must be cleared (T-190) |
+| Hash | Each document gives its address and a digest of its text and its page numbers. The entries are sorted by address, and each part has its length in front, so two documents never flow into each other. The model and the chunk sizes are not in the hash. The model is compared on its own (next row); after a change of the chunk sizes, `reindex_all_sources` clears `content_hash` (§10) |
+| Embedding model | `embedding_model` holds provider and model of all vectors of the source, for example `fake/text-multilingual-embedding-002`. With another current model, the same text is embedded again, and no old chunk of a linked PDF is kept, so vectors of two models never stand in one source. Without a provider there is no current model: an unchanged source stays `indexed` |
 | No chunk at all | `empty_content` |
 | Linked PDF that is infected, not readable, over 500 pages, without text or too much for the 5,000 chunks | Skipped; the page and the other PDFs are indexed. Its old chunks go away. It counts in `skipped_document_count` |
-| Linked PDF that fails for a short time | Skipped and counted, but its chunks of the last crawl stay. The hash holds the mark "kept" for it, so the source is read as changed when the PDF comes back |
-| Counts | `page_count` and `empty_page_count` (pages without text) over all PDFs that were read, empty without a PDF; `skipped_document_count` only for a web page. A failed run does not change them |
-| Next crawl | `next_crawl_at` = time of the save + the interval setting, for a changed and for an unchanged page; a failed crawl does not change it |
+| Linked PDF that fails for a short time | Skipped and counted, but its chunks of the last crawl stay. The hash holds the mark "kept" for it, so the source is read as changed when the PDF comes back. `documents_kept_since` holds the start, one value for the source. After 30 days (`MAX_KEPT_DOCUMENT_AGE`) nothing is kept any more; a page without a text of its own then ends as `empty_content` and loses its old chunks. A run that keeps no PDF empties the value |
+| Infected source | In the transaction that sets `malware_detected`, all chunks, `content_hash`, `embedding_model`, `documents_kept_since` and the counts are deleted. So nothing of it comes back while it is indexed again. A scanner that does not answer deletes nothing |
+| Counts | `page_count` and `empty_page_count` (pages without text) over all PDFs that were read, empty without a PDF; `skipped_document_count` only for a web page. A failed run does not change them, except for an infected source (above) |
+| Next crawl | `next_crawl_at` = time of the save + the interval setting, for a changed and for an unchanged page. After a final failure it is 1 day later, and 7 days after `embedding_failed`, because every try can cost money (§10) |
 | Tried again | Only temporary problems: a crawl, the storage, the scanner or the embedding provider is not available. The whole source runs again |
 | Tokens | One row for each run in `token_usages`, also when the source fails for good after some paid batches. When a run is tried again, or the source is gone or changed, only the number is written into the log |
 | Missing file | The row is gone too: the work ends quietly. The row is still there: `pdf_not_readable`, not tried again |
@@ -294,10 +296,12 @@ HNSW index parameters: `m = 16`, `ef_construction = 64`; query `ef_search = 40` 
 | Rule | Why |
 |---|---|
 | The source has chunks. The status alone does not hide it | Every real change of a source deletes its chunks, so the chunks that exist are good. A source stays visible while it is `pending` or `processing`, and after most failures |
-| Its `error_code` is not `malware_detected` | An infected official page may be taken over, so nothing of it is shown until a good run |
-| URL sources only: `last_indexed_at` is at most 60 days old (a named constant) | After that the content is too old to trust: a rule can have changed, or the page can be gone. PDF and text sources have no such limit, because only an admin changes them |
+| Its `embedding_model` is the current model (provider and model, §4) | Vectors of two models cannot be compared. After a change of the model, a source stays out of the search until it is embedded again |
+| URL sources only: `last_indexed_at` is not older than the larger of 60 days and "re-crawl interval + 30 days" (named constants) | After that the content is too old to trust: a rule can have changed, or the page can be gone. A healthy source never disappears, because its next crawl comes before the limit, and a broken page has 30 days of new tries. PDF and text sources have no such limit, because only an admin changes them |
 
-A healthy source must never disappear only because its next crawl is not due yet. The re-crawl interval can be up to 365 days, so the plan of T-195 decides how the 60 days fit to an interval above 30 days. It also decides how an infected source stays hidden while it is indexed again: the change from `failed` to `pending` clears `error_code` (DATA_MODEL §3.3), so the code alone would show it again before a good run.
+An infected official page may be taken over, so nothing of it is shown until a good run. This needs no rule here: such a source has no chunks (§4), also while it is indexed again.
+
+A source from before `embedding_model` existed has an empty value and is not searchable until its next run. Web pages run again by themselves; PDF and text sources need the command of §10.
 
 ### 6.2 Reuse in later steps
 
@@ -612,11 +616,22 @@ Run in CI with the fake LLM and fake embedding adapters (ARCHITECTURE §9). RAG-
 | Admin adds, edits or deletes a source | ARCHITECTURE §7.3 (immediate re-index or removal) |
 | Re-crawl finds changed content | `content_hash` differs → old chunks replaced |
 | Re-crawl finds unchanged content | Chunks kept; dates updated |
-| A crawl fails | The source is `failed` and keeps its old chunks. The search still uses them, also while the source is read again, but not after `malware_detected`, and for a URL source not when the last good run is more than 60 days ago (§6.1, MEMORY K-120) |
-| Chunking settings change | `python -m app.command_line reindex_all_sources` sets all sources to `pending` and clears `content_hash`, or unchanged sources would keep their old chunks (§4); the worker re-indexes them |
-| Embedding model or dimension change | A new dimension needs a migration for the vector column and the HNSW index (DATA_MODEL §6). Then `reindex_all_sources`, also with a cleared `content_hash`. Vectors of the old model do not fit queries of the new one, and the status does not hide them (§6.1), so the plan of T-190 decides how old chunks stay out of the search until their source is indexed again |
+| A crawl fails | The source is `failed` and keeps its old chunks. The search still uses them, also while the source is read again, but for a URL source not when the last good run is too long ago (§6.1, MEMORY K-120). After `malware_detected` it has no chunks. A web page is tried again after 1 day, after `embedding_failed` in 7 days |
+| Admin starts a source again (`POST …/reindex`) | `pending`, and the task is sent. Chunks and `content_hash` stay, so unchanged content costs nothing |
+| Chunking settings change | `python -m app.command_line reindex_all_sources` sets all sources to `pending` and clears `content_hash`, or unchanged sources would keep their old chunks (§4). **Every source is embedded again, and this costs money** |
+| Embedding model or dimension change | A new dimension needs a migration for the vector column and the HNSW index (DATA_MODEL §6). Then `reindex_all_sources`, because PDF and text sources never run by themselves. Until a source is embedded again, the search leaves it out by its `embedding_model` (§6.1) |
 | Prompt, tool definition or model change | Evaluation (§9) before activation |
 | Admin edits an authority's other names | No re-indexing; used by the next recognition; evaluation for recognition recommended (§9.4) |
+
+**Hourly job** `recrawl_due_sources` (T-188, MEMORY D-331), only for URL sources:
+
+| Topic | Rule |
+|---|---|
+| Due | `indexed` or `failed` with `next_crawl_at` in the past; also `failed` without `next_crawl_at` when the row has not changed for 1 day. `pending` and `processing` belong to the job for stuck work (ARCHITECTURE §7.9) |
+| Number | At most 5 in one run, the oldest first, because a crawl can hold a worker process for many minutes |
+| Change | One transaction with row locks that skips rows in use: `pending`, no `error_code`, `work_start_count` 0, and `next_crawl_at` = now + 1 day. This value stops an hourly loop when the worker dies in every try; a good run overwrites it. The tasks are sent after the commit |
+
+**Command** `reindex_all_sources` (T-190): it leaves out and counts the sources that are `processing`; run it again when there are any. It sends no task and needs no Redis: the job for stuck work sends them after about 15 to 20 minutes, at most 100 in one run. It prints only numbers. A second run changes nothing for sources that wait already.
 
 Explanations already given to users are not regenerated after knowledge changes; their `source_references` keep the chunk ids and titles that were used (chunks deleted later show as "source updated"). Later steps follow §6.2.
 
@@ -656,3 +671,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.20 | §2: batches, long texts, checks and errors of the embeddings; §4: when a repeated line goes away, the exact rules for the text of a PDF (T-178, T-182, T-183, MEMORY D-079, K-109) |
 | 2026-12-26 | 0.21 | §2: the worker chooses the embedding provider; §4: one task `index_knowledge_source`, the exact rules of the change check, linked PDFs, counts, tokens and failures, two small limits for PDFs; §10: what a failed crawl means, and `content_hash` is cleared before a new index (T-184 – T-186, MEMORY D-330, D-079) |
 | 2026-12-26 | 0.22 | §6.1: which sources are searchable (chunks, no malware, 60 days for URL sources) in place of the status `indexed`; §6.3, §7.8, §7.10, §9.5 and §10 use the same rule (T-195, MEMORY K-120) |
+| 2026-12-26 | 0.23 | §4: the model belongs to the change check, a linked PDF is kept for at most 30 days, an infected source loses its chunks, the next try after a failure; §6.1: only vectors of the current model, and the age limit of a URL source follows the re-crawl interval; §10: the hourly job, `reindex` and the command (T-187 – T-190, MEMORY D-331, K-120) |
