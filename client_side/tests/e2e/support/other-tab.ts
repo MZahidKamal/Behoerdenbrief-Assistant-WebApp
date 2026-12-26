@@ -1,6 +1,7 @@
 /**
  * What another tab of the same browser does with the login. auth-js tells it
- * to this tab exactly like this, and this tab is not loaded again.
+ * to this tab exactly like this. After a login as another user, this tab
+ * keeps its page; after a logout, it loads the login page as a new page.
  */
 import type { Page } from "@playwright/test";
 
