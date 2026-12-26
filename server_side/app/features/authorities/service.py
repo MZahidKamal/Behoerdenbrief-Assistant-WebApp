@@ -23,6 +23,10 @@ from app.features.authorities.exceptions import (
     AuthorityToChangeNotFoundError,
 )
 from app.features.authorities.models import Authority
+from app.features.knowledge.searchable_source_service import (
+    SearchableSource,
+    list_searchable_sources,
+)
 from app.features.knowledge.source_count_service import (
     count_knowledge_sources_by_authority,
 )
@@ -113,17 +117,21 @@ async def get_authority_summaries(
 
 @dataclass(frozen=True, kw_only=True)
 class ActiveAuthority:
-    """One active authority for the list of users (API_DESIGN §4.4)."""
+    """One active authority for users and AI tools (API_DESIGN §4.4, RAG §7.8).
+
+    The route for users shows no other names; only the AI tool does.
+    """
 
     id: UUID
     display_name: str
+    alternative_names: tuple[str, ...]
     description: str | None
 
 
 async def list_active_authorities(
     database_session: AsyncSession,
 ) -> list[ActiveAuthority]:
-    """Return the active authorities in list order (API_DESIGN §4.4).
+    """Return the active authorities in list order (API_DESIGN §4.4, RAG §7.8).
 
     The order is the name without case, then the id (MEMORY D-201).
 
@@ -138,6 +146,7 @@ async def list_active_authorities(
         ActiveAuthority(
             id=authority.id,
             display_name=authority.display_name,
+            alternative_names=tuple(authority.alternative_names),
             description=authority.description,
         )
         for authority in authorities
@@ -148,6 +157,56 @@ async def list_active_authorities(
             active_authority.display_name.casefold(),
             active_authority.id,
         ),
+    )
+
+
+@dataclass(frozen=True, kw_only=True)
+class ActiveAuthorityDetails:
+    """One active authority with the sources that the search can use (RAG §7.8)."""
+
+    display_name: str
+    alternative_names: tuple[str, ...]
+    description: str | None
+    searchable_sources: tuple[SearchableSource, ...]
+
+
+async def get_active_authority_details(
+    database_session: AsyncSession,
+    authority_id: UUID,
+    *,
+    embedding_model_name: str,
+    now: datetime,
+) -> ActiveAuthorityDetails:
+    """Return one active authority with its searchable sources (RAG §7.8).
+
+    Args:
+        database_session: The session of the caller.
+        authority_id: The authority id. It can come from a model.
+        embedding_model_name: The full name of the current embedding model.
+        now: The current time, for the age of web pages.
+
+    Returns:
+        The authority and its sources.
+
+    Raises:
+        AuthorityNotFoundError: The authority is unknown or not active.
+    """
+    authority = await repository.get_active_authority_by_id(
+        database_session, authority_id
+    )
+    if authority is None:
+        raise AuthorityNotFoundError
+    searchable_sources = await list_searchable_sources(
+        database_session,
+        authority_id=authority_id,
+        embedding_model_name=embedding_model_name,
+        now=now,
+    )
+    return ActiveAuthorityDetails(
+        display_name=authority.display_name,
+        alternative_names=tuple(authority.alternative_names),
+        description=authority.description,
+        searchable_sources=tuple(searchable_sources),
     )
 
 

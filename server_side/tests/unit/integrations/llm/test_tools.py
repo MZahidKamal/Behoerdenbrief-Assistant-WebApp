@@ -3,27 +3,30 @@
 import json
 import logging
 from collections.abc import Mapping
-from dataclasses import FrozenInstanceError, replace
+from dataclasses import FrozenInstanceError, fields, replace
 from uuid import UUID
 
 import allure
 import pytest
 from pydantic import BaseModel, Field, ValidationError, create_model
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.integrations.llm.tools import (
+    McpTokenPayer,
     StepTools,
     ToolDefinition,
     ToolErrorCode,
     ToolExposure,
     ToolInput,
     ToolOutput,
+    ToolResources,
     ToolRunResult,
     ToolScope,
     ToolScopeMissingError,
+    TransactionTokenPayer,
     run_tool,
 )
 from tests.support.dummy_tools import (
+    INVENTED_AUTHORITY_ID,
     INVENTED_LETTER_ID,
     INVENTED_USER_ID,
     DummyToolOutput,
@@ -31,6 +34,7 @@ from tests.support.dummy_tools import (
     ReceivedCall,
     create_look_up_topic_tool,
     create_read_own_note_tool,
+    create_resources,
     create_scope,
 )
 
@@ -42,13 +46,15 @@ NAME_STORY = "RULES §2"
 SCOPE_STORY = "SECURITY §10a.1"
 INJECTION_STORY = "SECURITY §10"
 PRIVACY_STORY = "SECURITY §15"
+PAYER_STORY = "RAG §6.3: tokens"
+RESOURCES_STORY = "RAG §7.8"
 
 INVENTED_TEXT = "Invented letter to Erika Beispiel"
 
 
 def _create_named_tool(name: str) -> ToolDefinition[ToolInput]:
     async def handler(
-        tool_input: ToolInput, scope: ToolScope, database_session: AsyncSession
+        tool_input: ToolInput, scope: ToolScope, resources: ToolResources
     ) -> DummyToolOutput:
         return DummyToolOutput(text="Invented rule")
 
@@ -58,6 +64,7 @@ def _create_named_tool(name: str) -> ToolDefinition[ToolInput]:
         description="Invented description.",
         input_class=create_model(f"{name.capitalize()}ToolInput", __base__=ToolInput),
         exposure=ToolExposure.PUBLIC,
+        needs_authority=False,
         handler=handler,
     )
 
@@ -171,6 +178,16 @@ def test_tool_accepts_an_authority_id_as_input() -> None:
     assert "authority_id" in tool.input_class.model_fields
 
 
+def test_tool_with_the_authority_mark_refuses_an_authority_id_as_input() -> None:
+    allure.dynamic.story(SCOPE_STORY)
+    input_class = _create_input_class(authority_id=(UUID, ...))
+
+    with pytest.raises(ValueError, match="must not have a field for an authority"):
+        replace(
+            create_look_up_topic_tool(needs_authority=True), input_class=input_class
+        )
+
+
 # --- Input, output and scope ---
 
 
@@ -205,9 +222,84 @@ def test_scope_cannot_be_changed() -> None:
 def test_scope_has_no_default_values() -> None:
     allure.dynamic.story(SCOPE_STORY)
 
-    # So nobody can forget to decide about one of the three ids.
-    with pytest.raises(TypeError, match="user_id.*letter_id.*authority_id"):
+    # So nobody can forget to decide about an id or about who pays.
+    with pytest.raises(TypeError, match="user_id.*letter_id.*authority_id.*payer"):
         ToolScope()  # type: ignore[call-arg]  # The test needs the error.
+
+
+def test_scope_of_a_letter_refuses_mcp_as_payer() -> None:
+    allure.dynamic.story(PAYER_STORY)
+
+    with pytest.raises(ValueError, match="letter cannot belong to MCP"):
+        create_scope(token_payer=McpTokenPayer(mcp_access_token_id=None))
+
+
+def test_scope_refuses_a_missing_payer() -> None:
+    allure.dynamic.story(PAYER_STORY)
+
+    with pytest.raises(TypeError, match="needs a payer"):
+        ToolScope(
+            user_id=None,
+            letter_id=None,
+            authority_id=None,
+            token_payer=None,  # type: ignore[arg-type]  # The test needs the error.
+        )
+
+
+def test_chat_without_its_transaction_is_an_error() -> None:
+    allure.dynamic.story(PAYER_STORY)
+
+    # It must never become a payer that looks like MCP.
+    with pytest.raises(TypeError, match="need a transaction"):
+        TransactionTokenPayer(
+            transaction_id=None,  # type: ignore[arg-type]  # The test needs the error.
+        )
+
+
+def test_printed_scope_does_not_show_the_authority() -> None:
+    allure.dynamic.story(PRIVACY_STORY)
+
+    printed_scope = repr(create_scope())
+
+    assert "ToolScope" in printed_scope
+    assert str(INVENTED_AUTHORITY_ID) not in printed_scope
+
+
+def test_scope_without_an_authority_raises_when_a_tool_asks_for_it() -> None:
+    allure.dynamic.story(SCOPE_STORY)
+
+    with pytest.raises(ToolScopeMissingError, match="has no authority"):
+        create_scope(authority_id=None).require_authority_id()
+
+
+def test_resources_have_no_default_values() -> None:
+    allure.dynamic.story(RESOURCES_STORY)
+
+    with pytest.raises(TypeError) as raised:
+        ToolResources()  # type: ignore[call-arg]  # The test needs the error.
+
+    # So nobody can forget one of them.
+    missing_names = {item.name for item in fields(ToolResources)}
+    assert {name for name in missing_names if name not in str(raised.value)} == set()
+    assert len(missing_names) == 6
+
+
+def test_resources_cannot_be_changed() -> None:
+    allure.dynamic.story(RESOURCES_STORY)
+    resources = create_resources()
+
+    with pytest.raises(FrozenInstanceError):
+        resources.search_results_limit = 9  # type: ignore[misc]  # As above.
+
+
+def test_printed_resources_show_no_value() -> None:
+    allure.dynamic.story(PRIVACY_STORY)
+
+    printed_resources = repr(create_resources(search_results_limit=17))
+
+    assert "ToolResources" in printed_resources
+    assert "17" not in printed_resources.partition(" at ")[0]
+    assert "=" not in printed_resources
 
 
 def test_printed_input_output_and_result_show_no_content() -> None:
@@ -225,17 +317,17 @@ def test_printed_input_output_and_result_show_no_content() -> None:
 # --- Running a tool ---
 
 
-async def test_run_tool_gives_input_scope_and_session_to_the_handler() -> None:
+async def test_run_tool_gives_input_scope_and_resources_to_the_handler() -> None:
     allure.dynamic.story(SCOPE_STORY)
     received_calls: list[ReceivedCall] = []
     tool = create_look_up_topic_tool(received_calls=received_calls)
     scope = create_scope()
-    session = AsyncSession()
+    resources = create_resources()
 
-    result = await run_tool(tool, {"topic": "Invented topic"}, scope, session)
+    result = await run_tool(tool, {"topic": "Invented topic"}, scope, resources)
 
     assert received_calls == [
-        (LookUpTopicToolInput(topic="Invented topic"), scope, session)
+        (LookUpTopicToolInput(topic="Invented topic"), scope, resources)
     ]
     assert result.output == DummyToolOutput(text="Invented rule")
     assert result.error_code is None
@@ -258,7 +350,7 @@ async def test_run_tool_returns_an_error_when_the_input_is_wrong(
     received_calls: list[ReceivedCall] = []
     tool = create_look_up_topic_tool(received_calls=received_calls)
 
-    result = await run_tool(tool, tool_input, create_scope(), AsyncSession())
+    result = await run_tool(tool, tool_input, create_scope(), create_resources())
 
     assert result.error_code == ToolErrorCode.INVALID_TOOL_INPUT
     assert result.output is None
@@ -270,7 +362,7 @@ async def test_run_tool_gives_a_user_scoped_tool_the_ids_of_the_caller() -> None
     received_calls: list[ReceivedCall] = []
     tool = create_read_own_note_tool(received_calls)
 
-    result = await run_tool(tool, {}, create_scope(), AsyncSession())
+    result = await run_tool(tool, {}, create_scope(), create_resources())
 
     assert result.error_code is None
     assert [
@@ -286,7 +378,7 @@ async def test_run_tool_refuses_a_user_id_from_the_model() -> None:
     other_user_id = "9f9f9f9f-3c1d-4e7f-9a2b-5d6c7e8f9a0b"
 
     result = await run_tool(
-        tool, {"user_id": other_user_id}, create_scope(), AsyncSession()
+        tool, {"user_id": other_user_id}, create_scope(), create_resources()
     )
 
     assert result.error_code == ToolErrorCode.INVALID_TOOL_INPUT
@@ -308,10 +400,35 @@ async def test_run_tool_raises_when_a_user_scoped_tool_has_no_scope(
     tool = create_read_own_note_tool(received_calls)
 
     with pytest.raises(ToolScopeMissingError, match="read_own_note") as raised:
-        await run_tool(tool, {"topic": INVENTED_TEXT}, scope, AsyncSession())
+        await run_tool(tool, {"topic": INVENTED_TEXT}, scope, create_resources())
 
     assert received_calls == []
     assert INVENTED_TEXT not in str(raised.value)
+
+
+async def test_run_tool_raises_when_a_marked_tool_has_no_authority() -> None:
+    allure.dynamic.story(SCOPE_STORY)
+    received_calls: list[ReceivedCall] = []
+    tool = create_look_up_topic_tool(
+        received_calls=received_calls, needs_authority=True
+    )
+    scope = create_scope(authority_id=None)
+
+    # Also with a wrong input: our mistake comes before one of the model.
+    with pytest.raises(ToolScopeMissingError, match="look_up_topic") as raised:
+        await run_tool(tool, {"wrong": INVENTED_TEXT}, scope, create_resources())
+
+    assert received_calls == []
+    assert INVENTED_TEXT not in str(raised.value)
+
+
+async def test_run_tool_runs_a_marked_tool_with_an_authority() -> None:
+    allure.dynamic.story(SCOPE_STORY)
+    tool = create_look_up_topic_tool(needs_authority=True)
+
+    result = await run_tool(tool, {"topic": "a"}, create_scope(), create_resources())
+
+    assert result.error_code is None
 
 
 async def test_run_tool_runs_a_public_tool_without_user_and_letter() -> None:
@@ -319,7 +436,7 @@ async def test_run_tool_runs_a_public_tool_without_user_and_letter() -> None:
     empty_scope = create_scope(user_id=None, letter_id=None, authority_id=None)
 
     result = await run_tool(
-        create_look_up_topic_tool(), {"topic": "a"}, empty_scope, AsyncSession()
+        create_look_up_topic_tool(), {"topic": "a"}, empty_scope, create_resources()
     )
 
     assert result.error_code is None
@@ -329,7 +446,7 @@ async def test_run_tool_returns_not_found_from_the_handler() -> None:
     allure.dynamic.story(FORMAT_STORY)
     tool = create_look_up_topic_tool(output=ToolErrorCode.NOT_FOUND)
 
-    result = await run_tool(tool, {"topic": "a"}, create_scope(), AsyncSession())
+    result = await run_tool(tool, {"topic": "a"}, create_scope(), create_resources())
 
     assert result == ToolRunResult(output=None, error_code=ToolErrorCode.NOT_FOUND)
 
@@ -340,7 +457,7 @@ async def test_run_tool_does_not_hide_an_unexpected_error() -> None:
     tool = create_look_up_topic_tool(error=error)
 
     with pytest.raises(RuntimeError) as raised:
-        await run_tool(tool, {"topic": "a"}, create_scope(), AsyncSession())
+        await run_tool(tool, {"topic": "a"}, create_scope(), create_resources())
 
     assert raised.value is error
 
@@ -353,7 +470,7 @@ async def test_run_tool_does_not_hide_a_validation_error_of_the_handler() -> Non
     tool = create_look_up_topic_tool(error=validation.value)
 
     with pytest.raises(ValidationError) as raised:
-        await run_tool(tool, {"topic": "a"}, create_scope(), AsyncSession())
+        await run_tool(tool, {"topic": "a"}, create_scope(), create_resources())
 
     assert raised.value is validation.value
 
@@ -366,7 +483,7 @@ async def test_run_tool_writes_no_content_to_the_log(
 
     with caplog.at_level(logging.DEBUG, logger="app"):
         for topic in (INVENTED_TEXT, INVENTED_TEXT * 10):
-            await run_tool(tool, {"topic": topic}, create_scope(), AsyncSession())
+            await run_tool(tool, {"topic": topic}, create_scope(), create_resources())
 
     logged_values = [str(vars(record)) for record in caplog.records]
     assert not any("Erika" in value for value in logged_values)

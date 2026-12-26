@@ -18,59 +18,20 @@ The queries come from a letter. So nothing here writes a log line, and no
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime
 from fractions import Fraction
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.core.config import Settings
 from app.core.database import open_read_only_snapshot
+from app.core.search_rules import SearchRules
 from app.features.knowledge import repository
-from app.features.knowledge.application_settings_service import (
-    get_recrawl_interval_days,
-)
-from app.features.knowledge.constants import (
-    MIN_WEB_PAGE_AGE_LIMIT,
-    WEB_PAGE_AGE_RESERVE,
-)
 from app.features.knowledge.embedding import UsedTokens, embed_queries
 from app.features.knowledge.repository import FoundChunk, SearchScope
 from app.features.knowledge.search_query_cleaning import clean_search_queries
+from app.features.knowledge.searchable_source_service import build_search_scope
 from app.integrations.embeddings.model import EmbeddingModel
-
-
-@dataclass(frozen=True, kw_only=True)
-class SearchRules:
-    """The numbers of the search (RAG §6.1).
-
-    Attributes:
-        candidates_per_method: How many chunks each query gets from each of the
-            two searches.
-        rrf_k: The constant of the fusion.
-        min_similarity: Below this similarity of the best chunk, the retrieval
-            is weak. A value exactly at the limit is not weak.
-    """
-
-    candidates_per_method: int
-    rrf_k: int
-    min_similarity: float
-
-    @classmethod
-    def from_settings(cls, settings: Settings) -> SearchRules:
-        """Take the numbers from the settings.
-
-        Args:
-            settings: The app settings.
-
-        Returns:
-            The rules.
-        """
-        return cls(
-            candidates_per_method=settings.retrieval_candidates_per_method,
-            rrf_k=settings.rrf_k,
-            min_similarity=settings.retrieval_min_similarity,
-        )
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -137,8 +98,11 @@ async def search_knowledge(
     cleaned_queries = clean_search_queries(search_queries)
 
     async with open_read_only_snapshot(session_factory) as database_session:
-        search_scope = await _build_search_scope(
-            database_session, authority_id, embedding_model.full_name, now
+        search_scope = await build_search_scope(
+            database_session,
+            authority_id=authority_id,
+            embedding_model_name=embedding_model.full_name,
+            now=now,
         )
         has_searchable_source = await repository.has_searchable_chunk(
             database_session, search_scope
@@ -180,23 +144,6 @@ async def search_knowledge(
         # nothing found means that the last source is gone since the first step.
         has_searchable_source=bool(found_chunks),
         embedding_tokens=embedded_queries.input_tokens,
-    )
-
-
-async def _build_search_scope(
-    database_session: AsyncSession,
-    authority_id: UUID,
-    embedding_model_name: str,
-    now: datetime,
-) -> SearchScope:
-    # A healthy page is read again before the limit, so it never disappears
-    # from the search (MEMORY K-120).
-    recrawl_interval = timedelta(days=await get_recrawl_interval_days(database_session))
-    age_limit = max(MIN_WEB_PAGE_AGE_LIMIT, recrawl_interval + WEB_PAGE_AGE_RESERVE)
-    return SearchScope(
-        authority_id=authority_id,
-        embedding_model_name=embedding_model_name,
-        oldest_web_page_time=now - age_limit,
     )
 
 

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.03
+**Document Version:** 2.04
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1814,6 +1814,7 @@ Total: 464 tasks.
   - Read: ARCHITECTURE §7.11; RAG §7.8; SECURITY §10a.1
   - Learn: The loop that turns a model's tool requests into real results
   - Note: Run every tool with `run_tool` and send `build_text_for_model()` of its result back. The service gets the `StepTools` from the Celery task. With the final answer the loop also returns which tools ran with success, so the chat service can set `preview_was_updated` (MEMORY D-076). Record each call with `record_llm_tool_call` and the duration of `run_tool`; as `tool_name` pass only the name of the `ToolDefinition`, never the name from the model. A test proves it: the model asks for an invented name in correct snake_case, and the row has `unknown_tool` and never this name (MEMORY D-217)
+  - Note: No lock and no uncommitted transaction row while a tool runs. The search tool saves its tokens in a transaction of its own, and this row needs a lock on the transaction row; a caller that holds one gets an error after 5 seconds. So commit or end the own transaction before each round. The search tool records its own tokens; the loop must not record them again (MEMORY D-333)
 
 - [ ] **T-166** · Tool-calling loop: errors, round limit and fallback
   - Part: backend
@@ -2113,14 +2114,12 @@ Total: 464 tasks.
   - Read: RAG §6.1 steps 4–6
   - Learn: Hybrid search and Reciprocal Rank Fusion
 
-- [ ] **T-198** · Tool `search_official_sources`
+- [x] **T-198** · Tool `search_official_sources`
   - Part: backend
-  - Done when: `features/knowledge/tools.py`: one query (at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS`), the authority from the scope in the chat or from the input for MCP (active only), top `TOOL_SEARCH_RESULTS_LIMIT` (4) chunks, `found: false` for weak or no sources; registered as `public`; query never stored or logged; unit and integration tests
+  - Done when: `features/knowledge/tools.py`: the only input is one query (at most 500 characters, a constant); the authority always comes from the scope (with a letter also a deactivated one, without a letter only an active one); at most `TOOL_SEARCH_RESULTS_LIMIT` (4) chunks, `found: false` for weak or no sources, errors stay errors; the tool records its tokens itself in a transaction of its own; a handler gets `ToolScope` with the payer and `ToolResources`; registered as `public` for the letter chat and the reply chat; query never stored or logged; unit and integration tests (MEMORY D-333)
   - Depends on: T-197, T-164
   - Read: RAG §6.3, §7.8; SECURITY §10a; ARCHITECTURE §11
   - Learn: Turning a search function into a tool the model can call
-  - Note: Two points to decide in this task (MEMORY D-076). (1) RAG §7.8 gives the tool an `authority_id` as input only over MCP, but a tool has one input class. (2) The tool records the tokens of the query embedding, so it needs the transaction id (chat) or the MCP token id, and `ToolScope` does not have them yet
-  - Note: `search_knowledge` (T-195 – T-197, MEMORY D-332) records no tokens. Give it a `UsedTokens` object and record its tokens, also when the search ends with an error; do not add `embedding_tokens` of the result, because these are the same tokens. It opens its own transactions, so it needs a session factory, and a tool handler has only a session: this task decides how a tool gets the factory, and the search keeps its own short transactions. A too long query is refused and never cut; the tool has its own limit already (500 characters). No transaction with a lock may be open during the search, and rows that are not committed are not seen
 
 - [x] **T-199** · Frontend: admin source list
   - Part: frontend
@@ -2420,13 +2419,12 @@ Total: 464 tasks.
   - Note: `GET /letters/{letter_id}` does not have `translation` yet; this task adds it, `null` until this step is done (API_DESIGN §4.5, MEMORY D-225)
   - Note: The model reads the letter with `&lt;` and `&gt;` in place of `<` and `>` (RAG §7.2). Before the guardrail compares a `reference_value` with the letter, it turns both back in the model answer (MEMORY D-075)
 
-- [ ] **T-223** · Tools `list_authorities` and `get_authority_details`
+- [x] **T-223** · Tools `list_authorities` and `get_authority_details`
   - Part: backend
-  - Done when: `features/authorities/tools.py`: active authorities with id, name, other names and description; details with searchable sources (RAG §6.1); inactive or unknown id → `not_found`; registered as `public`; unit tests
+  - Done when: `features/authorities/tools.py`: active authorities with id, name, other names and description; details with title and address of the searchable sources (RAG §6.1), through the one filter of T-195 and without an import circle; inactive or unknown id → `not_found`; registered as `public` for the recognition; a test compares the output fields of all public tools with a fixed list; unit and integration tests (MEMORY D-333)
   - Depends on: T-164, T-074, T-167
   - Read: RAG §7.8; SECURITY §10a.1
   - Learn: Tools that only read public data
-  - Note: The rule for a searchable source is built in one place, `_keep_searchable_chunks` in `features/knowledge/repository.py` (T-195, MEMORY D-332). Use this place and write no second filter. `knowledge` imports `authorities`, so check that the imports do not run in a circle (MEMORY D-218). These tools search nothing and use no tokens; what the caller of the search must record is in T-198 and T-229
 
 - [ ] **T-224** · Prompt and schema: authority recognition
   - Part: backend
@@ -2471,7 +2469,7 @@ Total: 464 tasks.
   - Depends on: T-222, T-197, T-227
   - Read: RAG §6.1
   - Learn: Where retrieval fits in the pipeline
-  - Note: Use `search_knowledge` (T-195 – T-197, MEMORY D-332). It records no tokens: give it a `UsedTokens` object and record its tokens as `retrieval_query`, also when the search ends with an error; do not add `embedding_tokens` of the result, because these are the same tokens. Commit the step before the search and hold no lock: the search opens its own short transactions from a session factory and does not see rows that are not committed. A worker step has only a session, so this task gives it the factory in the way that T-198 decides for a tool. A query over the limit of the embedding model ends with an error, so T-222 must limit the length of the stored queries
+  - Note: Use `search_knowledge` (T-195 – T-197, MEMORY D-332). It records no tokens: give it a `UsedTokens` object and record its tokens as `retrieval_query`, also when the search ends with an error; do not add `embedding_tokens` of the result, because these are the same tokens. Commit the step before the search and hold no lock: the search opens its own short transactions from a session factory and does not see rows that are not committed. A worker step has only a session, so this task gives it the session factory of the worker runtime; a tool gets the same factory in `ToolResources` (MEMORY D-333). A query over the limit of the embedding model ends with an error, so T-222 must limit the length of the stored queries
 
 - [ ] **T-230** · `process_letter`: explanation
   - Part: backend
@@ -2725,6 +2723,7 @@ Total: 464 tasks.
   - Read: RAG §7.8; SECURITY §10a.1; RULES §6a
   - Learn: Tools that read or change the user's own data, and why they must never reach MCP
   - Note: The input class of `update_reply_preview` checks the text with the same shared rules as a normal preview update, never with a copy of them. A wrong text gives `invalid_tool_input`; there is no new error code. The tool does not set `preview_was_updated` and `ToolScope` gets no chat message id: the chat service sets the mark (T-257, MEMORY D-076)
+  - Note: Add both tools to `TOOL_NAMES_BY_STEP`: `get_letter_details` for the letter chat and the reply chat, `update_reply_preview` only for the reply chat. The handlers get `ToolScope` and `ToolResources`, and both definitions have `needs_authority=False` (MEMORY D-333). `tests/unit/test_tool_registry.py` compares the tools of every step with a fixed list
 
 - [ ] **T-255** · `POST …/reply/chat-messages`
   - Part: backend
@@ -2741,6 +2740,7 @@ Total: 464 tasks.
   - Read: ARCHITECTURE §7.2 step 2, §7.11; RAG §6.3, §7.8, §8.2–§8.3
   - Learn: Asynchronous chat
   - Note: Reply chat and letter chat share `letter_chat_messages.processing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its service function by `chat_kind` (one task per status column, RULES §4.4, MEMORY D-274). This task builds it so that T-416 only adds its kind of chat.
+  - Note: No lock and no uncommitted transaction row while a tool runs: commit the status step before the loop, and lock nothing until it has ended. The scope names the payer as `TransactionTokenPayer`; a chat without its transaction is an error. The search tool records its own tokens (MEMORY D-333)
 
 - [ ] **T-257** · Chat answers: basis, sources and preview flag
   - Part: backend
@@ -3033,6 +3033,7 @@ Total: 464 tasks.
   - Depends on: T-284, T-198, T-223
   - Read: ARCHITECTURE §7.12; RAG §7.8; RULES §6a
   - Learn: Exposing the same tools to external AI clients
+  - Note: A tool with `needs_authority` takes the authority from the scope, not from its input. For such a tool the server adds an MCP parameter `authority_id` of its own, checks that it is a UUID and puts it into `ToolScope`; read the mark, never the name of the tool. The scope has no user and no letter, and the payer is `McpTokenPayer` with the id of the access token, or `None` for the local command. Never write the `authority_id` of a client or a query into a log line or an error text. An error of the provider must reach the client as an error, not as `found: false` (MEMORY D-333)
 
 - [ ] **T-289** · MCP resource and prompt
   - Part: backend
@@ -3040,6 +3041,7 @@ Total: 464 tasks.
   - Depends on: T-288, T-154
   - Read: RAG §7.1, §7.10; ARCHITECTURE §11; PRD MC-01–MC-02
   - Learn: The difference between MCP tools, resources and prompts
+  - Note: The catalog shows the searchable sources through `list_searchable_sources` in `features/knowledge/searchable_source_service.py`, with no second filter. It gives title and address; the catalog also needs the date of the last indexing (ARCHITECTURE §7.12), so this task adds it there (MEMORY D-333)
 
 - [ ] **T-290** · MCP over HTTP at `/mcp`
   - Part: backend
@@ -3972,3 +3974,4 @@ Total: 464 tasks.
 | 2026-12-26 | 2.01 | Notes in T-188 (7 days after a failed run that has used tokens), T-190 and T-219 (`reindex_all_sources` not on a live system before letters have their own worker or queue) (MEMORY D-331) |
 | 2026-12-26 | 2.02 | T-195, T-196 and T-197 done (one package, MEMORY D-332), each with a corrected "Done when"; Notes in T-198 and T-229 (record the tokens, own transactions of the search) and T-223 (one place for the filter) |
 | 2026-12-26 | 2.03 | Notes in T-198 and T-229 (session factory) and T-222 (length of each query) (MEMORY D-332) |
+| 2026-12-26 | 2.04 | T-198 and T-223 done (one package, MEMORY D-333), each with a corrected "Done when"; Notes in T-165 and T-256 (no lock while a tool runs), T-229 (session factory of the worker runtime), T-254 (step lists), T-288 (authority of an MCP client) and T-289 (searchable sources) |

@@ -293,6 +293,9 @@ class Settings(BaseSettings):
             places less important. Optional, the default is 60. From 1 to 1000.
         retrieval_min_similarity: Below this similarity of the best chunk, the
             search is weak. Optional, the default is 0.50. From 0 to 1.
+        tool_search_results_limit: How many chunks the tool
+            `search_official_sources` gives at most (RAG §6.3). Optional, the
+            default is 4. From 1 to 20.
     """
 
     model_config = SettingsConfigDict(
@@ -400,6 +403,8 @@ class Settings(BaseSettings):
     retrieval_min_similarity: float = Field(
         default=0.5, ge=0, le=1, allow_inf_nan=False
     )
+    # The model reads every chunk that the tool gives, so each one costs money.
+    tool_search_results_limit: int = Field(default=4, ge=1, le=20)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod

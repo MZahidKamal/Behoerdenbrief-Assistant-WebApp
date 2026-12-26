@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.56
+**Document Version:** 0.57
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -293,10 +293,11 @@ Prompt texts and evaluation are documented in RAG.md.
 
 | Rule | Detail |
 |---|---|
-| Fixed tool list per step | Authority recognition: `list_authorities`, `get_authority_details`; reply chat: `search_official_sources`, `get_letter_details`, `update_reply_preview` (ARCHITECTURE §7.11). A tool name outside the step's list is answered with the error result `unknown_tool` |
+| Fixed tool list per step | Authority recognition: `list_authorities`, `get_authority_details`; letter chat: `search_official_sources`, `get_letter_details`; reply chat: the same two and `update_reply_preview` (ARCHITECTURE §7.11). A tool name outside the step's list is answered with the error result `unknown_tool` |
 | Scope from the backend | User, letter and authority come from the service that started the step, **never from the model**. A tool has no input for a user id or letter id; an authority id given by the model is used only by the recognition tools, and only for active authorities |
-| How the scope is enforced | Three checks in code (`integrations/llm/tools.py`, MEMORY D-076): (1) a tool whose input class has a field `user_id` or `letter_id`, also behind an alias or in an inner model, stops the start of the app; (2) the handler gets the ids only in `ToolScope`, which our code fills and nothing can change; (3) `run_tool`, the only way to run a tool, raises an error before the handler runs when a `user_scoped` tool has no user or no letter in its scope. A `user_id` that the model still sends is an unknown field, so `invalid_tool_input` |
-| Input checks | Every tool input is validated with a Pydantic schema (unknown fields rejected); invalid input gets the error result `invalid_tool_input`, never a crash; search queries at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500) |
+| How the scope is enforced | Three checks in code (`integrations/llm/tools.py`, MEMORY D-076, D-333): (1) a tool whose input class has a field `user_id` or `letter_id`, also behind an alias or in an inner model, stops the start of the app, and so does a field `authority_id` of a tool that takes the authority from the scope; (2) the handler gets the ids only in `ToolScope`, which our code fills and nothing can change; (3) `run_tool`, the only way to run a tool, raises an error before the handler runs when a `user_scoped` tool has no user or no letter in its scope, or when a tool that needs an authority has none. A `user_id` or `authority_id` that the model still sends is an unknown field, so `invalid_tool_input` |
+| Who pays | The scope names the payer of the tokens: a transaction, or MCP with its access token or none (local command). There is no default and no guess from missing ids, and a scope with a letter and the MCP form is refused, so the cost of a chat can never look like an MCP query (MEMORY D-333) |
+| Input checks | Every tool input is validated with a Pydantic schema (unknown fields rejected); invalid input gets the error result `invalid_tool_input`, never a crash; search queries at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500, a constant and no setting) |
 | Small results | Results contain only what the model needs (e.g. chunk text, title, URL); never encryption keys, internal settings, other users' rows or profile data |
 | Only one writing tool | `update_reply_preview` changes only the Bengali preview of the current letter, through `replies.service` with the same validation as a normal preview update; it cannot lock a version, create a German letter, send email or delete anything. The user sees every change |
 | Round limit | At most `LLM_MAX_TOOL_ROUNDS` (5) rounds per step, so a manipulated model cannot loop or create unlimited costs |
@@ -314,7 +315,8 @@ Prompt texts and evaluation are documented in RAG.md.
 | No browser access | Requests to `/mcp` with an `Origin` header are refused with 403, and `/mcp` has no CORS permission. This also protects against DNS rebinding attacks on MCP endpoints **(verify against the current MCP specification)** |
 | HTTPS only | Like every other endpoint (§5.1) |
 | stdio | `run_mcp_server_local` has no token, so it refuses to start when `APP_ENV` is `production`; it is for development and tests only |
-| Search queries | At most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500); a query is embedded but **never stored or logged**, because a partner could type personal data into it |
+| Search queries | At most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500); a query is embedded but **never stored or logged**, because a partner could type personal data into it. The authority id that a client sends does not stand in a log line, an error text or a `repr` either |
+| Authority | The client names it as a parameter of the MCP server, never as an input of the tool. An inactive and an unknown authority give the same `not_found`, and nothing is embedded (RAG §6.3) |
 | Logging | Every MCP tool call is logged in `llm_tool_calls` (caller `mcp_http` with the token id, or `mcp_local`), without input or result; the token is never logged (§15) |
 | Prompt injection | MCP returns public official text. Clients must treat it as data; our side only guarantees that no personal data is returned |
 
@@ -572,3 +574,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-26 | 0.54 | §8: the limits for reading the text of a PDF of a knowledge source (T-178, MEMORY D-079) |
 | 2026-12-26 | 0.55 | §8: every file of a knowledge source is scanned before anything reads it, and what each result means; §12: the crawler reads the links of a page only after its scan (T-184 – T-186, MEMORY D-330) |
 | 2026-12-26 | 0.56 | §7: the daily job for files without a source and its safety brake; §8: an infected source loses all its chunks (T-187, T-188, MEMORY D-331) |
+| 2026-12-26 | 0.57 | §10a.1: the tools of the letter chat, the check for a tool that needs an authority, who pays the tokens; §10a.2: how the authority of an MCP client is handled; the query limit is a constant (T-198, T-223, MEMORY D-333) |

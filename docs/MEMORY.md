@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.24
+**Document Version:** 2.25
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1213,7 +1213,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (developer), request: `tools` (default none) and `tool_calls_allowed` (default `False`). Tools with `False` is the last round: the model still sees the tools of the earlier rounds, but must answer. Refused: `True` without tools, tool messages without tools, two tools with one name.
 - Decision (developer), result: `tool_calls` exist exactly with the end reason `tool_calls_requested`. A call that the output limit cut off is never returned.
 - Decision (developer), tool: name, description, input class, mark `public` or `user_scoped`, handler. Refused: a name that is not snake_case or longer than 64 characters, an empty description, another name of input class or handler (RULES §2), an input field `user_id` or `letter_id`.
-- Decision (developer), scope: `ToolScope` is frozen, with user, letter and authority id, each can be `None`, none has a default. The handler gets the checked input, the scope and the database session; the session is not part of the scope.
+- Decision (developer), scope: `ToolScope` is frozen, with user, letter and authority id, each can be `None`, none has a default. The handler gets the checked input, the scope and, since D-333, the frozen object `ToolResources` in place of the database session. `ToolScope` also names who pays (D-333).
 - Decision (developer), running: only `run_tool`, for the loop and for MCP. Wrong input gives `invalid_tool_input` without a call of the handler; a handler can return `not_found`. A `user_scoped` tool without user or letter raises an error before the handler runs. Unexpected errors of a handler stay errors. No log line and no error text holds an input or a result.
 - Decision (developer), result for the model: JSON in the new data block `tool_result`, built by `prompt_building.py`. An error has only `error_code`.
 - Decision (developer), step: `StepTools` is a frozen list and finds a tool only in this list, also when the tool exists for another step.
@@ -1354,6 +1354,26 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Decisions in the task prompt, the measurements above and the tests of the package.
 - Alternatives (all not chosen): Q1 transaction: the session of the caller, or one very large SQL statement; Q2 equal values: the id alone, or `created_at`; Q3 characters that no database text can hold: an error; Q4 too long query: cut it.
 - Details: RAG §6.1, §8.2, §9.5; ARCHITECTURE §4.3, §11.1; TASKS T-193, T-195 – T-198, T-223, T-229; MEMORY D-330, D-331, K-120, K-121
+
+#### D-333 · 2026-12-26 · T-198, T-223: the three public tools, what a handler gets and who pays
+- Decision (reviewer), authority: `search_official_sources` has only the input `query`. The authority always comes from `ToolScope`. A tool has the mark `needs_authority`; `run_tool` raises `ToolScopeMissingError` before the handler when the scope has none. The MCP server (T-288) reads the mark, so it needs no special case for a tool name.
+- Decision (reviewer), active: with a letter, the search also works for a deactivated authority, because a letter keeps its authority. Without a letter, an inactive and an unknown one give the same `not_found`, and nothing is embedded.
+- Decision (reviewer), handler: it gets the input, `ToolScope` (for whom) and `ToolResources` (with what: session of the caller, session factory, clock, way to the embedding model, search rules, results limit). No default values; `repr` shows no value. This replaces the session of D-076.
+- Decision (reviewer), payer: the scope names `TransactionTokenPayer` (`retrieval_query`) or `McpTokenPayer` with a token id or `None` (`mcp_query`). No default and no guess: a chat without its transaction is an error. A letter with the MCP form is refused.
+- Decision (reviewer), tokens: the tool records them itself, once, in a short transaction of its own. They stay after a rollback of the caller and after a search that fails once the embedding is paid; the first error stays the error of the caller. No paid tokens, no row.
+- Decision (reviewer), lock: the row needs a lock on the transaction row (foreign key). A caller that holds a lock there would wait for itself, and Postgres cannot see that. So the own transaction has a lock timeout, and a caller has no lock and no uncommitted transaction row while a tool runs (T-165, T-256).
+- Decision (reviewer), result: at most `TOOL_SEARCH_RESULTS_LIMIT` (4) chunks with the fields of RAG §6.3. Weak, no source, or nothing left of the query: `found` false and no chunk.
+- Decision (reviewer), limits: the results limit is an optional setting; the query limit (500) is a constant, because it is a security rule and stands in the JSON schema of the model.
+- Decision (reviewer), errors: a provider that is down, a refused request and a broken setting stay errors and are never `found` false.
+- Decision (reviewer), registry: recognition gets the two authority tools, the letter chat and the reply chat get the search. The other two tools come with T-254.
+- Built, numbers: `TOOL_SEARCH_RESULTS_LIMIT` allows 1 to 20; the lock timeout is 5 seconds.
+- Built, import circle: `searchable_source_service.py` of `knowledge` reaches no module of `authorities`, so `authorities.service` can use it; a test reads the imports. `SearchRules` is in `app/core/`, because an integration imports no feature.
+- Built, cancelled: a search that is stopped by a time limit also records its paid tokens.
+- Known limit: when the token row cannot be saved, the tool gives an error although the search has worked. One log line keeps the number of tokens.
+- Known limit: `list_authorities` and `get_authority_details` read with the session of the caller, so a transaction is open there afterwards. The loop must end it before the next model call (T-165).
+- Reason: Decisions in the task prompt and the tests of the package.
+- Alternatives (all not chosen): authority as an input of the tool; payer guessed from missing ids; tokens recorded by the caller; query limit as a setting; a provider error shown as `found` false.
+- Details: RAG §6.3, §7.8, §11; SECURITY §10a; ARCHITECTURE §7.11, §7.12, §11.1; TASKS T-165, T-198, T-223, T-229, T-254, T-256, T-288, T-289; MEMORY D-076, D-331, D-332
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2752,3 +2772,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.22 | D-331: seven points confirmed, 7 days after every failed run that has used tokens, `reindex_all_sources` not on a live system before letters have their own worker or queue; the same in K-98 |
 | 2026-12-26 | 2.23 | D-332 (the search in the knowledge sources, T-195 – T-197); D-331: the gap in the 7 days rule is accepted; K-120 done; K-121 new (the HNSW index is not used) |
 | 2026-12-26 | 2.24 | D-332: who limits the length of a query, who decides about the session factory, and the ranking edge is accepted |
+| 2026-12-26 | 2.25 | D-333 (the three public tools, what a handler gets and who pays, T-198, T-223); D-076: the handler form points to D-333 |

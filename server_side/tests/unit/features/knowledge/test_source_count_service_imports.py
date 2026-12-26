@@ -1,7 +1,7 @@
-"""Unit test: counting sources never imports another feature (MEMORY D-218).
+"""Unit tests: two knowledge modules never reach `authorities` (MEMORY D-218).
 
-`authorities` imports this module, and other knowledge services will import
-`authorities`. The test reads the import lines of the files. It does not look at
+`authorities` imports both modules, and other knowledge services import
+`authorities`. The tests read the import lines of the files. They do not look at
 the loaded modules, because other tests have loaded every feature already.
 """
 
@@ -41,30 +41,52 @@ def _read_imported_feature_modules(module_name: str) -> set[str]:
     }
 
 
-def test_source_count_service_reaches_only_modules_of_knowledge() -> None:
-    allure.dynamic.story("ARCHITECTURE §5")
+# The repository with its models, and the chunk type with its two helpers.
+REPOSITORY_MODULES = {
+    "app.features.knowledge.repository",
+    "app.features.knowledge.models",
+    "app.features.knowledge.constants",
+    "app.features.knowledge.text_chunking",
+    "app.features.knowledge.text_blocks",
+    "app.features.knowledge.german_sentences",
+}
 
-    # Arrange
-    start_module = "app.features.knowledge.source_count_service"
+
+def _find_reached_modules(start_module: str) -> set[str]:
+    # Follow the imports from file to file.
     reached_modules = {start_module}
     waiting_modules = [start_module]
-
-    # Act: follow the imports from file to file.
     while waiting_modules:
         new_modules = (
             _read_imported_feature_modules(waiting_modules.pop()) - reached_modules
         )
         reached_modules |= new_modules
         waiting_modules.extend(new_modules)
+    return reached_modules
 
-    # Assert: the walk found the repository with its models and the chunk type
-    # with its two helpers, and nothing else.
-    assert reached_modules == {
-        start_module,
-        "app.features.knowledge.repository",
-        "app.features.knowledge.models",
-        "app.features.knowledge.constants",
-        "app.features.knowledge.text_chunking",
-        "app.features.knowledge.text_blocks",
-        "app.features.knowledge.german_sentences",
+
+def test_source_count_service_reaches_only_modules_of_knowledge() -> None:
+    allure.dynamic.story("ARCHITECTURE §5")
+    start_module = "app.features.knowledge.source_count_service"
+
+    reached_modules = _find_reached_modules(start_module)
+
+    assert reached_modules == {start_module} | REPOSITORY_MODULES
+
+
+def test_searchable_source_service_never_reaches_the_authorities() -> None:
+    allure.dynamic.story("ARCHITECTURE §5")
+    start_module = "app.features.knowledge.searchable_source_service"
+
+    reached_modules = _find_reached_modules(start_module)
+
+    # The re-crawl interval has an audit entry, so its module needs `admin`,
+    # and `admin` needs no other feature.
+    assert reached_modules == {start_module} | REPOSITORY_MODULES | {
+        "app.features.knowledge.application_settings_service",
+        "app.features.knowledge.exceptions",
+        "app.features.admin.constants",
+        "app.features.admin.models",
+        "app.features.admin.repository",
+        "app.features.admin.service",
     }

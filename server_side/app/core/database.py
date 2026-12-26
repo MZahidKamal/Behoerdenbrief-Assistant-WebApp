@@ -8,11 +8,12 @@ opens its first connection only when code uses it.
 import logging
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from enum import StrEnum
 
 import asyncpg  # type: ignore[import-untyped]  # the package has no types
 from pydantic import SecretStr
-from sqlalchemy import URL, MetaData, make_url
+from sqlalchemy import URL, MetaData, func, make_url, select
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -149,6 +150,36 @@ async def open_read_only_snapshot(
                 "isolation_level": "REPEATABLE READ",
                 "postgresql_readonly": True,
             }
+        )
+        yield session
+
+
+@asynccontextmanager
+async def open_own_transaction(
+    session_factory: async_sessionmaker[AsyncSession], *, lock_timeout: timedelta
+) -> AsyncIterator[AsyncSession]:
+    """Open a short transaction that does not depend on the caller's one.
+
+    It commits at the end of the block, so its rows stay when the caller rolls
+    back later. An error in the block rolls it back.
+
+    The caller can hold a lock that this transaction needs. Then both would
+    wait for each other, and Postgres cannot see that: it knows only the lock,
+    not that our own code waits. So a wait for a lock always has a limit.
+
+    Args:
+        session_factory: Gives a session of its own.
+        lock_timeout: How long one statement waits for a lock at most.
+
+    Yields:
+        The session. Do not commit it, the end of the block does it.
+    """
+    async with session_factory() as session, session.begin():
+        # `True`: only for this transaction. The next user of the connection
+        # must not get this limit.
+        milliseconds = int(lock_timeout / timedelta(milliseconds=1))
+        await session.execute(
+            select(func.set_config("lock_timeout", f"{milliseconds}ms", True))
         )
         yield session
 

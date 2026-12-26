@@ -5,8 +5,9 @@ official sources". A feature defines it in its `tools.py`. The tool-calling
 loop and the MCP server run every tool with `run_tool`, so both have the same
 checks (ARCHITECTURE §7.11, §7.12).
 
-The model chooses only the tool and its input. For whom the tool works comes
-from the `ToolScope`, and only our code fills it (SECURITY §10a.1).
+The model chooses only the tool and its input. For whom the tool works and who
+pays comes from the `ToolScope`, and with what it works from the
+`ToolResources`. Only our code fills both (SECURITY §10a.1, MEMORY D-333).
 
 Inputs and results can hold text of a user. They never stand in a log line, in
 an error text or in `repr` (SECURITY §15).
@@ -20,8 +21,11 @@ from typing import Any, Final, Literal
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, ValidationError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.date_and_time import Clock
+from app.core.search_rules import SearchRules
+from app.integrations.embeddings.model import EmbeddingModel
 from app.integrations.llm.base import LlmToolDefinition
 from app.integrations.llm.prompt_building import build_tool_result_text
 
@@ -31,6 +35,7 @@ _SNAKE_CASE: Final = re.compile("[a-z][a-z0-9]*(_[a-z0-9]+)*")
 
 # The model must never choose for whom a tool works (SECURITY §10a.1).
 _SCOPE_FIELD_NAMES: Final = frozenset({"user_id", "letter_id"})
+_AUTHORITY_FIELD_NAME: Final = "authority_id"
 
 
 class ToolExposure(StrEnum):
@@ -57,7 +62,7 @@ class ToolErrorCode(StrEnum):
 
 
 class ToolScopeMissingError(Exception):
-    """A user-scoped tool was started without a user or a letter.
+    """A tool was started without the user, letter or authority that it needs.
 
     This is a mistake in our code, never of the model. So it is no result.
     """
@@ -82,26 +87,111 @@ class ToolOutput(_HiddenValuesModel):
 
 
 @dataclass(frozen=True, kw_only=True)
+class TransactionTokenPayer:
+    """The tokens of a tool belong to the transaction of a letter.
+
+    Attributes:
+        transaction_id: The transaction. It is never empty: a chat without its
+            transaction is an error and must not look like an MCP request.
+    """
+
+    transaction_id: UUID
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.transaction_id, UUID):
+            raise TypeError("The tokens of a letter need a transaction.")
+
+
+@dataclass(frozen=True, kw_only=True)
+class McpTokenPayer:
+    """The tokens of a tool belong to an MCP request.
+
+    Attributes:
+        mcp_access_token_id: The access token of a request over HTTP; `None`
+            for the local MCP command, which has no access token.
+    """
+
+    mcp_access_token_id: UUID | None
+
+
+# Exactly these two forms. The caller names one, and nothing guesses it from
+# ids that are missing (MEMORY D-333).
+type TokenPayer = TransactionTokenPayer | McpTokenPayer
+
+
+@dataclass(frozen=True, kw_only=True)
 class ToolScope:
     """For whom a tool works. The caller sets it, never the model.
 
-    No id has a default, so the caller must decide about each one.
+    Nothing has a default, so the caller must decide about each value.
 
     Attributes:
         user_id: The user, or `None` when there is none (MCP).
         letter_id: The letter of this user, or `None`.
-        authority_id: The authority of the letter, or `None`.
+        authority_id: The authority of the letter, or the one that an MCP
+            client has named, or `None`. `repr` does not show it, because a
+            client can send anything (SECURITY §15).
+        token_payer: To whom the tokens belong that the tool uses.
     """
 
     user_id: UUID | None
     letter_id: UUID | None
-    authority_id: UUID | None
+    authority_id: UUID | None = field(repr=False)
+    token_payer: TokenPayer
+
+    def __post_init__(self) -> None:
+        if not isinstance(self.token_payer, TransactionTokenPayer | McpTokenPayer):
+            raise TypeError("The scope of a tool needs a payer for the tokens.")
+        # MCP never works on a letter (SECURITY §10a.2).
+        if self.letter_id is not None and isinstance(self.token_payer, McpTokenPayer):
+            raise ValueError("The tokens of a letter cannot belong to MCP.")
+
+    def require_authority_id(self) -> UUID:
+        """Give the authority to a tool that needs one.
+
+        Returns:
+            The authority id.
+
+        Raises:
+            ToolScopeMissingError: The scope has no authority.
+        """
+        if self.authority_id is None:
+            raise ToolScopeMissingError("The scope of the tool has no authority.")
+        return self.authority_id
 
 
-# A handler gets the checked input, the scope and the database session. It
-# calls the service of its own feature. "Not found" is a normal answer.
+@dataclass(frozen=True, kw_only=True, repr=False)
+class ToolResources:
+    """With what a tool works: everything that our own code provides.
+
+    Nothing has a default, so a test can replace each part and no caller can
+    forget one. `repr` shows no value at all.
+
+    Attributes:
+        database_session: The session of the caller. Its transaction belongs to
+            the caller, so a tool must not wait for a provider while it uses it.
+        session_factory: Opens sessions for short transactions of the tool. The
+            caller must hold no lock and have no uncommitted transaction row
+            while a tool runs (MEMORY D-333).
+        clock: Tells the current time.
+        build_embedding_model: Builds the current embedding model. It raises an
+            error when the settings name no usable provider.
+        search_rules: The numbers of the search in the official sources.
+        search_results_limit: How many chunks a search gives at most.
+    """
+
+    database_session: AsyncSession
+    session_factory: async_sessionmaker[AsyncSession]
+    clock: Clock
+    build_embedding_model: Callable[[], EmbeddingModel]
+    search_rules: SearchRules
+    search_results_limit: int
+
+
+# A handler gets the checked input, for whom it works and with what. It calls
+# the service of its own feature. "Not found" is a normal answer.
 type ToolHandler[InputType: ToolInput] = Callable[
-    [InputType, ToolScope, AsyncSession],
+    [InputType, ToolScope, ToolResources],
     Awaitable[ToolOutput | Literal[ToolErrorCode.NOT_FOUND]],
 ]
 
@@ -115,6 +205,9 @@ class ToolDefinition[InputType: ToolInput]:
         description: What the tool does, for the model.
         input_class: The form of the input, with the name `<ToolName>ToolInput`.
         exposure: Who can use the tool.
+        needs_authority: Whether the tool works for the authority of the scope.
+            `run_tool` then refuses a scope without one, and the input must
+            have no field for it.
         handler: The function that does the work. It has the name of the tool.
     """
 
@@ -122,6 +215,7 @@ class ToolDefinition[InputType: ToolInput]:
     description: str
     input_class: type[InputType]
     exposure: ToolExposure
+    needs_authority: bool
     handler: ToolHandler[InputType]
 
     def __post_init__(self) -> None:
@@ -153,10 +247,18 @@ class ToolDefinition[InputType: ToolInput]:
                 f"The handler of the tool {self.name} must have the same name."
             )
 
-        if _SCOPE_FIELD_NAMES & _collect_input_field_names(self.input_class):
+        input_field_names = _collect_input_field_names(self.input_class)
+        if _SCOPE_FIELD_NAMES & input_field_names:
             raise ValueError(
                 f"The input of the tool {self.name} must not have a field for a user "
                 "or letter. Both come from the scope."
+            )
+        # Two authorities, one from the scope and one from the model, would
+        # leave open which one counts.
+        if self.needs_authority and _AUTHORITY_FIELD_NAME in input_field_names:
+            raise ValueError(
+                f"The input of the tool {self.name} must not have a field for an "
+                "authority. It comes from the scope."
             )
 
 
@@ -253,7 +355,7 @@ async def run_tool(
     tool: AnyToolDefinition,
     tool_input: Mapping[str, object],
     scope: ToolScope,
-    database_session: AsyncSession,
+    resources: ToolResources,
 ) -> ToolRunResult:
     """Check scope and input, then run the tool. The only way to run a tool.
 
@@ -264,14 +366,15 @@ async def run_tool(
         tool: The tool, found in the list of the step or of the MCP server.
         tool_input: The input from the model or the MCP client, not checked.
         scope: For whom the tool works, set by our code.
-        database_session: The session of the caller, for the handler.
+        resources: With what the tool works, set by our code.
 
     Returns:
         The output, or the error code for a wrong input or a missing row.
 
     Raises:
         ToolScopeMissingError: The tool is user-scoped, but the scope has no
-            user or no letter.
+            user or no letter. Or the tool needs an authority, and the scope
+            has none.
     """
     # Before everything else, so no handler can run without its scope.
     if tool.exposure == ToolExposure.USER_SCOPED and (
@@ -279,6 +382,10 @@ async def run_tool(
     ):
         raise ToolScopeMissingError(
             f"The tool {tool.name} needs a user and a letter in its scope."
+        )
+    if tool.needs_authority and scope.authority_id is None:
+        raise ToolScopeMissingError(
+            f"The tool {tool.name} needs an authority in its scope."
         )
 
     # The details stay here: they could repeat a field name of the model.
@@ -288,7 +395,7 @@ async def run_tool(
         return ToolRunResult(output=None, error_code=ToolErrorCode.INVALID_TOOL_INPUT)
 
     # Outside the `try`: a broken value in our own code is no wrong input.
-    output = await tool.handler(checked_input, scope, database_session)
+    output = await tool.handler(checked_input, scope, resources)
     if output is ToolErrorCode.NOT_FOUND:
         return ToolRunResult(output=None, error_code=ToolErrorCode.NOT_FOUND)
     return ToolRunResult(output=output, error_code=None)

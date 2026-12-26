@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.25
+**Document Version:** 0.26
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -316,11 +316,12 @@ A source from before `embedding_model` existed has an empty value and is not sea
 | Rule | Detail |
 |---|---|
 | Search | Same steps as §6.1 (vector + full text, RRF, only searchable sources) for **one** query given by the model or the MCP client |
-| Authority | In the chat: always the letter's `authority_id`, set by the backend (the tool has no authority input there). Over MCP: the `authority_id` given by the client, active authorities only |
-| Query | German or the client's language; at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500, SECURITY §10a); never stored or logged; the model is told not to put personal data in it (same rule as §6.1 step 1) |
+| Authority | It always comes from the scope (§7.8); the tool has no input for it, so an `authority_id` sent by the model gives `invalid_tool_input`. In the chat, the backend takes it from the letter, and the search also works when an admin has deactivated the authority since. Over MCP, the server takes it as a parameter of its own from the client and puts it into the scope; an inactive or unknown one gives `not_found`, and nothing is embedded |
+| Query | German or the client's language; at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500, a constant, SECURITY §10a); only spaces give `invalid_tool_input`; never stored or logged; the model is told not to put personal data in it (same rule as §6.1 step 1) |
 | Results | Top `TOOL_SEARCH_RESULTS_LIMIT` (**4**) chunks: `id`, `source_title`, `section_title`, `document_url`, `page_number`, `content` |
-| Nothing found | If the authority has no searchable source or the best similarity is below `RETRIEVAL_MIN_SIMILARITY`, the result is `{"found": false, "chunks": []}`; the model must then say that the official sources contain nothing on this question (§8.2) |
-| Tokens | The query embedding is recorded as `retrieval_query` on the transaction (chat), or as `mcp_query` linked to the MCP access token (MCP over HTTP; no token for the local command) |
+| Nothing found | If the authority has no searchable source, the best similarity is below `RETRIEVAL_MIN_SIMILARITY`, or the cleaning (§6.1 step 1) leaves nothing of the query, the result is `{"found": false, "chunks": []}`; the model must then say that the official sources contain nothing on this question (§8.2) |
+| Errors | A provider that is down, a refused request or a broken setting stays an error for the caller. It is never `found: false`, because nobody has looked (MEMORY D-076, D-333) |
+| Tokens | The tool records the query embedding itself: as `retrieval_query` on the transaction (chat), or as `mcp_query` linked to the MCP access token (MCP over HTTP; no token for the local command). The scope names the payer. The row is saved in a short transaction of its own, so it stays when the caller rolls back, and also when the search fails after a paid embedding. No paid tokens, no row. While a tool runs, the caller holds no lock on the transaction row and has no uncommitted one (MEMORY D-333) |
 
 ## 7. Prompts
 
@@ -461,13 +462,13 @@ The app's customer number is never printed (PRD A-05).
 
 ### 7.8 Tools
 
-The format of a tool lives in `integrations/llm/tools.py`: name (snake_case, at most 64 characters), description, input class `<ToolName>ToolInput`, the mark `public` or `user_scoped`, and the handler. The tools themselves, definition and handler, live in the owning feature's `tools.py` and call its service (ARCHITECTURE §4.3, §7.11). `run_tool` runs every tool, for our own steps and for MCP. It checks the scope and validates every input (unknown fields rejected); errors come back to the model as a result with an `error_code` (`invalid_tool_input`, `unknown_tool`, `not_found`), never as a crash (SECURITY §10a).
+The format of a tool lives in `integrations/llm/tools.py`: name (snake_case, at most 64 characters), description, input class `<ToolName>ToolInput`, the mark `public` or `user_scoped`, whether it needs an authority in the scope, and the handler. A handler gets three things: the checked input, the scope (for whom: user, letter, authority, and who pays the tokens) and the resources (with what: the session of the caller, the session factory, the clock, the embedding model and the search rules). Nothing in the scope or the resources has a default value (MEMORY D-333). The tools themselves, definition and handler, live in the owning feature's `tools.py` and call its service (ARCHITECTURE §4.3, §7.11). `run_tool` runs every tool, for our own steps and for MCP. It checks the scope and validates every input (unknown fields rejected); errors come back to the model as a result with an `error_code` (`invalid_tool_input`, `unknown_tool`, `not_found`), never as a crash (SECURITY §10a).
 
 | Tool | Used by | Input | Result | Scope (set by the backend) |
 |---|---|---|---|---|
 | `list_authorities` | Recognition; MCP | none | Active authorities: `id`, `display_name`, `alternative_names`, `description` | Active authorities only |
 | `get_authority_details` | Recognition; MCP | `authority_id` | `display_name`, `alternative_names`, `description`, its searchable sources (§6.1; `title`, `source_url`) | Active authorities only; inactive or unknown id → `not_found` |
-| `search_official_sources` | Chat; MCP | `query` (MCP also `authority_id`) | §6.3 | Chat: the letter's authority; MCP: active authorities |
+| `search_official_sources` | Chat; MCP | `query` | §6.3 | Needs an authority in the scope. Chat: the letter's authority; MCP: the authority that the client names, active only (§6.3) |
 | `get_letter_details` | Chat | none | The explanation's summary, required actions, deadline (user value first), `reply_needed`, open questions of the preview | The current user's current letter only |
 | `update_reply_preview` | Chat | `preview_text` (complete new Bengali preview) | `{"updated": true}` | The current letter's preview, through `replies.service`. The input class checks the text with the same shared rules as a normal preview update. The chat service sets `letter_chat_messages.preview_was_updated`, because the loop tells it which tools ran with success; reply chat only |
 
@@ -642,11 +643,11 @@ Explanations already given to users are not regenerated after knowledge changes;
 
 RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 
-`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_FALLBACK_LOCATION`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_QUERY_MAX_CHARACTERS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
+`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_FALLBACK_LOCATION`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
 
 `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) are optional until T-149. The LLM client uses the vision model only for `letter_reading` and the text model for every other step; `mcp_explain_official_topic` makes no model call (T-152, MEMORY D-077).
 
-The embedding dimension (768) is not a setting. It is a constant in the code, because the database column has the same size and another value needs a migration (DATA_MODEL §6, MEMORY D-218).
+The embedding dimension (768) is not a setting. It is a constant in the code, because the database column has the same size and another value needs a migration (DATA_MODEL §6, MEMORY D-218). `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500) is a constant too: it is a security rule and stands in the JSON schema that the model gets (MEMORY D-333).
 
 ## 12. Change Log
 
@@ -677,3 +678,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.23 | §4: the model belongs to the change check, a linked PDF is kept for at most 30 days, an infected source loses its chunks, the next try after a failure; §6.1: only vectors of the current model, and the age limit of a URL source follows the re-crawl interval; §10: the hourly job, `reindex` and the command (T-187 – T-190, MEMORY D-331, K-120) |
 | 2026-12-26 | 0.24 | §4, §10: 7 days until the next try after every failed run that has used tokens; §10: `reindex_all_sources` is not for a live system before letters have their own worker or queue (T-188, T-190, MEMORY D-331) |
 | 2026-12-26 | 0.25 | §6.1: the vector search is exact and does not use the HNSW index, one matching word is enough for the full-text search (`ts_rank`), order of equal scores, the same content once, similarity of every chunk, transactions; §9.5: tests on a real Postgres (T-195 – T-197, MEMORY D-332, K-121) |
+| 2026-12-26 | 0.26 | §6.3: the authority of the search always comes from the scope, active or not, errors are never `found: false`, the tool records its tokens itself; §7.8: what a handler gets, and the mark for an authority; §11: the query limit is a constant (T-198, T-223, MEMORY D-333) |
