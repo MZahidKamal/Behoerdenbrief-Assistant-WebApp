@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.91
+**Document Version:** 1.92
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1551,7 +1551,7 @@ Total: 462 tasks.
   - Learn: Image formats from iPhones
   - Note: One package with T-134, and one function for all three image types (MEMORY D-213). Only the main image of a HEIC file is used. pi-heif is not used, because it is discontinued.
   - Note: Test also with one real HEIC photo from an iPhone without private content. The developer gives the photo for a local check; it never goes into the repository.
-  - Note: In the same hand check with the real iPhone: the bottom bar of the user area stands above the home indicator (MEMORY K-116), and a HEIC photo can be chosen and sent on `/upload` (T-239)
+  - Note: In the same hand check with the real iPhone: the bottom bar of the user area stands above the home indicator (MEMORY K-116), a HEIC photo can be chosen and sent on `/upload` (T-239), and the cut dialog works with a finger: the corners, the sliders and the buttons (T-238)
 
 - [x] **T-136** **[Check K-12, K-14]** · ClamAV in the worker
   - Part: backend
@@ -3239,6 +3239,7 @@ Total: 462 tasks.
   - Read: PRD N-01–N-03; SCREENS S-14
   - Learn: Settings pages
   - Note: Add the item "Reminders" to `userNavigationItems` (`client_side/features/users/user-navigation.ts`, MEMORY D-328)
+  - Note: The new menu item also changes the lists of items in `tests/e2e/site-header.spec.ts` and `tests/e2e/user-navigation.spec.ts` (found in T-240)
 
 - [ ] **T-323** · Frontend: push permission and notifications
   - Part: frontend
@@ -3913,3 +3914,4 @@ Total: 462 tasks.
 | 2026-12-25 | 1.89 | New task T-461 (one click makes one letter, high risk, before the launch, MEMORY K-115), linked in T-239 and in the launch checklist T-382; 461 tasks |
 | 2026-12-26 | 1.90 | T-461: the same files after "not arrived" or an unknown result keep their key; a test for the letter that arrives late (MEMORY K-115) |
 | 2026-12-26 | 1.91 | T-238 and T-240 done (one package, MEMORY D-350); new task T-462 (letter cards of the home page, after T-241); Notes in T-219 (`/letters` loads again all the time until then) and T-241 (link from a card to its letter); total 462, the line "Total" had missed T-461 |
+| 2026-12-26 | 1.92 | Notes in T-135 (cut dialog in the hand check with a real iPhone) and T-322 (two E2E files that list the menu items) |

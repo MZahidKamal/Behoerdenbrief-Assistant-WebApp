@@ -1,9 +1,9 @@
 # UI_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.30
+**Document Version:** 0.31
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document answers **how the app looks and feels**: design principles, colour, type, spacing, layout, icons, components, navigation, states, forms, accessibility, motion, UI text, brand and performance rules.
 > Every page with its content and states: SCREENS.md · Product rules and feature IDs: PRD.md · Frontend stack and folders: ARCHITECTURE §3.2, §6 · Endpoints and fields: API_DESIGN.md · Frontend code rules: RULES §3.3, §5 · Web security rules: SECURITY §12, §14a · Design handoff to the design team: DESIGN_HANDOFF.md
@@ -289,7 +289,7 @@ Built from the components above, in `components/ui/`:
 | `MidnightPanel` | Removed in TASKS T-440 (MEMORY D-312): the auth pages of S-03 v2.1 have no info panel; the orbit rings are part of the auth frame |
 | `Skeleton` | Block in `--muted` with 8 px corners, hidden from screen readers; pulses and stands still with reduce motion (§10, §13) |
 | `PageHeader` | Title, optional breadcrumb, optional main action on the right |
-| `DeadlineBadge` | Amber badge: icon, "12 দিন বাকি", date `DD.MM.YYYY`; past deadline shown with a warning text (RAG §8.1) |
+| `DeadlineBadge` | Built in T-240 (MEMORY D-350): always the amber badge with the clock icon, a text and the date `DD.MM.YYYY`: "12 দিন বাকি", "আগামীকাল শেষ দিন", "আজ শেষ দিন", and for a date in the past the calm text "সময়সীমা পার হয়ে গেছে". The days are calendar days in Berlin |
 | `ReassuranceBlock` | The first block of an explanation (§2 principle 1) |
 | `UncertaintyNote` | Info style: fixed text, the AI's note and the authority contact (RAG §8.2) |
 | `SourceList` | Official sources with title, external link, "source updated" mark |
@@ -489,3 +489,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-25 | 0.28 | §9.3: `ReadOnlyBanner` as built and the new `ProgressBar` (TASKS T-210, T-211, MEMORY D-327) |
 | 2026-12-25 | 0.29 | §7.2: the user-area navigation as built, a bar under the header and a bottom bar; the sidebar is planned for the final design round (TASKS T-458, MEMORY D-328) |
 | 2026-12-25 | 0.30 | §4, §16: the font files are in the repository and load with `next/font/local`; table with their hashes (TASKS T-460, MEMORY K-114, D-329) |
+| 2026-12-26 | 0.31 | §9.3: `DeadlineBadge` as built, with a calm text for a date in the past, always amber (TASKS T-240, MEMORY D-350) |
