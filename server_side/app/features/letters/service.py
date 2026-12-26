@@ -50,6 +50,8 @@ from app.features.letters.exceptions import (
 )
 from app.features.letters.models import Letter
 from app.features.letters.repository import NewLetterPage
+from app.features.replies import service as replies_service
+from app.features.replies.service import LatestReplyVersion
 from app.features.transactions import service as transactions_service
 from app.integrations.storage.base import (
     StorageAdapter,
@@ -287,25 +289,41 @@ async def list_letters(
     authorities = await authorities_service.get_authority_summaries(
         database_session, _collect_authority_ids(letters)
     )
+    latest_versions = await replies_service.get_latest_versions(
+        database_session, [letter.id for letter in letters]
+    )
     items = [
-        LetterListItem(
-            id=letter.id,
-            authority=_find_authority(letter, authorities),
-            transaction_number=transaction_numbers[letter.id],
-            processing_status=letter.processing_status,
-            effective_deadline=_get_effective_deadline(letter),
-            reply_needed=letter.reply_needed,
-            # There are no reply tables yet. The task that adds them fills
-            # these two values.
-            latest_version_number=None,
-            is_sent=False,
-            created_at=letter.created_at,
+        _build_letter_list_item(
+            letter,
+            _find_authority(letter, authorities),
+            transaction_numbers[letter.id],
+            latest_versions.get(letter.id),
         )
         for letter in letters
         # A letter that was deleted between two queries has no number any more.
         if letter.id in transaction_numbers
     ]
     return items, total_items
+
+
+def _build_letter_list_item(
+    letter: Letter,
+    authority: AuthoritySummary | None,
+    transaction_number: str,
+    latest_version: LatestReplyVersion | None,
+) -> LetterListItem:
+    # A letter with no reply, or with only a draft, has no latest version.
+    return LetterListItem(
+        id=letter.id,
+        authority=authority,
+        transaction_number=transaction_number,
+        processing_status=letter.processing_status,
+        effective_deadline=_get_effective_deadline(letter),
+        reply_needed=letter.reply_needed,
+        latest_version_number=latest_version.version_number if latest_version else None,
+        is_sent=latest_version.is_sent if latest_version else False,
+        created_at=letter.created_at,
+    )
 
 
 async def get_letter(
