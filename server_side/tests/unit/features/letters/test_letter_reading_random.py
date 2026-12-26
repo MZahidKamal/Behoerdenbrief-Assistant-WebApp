@@ -19,6 +19,8 @@ LETTER_COUNT = 400
 LETTER_DATE = date(2026, 11, 2)
 SPACES = [" ", "  ", "\n", "\u00a0", " \n", "\n\n"]
 QUOTE_WORDS = ["Bitte", "Unterlagen", "für", "Nachweise", "schicken", "bis"]
+# Only the months that the invented deadlines use.
+MONTH_NAMES = {10: "Oktober", 11: "November", 12: "Dezember", 1: "Januar"}
 
 
 @dataclass
@@ -56,24 +58,56 @@ def _print_number(generator: random.Random, number: str) -> str:
     )
 
 
+def _write_date(generator: random.Random, day: date) -> list[str]:
+    # The words of a date, in one of the forms that a letter prints.
+    month_name = MONTH_NAMES[day.month]
+    return generator.choice(
+        [
+            [f"{day:%d.%m.%Y}"],
+            [f"{day.day}.", f"{day.month}.", f"{day.year}"],
+            [f"{day.day}.", month_name, f"{day.year}"],
+            [f"{day.day}.", month_name],
+        ]
+    )
+
+
 def _add_deadlines(
     generator: random.Random, letter: InventedLetter, cases: Counter[str]
 ) -> None:
-    facts: list[tuple[date, list[str]]] = []
+    facts: list[tuple[date, list[str], list[str]]] = []
     for number in range(generator.randint(0, 4)):
         # The number makes each sentence different from all others.
         day = LETTER_DATE + timedelta(days=generator.choice([-3, -1, 0, 1, 14, 60]))
-        words = generator.sample(QUOTE_WORDS, 3)
-        facts.append((day, [f"({number})", *words, f"{day:%d.%m.%Y}"]))
-    letter.text += "".join(_print_words(generator, words) for _, words in facts)
+        words = [f"({number})", *generator.sample(QUOTE_WORDS, 3)]
+        facts.append((day, words, _write_date(generator, day)))
+    letter.text += "".join(
+        _print_words(generator, words + date_words) for _, words, date_words in facts
+    )
 
     known_facts: set[int] = set()
     for _ in range(generator.randint(0, 6)):
-        case = generator.choice(["true", "true", "other date", "other word", "no day"])
-        if case == "true" and facts:
+        case = generator.choice(
+            ["true", "true", "wrong date", "other date", "other word", "no day"]
+        )
+        if case in ("true", "wrong date") and facts:
             index = generator.randrange(len(facts))
-            day, words = facts[index]
-            quote = _print_words(generator, words)
+            day, words, date_words = facts[index]
+            quote = _print_words(generator, words + date_words)
+            if case == "wrong date":
+                wrong_day = generator.choice(
+                    [
+                        day + timedelta(days=1),
+                        day + timedelta(days=31),
+                        # One year later can be right when no year is printed.
+                        day.replace(year=day.year + 2),
+                    ]
+                )
+                letter.deadline_answers.append(
+                    {"date": wrong_day.isoformat(), "quote": quote}
+                )
+                cases["deadline with a wrong date"] += 1
+                letter.dropped_deadline_count += 1
+                continue
             letter.deadline_answers.append({"date": day.isoformat(), "quote": quote})
             if day < LETTER_DATE:
                 cases["deadline before the letter"] += 1
@@ -86,19 +120,19 @@ def _add_deadlines(
                 known_facts.add(index)
                 letter.kept_deadlines.append((day, " ".join(quote.split())))
             continue
-        day, words = facts[0] if facts else (LETTER_DATE, ["Bitte", "02.11.2026"])
+        day, words, date_words = (
+            facts[0] if facts else (LETTER_DATE, ["Bitte"], ["02.11.2026"])
+        )
         if case == "no day":
-            answer = {"date": "2026-02-30", "quote": " ".join(words)}
+            answer = {"date": "2026-02-30", "quote": " ".join(words + date_words)}
         elif case == "other word":
+            # The date is right, so only the text of the letter shows the error.
             answer = {
-                "date": LETTER_DATE.isoformat(),
-                "quote": " ".join([*words[:-1], "sofort", words[-1]]),
+                "date": day.isoformat(),
+                "quote": " ".join([*words, "sofort", *date_words]),
             }
         else:
-            answer = {
-                "date": "2090-01-01",
-                "quote": " ".join([*words[:-1], "01.01.2090"]),
-            }
+            answer = {"date": "2090-01-01", "quote": " ".join([*words, "01.01.2090"])}
         cases["deadline invented"] += 1
         letter.dropped_deadline_count += 1
         letter.deadline_answers.append(dict(answer))
@@ -182,5 +216,5 @@ async def test_random_letters_keep_exactly_the_facts_that_are_printed() -> None:
     # Without this, a rare case could be missing and nobody would see it.
     rare_cases = {name: count for name, count in cases.items() if count < 10}
     assert rare_cases == {}
-    # Five cases of deadlines, four of numbers, and the empty letter.
-    assert len(cases) == 10
+    # Six cases of deadlines, four of numbers, and the empty letter.
+    assert len(cases) == 11

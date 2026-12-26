@@ -32,8 +32,10 @@ Do not explain the letter. Do not translate it. Do not give advice.
 ## Dates and deadlines
 
 - Write every date in `letter_date` and in `deadlines` as YYYY-MM-DD.
-- A deadline is a day until which the receiver must do something, and its full date is printed in the letter.
+- A deadline is a day until which the receiver must do something, and its date is printed in the letter, at least with day and month.
 - Give every such deadline once, with `quote`: the exact German words of the letter that name this date. Copy them without any change and keep them short.
+- The quote must contain the printed date, with its year when the letter prints one. The `date` of the deadline is exactly this date.
+- When the letter prints this date without a year, use the first such day on or after `letter_date`.
 - Do not give a deadline without such a quote.
 - Words that only describe a time, such as "innerhalb eines Monats" or "14 Tage nach Zugang", are no deadline with a date. Do not calculate a date from them. Leave them out of `deadlines`; they stay in `extracted_text`.
 

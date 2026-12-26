@@ -53,6 +53,7 @@ from app.features.letters.letter_text_comparison import (
     prepare_letter_text,
     remove_spaces,
 )
+from app.features.letters.printed_dates import is_date_in_quote
 from app.features.letters.schemas import (
     DeadlineAnswer,
     LetterHeader,
@@ -204,6 +205,7 @@ def _check_deadlines(
             deadline_date is None
             or (letter_date is not None and deadline_date < letter_date)
             or len(quote) > MAX_DEADLINE_QUOTE_CHARACTERS
+            or not is_date_in_quote(deadline_date, answer.quote or "", letter_date)
             or not is_quote_in_letter_text(answer.quote or "", prepared_text)
         ):
             dropped_count += 1
@@ -262,14 +264,14 @@ def _check_sender(answer: SenderAnswer) -> LetterHeaderSender:
         ),
         phone=_check_phone(answer.phone),
         email=_check_email(answer.email),
-        address=_tidy_address(answer.address, "sender.address"),
+        address=_check_address(answer.address, "sender.address"),
     )
 
 
 def _check_receiver(answer: ReceiverAnswer) -> LetterHeaderReceiver:
     return LetterHeaderReceiver(
         name=_tidy_line(answer.name, MAX_RECEIVER_NAME_CHARACTERS, "receiver.name"),
-        address=_tidy_address(answer.address, "receiver.address"),
+        address=_check_address(answer.address, "receiver.address"),
     )
 
 
@@ -335,14 +337,19 @@ def _tidy_line(text: str | None, max_characters: int, field_name: str) -> str | 
     return _cut_text(_collapse_spaces(text), max_characters, field_name) or None
 
 
-def _tidy_address(address: str | None, field_name: str) -> str | None:
+def _check_address(address: str | None, field_name: str) -> str | None:
+    # The city stands at the end. A cut address would send a reply to a wrong
+    # place, so a too long one is dropped.
     lines = [_collapse_spaces(line) for line in (address or "").split("\n")]
     filled_lines = [line for line in lines if line]
     full_address = "\n".join(filled_lines)
-    short_address = "\n".join(filled_lines[:MAX_HEADER_ADDRESS_LINES])
-    if len(short_address) < len(full_address):
-        _log_shorter_field(field_name, len(full_address), len(short_address))
-    return _cut_text(short_address, MAX_HEADER_ADDRESS_CHARACTERS, field_name) or None
+    if (
+        len(filled_lines) > MAX_HEADER_ADDRESS_LINES
+        or len(full_address) > MAX_HEADER_ADDRESS_CHARACTERS
+    ):
+        _log_shorter_field(field_name, len(full_address), 0)
+        return None
+    return full_address or None
 
 
 def _cut_text(text: str, max_characters: int, field_name: str) -> str:
