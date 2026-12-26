@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.98
+**Document Version:** 1.99
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2055,6 +2055,7 @@ Total: 464 tasks.
   - Read: RAG §10
   - Learn: Rebuilding an index after a change
   - Note: The command must also clear `content_hash`. With the same hash, a source with unchanged text keeps its old vectors, also after a change of the embedding model or of the chunk sizes, because the hash holds neither of them (MEMORY D-330)
+  - Note: The status does not hide a source from the search (MEMORY K-120). After a change of the embedding model, old vectors would be compared with new queries, so decide in the plan how old chunks stay out of the search until their source is indexed again (RAG §10)
   - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
 
 - [ ] **T-191** **[Check K-36, K-37]** · Terms of use and robots.txt of the seed sites
@@ -2093,12 +2094,12 @@ Total: 464 tasks.
 
 - [ ] **T-195** · Retrieval: vector search
   - Part: backend
-  - Done when: `knowledge/retrieval.py` finds the nearest chunks by cosine distance, filtered by authority and indexed sources; integration tests
+  - Done when: `knowledge/retrieval.py` finds the nearest chunks by cosine distance, filtered by authority and searchable sources (RAG §6.1); integration tests
   - Depends on: T-184, T-194
   - Read: RAG §6.1 steps 2, filter
   - Learn: Vector similarity search with pgvector
   - Note: With the filter on the authority, an HNSW index can return fewer rows than asked, because the filter runs after the index search. Test this with many chunks of another authority, and check the iterative scan of pgvector (`hnsw.iterative_scan`; the database has 0.8.2) (MEMORY D-218)
-  - Note: Decide first (MEMORY K-120): with the filter "status is `indexed`", a source is invisible while it is indexed again and after a failed crawl, although its good chunks are still there. Proposed: search all chunks that exist, whatever the status of their source is, because every real change of a source deletes them
+  - Note: Decided (MEMORY K-120): the search uses the chunks of a source when it has chunks, its `error_code` is not `malware_detected`, and for a URL source `last_indexed_at` is at most 60 days old (a named constant). The status alone never hides a source. Two points for the plan: (1) how the 60 days fit to a re-crawl interval above 30 days, because a healthy source must never disappear only because its next crawl is not due yet; (2) how an infected source stays hidden while it is indexed again, because the change to `pending` clears `error_code`. Also correct the docstring of `IndexingStatus` (`features/knowledge/constants.py`): it still says that the search uses only `INDEXED` sources
 
 - [ ] **T-196** · Retrieval: German full-text search
   - Part: backend
@@ -2109,7 +2110,7 @@ Total: 464 tasks.
 
 - [ ] **T-197** · Retrieval: fusion and weak retrieval
   - Part: backend
-  - Done when: Reciprocal Rank Fusion, top 6, reading order per source, weak-retrieval rule (similarity and "no indexed source"); unit tests of RAG §9.5
+  - Done when: Reciprocal Rank Fusion, top 6, reading order per source, weak-retrieval rule (similarity and "no searchable source"); unit tests of RAG §9.5
   - Depends on: T-196
   - Read: RAG §6.1 steps 4–6
   - Learn: Hybrid search and Reciprocal Rank Fusion
@@ -2145,6 +2146,7 @@ Total: 464 tasks.
   - Read: PRD AD-03, AD-05; API_DESIGN §5.4; SCREENS S-18
   - Learn: Confirmation for destructive actions
   - Note: The page `/admin/sources` exists since T-199 and T-200 (MEMORY D-326). The new buttons go into the card of `KnowledgeSourceList`. `useKnowledgeSourceMutations.ts` has the shared save (token, reload of both lists, 403 and 404), and `refreshKnowledgeSourceLists` reloads the authority list without taking the page away. The texts for `invalid_state` and `not_found` exist (`useKnowledgeSourceErrorText`). After a delete the button is gone, so the focus goes to the page title
+  - Note: An admin must see the sources that have failed for a long time, because the old content of a URL source disappears from the search 60 days after its last good run (RAG §6.1, MEMORY K-120)
 
 
 ### M11 Plans, Trial and Limits
@@ -2418,7 +2420,7 @@ Total: 464 tasks.
 
 - [ ] **T-223** · Tools `list_authorities` and `get_authority_details`
   - Part: backend
-  - Done when: `features/authorities/tools.py`: active authorities with id, name, other names and description; details with indexed sources; inactive or unknown id → `not_found`; registered as `public`; unit tests
+  - Done when: `features/authorities/tools.py`: active authorities with id, name, other names and description; details with searchable sources (RAG §6.1); inactive or unknown id → `not_found`; registered as `public`; unit tests
   - Depends on: T-164, T-074, T-167
   - Read: RAG §7.8; SECURITY §10a.1
   - Learn: Tools that only read public data
@@ -3030,7 +3032,7 @@ Total: 464 tasks.
 
 - [ ] **T-289** · MCP resource and prompt
   - Part: backend
-  - Done when: The authority catalog resource (active authorities with their indexed sources) and the prompt from `mcp_explain_official_topic_v1.md` (version from `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`) with `authority_name` and `topic`; tests
+  - Done when: The authority catalog resource (active authorities with their searchable sources, RAG §6.1) and the prompt from `mcp_explain_official_topic_v1.md` (version from `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`) with `authority_name` and `topic`; tests
   - Depends on: T-288, T-154
   - Read: RAG §7.1, §7.10; ARCHITECTURE §11; PRD MC-01–MC-02
   - Learn: The difference between MCP tools, resources and prompts
@@ -3961,3 +3963,4 @@ Total: 464 tasks.
 | 2026-12-26 | 1.96 | T-178, T-182 and T-183 done (one package, MEMORY D-079); Notes in T-142, T-149, T-184, T-185, T-186, T-192 (encrypted seed PDFs, K-118) and T-462 (offline on the upload page) |
 | 2026-12-26 | 1.97 | Notes in T-184 and T-185 (one package, error code `pdf_not_readable`, pages without text, tables written column by column) and T-192 (content of the encrypted PDFs) (MEMORY D-079, K-118, K-119) |
 | 2026-12-26 | 1.98 | T-184, T-185 and T-186 done (one package, one task `index_knowledge_source`, MEMORY D-330); Notes in T-149 and T-190 (clear `content_hash` after a change of the embedding model), T-188 (failed sources stay due) and T-195 (which sources the search uses, MEMORY K-120) |
+| 2026-12-26 | 1.99 | K-120 decided: "Done when" and Notes of T-195, "searchable sources" in T-197, T-223 and T-289; Notes in T-190 (old vectors) and T-201 (sources that have failed for a long time) |

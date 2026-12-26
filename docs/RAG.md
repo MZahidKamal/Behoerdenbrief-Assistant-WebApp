@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.21
+**Document Version:** 0.22
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -281,13 +281,23 @@ Runs inside `process_letter` (step 3), after the authority is known. The same se
 | 1. Queries | From letter reading: 2–3 **German** queries describing the letter's topic and request (e.g., "Fragebogen Familienversicherung Frist Rücksendung"). Names, addresses, numbers and dates of the user are **not** allowed (prompt rule + validation). The validation (`clean_search_queries`, MEMORY D-220) removes numbers with more than 4 digits, also with spaces, dots, slashes or dashes between them, together with the letters that touch them. It counts the digits of every script, and it drops repeated queries and queries without a letter. "§ 28", "SGB 5" and "2026" stay. It cannot find names or addresses; only the prompt rule keeps these out. The validated queries are stored encrypted in `letters.search_queries_encrypted` |
 | 2. Vector search | Each query embedded with `RETRIEVAL_QUERY`; cosine distance (`<=>`) on `knowledge_chunks.embedding`; `RETRIEVAL_CANDIDATES_PER_METHOD` (20) per query; tokens recorded as `retrieval_query` on the transaction |
 | 3. Full-text search | Each query against the German full-text column with `websearch_to_tsquery('german', …)`, ranked by `ts_rank_cd`; 20 per query |
-| Filter (steps 2 and 3) | Chunk's source belongs to the letter's `authority_id` (the recognised authority, or the one the user changed it to) and has `indexing_status = indexed` |
+| Filter (steps 2 and 3) | Chunk's source belongs to the letter's `authority_id` (the recognised authority, or the one the user changed it to) and is a **searchable source** (below) |
 | 4. Fusion | **Reciprocal Rank Fusion** over all result lists: score = Σ 1 / (`RRF_K` + rank), `RRF_K = 60`, rank starting at 1 |
 | 5. Select | Top **6** unique chunks (`RETRIEVAL_TOP_K`); in the prompt, chunks of the same source are given in reading order |
-| 6. Weak retrieval | Similarity = 1 − cosine distance. If the best similarity of the selected chunks is below `RETRIEVAL_MIN_SIMILARITY` (initial 0.50, calibrated in §9), **or** the authority has no indexed source, retrieval is **weak** (§8.2) |
+| 6. Weak retrieval | Similarity = 1 − cosine distance. If the best similarity of the selected chunks is below `RETRIEVAL_MIN_SIMILARITY` (initial 0.50, calibrated in §9), **or** the authority has no searchable source, retrieval is **weak** (§8.2) |
 | No reranking | Hybrid + RRF only; a reranker is considered only if the evaluation fails retrieval targets |
 
 HNSW index parameters: `m = 16`, `ef_construction = 64`; query `ef_search = 40` (pgvector defaults; changed only if evaluation shows misses).
+
+**Searchable source** (MEMORY K-120, built in T-195): the search uses the chunks of a source when all of these are true:
+
+| Rule | Why |
+|---|---|
+| The source has chunks. The status alone does not hide it | Every real change of a source deletes its chunks, so the chunks that exist are good. A source stays visible while it is `pending` or `processing`, and after most failures |
+| Its `error_code` is not `malware_detected` | An infected official page may be taken over, so nothing of it is shown until a good run |
+| URL sources only: `last_indexed_at` is at most 60 days old (a named constant) | After that the content is too old to trust: a rule can have changed, or the page can be gone. PDF and text sources have no such limit, because only an admin changes them |
+
+A healthy source must never disappear only because its next crawl is not due yet. The re-crawl interval can be up to 365 days, so the plan of T-195 decides how the 60 days fit to an interval above 30 days. It also decides how an infected source stays hidden while it is indexed again: the change from `failed` to `pending` clears `error_code` (DATA_MODEL §3.3), so the code alone would show it again before a good run.
 
 ### 6.2 Reuse in later steps
 
@@ -299,11 +309,11 @@ HNSW index parameters: `m = 16`, `ef_construction = 64`; query `ef_search = 40` 
 
 | Rule | Detail |
 |---|---|
-| Search | Same steps as §6.1 (vector + full text, RRF, status filter) for **one** query given by the model or the MCP client |
+| Search | Same steps as §6.1 (vector + full text, RRF, only searchable sources) for **one** query given by the model or the MCP client |
 | Authority | In the chat: always the letter's `authority_id`, set by the backend (the tool has no authority input there). Over MCP: the `authority_id` given by the client, active authorities only |
 | Query | German or the client's language; at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500, SECURITY §10a); never stored or logged; the model is told not to put personal data in it (same rule as §6.1 step 1) |
 | Results | Top `TOOL_SEARCH_RESULTS_LIMIT` (**4**) chunks: `id`, `source_title`, `section_title`, `document_url`, `page_number`, `content` |
-| Nothing found | If the authority has no indexed source or the best similarity is below `RETRIEVAL_MIN_SIMILARITY`, the result is `{"found": false, "chunks": []}`; the model must then say that the official sources contain nothing on this question (§8.2) |
+| Nothing found | If the authority has no searchable source or the best similarity is below `RETRIEVAL_MIN_SIMILARITY`, the result is `{"found": false, "chunks": []}`; the model must then say that the official sources contain nothing on this question (§8.2) |
 | Tokens | The query embedding is recorded as `retrieval_query` on the transaction (chat), or as `mcp_query` linked to the MCP access token (MCP over HTTP; no token for the local command) |
 
 ## 7. Prompts
@@ -450,7 +460,7 @@ The format of a tool lives in `integrations/llm/tools.py`: name (snake_case, at 
 | Tool | Used by | Input | Result | Scope (set by the backend) |
 |---|---|---|---|---|
 | `list_authorities` | Recognition; MCP | none | Active authorities: `id`, `display_name`, `alternative_names`, `description` | Active authorities only |
-| `get_authority_details` | Recognition; MCP | `authority_id` | `display_name`, `alternative_names`, `description`, its indexed sources (`title`, `source_url`) | Active authorities only; inactive or unknown id → `not_found` |
+| `get_authority_details` | Recognition; MCP | `authority_id` | `display_name`, `alternative_names`, `description`, its searchable sources (§6.1; `title`, `source_url`) | Active authorities only; inactive or unknown id → `not_found` |
 | `search_official_sources` | Chat; MCP | `query` (MCP also `authority_id`) | §6.3 | Chat: the letter's authority; MCP: active authorities |
 | `get_letter_details` | Chat | none | The explanation's summary, required actions, deadline (user value first), `reply_needed`, open questions of the preview | The current user's current letter only |
 | `update_reply_preview` | Chat | `preview_text` (complete new Bengali preview) | `{"updated": true}` | The current letter's preview, through `replies.service`. The input class checks the text with the same shared rules as a normal preview update. The chat service sets `letter_chat_messages.preview_was_updated`, because the loop tells it which tools ran with success; reply chat only |
@@ -482,7 +492,7 @@ The MCP server (ARCHITECTURE §7.12) uses the same handlers as §7.8 for its thr
 
 | Item | Content |
 |---|---|
-| Resource "authority catalog" | Active authorities with `display_name`, `description` and their indexed sources (`title`, `source_url`, `last_indexed_at`) |
+| Resource "authority catalog" | Active authorities with `display_name`, `description` and their searchable sources (§6.1; `title`, `source_url`, `last_indexed_at`) |
 | Prompt "explain an official topic of an authority in simple Bengali" | Arguments `authority_name` and `topic`. Returns a message template from `mcp_explain_official_topic_v1.md` that asks the client's model to call `search_official_sources`, answer in simple Bengali (§7.4) with the source URLs, and say so when nothing is found |
 
 No model call of ours runs for MCP requests; only the search query is embedded (tokens recorded as `mcp_query`, §6.3).
@@ -583,8 +593,8 @@ Run in CI with the fake LLM and fake embedding adapters (ARCHITECTURE §9). RAG-
 
 - Chunking: section boundaries, legal paragraphs kept whole, maximum size, overlap.
 - Query validation: long digit sequences removed, empty queries dropped.
-- RRF: known rank lists give the expected order; authority and status filter.
-- Weak retrieval: low similarity and "no indexed source" both mark weak.
+- RRF: known rank lists give the expected order; authority filter, and each rule for a searchable source.
+- Weak retrieval: low similarity and "no searchable source" both mark weak.
 - Chunk reuse: missing chunk triggers a new retrieval with the stored queries.
 - Guardrails: each row of §8.1.
 - Prompt building: untrusted text only inside blocks, escaping, last 10 chat messages only.
@@ -602,9 +612,9 @@ Run in CI with the fake LLM and fake embedding adapters (ARCHITECTURE §9). RAG-
 | Admin adds, edits or deletes a source | ARCHITECTURE §7.3 (immediate re-index or removal) |
 | Re-crawl finds changed content | `content_hash` differs → old chunks replaced |
 | Re-crawl finds unchanged content | Chunks kept; dates updated |
-| A crawl fails | The source is `failed` and keeps its old chunks. With the filter of §6.1 the search does not see them until the next good run, and also not while the source is `pending` or `processing`. Whether the search should use them is open (MEMORY K-120) |
+| A crawl fails | The source is `failed` and keeps its old chunks. The search still uses them, also while the source is read again, but not after `malware_detected`, and for a URL source not when the last good run is more than 60 days ago (§6.1, MEMORY K-120) |
 | Chunking settings change | `python -m app.command_line reindex_all_sources` sets all sources to `pending` and clears `content_hash`, or unchanged sources would keep their old chunks (§4); the worker re-indexes them |
-| Embedding model or dimension change | A new dimension needs a migration for the vector column and the HNSW index (DATA_MODEL §6). Then `reindex_all_sources`, also with a cleared `content_hash`; until finished, retrieval uses only indexed sources |
+| Embedding model or dimension change | A new dimension needs a migration for the vector column and the HNSW index (DATA_MODEL §6). Then `reindex_all_sources`, also with a cleared `content_hash`. Vectors of the old model do not fit queries of the new one, and the status does not hide them (§6.1), so the plan of T-190 decides how old chunks stay out of the search until their source is indexed again |
 | Prompt, tool definition or model change | Evaluation (§9) before activation |
 | Admin edits an authority's other names | No re-indexing; used by the next recognition; evaluation for recognition recommended (§9.4) |
 
@@ -645,3 +655,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.19 | §8.1: a deadline in the past is shown with the calm text of UI_DESIGN §9.3 (T-240, MEMORY D-350) |
 | 2026-12-26 | 0.20 | §2: batches, long texts, checks and errors of the embeddings; §4: when a repeated line goes away, the exact rules for the text of a PDF (T-178, T-182, T-183, MEMORY D-079, K-109) |
 | 2026-12-26 | 0.21 | §2: the worker chooses the embedding provider; §4: one task `index_knowledge_source`, the exact rules of the change check, linked PDFs, counts, tokens and failures, two small limits for PDFs; §10: what a failed crawl means, and `content_hash` is cleared before a new index (T-184 – T-186, MEMORY D-330, D-079) |
+| 2026-12-26 | 0.22 | §6.1: which sources are searchable (chunks, no malware, 60 days for URL sources) in place of the status `indexed`; §6.3, §7.8, §7.10, §9.5 and §10 use the same rule (T-195, MEMORY K-120) |
