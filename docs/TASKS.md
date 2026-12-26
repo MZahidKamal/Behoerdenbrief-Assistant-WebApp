@@ -2261,13 +2261,13 @@ Total: 464 tasks.
   - Learn: Storing AI results
   - Note: Done on 2026-12-25. The database refuses an explanation with low confidence or without an official source when it is not marked as uncertain (MEMORY D-222)
 
-- [ ] **T-404** · Table `letter_header_versions`
+- [x] **T-404** · Table `letter_header_versions`
   - Part: backend
-  - Done when: Migration and model; unique `(letter_id, version_number)`; trigger allows only `confirmed_at` from `NULL` on an `extracted` version; integration tests
+  - Done when: Migration and model; unique `(letter_id, version_number)`; the pair `(letter_id, user_id)` refers to the letter; a trigger allows only `confirmed_at` from `NULL` on an `extracted` version, or the same header with a new key version; `DELETE` only with the letter; integration tests
   - Depends on: T-212
   - Read: DATA_MODEL `letter_header_versions`, §7, §8; MEMORY D-251
   - Learn: Append-only versions with a database trigger
-  - Note: Open point, to decide before the code of this task: the planned trigger refuses every `UPDATE` except `confirmed_at`. But the re-encryption (T-348) rewrites all encrypted columns (SECURITY §5.3), so `header_encrypted` could never get a new key. Decide how the trigger lets only the re-encryption through (MEMORY D-222)
+  - Note: Done on 2026-12-26. A new key version in the first byte, the same length and no other change let only the re-encryption through (MEMORY D-334)
 
 - [x] **T-407** · Table `letter_translations`
   - Part: backend
@@ -2332,6 +2332,7 @@ Total: 464 tasks.
   - Learn: Versioned resources in a REST API
   - Note: `GET /letters/{letter_id}` does not have `is_header_confirmed` yet; this task adds it (API_DESIGN §4.5, MEMORY D-225)
   - Note: `letters.letter_date` follows the current version (API_DESIGN §4.5), but only for an uploaded letter. A composed letter never has a value there, and a CHECK refuses one (DATA_MODEL §3.5, MEMORY D-222)
+  - Note: Use the limits of `features/letters/constants.py`; the header of the AI uses the same ones, so a user can always save it again (API_DESIGN §1.12, MEMORY D-334)
 
 - [ ] **T-411** · Build cases from each confirmed header version
   - Part: backend
@@ -2373,19 +2374,21 @@ Total: 464 tasks.
   - Learn: Rendering PDFs
   - Note: The PDF is already checked (T-133), but the content of its pages was never unpacked. So this task limits the size in pixels, the time and the memory of each page itself (MEMORY D-213).
 
-- [ ] **T-221** · Prompt and schema: letter reading
+- [x] **T-221** · Prompt and schema: letter reading
   - Part: backend
-  - Done when: `letter_reading_v1.md` and `LetterReadingResult`; unit tests with the fake provider
+  - Done when: `letter_reading_v1.md`, its request and `LetterReadingResult`; only a wrong form is invalid output, and an empty letter is not; optional setting `PROMPT_VERSION_LETTER_READING`; unit tests with the fake provider
   - Depends on: T-155
   - Read: RAG §7.3–§7.5
   - Learn: Writing a prompt with a strict JSON schema
+  - Note: Done on 2026-12-26. No real model was called; T-150 and T-151 prove the schema, the limits and the prompt (MEMORY D-334)
 
-- [ ] **T-403** · Prompt and schema: letter header
+- [x] **T-403** · Prompt and schema: letter header
   - Part: backend
-  - Done when: `LetterReadingResult.header` (sender with department, officer, phone, email, address; receiver; `letter_date`; `deadlines[]` with quote; `reference_numbers[]` with kind, label and value) validated; unit tests with the fake provider
+  - Done when: `LetterReadingResult.header` (sender with department, officer, phone, email, address, all optional; receiver; `letter_date`; `deadlines[]` with quote; `reference_numbers[]` with kind, label and value) checked against the text and the limits of API_DESIGN §1.12; wrong values dropped and counted; unit tests with the fake provider
   - Depends on: T-221
   - Read: RAG §7.5; MEMORY D-250, D-251
   - Learn: Nested structured output
+  - Note: Done on 2026-12-26 (MEMORY D-334)
 
 - [ ] **T-222** · `process_letter`: reading step
   - Part: backend
@@ -2395,6 +2398,7 @@ Total: 464 tasks.
   - Learn: Turning model output into stored data
   - Note: Pass the queries of the model through `clean_search_queries` before they are stored or used. The result can be an empty list. It cannot find names or addresses, so the prompt must keep them out (RAG §6.1, MEMORY D-220)
   - Note: Decided (MEMORY D-332): this task limits the length of each query. The search itself refuses a too long query and never cuts it
+  - Note: Use `build_letter_reading_request` and `read_letter_answer` (T-221). `LlmAnswerInvalidError` starts the retry and the fallback of RAG §8.1. `is_unreadable` means `letter_unreadable`, not invalid output. Only the first 50 deadlines and the first 50 reference numbers are checked, the rest count as dropped. The worst answer still needs about 6 seconds of computing time, so call the check in a thread (MEMORY D-334)
 
 - [ ] **T-405** · Reading step stores header version 1
   - Part: backend
@@ -2402,6 +2406,7 @@ Total: 464 tasks.
   - Depends on: T-222, T-403, T-404
   - Read: ARCHITECTURE §7.1; DATA_MODEL `letter_header_versions`
   - Learn: Keeping the AI result next to the user's corrections
+  - Note: `build_stored_header` gives the header without `authority_name`; the name goes only to the recognition. The id of the version is part of the encryption, so create it before `encrypt_json_column_value`. The result counts `dropped_deadline_count` and `dropped_reference_number_count`: keep them for T-231, because the stored header does not show that something is missing (MEMORY D-334)
 
 - [ ] **T-406** · Prompt and schema: translation
   - Part: backend
@@ -2487,6 +2492,7 @@ Total: 464 tasks.
   - Read: RAG §8.1–§8.2
   - Learn: Guardrails around LLM output
   - Note: The model reads the letter with `&lt;` and `&gt;` in place of `<` and `>` (RAG §7.2). Before the quote check compares a quote with the letter, it turns both back in the model answer (MEMORY D-075)
+  - Note: The explanation has its own deadline and quote. So its guardrail uses `is_date_in_quote` of `letters/printed_dates.py` as well as `is_quote_in_letter_text` of `letters/letter_text_comparison.py`. When the letter reading dropped a deadline (`dropped_deadline_count` above 0), the user is asked to check the letter, also when the explanation itself has no deadline (RAG §8.1, MEMORY D-334)
 
 - [ ] **T-232** · Explanation without official sources
   - Part: backend
@@ -2672,7 +2678,7 @@ Total: 464 tasks.
   - Depends on: T-245
   - Read: DATA_MODEL `reply_documents`, §5, §11
   - Learn: Protecting finished records with triggers
-  - Note: Open point, to decide before the code of this task: the trigger must not block the re-encryption (T-348). It lets only the columns named in DATA_MODEL §5 change on a locked document, and `german_text_encrypted` and `pdf_storage_path` are not among them. But the re-encryption rewrites all encrypted columns and files (SECURITY §5.3). T-404 has the same open point (MEMORY D-222)
+  - Note: Decided (MEMORY D-334): the trigger also lets `german_text_encrypted` of a locked document change for a new key, as on `letter_header_versions`: the first byte (key version) is different, the length is the same, and nothing else changes. No session switch. Look at `reject_header_version_change()` in `add_letter_header_versions_table`. Not covered by this decision: `pdf_storage_path`. An upload never overwrites a file, so a PDF with a new key gets a new path. Ask the reviewer how the trigger allows that
   - Note: The letter history always answers `latest_version_number: null` and `is_sent: false`, because there was no reply table (`list_letters` in `features/letters/service.py`). This task reads both from the new table, with one query per page of the list (MEMORY D-225)
 
 - [ ] **T-248** · Prompt and schema: reply preview
@@ -3499,6 +3505,7 @@ Total: 464 tasks.
   - Depends on: T-348, T-127, T-131
   - Read: SECURITY §5.3
   - Learn: Rotating keys without downtime
+  - Note: Decided (MEMORY D-334): on `letter_header_versions` (T-404) and `reply_documents` (T-247) a trigger allows the update only with another key version in the first byte, the same length and no other changed column. So update only this one column, and only rows with an old key. The database cannot see the content: decrypt the new value and compare it with the old text before the update. Write the JSON text back as it was, because a new form can have another length
 
 - [ ] **T-350** · Frontend: delete account
   - Part: frontend
@@ -3977,3 +3984,4 @@ Total: 464 tasks.
 | 2026-12-26 | 2.03 | Notes in T-198 and T-229 (session factory) and T-222 (length of each query) (MEMORY D-332) |
 | 2026-12-26 | 2.04 | T-198 and T-223 done (one package, MEMORY D-333), each with a corrected "Done when"; Notes in T-165 and T-256 (no lock while a tool runs), T-229 (session factory of the worker runtime), T-254 (step lists), T-288 (authority of an MCP client) and T-289 (searchable sources) |
 | 2026-12-26 | 2.05 | T-201 done (MEMORY D-352): delete, index again, the re-crawl interval, and what the search still uses |
+| 2026-12-26 | 2.06 | T-221, T-403 and T-404 done (one package, MEMORY D-334), each with a corrected "Done when"; the open point of the re-encryption is decided in T-404, T-247 and T-349 (still open in T-247: the path of a PDF); Notes in T-222, T-231, T-405 (dropped values are counted) and T-409 (limits) |

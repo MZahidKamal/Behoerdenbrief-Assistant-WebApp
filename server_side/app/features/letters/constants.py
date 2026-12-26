@@ -4,8 +4,10 @@ The values match the CHECK constraints of the tables. Tests compare them with
 the database (`tests/integration/features/letters/`).
 """
 
+from collections.abc import Mapping
 from datetime import date, timedelta
 from enum import StrEnum
+from types import MappingProxyType
 from typing import Final
 
 
@@ -131,6 +133,91 @@ class LetterPageContentType(StrEnum):
     PNG = "image/png"
     HEIC = "image/heic"
     PDF = "application/pdf"
+
+
+class LetterHeaderVersionSource(StrEnum):
+    """Who made a header version (DATA_MODEL §3.5).
+
+    `EXTRACTED` comes from the AI, `USER` is a correction of the user, and
+    `CASE` is the first version of a composed letter.
+    """
+
+    EXTRACTED = "extracted"
+    USER = "user"
+    CASE = "case"
+
+
+class ReferenceNumberKind(StrEnum):
+    """The kind of a reference number in the header (API_DESIGN §1.12)."""
+
+    AKTENZEICHEN = "aktenzeichen"
+    KUNDENNUMMER = "kundennummer"
+    BG_NUMMER = "bg_nummer"
+    VERSICHERTENNUMMER = "versichertennummer"
+    OTHER = "other"
+
+
+# The label of a number that has none on the letter. A header without a label
+# could not be saved again by the user.
+DEFAULT_REFERENCE_NUMBER_LABELS: Final[Mapping[ReferenceNumberKind, str]] = (
+    MappingProxyType(
+        {
+            ReferenceNumberKind.AKTENZEICHEN: "Aktenzeichen",
+            ReferenceNumberKind.KUNDENNUMMER: "Kundennummer",
+            ReferenceNumberKind.BG_NUMMER: "BG-Nummer",
+            ReferenceNumberKind.VERSICHERTENNUMMER: "Versichertennummer",
+            ReferenceNumberKind.OTHER: "Nummer",
+        }
+    )
+)
+
+
+class LetterReadability(StrEnum):
+    """How well the AI could read the pages (RAG §7.5)."""
+
+    GOOD = "good"
+    PARTIAL = "partial"
+    POOR = "poor"
+
+
+# The limits of the letter header (API_DESIGN §1.12). The header of the AI and
+# the header that a user saves have the same ones, so a user can always save
+# the header of the AI again.
+MAX_DEPARTMENT_CHARACTERS: Final = 100
+MAX_OFFICER_NAME_CHARACTERS: Final = 100
+MAX_PHONE_CHARACTERS: Final = 30
+MAX_HEADER_EMAIL_CHARACTERS: Final = 254
+MAX_HEADER_ADDRESS_CHARACTERS: Final = 200
+MAX_HEADER_ADDRESS_LINES: Final = 6
+MAX_REFERENCE_NUMBERS: Final = 10
+MAX_REFERENCE_NUMBER_LABEL_CHARACTERS: Final = 50
+MAX_REFERENCE_NUMBER_VALUE_CHARACTERS: Final = 50
+MAX_RECEIVER_NAME_CHARACTERS: Final = 100
+MAX_DEADLINE_QUOTE_CHARACTERS: Final = 300
+# For the deadlines and for the reference numbers of one answer. Each entry is
+# searched in the whole letter, so thousands of them would block a worker. The
+# entries after these are not checked and count as dropped.
+MAX_CHECKED_HEADER_ENTRIES: Final = 50
+
+# A full page of an official letter has about 3,000 to 5,000 characters. So 10
+# full pages fit with a reserve.
+MAX_EXTRACTED_TEXT_CHARACTERS: Final = 60_000
+# Only for the recognition of the authority and for the later steps.
+MAX_SENDER_AUTHORITY_NAME_CHARACTERS: Final = 200
+MAX_DETECTED_TOPIC_CHARACTERS: Final = 200
+MAX_LETTER_SEARCH_QUERIES: Final = 3
+
+# A date on a letter outside this range is a reading error.
+EARLIEST_LETTER_DATE: Final = EARLIEST_USER_DEADLINE
+LATEST_LETTER_DATE: Final = LATEST_USER_DEADLINE
+
+# The request for the letter reading (RAG §7.3).
+MAX_LETTER_PAGE_IMAGES: Final = 10
+LETTER_READING_TEMPERATURE: Final = 0.1
+# The largest text has 60,000 characters, about 20,000 tokens of German. The
+# rest is for the header, the signs of JSON and the hidden thinking, which
+# counts too. T-150 measures it with a real model.
+LETTER_READING_MAX_OUTPUT_TOKENS: Final = 32_000
 
 
 class ExplanationConfidenceLevel(StrEnum):

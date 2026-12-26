@@ -86,6 +86,8 @@ EXPECTED_LETTERS_INDEX_DEFINITIONS = [
     "CREATE INDEX ix_letters_user_id_created_at "
     "ON public.letters USING btree (user_id, created_at)",
     "CREATE UNIQUE INDEX pk_letters ON public.letters USING btree (id)",
+    "CREATE UNIQUE INDEX uq_letters_id_user_id "
+    "ON public.letters USING btree (id, user_id)",
     "CREATE UNIQUE INDEX uq_letters_user_id_upload_key "
     "ON public.letters USING btree (user_id, upload_key) "
     "WHERE (upload_key IS NOT NULL)",

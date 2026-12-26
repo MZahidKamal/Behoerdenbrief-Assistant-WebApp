@@ -1004,7 +1004,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), pages: `storage_path` is unique, so two rows never share one file. T-219 replaces an image by its cleaned copy, so this table has no `reject_update()`; DATA_MODEL §1 called it append-only and is corrected.
 - Decision (reviewer), explanation: `source_references` is a JSON array, and `is_uncertain` must be `true` when the confidence is `low` or no official source was found.
 - Decision (reviewer), re-encryption: explanations and translations have no `reject_update()` either, because T-348 rewrites all encrypted columns (SECURITY §5.3).
-- Open: the trigger planned in T-404 refuses every `UPDATE` except `confirmed_at`, so `header_encrypted` could never be encrypted again. It is an open point in T-404 and not solved here.
+- Open: the trigger planned in T-404 refuses every `UPDATE` except `confirmed_at`, so `header_encrypted` could never be encrypted again. It is an open point in T-404 and not solved here. **Solved in D-334 (2026-12-26):** the trigger also allows the same header with a new key version.
 - Added in the work: the three tables beside `letters` keep only `created_at`, although a row can change.
 - Consequence for T-409: a corrected header of a composed letter must not fill `letters.letter_date`.
 - Reason: Rules in the task prompt. The database itself refuses a state that would show a user a wrong or half letter.
@@ -1375,6 +1375,32 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Decisions in the task prompt and the tests of the package.
 - Alternatives (all not chosen): authority as an input of the tool; payer guessed from missing ids; tokens recorded by the caller; query limit as a setting; a provider error shown as `found` false.
 - Details: RAG §6.3, §7.8, §11; SECURITY §10a; ARCHITECTURE §7.11, §7.12, §11.1; TASKS T-165, T-198, T-223, T-229, T-254, T-256, T-288, T-289; MEMORY D-076, D-331, D-332
+
+#### D-334 · 2026-12-26 · T-221, T-403, T-404: reading a letter, the checks of its answer and the header versions
+- Decision (reviewer), two steps: first the form, then the values, both as pure functions. Only a wrong form is invalid output (retry, fallback, `invalid_llm_output`). One wrong value in a good form is dropped and never fails the letter. An answer ended by the output limit or a refusal is never read.
+- Decision (reviewer), empty letter: `extracted_text` may be empty. The result then says that the letter is unreadable; this is not invalid output (T-222 sets `letter_unreadable`).
+- Decision (reviewer), address: `sender.address` is optional, against the old RAG §7.5. The reply answers `recipient_address_missing`.
+- Decision (reviewer), deadlines: kept only with a real date from 2000 to 2100, not before the letter date, and a German quote that stands in the text. Spaces, a hyphen at a line end and NFC are tolerated, nothing else. A number is compared without spaces (D-252). Doubles stay once. The result counts the dropped deadlines and numbers.
+- Decision (reviewer), date in the quote: a deadline is kept only when its date is one of the dates printed in its quote (`printed_dates.py`). Without a printed year, day and month must be equal and the deadline must be less than 12 months after the letter date, if there is one. A quote without a readable date drops the deadline, which counts as dropped. A wrong deadline is the most harmful error of this app.
+- Decision (reviewer), address of the header: at most 200 characters and 6 lines. A longer one is dropped, never cut, because an address without its city would send a reply to a wrong place.
+- Decision (reviewer), temperature: a named constant for each step with the value of RAG §7.3 (RULES §6). Another temperature needs a new evaluation, like a new prompt.
+- Decision (reviewer), limits: the header has the limits of API_DESIGN §1.12 from `letters/constants.py`, so a user can save the header of the AI again. Numbers, quotes and addresses are dropped, never cut; other fields are cut at a word end with one log line without text.
+- Decision (reviewer), entries: only the first 50 deadlines and the first 50 reference numbers are checked (`MAX_CHECKED_HEADER_ENTRIES`); the rest count as dropped. One hostile quote needs about 0.1 seconds, so thousands would block a worker. Measured on 2026-12-26: the worst whole answer found (60,000 characters, 50 quotes and 50 numbers of the largest length) needs about 6 seconds on the developer computer.
+- Decision (reviewer), authority name: it belongs to the result for the recognition, not to the stored header.
+- Decision (reviewer), prompt: a date that is only described ("innerhalb eines Monats") is no deadline, and the model does not calculate one. The setting `PROMPT_VERSION_LETTER_READING` stops the app when its file is missing.
+- Decision (reviewer), table: the pair `(letter_id, user_id)` refers to the letter. An `UPDATE` may only confirm an `extracted` version once, or write the same header with a new key: other key version in the first byte, same length, no other change. No switch in the session. `DELETE` only through the letter. T-247 uses the same solution for `reply_documents`.
+- Decision (reviewer), privacy: no text of a letter in a log line, an error, a `repr` or the name of a test case.
+- Built, numbers: at most 60,000 characters of text, 300 of a quote, 100 of the name of the receiver, 200 of the authority name and the topic, 32,000 output tokens. The limits of the header stand in API_DESIGN §1.12.
+- Built, answers: one code fence around the whole JSON is accepted, because its meaning is clear; any other text around it is not. A name twice in one object is refused, because nobody knows which value is right. An answer over 1,000,000 characters is not read.
+- Built, doubt about a year: a number after a date that could be a year counts as the year, for example in "15.01. 50 Tage". So in doubt the deadline is dropped. Times and amounts in euro are no year.
+- Built, dropped, not cut: also a too long phone number and an invalid email address, because a cut one is wrong. An empty label becomes the German name of the kind.
+- Known limit: when a quote has no year, a wrong year is found only by the 12 months after the letter date, and not at all without a letter date. The model can also leave out a year that the letter prints. Nobody checks that the date in the quote is really a deadline.
+- Known limit, accepted (reviewer): a number that the letter prints in groups can be found when the model gives only its first groups ("12 3" and a cut "12").
+- Known limit: the database cannot see whether a header with a new key has the same content. T-349 compares it before it writes.
+- Not proven before T-150 and T-151: both providers accept the JSON schema, the output tokens and the timeout are enough for 10 pages, and the quality of the prompt.
+- Reason: Decisions in the task prompt and the tests of the package. A wrong deadline or number harms the user more than a missing one.
+- Alternatives (all not chosen): a retry for every wrong value; cutting a long number or quote; `sender.address` required; calculating a described deadline; a session switch for the new key; an own foreign key to `users`.
+- Details: RAG §7.3, §7.5, §8.1, §11; API_DESIGN §1.12; RULES §6; DATA_MODEL §3.5, §4, §5, §7 – §9; SECURITY §5.3; ARCHITECTURE §4, §11.1; TASKS T-221, T-222, T-231, T-247, T-349, T-403 – T-405, T-409; MEMORY D-075, D-222, D-250 – D-252
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2791,3 +2817,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.24 | D-332: who limits the length of a query, who decides about the session factory, and the ranking edge is accepted |
 | 2026-12-26 | 2.25 | D-333 (the three public tools, what a handler gets and who pays, T-198, T-223); D-076: the handler form points to D-333 |
 | 2026-12-26 | 2.26 | D-352 (admin source page: delete, index again, re-crawl interval, what the search still uses, T-201); D-333: known limit of a cancelled token save; K-106 done; K-122 new (double click on a loading button) |
+| 2026-12-26 | 2.27 | D-334 (reading a letter, the checks of its answer and the header versions, T-221, T-403, T-404); D-222: its open point is solved there |

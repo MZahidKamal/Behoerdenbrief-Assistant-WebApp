@@ -160,9 +160,10 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | Header: `department`, `officer_name` | 1–100 characters |
 | Header: `phone` | 1–30 characters |
 | Header: `email` | 3–254 characters, an email address |
-| Header: `address` (sender, receiver) | 1–100 characters, at most 6 lines |
+| Header: `name` (receiver) | 1–100 characters |
+| Header: `address` (sender, receiver) | 1–200 characters, at most 6 lines. A longer one from the AI is dropped, never cut (RAG §8.1) |
 | Header: `reference_numbers[]` | at most 10 items; `label` 1–50 characters, `value` 1–50 characters, `kind` one of `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer`, `other` |
-| Header: `deadlines[]` | read-only: never sent by the client; copied unchanged from the version before (PRD E-07, E-11) |
+| Header: `deadlines[]` | read-only: never sent by the client; copied unchanged from the version before (PRD E-07, E-11); `quote` 1–300 characters |
 | `message_text` (chat) | 1–1,000 characters (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`) |
 | `device_description` | 0–200 characters |
 | `email` | Checked with `email-validator` (`validate_email`, `check_deliverability=False`, `allow_smtputf8=False`), at most 254 characters, stored in lowercase by the service (MEMORY D-189) |
@@ -1589,3 +1590,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-26 | 0.49 | §5.3: `page_count`, `empty_page_count` and `skipped_document_count` of a source, one task `index_knowledge_source` that is sent after the commit; §3.4: error codes `pdf_not_readable` and `malware_detected` of a source (T-184 – T-186, MEMORY D-330) |
 | 2026-12-26 | 0.50 | §5.3: the rules of `reindex`; a daily job deletes files without a source, in place of `delete_source_files` (T-187, T-189, MEMORY D-331) |
 | 2026-12-26 | 0.51 | §5.3: `searchable_until`, until when the search uses a web page (T-201, MEMORY D-352) |
+| 2026-12-26 | 0.52 | §1.12: an address of the header has at most 200 characters, limits for the name of the receiver (100) and the quote of a deadline (300) (T-221, MEMORY D-334) |

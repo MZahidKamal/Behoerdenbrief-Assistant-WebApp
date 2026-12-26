@@ -207,12 +207,12 @@ def build_tool_result_text(result_values: Mapping[str, JsonValue]) -> str:
 
 def _clean_json_value(json_value: JsonValue) -> JsonValue:
     if isinstance(json_value, str):
-        return _remove_dangerous_characters(json_value)
+        return remove_dangerous_characters(json_value)
     if isinstance(json_value, list):
         return [_clean_json_value(item) for item in json_value]
     if isinstance(json_value, dict):
         return {
-            _remove_dangerous_characters(name): _clean_json_value(value)
+            remove_dangerous_characters(name): _clean_json_value(value)
             for name, value in json_value.items()
         }
     return json_value
@@ -256,7 +256,7 @@ def _escape_text(untrusted_text: str) -> str:
     # Without "<" and ">" a text cannot form a tag. "&" stays as it is: names
     # in letters often have it, and the model must copy German quotes exactly,
     # because the quote check compares them with the letter (RAG §8.1).
-    cleaned_text = _remove_dangerous_characters(untrusted_text)
+    cleaned_text = remove_dangerous_characters(untrusted_text)
     return cleaned_text.replace("<", "&lt;").replace(">", "&gt;")
 
 
@@ -266,7 +266,16 @@ def _escape_attribute_value(untrusted_value: str) -> str:
     return _LINE_BREAKS.sub(" ", escaped_text)
 
 
-def _remove_dangerous_characters(untrusted_text: str) -> str:
+def remove_dangerous_characters(untrusted_text: str) -> str:
+    """Remove control characters and invisible tag characters from a text.
+
+    Args:
+        untrusted_text: A text from outside.
+
+    Returns:
+        The text. Tabs and line breaks stay; a Windows line break becomes a
+        normal one.
+    """
     # First the line breaks of other systems: "\r" is a control character, and
     # without this step two lines could become one word.
     text = untrusted_text.replace("\r\n", "\n").replace("\r", "\n")
@@ -275,5 +284,5 @@ def _remove_dangerous_characters(untrusted_text: str) -> str:
 
 def _check_not_empty(untrusted_text: str) -> None:
     # A text with only hidden characters is empty for the model.
-    if not _remove_dangerous_characters(untrusted_text).strip():
+    if not remove_dangerous_characters(untrusted_text).strip():
         raise ValueError("The text of a data block must not be empty.")

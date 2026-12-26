@@ -127,7 +127,7 @@ Provider disk encryption (Supabase, Render) is an additional layer **(verify)**,
 
 1. Add the new key to `ENCRYPTION_KEYS`, set `ENCRYPTION_KEY_CURRENT_VERSION` to it, redeploy.
 2. New writes use the new key; old values stay readable.
-3. Run `start_reencryption`; the `reencrypt_with_current_key` task rewrites all columns and files in batches.
+3. Run `start_reencryption`; the `reencrypt_with_current_key` task rewrites all columns and files in batches. In a table whose content may never change (`letter_header_versions`), a trigger allows this update only when the key version in the first byte is different, the length is the same and no other column changes; the task compares the content itself before it writes (DATA_MODEL §3.5, MEMORY D-334).
 4. When the task reports zero old values, remove the old key.
 
 Rotate immediately if a key may have leaked; otherwise review yearly.
@@ -575,3 +575,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-26 | 0.55 | §8: every file of a knowledge source is scanned before anything reads it, and what each result means; §12: the crawler reads the links of a page only after its scan (T-184 – T-186, MEMORY D-330) |
 | 2026-12-26 | 0.56 | §7: the daily job for files without a source and its safety brake; §8: an infected source loses all its chunks (T-187, T-188, MEMORY D-331) |
 | 2026-12-26 | 0.57 | §10a.1: the tools of the letter chat, the check for a tool that needs an authority, who pays the tokens; §10a.2: how the authority of an MCP client is handled; the query limit is a constant (T-198, T-223, MEMORY D-333) |
+| 2026-12-26 | 0.58 | §5.3: what a trigger allows when a new key rewrites a header version (T-404, MEMORY D-334) |
