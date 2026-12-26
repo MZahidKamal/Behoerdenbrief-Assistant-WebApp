@@ -2844,7 +2844,7 @@ Total: 464 tasks.
   - Depends on: T-265
   - Read: API_DESIGN §4.6; DATA_MODEL §5; PRD R-06–R-08
   - Learn: Turning a draft into an unchangeable record
-  - Note: The database refuses two versions with the same number and every later change, but it does not check that text and PDF stay the same in the update that locks the draft. So this service never sets them. For `email`, the lock sets the email status `queued` in the same `UPDATE` (MEMORY D-336)
+  - Note: The database refuses two versions with the same number and every later change. The update that locks the draft may set only `document_status`, `version_number`, `delivery_method`, `locked_at`, `downloaded_at` and the email columns; the trigger refuses a change of the text, the PDF path or the generation. A draft that is not `ready` cannot be locked, so check this first and answer `409 invalid_state`. For `email`, the lock sets the email status `queued` in the same `UPDATE` (MEMORY D-336)
   - Note: `create_download_token` does not check the ownership; this endpoint checks it first (MEMORY D-215)
 
 - [ ] **T-268** · Version download and sent date

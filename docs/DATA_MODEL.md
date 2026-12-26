@@ -713,7 +713,7 @@ Checks:
 - `sent_on` is set exactly when the document is `sent`. Its rule against `locked_at` depends on the time zone and stays in the service.
 - Delivery method `email` needs an email status. The email status `sent` needs `emailed_at`.
 
-Two triggers protect a locked or sent document (§5, §9).
+Two triggers protect a locked or sent document, and the update that locks a draft (§5, §9).
 
 ### 3.7 Feature `notifications`
 
@@ -1025,7 +1025,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | At most one draft per letter (R-05) | Partial unique index on `reply_documents(letter_id)` where `document_status = 'draft'` |
 | Draft has no version number; locked and sent documents have one (R-08) | `CHECK ((document_status = 'draft') = (version_number IS NULL))` |
 | Version numbers are unique per letter and assigned only on lock: v1, v2, … (R-08) | Unique index on `(letter_id, version_number)`; `replies.service` assigns `MAX + 1` inside the locking transaction |
-| A locked document is the exact letter that the user got (R-06, R-07, R-09). One update does exactly one of two things: **use** (`locked → sent`, `sent_on`, `downloaded_at`, `emailed_at`, `email_delivery_status`, `email_delivery_start_count`), or a **new encryption key** (`german_text_encrypted` and `pdf_storage_path` together and nothing else: another key version, the same length, another path in the same folder). `updated_at` may always change, also alone. A draft can change or become locked, never directly sent | The trigger function `reject_locked_document_change()` (§9, MEMORY D-336); `replies.service`; T-349 compares the content of text and PDF |
+| A locked document is the exact letter that the user got (R-06, R-07, R-09). One update does exactly one of two things: **use** (`locked → sent`, `sent_on`, `downloaded_at`, `emailed_at`, `email_delivery_status`, `email_delivery_start_count`), or a **new encryption key** (`german_text_encrypted` and `pdf_storage_path` together and nothing else: another key version, the same length, another path in the same folder). `updated_at` may always change, also alone. A draft can change or become locked, never directly sent. The update that locks it changes neither the text, the PDF path nor the generation (`generation_status`, `generation_requested_at`, `error_code`, `work_start_count`), so the user gets exactly the PDF that the user has seen, and only a draft that was already `ready` can be locked (R-06) | The trigger function `reject_locked_document_change()` (§9, MEMORY D-336); `replies.service`; T-349 compares the content of text and PDF |
 | A locked document is deleted only with its letter; a draft can be deleted alone (E-09) | The trigger function `reject_locked_document_delete()` |
 | The files of all reply documents are deleted with the letter: their paths are read before the rows are gone (H-04, H-05) | `letters.service`, `users.service` |
 | A new key and a restart of stuck work never make a draft outdated; only a changed preview text does (R-05) | `reply_previews.text_changed_at`; `replies.service` sets it only when the content changes |
