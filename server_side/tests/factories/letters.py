@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from app.features.letters.constants import (
     ExplanationConfidenceLevel,
     LetterErrorCode,
+    LetterHeaderVersionSource,
     LetterKind,
     LetterPageContentType,
     LetterProcessingStatus,
@@ -12,6 +13,7 @@ from app.features.letters.constants import (
 from app.features.letters.models import (
     Letter,
     LetterExplanation,
+    LetterHeaderVersion,
     LetterPage,
     LetterTranslation,
 )
@@ -159,6 +161,47 @@ def build_letter_explanation(
     """
     return LetterExplanation(
         **build_letter_explanation_column_values(letter_id, **column_values)
+    )
+
+
+def build_letter_header_version_column_values(
+    letter_id: UUID, user_id: UUID, **column_values: object
+) -> dict[str, object]:
+    """Build the column values of version 1 from the AI, not confirmed yet.
+
+    Args:
+        letter_id: The id of a saved letter.
+        user_id: The id of the user who owns this letter.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The values of all required columns.
+    """
+    invented_column_values: dict[str, object] = {
+        "letter_id": letter_id,
+        "user_id": user_id,
+        "version_number": 1,
+        "version_source": LetterHeaderVersionSource.EXTRACTED,
+        "header_encrypted": INVENTED_ENCRYPTED_VALUE,
+    }
+    return invented_column_values | column_values
+
+
+def build_letter_header_version(
+    letter_id: UUID, user_id: UUID, **column_values: object
+) -> LetterHeaderVersion:
+    """Build a new, unsaved `LetterHeaderVersion` with invented data.
+
+    Args:
+        letter_id: The id of a saved letter.
+        user_id: The id of the user who owns this letter.
+        **column_values: Columns to set instead of the invented values.
+
+    Returns:
+        The header version. Add it to a session to save it.
+    """
+    return LetterHeaderVersion(
+        **build_letter_header_version_column_values(letter_id, user_id, **column_values)
     )
 
 

@@ -19,9 +19,11 @@ from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.database import create_database_engine
+from app.features.letters.constants import LetterHeaderVersionSource
 from app.features.letters.models import (
     Letter,
     LetterExplanation,
+    LetterHeaderVersion,
     LetterPage,
     LetterTranslation,
 )
@@ -29,6 +31,7 @@ from app.features.transactions.models import TokenUsage, Transaction
 from tests.factories.letters import (
     build_letter,
     build_letter_explanation,
+    build_letter_header_version,
     build_letter_page,
     build_letter_translation,
 )
@@ -47,6 +50,7 @@ LETTER_TABLE_NAMES = (
     "letters",
     "letter_pages",
     "letter_explanations",
+    "letter_header_versions",
     "letter_translations",
 )
 
@@ -59,6 +63,14 @@ async def _add_letter_with_all_rows(session: AsyncSession) -> tuple[UUID, UUID]:
         build_letter_page(letter.id, page_number=1),
         build_letter_page(letter.id, page_number=2),
         build_letter_explanation(letter.id),
+        build_letter_header_version(letter.id, letter.user_id),
+        build_letter_header_version(
+            letter.id,
+            letter.user_id,
+            version_number=2,
+            version_source=LetterHeaderVersionSource.USER,
+            confirmed_at=letter.created_at,
+        ),
         build_letter_translation(letter.id),
         transaction,
     ):
@@ -88,6 +100,7 @@ async def test_delete_letter_removes_its_rows_and_no_others(
         (Letter.id, 1),
         (LetterPage.letter_id, 2),
         (LetterExplanation.letter_id, 1),
+        (LetterHeaderVersion.letter_id, 2),
         (LetterTranslation.letter_id, 1),
     ):
         letter_ids = (
@@ -150,6 +163,7 @@ async def _save_letter_with_all_rows(database_url: SecretStr) -> None:
             build_letter(user_id, id=letter_id),
             build_letter_page(letter_id),
             build_letter_explanation(letter_id),
+            build_letter_header_version(letter_id, user_id),
             build_letter_translation(letter_id),
             build_transaction(user_id, id=transaction_id, letter_id=letter_id),
             build_token_usage(transaction_id),

@@ -135,6 +135,18 @@ class LetterPageContentType(StrEnum):
     PDF = "application/pdf"
 
 
+class LetterHeaderVersionSource(StrEnum):
+    """Who made a header version (DATA_MODEL §3.5).
+
+    `EXTRACTED` comes from the AI, `USER` is a correction of the user, and
+    `CASE` is the first version of a composed letter.
+    """
+
+    EXTRACTED = "extracted"
+    USER = "user"
+    CASE = "case"
+
+
 class ReferenceNumberKind(StrEnum):
     """The kind of a reference number in the header (API_DESIGN §1.12)."""
 
@@ -184,6 +196,10 @@ MAX_REFERENCE_NUMBER_VALUE_CHARACTERS: Final = 50
 # officer; a quote is one or two sentences (MEMORY D-334).
 MAX_RECEIVER_NAME_CHARACTERS: Final = 100
 MAX_DEADLINE_QUOTE_CHARACTERS: Final = 300
+# For the deadlines and for the reference numbers of one answer. Each entry is
+# searched in the whole letter, so thousands of them would block a worker. The
+# entries after these are not checked and count as dropped.
+MAX_CHECKED_HEADER_ENTRIES: Final = 50
 
 # A full page of an official letter has about 3,000 to 5,000 characters. So 10
 # full pages fit with a reserve.

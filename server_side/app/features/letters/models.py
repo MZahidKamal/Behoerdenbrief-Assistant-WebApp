@@ -18,6 +18,7 @@ from sqlalchemy import (
     DateTime,
     FetchedValue,
     ForeignKey,
+    ForeignKeyConstraint,
     Index,
     Integer,
     LargeBinary,
@@ -34,6 +35,7 @@ from app.features.letters.constants import (
     AuthorityRecognitionConfidence,
     ExplanationConfidenceLevel,
     LetterErrorCode,
+    LetterHeaderVersionSource,
     LetterKind,
     LetterPageContentType,
     LetterProcessingStatus,
@@ -129,6 +131,9 @@ class Letter(Base):
             unique=True,
             postgresql_where=text("upload_key IS NOT NULL"),
         ),
+        # `id` alone is unique already. The foreign key of the header versions
+        # needs the pair (MEMORY D-334).
+        UniqueConstraint("id", "user_id", name="uq_letters_id_user_id"),
     )
 
     # `eager_defaults`: INSERT and UPDATE read the values that the database
@@ -269,6 +274,64 @@ class LetterExplanation(Base):
     reply_needed_reason_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
     is_uncertain: Mapped[bool] = mapped_column()
     official_sources_found: Mapped[bool] = mapped_column()
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+
+
+class LetterHeaderVersion(Base):
+    """One version of a letter's header (DATA_MODEL §3.5, §5).
+
+    A version is a snapshot. Its triggers allow only two updates: confirm a
+    version of the AI once, or write the same header again with a new
+    encryption key. They allow a delete only together with the letter.
+    """
+
+    __tablename__ = "letter_header_versions"
+    __table_args__ = (
+        CheckConstraint(
+            build_allowed_values_check("version_source", LetterHeaderVersionSource),
+            name="version_source_allowed_values",
+        ),
+        CheckConstraint("version_number >= 1", name="version_number_at_least_one"),
+        CheckConstraint(
+            "version_source <> 'extracted' OR version_number = 1",
+            name="extracted_is_version_one",
+        ),
+        # Only the AI writes a header that nobody has checked yet.
+        CheckConstraint(
+            "version_source = 'extracted' OR confirmed_at IS NOT NULL",
+            name="only_extracted_is_unconfirmed",
+        ),
+        # The pair must exist in `letters`. So the owner of a version is always
+        # the owner of its letter.
+        ForeignKeyConstraint(
+            ["letter_id", "user_id"],
+            ["letters.id", "letters.user_id"],
+            name="fk_letter_header_versions_letter_id_letters",
+            ondelete="CASCADE",
+        ),
+        # Explicit name: the naming convention would name only the first
+        # column. The index of this rule also serves the foreign key.
+        UniqueConstraint(
+            "letter_id",
+            "version_number",
+            name="uq_letter_header_versions_letter_id_version_number",
+        ),
+    )
+
+    # `eager_defaults`: INSERT reads the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    letter_id: Mapped[UUID] = mapped_column()
+    user_id: Mapped[UUID] = mapped_column()
+    version_number: Mapped[int] = mapped_column(Integer)
+    version_source: Mapped[str] = mapped_column(Text)
+    header_encrypted: Mapped[bytes] = mapped_column(LargeBinary)
+    confirmed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
