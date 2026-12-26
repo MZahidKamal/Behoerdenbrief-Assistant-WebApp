@@ -410,6 +410,8 @@ Data blocks (user message). Each tag stands on its own line, and the blocks come
 
 Generation settings: temperature **0.1** for letter reading and authority recognition, **0.2** for explanation, preview and German letter, **0.4** for chat answers; JSON output mode where the model supports it.
 
+The letter reading sends 1 to 10 page images and nothing else of the user. Its answer may have at most 32,000 output tokens: about 20,000 for the longest text, the rest for the header, the signs of JSON and the hidden thinking. The JSON schema has a description for every field, no references and no length limits, all fields required and 10 fields that can be `null`, so two providers can accept it. Not proven before T-150 and T-151: that both providers accept the schema, that 32,000 tokens and `LLM_TIMEOUT_SECONDS` are enough for 10 full pages, and the quality of the prompt (MEMORY D-334).
+
 ### 7.4 Language and content rules
 
 | Rule | Detail |
@@ -429,7 +431,7 @@ Generation settings: temperature **0.1** for letter reading and authority recogn
 | Schema | Fields |
 |---|---|
 | `AuthorityRecognitionResult` | `authority_id` (one id from the `list_authorities` result, or `null` = no supported authority), `confidence_level` (`high`, `low`), `reason` (short, which names or topic on the letter decided it; not shown to the user) |
-| `LetterReadingResult` | `extracted_text`, `header` (`sender`: `authority_name`, `department`, `officer_name`, `phone`, `email`, `address`, each optional except `address`; `receiver`: `name`, `address`, optional; `letter_date`; `deadlines[]` (date + exact German quote); `reference_numbers[]` (`kind`: `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer`, `other`; `label` as printed; `value` as printed)), `detected_topic`, `search_queries[]` (2–3), `readability` (`good`, `partial`, `poor`). Stored as header version 1 (`extracted`, DATA_MODEL `letter_header_versions`); `sender.address` is the authority's office used for authority recognition (§7.9) |
+| `LetterReadingResult` | `extracted_text`, `header` (`sender`: `authority_name`, `department`, `officer_name`, `phone`, `email`, `address`, each optional; `receiver`: `name`, `address`, optional; `letter_date`, optional; `deadlines[]` (date + exact German quote); `reference_numbers[]` (`kind`: `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer`, `other`; `label` as printed; `value` as printed)), `detected_topic`, `search_queries[]` (2–3), `readability` (`good`, `partial`, `poor`). This is what the model writes. The checked result (§8.1) also has the number of dropped deadlines and of dropped reference numbers, and says whether the letter is unreadable. Its header is stored as version 1 (`extracted`, DATA_MODEL `letter_header_versions`), without `authority_name`: the name is only for the recognition, and the authority changes only through PRD E-09. `sender.address` is the authority's office used for authority recognition (§7.9); when the letter shows none, the block `sender_address` is left out, and the reply later needs an address from the user (`recipient_address_missing`, API_DESIGN §4.6) |
 | `LetterTranslationResult` | `paragraphs[]`, each with `segments[]`: `text` (Bengali, or the German value copied exactly) and `reference_value` (the exact German reference number when the segment is one, else `null`). Rule (§8.1): every `reference_value` appears in `extracted_text` (spaces ignored) and equals its `text`. Stored in `letter_translations`; segments with `reference_value` are shown in bold (PRD E-13) |
 | `LetterExplanationResult` | `summary`, `required_actions[]` (action, needed documents, due date), `deadline` (date + exact German quote from the letter, or none), `reply_needed` + `reply_needed_reason`, `confidence_level` (`high`, `medium`, `low`), `uncertainty_note`, `used_knowledge_ids[]` |
 | `ReplyPreviewResult` | `preview_text` (Bengali, in sections: purpose, content, attachments), `open_questions[]` (information the user should add) |
@@ -512,7 +514,7 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 
 | Check | Action when it fails |
 |---|---|
-| Output is valid JSON for the schema | One retry, then fallback model, then step `failed` (`invalid_llm_output`) |
+| The answer is complete (not ended by the output limit or a refusal) and valid JSON with the fields and types of the schema | One retry, then fallback model, then step `failed` (`invalid_llm_output`). Only this makes a letter reading invalid; one wrong value inside a good form is dropped (below) |
 | Every `used_knowledge_ids` entry was in the prompt | Unknown ids removed; if none remain for a rule statement → confidence `low` |
 | The deadline's German quote appears in the extracted letter text | Deadline dropped, confidence `low`, user asked to check the letter |
 | Deadline is a real date, not before the letter date | Same as above; a deadline already in the past is shown with the calm text of UI_DESIGN §9.3 (`DeadlineBadge`), not with a warning |
@@ -522,7 +524,21 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 | Tool-calling loop stays within `LLM_MAX_TOOL_ROUNDS` | Final call without tools; still no answer → `invalid_llm_output` |
 | `update_reply_preview` text passes the preview validation (length, Bengali) | Error result `invalid_tool_input` to the model; the handler does not run and the preview is unchanged |
 | German letter uses only allowed placeholders | Rendering blocked (SECURITY §9.1) |
+| Each reference number of the header appears in `extracted_text` (spaces ignored) | Number dropped, user asked to check the letter |
 | Text length limits per field | Truncated with a log entry (no content logged) |
+
+**The exact rules of the letter reading** (`integrations/llm/answers.py`, `features/letters/letter_reading.py`, MEMORY D-334):
+
+- **Form.** At most 1,000,000 characters. One code fence around the whole JSON is accepted, any other text around it is not. A name twice in one object, `NaN`, a number in place of a text and a missing part are a wrong form; an unknown field is ignored. Our error has only a fixed reason, never a part of the answer.
+- **Cleaning.** Control characters and lone surrogates are removed from every text first, and every kind of line break becomes a normal one. `extracted_text` and the addresses keep their lines.
+- **Dates.** `YYYY-MM-DD`, a real day from 2000-01-01 to 2100-12-31. A wrong `letter_date` becomes `null`.
+- **Deadlines.** Kept with a real date, not before the letter date (the same day is allowed), and a quote of at most 300 characters that appears in `extracted_text`. Spaces and line breaks count as one space, a hyphen at the end of a line may be joined, and the text is compared in NFC. Letters, digits and signs must be the same, and a quote may not cut a number at its start or end. The same deadline twice stays once.
+- **Reference numbers.** Kept with at most 50 characters when the number appears in `extracted_text` without spaces and not as a part of a longer number; at most 10. The same kind and value twice stays once, an unknown kind becomes `other`, and a missing label becomes the German name of the kind.
+- **Limits.** The header has the limits of API_DESIGN §1.12, so the user can always save it again. A too long number, quote or phone number and an invalid email address are dropped; every other field is cut at the end of a word. `extracted_text` has at most 60,000 characters (10 full pages with a reserve), and only the kept text proves a deadline or a number.
+- **Number of entries.** Only the first 50 deadlines and the first 50 reference numbers of an answer are checked. The entries after them count as dropped, also when they are correct, so the user is still asked to check the letter. Without this limit, a hostile answer could keep a worker busy for minutes. A too long quote or number is dropped before the search in the text.
+- **Search queries.** The first 3 count; fewer or none is no error. T-222 cleans them.
+- **Readability.** An unknown value counts as `poor`.
+- **Known limits.** Nobody checks that a quote names the same date as the deadline. A number that the letter prints in groups can be found when the model gives only its first groups.
 
 Error codes of the answering steps: `letter_unreadable`, `authority_not_supported` (no supported authority recognised, not retryable), `invalid_llm_output`, `llm_unavailable` (primary and fallback failed). `transaction_limit_reached` after recognition is a limit check, not an LLM error (ARCHITECTURE §7.1).
 
@@ -649,6 +665,8 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 
 `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) are optional until T-149. The LLM client uses the vision model only for `letter_reading` and the text model for every other step; `mcp_explain_official_topic` makes no model call (T-152, MEMORY D-077).
 
+`PROMPT_VERSION_LETTER_READING` is optional, the default is 1. The API, the worker and the commands do not start when `letter_reading_v<number>.md` is missing; the message names the setting and the file (T-221, MEMORY D-334).
+
 The embedding dimension (768) is not a setting. It is a constant in the code, because the database column has the same size and another value needs a migration (DATA_MODEL §6, MEMORY D-218). `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500) is a constant too: it is a security rule and stands in the JSON schema that the model gets (MEMORY D-333).
 
 ## 12. Change Log
@@ -682,3 +700,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.25 | §6.1: the vector search is exact and does not use the HNSW index, one matching word is enough for the full-text search (`ts_rank`), order of equal scores, the same content once, similarity of every chunk, transactions; §9.5: tests on a real Postgres (T-195 – T-197, MEMORY D-332, K-121) |
 | 2026-12-26 | 0.26 | §6.3: the authority of the search always comes from the scope, active or not, errors are never `found: false`, the tool records its tokens itself; §7.8: what a handler gets, and the mark for an authority; §11: the query limit is a constant (T-198, T-223, MEMORY D-333) |
 | 2026-12-26 | 0.27 | §6.1: the admin sees until when the search uses a web page (T-201, MEMORY D-352) |
+| 2026-12-26 | 0.28 | §7.3: what the letter reading sends, its largest answer and its JSON schema; §7.5: `sender.address` is optional, the checked result counts dropped deadlines and numbers, the stored header has no `authority_name`; §8.1: only a wrong form is invalid output, check of the reference numbers, the exact rules of the letter reading; §11: `PROMPT_VERSION_LETTER_READING` (T-221, MEMORY D-334) |
