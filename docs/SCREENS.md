@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.41
+**Document Version:** 0.42
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -383,7 +383,7 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 | Send | "Send (2 pages)"; disabled with 0 pages and while running; upload progress | Button (loading), Progress |
 
 **Checks in the browser before sending:** type, 10 MB per file, 10 pages, image compression (ARCHITECTURE §6), HEIC accepted (U-07) **(verify the HEIC preview in browsers; a placeholder thumbnail may be needed)**.
-**API:** `POST /letters` (multipart `pages`) → `202` Letter → S-12 (`tab=explanation`), which polls.
+**API:** `POST /letters` (multipart `pages`, header `Idempotency-Key`) → `202` Letter → S-12 (`tab=explanation`), which polls. After an unclear end: `GET /letters?upload_key=`.
 
 | Error | UI |
 |---|---|
@@ -439,7 +439,8 @@ On the phone, `[…]` opens a Drawer with crop, retake and remove.
 - Sending: photos (JPEG, PNG) are drawn again (rotation mark of the camera, then the rotation of the user, then the cut, at most 4000 px, no metadata), then the limits of 10 MB per file and 30 MB together are checked. The page shows the progress and "Stop sending"; the list is locked. Another page of the app does not stop the upload.
 - Failed drawing: a rotated or cut photo that cannot be drawn is never sent as the original. Nothing is sent, all files stay, and the message marks this file.
 - Errors: the wrong file is marked in the list and the message stands above "Send". `transaction_limit_reached` and `account_read_only` have a link to S-15 (an alert, no dialog). `rate_limited` says that another upload may still be running.
-- Unknown result (connection lost, no answer in time, stopped by the user): the app looks for a new letter after 2, 5 and 10 seconds. Found → success. Not found → "The letter did not arrive", and the user can send again. The look failed → "We do not know whether the letter arrived" with "Check again"; "Send" stays off.
+- One key for one list (MEMORY D-227): the app sends a random key with the files, so the same list makes only one letter, also when the browser or the user sends it twice. A new key comes when the list changes (add, remove, order, rotate, cut, another file), after an arrived letter and after a logout. Every other answer keeps the key. A change that is taken back gives the old list and its old key.
+- Unknown result (connection lost, no answer in time, stopped by the user): the app looks for the letter with this key after 2, 5 and 10 seconds. Found → success. Not found → "The letter did not arrive", and the user can send again. The look failed → "We do not know whether the letter arrived" with "Check again"; "Send" stays off.
 - Success: the letter number and "Add another letter". T-241 replaces this with the way to S-12.
 - Read-only: the banner of §2.2 gives the reason; adding and sending are off.
 
@@ -887,3 +888,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-25 | 0.39 | S-10: "Built so far" with the file list, the sending, the unknown result and the errors; §2.1: item "New letter" (TASKS T-237, T-239, MEMORY D-329) |
 | 2026-12-26 | 0.40 | S-10: rotate, cut, replace and dragging, the failed drawing; S-11 as built: cards on every width in place of the table, pages in the address, deadline texts; §2.1: item "Letters"; §1: S-09 with T-462 (TASKS T-238, T-240, MEMORY D-350) |
 | 2026-12-26 | 0.41 | §2.3: what the pages show while a logout ends, and where they lead (TASKS T-463, MEMORY D-351) |
+| 2026-12-26 | 0.42 | S-10: one key for one list of files, and the look for the letter with this key (TASKS T-461, MEMORY D-227) |

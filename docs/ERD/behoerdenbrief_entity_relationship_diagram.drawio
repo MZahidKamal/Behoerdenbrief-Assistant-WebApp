@@ -3464,7 +3464,7 @@
           </mxGeometry>
         </mxCell>
         <mxCell id="table_letters" parent="VE1G9G1d0apOhUAni8NV-1" style="shape=table;startSize=34;container=1;collapsible=0;childLayout=tableLayout;fixedRows=1;rowLines=0;fontStyle=1;align=center;resizeLast=1;html=1;fontSize=15;fillColor=#A9DDB9;strokeColor=#8BCB9F;fontColor=#1B1F24;swimlaneFillColor=#FFFFFF;shadow=1;" value="letters" vertex="1">
-          <mxGeometry height="476" width="466" x="1878" y="1364" as="geometry" />
+          <mxGeometry height="502" width="466" x="1878" y="1364" as="geometry" />
         </mxCell>
         <mxCell id="table_letters_row_0" parent="table_letters" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=#FFFFFF;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=1;strokeColor=#E4E8EE;html=1;" value="" vertex="1">
           <mxGeometry height="26" width="466" y="34" as="geometry" />
@@ -3754,8 +3754,26 @@
             <mxRectangle height="26" width="170" as="alternateBounds" />
           </mxGeometry>
         </mxCell>
-        <mxCell id="table_letters_row_18" parent="table_letters" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=#FFFFFF;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;strokeColor=#E4E8EE;html=1;" value="" vertex="1">
+        <mxCell id="table_letters_row_upload" parent="table_letters" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=#FFFFFF;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=1;strokeColor=#E4E8EE;html=1;" value="" vertex="1">
           <mxGeometry height="26" width="466" y="450" as="geometry" />
+        </mxCell>
+        <mxCell id="table_letters_row_upload_key" parent="table_letters_row_upload" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;overflow=hidden;whiteSpace=wrap;html=1;verticalAlign=middle;align=center;fontStyle=0;fontColor=#8A94A6;right=1;strokeColor=#E4E8EE;fontSize=12;" value="" vertex="1">
+          <mxGeometry height="26" width="46" as="geometry">
+            <mxRectangle height="26" width="46" as="alternateBounds" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="table_letters_row_upload_name" parent="table_letters_row_upload" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;right=0;overflow=hidden;whiteSpace=wrap;html=1;verticalAlign=middle;align=left;spacingLeft=8;fontStyle=0;fontColor=#1B1F24;fontSize=13;" value="upload_key, files_stored_at" vertex="1">
+          <mxGeometry height="26" width="250" x="46" as="geometry">
+            <mxRectangle height="26" width="250" as="alternateBounds" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="table_letters_row_upload_type" parent="table_letters_row_upload" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;right=0;overflow=hidden;whiteSpace=wrap;html=1;verticalAlign=middle;align=left;spacingLeft=8;fontColor=#5A626E;fontSize=12;fontStyle=2;" value="uuid, timestamptz" vertex="1">
+          <mxGeometry height="26" width="170" x="296" as="geometry">
+            <mxRectangle height="26" width="170" as="alternateBounds" />
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="table_letters_row_18" parent="table_letters" style="shape=tableRow;horizontal=0;startSize=0;swimlaneHead=0;swimlaneBody=0;fillColor=#F7F9FC;collapsible=0;dropTarget=0;points=[[0,0.5],[1,0.5]];portConstraint=eastwest;top=0;left=0;right=0;bottom=0;strokeColor=#E4E8EE;html=1;" value="" vertex="1">
+          <mxGeometry height="26" width="466" y="476" as="geometry" />
         </mxCell>
         <mxCell id="table_letters_row_18_key" parent="table_letters_row_18" style="shape=partialRectangle;connectable=0;fillColor=none;top=0;left=0;bottom=0;overflow=hidden;whiteSpace=wrap;html=1;verticalAlign=middle;align=center;fontStyle=0;fontColor=#8A94A6;right=1;strokeColor=#E4E8EE;fontSize=12;" value="" vertex="1">
           <mxGeometry height="26" width="46" as="geometry">

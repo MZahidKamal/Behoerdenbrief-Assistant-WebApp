@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.47
+**Document Version:** 0.48
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -133,7 +133,7 @@ The token remembers whether the file is shown in the browser (`inline`, PDF prev
 
 Limits and values: SECURITY §11. Every endpoint below names its group: **general** (every request except `GET /health` and CORS preflights: counted per IP address, and also per user on every endpoint that needs a login), **authentication** (registration, codes, reset, reactivation, failed MCP token checks), **upload**, **chat**, **export**, **mcp** (per MCP access token). An exceeded limit returns `429 rate_limited` with a `Retry-After` header (the seconds until the window ends, rounded up; a browser can read it, SECURITY §12). If Redis is down, the general limits let the request pass; the authentication, upload, chat and export limits answer `503 service_unavailable` (SECURITY §11, MEMORY D-181).
 
-**Letter uploads at the same time** have their own limit, because their files are in the memory of the server (SECURITY §11, MEMORY D-226). One user has one upload at a time: a second one gets `429 rate_limited` at once. One server process runs 4 uploads: the next one waits up to 10 seconds and then gets `503 service_unavailable`. Both answers have a `Retry-After` header with 10 seconds, and no byte of the body was read.
+**Letter uploads at the same time** have their own limit, because their files are in the memory of the server (SECURITY §11, MEMORY D-226). One user has one upload at a time: a second one gets `429 rate_limited` at once. This counts in one server process; for the same `Idempotency-Key` it counts in all of them (§4.5). One server process runs 4 uploads: the next one waits up to 10 seconds and then gets `503 service_unavailable`. Both answers have a `Retry-After` header with 10 seconds, and no byte of the body was read.
 
 ### 1.10 Language of responses
 
@@ -676,9 +676,13 @@ Access: Plan user. Rate limit **upload**. `multipart/form-data`:
 |---|---|
 | `pages` | 1–10 files in page order (JPEG, PNG, HEIC, PDF; pages of PDFs count towards the 10) |
 
-No authority is sent; the AI recognises it (PRD U-08, RAG §7.9). The order (ARCHITECTURE §7.1, MEMORY D-225):
+| Header | Content |
+|---|---|
+| `Idempotency-Key` | Required: a random UUID for this list of files. One key of a user makes only one letter, also when the same request comes twice (MEMORY D-227). A missing or wrong value gives `422 validation_failed` with the pointer `/header/Idempotency-Key` |
 
-1. Access, rate limit and a free upload place (§1.9). No byte of the body is read before. The upload keeps its place until the files are stored or it has failed.
+No authority is sent; the AI recognises it (PRD U-08, RAG §7.9). The order (ARCHITECTURE §7.1, MEMORY D-225, D-227):
+
+1. Access and rate limit, then the key (see below), then a free upload place (§1.9). No byte of the body is read before. The upload keeps its place until the files are stored or it has failed.
 2. The form, complete within 2 minutes from the first read: only the field `pages`, and only this one may repeat. No file, a text instead of a file or an unknown field gives `422 validation_failed` with the pointer. File names and content types of the client are ignored.
 3. Size, type and page count (SECURITY §8 steps 1–4).
 4. The **total** monthly limit (plans with `limit_scope = total`). The letter, its transaction (authority not yet known) and its pages are saved.
@@ -686,19 +690,30 @@ No authority is sent; the AI recognises it (PRD U-08, RAG §7.9). The order (ARC
 
 The per-authority limit is checked in the background after recognition; a letter stopped there fails with `transaction_limit_reached` (§3.4). When the files cannot be stored within 2 minutes, the letter is removed again, nothing counts, and the answer is `503 service_unavailable`.
 
-Response `202`: Letter (the response of `GET /letters/{letter_id}`) with `processing_status: queued`. The frontend disables the submit button while the request runs; every successful request creates a new letter and transaction.
+Response `202`: Letter (the response of `GET /letters/{letter_id}`) with `processing_status: queued`. The frontend disables the submit button while the request runs. A new key creates a new letter and transaction. For a key that this user already has:
+
+| The letter with this key | Answer |
+|---|---|
+| Has all its files | `202` with this letter as it is now. Nothing new is saved and nothing counts, also when the monthly limit is used up. The body is not read |
+| Has not all its files, and is at most 4 minutes old | `429 rate_limited`: this upload still runs, for example in another server process |
+| Has not all its files, and is older | The server died during that upload. The old letter loses the key, and this request makes a new letter |
+| Was deleted, or its files could not be stored | The key is free again; this request makes a new letter |
+
+Of two requests at the same moment only one saves its letter; the other one gets the first or the second answer. The key of another user has no effect. An upload that needed more than 4 minutes and lost its key to a new one gets `404 not_found`, and its letter is removed.
 
 | Status | `code` | When |
 |---|---|---|
 | 400 | `malformed_request` | The form is broken, or its end never arrived; nothing is saved |
 | 400 | `request_timeout` | The body did not arrive within 2 minutes; nothing is saved |
 | 403 | `transaction_limit_reached` | Total monthly limit of the plan used up (PRD B-07); the frontend shows the upgrade message |
+| 404 | `not_found` | The letter was deleted during this upload, or a new upload took over its key |
 | 413 | `file_too_large` | A file is larger than 10 MB |
 | 413 | `request_too_large` | The whole request is larger than 30 MB |
 | 415 | `unsupported_file_type` | Content is not JPEG, PNG, HEIC or PDF |
 | 422 | `too_many_pages` | More than 10 pages |
 | 422 | `invalid_pdf` | PDF is encrypted, damaged or without a page, or has JavaScript, a launch action, attachments, rich media or a form to fill in; signature fields are allowed (SECURITY §8) |
-| 429 | `rate_limited` | Also: another upload of this user is still running (§1.9) |
+| 422 | `validation_failed` | `Idempotency-Key` is missing or no UUID, or the form is wrong (step 2) |
+| 429 | `rate_limited` | Also: another upload of this user, or the one with this key, is still running (§1.9) |
 | 503 | `service_unavailable` | The files could not be stored; no letter is left and nothing counts. Also: no upload place became free (§1.9) |
 
 `file_too_large`, `unsupported_file_type`, `too_many_pages` and `invalid_pdf` have the member `file_position` (§3.1), so the frontend can mark the wrong file.
@@ -714,7 +729,7 @@ Access: Plan user. Request: `{ "case_id": "4b7d…" }`. Creates a letter with `l
 
 #### `GET /api/v1/letters` — Letter history
 
-Access: User. Paginated (§1.6). Item:
+Access: User. Paginated (§1.6). The optional filter `upload_key` (a UUID) shows only the own letter that came with this `Idempotency-Key` and has all its files; without one the list is empty. So the frontend can look whether an upload arrived after it has lost the connection. Item:
 
 ```json
 {
@@ -1559,3 +1574,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-25 | 0.45 | §2.2: when an account is a Plan user; §4.3: `GET /me` and `PATCH /me` return `is_read_only`, the first completed profile starts the trial (T-205, T-206, MEMORY D-224) |
 | 2026-12-25 | 0.46 | §3.1: `file_position`; §3.3: a cut-off form; §4.5: order of the upload, `503` when the files cannot be stored, rules of the history and of the detail answer, fields that come later (T-215 to T-218, MEMORY D-225) |
 | 2026-12-25 | 0.47 | §1.8: no token for a HEIC page; §1.9: letter uploads at the same time; §3.3: `400 request_timeout`; §4.5: upload place and 2 minutes for the body, rules of the deadline and of the page view; §4.8: order of the plans, a `past_due` subscription is shown, corrected, own price, usage per authority (T-209, T-235, T-236, MEMORY D-226) |
+| 2026-12-26 | 0.48 | §4.5: required header `Idempotency-Key` for the upload, the answers for a known key, `404` and `422 validation_failed` in the error table, filter `upload_key` of the history; §1.9: the same key in several server processes (T-461, MEMORY D-227) |
