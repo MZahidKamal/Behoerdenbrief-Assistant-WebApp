@@ -20,10 +20,11 @@ from enum import StrEnum
 from typing import Any, Final, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, ValidationError
+from pydantic import ConfigDict, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.date_and_time import Clock
+from app.core.hidden_values_model import HiddenValuesModel
 from app.core.search_rules import SearchRules
 from app.integrations.embeddings.model import EmbeddingModel
 from app.integrations.llm.base import LlmToolDefinition
@@ -68,22 +69,14 @@ class ToolScopeMissingError(Exception):
     """
 
 
-class _HiddenValuesModel(BaseModel):
-    # Without this, `repr` and `str` would print every value.
-    def __repr_args__(self) -> Iterable[tuple[str | None, Any]]:
-        return ()
-
-
-class ToolInput(_HiddenValuesModel):
+class ToolInput(HiddenValuesModel):
     """The base of every tool input. Its fields are what the model can choose."""
 
-    model_config = ConfigDict(frozen=True, extra="forbid", hide_input_in_errors=True)
+    model_config = ConfigDict(extra="forbid")
 
 
-class ToolOutput(_HiddenValuesModel):
+class ToolOutput(HiddenValuesModel):
     """The base of every tool output. It has only what the model needs."""
-
-    model_config = ConfigDict(frozen=True, hide_input_in_errors=True)
 
 
 @dataclass(frozen=True, kw_only=True)

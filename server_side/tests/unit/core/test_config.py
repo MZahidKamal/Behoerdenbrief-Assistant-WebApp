@@ -58,6 +58,7 @@ SETTING_NAMES = [
     "RRF_K",
     "RETRIEVAL_MIN_SIMILARITY",
     "TOOL_SEARCH_RESULTS_LIMIT",
+    "PROMPT_VERSION_LETTER_READING",
 ]
 
 # An invented address for the required FRONTEND_BASE_URL.
@@ -1947,6 +1948,56 @@ def test_load_settings_refuses_a_wrong_results_limit_of_the_search_tool(
 
     # Act and assert: the message names the setting.
     with pytest.raises(InvalidSettingsError, match="TOOL_SEARCH_RESULTS_LIMIT"):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize("saved_value", [None, "1"])
+def test_load_settings_reads_the_prompt_version_of_the_letter_reading(
+    monkeypatch: pytest.MonkeyPatch, saved_value: str | None
+) -> None:
+    allure.dynamic.story("RAG §7.1")
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    if saved_value is not None:
+        monkeypatch.setenv("PROMPT_VERSION_LETTER_READING", saved_value)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.prompt_version_letter_reading == 1
+
+
+@pytest.mark.parametrize("wrong_value", ["0", "-1", "1.5", "one"])
+def test_load_settings_refuses_a_wrong_prompt_version(
+    monkeypatch: pytest.MonkeyPatch, wrong_value: str
+) -> None:
+    allure.dynamic.story("RAG §7.1")
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("PROMPT_VERSION_LETTER_READING", wrong_value)
+
+    # Act and assert: the message names the setting.
+    with pytest.raises(InvalidSettingsError, match="PROMPT_VERSION_LETTER_READING"):
+        load_settings(environment_file=None)
+
+
+def test_load_settings_stops_when_the_prompt_file_is_missing(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story("RAG §7.1")
+
+    # Arrange: no prompt will ever have this version.
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("PROMPT_VERSION_LETTER_READING", "9999")
+
+    # Act and assert: the message names the setting and the missing file.
+    with pytest.raises(
+        InvalidSettingsError,
+        match=r"PROMPT_VERSION_LETTER_READING.*letter_reading_v9999\.md",
+    ):
         load_settings(environment_file=None)
 
 

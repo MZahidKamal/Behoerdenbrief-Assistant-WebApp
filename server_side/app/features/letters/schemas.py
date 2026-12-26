@@ -8,8 +8,9 @@ from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import BaseModel, BeforeValidator, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, WithJsonSchema
 
+from app.core.hidden_values_model import HiddenValuesModel
 from app.core.schema_validators import require_iso_date_text
 from app.features.letters.constants import (
     EARLIEST_USER_DEADLINE,
@@ -20,7 +21,13 @@ from app.features.letters.constants import (
     LetterPageContentType,
     LetterProcessingStatus,
     LetterProcessingStep,
+    LetterReadability,
+    ReferenceNumberKind,
 )
+from app.integrations.llm.answers import LlmAnswer
+
+# A class with a field `date` cannot use the type `date` by its own name.
+DateOfDeadline = date
 
 # A date in the past is allowed: the user can correct an old letter.
 UserDeadline = Annotated[
@@ -151,3 +158,226 @@ class LetterListItemResponse(BaseModel):
     latest_version_number: int | None
     is_sent: bool
     created_at: datetime
+
+
+class LetterHeaderSender(HiddenValuesModel):
+    """The sender in a letter header, without the name of the authority.
+
+    The authority changes only with its own action (PRD E-09).
+
+    Attributes:
+        department: The part of the authority.
+        officer_name: The person who works on the case.
+        phone: The phone number as printed.
+        email: The email address.
+        address: The postal address with its line breaks.
+    """
+
+    department: str | None
+    officer_name: str | None
+    phone: str | None
+    email: str | None
+    address: str | None
+
+
+class LetterHeaderReceiver(HiddenValuesModel):
+    """The receiver in a letter header.
+
+    Attributes:
+        name: The name of the person.
+        address: The postal address with its line breaks.
+    """
+
+    name: str | None
+    address: str | None
+
+
+class LetterHeaderDeadline(HiddenValuesModel):
+    """One deadline of a letter.
+
+    Attributes:
+        date: The last day.
+        quote: The German words of the letter that name this day.
+    """
+
+    date: DateOfDeadline
+    quote: str
+
+
+class LetterHeaderReferenceNumber(HiddenValuesModel):
+    """One reference number of a letter.
+
+    Attributes:
+        kind: The kind of the number.
+        label: The label as printed.
+        value: The number as printed.
+    """
+
+    kind: ReferenceNumberKind
+    label: str
+    value: str
+
+
+class LetterHeader(HiddenValuesModel):
+    """The header of a letter, as a header version stores it (DATA_MODEL §3.5).
+
+    Attributes:
+        sender: Who wrote the letter.
+        receiver: Who got the letter.
+        letter_date: The date on the letter, or `None` when it is not known.
+        deadlines: The deadlines in the order of the letter.
+        reference_numbers: The numbers in the order of the letter.
+    """
+
+    sender: LetterHeaderSender
+    receiver: LetterHeaderReceiver
+    letter_date: date | None
+    deadlines: tuple[LetterHeaderDeadline, ...]
+    reference_numbers: tuple[LetterHeaderReferenceNumber, ...]
+
+
+class LetterReadingResult(HiddenValuesModel):
+    """What we know about a letter after all checks (RAG §7.5, §8.1).
+
+    Attributes:
+        extracted_text: The text of all pages. Empty when nothing is readable.
+        sender_authority_name: The name of the authority, only for its
+            recognition. It is no part of the stored header.
+        header: The header with only the values that passed the checks.
+        detected_topic: What the letter is about.
+        search_queries: At most three queries. Nobody has cleaned them yet.
+        readability: How well the pages could be read.
+        dropped_deadline_count: How many deadlines did not pass the checks.
+            Above 0, the user is asked to check the letter.
+        dropped_reference_number_count: The same for the reference numbers.
+    """
+
+    extracted_text: str
+    sender_authority_name: str | None
+    header: LetterHeader
+    detected_topic: str | None
+    search_queries: tuple[str, ...]
+    readability: LetterReadability
+    dropped_deadline_count: int
+    dropped_reference_number_count: int
+
+    @property
+    def is_unreadable(self) -> bool:
+        """Whether no text was found, so the letter needs better photos."""
+        return not self.extracted_text
+
+
+# The classes below are the form that the model must write. Their docstrings
+# and descriptions go to the model inside the JSON schema.
+
+# The model must always write these values, so the schema allows no `null`. If
+# it does so anyway, only this one entry is dropped and not the whole letter.
+_RequiredText = Annotated[str | None, WithJsonSchema({"type": "string"})]
+
+
+class SenderAnswer(LlmAnswer):
+    """Who wrote the letter."""
+
+    authority_name: str | None = Field(
+        default=None, description="Name of the authority as printed, or null."
+    )
+    department: str | None = Field(
+        default=None, description="Department or team as printed, or null."
+    )
+    officer_name: str | None = Field(
+        default=None, description="Name of the officer as printed, or null."
+    )
+    phone: str | None = Field(
+        default=None, description="Phone number of the sender as printed, or null."
+    )
+    email: str | None = Field(
+        default=None, description="Email address of the sender as printed, or null."
+    )
+    address: str | None = Field(
+        default=None,
+        description="Postal address of the sender with its line breaks, or null.",
+    )
+
+
+class ReceiverAnswer(LlmAnswer):
+    """Who got the letter."""
+
+    name: str | None = Field(
+        default=None, description="Name of the receiver as printed, or null."
+    )
+    address: str | None = Field(
+        default=None,
+        description="Postal address of the receiver with its line breaks, or null.",
+    )
+
+
+class DeadlineAnswer(LlmAnswer):
+    """One deadline with a printed date."""
+
+    date: _RequiredText = Field(
+        default=None, description="The printed date in the form YYYY-MM-DD."
+    )
+    quote: _RequiredText = Field(
+        default=None,
+        description="The exact German words of the letter that name this date.",
+    )
+
+
+class ReferenceNumberAnswer(LlmAnswer):
+    """One reference number."""
+
+    kind: Annotated[
+        str | None,
+        WithJsonSchema(
+            {"type": "string", "enum": [kind.value for kind in ReferenceNumberKind]}
+        ),
+    ] = Field(
+        default=None, description="Kind of the number; other when none of them fits."
+    )
+    label: _RequiredText = Field(
+        default=None, description="The printed label in front of the number."
+    )
+    value: _RequiredText = Field(
+        default=None, description="The number exactly as printed."
+    )
+
+
+class HeaderAnswer(LlmAnswer):
+    """The facts at the top of the letter."""
+
+    sender: SenderAnswer = Field(description="Who wrote the letter.")
+    receiver: ReceiverAnswer = Field(description="Who got the letter.")
+    letter_date: str | None = Field(
+        default=None,
+        description="Date of the letter in the form YYYY-MM-DD, or null.",
+    )
+    deadlines: list[DeadlineAnswer] = Field(
+        description="Every deadline that has a printed date; empty when none."
+    )
+    reference_numbers: list[ReferenceNumberAnswer] = Field(
+        description="Every reference number of the letter; empty when none."
+    )
+
+
+class LetterReadingAnswer(LlmAnswer):
+    """The text and the facts of one letter."""
+
+    extracted_text: str = Field(
+        description="All text of all pages with its line breaks; empty when no "
+        "text is readable."
+    )
+    header: HeaderAnswer = Field(description="The facts at the top of the letter.")
+    detected_topic: str | None = Field(
+        default=None, description="Topic of the letter in a few German words, or null."
+    )
+    search_queries: list[str] = Field(
+        default_factory=list,
+        description="2 to 3 German search queries about the topic, without "
+        "personal data.",
+    )
+    readability: Annotated[
+        str | None,
+        WithJsonSchema(
+            {"type": "string", "enum": [level.value for level in LetterReadability]}
+        ),
+    ] = Field(default=None, description="How well the pages can be read.")

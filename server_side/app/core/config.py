@@ -31,6 +31,11 @@ from app.core.encryption import (
     REACTIVATION_CODE_HASH_KEY_LENGTH_IN_BYTES,
     SMALLEST_KEY_VERSION,
 )
+from app.integrations.llm.prompt_files import (
+    PromptFileInvalidError,
+    PromptStep,
+    load_prompt_file,
+)
 
 # The local `.env` file sits in `server_side/`, two folders above this file.
 # We use a full path, so the file is found from any working directory.
@@ -296,6 +301,9 @@ class Settings(BaseSettings):
         tool_search_results_limit: How many chunks the tool
             `search_official_sources` gives at most (RAG §6.3). Optional, the
             default is 4. From 1 to 20.
+        prompt_version_letter_reading: The version of the prompt file for the
+            letter reading (RAG §7.1). Optional, the default is 1. The app
+            starts only when the file `letter_reading_v<number>.md` exists.
     """
 
     model_config = SettingsConfigDict(
@@ -405,6 +413,8 @@ class Settings(BaseSettings):
     )
     # The model reads every chunk that the tool gives, so each one costs money.
     tool_search_results_limit: int = Field(default=4, ge=1, le=20)
+    # `validate_default`: also the file of the default version must exist.
+    prompt_version_letter_reading: int = Field(default=1, ge=1, validate_default=True)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -1091,6 +1101,30 @@ class Settings(BaseSettings):
         if llm_provider == "fake" and information.data.get("app_env") == "production":
             raise ValueError("must not be fake when APP_ENV is production")
         return llm_provider
+
+    @field_validator("prompt_version_letter_reading")
+    @classmethod
+    def check_prompt_version_letter_reading(cls, version_number: int) -> int:
+        """Check that the prompt file of this version can be used.
+
+        Without this check, a wrong version would stop only the first letter of
+        a user, long after the start.
+
+        Args:
+            version_number: The version from the settings.
+
+        Returns:
+            The same version.
+
+        Raises:
+            ValueError: The file is missing, empty or not UTF-8. The message
+                names the file.
+        """
+        try:
+            load_prompt_file(PromptStep.LETTER_READING, version_number)
+        except PromptFileInvalidError as error:
+            raise ValueError(str(error)) from error
+        return version_number
 
 
 def load_settings(environment_file: Path | None = DEFAULT_ENVIRONMENT_FILE) -> Settings:
