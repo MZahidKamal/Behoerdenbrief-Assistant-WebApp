@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.59
+**Document Version:** 0.60
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -248,12 +248,12 @@ Rules of the malware scan (MEMORY D-214):
 | Translation | Extracted letter text | User profile data, page images |
 | Authority recognition | Extracted letter text and sender address; through tools, the active authorities' names, other names, descriptions and source titles | User profile data, page images |
 | Explanation | Extracted letter text, retrieved public knowledge chunks | Name, date of birth and address from the profile |
-| Bengali preview, reply chat and letter chat | Explanation, letter text, current preview (reply chat only), the last 10 messages of the same chat and the new message (RAG §7.3); through tools, public knowledge chunks of the letter's authority and details of the same letter | Other letters, cases and contacts of other letters, other users' data, profile data |
+| Bengali preview, reply chat and letter chat | Explanation, letter text, current preview and its open questions (reply chat only), the last 10 messages of the same chat and the new message (RAG §7.3); through tools, public knowledge chunks of the letter's authority and details of the same letter | Other letters, cases and contacts of other letters, other users' data, profile data |
 | German letter | Bengali preview, letter text, retrieved public knowledge chunks (the LLM writes only subject and body; the template adds addresses and reference block, RAG §7.6) | The user's own name, address and reference numbers |
 | Embeddings | Public knowledge chunks, search queries derived from the letter, search queries from tools (model or MCP client) | Profile data |
 | MCP server | Nothing is sent to a chat model; only the search query is embedded | Any user data (§10a) |
 
-**Placeholders:** the LLM writes the German letter with the placeholders `{{SENDER_FULL_NAME}}`, `{{SENDER_ADDRESS}}` and `{{CITY_AND_DATE}}` only. The backend replaces them with the decrypted profile values when the PDF is rendered. Reference numbers are never written by the LLM: the template's reference block lists them from the current header version (RAG §7.6, MEMORY D-250). A letter with an unknown or unfilled placeholder is not rendered.
+**Placeholders:** the LLM writes the German letter with the placeholders `{{SENDER_FULL_NAME}}`, `{{SENDER_ADDRESS}}` and `{{CITY_AND_DATE}}` only. The backend replaces them with the decrypted profile values when the PDF is rendered. Reference numbers are never written by the LLM: the template's reference block lists them from the current header version (RAG §7.6, MEMORY D-250). An answer with any other placeholder, a single brace or a reference number of the header is invalid output (RAG §8.1, MEMORY D-337). The rendering checks the placeholders again: a letter with an unknown or unfilled one is not rendered.
 
 The letter itself can still contain personal data (it is addressed to the user); this is unavoidable and covered by consent (§16.2).
 
@@ -301,7 +301,7 @@ Prompt texts and evaluation are documented in RAG.md.
 | Who pays | The scope names the payer of the tokens: a transaction, or MCP with its access token or none (local command). There is no default and no guess from missing ids, and a scope with a letter and the MCP form is refused, so the cost of a chat can never look like an MCP query (MEMORY D-333) |
 | Input checks | Every tool input is validated with a Pydantic schema (unknown fields rejected); invalid input gets the error result `invalid_tool_input`, never a crash; search queries at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500, a constant and no setting) |
 | Small results | Results contain only what the model needs (e.g. chunk text, title, URL); never encryption keys, internal settings, other users' rows or profile data |
-| Only one writing tool | `update_reply_preview` changes only the Bengali preview of the current letter, through `replies.service` with the same validation as a normal preview update; it cannot lock a version, create a German letter, send email or delete anything. The user sees every change |
+| Only one writing tool | `update_reply_preview` changes only the Bengali preview of the current letter and its list of open questions, through `replies.service` with the same checks as the preview step (RAG §7.8, §8.1); it cannot lock a version, create a German letter, send email or delete anything. The user sees every change |
 | Round limit | At most `LLM_MAX_TOOL_ROUNDS` (5) rounds per step, so a manipulated model cannot loop or create unlimited costs |
 | Logging | Every call is logged in `llm_tool_calls` with tool name, round, success, error code and duration; **never** tool input or result (DATA_MODEL §3.4) |
 
@@ -579,3 +579,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-26 | 0.57 | §10a.1: the tools of the letter chat, the check for a tool that needs an authority, who pays the tokens; §10a.2: how the authority of an MCP client is handled; the query limit is a constant (T-198, T-223, MEMORY D-333) |
 | 2026-12-26 | 0.58 | §5.3: what a trigger allows when a new key rewrites a header version (T-404, MEMORY D-334) |
 | 2026-12-26 | 0.59 | §5.3: text and PDF of a locked reply document get a new key together, and the order of the steps (T-247, MEMORY D-336) |
+| 2026-12-26 | 0.60 | §9.1: the reply chat also sends the open questions, and a German letter with a wrong placeholder, a brace or a reference number is invalid output; §10a.1: `update_reply_preview` also changes the open questions (T-248, T-253, T-262, MEMORY D-337) |
