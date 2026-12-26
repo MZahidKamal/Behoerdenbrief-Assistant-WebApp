@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.29
+**Document Version:** 0.30
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -580,6 +580,7 @@ The message is built by the app from three parts: a fixed Bengali text from `mes
 ### 8.3 Content limits
 
 - No legal advice: the AI explains what the letter and the official sources say and what the user can do; it never says what the user's legal chances are and never tells the user to take legal action.
+- When the letter names a way to object or to appeal (for example a Widerspruch) or its time limit, the `summary` of the explanation always says so, with the time limit in the words of the letter and where to send it, as information and never as advice; it is no entry in `required_actions`, and its date is not the `deadline` (MEMORY D-335).
 - The disclaimer (PRD §10) is added by the app, not written by the AI.
 - The chat answers only questions about the current letter and its reply; other topics get a short Bengali refusal.
 - A chat message longer than `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` (1,000) is rejected by the API before any LLM call.
@@ -721,3 +722,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.27 | §6.1: the admin sees until when the search uses a web page (T-201, MEMORY D-352) |
 | 2026-12-26 | 0.28 | §7.3: what the letter reading sends, its largest answer and its JSON schema; §7.5: `sender.address` is optional, the checked result counts dropped deadlines and numbers, the stored header has no `authority_name`; §8.1: only a wrong form is invalid output, check of the reference numbers, the exact rules of the letter reading, with the date of a deadline in its quote and a too long address that is dropped; §11: `PROMPT_VERSION_LETTER_READING` (T-221, MEMORY D-334) |
 | 2026-12-26 | 0.29 | §7.3: the input and the temperature of the translation, the largest answers of translation, recognition and explanation; §7.5: the checked results; §8.1: a wrong mark only goes away, an invented number stays invalid output, the Bengali check, the due date of an action, no answer without a look at the list, and the exact rules of the three steps; §11: their prompt version settings (T-406, T-224, T-228, MEMORY D-335) |
+| 2026-12-26 | 0.30 | §8.3: the explanation always names a way to object and its time limit, as information (T-228, MEMORY D-335) |

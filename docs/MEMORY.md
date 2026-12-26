@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.28
+**Document Version:** 2.29
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1410,7 +1410,8 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), recognition: without a look at `list_authorities`, every answer is invalid output, also `null`. `null` ends the letter with `authority_not_supported`, which cannot be retried, so a guess must never do this. An empty list with `null` is valid. A missing `authority_id` is not the same as `null`. The reason is never stored or logged.
 - Decision (reviewer), due date of an action: it has no quote, so it is kept only when the letter prints this date and it is not before the letter date. Otherwise it becomes `null`, the action stays, and it is counted. A date of an official source is never a due date.
 - Decision (reviewer), confidence of the explanation: `low` for a dropped deadline (with a flag), for more than 20 actions, when only unknown source ids are named, and for an unknown value. The checks never raise it.
-- Decision (reviewer), T-231 stays open: the pure checks of the explanation exist now, and T-231 connects them.
+- Decision (reviewer), way to object: when the letter names a way to object or to appeal, or its time limit, the summary always says so, with the time limit in the words of the letter and where to send it. It is information, never advice, and no entry in `required_actions`. A printed date of it is not the `deadline`, because the reader does not have to object. Only the prompt has this rule; no code checks it, so the evaluation measures it (T-354).
+- Decision (reviewer), T-231 stays open: the pure checks of the explanation exist now, and T-231 connects them. A dropped due date shows the same request to check the letter as a dropped deadline.
 - Built, limits: translation 120,000 characters, twice the largest letter; summary 4,000; action 500; document 200; note 1,000; reason of the reply 500; reason of the recognition 300. At most 20 documents for one action; more give `low`, like the actions. The texts of the explanation are cut at a word end with one log line without text.
 - Built, output tokens: translation 64,000, recognition 8,000, explanation 16,000. Temperatures: 0.1, 0.1 and 0.2.
 - Built, form: a missing `deadline` or `required_actions` is a wrong form, because missing is not the same as "none". Source ids stay in the order of the given blocks. An empty due date does not count as dropped. The request of the recognition takes only the two tools of RAG §7.8.
@@ -2840,3 +2841,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.26 | D-352 (admin source page: delete, index again, re-crawl interval, what the search still uses, T-201); D-333: known limit of a cancelled token save; K-106 done; K-122 new (double click on a loading button) |
 | 2026-12-26 | 2.27 | D-334 (reading a letter, the checks of its answer and the header versions, T-221, T-403, T-404); D-222: its open point is solved there |
 | 2026-12-26 | 2.28 | D-335 (prompts and answer checks of translation, authority recognition and explanation, T-406, T-224, T-228) |
+| 2026-12-26 | 2.29 | D-335: a way to object is always named in the summary, and a dropped due date asks the user to check the letter (T-228, T-231) |

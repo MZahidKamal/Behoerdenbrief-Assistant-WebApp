@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.07
+**Document Version:** 2.08
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2498,7 +2498,7 @@ Total: 464 tasks.
   - Read: RAG §8.1–§8.2
   - Learn: Guardrails around LLM output
   - Note: The pure checks and their unit tests exist since T-228 (`check_explanation_answer`). This task connects them to the uncertainty flag and to the text that asks the user to check the letter (MEMORY D-335)
-  - Note: The user is asked to check the letter when `is_deadline_dropped` of the explanation is true, or when the letter reading dropped a deadline (`dropped_deadline_count` above 0), also when the explanation itself has no deadline (RAG §8.1, MEMORY D-334, D-335). Decide here what the user sees when `dropped_due_date_count` is above 0
+  - Note: The user is asked to check the letter when `is_deadline_dropped` of the explanation is true, or when the letter reading dropped a deadline (`dropped_deadline_count` above 0), also when the explanation itself has no deadline (RAG §8.1, MEMORY D-334, D-335). Decided: `dropped_due_date_count` above 0 shows the same request (MEMORY D-335)
 
 - [ ] **T-232** · Explanation without official sources
   - Part: backend
@@ -3553,6 +3553,7 @@ Total: 464 tasks.
   - Read: RAG §9.3
   - Learn: Measuring LLM quality
   - Note: The code does not check numbers and dates inside the running Bengali text, and nobody checks that a translation is complete. The evaluation must measure both, for the translation and for the explanation. It also counts statements about rules that name no source (MEMORY D-335)
+  - Note: The evaluation measures whether the explanation names every way to object that the letter names, and its time limit (RAG §8.3, MEMORY D-335)
 
 - [ ] **T-355** · Evaluation report
   - Part: backend
@@ -3993,3 +3994,4 @@ Total: 464 tasks.
 | 2026-12-26 | 2.05 | T-201 done (MEMORY D-352): delete, index again, the re-crawl interval, and what the search still uses |
 | 2026-12-26 | 2.06 | T-221, T-403 and T-404 done (one package, MEMORY D-334), each with a corrected "Done when"; the open point of the re-encryption is decided in T-404, T-247 and T-349 (still open in T-247: the path of a PDF); Notes in T-222, T-231, T-405 (dropped values are counted) and T-409 (limits) |
 | 2026-12-26 | 2.07 | T-406, T-224 and T-228 done (one package, MEMORY D-335), each with a corrected "Done when"; T-408: "Done when" names the checks of T-406, and the open point of a very long translation; Notes in T-225, T-226, T-230, T-231 (which functions to use) and T-354 (what the code does not check) |
+| 2026-12-26 | 2.08 | Notes in T-231 (a dropped due date asks the user to check the letter) and T-354 (every way to object and its time limit) (MEMORY D-335) |
