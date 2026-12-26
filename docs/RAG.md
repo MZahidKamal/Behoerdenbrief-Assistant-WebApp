@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.20
+**Document Version:** 0.21
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -74,7 +74,7 @@ Each step is a separate prompt with a separate, validated JSON output. Steps 1�
 | Answer | Checked before use: one vector for each text, 768 finite numbers, not all zero. A wrong answer is an error and is not stored |
 | Errors | One retry, only for a temporary error. No fallback model, because vectors of two models cannot be compared |
 
-The embeddings are built and tested with a fake. The real provider comes with T-142 and T-149 (T-182, T-183, MEMORY D-079).
+The embeddings are built and tested with a fake. The real provider comes with T-142 and T-149 (T-182, T-183, MEMORY D-079). The worker chooses the provider from `LLM_PROVIDER`; the fake is forbidden in production, and its vectors are worthless for a real search. So every source is indexed again after the change to the real model (§4, §10).
 
 ## 3. Knowledge Sources
 
@@ -163,18 +163,34 @@ PDF links on these pages (same domain, at most 10 per source) are crawled too (�
 
 ## 4. Ingestion
 
-Runs in the worker: `crawl_source` (URL) or `ingest_source` (PDF, text) — ARCHITECTURE §7.3.
+Runs in the worker as the one task `index_knowledge_source` for all types of sources — ARCHITECTURE §7.3. Every file is scanned for malware before anything reads it (SECURITY §8).
 
 | Step | Rule |
 |---|---|
 | 1. Fetch (URL) | httpx with `CRAWLER_USER_AGENT`; robots.txt checked first; follow links to **PDFs on the same domain** found on the page (at most 10 per source); no other link following. The exact rules are below the table |
 | 2. Extract | HTML: our own reader on lxml takes the main text **with headings** (menus, footers, cookie banners dropped); the exact rules are below. PDF: text layer with **pypdf**, page numbers kept. A PDF without a text layer is marked `failed` with `no_text_layer` (admin adds the text as a text block instead) |
 | 3. Clean | Normalise Unicode and whitespace, join words split by line-end hyphens, remove repeated headers/footers and page numbers, keep headings, lists and paragraph numbers (`§`, `Abs.`) |
-| 4. Change check | SHA-256 of the cleaned text with its headings (`build_whole_text`) = `content_hash`; unchanged → keep existing chunks, only update `last_indexed_at` and `next_crawl_at` |
-| 5. Chunk | §5 |
-| 6. Embed | `RETRIEVAL_DOCUMENT`, batched (§2); input = chunk header + chunk text (§5.3); tokens recorded as `knowledge_ingestion` |
-| 7. Store | One transaction: delete the source's old chunks, insert new ones (`content`, `embedding`, `document_url`, `page_number`, `section_title`, `token_count`); the full-text column is filled by the database (DATA_MODEL §6) |
-| 8. Status | `indexed` with `last_indexed_at`; on any error `failed` with an error code (`robots_disallowed`, `fetch_failed`, `no_text_layer`, `empty_content`, `embedding_failed`) |
+| 4. Change check | SHA-256 over all documents of the source = `content_hash`, from their cleaned text with its headings (`build_whole_text`). Unchanged, and the source has chunks → the chunks stay and no embedding call is made; `last_indexed_at`, `next_crawl_at`, the counts and the status are saved. The exact rules are below |
+| 5. Chunk | §5. At most 5,000 chunks for one source |
+| 6. Embed | `RETRIEVAL_DOCUMENT`, batched (§2); input = chunk header + chunk text (§5.3); at most 10 minutes for one source; tokens recorded as `knowledge_ingestion` |
+| 7. Store | One transaction: delete the source's old chunks, insert new ones (`content`, `embedding`, `document_url`, `page_number`, `section_title`, `token_count`), save `content_hash`, `last_indexed_at`, the three counts, the status and the tokens; the full-text column is filled by the database (DATA_MODEL §6) |
+| 8. Status | `indexed` with `last_indexed_at`; on any error `failed` with an error code (`robots_disallowed`, `fetch_failed`, `no_text_layer`, `pdf_not_readable`, `malware_detected`, `empty_content`, `embedding_failed`, `internal_error`). A failed source keeps its old chunks |
+
+Exact rules of the change check, of linked PDFs and of failures (T-184 to T-186, MEMORY D-330):
+
+| Topic | Rule |
+|---|---|
+| Hash | Each document gives its address and a digest of its text and its page numbers. The entries are sorted by address, and each part has its length in front, so two documents never flow into each other. The names of the embedding model and the chunk sizes are not in the hash: after a change of one of them, `content_hash` must be cleared (T-190) |
+| No chunk at all | `empty_content` |
+| Linked PDF that is infected, not readable, over 500 pages, without text or too much for the 5,000 chunks | Skipped; the page and the other PDFs are indexed. Its old chunks go away. It counts in `skipped_document_count` |
+| Linked PDF that fails for a short time | Skipped and counted, but its chunks of the last crawl stay. The hash holds the mark "kept" for it, so the source is read as changed when the PDF comes back |
+| Counts | `page_count` and `empty_page_count` (pages without text) over all PDFs that were read, empty without a PDF; `skipped_document_count` only for a web page. A failed run does not change them |
+| Next crawl | `next_crawl_at` = time of the save + the interval setting, for a changed and for an unchanged page; a failed crawl does not change it |
+| Tried again | Only temporary problems: a crawl, the storage, the scanner or the embedding provider is not available. The whole source runs again |
+| Tokens | One row for each run in `token_usages`, also when the source fails for good after some paid batches. When a run is tried again, or the source is gone or changed, only the number is written into the log |
+| Missing file | The row is gone too: the work ends quietly. The row is still there: `pdf_not_readable`, not tried again |
+| Embedding provider | Built from `LLM_PROVIDER`, with the model `EMBEDDING_MODEL`. Without a provider the worker starts, and a source that needs vectors fails with `embedding_failed` and one log line that names the setting |
+| Warnings in the log | Pages without text, a low `kept_text_share`, a low `character_count`; only with the id of the source and numbers |
 
 Exact rules of step 1 (T-175, T-176, MEMORY D-221); the safety rules are in SECURITY §12:
 
@@ -204,7 +220,7 @@ Exact rules of step 3 (T-179): Unicode NFC, not NFKC, so `m²` and `½` stay; li
 - The number is the same on all pages where the line stands ("Merkblatt 12, Stand 2026").
 - The number counts the pages (number minus page is always the same) **and** stands in a page-number form: after "Seite", "S.", "Blatt" or "Page"; "3 von 12" or "3/12", where the total has at most 3 digits and is not smaller; "- 3 -" at the start or end of the line; or alone at the start or end beside `|`, `•` or `·`.
 
-Every other line stays, also one whose number grows with the page: "Pflegegrad 1", "Kapitel 1", "Haushalt mit 2 Personen". A line with `§`, `Abs.`, `€`, "Euro", "EUR", `%` or "Prozent" always stays. In doubt a line stays, because a foreign line is better than a lost rule.
+Every other line stays, also one whose number grows with the page: "Pflegegrad 1", "Kapitel 1", "Haushalt mit 2 Personen". A line with `§`, `Abs.`, `€`, "Euro", "EUR", `%` or "Prozent" always stays. In doubt a line stays, because a foreign line is better than a lost rule. One small limit is left: a repeated edge line such as "Frist: 1 von 12 Monaten" or "Betrag | 1" is still removed when its number grows by exactly one with each page, because it then looks like a page number. This is very rare and accepted.
 
 Exact rules of step 2 for PDFs (T-178, MEMORY D-079); the limits are in SECURITY §8:
 
@@ -216,7 +232,8 @@ Exact rules of step 2 for PDFs (T-178, MEMORY D-079); the limits are in SECURITY
 | Letters | Read from the `/ToUnicode` table or the encoding of the font. A shown code without a known letter is an error. Only a simple font that names no encoding at all is read with the standard letters |
 | Forms | Their text is read at the place where the page uses them. Pictures have no text |
 | Order | The order in which the PDF writes its text (the plain mode of pypdf). Two columns stay apart when the PDF writes them one after the other, and a table keeps its rows when it is written row by row. A table that is written column by column loses its rows |
-| Not read | Text in annotations, and scanned pages in a PDF that also has text |
+| Not read | Text in annotations, and scanned pages in a PDF that also has text; the source counts them in `empty_page_count` |
+| PDFs made with LaTeX | Can be refused with `pdf_not_readable`: their Type1 fonts name no encoding, and pypdf would need the package fontTools to read it. Refusing is the safe way, so the package is not added |
 
 ## 5. Chunking
 
@@ -585,8 +602,9 @@ Run in CI with the fake LLM and fake embedding adapters (ARCHITECTURE §9). RAG-
 | Admin adds, edits or deletes a source | ARCHITECTURE §7.3 (immediate re-index or removal) |
 | Re-crawl finds changed content | `content_hash` differs → old chunks replaced |
 | Re-crawl finds unchanged content | Chunks kept; dates updated |
-| Chunking settings change | `python -m app.command_line reindex_all_sources` sets all sources to `pending`; the worker re-indexes them |
-| Embedding model or dimension change | New migration for the vector column and HNSW index (DATA_MODEL §6), then `reindex_all_sources`; until finished, retrieval uses only indexed sources |
+| A crawl fails | The source is `failed` and keeps its old chunks. With the filter of §6.1 the search does not see them until the next good run, and also not while the source is `pending` or `processing`. Whether the search should use them is open (MEMORY K-120) |
+| Chunking settings change | `python -m app.command_line reindex_all_sources` sets all sources to `pending` and clears `content_hash`, or unchanged sources would keep their old chunks (§4); the worker re-indexes them |
+| Embedding model or dimension change | A new dimension needs a migration for the vector column and the HNSW index (DATA_MODEL §6). Then `reindex_all_sources`, also with a cleared `content_hash`; until finished, retrieval uses only indexed sources |
 | Prompt, tool definition or model change | Evaluation (§9) before activation |
 | Admin edits an authority's other names | No re-indexing; used by the next recognition; evaluation for recognition recommended (§9.4) |
 
@@ -626,3 +644,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-25 | 0.18 | §5.1 point 7: headings without text, outer headings and shortened headings stay in `content`, so no word of a source is lost (T-181, MEMORY K-108) |
 | 2026-12-26 | 0.19 | §8.1: a deadline in the past is shown with the calm text of UI_DESIGN §9.3 (T-240, MEMORY D-350) |
 | 2026-12-26 | 0.20 | §2: batches, long texts, checks and errors of the embeddings; §4: when a repeated line goes away, the exact rules for the text of a PDF (T-178, T-182, T-183, MEMORY D-079, K-109) |
+| 2026-12-26 | 0.21 | §2: the worker chooses the embedding provider; §4: one task `index_knowledge_source`, the exact rules of the change check, linked PDFs, counts, tokens and failures, two small limits for PDFs; §10: what a failed crawl means, and `content_hash` is cleared before a new index (T-184 – T-186, MEMORY D-330, D-079) |

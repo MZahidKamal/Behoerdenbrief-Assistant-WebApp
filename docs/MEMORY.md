@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.18
+**Document Version:** 2.19
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1289,12 +1289,30 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (developer), embeddings before T-142, as T-147 and T-148: interface, batches and a fake; no Google package and no real call. `autoTruncate` is off and no option.
 - A batch has at most 250 texts and 10,000 estimated tokens, half of the real limit: it still fits when a token has only 2 characters on average (our estimate is 4). The content of a chunk is never cut; only the header gets shorter. One retry only for a temporary error, no fallback model. A wrong answer (count, 768 numbers, finite, not zero) is an error.
 - Known limits: scanned pages in a PDF with text give empty pages without a warning; a table that is written column by column loses its rows; a font without any letter list is read with the standard letters; text of annotations is not read; a footer such as "Bundesagentur für Arbeit 3" without a separator stays; tokens of finished batches are lost when a later batch fails (T-184).
-- Two of these limits can lose a rule without anybody seeing it: T-184 counts the pages without text and warns, and the tables of the seed PDFs are compared before the launch (K-119).
+- Two more small limits from the review of pull request #250 (added with D-330): (1) PDFs made with LaTeX can be refused (`pdf_not_readable`): their Type1 fonts name no encoding, and pypdf would need the package fontTools to read it. Refusing is the safe way, so the package is not added. (2) A repeated edge line such as "Frist: 1 von 12 Monaten" or "Betrag | 1" can still be removed when its number grows by exactly one with each page, because it then looks like a page number. Accepted, very rare.
+- Two of the known limits (scanned pages, tables written column by column) can lose a rule without anybody seeing it: T-184 counts the pages without text and warns, and the tables of the seed PDFs are compared before the launch (K-119).
 - Decision (reviewer), encrypted PDFs stay refused, also with an empty password; D-213 does not change. Two of the three seed PDFs are such files and forbid copying, and an exception would weaken the check for uploads too (K-118).
 - Decision (reviewer), error code: `PdfNotReadableError` becomes `pdf_not_readable`. T-184 and T-185 come in one package, and its migration adds this code together with `malware_detected`.
 - Reason: Developer decisions in the task prompt, reviewer decisions after the report of the package, and the measurements above.
 - Alternatives (all not chosen): Q1 text mode: layout mode of pypdf; Q2 broken page: skip it and keep the others; Q3 header too long: cut the content; Q4 second model as a fallback for embeddings; Q5 repeated line with the same amount on every page: remove it; Q6 encrypted PDFs: allow an empty password for knowledge sources; Q7 unreadable PDF: no code of its own.
 - Details: RAG §2, §4; SECURITY §8; ARCHITECTURE §4.1, §4.2; TASKS T-142, T-149, T-178, T-182 – T-186, T-192; MEMORY D-078, D-213, K-118, K-119
+
+#### D-330 · 2026-12-26 · T-184, T-185, T-186: one task indexes all knowledge sources
+- Decision (developer): one task `index_knowledge_source` and one `BackgroundWorkKind` for PDF, text and URL (D-274). It is sent after the commit of every route that changes a source; a `PATCH` without a change sends nothing.
+- Order for every file: load, malware scan, pages, text. Nothing reads a file before `CLEAN`. The crawler gave the links of a page only after reading it; now it hands the page over first, so the scan comes before.
+- Decision (reviewer): a linked PDF that is infected, not readable, too long or without text is skipped and counted, and the rest is indexed. A linked PDF that fails for a short time keeps its old chunks, and the mark "kept" goes into the hash.
+- Save: lock the row again and compare status, file path or address or text, title, authority and `content_hash`. When anything is different, nothing is saved, also no error: a test with random steps found that a failure of old content could land on new content.
+- Hash: SHA-256 over the address and the text digest of each document, sorted, each part with its length in front. The digest holds the page numbers too. The model name and the chunk sizes are not in it, so T-149 and T-190 clear it.
+- Migration: two error codes and three counts that can be empty. The downgrade changes the new codes to `internal_error`, so rows stay `failed` and no source is lost.
+- Tokens: saved with the chunks. When the source fails for good, the error carries the paid tokens, and a new failure function of `create_background_task` saves them together with `failed`.
+- Time limit 1,700 seconds; the longest way needs 1,555: crawl 600, last scan 185, last text 50, embeddings 600, save 120.
+- Measured in the server image, the whole task with fakes outside: a PDF with 500 pages 2.3 s and 148 MB; a page with 10 PDFs of 500 pages each 8.5 s and 194 MB; one hostile PDF 20.4 s and 885 MB; a hostile page of 5 MB with 4 hostile PDFs 101.8 s and 1,099 MB. Before a fix, the 4 PDFs alone took 2,392 MB, because the objects of pypdf stay in memory until Python collects them. Now they are collected after each PDF.
+- Embedding provider from `LLM_PROVIDER`, model from `EMBEDDING_MODEL` (default `text-multilingual-embedding-002`). It is built only when vectors are needed, so an unchanged source stays indexed without a provider. The time limit of all embeddings, 10 minutes, ends in `embedding_failed` without a new try, because a new try costs the money again.
+- Pending, for the developer. In the code now: (1) a file that is gone while its row is still there gives `pdf_not_readable`; (2) more than 5,000 chunks give `embedding_failed`; (3) one row in `token_usages` for each run; (4) a crawled page that is a PDF over 500 pages gives `pdf_not_readable`; (5) when the scanner is not available, the whole source is tried again and no PDF is skipped for it. The rule for the search is K-120.
+- Known limits: a linked PDF that fails for a short time makes the page be embedded twice; a new name of an authority does not index its sources again; PDFs after the first 10 links are not counted; a long indexing uses one of the two worker processes; tokens are lost when the time limit of the whole task ends the save.
+- Reason: Developer and reviewer decisions in the task prompt, and the tests and measurements of the package.
+- Alternatives (all not chosen): Q1 task: one task for each type; Q2 skipped linked PDF: the whole source fails; Q3 downgrade with new codes: delete these rows, or refuse the downgrade; Q4 missing file: `internal_error`, or a code of its own; Q5 token rows: one for each batch; Q6 no provider: the worker does not start.
+- Details: RAG §4, §10; ARCHITECTURE §7.3, §7.9; API_DESIGN §5.3; DATA_MODEL §3.3; SECURITY §8, §12; SCREENS S-18; TASKS T-149, T-184 – T-190, T-195; MEMORY D-078, D-079, D-218 – D-221, D-273, D-274, K-120
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2409,6 +2427,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-117 | The HTML, PNG and JPG of the ERD (`docs/ERD/`) are older than the `.drawio` file since T-461, and `letters.work_start_count` is missing in the drawing | Open. Both are corrected together at the next larger change of the tables or before the launch. DATA_MODEL §3.5 is complete |
 | K-118 | Two of the three seed PDFs, Merkblatt Kindergeld and Merkblatt Kinderzuschlag, are encrypted (AES-256) with an empty password and forbid copying. Everybody can open them, but D-213 refuses every encrypted PDF, so both sources would fail. Seen on 2026-12-26 with the files of RAG §3.2 (T-178, D-079) | Decided on 2026-12-26 (D-079): encrypted PDFs stay refused, also with an empty password, and D-213 does not change. T-192 takes this content from the official web pages of the Familienkasse, or as a text block when a page does not have it |
 | K-119 | A table in a PDF that is written column by column loses its rows, because the text comes in the order in which the PDF writes it (T-178, D-079). An amount can then stand beside the wrong household size. This is worse than a missing text, because the answer can then be wrong, and nobody sees it | Open. Before the launch: compare the tables of each real seed PDF with the text we store. When they do not fit, use a web page or a text block for this content |
+| K-120 | Which sources the search uses (T-184, D-330). RAG §6.1 allows only sources that are `indexed`. So a source with good chunks is invisible while it is `pending` or `processing`, and after a failed crawl until the next good one, although nothing is wrong with its old chunks | Open, for the developer, before T-195. Proposed: the search uses all chunks that exist, whatever the status of their source is, because every real change of a source deletes its chunks. A page that becomes infected would then also stay visible with its old text. Other ways: keep the rule of today, or a column of its own for "usable" |
 
 ## 4. Models and Evaluation Results
 
@@ -2685,3 +2704,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.16 | K-117 new (the pictures of the ERD are older than its source file) |
 | 2026-12-26 | 2.17 | D-079 (text of a PDF, embeddings with a fake, T-178, T-182, T-183); K-97 and K-109 done; K-118 new (encrypted seed PDFs) |
 | 2026-12-26 | 2.18 | D-079: the three open points are decided (amount lines stay, encrypted PDFs stay refused, error code `pdf_not_readable`); K-118 decided; K-119 new (tables written column by column) |
+| 2026-12-26 | 2.19 | D-330 (one task indexes all knowledge sources, T-184, T-185, T-186); D-079: two more small limits; K-120 new (which sources the search uses) |

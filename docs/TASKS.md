@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.97
+**Document Version:** 1.98
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1685,6 +1685,7 @@ Total: 464 tasks.
   - Read: RAG §2, §7.3
   - Learn: Calling a hosted LLM; structured JSON output
   - Note: The real embedding provider belongs here too: one class with `embed_texts` for the protocol `EmbeddingProvider` (`integrations/embeddings/base.py`), with `autoTruncate` always off. A temporary failure becomes `EmbeddingProviderUnavailableError`, a refused request `EmbeddingRequestRefusedError`, both without a text of the request. The smoke script checks the points of T-142 (MEMORY D-079)
+  - Note: The vectors of the fake are worthless for a real search. After the change to the real embedding model, every source must be indexed again, also when its text is unchanged. So `content_hash` of all sources must be cleared first, or the change check keeps the old vectors (T-190, MEMORY D-330)
 
 - [ ] **T-150** · Gemini provider: images
   - Part: backend
@@ -1976,7 +1977,7 @@ Total: 464 tasks.
   - Learn: Asymmetric retrieval: documents vs. queries
   - Note: Done on 2026-12-26: `embed_queries` and `FakeEmbeddingProvider`. The fake compares words and parts of words, not the meaning (MEMORY D-079)
 
-- [ ] **T-184** · Ingestion service
+- [x] **T-184** · Ingestion service
   - Part: backend
   - Done when: Extract → clean → change check (`content_hash`) → chunk → embed → store in one transaction; status `indexed` or `failed` with error code; ingestion tokens recorded; integration tests
   - Depends on: T-181, T-183, T-168, T-146
@@ -1994,8 +1995,9 @@ Total: 464 tasks.
   - Note: Count the pages without text in a PDF that has text, for example scanned pages. When there are any, the log gets a warning with only the id of the source and the numbers. Check in the plan whether the admin page can show it too, for example "3 of 12 pages have no text", because an admin does not read the log (MEMORY D-079)
   - Note: A table that is written column by column loses its rows, so an amount can stand beside the wrong household size. The tables of the real seed PDFs are compared with the stored text before the launch (MEMORY K-119)
   - Note: Vectors: call `embed_chunks` before the transaction that stores the chunks. `EmbeddingProviderUnavailableError` is temporary, so the task tries again. `EmbeddingRequestRefusedError` and `EmbeddingAnswerInvalidError` mean `embedding_failed` for the whole source. When a later batch fails, the tokens of the earlier batches come with no result, so decide here whether their cost is recorded (MEMORY D-079)
+  - Note: Done on 2026-12-26 in one package with T-185 and T-186: `index_source` in `features/knowledge/ingestion_service.py`, `document_reading.py`, and three counts of a source with a quiet line on the admin page (MEMORY D-330)
 
-- [ ] **T-185** · Task `ingest_source`
+- [x] **T-185** · Task `index_knowledge_source`
   - Part: backend
   - Done when: PDF and text sources are ingested in the worker; the admin endpoints enqueue it after commit; safe to run twice; task tests
   - Depends on: T-184, T-127, T-036, T-173
@@ -2005,8 +2007,9 @@ Total: 464 tasks.
   - Note: Send the task after the commit of `POST` and of a real change with `PATCH`; both only set `pending` until now. A source can be deleted or changed while the worker works on it, so the worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (MEMORY D-219)
   - Note: The upload of a PDF has no malware scan. This task scans the file with the adapter of T-138 before anything reads it, and fails closed: without a clean result the file is not read. The error code `malware_detected` for a source needs a migration of its CHECK. Send the task also after the commit of both PDF routes (SECURITY §8, MEMORY D-220)
   - Note: One package with T-184. The same migration adds the error code `pdf_not_readable` (`PdfNotReadableError`) together with `malware_detected`. The admin page needs a clear text for both codes (MEMORY D-079)
+  - Note: Done on 2026-12-26: one task `index_knowledge_source` for all types of sources. It replaces the planned names `ingest_source` and `crawl_source` (MEMORY D-330)
 
-- [ ] **T-186** · Task `crawl_source`
+- [x] **T-186** · Way for URL sources in `index_knowledge_source`
   - Part: backend
   - Done when: URL sources are crawled and ingested; `next_crawl_at` set from the interval; task tests
   - Depends on: T-185, T-176
@@ -2018,6 +2021,7 @@ Total: 464 tasks.
   - Note: One crawl takes at most 10 minutes with all pauses (`MAX_CRAWL_SECONDS`), and the work between two documents counts too. The time limit of the task must be longer than the crawl, the scans and the embeddings together (ARCHITECTURE §7.9, MEMORY D-221)
   - Note: Extraction, cleaning and chunking of a hostile page of 5 MB took up to 27 seconds and 964 MB of memory, a normal page of this size 1.9 seconds and 136 MB. The memory limit of the worker must leave room for it with all its processes. A thread cannot be stopped from outside, so count this time into the limit of the task (MEMORY D-078)
   - Note: The text of a hostile PDF takes at most about 20 seconds and 725 MB of memory, then the extraction ends by itself with `PdfNotReadableError`. A normal PDF with 500 pages takes 1.2 seconds. Run it in a thread, one file after the other, and count 20 seconds for each of the 10 linked PDFs into the time limit. Decide in the plan what a linked PDF that cannot be read means for its source: skipped with a reason, as when its download fails (D-221), or the whole source fails (MEMORY D-079)
+  - Note: Done on 2026-12-26: a linked PDF that cannot be used is skipped and counted, and a short failure keeps its old chunks (MEMORY D-330)
 
 - [ ] **T-187** · Task `delete_source_files`
   - Part: backend
@@ -2029,10 +2033,11 @@ Total: 464 tasks.
 
 - [ ] **T-188** · Task `recrawl_due_sources`
   - Part: backend
-  - Done when: Hourly in Beat; sets due URL sources to `pending` and enqueues `crawl_source`; task tests
+  - Done when: Hourly in Beat; sets due URL sources to `pending` and enqueues `index_knowledge_source`; task tests
   - Depends on: T-186, T-125, T-174
   - Read: RAG §10; ARCHITECTURE §4
   - Learn: Periodic refresh of knowledge
+  - Note: `next_crawl_at` does not change when a crawl fails, so a failed source stays due. Decide here how long the job waits before it tries such a source again, or it crawls it every hour (MEMORY D-330)
   - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
 
 - [ ] **T-189** · Admin: re-index now
@@ -2049,6 +2054,7 @@ Total: 464 tasks.
   - Depends on: T-189, T-027
   - Read: RAG §10
   - Learn: Rebuilding an index after a change
+  - Note: The command must also clear `content_hash`. With the same hash, a source with unchanged text keeps its old vectors, also after a change of the embedding model or of the chunk sizes, because the hash holds neither of them (MEMORY D-330)
   - Note: A change from `failed` to `pending` must clear `error_code` in the same update, or the database refuses it (DATA_MODEL §3.3, MEMORY D-218)
 
 - [ ] **T-191** **[Check K-36, K-37]** · Terms of use and robots.txt of the seed sites
@@ -2092,6 +2098,7 @@ Total: 464 tasks.
   - Read: RAG §6.1 steps 2, filter
   - Learn: Vector similarity search with pgvector
   - Note: With the filter on the authority, an HNSW index can return fewer rows than asked, because the filter runs after the index search. Test this with many chunks of another authority, and check the iterative scan of pgvector (`hnsw.iterative_scan`; the database has 0.8.2) (MEMORY D-218)
+  - Note: Decide first (MEMORY K-120): with the filter "status is `indexed`", a source is invisible while it is indexed again and after a failed crawl, although its good chunks are still there. Proposed: search all chunks that exist, whatever the status of their source is, because every real change of a source deletes them
 
 - [ ] **T-196** · Retrieval: German full-text search
   - Part: backend
@@ -3953,3 +3960,4 @@ Total: 464 tasks.
 | 2026-12-26 | 1.95 | T-461 done (MEMORY D-227): a refusal keeps the key; Notes in T-219 (a letter without `files_stored_at`) and T-234 (the key goes with the letter) |
 | 2026-12-26 | 1.96 | T-178, T-182 and T-183 done (one package, MEMORY D-079); Notes in T-142, T-149, T-184, T-185, T-186, T-192 (encrypted seed PDFs, K-118) and T-462 (offline on the upload page) |
 | 2026-12-26 | 1.97 | Notes in T-184 and T-185 (one package, error code `pdf_not_readable`, pages without text, tables written column by column) and T-192 (content of the encrypted PDFs) (MEMORY D-079, K-118, K-119) |
+| 2026-12-26 | 1.98 | T-184, T-185 and T-186 done (one package, one task `index_knowledge_source`, MEMORY D-330); Notes in T-149 and T-190 (clear `content_hash` after a change of the embedding model), T-188 (failed sources stay due) and T-195 (which sources the search uses, MEMORY K-120) |
