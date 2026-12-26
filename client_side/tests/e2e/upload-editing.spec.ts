@@ -98,6 +98,34 @@ async function countPicturesInMemory(
   }, pictureUrls);
 }
 
+// The sessionStorage key with the released addresses, one in each line.
+const releasedPicturesKey = "e2e-released-pictures";
+
+/**
+ * Record each `URL.revokeObjectURL` of the page. The record is in
+ * sessionStorage, because it must stay when a new page loads in the tab.
+ * Call it before the page opens.
+ */
+async function recordReleasedPictures(page: Page): Promise<void> {
+  await page.addInitScript((storageKey) => {
+    const originalRevoke = URL.revokeObjectURL.bind(URL);
+    URL.revokeObjectURL = (url) => {
+      const earlierUrls = sessionStorage.getItem(storageKey) ?? "";
+      sessionStorage.setItem(storageKey, `${earlierUrls}${url}\n`);
+      originalRevoke(url);
+    };
+  }, releasedPicturesKey);
+}
+
+/** Read the addresses that the page has released so far. */
+async function readReleasedPictures(page: Page): Promise<string[]> {
+  const record = await page.evaluate(
+    (storageKey) => sessionStorage.getItem(storageKey) ?? "",
+    releasedPicturesKey,
+  );
+  return record.split("\n").filter((url) => url !== "");
+}
+
 /** Give the middle of an element in the window. */
 async function getMiddle(element: Locator): Promise<{ x: number; y: number }> {
   const box = await element.boundingBox();
@@ -527,42 +555,68 @@ test("test_nothing_can_be_edited_while_the_letter_is_on_its_way", async ({
   server.giveAnswer();
 });
 
-for (const [name, endSession] of [
-  ["logout", logOutInOtherTab],
-  ["second_user", logInAsSecondUserInOtherTab],
-] as const) {
-  test(`test_${name}_closes_the_dialog_and_removes_all_pictures`, async ({
-    page,
-  }) => {
-    await openUploadPage(page);
-    await chooseFiles(page, [
-      await buildFourColourPhoto(page),
-      buildPhotoFile("b.png"),
-    ]);
-    await expectListedFiles(page, ["photo.jpg", "b.png"]);
-    const wholePictureUrls = await getPictureUrls(page);
-    await getButton(page, "Rotate file 1").click();
-    await expect
-      .poll(async () => (await getPictureUrls(page))[0])
-      .not.toBe(wholePictureUrls[0]);
-    const pictureUrls = [...wholePictureUrls, (await getPictureUrls(page))[0]];
-    expect(await countPicturesInMemory(page, pictureUrls)).toBe(3);
+/**
+ * Choose two photos, turn the first one twice and open its dialog.
+ *
+ * @returns The addresses of all pictures that the page has made.
+ */
+async function openDialogAfterTwoRotations(page: Page): Promise<string[]> {
+  await openUploadPage(page);
+  await chooseFiles(page, [
+    await buildFourColourPhoto(page),
+    buildPhotoFile("b.png"),
+  ]);
+  await expectListedFiles(page, ["photo.jpg", "b.png"]);
+  const wholePictureUrls = await getPictureUrls(page);
+  await getButton(page, "Rotate file 1").click();
+  await expect
+    .poll(async () => (await getPictureUrls(page))[0])
+    .not.toBe(wholePictureUrls[0]);
+  const pictureUrls = [...wholePictureUrls, (await getPictureUrls(page))[0]];
+  expect(await countPicturesInMemory(page, pictureUrls)).toBe(3);
 
-    // The next small picture releases the one before.
-    await getButton(page, "Rotate file 1").click();
-    await expect.poll(() => countPicturesInMemory(page, pictureUrls)).toBe(2);
-    pictureUrls.push((await getPictureUrls(page))[0]);
+  // The next small picture releases the one before.
+  await getButton(page, "Rotate file 1").click();
+  await expect.poll(() => countPicturesInMemory(page, pictureUrls)).toBe(2);
+  pictureUrls.push((await getPictureUrls(page))[0]);
 
-    await getButton(page, "Cut file 1").click();
-    const dialog = page.getByRole("dialog");
-    await expect(dialog).toBeVisible();
-    await endSession(page);
-
-    await expect(dialog).toHaveCount(0);
-    await expect.poll(() => countPicturesInMemory(page, pictureUrls)).toBe(0);
-    expect(await page.content()).not.toContain("photo.jpg");
-  });
+  await getButton(page, "Cut file 1").click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  return pictureUrls;
 }
+
+test("test_logout_closes_the_dialog_and_removes_all_pictures", async ({
+  page,
+}) => {
+  await recordReleasedPictures(page);
+  const pictureUrls = await openDialogAfterTwoRotations(page);
+  expect(await readReleasedPictures(page)).not.toEqual(
+    expect.arrayContaining(pictureUrls),
+  );
+
+  await logOutInOtherTab(page);
+
+  // The login page is a new page, and there every old address is dead. So
+  // the record shows that the app released the pictures before.
+  await expect(page).toHaveURL(/\/login\?/);
+  expect(await readReleasedPictures(page)).toEqual(
+    expect.arrayContaining(pictureUrls),
+  );
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(await page.content()).not.toContain("photo.jpg");
+});
+
+test("test_second_user_closes_the_dialog_and_removes_all_pictures", async ({
+  page,
+}) => {
+  const pictureUrls = await openDialogAfterTwoRotations(page);
+
+  await logInAsSecondUserInOtherTab(page);
+
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect.poll(() => countPicturesInMemory(page, pictureUrls)).toBe(0);
+  expect(await page.content()).not.toContain("photo.jpg");
+});
 
 for (const locale of ["en", "bn"] as const) {
   for (const theme of ["light", "dark"] as const) {

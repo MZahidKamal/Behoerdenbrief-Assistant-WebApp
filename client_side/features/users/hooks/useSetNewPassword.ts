@@ -9,11 +9,11 @@ import { RecoveryLinkFailedError } from "@/features/users/password-reset-errors"
 import type { PasswordChangeRequest } from "@/features/users/password-reset-form-schemas";
 import { requestApi } from "@/lib/api";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
+import { endBrowserSession } from "@/lib/browser-logout";
 import {
   rememberPasswordChangedLogout,
   takePasswordChangedLogout,
 } from "@/lib/session-end";
-import { getSupabaseAuthClient } from "@/lib/supabase";
 
 // The status that stands for a missing recovery session: the page shows
 // the "link does not work" text.
@@ -52,7 +52,7 @@ export function useSetNewPassword() {
 
       rememberPasswordChangedLogout();
       try {
-        await getSupabaseAuthClient().signOut({ scope: "local" });
+        await endBrowserSession();
       } catch (logoutError) {
         // The logout did not finish, so the mark must not stay for a
         // later ended session.

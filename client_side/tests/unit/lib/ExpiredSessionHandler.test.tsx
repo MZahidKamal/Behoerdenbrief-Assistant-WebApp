@@ -6,13 +6,16 @@
  */
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { render } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "@/lib/api/client";
 import type { AuthSessionStatus } from "@/lib/AuthSessionProvider";
+import { endBrowserSession } from "@/lib/browser-logout";
 import { ExpiredSessionHandler } from "@/lib/ExpiredSessionHandler";
 import { createQueryClient } from "@/lib/query-client";
+import { runSessionDataCleanups } from "@/lib/session-data-cleanup";
 import {
+  rememberAccountDeletedLogout,
   rememberDeliberateLogout,
   rememberPasswordChangedLogout,
   takeAccountDeletedLogout,
@@ -476,5 +479,172 @@ describe("ExpiredSessionHandler: end of the session", () => {
       "/login?reason=account_deleted",
     );
     expect(takeAccountDeletedLogout()).toBe(false);
+  });
+});
+
+describe("ExpiredSessionHandler: waiting for the logout request", () => {
+  // The logout requests of a test, ended after it, so none stays running.
+  let openRequests: PromiseWithResolvers<{ error: null }>[] = [];
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    openRequests = [];
+    signOutMock.mockImplementation(() => {
+      const request = Promise.withResolvers<{ error: null }>();
+      openRequests.push(request);
+      return request.promise;
+    });
+  });
+
+  afterEach(async () => {
+    openRequests.forEach((request) => request.resolve({ error: null }));
+    await vi.advanceTimersByTimeAsync(0);
+    vi.useRealTimers();
+  });
+
+  /** Log out like the app: the session leaves the browser at once. */
+  function logOut(changeStatus: (status: AuthSessionStatus) => void) {
+    endBrowserSession().catch(() => undefined);
+    runSessionDataCleanups();
+    changeStatus("unauthenticated");
+  }
+
+  it.each(["resolve", "reject"] as const)(
+    "test_login_page_loads_when_the_request_ends_with_%s",
+    async (end) => {
+      const { changeStatus } = renderExpiredSessionHandler("authenticated");
+      logOut(changeStatus);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
+
+      if (end === "resolve") {
+        openRequests[0].resolve({ error: null });
+      } else {
+        openRequests[0].reject(new Error("Storage failed"));
+      }
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(
+        fakeBrowserNavigation.replaceLocation,
+      ).toHaveBeenCalledExactlyOnceWith(
+        "/login?next=%2Fletters%2Fabc%3Fpage%3D2%23top&reason=session_ended",
+      );
+    },
+  );
+
+  it("test_login_page_loads_after_three_seconds_without_an_answer", async () => {
+    const { changeStatus } = renderExpiredSessionHandler("authenticated");
+    logOut(changeStatus);
+
+    await vi.advanceTimersByTimeAsync(2999);
+    expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    ["deliberate", rememberDeliberateLogout, "/login"],
+    [
+      "password_changed",
+      rememberPasswordChangedLogout,
+      "/login?reason=password_changed",
+    ],
+    [
+      "account_deleted",
+      rememberAccountDeletedLogout,
+      "/login?reason=account_deleted",
+    ],
+  ])(
+    "test_%s_mark_is_read_at_the_logout_and_not_after_the_waiting",
+    async (_name, rememberLogout, loginPath) => {
+      const { changeStatus } = renderExpiredSessionHandler("authenticated");
+      rememberLogout();
+      logOut(changeStatus);
+
+      // A second event leaves its marks while the page waits.
+      const marksAtTheLogout = [
+        takeDeliberateLogout(),
+        takePasswordChangedLogout(),
+        takeAccountDeletedLogout(),
+      ];
+      rememberDeliberateLogout();
+      rememberPasswordChangedLogout();
+      window.history.replaceState(null, "", "/profile");
+      openRequests[0].resolve({ error: null });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(
+        fakeBrowserNavigation.replaceLocation,
+      ).toHaveBeenCalledExactlyOnceWith(loginPath);
+      expect(marksAtTheLogout).toEqual([false, false, false]);
+      expect(takeDeliberateLogout()).toBe(true);
+      expect(takePasswordChangedLogout()).toBe(true);
+    },
+  );
+
+  it("test_two_401_at_once_send_one_request_and_load_one_page", async () => {
+    const { queryClient, changeStatus } =
+      renderExpiredSessionHandler("authenticated");
+    await Promise.all([
+      failQuery(queryClient, buildApiError(401, "session_expired")),
+      failMutation(queryClient, buildApiError(401, "session_expired")),
+    ]);
+    runSessionDataCleanups();
+    changeStatus("unauthenticated");
+
+    openRequests.forEach((request) => request.resolve({ error: null }));
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(signOutMock).toHaveBeenCalledTimes(1);
+    expect(fakeBrowserNavigation.replaceLocation).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["authenticated", "second_factor_required"] as const)(
+    "test_new_session_%s_while_waiting_goes_to_the_home_page",
+    async (newStatus) => {
+      const { changeStatus } = renderExpiredSessionHandler("authenticated");
+      logOut(changeStatus);
+
+      // Another tab logs in.
+      changeStatus(newStatus);
+      await vi.advanceTimersByTimeAsync(100);
+      expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
+      openRequests[0].resolve({ error: null });
+      await vi.advanceTimersByTimeAsync(0);
+
+      expect(
+        fakeBrowserNavigation.replaceLocation,
+      ).toHaveBeenCalledExactlyOnceWith("/dashboard");
+    },
+  );
+
+  it("test_second_logout_while_waiting_loads_one_page_after_its_request", async () => {
+    const { changeStatus } = renderExpiredSessionHandler("authenticated");
+    logOut(changeStatus);
+    changeStatus("authenticated");
+    rememberDeliberateLogout();
+    logOut(changeStatus);
+
+    openRequests[0].resolve({ error: null });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
+    openRequests[1].resolve({ error: null });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(
+      fakeBrowserNavigation.replaceLocation,
+    ).toHaveBeenCalledExactlyOnceWith("/login");
+  });
+
+  it("test_failed_login_on_the_login_page_loads_no_page", async () => {
+    window.history.replaceState(null, "", "/login");
+    const { changeStatus } = renderExpiredSessionHandler("authenticated");
+    logOut(changeStatus);
+
+    openRequests[0].resolve({ error: null });
+    await vi.advanceTimersByTimeAsync(5000);
+
+    expect(fakeBrowserNavigation.replaceLocation).not.toHaveBeenCalled();
   });
 });

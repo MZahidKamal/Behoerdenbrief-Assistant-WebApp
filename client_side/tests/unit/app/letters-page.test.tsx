@@ -338,14 +338,18 @@ describe("pages", () => {
     expect(await screen.findByText("Page 1 of 2")).not.toBeNull();
   });
 
-  it("test_page_after_the_last_one_goes_to_the_last_page", async () => {
-    renderPage(buildReadyLetters(21), { search: "page=9" });
+  // Page 3 comes directly after the last one.
+  it.each([3, 9])(
+    "test_page_%i_after_the_last_one_goes_to_the_last_page",
+    async (page) => {
+      renderPage(buildReadyLetters(21), { search: `page=${page}` });
 
-    expect(await screen.findByText("Page 2 of 2")).not.toBeNull();
-    expect(fakeAddress.replaced).toEqual(["/letters?page=2"]);
-    expect(fakeAddress.pushed).toEqual([]);
-    expect(screen.queryByText(texts.emptyText)).toBeNull();
-  });
+      expect(await screen.findByText("Page 2 of 2")).not.toBeNull();
+      expect(fakeAddress.replaced).toEqual(["/letters?page=2"]);
+      expect(fakeAddress.pushed).toEqual([]);
+      expect(screen.queryByText(texts.emptyText)).toBeNull();
+    },
+  );
 });
 
 describe("states", () => {

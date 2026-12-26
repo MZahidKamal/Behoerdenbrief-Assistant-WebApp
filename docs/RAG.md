@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.18
+**Document Version:** 0.19
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -457,7 +457,7 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 | Output is valid JSON for the schema | One retry, then fallback model, then step `failed` (`invalid_llm_output`) |
 | Every `used_knowledge_ids` entry was in the prompt | Unknown ids removed; if none remain for a rule statement → confidence `low` |
 | The deadline's German quote appears in the extracted letter text | Deadline dropped, confidence `low`, user asked to check the letter |
-| Deadline is a real date, not before the letter date | Same as above; a deadline already in the past is shown with a warning |
+| Deadline is a real date, not before the letter date | Same as above; a deadline already in the past is shown with the calm text of UI_DESIGN §9.3 (`DeadlineBadge`), not with a warning |
 | `extracted_text` is empty | Letter `failed` with `letter_unreadable`; the user is asked to upload better photos |
 | Every translation `reference_value` appears in `extracted_text` (spaces ignored) and equals its segment `text` | Invalid output: one retry, then fallback model, then `invalid_llm_output` (PRD E-13) |
 | Recognised `authority_id` was in the `list_authorities` result | Otherwise invalid output (§7.9) |
@@ -602,3 +602,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-24 | 0.16 | §4: the exact rules of step 1: robots.txt, pauses, documents, linked PDFs, time and failures (T-175, T-176, MEMORY D-221) |
 | 2026-12-24 | 0.17 | §4: our own reader on lxml instead of trafilatura, the exact rules of steps 2 and 3; §5: headings, units, splitting, overlap, `section_title`, checked settings, `build_chunk_header`; §3.2: one dead address and one page without text marked (T-177, T-179 – T-181, MEMORY D-078) |
 | 2026-12-25 | 0.18 | §5.1 point 7: headings without text, outer headings and shortened headings stay in `content`, so no word of a source is lost (T-181, MEMORY K-108) |
+| 2026-12-26 | 0.19 | §8.1: a deadline in the past is shown with the calm text of UI_DESIGN §9.3 (T-240, MEMORY D-350) |

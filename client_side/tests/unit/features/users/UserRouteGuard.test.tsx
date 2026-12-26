@@ -160,6 +160,10 @@ describe("UserRouteGuard", () => {
       "/login?next=%2Fletters%2Fabc%3Fpage%3D2%23top",
     );
     expect(screen.queryByText(guardedPageText)).toBeNull();
+    // Nobody is being logged out here.
+    expect(screen.queryByRole("status")?.textContent).toBe(
+      userRouteGuardTexts.loadingText,
+    );
   });
 
   it("test_user_route_guard_does_not_redirect_when_session_ends_later", async () => {
@@ -172,8 +176,12 @@ describe("UserRouteGuard", () => {
     // Act: the session ends; ExpiredSessionHandler leads (MEMORY D-234).
     changeState({ status: "unauthenticated" });
 
-    // Assert
+    // Assert: the page is gone at once, and the text says what happens.
     expect(fakeNavigation.router.replace).not.toHaveBeenCalled();
+    expect(screen.queryByText(guardedPageText)).toBeNull();
+    expect(screen.queryByRole("status")?.textContent).toBe(
+      "You are being logged out …",
+    );
   });
 
   it("test_user_route_guard_sends_get_me_with_access_token", async () => {

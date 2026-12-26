@@ -9,6 +9,9 @@ import { ApiError } from "@/lib/api/client";
 /** The path of the login page. */
 export const loginPath = "/login";
 
+/** The home page of a logged-in user. */
+export const dashboardPath = "/dashboard";
+
 /** The `reason` query value that tells the login page a session ended. */
 export const sessionEndedReason = "session_ended";
 

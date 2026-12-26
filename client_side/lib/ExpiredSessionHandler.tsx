@@ -12,6 +12,11 @@ import {
   useAuthSession,
   type AuthSessionStatus,
 } from "@/lib/AuthSessionProvider";
+import {
+  endBrowserSession,
+  isLogoutRunning,
+  waitForRunningLogouts,
+} from "@/lib/browser-logout";
 import { replaceLocation } from "@/lib/browser-navigation";
 import {
   hasTwoFactorAssuranceLevel,
@@ -22,6 +27,7 @@ import {
   buildLoginPathAfterPasswordChange,
   buildLoginPathAfterSessionEnd,
   buildLoginPathForProtectedPage,
+  dashboardPath,
   isAccountDeletedError,
   isEndedSessionError,
   isLoginPath,
@@ -35,6 +41,26 @@ import {
 import { waitForSessionUpgrades } from "@/lib/session-upgrade";
 import { getSupabaseAuthClient } from "@/lib/supabase";
 
+/** Give the login path for this end of the session, and clear its marks. */
+function takeLoginPathAfterSessionEnd(): string {
+  const isDeliberateLogout = takeDeliberateLogout();
+  const isPasswordChangedLogout = takePasswordChangedLogout();
+  const isAccountDeletedLogout = takeAccountDeletedLogout();
+  // After a new password from a reset link, the login page says that the
+  // password was changed (SCREENS S-06).
+  if (isPasswordChangedLogout) {
+    return buildLoginPathAfterPasswordChange();
+  }
+  // After a `403 account_deleted`, the login page offers reactivation
+  // (SCREENS §1.1).
+  if (isAccountDeletedLogout) {
+    return buildLoginPathAfterAccountDeleted();
+  }
+  return isDeliberateLogout
+    ? loginPath
+    : buildLoginPathAfterSessionEnd(window.location);
+}
+
 /**
  * Watches every query and mutation for a `401` and the login status for
  * the end of the session. Mount it once, inside AuthSessionProvider.
@@ -45,6 +71,8 @@ export function ExpiredSessionHandler(): null {
   const queryClient = useQueryClient();
   const { status } = useAuthSession();
   const previousStatusRef = useRef<AuthSessionStatus>(status);
+  // How many times a session has ended on this page.
+  const sessionEndCountRef = useRef(0);
 
   // A 401 or a `403 account_deleted` from any query or mutation ends this
   // browser's session (SCREENS §1.1, §2.3). The login page handles its own
@@ -64,7 +92,7 @@ export function ExpiredSessionHandler(): null {
       if (isAccountDeleted) {
         rememberAccountDeletedLogout();
       }
-      void getSupabaseAuthClient().signOut({ scope: "local" });
+      void endBrowserSession();
     }
 
     // A user endpoint refused a session without the 2FA step (SECURITY
@@ -79,10 +107,9 @@ export function ExpiredSessionHandler(): null {
         return;
       }
       await waitForSessionUpgrades();
-      const supabaseAuthClient = getSupabaseAuthClient();
       const {
         data: { session },
-      } = await supabaseAuthClient.getSession();
+      } = await getSupabaseAuthClient().getSession();
       if (session === null) {
         return;
       }
@@ -98,7 +125,7 @@ export function ExpiredSessionHandler(): null {
       // 2FA was turned on elsewhere, and this older session does not know
       // it. Only a new login tells Supabase Auth to ask for the code; the
       // effect below leads to the login page.
-      await supabaseAuthClient.signOut({ scope: "local" });
+      await endBrowserSession();
     }
 
     const unsubscribeFromQueries = queryClient
@@ -145,33 +172,41 @@ export function ExpiredSessionHandler(): null {
       return;
     }
 
-    const isDeliberateLogout = takeDeliberateLogout();
-    const isPasswordChangedLogout = takePasswordChangedLogout();
-    const isAccountDeletedLogout = takeAccountDeletedLogout();
+    // The marks belong to this end of the session, so they are read now and
+    // not after the waiting below.
+    const loginPathAfterSessionEnd = takeLoginPathAfterSessionEnd();
     if (isLoginPath(window.location.pathname)) {
       return;
     }
-    // After a new password from a reset link, the login page says that the
-    // password was changed (SCREENS S-06).
+    sessionEndCountRef.current += 1;
+    const sessionEndNumber = sessionEndCountRef.current;
+
     // Every way out is a full page load, not a client navigation: Next.js
     // keeps visited pages hidden with their state (Cache Components), and
     // only a new page clears that state and the cached queries of the
     // ended session (MEMORY D-237).
-    if (isPasswordChangedLogout) {
-      replaceLocation(buildLoginPathAfterPasswordChange());
+    // A logout in another tab and a session that Supabase refused have no
+    // request in this tab, so nothing has to wait.
+    if (!isLogoutRunning()) {
+      replaceLocation(loginPathAfterSessionEnd);
       return;
     }
-    // After a `403 account_deleted`, the login page offers reactivation
-    // (SCREENS §1.1).
-    if (isAccountDeletedLogout) {
-      replaceLocation(buildLoginPathAfterAccountDeleted());
-      return;
+
+    // A new page would end the logout request, and the session would stay on
+    // the server. The data of the user has left the page already (MEMORY
+    // D-351).
+    async function leaveAfterLogout() {
+      await waitForRunningLogouts();
+      // A later end of a session waits by itself, so one page loads.
+      if (sessionEndNumber !== sessionEndCountRef.current) {
+        return;
+      }
+      // Another tab can have logged in while this one waited. This page can
+      // belong to the user before, so the new user starts at the home page.
+      const hasNewSession = previousStatusRef.current !== "unauthenticated";
+      replaceLocation(hasNewSession ? dashboardPath : loginPathAfterSessionEnd);
     }
-    replaceLocation(
-      isDeliberateLogout
-        ? loginPath
-        : buildLoginPathAfterSessionEnd(window.location),
-    );
+    void leaveAfterLogout();
   }, [status]);
 
   return null;

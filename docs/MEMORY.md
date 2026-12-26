@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.13
+**Document Version:** 2.14
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1774,6 +1774,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision: `LogoutButton` (`features/users/components/`, hook `useLogOut`) sits in `SiteHeader` before the language switch and shows only while `useAuthSession().status` is `authenticated`. It sets a memory-only mark (`rememberDeliberateLogout` in `lib/session-end.ts`) and calls `signOut({ scope: "local" })`. An `error` in the answer is not shown, because Supabase removes the local session before the server call; a thrown error clears the mark and shows `logout.errorText`. `lib/ExpiredSessionHandler.tsx` is mounted once in the root layout inside `AuthSessionProvider` and shows nothing. It subscribes to the QueryCache and the MutationCache; every `ApiError` with status `401` (`authentication_required`, `invalid_token`, `session_expired`) calls `signOut({ scope: "local" })`, except on `/login`, where `useLogIn` handles its own errors. It also keeps the last status in a ref; on `authenticated` → `unauthenticated` it reads and clears the mark and, unless the page is `/login`, calls `router.replace("/login")` after a deliberate logout, else `router.replace("/login?next=<path, query and hash>&reason=session_ended")` (`URLSearchParams` encoding). `LoginForm` reads `reason` with `useSyncExternalStore` (server snapshot `false`) and shows an info alert "Please log in again" that takes the focus. New texts `errors.session_expired`, `logout.button`, `logout.errorText`, `login.sessionEndedTitle`, `login.sessionEndedText`. No new package.
 - Reason: The developer chose option A for Q-1 to Q-9 on 2026-12-16. SCREENS §2.3 says every `401` ends the session. RULES has no rule on imports between `components/ui/` and `features/`. In `@supabase/auth-js` `_signOut`, scope `local` removes the local session before the request ("signing out of this device never depends on the network"), and a `401`, `403` or `404` answer counts as signed out; so the first Q-8 text "You are still logged in" would be wrong, and Q-8 was changed to show only a thrown error. SECURITY §4.2 says logout revokes the refresh token. No user-area layout exists yet, so the header holds the button.
 - Alternatives (all not chosen): Q-1: only `LogoutButton` and `useLogOut` now, mounted by the app-shell task, or a new `app/(user)/layout.tsx` now; Q-2: every feature hook handles `401` itself, or a wrapper hook `useApiQuery` for all features; Q-3: only `401 session_expired`, or every `401` plus `403 account_deleted` now; Q-4: the redirect only on user and admin routes with a list of public paths, or no status watcher, so a revoked session is noticed only at the next API call; Q-5: `/login?next=<current path>` also after the Logout button; Q-6: no message on the login page, or the `errors.session_expired` text kept in a memory-only store; Q-7: `signOut()` with the Supabase default scope `global`; Q-8: an error alert "You are still logged in" for every returned `error`, or navigating to `/login` even after a thrown error; Q-9: branch `feat/T-101-logout`.
+- Correction (2026-12-26, D-351): the login page no longer loads directly when the status changes; the app waits for the logout request first, at most 3 seconds. Both places call `endBrowserSession` (`lib/browser-logout.ts`) in place of `signOut`.
 - Details: SECURITY §4.2; SCREENS §1.1, §2.3, S-03; API_DESIGN §2.2, §3.3; TASKS T-101; MEMORY D-145, D-146, D-233, K-63
 
 #### D-235 · 2026-12-16 · Own not-found page
@@ -2222,6 +2223,21 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (not chosen): a picture package; a changed copy of the file after each edit (compressed more than once); the original with a warning; a table; "load more" in place of pages.
 - Details: `features/letters/letter-picture-edit.ts`, `letter-picture-drawing.ts`, `letter-upload-store.ts`, `letter-history.ts`, `components/LetterCutDialog.tsx`, `DeadlineBadge.tsx`, `LetterHistoryView.tsx`; `components/ui/ModalDialog.tsx`, `lib/calendar-days.ts`; `tests/e2e/upload-editing.spec.ts`, `letter-history.spec.ts`; SCREENS S-10, S-11; MEMORY D-147, D-225, D-328, D-329
 
+#### D-351 · 2026-12-26 · The app waits for the logout request before the login page loads (T-463)
+- Decision (reviewer), one function: `endBrowserSession` in `lib/browser-logout.ts` ends the session of this browser with scope `local` and remembers its running request. All eight places use it; an ESLint rule refuses a direct `signOut` in the app.
+- Decision (reviewer), order: Supabase removes the session from the browser, the caches and the chosen files are deleted at once, and only then the app waits. The login page loads when the request has ended, with any answer or error, or after 3 seconds.
+- Decision (reviewer), time limit: the function itself also waits at most 3 seconds, so no step hangs without a network.
+- Decision (reviewer), other cases: a logout in another tab, and a session that Supabase refused, lead to the login page at once. A logout that throws shows its error, as before.
+- Decision (reviewer), marks: the reason of the logout is read when the session ends, not after the waiting. Exactly one page load follows.
+- Decision (reviewer), text: the guard shows "You are being logged out …" and no content of the user.
+- Own choice, new session: if another tab logged in while this tab waited, `/dashboard` loads as a new page. The old page can belong to another user; the guards then decide where this user goes.
+- Own choice, several calls: calls before the session is removed share one request. If a second session ends while the page waits, only the last one loads a page.
+- Own choice, start of the 3 seconds before the page load: when the session is gone, not at the click, because auth-js may first refresh a token that is about to expire.
+- Reason: a page load ends the running requests of the page, so the logout request did not always reach the server.
+- Known limit: no retry and nothing stored for later (SECURITY §4.2).
+- Alternatives (not chosen): a new try after a failed request; storing the logout for later; the login page also for a user who has a new session.
+- Details: `lib/ExpiredSessionHandler.tsx`, `lib/session-end.ts`, `features/users/components/UserRouteGuard.tsx`; `tests/e2e/logout-requests.spec.ts` with real servers (`tests/e2e/support/real-servers.ts`); SECURITY §4.2; SCREENS §2.3; MEMORY D-234, D-237, D-292
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -2622,3 +2638,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-25 | 2.11 | K-115: solved by the new task T-461; §2.7: new numbers D-350 – D-369 for the user interface |
 | 2026-12-26 | 2.12 | K-115: a second way to two letters (a letter that arrives after the last look), also solved by T-461 |
 | 2026-12-26 | 2.13 | D-350 (rotate, cut, replace and drag the pages of a new letter; letter history, T-238, T-240) |
+| 2026-12-26 | 2.14 | D-351 (the app waits for the logout request before the login page loads, T-463); correction at D-234 |

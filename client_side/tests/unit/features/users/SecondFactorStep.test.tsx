@@ -6,7 +6,13 @@
  * and the API client are fakes, so no network call is made.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -304,4 +310,43 @@ describe("SecondFactorStep", () => {
     expect(fakes.signOut).toHaveBeenCalledExactlyOnceWith({ scope: "local" });
     expect(onLoggedIn).not.toHaveBeenCalled();
   });
+
+  it.each(["cancel", "failed_login"] as const)(
+    "test_%s_goes_on_after_three_seconds_without_a_network",
+    async (way) => {
+      // Arrange: the logout request never gets an answer.
+      vi.useFakeTimers();
+      const logoutRequest = Promise.withResolvers<{ error: null }>();
+      fakes.signOut.mockReturnValue(logoutRequest.promise);
+      fakes.requestApi.mockRejectedValue(new Error("Failed to fetch"));
+      const { onCancelled } = renderSecondFactorStep();
+      const hasGoneOn = () =>
+        way === "cancel"
+          ? onCancelled.mock.calls.length === 1
+          : screen.queryByText(loginTexts.apiErrorTitle) !== null;
+      try {
+        // Act
+        typeCode("123456");
+        fireEvent.click(
+          getButton(
+            way === "cancel"
+              ? loginTexts.secondFactorCancel
+              : loginTexts.secondFactorSubmit,
+          ),
+        );
+        await act(() => vi.advanceTimersByTimeAsync(2900));
+        expect(fakes.signOut).toHaveBeenCalledTimes(1);
+        expect(hasGoneOn()).toBe(false);
+        await act(() => vi.advanceTimersByTimeAsync(200));
+
+        // Assert
+        expect(hasGoneOn()).toBe(true);
+      } finally {
+        // The next test starts without a running logout.
+        logoutRequest.resolve({ error: null });
+        await vi.advanceTimersByTimeAsync(0);
+        vi.useRealTimers();
+      }
+    },
+  );
 });

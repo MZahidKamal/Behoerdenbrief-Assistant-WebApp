@@ -8,6 +8,7 @@ import { LoginFailedError } from "@/features/users/login-errors";
 import type { LoginFormValues } from "@/features/users/login-form-schema";
 import type { OwnAccount } from "@/features/users/login-redirect";
 import { readOwnAccountAfterLogin } from "@/features/users/read-own-account-after-login";
+import { endBrowserSession } from "@/lib/browser-logout";
 import { getSupabaseAuthClient } from "@/lib/supabase";
 
 /**
@@ -40,7 +41,7 @@ export function useLogIn() {
       const { data: assuranceLevel, error: assuranceLevelError } =
         await supabaseAuthClient.mfa.getAuthenticatorAssuranceLevel();
       if (assuranceLevelError) {
-        await supabaseAuthClient.signOut({ scope: "local" });
+        await endBrowserSession();
         throw new LoginFailedError(assuranceLevelError.status);
       }
       if (
@@ -50,10 +51,7 @@ export function useLogIn() {
         return null;
       }
 
-      return readOwnAccountAfterLogin(
-        supabaseAuthClient,
-        data.session.access_token,
-      );
+      return readOwnAccountAfterLogin(data.session.access_token);
     },
   });
 }
