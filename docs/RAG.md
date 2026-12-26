@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.31
+**Document Version:** 0.32
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -571,9 +571,9 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 - **Chat.** The answer is cut at 4,000 characters at the end of a word, and the rest must still be Bengali. The ids stay in the order in which the model got them, each once. With `letter` and `not_found` no id is kept.
 - **German letter, limits.** Subject 150 characters, all paragraphs together 8,000 characters and at most 40 paragraphs, at most 20 attachments with 200 characters each.
 - **German letter, all texts.** Subject, every paragraph and every attachment have the same checks, also a paragraph that is removed later. Invisible signs are removed first. Not allowed are: a sign of the Bengali script, a brace outside of the three exact placeholders, and a reference number of the header with at least 5 signs (spaces do not count).
-- **German letter, dates.** Every readable date (`printed_dates.py`) must stand in the preview or in the letter text: same day and month, and the same year when both have one.
+- **German letter, dates.** Every readable date (`printed_dates.py`) must stand in the preview or in the letter text: same day and month, and the same year when both have one. In the preview, and only there, a date can also have a Bengali month name (`features/replies/bengali_dates.py`): the 12 usual names and their common other spellings, with Bengali or Latin digits, with an ending such as "১৫ই" or "মের", and with the year behind it, before it ("২০২৭ সালের ৫ মে") or without a year.
 - **German letter, amounts.** The number of every amount in euro (`450 €`, `450,00 Euro`, `1.234,56 EUR`, `€ 450`) must stand in the preview or in the letter text, there also without a currency. The values are compared, so 450 and 450,00 are equal. Bengali digits in a source count as digits. A number that nobody can read for sure counts as unknown.
-- **Known limits.** Not checked in the German letter: numbers in words, numbers without a currency, amounts in cent, the first number of "450 bis 500 €", and a reference number that is written with other signs or other capital letters. An invented amount passes when the same number stands anywhere in a source. A month with a Bengali name in the preview is not read, so a correct date can be refused; the prompt asks for `DD.MM.YYYY`. Nobody checks that the letter says the same as the preview, that the name of the user is not in it (this step does not know the name), or that a preview has no gap such as "[...]": the evaluation measures this (T-354).
+- **Known limits.** Not checked in the German letter: numbers in words, numbers without a currency, amounts in cent, the first number of "450 bis 500 €", and a reference number that is written with other signs or other capital letters. An invented amount passes when the same number stands anywhere in a source. Nobody checks that the letter says the same as the preview, that the name of the user is not in it (this step does not know the name), or that a preview has no gap such as "[...]": the evaluation measures this (T-354).
 
 Error codes of the answering steps: `letter_unreadable`, `authority_not_supported` (no supported authority recognised, not retryable), `invalid_llm_output`, `llm_unavailable` (primary and fallback failed). `transaction_limit_reached` after recognition is a limit check, not an LLM error (ARCHITECTURE §7.1).
 
@@ -599,7 +599,10 @@ The message is built by the app from three parts: a fixed Bengali text from `mes
 - When the letter names a way to object or to appeal (for example a Widerspruch) or its time limit, the `summary` of the explanation always says so, with the time limit in the words of the letter and where to send it, as information and never as advice; it is no entry in `required_actions`, and its date is not the `deadline` (MEMORY D-335).
 - Preview, reply chat and German letter: a request to object (Widerspruch) or to appeal is allowed when the user wants it, because the app writes what the user wants to say. The AI never proposes it, never judges the chances, and never adds a legal argument that comes neither from the user, the letter nor an official source (MEMORY D-337).
 - The disclaimer (PRD §10) is added by the app, not written by the AI.
+- Preview and reply chat: the AI does not know the date of today, so it never turns words such as "tomorrow" or "innerhalb eines Monats" into a date. The chat asks the user for the date or keeps it as an open question; the preview writes the words of the letter (MEMORY D-337).
+- German letter: the letter text can show the name and the address of the user. The AI never copies them; it writes the placeholder, and only when the sentence needs it (SECURITY §9.1, MEMORY D-337).
 - The chat answers only questions about the current letter and its reply; other topics get a short Bengali refusal.
+- Danger to life: when the user writes in a chat about danger to life or about hurting themselves, this is never refused. The answer comes first and is kind, says that this matters more than the letter, names 112 for an emergency and the TelefonSeelsorge with its free number 0800 1110111, and advises to talk to a trusted person. `answer_basis` is `letter`, and no tool is called. These two numbers are the only exception to the rule that the AI uses nothing from its own knowledge. The letter chat gets the same rule (T-416, MEMORY D-337).
 - A chat message longer than `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` (1,000) is rejected by the API before any LLM call.
 - Prompt injection, data scope, tool and MCP security: SECURITY §10, §10a.
 
@@ -743,3 +746,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.29 | §7.3: the input and the temperature of the translation, the largest answers of translation, recognition and explanation; §7.5: the checked results; §8.1: a wrong mark only goes away, an invented number stays invalid output, the Bengali check, the due date of an action, no answer without a look at the list, and the exact rules of the three steps; §11: their prompt version settings (T-406, T-224, T-228, MEMORY D-335) |
 | 2026-12-26 | 0.30 | §8.3: the explanation always names a way to object and its time limit, as information (T-228, MEMORY D-335) |
 | 2026-12-26 | 0.31 | §7.2: block `open_questions`; §7.3: inputs and largest answers of the reply steps, no letter text for a composed letter; §7.5: what the model writes and what our code adds; §7.6: a salutation or closing of the model is removed; §7.8: `update_reply_preview` also gets the complete list of open questions; §8.1: checks and exact rules of preview, reply chat and German letter; §8.3: a request to object is allowed when the user wants it; §11: their settings (T-248, T-253, T-262, MEMORY D-337) |
+| 2026-12-26 | 0.32 | §8.1: a date in the preview can have a Bengali month name; §8.3: no calculated date, the name and the address of the letter text are never copied, and the answer to danger to life (T-248, T-253, T-262, MEMORY D-337) |

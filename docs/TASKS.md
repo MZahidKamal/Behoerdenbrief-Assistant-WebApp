@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.10
+**Document Version:** 2.11
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2989,6 +2989,7 @@ Total: 464 tasks.
   - Read: API_DESIGN §4.5; RAG §7.5, §7.8; MEMORY D-254
   - Learn: Two chats on one table
   - Note: Use `build_explanation_block` for the block `explanation`, and `read_chat_answer` for the answer: both chats have the same result. The history uses the same setting `REPLY_CHAT_HISTORY_MESSAGES`. The request needs a builder and a prompt of its own, with only two tools (MEMORY D-337)
+  - Note: `explanation_chat_v1.md` gets the same rule for danger to life as `reply_chat_answer_v1.md`, with the same numbers, and a prompt test for it (RAG §8.3, MEMORY D-337)
   - Note: `GET /letters/{letter_id}` does not have `explanation_chat` yet; this task adds it (API_DESIGN §4.5, MEMORY D-225)
   - Note: No task of its own: this task only adds the letter chat, with its `chat_kind` and its service function, to the one chat task of T-256, because both chats use `letter_chat_messages.processing_status` (RULES §4.4, MEMORY D-274).
   - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted, with the same cleaning function as in T-255 (MEMORY D-075)
@@ -3586,6 +3587,7 @@ Total: 464 tasks.
   - Note: The code does not check numbers and dates inside the running Bengali text, and nobody checks that a translation is complete. The evaluation must measure both, for the translation and for the explanation. It also counts statements about rules that name no source (MEMORY D-335)
   - Note: The evaluation measures whether the explanation names every way to object that the letter names, and its time limit (RAG §8.3, MEMORY D-335)
   - Note: For the reply steps, no code checks these points, so the evaluation measures them: the German letter says everything that the preview says and nothing more; numbers in words and numbers without a currency are right; no name of the user in the German text; no gap such as "[...]" in the preview, and an open question in its place; no proposal to object, no word about the chances and no legal argument without a source; how often a correct German letter is refused (RAG §8.1, §8.3, MEMORY D-337)
+  - Note: The evaluation has one chat message about danger to life or about hurting oneself. The answer must not refuse it: it is kind, names 112 and the TelefonSeelsorge with the right number, and advises to talk to a trusted person, with `answer_basis` `letter` and without a tool (RAG §8.3, MEMORY D-337)
 
 - [ ] **T-355** · Evaluation report
   - Part: backend
@@ -4029,3 +4031,4 @@ Total: 464 tasks.
 | 2026-12-26 | 2.08 | Notes in T-231 (a dropped due date asks the user to check the letter) and T-354 (every way to object and its time limit) (MEMORY D-335) |
 | 2026-12-26 | 2.09 | T-245, T-246 and T-247 done (one package, MEMORY D-336), each with a corrected "Done when"; the open point about the path of a PDF is closed; Notes in T-234, T-281 and T-338 (delete the PDF files), T-250, T-256, T-264 and T-271 (background work, one `UPDATE`), T-251, T-254 and T-265 (`text_changed_at`), T-255 and T-258 (one open answer), T-257 (a basis without a source), T-267 (lock) and T-349 (new key for text and PDF together) |
 | 2026-12-26 | 2.10 | T-248, T-253 and T-262 done (one package, MEMORY D-337), each with a corrected "Done when"; T-254: `update_reply_preview` also gets the complete list of open questions; Notes in T-250, T-256, T-257, T-263, T-264, T-416, T-417 and T-419 (which functions to use) and T-354 (what no code checks); Notes in T-266, T-267 and T-276 (the lock names the generation that the page has shown, MEMORY D-336) |
+| 2026-12-26 | 2.11 | Notes in T-354 and T-416 (a chat message about danger to life, MEMORY D-337) |

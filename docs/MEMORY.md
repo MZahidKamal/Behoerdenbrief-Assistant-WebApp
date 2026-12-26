@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.31
+**Document Version:** 2.32
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1456,15 +1456,18 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), chat basis: an unknown basis is invalid output, because no value is a careful choice. `official_sources` or `both` needs a known id (D-336); `letter` and `not_found` keep none.
 - Decision (reviewer), German letter: the user may not be able to read it, so one wrong value refuses the whole letter. Not allowed are a Bengali sign, any other brace than the three placeholders, a reference number of the header with at least 5 signs, a date or a euro amount that stands neither in the preview nor in the letter text, and an empty or too long text. The checks run before the placeholders are filled, and our code finds the used ones.
 - Decision (reviewer), template: a paragraph that is only a salutation or only a closing is removed, because the template prints both. The log has only the count.
+- Decision (reviewer), month names: a correct date must not be refused, because then the draft of the user can fail again and again. So a date in the preview, and only there, can have a Bengali month name (`features/replies/bengali_dates.py`). `printed_dates.py` and the checks of the letter reading do not change, and the prompt still asks for `DD.MM.YYYY`.
+- Decision (reviewer), today: the model does not know the date of today, so the preview and the chat never turn words such as "tomorrow" or "innerhalb eines Monats" into a date.
+- Decision (reviewer), name and address: the letter text can show them. The German letter never copies them and uses the placeholder, only when the sentence needs it.
+- Decision (reviewer), danger to life: a chat message about it is never refused. The answer is kind and comes first, names 112 and the TelefonSeelsorge, and advises to talk to a trusted person; basis `letter`, no tool. This is the only exception to "nothing from your own knowledge". Source of the free number 0800 1110111: https://www.telefonseelsorge.de/, read on 2026-12-26; the page also names 0800 1110222 and 116 123.
 - Built, limits: preview 6,000 characters (two pages); open question 300; chat answer 4,000 (like the summary), cut at a word end; subject 150 (two printed lines); body 8,000 (a third more than the preview) and 40 paragraphs; 20 attachments with 200 characters each.
 - Built, output tokens: preview 16,000, chat 16,000 for each round, German letter 12,000. Temperatures: 0.2, 0.4 and 0.2.
 - Built, comparison: values are compared, not texts, so "৪৫০ ইউরো", 450 and 450,00 EUR are equal. A source is read generously and the German letter strictly: a wrong refusal costs a second try, a wrong amount harms the user. A paragraph that is removed later is checked too.
 - Built, empty preview: a composed letter starts without a preview (T-419), so the chat leaves out this block, and its prompt says what this means. The German letter without a preview is a mistake in our code.
-- Tested: 1,500 random German letters and 500 random chat answers gave the same result as a simple model in plain Python; each rare case occurred at least 20 times. 32 of 32 mutations were caught.
+- Tested: 1,500 random German letters and 500 random chat answers gave the same result as a simple model in plain Python; each rare case occurred at least 20 times. 34 of 34 mutations were caught, two of them for the Bengali month names.
 - Measured on 2026-12-26, worst answers found: preview 0.11 seconds, chat 0.03, German letter 0.46 with a letter of 60,000 characters (developer computer).
 - Known limit, German letter: numbers in words, numbers without a currency, amounts in cent, the first number of a range, and a reference number with other signs or other capital letters are not checked. An invented amount passes when the same number stands anywhere in a source.
 - Known limit, meaning: no code checks that the letter says the same as the preview, that a preview has no gap such as "[...]", or that the name of the user is not in the German text. The evaluation measures this (T-354); T-263 knows the name.
-- Known limit, month names: a Bengali month name in the preview is not read, so a correct date can be refused. The prompt asks for `DD.MM.YYYY`.
 - Not proven before T-150 and T-151: both providers accept the JSON schemas, the output tokens and the quality of the prompts.
 - Reason: Decisions in the task prompt and the tests of the package. The German letter goes to an authority in the name of the user.
 - Alternatives (all not chosen): a chat tool with the preview text only; the basis changed by the code; a wrong value removed from the German letter; a too long preview cut; `used_placeholders` written by the model.
@@ -2890,3 +2893,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.29 | D-335: a way to object is always named in the summary, and a dropped due date asks the user to check the letter (T-228, T-231) |
 | 2026-12-26 | 2.30 | D-336 (the three reply tables, what may change in a locked version, and the reply values of the history, T-245 – T-247) |
 | 2026-12-26 | 2.31 | D-337 (prompts and answer checks of the reply preview, the reply chat and the German letter, T-248, T-253, T-262); D-336: the lock names the generation that the page has shown, and two known limits stand on two lines |
+| 2026-12-26 | 2.32 | D-337: Bengali month names in the preview, no calculated date, name and address of the letter text, danger to life with the source of the number (T-248, T-253, T-262) |
