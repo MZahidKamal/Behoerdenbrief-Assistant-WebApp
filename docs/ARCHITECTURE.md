@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.28
+**Document Version:** 1.29
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -561,7 +561,8 @@ Worker:       PDF:  load the file → malware scan → count the pages → extra
               → URL: next_crawl_at set from the global re-crawl interval
 
 Failure:      infected → all chunks and the hash deleted, in the transaction of the status
-              URL → next_crawl_at = in 1 day, after embedding_failed in 7 days
+              URL → next_crawl_at = in 1 day; in 7 days when the run has used tokens
+                    or ended with embedding_failed
 
 Index again:  Admin clicks "re-index" (every type) → pending → index_knowledge_source
               Celery Beat (hourly) → recrawl_due_sources → at most 5 due URL sources → pending
@@ -1142,7 +1143,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 | Seed data | `python -m app.command_line seed_initial_data` (DATA_MODEL §12) |
 | Missing trials | `python -m app.command_line start_missing_trials` (complete accounts without a trial get one; §7.6) |
 | Key rotation | `python -m app.command_line start_reencryption` (enqueues `reencrypt_with_current_key`) |
-| Re-index | `python -m app.command_line reindex_all_sources` (every source is embedded again, and this costs money; RAG §10) |
+| Re-index | `python -m app.command_line reindex_all_sources` (every source is embedded again, and this costs money; not on a live system before letters have their own worker or queue; RAG §10) |
 | RAG evaluation | `python -m app.command_line run_rag_evaluation --dataset <path>` (RAG §9) |
 | Admin role | `python -m app.command_line promote_user_to_admin --email <email>` |
 | OpenAPI export | `python -m app.command_line export_openapi_schema` (writes `client_side/lib/api/openapi.json` for type generation, RULES §5) |
@@ -1478,3 +1479,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-26 | 1.26 | §4.1: `integrations/embeddings/`; §4.2: `pdf_extraction.py` and `embedding.py` of `knowledge/` (T-178, T-182, T-183, MEMORY D-079) |
 | 2026-12-26 | 1.27 | §4.2, §4.3, §7.3: one task `index_knowledge_source` instead of `ingest_source` and `crawl_source`, sent after the commit, and its way from the file to the chunks; §7.9: its time limit with the sum, the failure function, changed content; §11: default of `EMBEDDING_MODEL` (T-184 – T-186, MEMORY D-330) |
 | 2026-12-26 | 1.28 | §4.3, §7.3, §9.2: one daily job `delete_unused_source_files` instead of a task `delete_source_files` for each file, the hourly job, `reindex` and the command; §7.9: what the failure function of the indexing does; §12.2: the command costs money (T-187 – T-190, MEMORY D-331) |
+| 2026-12-26 | 1.29 | §7.3: 7 days until the next try after a failed run that has used tokens; §12.2: the command is not for a live system before letters have their own worker or queue (T-188, T-190, MEMORY D-331) |

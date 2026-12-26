@@ -175,7 +175,9 @@ sources must be indexed again:
 `docker compose exec server python -m app.command_line reindex_all_sources`.
 **This embeds every source again and costs money** with a real provider. It
 asks no question and prints only numbers; the worker starts about 15 to 20
-minutes later (RAG §10, MEMORY D-331).
+minutes later (RAG §10, MEMORY D-331). **Do not use it on a live system before
+letters have their own worker or queue:** up to 100 sources stand in the queue
+before the next letter (TASKS T-219, MEMORY K-98).
 
 The malware scanner starts with the other services too (MEMORY D-214).
 `clamav-updater` downloads the virus signatures (about 110 MB) at the first

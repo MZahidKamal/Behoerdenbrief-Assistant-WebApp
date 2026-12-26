@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.00
+**Document Version:** 2.01
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2037,7 +2037,7 @@ Total: 464 tasks.
   - Depends on: T-186, T-125, T-174
   - Read: RAG §10; ARCHITECTURE §4
   - Learn: Periodic refresh of knowledge
-  - Note: Done on 2026-12-26: at most 5 pages in one run, the oldest first. After a final failure the next try is in 1 day, after `embedding_failed` in 7 days. In the same package: `embedding_model` in the change check, an infected source loses its chunks, and a linked PDF is kept for at most 30 days (RAG §4, §10, MEMORY D-331)
+  - Note: Done on 2026-12-26: at most 5 pages in one run, the oldest first. After a final failure the next try is in 1 day, but in 7 days when the run has used tokens or ended with `embedding_failed`. In the same package: `embedding_model` in the change check, an infected source loses its chunks, and a linked PDF is kept for at most 30 days (RAG §4, §10, MEMORY D-331)
 
 - [x] **T-189** · Admin: re-index now
   - Part: backend
@@ -2053,7 +2053,7 @@ Total: 464 tasks.
   - Depends on: T-189, T-027
   - Read: RAG §10
   - Learn: Rebuilding an index after a change
-  - Note: Done on 2026-12-26: it clears `content_hash`, leaves out and counts the sources that are `processing`, needs no Redis and says that it costs money. Old vectors stay out of the search by `embedding_model`, which T-195 builds (MEMORY D-331)
+  - Note: Done on 2026-12-26: it clears `content_hash`, leaves out and counts the sources that are `processing`, needs no Redis and says that it costs money. It must not be used on a live system before letters have their own worker or queue (T-219). Old vectors stay out of the search by `embedding_model`, which T-195 builds (MEMORY D-331)
 
 - [ ] **T-191** **[Check K-36, K-37]** · Terms of use and robots.txt of the seed sites
   - Part: other
@@ -2352,7 +2352,7 @@ Total: 464 tasks.
   - Depends on: T-216, T-138, T-135
   - Read: ARCHITECTURE §7.1 step 7a
   - Learn: Multi-step tasks with status updates
-  - Note: Before the launch, letters need their own worker process or their own queue. One crawl can hold one of the two worker processes for up to 28 minutes. The hourly job starts at most 5 web pages, but `reindex_all_sources` can start up to 100 sources at once, and the letters wait behind them (MEMORY D-331, K-98)
+  - Note: Before the launch, letters need their own worker process or their own queue. One crawl can hold one of the two worker processes for up to 28 minutes. The hourly job starts at most 5 web pages, but after `reindex_all_sources` up to 100 sources stand in the queue before the next letter. So the command must not be used on a live system before letters have their own worker or queue (MEMORY D-331, K-98)
   - Note: `process_letter` is now a placeholder in `features/letters/tasks.py`: it has its final name and argument, changes nothing and is not made with `create_background_task`. So all uploaded letters stay `queued`. This task replaces it and registers the kind of work; then the job for stuck work also sends the letters that wait since before (MEMORY D-225)
   - Note: A letter whose upload failed and could not be cleaned up stays `queued`, and one or more of its files are missing in the storage. This task ends such a letter with `internal_error`, not with a retry without end; its transaction then becomes `failed` and does not count (MEMORY D-225)
   - Note: A letter without `files_stored_at` has no complete files (T-461). While it is younger than `LONGEST_UPLOAD_DURATION`, its upload can still run, so the job for stuck work leaves it alone; an older one is ended as in the Note above. Exception: letters from before T-461 have no `files_stored_at` either, although they are complete. Decide here how they are told apart, for example by filling the column once in a migration (MEMORY D-227)
@@ -3965,3 +3965,4 @@ Total: 464 tasks.
 | 2026-12-26 | 1.98 | T-184, T-185 and T-186 done (one package, one task `index_knowledge_source`, MEMORY D-330); Notes in T-149 and T-190 (clear `content_hash` after a change of the embedding model), T-188 (failed sources stay due) and T-195 (which sources the search uses, MEMORY K-120) |
 | 2026-12-26 | 1.99 | K-120 decided: "Done when" and Notes of T-195, "searchable sources" in T-197, T-223 and T-289; Notes in T-190 (old vectors) and T-201 (sources that have failed for a long time) |
 | 2026-12-26 | 2.00 | T-187, T-188, T-189 and T-190 done (one package, MEMORY D-331); T-187 has a new title and "Done when" (one daily job); Notes in T-149, T-192, T-195 (only vectors of the current model, age limit), T-201 and T-219 (own worker process or queue for letters) |
+| 2026-12-26 | 2.01 | Notes in T-188 (7 days after a failed run that has used tokens), T-190 and T-219 (`reindex_all_sources` not on a live system before letters have their own worker or queue) (MEMORY D-331) |
