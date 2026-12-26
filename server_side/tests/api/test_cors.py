@@ -102,6 +102,7 @@ async def test_preflight_returns_200_with_rules_when_origin_is_allowed(
     allowed_headers = response.headers["access-control-allow-headers"].lower()
     assert "authorization" in allowed_headers
     assert "content-type" in allowed_headers
+    assert "idempotency-key" in allowed_headers
 
 
 async def test_preflight_has_security_headers_when_origin_is_allowed(

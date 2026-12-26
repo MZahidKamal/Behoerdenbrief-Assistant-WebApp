@@ -50,6 +50,7 @@ from tests.support.letter_requests import (
     list_saved_pages,
     read_upload_state,
     save_letter_user,
+    with_upload_key,
 )
 from tests.support.observed_storage_adapter import ObservedStorageAdapter
 from tests.support.pdf_samples import build_pdf, build_pdf_objects, write_pdf
@@ -91,7 +92,9 @@ async def test_upload_letter_saves_the_letter_and_returns_it(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=build_page_files(*contents), headers=header
+        LETTERS_ROUTE_PATH,
+        files=build_page_files(*contents),
+        headers=with_upload_key(header),
     )
 
     # Assert: the exact answer, so an internal value can never be added to it.
@@ -157,7 +160,9 @@ async def test_upload_letter_stores_every_file_encrypted_for_its_own_path(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=build_page_files(*contents), headers=header
+        LETTERS_ROUTE_PATH,
+        files=build_page_files(*contents),
+        headers=with_upload_key(header),
     )
 
     # Assert: the paths of the rows, in the folder of the user and the letter.
@@ -204,19 +209,23 @@ async def test_upload_letter_never_writes_to_the_disk(
     # Arrange: the first request loads everything that Python loads only once.
     _, header = await save_letter_user(test_database_engine, signing_key)
     await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=build_page_files(JPEG_START), headers=header
+        LETTERS_ROUTE_PATH,
+        files=build_page_files(JPEG_START),
+        headers=with_upload_key(header),
     )
     big_page = JPEG_START + bytes(3 * MEGABYTE)
 
     # Act: one good upload, and one that is refused after it was read.
     with refuse_disk_writes() as refused_paths:
         response = await server_error_client.post(
-            LETTERS_ROUTE_PATH, files=build_page_files(*[big_page] * 3), headers=header
+            LETTERS_ROUTE_PATH,
+            files=build_page_files(*[big_page] * 3),
+            headers=with_upload_key(header),
         )
         refused_response = await server_error_client.post(
             LETTERS_ROUTE_PATH,
             files=build_page_files(big_page, b"x" * MEGABYTE * 2),
-            headers=header,
+            headers=with_upload_key(header),
         )
 
     # Assert
@@ -249,7 +258,7 @@ async def test_upload_letter_sends_the_task_only_after_the_commit(
     response = await server_error_client.post(
         LETTERS_ROUTE_PATH,
         files=build_page_files(JPEG_START, PNG_START),
-        headers=header,
+        headers=with_upload_key(header),
     )
 
     # Assert: the worker would find the letter and all of its files.
@@ -262,7 +271,7 @@ async def _send_unread_body(
 ) -> tuple[httpx.Response, ObservedBody]:
     body = ObservedBody([GOOD_FORM])
     response = await client.post(
-        LETTERS_ROUTE_PATH, content=body, headers=header | FORM_HEADER
+        LETTERS_ROUTE_PATH, content=body, headers=with_upload_key(header) | FORM_HEADER
     )
     return response, body
 
@@ -431,7 +440,9 @@ async def test_upload_letter_refuses_wrong_files_and_names_the_position(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=build_page_files(*contents), headers=header
+        LETTERS_ROUTE_PATH,
+        files=build_page_files(*contents),
+        headers=with_upload_key(header),
     )
 
     # Assert
@@ -455,7 +466,9 @@ async def test_upload_letter_accepts_ten_files(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=build_page_files(*[JPEG_START] * 10), headers=header
+        LETTERS_ROUTE_PATH,
+        files=build_page_files(*[JPEG_START] * 10),
+        headers=with_upload_key(header),
     )
 
     # Assert
@@ -479,14 +492,14 @@ async def test_upload_letter_accepts_exactly_10_megabytes_and_no_byte_more(
     largest_response = await server_error_client.post(
         LETTERS_ROUTE_PATH,
         files=build_page_files(build_pdf_with_exact_size(TEN_MEGABYTES)),
-        headers=header,
+        headers=with_upload_key(header),
     )
     too_large_response = await server_error_client.post(
         LETTERS_ROUTE_PATH,
         files=build_page_files(
             JPEG_START, build_pdf_with_exact_size(TEN_MEGABYTES + 1)
         ),
-        headers=header,
+        headers=with_upload_key(header),
     )
 
     # Assert
@@ -514,7 +527,7 @@ async def test_upload_letter_stops_a_long_request_without_a_length(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, content=body, headers=header | FORM_HEADER
+        LETTERS_ROUTE_PATH, content=body, headers=with_upload_key(header) | FORM_HEADER
     )
 
     # Assert: reading stopped directly after 30 MB.
@@ -561,7 +574,7 @@ async def test_upload_letter_returns_422_with_a_pointer_for_a_wrong_form(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, content=body, headers=header | FORM_HEADER
+        LETTERS_ROUTE_PATH, content=body, headers=with_upload_key(header) | FORM_HEADER
     )
 
     # Assert
@@ -592,7 +605,7 @@ async def test_upload_letter_returns_400_for_a_broken_form(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, content=body, headers=header | FORM_HEADER
+        LETTERS_ROUTE_PATH, content=body, headers=with_upload_key(header) | FORM_HEADER
     )
 
     # Assert
@@ -618,13 +631,15 @@ async def test_upload_letter_returns_403_when_the_monthly_limit_is_used_up(
 
     # Act: a wrong file is named first, also when the limit is used up.
     first_response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=files, headers=header
+        LETTERS_ROUTE_PATH, files=files, headers=with_upload_key(header)
     )
     second_response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=files, headers=header
+        LETTERS_ROUTE_PATH, files=files, headers=with_upload_key(header)
     )
     wrong_file_response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=build_page_files(b"Text"), headers=header
+        LETTERS_ROUTE_PATH,
+        files=build_page_files(b"Text"),
+        headers=with_upload_key(header),
     )
 
     # Assert
@@ -657,7 +672,9 @@ async def test_upload_letter_passes_a_limit_per_authority(
     # Act
     responses = [
         await server_error_client.post(
-            LETTERS_ROUTE_PATH, files=build_page_files(JPEG_START), headers=header
+            LETTERS_ROUTE_PATH,
+            files=build_page_files(JPEG_START),
+            headers=with_upload_key(header),
         )
         for _ in range(2)
     ]
@@ -682,7 +699,9 @@ async def test_upload_letter_never_uses_name_type_and_content_of_a_file(
     async def _send(content: bytes) -> httpx.Response:
         file_part = (name_and_type[0], content, name_and_type[1])
         return await server_error_client.post(
-            LETTERS_ROUTE_PATH, files=[("pages", file_part)], headers=header
+            LETTERS_ROUTE_PATH,
+            files=[("pages", file_part)],
+            headers=with_upload_key(header),
         )
 
     # Act: a good file, a refused one, and one that cannot be stored.
@@ -721,7 +740,9 @@ async def test_upload_letter_uses_the_app_clock_for_the_month(
 
     # Act
     await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=build_page_files(JPEG_START), headers=header
+        LETTERS_ROUTE_PATH,
+        files=build_page_files(JPEG_START),
+        headers=with_upload_key(header),
     )
 
     # Assert: the start has the time of the limit check, which used the clock.

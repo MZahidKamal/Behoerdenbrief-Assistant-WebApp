@@ -4,7 +4,7 @@ The values match the CHECK constraints of the tables. Tests compare them with
 the database (`tests/integration/features/letters/`).
 """
 
-from datetime import date
+from datetime import date, timedelta
 from enum import StrEnum
 from typing import Final
 
@@ -109,6 +109,15 @@ LETTER_BODY_TIMEOUT_SECONDS: Final = 120.0
 # The time to encrypt and store all files of one upload together. The adapter
 # has its own limit per file, and ten slow files would add up.
 LETTER_STORAGE_TIMEOUT_SECONDS: Final = 120.0
+
+# The header with the random key of an upload (API_DESIGN §4.5). A second
+# request with the same key gets the letter of the first one.
+UPLOAD_KEY_HEADER_NAME: Final = "Idempotency-Key"
+
+# A letter without its files is older than this only when the server died during
+# the upload. A running upload needs at most 2 minutes to store its files and 1
+# minute to delete them after a failure; 1 minute is in reserve.
+LONGEST_UPLOAD_DURATION: Final = timedelta(minutes=4)
 
 # The full name of the background task. The service cannot import it from
 # `tasks.py`, because that module imports the worker.

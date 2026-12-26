@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.52
+**Document Version:** 0.53
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -189,6 +189,7 @@ Letters (T-215, T-216, MEMORY D-225):
 - The access checks and the upload rate limit come before the first byte of the body. A stranger, a read-only account and a user over the limit cannot make the server read a file.
 - While the body arrives or the request waits for an upload place, it holds no database connection and no lock, so slow clients cannot use up the connections.
 - The files are in memory, so only a few uploads run at the same time (§11). The whole body must arrive within 120 seconds, also when the client sends a little all the time. After that the answer is `400 request_timeout` and nothing is saved. The status is 400 on purpose: with the status for a timeout, a browser sends the whole upload again by itself, so one slow upload would take a place twice (MEMORY D-226).
+- The key of an upload (`Idempotency-Key`) is random and says nothing about the user or the letter. It counts only together with the logged-in user: the key of somebody else has no effect and no answer shows that it exists. It is never written into a log or an error report; in the access log the filter `upload_key` is `***`. The database gives no error for a taken key, because its error text shows the values (MEMORY D-227).
 - An original page is given out only when the state of the letter proves the malware scan. The rule is in one function, `is_letter_scanned`; a state that it does not know counts as not scanned. The states: API_DESIGN §4.5 (MEMORY D-226).
 - The form may have only the field `pages`. Reading stops at the first wrong part and at the 11th file. A form whose end never arrives is refused, so no letter silently loses its last page.
 - The file name and the content type of the client are never used, stored, logged or returned. The library that reads the form writes no log lines, because its lines can hold parts of the body.
@@ -339,7 +340,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 
 | Area | Rule |
 |---|---|
-| CORS | Only `CORS_ALLOWED_ORIGINS` (frontend URLs); no wildcard. Each origin is exactly `http(s)://host[:port]`; methods `GET, POST, PATCH, DELETE`; request headers `Authorization, Content-Type`; exposed header `Retry-After`; no credentials (Bearer tokens, no cookies); the `500` handler adds the permission itself, because it runs outside all middleware (MEMORY D-112) |
+| CORS | Only `CORS_ALLOWED_ORIGINS` (frontend URLs); no wildcard. Each origin is exactly `http(s)://host[:port]`; methods `GET, POST, PATCH, DELETE`; request headers `Authorization, Content-Type, Idempotency-Key`; exposed header `Retry-After`; no credentials (Bearer tokens, no cookies); the `500` handler adds the permission itself, because it runs outside all middleware (MEMORY D-112) |
 | Security headers (frontend and API) | `Strict-Transport-Security`, `Content-Security-Policy` (no inline scripts except Next.js requirements, no third-party scripts except Stripe redirect and Sentry), `X-Content-Type-Options: nosniff`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` (camera only for the app itself), `frame-ancestors 'none'`; the frontend CSP allows the API origin as a frame source for the PDF preview |
 | API header values | `Strict-Transport-Security: max-age=63072000; includeSubDomains` (no `preload`); `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`, except on Swagger UI (`/docs`, `/docs/oauth2-redirect`, only outside production); exception: successful inline responses of `GET /downloads/{download_token}` send `default-src 'none'; frame-ancestors <origin of FRONTEND_BASE_URL>` (scheme, host and port); attachment downloads, errors and every other response keep `'none'`. The middleware decides this itself; a route cannot ask for it (MEMORY D-059, D-215); `Permissions-Policy: camera=(), microphone=(), geolocation=()`; set by one middleware, and by the `500` handler, which runs outside all middleware (MEMORY D-111) |
 | CSRF | The API uses Bearer tokens, not cookies, so classic CSRF does not apply; the webhook uses Stripe signatures |
@@ -539,3 +540,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-25 | 0.50 | §8: 120 seconds for the body of an upload, an original page only after the malware scan; §11: letter uploads at the same time (T-235, MEMORY D-226) |
 | 2026-12-26 | 0.51 | §4.2: what the logout does, how long it waits, and its known limit (T-463, MEMORY D-351) |
 | 2026-12-26 | 0.52 | §4.2: the known limit of the logout also covers a device with a wrong clock (T-463) |
+| 2026-12-26 | 0.53 | §8: the key of an upload counts only for its own user and is never logged; §12: request header `Idempotency-Key` allowed (T-461, MEMORY D-227) |

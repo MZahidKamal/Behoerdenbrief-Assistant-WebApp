@@ -6,10 +6,8 @@ Redis is needed. The files are encrypted with the invented test key. Every id
 and every file content is invented. No request has a login.
 """
 
-import asyncio
 import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
 from uuid import UUID
@@ -17,7 +15,6 @@ from uuid import UUID
 import allure
 import httpx
 import pytest
-import uvicorn
 from fastapi import FastAPI, Response
 
 from app.core.config import load_settings
@@ -38,6 +35,7 @@ from tests.support.in_memory_rate_limit_counter_store import (
 )
 from tests.support.logging_state import keep_logging_state
 from tests.support.manual_clock import ManualClock
+from tests.support.real_server import run_real_server
 
 pytestmark = [allure.feature("downloads")]
 
@@ -518,32 +516,6 @@ async def test_download_file_returns_429_and_keeps_token_when_limit_is_passed(
 # --- No token in the logs -----------------------------------------------------
 
 
-@asynccontextmanager
-async def _run_real_server(application: FastAPI) -> AsyncIterator[str]:
-    # A real Uvicorn on a free port, because only Uvicorn writes the access
-    # line and the traceback of an unexpected error.
-    server = uvicorn.Server(
-        uvicorn.Config(
-            application,
-            host="127.0.0.1",
-            port=0,
-            log_config=None,
-            log_level="debug",
-            lifespan="off",
-        )
-    )
-    server_task = asyncio.create_task(server.serve())
-    try:
-        async with asyncio.timeout(10):
-            while not server.started:
-                await asyncio.sleep(0.01)
-        port = server.servers[0].sockets[0].getsockname()[1]
-        yield f"http://127.0.0.1:{port}"
-    finally:
-        server.should_exit = True
-        await server_task
-
-
 async def test_log_has_no_token_when_downloads_succeed_and_fail(
     download_app: DownloadTestApp, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -561,7 +533,7 @@ async def test_log_has_no_token_when_downloads_succeed_and_fail(
     with keep_logging_state():
         configure_logging(settings)
         async with (
-            _run_real_server(application) as address,
+            run_real_server(application) as address,
             httpx.AsyncClient(base_url=address, trust_env=False) as client,
         ):
             responses = [

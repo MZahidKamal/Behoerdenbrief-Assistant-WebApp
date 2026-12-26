@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.94
+**Document Version:** 1.95
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2334,6 +2334,7 @@ Total: 464 tasks.
   - Learn: Multi-step tasks with status updates
   - Note: `process_letter` is now a placeholder in `features/letters/tasks.py`: it has its final name and argument, changes nothing and is not made with `create_background_task`. So all uploaded letters stay `queued`. This task replaces it and registers the kind of work; then the job for stuck work also sends the letters that wait since before (MEMORY D-225)
   - Note: A letter whose upload failed and could not be cleaned up stays `queued`, and one or more of its files are missing in the storage. This task ends such a letter with `internal_error`, not with a retry without end; its transaction then becomes `failed` and does not count (MEMORY D-225)
+  - Note: A letter without `files_stored_at` has no complete files (T-461). While it is younger than `LONGEST_UPLOAD_DURATION`, its upload can still run, so the job for stuck work leaves it alone; an older one is ended as in the Note above. Exception: letters from before T-461 have no `files_stored_at` either, although they are complete. Decide here how they are told apart, for example by filling the column once in a migration (MEMORY D-227)
   - Note: The page `/letters` loads its list again every few seconds while a letter on it is `queued` or `processing`. Until this task all letters stay `queued`, so an open page does this all the time (T-240)
   - Note: The view of an original page trusts `is_letter_scanned` in `features/letters/service.py`: it reads from the status, the step and the error code whether all pages have passed the scan. If this task changes when a file counts as scanned, for example with a new step or error code, or a step `reading` before the end of the scan, it changes this function too (MEMORY D-226)
   - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
@@ -2485,6 +2486,7 @@ Total: 464 tasks.
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.4
   - Learn: Safe deletion while work is running
   - Note: The letter can be deleted while its upload still stores files. The upload looks for its letter again at the end, deletes all its files when the letter is gone and answers `404 not_found`. So the deletion here needs no lock against the upload (MEMORY D-225)
+  - Note: The key of the upload is a column of the letter and disappears with it. An upload with this key after the deletion makes a new letter, which counts again. So the row must really be deleted here; a row that stays with its key would give back the deleted letter (MEMORY D-227)
 
 - [ ] **T-413** · Deletion and export of headers, translations and cases
   - Part: backend
@@ -2546,15 +2548,16 @@ Total: 464 tasks.
   - Note: Chrome shows an early answer of the server only after it has sent the whole body, or after the connection is closed. So the page needs its own time limit for an upload and must not wait only for the answer of the server (MEMORY D-226)
   - Note: Done on 2026-12-25 (MEMORY D-329): sending with progress, own time limits and the check after an unknown result. Open: a browser can send an upload a second time by itself (MEMORY K-115); T-461 solves it
 
-- [ ] **T-461** · Backend and frontend: one click makes one letter
+- [x] **T-461** · Backend and frontend: one click makes one letter
   - Part: backend
-  - Done when: One click on "Send" gives at most one letter, also when the browser sends the upload twice. The page creates one random key and sends it with the upload. After "not arrived" or an unknown result, the next click with the same files in the same order uses the same key again; only a changed list or a clear refusal by the server gives a new key. The server stores the key per user: the same key of the same user returns the letter that already exists, creates no second letter, stores no second set of files and does not count for the monthly limit again; the same key of another user has no effect on the first user. Two requests with the same key at the same time also give only one letter, enforced by the database and not only by a check in the code. Tests for each of these rules, and one for a letter that reaches the list only after the last look
+  - Done when: One click on "Send" gives at most one letter, also when the browser sends the upload twice. The page creates one random key and sends it with the upload. After "not arrived" or an unknown result, the next click with the same files in the same order uses the same key again; only a changed list, an arrived letter or a logout gives a new key. A refusal keeps it, because the server stores nothing under a refused key. The server stores the key per user: the same key of the same user returns the letter that already exists, creates no second letter, stores no second set of files and does not count for the monthly limit again; the same key of another user has no effect on the first user. Two requests with the same key at the same time also give only one letter, enforced by the database and not only by a check in the code. Tests for each of these rules, and one for a letter that reaches the list only after the last look
   - Depends on: T-239
   - Read: MEMORY K-115, D-225, D-226, D-329; API_DESIGN §1.9, §4.5; DATA_MODEL §5; PRD B-07; SECURITY §8, §11
   - Learn: Requests that are safe to send twice (idempotency)
   - Note: High risk; must be done before the launch
-  - Note: To decide in this task: how long a key is kept, and how it is deleted with the letter and the account
-  - Note: To check in this task: whether the look at `GET /letters` after a lost connection can become simpler, and whether it can then tell a letter from another device apart
+  - Note: Decided: the key is a column of the letter, so it lives as long as the letter and is deleted with it, also when the account is deleted
+  - Note: Done on 2026-12-26 (MEMORY D-227). Known limits there: a changed list after "not arrived", and dead uploads that count until T-219
+  - Note: Checked: the look after a lost connection now asks with the key. It is simpler, and a letter from another device is never taken for this one
 
 - [x] **T-240** · Frontend: letter history
   - Part: frontend
@@ -3934,3 +3937,4 @@ Total: 464 tasks.
 | 2026-12-26 | 1.92 | Notes in T-135 (cut dialog in the hand check with a real iPhone) and T-322 (two E2E files that list the menu items) |
 | 2026-12-26 | 1.93 | New task T-463 (the logout request reaches the server) in M05, done in the same package (MEMORY D-351); 463 tasks |
 | 2026-12-26 | 1.94 | New task T-464 (a logout never leaves the page waiting, high risk, before the launch) in M05, linked in the launch checklist T-382; 464 tasks |
+| 2026-12-26 | 1.95 | T-461 done (MEMORY D-227): a refusal keeps the key; Notes in T-219 (a letter without `files_stored_at`) and T-234 (the key goes with the letter) |

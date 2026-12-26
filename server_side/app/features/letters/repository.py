@@ -10,10 +10,12 @@ from dataclasses import dataclass
 from datetime import date
 from uuid import UUID
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import ColumnElement, delete, func, select, update
+from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.letters.constants import (
+    LONGEST_UPLOAD_DURATION,
     LetterKind,
     LetterPageContentType,
     LetterProcessingStatus,
@@ -29,24 +31,130 @@ class NewLetterPage:
     content_type: LetterPageContentType
 
 
-async def add_uploaded_letter(database_session: AsyncSession, user_id: UUID) -> Letter:
+async def add_uploaded_letter(
+    database_session: AsyncSession, user_id: UUID, upload_key: UUID
+) -> UUID | None:
     """Insert a letter that waits for the background work.
+
+    The unique index decides about the key. When another request is saving the
+    same key at this moment, the insert waits for its transaction. It raises no
+    error for a taken key, because an error text of Postgres shows the key.
 
     Args:
         database_session: The session of the current request.
         user_id: The user who uploads.
+        upload_key: The key of the upload.
 
     Returns:
-        The new letter with the values of the database.
+        The id of the new letter, or `None` when this user already has a letter
+        with this key.
     """
-    letter = Letter(
-        user_id=user_id,
-        letter_kind=LetterKind.UPLOADED,
-        processing_status=LetterProcessingStatus.QUEUED,
+    return await database_session.scalar(
+        insert(Letter)
+        .values(
+            user_id=user_id,
+            letter_kind=LetterKind.UPLOADED,
+            processing_status=LetterProcessingStatus.QUEUED,
+            upload_key=upload_key,
+        )
+        .on_conflict_do_nothing(
+            index_elements=[Letter.user_id, Letter.upload_key],
+            index_where=Letter.upload_key.is_not(None),
+        )
+        .returning(Letter.id)
     )
-    database_session.add(letter)
-    await database_session.flush()
-    return letter
+
+
+async def find_letter_with_upload_key(
+    database_session: AsyncSession, user_id: UUID, upload_key: UUID
+) -> tuple[Letter, bool] | None:
+    """Load the letter of this user that has this upload key.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who uploads.
+        upload_key: The key of the upload.
+
+    Returns:
+        The letter, and whether it is older than the longest possible upload.
+        `None` when this user has no letter with this key.
+    """
+    result = await database_session.execute(
+        select(Letter, _is_older_than_longest_upload())
+        .where(Letter.user_id == user_id, Letter.upload_key == upload_key)
+        .execution_options(populate_existing=True)
+    )
+    row = result.one_or_none()
+    return None if row is None else (row[0], row[1])
+
+
+async def release_key_of_dead_upload(
+    database_session: AsyncSession, user_id: UUID, upload_key: UUID
+) -> None:
+    """Take the key from a letter whose upload can no longer be running.
+
+    The conditions are in the UPDATE itself. Of two requests at the same
+    moment, the second one waits and then finds no key any more.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who uploads.
+        upload_key: The key of the upload.
+    """
+    await database_session.execute(
+        update(Letter)
+        .where(
+            Letter.user_id == user_id,
+            Letter.upload_key == upload_key,
+            Letter.files_stored_at.is_(None),
+            _is_older_than_longest_upload(),
+        )
+        .values(upload_key=None)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def release_upload_key(database_session: AsyncSession, letter_id: UUID) -> None:
+    """Take the key from a letter, so a new upload can use it.
+
+    Args:
+        database_session: The session of the caller.
+        letter_id: The letter. An unknown id changes nothing.
+    """
+    await database_session.execute(
+        update(Letter)
+        .where(Letter.id == letter_id)
+        .values(upload_key=None)
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def set_files_stored(
+    database_session: AsyncSession, letter_id: UUID, upload_key: UUID
+) -> Letter | None:
+    """Save that all files of a letter are stored, when it still has its key.
+
+    Args:
+        database_session: The session of the current request.
+        letter_id: The letter.
+        upload_key: The key of the upload.
+
+    Returns:
+        The letter after the change. `None` when the letter was deleted, or
+        when a new upload has taken over its key.
+    """
+    return await database_session.scalar(
+        update(Letter)
+        .where(Letter.id == letter_id, Letter.upload_key == upload_key)
+        .values(files_stored_at=func.now())
+        .returning(Letter)
+        .execution_options(synchronize_session=False, populate_existing=True)
+    )
+
+
+def _is_older_than_longest_upload() -> ColumnElement[bool]:
+    # The database set `created_at`, so its own clock measures the age.
+    return Letter.created_at < func.now() - LONGEST_UPLOAD_DURATION
 
 
 async def add_letter_pages(
@@ -172,30 +280,54 @@ async def find_letter_with_page_of_user(
     return None if row is None else (row[0], row[1])
 
 
-async def count_letters_of_user(database_session: AsyncSession, user_id: UUID) -> int:
-    """Count all letters of this user.
+async def count_letters_of_user(
+    database_session: AsyncSession, user_id: UUID, upload_key: UUID | None = None
+) -> int:
+    """Count the letters of this user.
 
     Args:
         database_session: The session of the current request.
         user_id: The user who asks.
+        upload_key: Count only the letter with this key and all its files.
 
     Returns:
         The number of letters, in every status.
     """
     result = await database_session.execute(
-        select(func.count()).select_from(Letter).where(Letter.user_id == user_id)
+        select(func.count())
+        .select_from(Letter)
+        .where(*_build_history_conditions(user_id, upload_key))
     )
     return result.scalar_one()
 
 
+def _build_history_conditions(
+    user_id: UUID, upload_key: UUID | None
+) -> list[ColumnElement[bool]]:
+    if upload_key is None:
+        return [Letter.user_id == user_id]
+    # Without all files the upload can still fail, and then the letter is gone.
+    return [
+        Letter.user_id == user_id,
+        Letter.upload_key == upload_key,
+        Letter.files_stored_at.is_not(None),
+    ]
+
+
 async def list_letters_of_user(
-    database_session: AsyncSession, user_id: UUID, *, offset: int, limit: int
+    database_session: AsyncSession,
+    user_id: UUID,
+    upload_key: UUID | None = None,
+    *,
+    offset: int,
+    limit: int,
 ) -> list[Letter]:
     """Load one page of the letters of this user, the newest first.
 
     Args:
         database_session: The session of the current request.
         user_id: The user who asks.
+        upload_key: Load only the letter with this key and all its files.
         offset: How many letters to skip.
         limit: How many letters to load at most.
 
@@ -205,7 +337,7 @@ async def list_letters_of_user(
     """
     letters = await database_session.scalars(
         select(Letter)
-        .where(Letter.user_id == user_id)
+        .where(*_build_history_conditions(user_id, upload_key))
         .order_by(Letter.created_at.desc(), Letter.id)
         .offset(offset)
         .limit(limit)

@@ -77,6 +77,7 @@ function startUpload(accessToken: string | undefined = "invented-token") {
         new Blob(["second"], { type: "application/pdf" }),
       ],
     },
+    idempotencyKey: "invented-key",
     accessToken,
     signal: stopper.signal,
     onProgress,
@@ -99,6 +100,7 @@ describe("uploadToApi", () => {
     // No Content-Type: only the browser knows the boundary of the form.
     expect(request.headers).toEqual({
       Accept: "application/json",
+      "Idempotency-Key": "invented-key",
       Authorization: "Bearer invented-token",
     });
     expect(request.withCredentials).toBe(false);
@@ -118,11 +120,15 @@ describe("uploadToApi", () => {
   it("test_upload_without_token_sends_no_authorization", async () => {
     const upload = uploadToApi("/api/v1/letters", {
       multipartBody: { pages: [] },
+      idempotencyKey: "invented-key",
       signal: stopper.signal,
       onProgress,
       onBodySent,
     });
-    expect(FakeRequest.last.headers).toEqual({ Accept: "application/json" });
+    expect(FakeRequest.last.headers).toEqual({
+      Accept: "application/json",
+      "Idempotency-Key": "invented-key",
+    });
     FakeRequest.last.answer(202, "{}");
     await upload;
   });

@@ -9,14 +9,23 @@ export type EndToEndLocale = "en" | "bn";
  * and does nothing, so a test that acts too early would be flaky.
  * React marks each hydrated element with a `__reactProps$...` property.
  *
+ * `/login` and `/register` first show only "Checking your login …", while
+ * the header already has hydrated buttons. There the wait also needs the
+ * form, or a test could measure the page without its content. A test that
+ * holds the login status opens these pages with `page.goto`.
+ *
  * @param page - The Playwright page.
  * @param path - The path to open, for example "/login".
  */
 export async function openHydratedPage(page: Page, path: string): Promise<void> {
   await page.goto(path);
   await page.waitForFunction(() => {
+    const isFormMissing =
+      ["/login", "/register"].includes(window.location.pathname) &&
+      document.querySelector("main form") === null;
     const buttons = Array.from(document.querySelectorAll("button"));
     return (
+      !isFormMissing &&
       buttons.length > 0 &&
       buttons.every((button) =>
         Object.keys(button).some((key) => key.startsWith("__reactProps$")),

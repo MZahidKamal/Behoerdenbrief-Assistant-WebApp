@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.24
+**Document Version:** 1.25
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -437,23 +437,29 @@ client_side/
 
 ```
 1.  Browser: add pages (camera/file/drag & drop), preview, compress (no authority selection)
-2.  POST letter (MEMORY D-225):
-      a. JWT, plan user and rate limit; no byte of the body is read before. The database transaction of these
-         checks ends, so a slow client holds no connection and no lock
+2.  POST letter with a random key in the header Idempotency-Key (MEMORY D-225, D-227):
+      a. JWT, plan user and rate limit; no byte of the body is read before. Then a look for a letter of this
+         user with this key: complete → 202 with this letter, nothing new; still running → 429; its server
+         died (older than 4 minutes) → go on. The database transaction of these checks ends, so a slow client
+         holds no connection and no lock
       a2. a free upload place (4 per server process, 1 per user; SECURITY §11, MEMORY D-226), held until step 4
          has ended → second upload of the user: 429; no place within 10 seconds: 503
       b. the form is read only into memory, never into a temporary file, within 120 seconds (else 400)
          → file size, type and page count
 3.  One short database transaction, committed before any file is stored:
-      a. transactions.service: account not read-only and, for plans with a total limit, the total monthly limit
+      a. the key of a dead upload is taken from its letter; then the new letter (status: queued) with its key.
+         The unique index decides between two requests at the same moment: the second one waits, saves
+         nothing and gets the answer of step 2a
+      b. transactions.service: account not read-only and, for plans with a total limit, the total monthly limit
          (via billing.service; plans with a per-authority limit are checked after recognition, step 7a2)
-      b. letter (status: queued), its transaction (started, authority not yet known), its pages with their
-         final storage paths
+      c. its transaction (started, authority not yet known), its pages with their final storage paths
 4.  Files encrypted and stored under these paths, one time limit of 120 seconds for all files
       → failed: all files of the letter deleted, then in one transaction letter deleted and transaction failed
-        (not counted) → 503. Clean-up failed too: the letter stays queued, step 7 ends it
-      → letter deleted by the user meanwhile: its files deleted → 404
-5.  Enqueue process_letter → respond 202 with the letter (queue not reachable: also 202, the letter stays queued)
+        (not counted) → 503. Clean-up failed too: the letter stays queued without its key, step 7 ends it
+      → letter deleted by the user meanwhile, or its key taken over by a new upload: letter and files deleted
+        → 404
+5.  files_stored_at saved in the letter, then process_letter enqueued → respond 202 with the letter (queue not
+    reachable: also 202, the letter stays queued)
 6.  Browser polls letter status every few seconds
 7.  Worker (process_letter):
       a. status: processing, step: scanning  → ClamAV scans every page; infected → failed (malware_detected)
@@ -1441,3 +1447,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-25 | 1.22 | §7.6, §12.2: trial in the transaction of the completed profile, command `start_missing_trials`, time of `expire_trials`, read-only does not wait for the job, how the limits are checked; §4.3, §7.6, §9.2: `send_trial_ending_emails` belongs to T-314 (T-205 – T-208, MEMORY D-224) |
 | 2026-12-25 | 1.23 | §7.1: new order of the upload (access before the body, rows before files, clean-up after a failure); §12.3: the folder `server_side/seed` is shared with the `server` container (T-215 – T-218, MEMORY D-225) |
 | 2026-12-25 | 1.24 | §4.1: `core/upload_places.py`; §4.2: `billing/overview_service.py`, without an import circle to `transactions`; §7.1: upload place and time for the body (T-209, MEMORY D-226) |
+| 2026-12-26 | 1.25 | §7.1: the key of an upload, looked for before the body, saved before the limit, and `files_stored_at` at the end (T-461, MEMORY D-227) |

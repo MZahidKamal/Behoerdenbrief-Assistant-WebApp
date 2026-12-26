@@ -21,6 +21,7 @@ import {
 import {
   emptyPictureEdit,
   isPictureEdited,
+  pictureSides,
   turnPictureRight,
   type PictureCut,
   type PictureEdit,
@@ -92,7 +93,7 @@ export const pictureDrawingFailedCode = "picture_drawing_failed";
 /**
  * Where the letter is on its way. The list changes only while `editing`.
  *
- * - `preparing`: the photos are drawn again and the newest letter is read.
+ * - `preparing`: the photos are drawn again.
  * - `sending`: the files go to the server; only now the user can stop it.
  * - `waitingForAnswer`: all bytes are sent.
  * - `checkingArrival`: the connection was lost; the app looks for the letter.
@@ -159,26 +160,26 @@ export const emptyLetterUploadState: LetterUploadState = {
   arrivedTransactionNumber: null,
 };
 
-/** The parts of a letter that tell whether it is new. */
-export type NewestLetter = {
-  id: string;
-  transaction_number: string;
-  created_at: string;
-};
+/** The part of a letter that the store shows. */
+export type UploadedLetter = { transaction_number: string };
 
 /** What the store needs from the server (letter-connection.ts). */
 export type LetterConnection = {
-  /** Read the newest letter of the user, or null without any letter. */
-  readNewestLetter: () => Promise<NewestLetter | null>;
-  /** Send the files as one letter. */
+  /** Find the letter that came with this key, or null when there is none. */
+  findUploadedLetter: (uploadKey: string) => Promise<UploadedLetter | null>;
+  /**
+   * Send the files as one letter. The server makes only one letter for one
+   * key, also when the same request reaches it twice.
+   */
   uploadFiles: (
     files: readonly Blob[],
+    uploadKey: string,
     events: {
       signal: AbortSignal;
       onProgress: (sentPart: number) => void;
       onBodySent: () => void;
     },
-  ) => Promise<{ transaction_number: string }>;
+  ) => Promise<UploadedLetter>;
   /** Called once when the letter has arrived. */
   onArrived: () => void;
 };
@@ -219,26 +220,6 @@ function isResultUnknown(error: unknown): boolean {
     error.code !== "unexpected_response" && error.code !== "internal_error";
   const isRefusal = error.status >= 400 && error.status < 500;
   return !isAnswerOfApi && !isRefusal;
-}
-
-/**
- * Tell whether the newest letter came after the one from before. Another id
- * alone is not enough: when a letter was deleted on another device, an older
- * one is the newest again.
- */
-function isNewLetter(
-  letterBefore: NewestLetter | null,
-  newestLetter: NewestLetter | null,
-): newestLetter is NewestLetter {
-  if (newestLetter === null) {
-    return false;
-  }
-  return (
-    letterBefore === null ||
-    (newestLetter.id !== letterBefore.id &&
-      Date.parse(newestLetter.created_at) >=
-        Date.parse(letterBefore.created_at))
-  );
 }
 
 /** Wait for some milliseconds. */
@@ -322,6 +303,11 @@ export function createLetterUploadStore() {
   // The files that are ready to send, so a second try draws nothing again.
   // Each one belongs to one edit; after another edit it is not used.
   let preparedFiles = new WeakMap<File, { edit: PictureEdit; blob: Blob }>();
+  // The key of the last upload and the list that it stands for. The list is
+  // only a text with numbers, so a removed file does not stay in the memory.
+  let lastUpload: { key: string; listDescription: string } | undefined;
+  let nextFileNumber = 1;
+  const fileNumbers = new WeakMap<File, number>();
   // The entries whose small picture is drawn right now.
   const previewDrawings = new Set<string>();
   const listeners = new Set<() => void>();
@@ -463,6 +449,8 @@ export function createLetterUploadStore() {
   ): void {
     state.entries.forEach(releasePictures);
     preparedFiles = new WeakMap();
+    // The same files once more are a new letter.
+    lastUpload = undefined;
     changeState({
       ...emptyLetterUploadState,
       phase: "arrived",
@@ -502,12 +490,41 @@ export function createLetterUploadStore() {
     return readyFiles;
   }
 
+  /** Describe the files, their order, their rotations and their cuts. */
+  function describeList(): string {
+    return JSON.stringify(
+      state.entries.map(({ file, edit }) => {
+        let fileNumber = fileNumbers.get(file);
+        if (fileNumber === undefined) {
+          fileNumber = nextFileNumber;
+          nextFileNumber += 1;
+          fileNumbers.set(file, fileNumber);
+        }
+        const cutPercents = pictureSides.map((side) => edit.cut[side]);
+        return [fileNumber, edit.rotation, ...cutPercents];
+      }),
+    );
+  }
+
+  /**
+   * Give the key for the list of now. The same list keeps its key after
+   * every end but an arrived letter, so a letter that arrives late and a
+   * second try are the same letter. Another list gets another key.
+   */
+  function getUploadKey(): string {
+    const listDescription = describeList();
+    if (lastUpload?.listDescription !== listDescription) {
+      lastUpload = { key: crypto.randomUUID(), listDescription };
+    }
+    return lastUpload.key;
+  }
+
   /**
    * Look for the letter after an unclear end. "Not arrived" needs a good
    * answer of the last look; an older answer could be too early.
    */
   async function checkArrival(
-    letterBefore: NewestLetter | null,
+    uploadKey: string,
     connection: LetterConnection,
     waitingTimes: readonly number[],
   ): Promise<void> {
@@ -519,9 +536,9 @@ export function createLetterUploadStore() {
       if (startedSessionNumber !== sessionNumber) {
         return;
       }
-      let newestLetter: NewestLetter | null = null;
+      let uploadedLetter: UploadedLetter | null = null;
       try {
-        newestLetter = await connection.readNewestLetter();
+        uploadedLetter = await connection.findUploadedLetter(uploadKey);
         isLastLookGood = true;
       } catch {
         isLastLookGood = false;
@@ -529,8 +546,8 @@ export function createLetterUploadStore() {
       if (startedSessionNumber !== sessionNumber) {
         return;
       }
-      if (isNewLetter(letterBefore, newestLetter)) {
-        showArrival(newestLetter.transaction_number, connection);
+      if (uploadedLetter !== null) {
+        showArrival(uploadedLetter.transaction_number, connection);
         return;
       }
     }
@@ -539,7 +556,7 @@ export function createLetterUploadStore() {
       showProblem({ kind: "notArrived" });
       return;
     }
-    checkArrivalOnceMore = () => checkArrival(letterBefore, connection, [0]);
+    checkArrivalOnceMore = () => checkArrival(uploadKey, connection, [0]);
     changeState({ phase: "arrivalUnknown" });
   }
 
@@ -757,25 +774,11 @@ export function createLetterUploadStore() {
         return;
       }
 
-      // Without the newest letter of now, an unclear end could never be
-      // cleared up. So nothing is sent when this fails.
-      let letterBefore: NewestLetter | null;
-      try {
-        letterBefore = await connection.readNewestLetter();
-      } catch (error) {
-        if (!isSessionOver()) {
-          showError(error);
-        }
-        return;
-      }
-      if (isSessionOver()) {
-        return;
-      }
-
+      const uploadKey = getUploadKey();
       uploadStopper = new AbortController();
       changeState({ phase: "sending" });
       try {
-        const newLetter = await connection.uploadFiles(readyFiles, {
+        const newLetter = await connection.uploadFiles(readyFiles, uploadKey, {
           signal: uploadStopper.signal,
           onProgress: (sentPart) => {
             if (!isSessionOver() && state.phase === "sending") {
@@ -797,7 +800,7 @@ export function createLetterUploadStore() {
         }
         if (isResultUnknown(error)) {
           await checkArrival(
-            letterBefore,
+            uploadKey,
             connection,
             arrivalCheckWaitMilliseconds,
           );
@@ -842,6 +845,7 @@ export function createLetterUploadStore() {
       uploadStopper?.abort();
       uploadStopper = undefined;
       checkArrivalOnceMore = undefined;
+      lastUpload = undefined;
       preparedFiles = new WeakMap();
       state.entries.forEach(releasePictures);
       changeState(emptyLetterUploadState);

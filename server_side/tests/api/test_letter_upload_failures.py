@@ -42,6 +42,7 @@ from tests.support.letter_requests import (
     read_upload_state,
     save_letter,
     save_letter_user,
+    with_upload_key,
 )
 from tests.support.observed_storage_adapter import ObservedStorageAdapter
 from tests.support.recorded_task_sender import RecordedTaskSender
@@ -102,7 +103,7 @@ async def test_upload_letter_leaves_nothing_when_a_file_cannot_be_stored(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=header
+        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=with_upload_key(header)
     )
 
     # Assert: the paths of all three files were deleted, not only of the ones
@@ -122,7 +123,7 @@ async def test_upload_letter_leaves_nothing_when_a_file_cannot_be_stored(
     # Assert: the user has not lost the place of this month.
     storage_adapter.after_upload = None
     second_response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=header
+        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=with_upload_key(header)
     )
     assert second_response.status_code == 202
 
@@ -148,7 +149,9 @@ async def test_upload_letter_has_one_time_limit_for_all_files_together(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=build_page_files(*[JPEG_START] * 10), headers=header
+        LETTERS_ROUTE_PATH,
+        files=build_page_files(*[JPEG_START] * 10),
+        headers=with_upload_key(header),
     )
 
     # Assert: also the file that was stored when the time ended is gone.
@@ -182,7 +185,7 @@ async def test_upload_letter_stores_no_file_when_the_rows_cannot_be_saved(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=header
+        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=with_upload_key(header)
     )
 
     # Assert: a file without a row would stay for ever.
@@ -211,7 +214,7 @@ async def test_upload_letter_cleans_up_after_an_unexpected_error(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=header
+        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=with_upload_key(header)
     )
 
     # Assert
@@ -242,7 +245,9 @@ async def test_upload_letter_cleans_up_when_the_request_is_cancelled(
 
     # Act
     request = asyncio.create_task(
-        server_error_client.post(LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=header)
+        server_error_client.post(
+            LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=with_upload_key(header)
+        )
     )
     async with asyncio.timeout(10):
         await is_second_file_stored.wait()
@@ -293,7 +298,7 @@ async def test_upload_letter_keeps_the_rows_when_the_files_cannot_be_deleted(
     # Act
     with caplog.at_level(logging.DEBUG, logger="app"):
         response = await server_error_client.post(
-            LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=header
+            LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=with_upload_key(header)
         )
 
     # Assert: the rows still name every file, so nothing is lost. The worker
@@ -330,7 +335,7 @@ async def test_upload_letter_logs_only_the_id_when_the_clean_up_fails(
     # Act
     with caplog.at_level(logging.DEBUG, logger="app"):
         response = await server_error_client.post(
-            LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=header
+            LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=with_upload_key(header)
         )
 
     # Assert: the user still gets the reason, not an unexpected error.
@@ -358,7 +363,7 @@ async def test_upload_letter_returns_202_when_the_queue_is_down(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=header
+        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=with_upload_key(header)
     )
 
     # Assert: the letter is complete and waits.
@@ -390,7 +395,7 @@ async def test_upload_letter_deletes_the_files_when_the_letter_is_gone(
 
     # Act
     response = await server_error_client.post(
-        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=header
+        LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=with_upload_key(header)
     )
 
     # Assert: no file stays without a row.
@@ -432,7 +437,9 @@ async def test_two_uploads_at_once_take_the_last_free_place_only_once(
         uploads = [
             asyncio.create_task(
                 server_error_client.post(
-                    LETTERS_ROUTE_PATH, files=THREE_PAGES, headers=header
+                    LETTERS_ROUTE_PATH,
+                    files=THREE_PAGES,
+                    headers=with_upload_key(header),
                 )
             )
             for _ in range(2)
@@ -485,7 +492,7 @@ async def test_slow_client_holds_no_connection_and_no_lock(
     response = await server_error_client.post(
         LETTERS_ROUTE_PATH,
         content=body,
-        headers=header | {"Content-Type": FORM_CONTENT_TYPE},
+        headers=with_upload_key(header) | {"Content-Type": FORM_CONTENT_TYPE},
     )
 
     # Assert: no connection while the body arrives, and the activity is saved.
@@ -518,7 +525,7 @@ async def test_upload_letter_checks_the_plan_again_after_a_slow_body(
     response = await server_error_client.post(
         LETTERS_ROUTE_PATH,
         content=body,
-        headers=header | {"Content-Type": FORM_CONTENT_TYPE},
+        headers=with_upload_key(header) | {"Content-Type": FORM_CONTENT_TYPE},
     )
 
     # Assert

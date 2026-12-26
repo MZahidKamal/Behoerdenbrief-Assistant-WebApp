@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.38
+**Document Version:** 0.39
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -518,6 +518,8 @@ CHECK constraints of `llm_tool_calls` (T-157, MEMORY D-217):
 | `reply_needed` | boolean | yes | From the explanation |
 | `letter_date` | date | yes | Letter date of the current header version (`letter_header_versions`, §3.5); used for the deadline check, lists and "Ihr Schreiben vom"; `NULL` for a composed letter |
 | `search_queries_encrypted` | bytea | yes | Validated German search queries (JSON before encryption); reused when chunks are gone (RAG §6.2) |
+| `upload_key` | uuid | yes | The `Idempotency-Key` of the upload (API_DESIGN §4.5); unique with `user_id`. `NULL` for a composed letter, for a letter from before T-461, and when the key was taken away (§5). Never in a log |
+| `files_stored_at` | timestamptz | yes | When all files of the upload were stored. `NULL` while the upload runs, after an upload that never ended, and for a composed letter or a letter from before T-461 |
 | `created_at`, `updated_at` | timestamptz | no | |
 
 The effective deadline is `COALESCE(user_deadline, extracted_deadline)`.
@@ -970,6 +972,9 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Every model call and every embedding call writes one `token_usages` row in the same database transaction as its result (RULES §6) | `transactions.service.record_token_usage` (T-146): one insert with a flush, never a commit. When the caller rolls back, the row is lost although the call cost money; T-219 decides how the cost of failed attempts is kept (MEMORY D-216) |
 | Every admin action is written to `admin_audit_logs` in the same database transaction (AD-13) | `admin.service.record_admin_action`, called by the services of admin routes: it adds the row and flushes it in the caller's session and never commits, so the caller's commit saves both and its rollback removes both (T-112) |
 | One transaction per letter | Unique `transactions.letter_id` |
+| One key of an upload gives a user only one letter (T-461) | Partial unique index on `(user_id, upload_key)`. The insert skips a taken key without an error, because an error text of Postgres shows the key. The key is checked before the monthly limit and lives as long as its letter |
+| A letter without `files_stored_at` has no complete files: its upload still runs, or it never ended. After 4 minutes a new upload may take over its key, but never the key of a complete letter (T-461) | One `UPDATE` with all conditions in `letters.repository`, with the clock of the database, in the same transaction as the new letter. The end of an upload sets `files_stored_at` only while the letter still has its key |
+| When the files of a failed upload cannot be deleted, the rows stay and lose the key, so the user can try again. They count for the month until T-219 cleans them up (MEMORY D-225) | `letters.service` |
 | At most one draft per letter (R-05) | Partial unique index on `reply_documents(letter_id)` where `document_status = 'draft'` |
 | Draft has no version number; locked and sent documents have one (R-08) | `CHECK ((document_status = 'draft') = (version_number IS NULL))` |
 | Version numbers are unique per letter and assigned only on lock: v1, v2, … (R-08) | Unique index on `(letter_id, version_number)`; `replies.service` assigns `MAX + 1` inside the locking transaction |
@@ -1036,7 +1041,7 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `transactions` | `authority_id` | Foreign key index; the `RESTRICT` check when an authority is deleted |
 | `token_usages` | `transaction_id`; `knowledge_source_id`; `mcp_access_token_id`; `(operation_type, created_at)` | Token totals; ingestion cost; MCP cost per token; admin statistics |
 | `admin_audit_logs` | `(admin_user_id, created_at)`; `(target_table, target_id)` | Audit review |
-| `letters` | `(user_id, created_at)`; `recognised_authority_id`; `authority_id` | History; recognition statistics |
+| `letters` | `(user_id, created_at)`; `recognised_authority_id`; `authority_id`; unique `(user_id, upload_key)` where `upload_key` is set | History; recognition statistics; one letter for one key of an upload |
 | `llm_tool_calls` | `transaction_id`; `(mcp_access_token_id, created_at)`; `(tool_name, created_at)`; `created_at` | Debugging per transaction; MCP usage per token; statistics; retention job |
 | `mcp_access_tokens` | `token_hash` (unique) | Token check on every MCP request |
 | `mcp_access_tokens` | `created_by_admin_user_id` | Foreign key index |
@@ -1237,3 +1242,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-25 | 0.36 | T-202, T-203: triggers keep the user and the kind of a subscription, the user and the subscription of an invoice, and the type of a plan (§5, §9) (MEMORY D-223) |
 | 2026-12-25 | 0.37 | §5: start and length of a trial; when an account is usable, a paid `active` row without a time check, the order of several usable rows; what counts for the monthly limit, the month of the upload, the lock per user (T-205 – T-207, MEMORY D-224) |
 | 2026-12-25 | 0.38 | §11: `started → failed` also after a failed upload; a letter deleted during its upload keeps counting (T-216, MEMORY D-225) |
+| 2026-12-26 | 0.39 | `letters.upload_key` and `letters.files_stored_at` (§3.5, ERD); three rules (§5) and the unique index for one letter per key (§7) (T-461, MEMORY D-227) |

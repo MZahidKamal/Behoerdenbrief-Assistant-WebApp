@@ -666,10 +666,15 @@ export interface paths {
          *     Access: User, also with a read-only account. The list has only the letters
          *     of this user, in every status.
          *
+         *     With `upload_key` it has only the letter that came with this
+         *     `Idempotency-Key` and has all its files. So the frontend can look whether
+         *     an upload arrived after it has lost the connection.
+         *
          *     Args:
          *         current_user: The user who asks.
          *         pagination: The page number and the page size.
          *         database_session: The session of the request.
+         *         upload_key: The key of one upload, or nothing for all letters.
          *
          *     Returns:
          *         One page of the letters.
@@ -687,13 +692,19 @@ export interface paths {
          *     counted from 0. When the files cannot be stored, there is no letter and
          *     nothing counts (`503 service_unavailable`).
          *
+         *     The header `Idempotency-Key` makes the upload safe to send twice. A second
+         *     request with the same key gets the letter of the first one: nothing new is
+         *     saved, and nothing counts again. While the first one still runs, the answer
+         *     is `429 rate_limited`.
+         *
          *     A user has only one upload at a time (`429 rate_limited`). When too many
          *     users upload at once, the request waits up to 10 seconds, and then the
          *     answer is `503 service_unavailable`. Both have a `Retry-After` header.
          *
          *     Args:
          *         plan_user: The user who uploads.
-         *         file_contents: The files, read after the access checks.
+         *         letter_upload: The key and the files, read after the access checks, or
+         *             the letter that the key already has.
          *         database_session: The session of the request.
          *         clock: Gives the time of the upload.
          *         storage_adapter: Stores the encrypted files.
@@ -701,7 +712,7 @@ export interface paths {
          *         task_sender: Sends the background task.
          *
          *     Returns:
-         *         The new letter.
+         *         The new letter, or the one that the same key made before.
          */
         post: operations["upload_letter"];
         delete?: never;
@@ -2670,6 +2681,8 @@ export interface operations {
     list_letters: {
         parameters: {
             query?: {
+                /** @description Only the letter of this upload, with all its files. */
+                upload_key?: string | null;
                 page?: number;
                 page_size?: number;
             };
@@ -2702,7 +2715,10 @@ export interface operations {
     upload_letter: {
         parameters: {
             query?: never;
-            header?: never;
+            header: {
+                /** @description A random UUID for this list of files. A second request with the same key gets the letter of the first one. */
+                "Idempotency-Key": string;
+            };
             path?: never;
             cookie?: never;
         };
