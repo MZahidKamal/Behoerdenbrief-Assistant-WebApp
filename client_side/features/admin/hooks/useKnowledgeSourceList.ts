@@ -25,6 +25,16 @@ export type KnowledgeSourceFilters = {
   indexingStatus: IndexingStatus | null;
 };
 
+/** One page of the list, with the time when it came. */
+export type ReceivedKnowledgeSourcePage = KnowledgeSourcePage & {
+  /**
+   * The browser clock in milliseconds, taken once for each new list. So no
+   * component reads the clock during render, and the old list that still
+   * shows while another page loads keeps its own time.
+   */
+  receivedAt: number;
+};
+
 const noFilters: KnowledgeSourceFilters = {
   authorityId: null,
   indexingStatus: null,
@@ -45,9 +55,9 @@ export function useKnowledgeSourceList() {
 
   const query = usePollingQuery({
     queryKey: [...knowledgeSourceListQueryKey, filters, page],
-    queryFn: async ({ signal }): Promise<KnowledgeSourcePage> => {
+    queryFn: async ({ signal }): Promise<ReceivedKnowledgeSourcePage> => {
       try {
-        return await requestApi("/api/v1/admin/knowledge-sources", {
+        const sourcePage = await requestApi("/api/v1/admin/knowledge-sources", {
           method: "GET",
           accessToken: await getAccessToken(),
           queryParameters: {
@@ -57,6 +67,7 @@ export function useKnowledgeSourceList() {
           },
           signal,
         });
+        return { ...sourcePage, receivedAt: Date.now() };
       } catch (error) {
         recheckAdminAccessAfterRefusal(queryClient, error);
         throw error;

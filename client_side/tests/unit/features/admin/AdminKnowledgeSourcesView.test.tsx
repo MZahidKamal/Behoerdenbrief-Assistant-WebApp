@@ -52,6 +52,8 @@ const sourcesPath = "/api/v1/admin/knowledge-sources";
 const sourcePath = `${sourcesPath}/{knowledge_source_id}`;
 const pdfUploadsPath = `${sourcesPath}/pdf-uploads`;
 const pdfFilePath = `${sourcePath}/pdf-file`;
+const reindexPath = `${sourcePath}/reindex`;
+const settingsPath = "/api/v1/admin/settings";
 
 const techniker = buildAdminAuthority();
 const jobcenter = buildAdminAuthority({
@@ -138,6 +140,14 @@ async function answerRequest(path: string, options: RequestOptions) {
         page,
       );
     }
+    case `GET ${settingsPath}`:
+      return { recrawl_interval_days: 30 };
+    case `DELETE ${sourcePath}`:
+      if (foundSource === undefined) {
+        throw buildApiError(404, "not_found");
+      }
+      serverSources = serverSources.filter((source) => source.id !== sourceId);
+      return undefined;
     case `GET ${sourcePath}`:
       return { ...foundSource, text_content: savedText };
     case `POST ${sourcesPath}`:
@@ -208,8 +218,10 @@ async function findCard(title: string): Promise<HTMLElement> {
 
 /** Give the titles of all cards in order. */
 function getCardTitles(): Array<string | null> {
+  // The settings card has a heading too, but it is not in the list.
   return screen
-    .queryAllByRole("heading", { level: 2 })
+    .queryAllByRole("listitem")
+    .flatMap((card) => within(card).queryAllByRole("heading", { level: 2 }))
     .map((heading) => heading.textContent);
 }
 
@@ -788,6 +800,246 @@ describe("AdminKnowledgeSourcesView: replace a file", () => {
     fireEvent.click(getButton(texts.saveButton));
     await waitFor(() => {
       expect(getDescription(texts.fileLabel)).toContain(text);
+    });
+  });
+});
+
+describe("AdminKnowledgeSourcesView: what the search uses", () => {
+  const pastTime = "2020-03-16T12:00:00Z";
+  const allLines = [
+    "The last reading failed. The search still uses the old content until 16.02.2099.",
+    texts.searchEndedText,
+    texts.searchNothingText,
+  ];
+
+  it.each([
+    { name: "healthy", fields: {}, line: undefined },
+    {
+      name: "failed",
+      fields: { indexing_status: "failed" },
+      line: allLines[0],
+    },
+    {
+      name: "failed_too_old",
+      fields: { indexing_status: "failed", searchable_until: pastTime },
+      line: allLines[1],
+    },
+    {
+      name: "pending_too_old",
+      fields: { indexing_status: "pending", searchable_until: pastTime },
+      line: allLines[1],
+    },
+    {
+      name: "failed_without_chunks",
+      fields: {
+        indexing_status: "failed",
+        chunk_count: 0,
+        searchable_until: null,
+      },
+      line: allLines[2],
+    },
+  ] as const)(
+    "test_card_line_of_a_source_that_is_$name",
+    async ({ fields, line }) => {
+      renderView([
+        { ...urlSource, searchable_until: "2099-02-16T12:00:00Z", ...fields },
+      ]);
+      const card = await findCard(urlSource.title);
+      const shownLines = allLines.filter(
+        (possibleLine) => within(card).queryByText(possibleLine) !== null,
+      );
+      expect(shownLines).toEqual(line === undefined ? [] : [line]);
+    },
+  );
+});
+
+describe("AdminKnowledgeSourcesView: a card leaves the list", () => {
+  it.each([
+    { name: "with_the_focus", isFocused: true },
+    { name: "without_the_focus", isFocused: false },
+  ])("test_poll_takes_away_a_card_$name", async ({ isFocused }) => {
+    // The waiting source keeps the poll running.
+    renderView([urlSource, textSource]);
+    await findCard(urlSource.title);
+    const focusedButton = getButton(
+      `Delete ${(isFocused ? urlSource : textSource).title}`,
+    );
+    focusedButton.focus();
+    serverSources = [textSource];
+    await waitFor(() => {
+      expect(getCardTitles()).toEqual([textSource.title]);
+    }, pollWaitOptions);
+    if (isFocused) {
+      await waitFor(() => {
+        expect(document.activeElement?.textContent).toBe(texts.title);
+      });
+    } else {
+      expect(document.activeElement).toBe(focusedButton);
+    }
+  });
+});
+
+describe("AdminKnowledgeSourcesView: index again", () => {
+  it("test_double_click_sends_one_request_and_a_status_shows", async () => {
+    renderView([urlSource, pdfSource]);
+    await findCard(urlSource.title);
+    const reindexButton = getButton(`Index again: ${urlSource.title}`);
+    reindexButton.focus();
+    fireEvent.click(reindexButton);
+    fireEvent.click(reindexButton);
+    await waitFor(() => {
+      expect(
+        screen.queryByText(`“${urlSource.title}” is waiting to be read again.`),
+      ).not.toBeNull();
+    });
+    expect(getRequests("POST", reindexPath)).toEqual([
+      expect.objectContaining({
+        pathParameters: { knowledge_source_id: urlSource.id },
+      }),
+    ]);
+    expect(document.activeElement).toBe(reindexButton);
+  });
+
+  it("test_only_the_pressed_button_shows_the_running_request", async () => {
+    pendingRequest = `POST ${reindexPath}`;
+    renderView([urlSource, pdfSource]);
+    await findCard(urlSource.title);
+    fireEvent.click(getButton(`Index again: ${urlSource.title}`));
+    await waitFor(() => {
+      expect(
+        getButton(`Index again: ${urlSource.title}`).getAttribute("aria-busy"),
+      ).toBe("true");
+    });
+    expect(
+      getButton(`Index again: ${pdfSource.title}`).getAttribute("aria-busy"),
+    ).toBeNull();
+  });
+
+  it("test_409_has_its_own_text_in_the_card", async () => {
+    renderView([urlSource, pdfSource]);
+    const card = await findCard(urlSource.title);
+    nextFailures.set(`POST ${reindexPath}`, buildApiError(409, "invalid_state"));
+    fireEvent.click(getButton(`Index again: ${urlSource.title}`));
+    await waitFor(() => {
+      expect(
+        within(card).queryByText(texts.reindexInvalidStateText),
+      ).not.toBeNull();
+    });
+    expect(screen.queryByText(texts.invalidStateText)).toBeNull();
+  });
+
+  it("test_404_loads_the_list_again_and_says_that_the_source_is_gone", async () => {
+    renderView([urlSource, pdfSource]);
+    await findCard(urlSource.title);
+    serverSources = [pdfSource];
+    nextFailures.set(`POST ${reindexPath}`, buildApiError(404, "not_found"));
+    const reindexButton = getButton(`Index again: ${urlSource.title}`);
+    reindexButton.focus();
+    fireEvent.click(reindexButton);
+    await waitFor(() => {
+      expect(
+        screen.queryByText(
+          `“${urlSource.title}” does not exist any more. The list was loaded again.`,
+        ),
+      ).not.toBeNull();
+      expect(document.activeElement?.textContent).toBe(texts.title);
+    });
+    expect(getCardTitles()).toEqual([pdfSource.title]);
+  });
+});
+
+describe("AdminKnowledgeSourcesView: delete", () => {
+  /** Open the question for one source and give the dialog. */
+  async function openDeleteDialog(title: string): Promise<HTMLElement> {
+    await findCard(title);
+    fireEvent.click(getButton(`Delete ${title}`));
+    return screen.findByRole("alertdialog", { name: texts.deleteDialogTitle });
+  }
+
+  it("test_cancel_sends_nothing_and_the_focus_goes_back", async () => {
+    renderView([urlSource]);
+    const dialog = await openDeleteDialog(urlSource.title);
+    expect(dialog.textContent).toContain(urlSource.title);
+    fireEvent.click(getButton(texts.cancelButton));
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+    });
+    expect(getRequests("DELETE", sourcePath)).toHaveLength(0);
+    await waitFor(() => {
+      expect(document.activeElement).toBe(
+        getButton(`Delete ${urlSource.title}`),
+      );
+    });
+  });
+
+  it("test_double_click_deletes_once_and_the_title_takes_the_focus", async () => {
+    // The middle one, so neither "the first" nor "the last" is right.
+    renderView([urlSource, pdfSource, textSource]);
+    await openDeleteDialog(pdfSource.title);
+    const confirmButton = getButton(texts.deleteConfirmButton);
+    fireEvent.click(confirmButton);
+    fireEvent.click(confirmButton);
+    await waitFor(() => {
+      expect(
+        screen.queryByText(`“${pdfSource.title}” was deleted.`),
+      ).not.toBeNull();
+      expect(document.activeElement?.textContent).toBe(texts.title);
+    });
+    expect(getRequests("DELETE", sourcePath)).toHaveLength(1);
+    expect(getCardTitles()).toEqual([urlSource.title, textSource.title]);
+  });
+
+  it("test_new_list_never_closes_the_dialog_or_changes_its_target", async () => {
+    // The waiting source keeps the poll running.
+    renderView([urlSource, textSource]);
+    const dialog = await openDeleteDialog(urlSource.title);
+    serverSources = [textSource, pdfSource];
+    const requestCount = getRequests("GET", sourcesPath).length;
+    await waitFor(() => {
+      expect(getRequests("GET", sourcesPath).length).toBeGreaterThan(
+        requestCount + 1,
+      );
+    }, pollWaitOptions);
+    expect(dialog.isConnected).toBe(true);
+    expect(dialog.textContent).toContain(urlSource.title);
+    expect(getRequests("DELETE", sourcePath)).toHaveLength(0);
+
+    fireEvent.click(getButton(texts.deleteConfirmButton));
+    await waitFor(() => {
+      expect(getRequests("DELETE", sourcePath)).toHaveLength(1);
+    });
+    expect(getRequests("DELETE", sourcePath)[0].pathParameters).toEqual({
+      knowledge_source_id: urlSource.id,
+    });
+    // The source was gone already, and this is no error.
+    await waitFor(() => {
+      expect(screen.queryByRole("alertdialog")).toBeNull();
+      expect(
+        screen.queryByText(
+          `“${urlSource.title}” does not exist any more. The list was loaded again.`,
+        ),
+      ).not.toBeNull();
+    });
+    expect(screen.queryByText(texts.deleteErrorTitle)).toBeNull();
+  });
+
+  it("test_error_keeps_the_dialog_open_and_a_second_try_works", async () => {
+    renderView([urlSource]);
+    const dialog = await openDeleteDialog(urlSource.title);
+    nextFailures.set(
+      `DELETE ${sourcePath}`,
+      buildApiError(503, "service_unavailable"),
+    );
+    fireEvent.click(getButton(texts.deleteConfirmButton));
+    await waitFor(() => {
+      expect(
+        within(dialog).queryByText(errorTexts.service_unavailable),
+      ).not.toBeNull();
+    });
+    fireEvent.click(getButton(texts.deleteConfirmButton));
+    await waitFor(() => {
+      expect(screen.queryByText(texts.emptyText)).not.toBeNull();
+      expect(screen.queryByRole("alertdialog")).toBeNull();
     });
   });
 });

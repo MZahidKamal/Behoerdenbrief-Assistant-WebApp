@@ -55,6 +55,22 @@ export function useKnowledgeSourceErrorText() {
 }
 
 /**
+ * Give the text of an error of "Index again". The text of `invalid_state`
+ * for the forms speaks about saving and typed values, which are not here.
+ *
+ * @returns The same function as {@link useKnowledgeSourceErrorText}, with
+ *   its own text for this code.
+ */
+export function useReindexErrorText() {
+  const translateSources = useTranslations("adminKnowledgeSources");
+  const getErrorText = useKnowledgeSourceErrorText();
+  return (error: unknown): string | null =>
+    error instanceof ApiError && error.code === "invalid_state"
+      ? translateSources("reindexInvalidStateText")
+      : getErrorText(error);
+}
+
+/**
  * Give the error texts and the error summary of one form.
  *
  * @param fields - The fields that the form shows now, with their errors.

@@ -11,6 +11,7 @@ import { useTranslations } from "next-intl";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LoadingText } from "@/components/ui/LoadingText";
 import { PageNavigation } from "@/components/ui/PageNavigation";
 import { KnowledgeSourceCreateForm } from "@/features/admin/components/KnowledgeSourceCreateForm";
@@ -18,14 +19,17 @@ import { KnowledgeSourceEditForm } from "@/features/admin/components/KnowledgeSo
 import { KnowledgeSourceFileForm } from "@/features/admin/components/KnowledgeSourceFileForm";
 import { KnowledgeSourceFilterFields } from "@/features/admin/components/KnowledgeSourceFilterFields";
 import { KnowledgeSourceList } from "@/features/admin/components/KnowledgeSourceList";
+import { RecrawlIntervalCard } from "@/features/admin/components/RecrawlIntervalCard";
 import { useAdminAuthorities } from "@/features/admin/hooks/useAdminAuthorities";
+import { useFocusAfterCardLeft } from "@/features/admin/hooks/useFocusAfterCardLeft";
+import { useKnowledgeSourceActions } from "@/features/admin/hooks/useKnowledgeSourceActions";
 import { useKnowledgeSourceErrorText } from "@/features/admin/hooks/useKnowledgeSourceFormErrors";
 import {
   knowledgeSourcesTitleId,
   newKnowledgeSourceButtonId,
   useKnowledgeSourceForms,
   type KnowledgeSourceFormCloseHandler,
-  type KnowledgeSourceFormCloseResult,
+  type KnowledgeSourceStatus,
 } from "@/features/admin/hooks/useKnowledgeSourceForms";
 import { useKnowledgeSourceList } from "@/features/admin/hooks/useKnowledgeSourceList";
 import { retryAndMoveFocus } from "@/lib/retry-focus";
@@ -34,14 +38,18 @@ import { useQueryErrorWithRetry } from "@/lib/useQueryErrorWithRetry";
 // The id of the button that loads the list again after an error.
 const retryButtonId = "knowledge-sources-retry";
 
-// The status text after a form closed; a Cancel needs no text.
+// The status text after a form closed or an action ended; a Cancel needs no
+// text.
 const statusTextKeys = {
   created: "createdText",
   saved: "savedText",
   fileReplaced: "fileReplacedText",
   unchanged: "noChangesText",
   cancelled: undefined,
-} as const satisfies Record<KnowledgeSourceFormCloseResult, string | undefined>;
+  reindexed: "reindexedText",
+  deleted: "deletedText",
+  gone: "goneText",
+} as const satisfies Record<KnowledgeSourceStatus, string | undefined>;
 
 /**
  * The source page content. It shows only after AdminRouteGuard let the admin
@@ -56,8 +64,16 @@ export function AdminKnowledgeSourcesView() {
   const { query, filters, page, changeFilters, changePage } =
     useKnowledgeSourceList();
   const { error, isRequestRunning, errorCount } = useQueryErrorWithRetry(query);
-  const { formState, closeResult, closedSourceTitle, openForm, closeForm } =
-    useKnowledgeSourceForms();
+  const {
+    formState,
+    closeResult,
+    closedSourceTitle,
+    openForm,
+    closeForm,
+    showStatus,
+    clearStatus,
+  } = useKnowledgeSourceForms();
+  const actions = useKnowledgeSourceActions({ showStatus, clearStatus });
 
   // A new source is the newest one, so it is on page 1.
   const closeCreateForm: KnowledgeSourceFormCloseHandler = (
@@ -77,9 +93,10 @@ export function AdminKnowledgeSourcesView() {
   const pageCount = Math.max(sourcePage?.total_pages ?? 1, 1);
   const isFiltered =
     filters.authorityId !== null || filters.indexingStatus !== null;
+  const focusHandlers = useFocusAfterCardLeft(sourcePage);
 
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-6" {...focusHandlers}>
       <h1
         id={knowledgeSourcesTitleId}
         tabIndex={-1}
@@ -120,6 +137,8 @@ export function AdminKnowledgeSourcesView() {
 
       {formState.mode === "closed" && (
         <>
+          <RecrawlIntervalCard />
+
           <Button
             id={newKnowledgeSourceButtonId}
             type="button"
@@ -177,6 +196,10 @@ export function AdminKnowledgeSourcesView() {
             <>
               <KnowledgeSourceList
                 sources={sourcePage.items}
+                receivedAt={sourcePage.receivedAt}
+                reindexStates={actions.reindexStates}
+                onReindex={(source) => void actions.reindexSource(source)}
+                onDelete={actions.askToDelete}
                 authorities={authorities}
                 isBusy={query.isPlaceholderData}
                 onEdit={(source) => {
@@ -201,6 +224,25 @@ export function AdminKnowledgeSourcesView() {
             </>
           )}
         </>
+      )}
+
+      {/* Outside the list: a new list can remove the card behind the dialog,
+          but never the dialog itself. */}
+      {actions.deleteTarget !== null && (
+        <ConfirmDialog
+          title={translateSources("deleteDialogTitle")}
+          description={translateSources.rich("deleteDialogText", {
+            name: actions.deleteTarget.title,
+            german: (chunks) => <span lang="de">{chunks}</span>,
+          })}
+          confirmText={translateSources("deleteConfirmButton")}
+          cancelText={translateSources("cancelButton")}
+          isRunning={actions.isDeleteRunning}
+          errorTitle={translateSources("deleteErrorTitle")}
+          errorText={getErrorText(actions.deleteError)}
+          onConfirm={() => void actions.confirmDelete()}
+          onCancel={actions.cancelDelete}
+        />
       )}
     </div>
   );

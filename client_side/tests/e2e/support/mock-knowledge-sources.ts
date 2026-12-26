@@ -18,16 +18,25 @@ export type MockKnowledgeSourceRequest = {
   request: Request;
 };
 
+/** The methods of the mocked endpoints. */
+type MockKnowledgeSourceMethod = "GET" | "POST" | "PATCH" | "DELETE";
+
 /** What a test can do with the mocked knowledge source endpoints. */
 export type MockKnowledgeSources = {
   /** Give every request of one method so far, in order. */
   getRequests: (method: string) => MockKnowledgeSourceRequest[];
-  /** Answer the next request of this method with an error. */
-  failNext: (method: "GET" | "POST" | "PATCH", failure: MockApiFailure) => void;
+  /** Answer the next request of this method with an error, or not at all. */
+  failNext: (
+    method: MockKnowledgeSourceMethod,
+    failure: MockApiFailure | "noConnection",
+  ) => void;
   /** Answer every later request with this error; null ends that. */
   refuseEveryRequest: (failure: MockApiFailure | null) => void;
-  /** Hold the answer of the next `GET` until the returned function runs. */
-  holdNextGet: () => () => void;
+  /**
+   * Hold the answer of the next request of this method until the returned
+   * function runs.
+   */
+  holdNext: (method: MockKnowledgeSourceMethod) => () => void;
   /** Change a stored source, like the background work does. */
   changeSource: (
     knowledgeSourceId: string,
@@ -65,6 +74,8 @@ export function buildMockKnowledgeSource(
     skipped_document_count: null,
     last_indexed_at: "2026-12-18T10:00:00Z",
     next_crawl_at: "2027-01-17T10:00:00Z",
+    // Far away: the page compares it with the real clock of the test run.
+    searchable_until: "2099-02-16T10:00:00Z",
     created_at: "2026-12-01T09:15:00Z",
     updated_at: "2026-12-18T10:00:00Z",
     ...changedFields,
@@ -74,8 +85,9 @@ export function buildMockKnowledgeSource(
 /**
  * Answer the knowledge source endpoints like API_DESIGN §5.3: the list with
  * its filters and pages and without texts, one source with its text, adding
- * a text, URL or PDF source, changing one, and replacing a PDF file. Every
- * change sets the source to `pending` with no chunks.
+ * a text, URL or PDF source, changing one, replacing a PDF file, reading one
+ * again and deleting one. Every change sets the source to `pending` with no
+ * chunks; "read again" sets it to `pending` and keeps them.
  *
  * @param page - The Playwright page.
  * @param initialSources - The sources the mock starts with, newest first.
@@ -87,9 +99,9 @@ export async function mockKnowledgeSources(
 ): Promise<MockKnowledgeSources> {
   let sources = [...initialSources];
   const requests: MockKnowledgeSourceRequest[] = [];
-  const nextFailures = new Map<string, MockApiFailure>();
+  const nextFailures = new Map<string, MockApiFailure | "noConnection">();
   let refusal: MockApiFailure | null = null;
-  let heldGetAnswer: Promise<void> | null = null;
+  const heldAnswers = new Map<string, Promise<void>>();
   const listPath = "/api/v1/admin/knowledge-sources";
 
   /** Store a changed source and set it back to the start of the work. */
@@ -106,6 +118,7 @@ export async function mockKnowledgeSources(
       page_count: null,
       empty_page_count: null,
       skipped_document_count: null,
+      searchable_until: null,
     };
     sources = sources.map((source) =>
       source.id === storedSource.id ? changedSource : source,
@@ -133,11 +146,9 @@ export async function mockKnowledgeSources(
         : null;
       requests.push({ method, path, query: url.search, body, request });
 
-      if (method === "GET" && heldGetAnswer !== null) {
-        const heldAnswer = heldGetAnswer;
-        heldGetAnswer = null;
-        await heldAnswer;
-      }
+      const heldAnswer = heldAnswers.get(method);
+      heldAnswers.delete(method);
+      await heldAnswer;
 
       const sourceId = path.split("/")[1];
       const storedSource = sources.find((source) => source.id === sourceId);
@@ -148,6 +159,10 @@ export async function mockKnowledgeSources(
         nextFailures.get(method) ??
         (isUnknownSource ? { status: 404, code: "not_found" } : null);
       nextFailures.delete(method);
+      if (failure === "noConnection") {
+        await route.abort("connectionfailed");
+        return;
+      }
       if (failure !== null) {
         await fulfillJson(route, failure.status, {
           type: "about:blank",
@@ -163,6 +178,19 @@ export async function mockKnowledgeSources(
       if (storedSource !== undefined) {
         if (method === "GET") {
           await fulfillJson(route, 200, storedSource);
+        } else if (method === "DELETE") {
+          sources = sources.filter((source) => source.id !== sourceId);
+          await fulfillJson(route, 204);
+        } else if (path.endsWith("/reindex")) {
+          const waitingSource: KnowledgeSource = {
+            ...storedSource,
+            indexing_status: "pending",
+            error_code: null,
+          };
+          sources = sources.map((source) =>
+            source.id === sourceId ? waitingSource : source,
+          );
+          await fulfillJson(route, 202, waitingSource);
         } else {
           await fulfillJson(route, 202, storeChange(storedSource, body ?? {}));
         }
@@ -216,11 +244,14 @@ export async function mockKnowledgeSources(
     refuseEveryRequest: (failure) => {
       refusal = failure;
     },
-    holdNextGet: () => {
+    holdNext: (method) => {
       let releaseAnswer: () => void = () => {};
-      heldGetAnswer = new Promise<void>((resolve) => {
-        releaseAnswer = resolve;
-      });
+      heldAnswers.set(
+        method,
+        new Promise<void>((resolve) => {
+          releaseAnswer = resolve;
+        }),
+      );
       return releaseAnswer;
     },
     changeSource: (knowledgeSourceId, changedFields) => {
