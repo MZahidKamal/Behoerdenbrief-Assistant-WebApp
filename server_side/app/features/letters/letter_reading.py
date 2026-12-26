@@ -26,6 +26,7 @@ from app.features.letters.constants import (
     LATEST_LETTER_DATE,
     LETTER_READING_MAX_OUTPUT_TOKENS,
     LETTER_READING_TEMPERATURE,
+    MAX_CHECKED_HEADER_ENTRIES,
     MAX_DEADLINE_QUOTE_CHARACTERS,
     MAX_DEPARTMENT_CHARACTERS,
     MAX_DETECTED_TOPIC_CHARACTERS,
@@ -193,10 +194,12 @@ def _check_deadlines(
     deadlines: list[LetterHeaderDeadline] = []
     known_deadlines: set[tuple[date, str]] = set()
     prepared_text = prepare_letter_text(extracted_text)
-    dropped_count = 0
-    for answer in answers:
+    dropped_count = max(0, len(answers) - MAX_CHECKED_HEADER_ENTRIES)
+    for answer in answers[:MAX_CHECKED_HEADER_ENTRIES]:
         deadline_date = _read_date(answer.date)
         quote = _collapse_spaces(answer.quote)
+        # The search is the slow check, so it comes last. A too long quote
+        # never reaches it.
         if (
             deadline_date is None
             or (letter_date is not None and deadline_date < letter_date)
@@ -219,8 +222,8 @@ def _check_reference_numbers(
     # A wrong number would open a wrong case for the user (MEMORY D-252).
     reference_numbers: list[LetterHeaderReferenceNumber] = []
     known_numbers: set[tuple[ReferenceNumberKind, str]] = set()
-    dropped_count = 0
-    for answer in answers:
+    dropped_count = max(0, len(answers) - MAX_CHECKED_HEADER_ENTRIES)
+    for answer in answers[:MAX_CHECKED_HEADER_ENTRIES]:
         kind = _read_kind(answer.kind)
         value = _collapse_spaces(answer.value)
         key = (kind, remove_spaces(value))

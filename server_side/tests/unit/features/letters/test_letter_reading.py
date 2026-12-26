@@ -5,7 +5,6 @@ Every letter, name and number is invented.
 
 import json
 import logging
-import time
 from datetime import date
 
 import allure
@@ -608,23 +607,55 @@ async def test_unknown_readability_counts_as_poor(
     assert result.readability == expected_readability
 
 
-async def test_thousands_of_invented_facts_do_not_block_the_worker() -> None:
+@pytest.mark.parametrize(("entry_count", "dropped_count"), [(50, 0), (51, 1)])
+async def test_correct_deadline_after_the_fiftieth_is_dropped(
+    entry_count: int, dropped_count: int
+) -> None:
     allure.dynamic.story(CHECK_STORY)
-    text = "Wort- \n" * 8_000
-    deadline = {"date": "2026-12-03", "quote": "Wort-"}
-    number = {"kind": "other", "label": "a", "value": "1"}
-    answer = build_letter_answer(
-        extracted_text=text,
-        header={"deadlines": [deadline] * 5_000, "reference_numbers": [number] * 5_000},
+    # Every deadline is correct and different from all others.
+    quotes = [f"Frist {number}: 03.12.2026" for number in range(100, 100 + entry_count)]
+
+    result = await read_answer(
+        build_letter_answer(
+            extracted_text="\n".join(quotes),
+            header={
+                "deadlines": [
+                    {"date": "2026-12-03", "quote": quote} for quote in quotes
+                ]
+            },
+        )
     )
-    start_time = time.perf_counter()
 
-    result = await read_answer(answer)
+    assert [deadline.quote for deadline in result.header.deadlines] == quotes[:50]
+    assert result.dropped_deadline_count == dropped_count
 
-    assert len(result.header.deadlines) == 1
-    assert result.dropped_reference_number_count == 5_000
-    # Far above the real time, so a slow computer does not fail the test.
-    assert time.perf_counter() - start_time < 20
+
+@pytest.mark.parametrize(
+    ("entry_count", "kept_values", "dropped_count"),
+    [(50, ["N-1", "N-2"], 0), (51, ["N-1"], 1)],
+)
+async def test_correct_number_after_the_fiftieth_is_dropped(
+    entry_count: int, kept_values: list[str], dropped_count: int
+) -> None:
+    allure.dynamic.story(CHECK_STORY)
+    # Only 10 numbers are kept, so all entries before the last one are doubles.
+    # A double is no drop.
+    values = ["N-1"] * (entry_count - 1) + ["N-2"]
+
+    result = await read_answer(
+        build_letter_answer(
+            extracted_text="Nummern: N-1, N-2",
+            header={
+                "reference_numbers": [
+                    {"kind": "other", "label": "Nummer", "value": value}
+                    for value in values
+                ]
+            },
+        )
+    )
+
+    assert [number.value for number in result.header.reference_numbers] == kept_values
+    assert result.dropped_reference_number_count == dropped_count
 
 
 async def test_no_text_of_the_letter_is_in_a_log_line_or_in_a_repr(
