@@ -110,6 +110,27 @@ async def test_wrong_mark_goes_away_and_the_text_stays(
 
 
 @pytest.mark.parametrize(
+    ("text", "reference_value"),
+    [("\u00c4 17", "A\u0308 17"), ("A\u0308 17", "\u00c4 17")],
+    ids=["mark_in_two_signs", "text_in_two_signs"],
+)
+async def test_mark_stays_when_text_has_another_unicode_form(
+    text: str, reference_value: str
+) -> None:
+    allure.dynamic.story("MEMORY D-253")
+
+    # The same "A" with two dots, once as one sign and once as two signs.
+    result = await read_translation(
+        [[BENGALI_SEGMENT, build_segment(text, reference_value)]],
+        letter_text="Aktenzeichen: \u00c4 17\nMusterstadt",
+    )
+
+    segment = result.paragraphs[0].segments[1]
+    assert segment.text == text
+    assert segment.reference_value is not None
+
+
+@pytest.mark.parametrize(
     ("printed_number", "reference_value", "is_valid"),
     [
         ("A-17/2026", "A-17/2026", True),

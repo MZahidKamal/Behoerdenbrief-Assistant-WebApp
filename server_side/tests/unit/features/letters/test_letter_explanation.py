@@ -408,6 +408,19 @@ async def test_only_ids_of_the_given_sources_are_kept(
     assert result.confidence_level == confidence_level
 
 
+async def test_source_is_kept_once_when_its_id_was_sent_twice() -> None:
+    allure.dynamic.story("RAG §7.5")
+
+    # The same source can stand twice in the knowledge that the model got.
+    result = await read_explanation(
+        build_explanation_answer(used_knowledge_ids=[str(FIRST_ID)]),
+        knowledge_ids=[FIRST_ID, SECOND_ID, FIRST_ID],
+    )
+
+    assert result.used_knowledge_ids == (FIRST_ID,)
+    assert result.confidence_level == HIGH
+
+
 @pytest.mark.parametrize(
     ("confidence_level", "expected_level"),
     [
