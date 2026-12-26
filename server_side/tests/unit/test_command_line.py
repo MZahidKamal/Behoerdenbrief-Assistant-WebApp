@@ -364,7 +364,7 @@ def test_database_command_passes_database_url_to_runner(
     assert received_arguments == [FAKE_DATABASE_URL]
 
 
-def test_reindex_all_sources_help_says_that_it_costs_money(
+def test_reindex_all_sources_help_warns_about_costs_and_waiting_letters(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     # Act: argparse prints the help and stops.
@@ -375,6 +375,10 @@ def test_reindex_all_sources_help_says_that_it_costs_money(
     help_text = " ".join(capsys.readouterr().out.split())
     assert exit_information.value.code == 0
     assert "This costs money: every source is embedded again." in help_text
+    assert (
+        "Do not use it on a live system before letters have their own worker or "
+        "queue: up to 100 sources stand in the queue before the next letter."
+    ) in help_text
 
 
 @pytest.mark.parametrize("command_name", DATABASE_COMMAND_NAMES)

@@ -455,7 +455,9 @@ DEVELOPER_COMMANDS: tuple[DeveloperCommand, ...] = (
         name="reindex_all_sources",
         description=(
             "Index all knowledge sources again. This costs money: "
-            "every source is embedded again."
+            "every source is embedded again. Do not use it on a live system "
+            "before letters have their own worker or queue: up to 100 sources "
+            "stand in the queue before the next letter."
         ),
         add_arguments=_add_no_arguments,
         run=run_reindex_all_sources,
