@@ -1,8 +1,9 @@
-"""Random task test: indexing compared with a simple model (T-184 to T-186).
+"""Random task test: indexing compared with a simple model (T-184 to T-190).
 
 Sources of all types get random contents. Errors, changes, deletes and second
-runs happen at random steps. After every run, the saved rows must be exactly
-what the simple model in this file says.
+runs happen at random steps. The hourly job, an admin or the command starts
+each run, the embedding model changes, and weeks go by. After every step, the
+saved rows must be exactly what the simple model in this file says.
 """
 
 import asyncio
@@ -10,22 +11,26 @@ import logging
 import random
 import string
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
-from datetime import timedelta
+from dataclasses import dataclass, field, replace
+from datetime import datetime, timedelta
 from functools import partial
 from uuid import UUID, uuid4
 
 import allure
 import pytest
 from pydantic import SecretStr
-from sqlalchemy import delete, select, update
+from sqlalchemy import delete, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background_work import BackgroundWorkStoppedError, do_background_work
 from app.features.knowledge import embedding, repository, tasks
-from app.features.knowledge.constants import RECRAWL_INTERVAL_DEFAULT_DAYS
+from app.features.knowledge.constants import (
+    MAX_RECRAWLS_PER_RUN,
+    RECRAWL_INTERVAL_DEFAULT_DAYS,
+)
 from app.features.knowledge.ingestion_service import index_source
 from app.features.knowledge.models import KnowledgeChunk, KnowledgeSource
+from app.features.knowledge.upkeep_service import restart_all_sources
 from app.features.transactions.models import TokenUsage
 from app.integrations.crawler.base import (
     CrawledDocument,
@@ -100,9 +105,22 @@ class _SavedSource:
     error_code: str | None
     content_hash: str | None
     counts: tuple[int | None, int | None, int | None]
-    last_indexed_at: object
-    next_crawl_at: object
+    last_indexed_at: datetime | None
+    next_crawl_at: datetime | None
+    embedding_model: str | None
+    documents_kept_since: datetime | None
     chunks: tuple[tuple[UUID, str | None, str], ...]
+
+    def remove_content(self) -> _SavedSource:
+        # What an admin change and a malware find leave of the old content.
+        return replace(
+            self,
+            content_hash=None,
+            counts=(None, None, None),
+            embedding_model=None,
+            documents_kept_since=None,
+            chunks=(),
+        )
 
     def read_words(self) -> dict[str | None, list[str]]:
         words: dict[str | None, list[str]] = {}
@@ -197,9 +215,11 @@ def _publish_web_page(world: IngestionWorld, source: _Source) -> None:
         return
     crawled_page = crawl_html(page.pages[0] or "", source.address)
     if page.problem == INFECTED:
+        # Its own bytes: another source can have the same empty page.
+        crawled_page = replace(
+            crawled_page, content=crawled_page.content + b"<!-- infected -->"
+        )
         world.scanner.results[crawled_page.content] = MalwareScanResult.INFECTED
-    else:
-        world.scanner.results.pop(crawled_page.content, None)
     results: list[CrawledDocument | SkippedLinkedPdf] = [crawled_page]
     for position, linked_pdf in enumerate(linked_pdfs):
         link = source.build_link(position)
@@ -213,6 +233,33 @@ def _publish_web_page(world: IngestionWorld, source: _Source) -> None:
         else:
             results.append(crawl_pdf(link, _build_file(world, linked_pdf)))
     world.crawl_results[source.address] = results
+
+
+def _let_documents_fail(
+    world: IngestionWorld, source: _Source, random_generator: random.Random
+) -> None:
+    # The contents stay, and only their problems change. So a PDF that was read
+    # before can fail for weeks, and a clean file can turn out as infected.
+    if source.source_type == "pdf":
+        [document] = source.documents
+        if document.problem is None and document.words:
+            file_content = build_pdf(*document.pages)
+            world.scanner.results[file_content] = MalwareScanResult.INFECTED
+            source.documents = [replace(document, problem=INFECTED)]
+    if source.source_type == "url":
+        page, *linked_pdfs = source.documents
+        page_problem = INFECTED if random_generator.random() < 0.15 else None
+        source.documents = [
+            replace(page, problem=page_problem),
+            *(
+                replace(
+                    linked_pdf,
+                    problem=random_generator.choice([SHORT, SHORT, SHORT, None]),
+                )
+                for linked_pdf in linked_pdfs
+            ),
+        ]
+        _publish_web_page(world, source)
 
 
 def _add_model_source(
@@ -294,15 +341,64 @@ async def _fail_once(error: Exception) -> None:
     raise error
 
 
-def _send_again(world: IngestionWorld, source: _Source) -> None:
-    async def reset(session: AsyncSession) -> None:
-        await session.execute(
-            update(KnowledgeSource)
-            .where(KnowledgeSource.id == source.source_id)
-            .values(indexing_status="pending", error_code=None, work_start_count=0)
-        )
+def _start_as_admin(world: IngestionWorld, source: _Source) -> None:
+    # What the route `reindex` does with a source that does not wait already.
+    async def restart(session: AsyncSession) -> None:
+        row = await repository.get_source_by_id_for_update(session, source.source_id)
+        assert row is not None
+        if row.indexing_status != "pending":
+            await repository.restart_indexing(session, row)
 
-    asyncio.run(use_own_session(world.database_url, reset))
+    saved_before, _ = _read_all(world)
+    asyncio.run(use_own_session(world.database_url, restart))
+    saved_after, _ = _read_all(world)
+    saved_before[source.source_id] = replace(
+        saved_before[source.source_id], status="pending", error_code=None
+    )
+    assert saved_after == saved_before
+
+
+def _start_with_the_command(world: IngestionWorld) -> None:
+    saved_before, _ = _read_all(world)
+    asyncio.run(use_own_session(world.database_url, restart_all_sources))
+    saved_after, _ = _read_all(world)
+    assert saved_after == {
+        source_id: replace(
+            saved_source, status="pending", error_code=None, content_hash=None
+        )
+        for source_id, saved_source in saved_before.items()
+    }
+
+
+def _start_with_the_hourly_job(world: IngestionWorld) -> list[UUID]:
+    # Only web pages have a time, and only the model knows which ones are due.
+    saved_sources, _ = _read_all(world)
+    now = world.clock.now()
+    due_times = {
+        source_id: saved_source.next_crawl_at
+        for source_id, saved_source in saved_sources.items()
+        if saved_source.status in {"indexed", "failed"}
+        and saved_source.next_crawl_at is not None
+        and saved_source.next_crawl_at <= now
+    }
+    due_ids = sorted(due_times, key=lambda source_id: (due_times[source_id], source_id))
+    assert len(due_ids) <= MAX_RECRAWLS_PER_RUN
+
+    # The second run comes in the same hour and must find nothing.
+    world.sent_source_ids.clear()
+    tasks.recrawl_due_sources.apply(throw=True)
+    tasks.recrawl_due_sources.apply(throw=True)
+
+    for source_id in due_ids:
+        saved_sources[source_id] = replace(
+            saved_sources[source_id],
+            status="pending",
+            error_code=None,
+            next_crawl_at=now + timedelta(days=1),
+        )
+    assert world.sent_source_ids == due_ids
+    assert _read_all(world)[0] == saved_sources
+    return due_ids
 
 
 def _read_all(world: IngestionWorld) -> tuple[dict[UUID, _SavedSource], int]:
@@ -327,6 +423,8 @@ def _read_all(world: IngestionWorld) -> tuple[dict[UUID, _SavedSource], int]:
                 ),
                 last_indexed_at=row.last_indexed_at,
                 next_crawl_at=row.next_crawl_at,
+                embedding_model=row.embedding_model,
+                documents_kept_since=row.documents_kept_since,
                 chunks=tuple(chunks.get(row.id, [])),
             )
             for row in await session.scalars(select(KnowledgeSource))
@@ -411,6 +509,8 @@ def _plan_trouble(
     provider: _UnreliableProvider,
     source: _Source,
     random_generator: random.Random,
+    *,
+    calm_share: float,
 ) -> tuple[str, list[str]]:
     # Choose what goes wrong in this run. The list gets the name of a change
     # or a delete at the moment when it really happens.
@@ -419,6 +519,10 @@ def _plan_trouble(
     provider.refused_share = random_generator.choice([0.0, 0.0, 0.0, 0.2])
     world.scanner.is_unavailable = random_generator.random() < 0.05
     world.storage.is_unavailable = random_generator.random() < 0.05
+    if random_generator.random() < calm_share:
+        provider.unavailable_share = provider.refused_share = 0.0
+        world.scanner.is_unavailable = world.storage.is_unavailable = False
+        return "none", events
 
     async def remember(name: str, action: Callable[[], Awaitable[None]]) -> None:
         events.append(name)
@@ -458,11 +562,17 @@ def _check_source(
     was_changed: bool,
     can_have_other_errors: bool,
 ) -> None:
-    # An admin change deletes chunks, hash and counts in its own transaction.
-    old_chunks = () if was_changed else before.chunks
-    old_words = {} if was_changed else before.read_words()
+    # An admin change removes the old content in its own transaction.
+    old = before.remove_content() if was_changed else before
+    now = world.clock.now()
+    current_model = f"fake/{world.model_name}" if world.has_provider else None
+    is_kept_too_long = (
+        old.documents_kept_since is not None
+        and now - old.documents_kept_since >= timedelta(days=30)
+    )
+    can_keep = not is_kept_too_long and current_model in {None, old.embedding_model}
     expectation = (
-        _expect_web_page(source, old_words)
+        _expect_web_page(source, old.read_words() if can_keep else {})
         if source.source_type == "url"
         else _expect_single_document(source)
     )
@@ -472,24 +582,34 @@ def _check_source(
         assert after.read_words() == expectation.words
         assert after.counts == expectation.counts
         assert after.content_hash is not None
-        assert after.last_indexed_at == world.clock.now()
+        assert after.last_indexed_at == now
         assert after.next_crawl_at == (
-            world.clock.now() + timedelta(days=RECRAWL_INTERVAL_DEFAULT_DAYS)
+            now + timedelta(days=RECRAWL_INTERVAL_DEFAULT_DAYS)
             if source.source_type == "url"
             else None
+        )
+        assert after.embedding_model == (current_model or old.embedding_model)
+        assert after.documents_kept_since == (
+            (old.documents_kept_since or now) if expectation.kept_links else None
         )
         # A kept PDF has the same rows as before, not only the same text.
         assert {
             chunk for chunk in after.chunks if chunk[1] in expectation.kept_links
-        } == {chunk for chunk in old_chunks if chunk[1] in expectation.kept_links}
+        } == {chunk for chunk in old.chunks if chunk[1] in expectation.kept_links}
         return
 
-    # Nothing of a run that did not end well is saved, and an infected source
-    # loses everything.
-    is_empty = was_changed or after.error_code == "malware_detected"
-    assert after.chunks == (() if is_empty else old_chunks)
-    assert after.content_hash == (None if is_empty else before.content_hash)
-    assert after.counts == ((None, None, None) if is_empty else before.counts)
+    # Nothing of a run that did not end well is saved. Infected content goes,
+    # and so do PDFs that are kept too long and are all that is left.
+    must_lose_content = after.error_code == "malware_detected" or (
+        after.error_code == "empty_content" and is_kept_too_long
+    )
+    next_crawl_at = after.next_crawl_at
+    assert after == replace(
+        old.remove_content() if must_lose_content else old,
+        status=after.status,
+        error_code=after.error_code,
+        next_crawl_at=next_crawl_at,
+    )
     if after.status == "pending":
         assert was_changed
         return
@@ -498,6 +618,10 @@ def _check_source(
     if can_have_other_errors:
         allowed_codes |= {"internal_error", "embedding_failed", "fetch_failed"}
     assert after.error_code in allowed_codes
+    waiting_days = 7 if after.error_code == "embedding_failed" else 1
+    assert next_crawl_at == (
+        now + timedelta(days=waiting_days) if source.source_type == "url" else None
+    )
 
 
 @pytest.mark.parametrize("seed", range(6))
@@ -534,31 +658,66 @@ def test_random_runs_always_leave_rows_that_fit_together(
 
     monkeypatch.setattr(repository, "add_chunks", add_chunks_and_sometimes_fail)
 
+    # Every second seed has a few sources that live long: nobody edits them,
+    # little goes wrong outside, and their linked PDFs fail for weeks.
+    is_long_life = seed % 2 == 1
+
     # The first contents are all empty.
     empty_documents = [_Document((None,))]
     sources = [
         _add_model_source(world, source_type, list(empty_documents))
-        for source_type in SOURCE_TYPES
+        for source_type in (["pdf", "url"] if is_long_life else SOURCE_TYPES)
     ]
     waiting_sources = list(sources)
+    chunk_models: dict[UUID, str] = {}
 
     for _ in range(RUNS_FOR_EACH_SEED):
-        # Arrange: first the empty ones, then any source with a new, an
-        # outside or no change.
+        world.clock.move_forward(
+            random_generator.choice(
+                [timedelta(hours=1), timedelta(days=1), timedelta(days=11)]
+            )
+        )
+        world.model_name = random_generator.choice(
+            [world.model_name] * 10 + ["first-model", "second-model"]
+        )
+        world.has_provider = random_generator.random() < 0.9
+
+        # Arrange: first the empty ones, then a page that the hourly job takes,
+        # or any source with a new, an outside or no change.
+        started_ids = _start_with_the_hourly_job(world)
         if waiting_sources:
             source = waiting_sources.pop()
         else:
-            source = random_generator.choice(sources)
-            kind_of_change = random_generator.choice(["admin", "outside", "none"])
+            source = random_generator.choice(
+                [source for source in sources if source.source_id in started_ids]
+                or sources
+            )
+            kind_of_change = random_generator.choice(
+                ["outside", *["problem"] * 6, "none", "none"]
+                if is_long_life
+                else ["admin", "outside", "problem", "none"]
+            )
+            has_linked_pdfs = len(source.documents) > 1
+            if is_long_life and source.source_type == "url" and not has_linked_pdfs:
+                kind_of_change = "outside"
             new_documents = _make_documents(random_generator, source.source_type)
             if kind_of_change == "admin":
                 asyncio.run(_change_as_admin(world, source, new_documents))
+            elif kind_of_change == "problem":
+                _let_documents_fail(world, source, random_generator)
             elif kind_of_change == "outside" and source.source_type == "url":
                 source.documents = new_documents
                 _publish_web_page(world, source)
-            _send_again(world, source)
-        world.clock.move_forward(timedelta(hours=1))
-        trouble, events = _plan_trouble(world, provider, source, random_generator)
+            if random_generator.random() < 0.15:
+                _start_with_the_command(world)
+            _start_as_admin(world, source)
+        trouble, events = _plan_trouble(
+            world,
+            provider,
+            source,
+            random_generator,
+            calm_share=0.9 if is_long_life else 0.3,
+        )
         broken_save_share = random_generator.choice([0.0, 0.0, 0.3])
         saved_before, tokens_before = _read_all(world)
         paid_before = provider.paid_tokens
@@ -577,6 +736,15 @@ def test_random_runs_always_leave_rows_that_fit_together(
             key: saved_before[key] for key in other_ids
         }
         assert world.unscanned_reads == []
+
+        # Assert: a new chunk has a vector of the current model, and a source
+        # never has the vectors of two models.
+        for saved_source in saved_after.values():
+            for chunk_id, _, _ in saved_source.chunks:
+                chunk_model = chunk_models.setdefault(
+                    chunk_id, f"fake/{world.model_name}"
+                )
+                assert chunk_model == saved_source.embedding_model
 
         # Assert: every paid token is recorded or in the log. A source that
         # failed finally has the tokens of its last run in both places.
@@ -612,6 +780,7 @@ def test_random_runs_always_leave_rows_that_fit_together(
             was_changed="change" in events,
             can_have_other_errors=(
                 trouble == "error"
+                or not world.has_provider
                 or world.scanner.is_unavailable
                 or world.storage.is_unavailable
                 or provider.unavailable_share > 0
@@ -619,6 +788,9 @@ def test_random_runs_always_leave_rows_that_fit_together(
                 or broken_save_share > 0
             ),
         )
-        if after.status == "indexed" and after.content_hash == before.content_hash:
+        if after.status == "indexed" and (
+            (after.content_hash, after.embedding_model)
+            == (before.content_hash, before.embedding_model)
+        ):
             assert after.chunks == before.chunks
             assert len(provider.received_requests) == requests_before

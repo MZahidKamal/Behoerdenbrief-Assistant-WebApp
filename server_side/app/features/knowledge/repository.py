@@ -8,7 +8,7 @@ from types import MappingProxyType
 from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, and_, delete, func, or_, select, update
+from sqlalchemy import ColumnElement, and_, delete, func, not_, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -361,6 +361,71 @@ async def restart_due_web_pages(
         .execution_options(synchronize_session=False)
     )
     return knowledge_source_ids
+
+
+@dataclass(frozen=True, kw_only=True)
+class RestartCounts:
+    """What the command `reindex_all_sources` found (RAG §10).
+
+    Attributes:
+        restarted: The sources that wait now and did not wait before.
+        already_waiting: The sources that waited already without a hash.
+        processing: The sources that the worker reads now. They stay as
+            they are.
+    """
+
+    restarted: int
+    already_waiting: int
+    processing: int
+
+
+async def restart_all_sources(database_session: AsyncSession) -> RestartCounts:
+    """Put all sources back to `pending` and clear their hash (RAG §10).
+
+    Without a hash, every source is embedded again. The chunks stay until then.
+    A source that waits already without a hash is not written again, or a
+    second run would start its waiting time for the job for stuck work anew.
+
+    Args:
+        database_session: The session of the command.
+
+    Returns:
+        The number of sources in each group.
+    """
+    is_waiting_without_hash = and_(
+        KnowledgeSource.indexing_status == IndexingStatus.PENDING,
+        KnowledgeSource.content_hash.is_(None),
+    )
+    result = await database_session.execute(
+        update(KnowledgeSource)
+        .where(
+            KnowledgeSource.indexing_status != IndexingStatus.PROCESSING,
+            not_(is_waiting_without_hash),
+        )
+        .values(
+            indexing_status=IndexingStatus.PENDING,
+            error_code=None,
+            work_start_count=0,
+            content_hash=None,
+        )
+        .returning(KnowledgeSource.id)
+        .execution_options(synchronize_session=False)
+    )
+    restarted = len(result.scalars().all())
+    counts = await database_session.execute(
+        select(
+            func.count().filter(is_waiting_without_hash),
+            func.count().filter(
+                KnowledgeSource.indexing_status == IndexingStatus.PROCESSING
+            ),
+        )
+    )
+    waiting, processing = counts.one()
+    return RestartCounts(
+        restarted=restarted,
+        already_waiting=waiting - restarted,
+        processing=processing,
+    )
 
 
 async def remove_all_content(

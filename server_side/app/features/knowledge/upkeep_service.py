@@ -1,7 +1,7 @@
 """Keeps the knowledge sources fresh and their storage clean (RAG §10).
 
-The hourly job reads web pages again, and the daily job deletes files that
-no source names.
+The hourly job reads web pages again, the daily job deletes files that no
+source names, and a developer command indexes everything again.
 """
 
 import logging
@@ -45,6 +45,23 @@ async def restart_due_web_pages(
     return await repository.restart_due_web_pages(
         database_session, now=now, limit=MAX_RECRAWLS_PER_RUN
     )
+
+
+async def restart_all_sources(
+    database_session: AsyncSession,
+) -> repository.RestartCounts:
+    """Put all sources back to `pending`, so all of them are embedded again.
+
+    The job for stuck work sends the tasks. Sources that the worker reads now
+    are left out. A second run is safe.
+
+    Args:
+        database_session: The session of the command. The caller commits.
+
+    Returns:
+        The number of sources in each group.
+    """
+    return await repository.restart_all_sources(database_session)
 
 
 async def delete_unused_source_files(
