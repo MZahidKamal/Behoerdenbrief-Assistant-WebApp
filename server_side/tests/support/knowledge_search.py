@@ -141,6 +141,7 @@ async def search_as_a_caller(
     chunk_count: int = 6,
     search_rules: SearchRules = DEFAULT_SEARCH_RULES,
     used_tokens: UsedTokens | None = None,
+    now: datetime = SEARCH_TIME,
 ) -> KnowledgeSearchResult:
     """Commit the rows of the test and search, as a caller of the app does.
 
@@ -152,6 +153,7 @@ async def search_as_a_caller(
         chunk_count: How many chunks to take at most.
         search_rules: The numbers of the search.
         used_tokens: Gets the paid tokens.
+        now: The time of the search.
 
     Returns:
         The result of the search.
@@ -167,6 +169,6 @@ async def search_as_a_caller(
             provider=provider, provider_name="fake", model_name="search-model"
         ),
         search_rules=search_rules,
-        now=SEARCH_TIME,
+        now=now,
         used_tokens=used_tokens,
     )

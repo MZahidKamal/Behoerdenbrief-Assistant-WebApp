@@ -1,8 +1,9 @@
 /**
- * E2E tests of the admin source page (T-199, T-200; SCREENS S-18; PRD AD-02
- * to AD-05; MEMORY D-326): the list with its filters, pages and polling, the
- * three forms with the requests that the browser really sends, every server
- * error at its field, the focus, axe in both themes and four widths.
+ * E2E tests of the admin source page (T-199 to T-201; SCREENS S-18; PRD
+ * AD-02 to AD-05; MEMORY D-326): the list with its filters, pages and
+ * polling, the three forms, "Index again", "Delete" and the settings card
+ * with the requests that the browser really sends, every server error at its
+ * place, the focus, axe in both themes and four widths.
  * Supabase Auth and the API are mocked; the source mock keeps its state like
  * API_DESIGN §5.3.
  */
@@ -23,6 +24,7 @@ import {
   buildOwnAccountResponse,
   mockGetOwnAccount,
 } from "@/tests/e2e/support/mock-api";
+import { mockApplicationSettings } from "@/tests/e2e/support/mock-application-settings";
 import {
   buildMockKnowledgeSource,
   mockKnowledgeSources,
@@ -102,6 +104,9 @@ const pageStates = [
   "create-pdf",
   "edit",
   "file",
+  "delete",
+  // The last one: it has no Cancel button that leads back to the list.
+  "settings-error",
 ] as const;
 type PageState = (typeof pageStates)[number];
 
@@ -121,6 +126,7 @@ const fieldSelectors = {
 };
 const authorityFilterSelector = "#knowledge-source-filter-authority";
 const statusFilterSelector = "#knowledge-source-filter-status";
+const intervalSelector = "#recrawl-interval-days";
 
 /** Log in an admin at `aal2` and mock the authorities and the sources. */
 async function prepareAdmin(
@@ -135,13 +141,18 @@ async function prepareAdmin(
   await mockGetOwnAccount(page, buildOwnAccountResponse({ role: "admin" }));
   const authorityMock = await mockAdminAuthorities(page, [techniker, jobcenter]);
   const sourceMock = await mockKnowledgeSources(page, sources);
+  const settingsMock = await mockApplicationSettings(page);
   await setLocaleCookie(page, locale);
-  return { authorityMock, sourceMock };
+  return { authorityMock, sourceMock, settingsMock };
 }
 
 /** Give the h2 heading of one source card. */
 const getCardHeading = (page: Page, title: string) =>
   page.getByRole("heading", { level: 2, name: title, exact: true });
+
+/** Give the h2 headings of all source cards, not that of the settings card. */
+const getAllCardHeadings = (page: Page) =>
+  page.getByRole("listitem").getByRole("heading", { level: 2 });
 
 /** Give the card of one source. */
 const getCard = (page: Page, title: string) =>
@@ -154,6 +165,14 @@ const getEditButton = (page: Page, source: KnowledgeSource) =>
 /** Give the Replace file button of one source by its id. */
 const getReplaceFileButton = (page: Page, source: KnowledgeSource) =>
   page.locator(`#knowledge-source-replace-file-${source.id}`);
+
+/** Give the Index again button of one source by its id. */
+const getReindexButton = (page: Page, source: KnowledgeSource) =>
+  page.locator(`#knowledge-source-reindex-${source.id}`);
+
+/** Give the Delete button of one source by its id. */
+const getDeleteButton = (page: Page, source: KnowledgeSource) =>
+  page.locator(`#knowledge-source-delete-${source.id}`);
 
 /** Build many sources, so the list has several pages. */
 const buildManySources = (count: number) =>
@@ -186,7 +205,7 @@ for (const locale of endToEndLocales) {
       urlSource,
       pdfSource,
     ]);
-    const releaseList = sourceMock.holdNextGet();
+    const releaseList = sourceMock.holdNext("GET");
     await openHydratedPage(page, "/admin/authorities");
     await page
       .getByRole("link", { name: messages.adminNavigation.knowledgeSourcesLink })
@@ -298,9 +317,7 @@ for (const locale of endToEndLocales) {
     await expect(nextButton).toBeDisabled();
 
     await page.locator(authorityFilterSelector).selectOption(jobcenter.id);
-    await expect(page.getByRole("heading", { level: 2 })).toHaveText([
-      textSource.title,
-    ]);
+    await expect(getAllCardHeadings(page)).toHaveText([textSource.title]);
     expect(sourceMock.getRequests("GET").at(-1)?.query).toBe(
       `?authority_id=${jobcenter.id}&page=1`,
     );
@@ -322,7 +339,7 @@ for (const locale of endToEndLocales) {
     sourceMock.keepOnlyFirst(25);
     await getButton(page, texts.nextPageButton).click();
     await expect(page.getByText(getPageText(2, 2))).toBeVisible();
-    await expect(page.getByRole("heading", { level: 2 })).toHaveCount(5);
+    await expect(getAllCardHeadings(page)).toHaveCount(5);
   });
 
   for (const endStatus of ["indexed", "failed"] as const) {
@@ -640,6 +657,476 @@ for (const locale of endToEndLocales) {
     });
   }
 
+  /** Give a text that names a source. */
+  const fillName = (text: string, name: string) =>
+    text.replace(/<\/?german>/g, "").replace("{name}", name);
+
+  /** Give the question before a source is deleted. */
+  const getDeleteDialog = (page: Page) =>
+    page.getByRole("alertdialog", { name: texts.deleteDialogTitle });
+
+  /** Open that question for one source. */
+  async function openDeleteDialog(page: Page, source: KnowledgeSource) {
+    await getDeleteButton(page, source).click();
+    await expect(getDeleteDialog(page)).toContainText(
+      fillName(texts.deleteDialogText, source.title),
+    );
+    await expect(getButton(page, texts.cancelButton)).toBeFocused();
+  }
+
+  test(`test_sources_cards_say_what_the_search_uses_in_${locale}`, async ({
+    page,
+  }) => {
+    const failedSource = buildMockKnowledgeSource(7, {
+      indexing_status: "failed",
+      error_code: "fetch_failed",
+      searchable_until: "2099-02-16T10:00:00Z",
+    });
+    const oldSource = buildMockKnowledgeSource(8, {
+      indexing_status: "pending",
+      searchable_until: "2020-02-16T10:00:00Z",
+    });
+    await prepareAdmin(page, locale, [failedSource, oldSource, pdfSource]);
+    await openHydratedPage(page, adminSourcesPath);
+    await expect(
+      getCard(page, failedSource.title).getByText(
+        texts.searchUntilText.replace("{date}", "16.02.2099"),
+      ),
+    ).toBeVisible();
+    await expect(
+      getCard(page, oldSource.title).getByText(texts.searchEndedText),
+    ).toBeVisible();
+    await expect(
+      getCard(page, pdfSource.title).getByText(texts.searchNothingText),
+    ).toBeVisible();
+  });
+
+  test(`test_sources_index_again_sends_one_request_in_${locale}`, async ({
+    page,
+  }) => {
+    const { sourceMock } = await prepareAdmin(page, locale, [
+      urlSource,
+      pdfSource,
+    ]);
+    await openHydratedPage(page, adminSourcesPath);
+    const reindexButton = getReindexButton(page, urlSource);
+    const releaseAnswer = sourceMock.holdNext("POST");
+    await reindexButton.dblclick();
+    await expect(reindexButton).toHaveAttribute("aria-busy", "true");
+    await expect(reindexButton).toBeFocused();
+    releaseAnswer();
+
+    await expect(
+      page.getByText(fillName(texts.reindexedText, urlSource.title)),
+    ).toBeVisible();
+    const card = getCard(page, urlSource.title);
+    await expect(card.getByText(texts.statusPending)).toBeVisible();
+    await expect(reindexButton).toBeFocused();
+    expect(sourceMock.getRequests("POST").map(({ path }) => path)).toEqual([
+      `/${urlSource.id}/reindex`,
+    ]);
+  });
+
+  /** The errors that an action shows at its own place. */
+  const actionErrorCases = [
+    {
+      name: "429",
+      failure: { status: 429, code: "rate_limited" },
+      errorText: messages.errors.rate_limited,
+    },
+    {
+      name: "503",
+      failure: { status: 503, code: "service_unavailable" },
+      errorText: messages.errors.service_unavailable,
+    },
+    {
+      name: "no_connection",
+      failure: "noConnection" as const,
+      errorText: messages.errors.network_error,
+    },
+  ];
+  for (const { name, failure, errorText } of [
+    ...actionErrorCases,
+    {
+      name: "409",
+      failure: { status: 409, code: "invalid_state" },
+      errorText: texts.reindexInvalidStateText,
+    },
+  ]) {
+    test(`test_sources_index_again_error_${name}_shows_in_the_card_in_${locale}`, async ({
+      page,
+    }) => {
+      const { sourceMock } = await prepareAdmin(page, locale, [
+        urlSource,
+        pdfSource,
+      ]);
+      await openHydratedPage(page, adminSourcesPath);
+      sourceMock.failNext("POST", failure);
+      await getReindexButton(page, urlSource).click();
+      const alert = getCard(page, urlSource.title).getByRole("alert");
+      await expect(alert).toContainText(texts.reindexErrorTitle);
+      await expect(alert).toContainText(errorText);
+      await expect(getReindexButton(page, urlSource)).toBeFocused();
+
+      // The next try takes the error away.
+      await getReindexButton(page, urlSource).click();
+      await expect(
+        page.getByText(fillName(texts.reindexedText, urlSource.title)),
+      ).toBeVisible();
+      await expect(alert).toHaveCount(0);
+    });
+  }
+
+  for (const { name, failure, errorText } of actionErrorCases) {
+    test(`test_sources_delete_error_${name}_keeps_the_dialog_in_${locale}`, async ({
+      page,
+    }) => {
+      const { sourceMock } = await prepareAdmin(page, locale, [urlSource]);
+      await openHydratedPage(page, adminSourcesPath);
+      await openDeleteDialog(page, urlSource);
+      sourceMock.failNext("DELETE", failure);
+      await getButton(page, texts.deleteConfirmButton).click();
+      const alert = getDeleteDialog(page).getByRole("alert");
+      await expect(alert).toContainText(texts.deleteErrorTitle);
+      await expect(alert).toContainText(errorText);
+      await expect(getButton(page, texts.deleteConfirmButton)).toBeFocused();
+
+      await getButton(page, texts.deleteConfirmButton).click();
+      await expect(getDeleteDialog(page)).toHaveCount(0);
+      await expect(page.getByText(texts.emptyText)).toBeVisible();
+    });
+  }
+
+  test(`test_sources_gone_source_is_no_error_in_${locale}`, async ({ page }) => {
+    const { sourceMock } = await prepareAdmin(page, locale, [
+      urlSource,
+      pdfSource,
+      textSource,
+    ]);
+    await openHydratedPage(page, adminSourcesPath);
+    const pageTitle = page.getByRole("heading", { level: 1 });
+
+    await openDeleteDialog(page, textSource);
+    sourceMock.keepOnlyFirst(2);
+    await getButton(page, texts.deleteConfirmButton).click();
+    await expect(
+      page.getByText(fillName(texts.goneText, textSource.title)),
+    ).toBeVisible();
+    await expect(getDeleteDialog(page)).toHaveCount(0);
+    await expect(pageTitle).toBeFocused();
+    await expect(getAllCardHeadings(page)).toHaveCount(2);
+
+    await expect(getReindexButton(page, pdfSource)).toBeVisible();
+    sourceMock.keepOnlyFirst(1);
+    await getReindexButton(page, pdfSource).click();
+    await expect(
+      page.getByText(fillName(texts.goneText, pdfSource.title)),
+    ).toBeVisible();
+    await expect(getAllCardHeadings(page)).toHaveText([urlSource.title]);
+    await expect(pageTitle).toBeFocused();
+    // Next.js has an empty alert of its own on every page.
+    await expect(
+      page.getByRole("alert").filter({ hasText: /\S/ }),
+    ).toHaveCount(0);
+  });
+
+  for (const action of ["reindex", "delete", "settings"] as const) {
+    test(`test_sources_session_expired_on_${action}_asks_for_new_login_in_${locale}`, async ({
+      page,
+    }) => {
+      const { authorityMock, sourceMock, settingsMock } = await prepareAdmin(
+        page,
+        locale,
+        [urlSource],
+      );
+      await openHydratedPage(page, adminSourcesPath);
+      await expect(getCardHeading(page, urlSource.title)).toBeVisible();
+      await expect(page.locator(intervalSelector)).toHaveValue("30");
+      if (action === "delete") {
+        await openDeleteDialog(page, urlSource);
+      } else if (action === "settings") {
+        await page.locator(intervalSelector).fill("14");
+      }
+      const refusal = { status: 403, code: "admin_session_expired" };
+      authorityMock.refuseEveryRequest(refusal);
+      sourceMock.refuseEveryRequest(refusal);
+      settingsMock.refuse("GET", refusal);
+      settingsMock.refuse("PATCH", refusal);
+      if (action === "reindex") {
+        await getReindexButton(page, urlSource).click();
+      } else {
+        await getButton(
+          page,
+          action === "delete" ? texts.deleteConfirmButton : texts.saveButton,
+        ).click();
+      }
+
+      await expect(
+        page
+          .getByRole("alert")
+          .filter({ hasText: messages.adminRouteGuard.sessionExpiredTitle }),
+      ).toBeVisible();
+      await expect(getDeleteDialog(page)).toHaveCount(0);
+    });
+  }
+
+  test(`test_sources_cancel_and_escape_delete_nothing_in_${locale}`, async ({
+    page,
+  }) => {
+    const { sourceMock } = await prepareAdmin(page, locale, [
+      urlSource,
+      pdfSource,
+    ]);
+    await openHydratedPage(page, adminSourcesPath);
+
+    await openDeleteDialog(page, pdfSource);
+    await getButton(page, texts.cancelButton).click();
+    await expect(getDeleteDialog(page)).toHaveCount(0);
+    await expect(getDeleteButton(page, pdfSource)).toBeFocused();
+
+    await openDeleteDialog(page, pdfSource);
+    await page.keyboard.press("Escape");
+    await expect(getDeleteDialog(page)).toHaveCount(0);
+    await expect(getDeleteButton(page, pdfSource)).toBeFocused();
+    expect(sourceMock.getRequests("DELETE")).toHaveLength(0);
+  });
+
+  test(`test_sources_running_delete_blocks_the_dialog_in_${locale}`, async ({
+    page,
+  }) => {
+    const { sourceMock } = await prepareAdmin(page, locale, [
+      urlSource,
+      pdfSource,
+    ]);
+    await openHydratedPage(page, adminSourcesPath);
+    await openDeleteDialog(page, pdfSource);
+    const releaseAnswer = sourceMock.holdNext("DELETE");
+    await getButton(page, texts.deleteConfirmButton).dblclick();
+    await expect(getButton(page, texts.deleteConfirmButton)).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    await expect(getButton(page, texts.deleteConfirmButton)).toBeFocused();
+    await expect(getButton(page, texts.cancelButton)).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("Escape");
+    // The corner of the window is beside the dialog.
+    await page.mouse.click(5, 5);
+    await expect(getDeleteDialog(page)).toBeVisible();
+
+    releaseAnswer();
+    await expect(
+      page.getByText(fillName(texts.deletedText, pdfSource.title)),
+    ).toBeVisible();
+    await expect(getDeleteDialog(page)).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    await expect(getAllCardHeadings(page)).toHaveText([urlSource.title]);
+    expect(sourceMock.getRequests("DELETE").map(({ path }) => path)).toEqual([
+      `/${pdfSource.id}`,
+    ]);
+  });
+
+  test(`test_sources_poll_never_changes_the_open_dialog_in_${locale}`, async ({
+    page,
+  }) => {
+    const { sourceMock } = await prepareAdmin(page, locale, [
+      { ...urlSource, indexing_status: "pending" },
+      pdfSource,
+    ]);
+    await openHydratedPage(page, adminSourcesPath);
+    await openDeleteDialog(page, pdfSource);
+    // The poll removes the card behind the dialog.
+    sourceMock.keepOnlyFirst(1);
+    await expect(getDeleteButton(page, pdfSource)).toHaveCount(0);
+    await expect(getDeleteDialog(page)).toContainText(
+      fillName(texts.deleteDialogText, pdfSource.title),
+    );
+    await expect(getButton(page, texts.cancelButton)).toBeFocused();
+
+    await getButton(page, texts.deleteConfirmButton).click();
+    await expect(
+      page.getByText(fillName(texts.goneText, pdfSource.title)),
+    ).toBeVisible();
+    expect(sourceMock.getRequests("DELETE").map(({ path }) => path)).toEqual([
+      `/${pdfSource.id}`,
+    ]);
+    await expect(getAllCardHeadings(page)).toHaveText([urlSource.title]);
+  });
+
+  for (const otherSourceCount of [0, 1]) {
+    test(`test_sources_focus_goes_to_the_title_when_its_card_leaves_beside_${otherSourceCount}_in_${locale}`, async ({
+      page,
+    }) => {
+      const pendingSource = { ...urlSource, indexing_status: "pending" as const };
+      const { sourceMock } = await prepareAdmin(page, locale, [
+        pendingSource,
+        ...[{ ...textSource, indexing_status: "pending" as const }].slice(
+          0,
+          otherSourceCount,
+        ),
+      ]);
+      await openHydratedPage(page, adminSourcesPath);
+      await page.locator(statusFilterSelector).selectOption("pending");
+      await expect
+        .poll(() => sourceMock.getRequests("GET").at(-1)?.query)
+        .toContain("indexing_status=pending");
+      await getDeleteButton(page, pendingSource).focus();
+
+      // The source is read, so it no longer fits the filter (K-106).
+      sourceMock.changeSource(pendingSource.id, { indexing_status: "indexed" });
+      await expect(getAllCardHeadings(page)).toHaveCount(otherSourceCount);
+      await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+    });
+  }
+
+  test(`test_sources_delete_the_last_card_of_page_2_in_${locale}`, async ({
+    page,
+  }) => {
+    const manySources = buildManySources(21);
+    await prepareAdmin(page, locale, manySources);
+    await openHydratedPage(page, adminSourcesPath);
+    await getButton(page, texts.nextPageButton).click();
+    await expect(getAllCardHeadings(page)).toHaveCount(1);
+    await openDeleteDialog(page, manySources[20]);
+    await getButton(page, texts.deleteConfirmButton).click();
+    await expect(getAllCardHeadings(page)).toHaveCount(20);
+    await expect(
+      page.getByText(fillName(texts.deletedText, manySources[20].title)),
+    ).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
+  });
+
+  test(`test_sources_actions_work_with_the_keyboard_only_in_${locale}`, async ({
+    page,
+  }) => {
+    const { sourceMock, settingsMock } = await prepareAdmin(page, locale, [
+      urlSource,
+    ]);
+    await openHydratedPage(page, adminSourcesPath);
+    await page.locator(intervalSelector).focus();
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.type("14");
+    await page.keyboard.press("Enter");
+    await expect.poll(() => settingsMock.getSentBodies()).toHaveLength(1);
+
+    await getEditButton(page, urlSource).focus();
+    await page.keyboard.press("Tab");
+    await expect(getReindexButton(page, urlSource)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(
+      page.getByText(fillName(texts.reindexedText, urlSource.title)),
+    ).toBeVisible();
+
+    await page.keyboard.press("Tab");
+    await expect(getDeleteButton(page, urlSource)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(getButton(page, texts.cancelButton)).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(getButton(page, texts.deleteConfirmButton)).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.getByText(texts.emptyText)).toBeVisible();
+    expect(sourceMock.getRequests("DELETE")).toHaveLength(1);
+  });
+
+  test(`test_sources_interval_is_saved_and_the_list_loads_again_in_${locale}`, async ({
+    page,
+  }) => {
+    const { sourceMock, settingsMock } = await prepareAdmin(page, locale, [
+      urlSource,
+    ]);
+    await openHydratedPage(page, adminSourcesPath);
+    const field = page.locator(intervalSelector);
+    await expect(field).toHaveValue("30");
+    await expect(getCardHeading(page, urlSource.title)).toBeVisible();
+
+    // The same number sends nothing.
+    await getButton(page, texts.saveButton).click();
+    await expect(page.getByText(texts.noChangesText)).toBeVisible();
+
+    for (const wrongText of ["", "14.0", "1e2", "-5", "366"]) {
+      await field.fill(wrongText);
+      await getButton(page, texts.saveButton).click();
+      await expect(page.locator(`${intervalSelector}-error`)).toHaveText(
+        texts.intervalErrorText,
+      );
+      await expect(getErrorSummary(page)).toBeFocused();
+    }
+    await getErrorSummary(page).getByRole("link").click();
+    await expect(field).toBeFocused();
+    expect(settingsMock.getSentBodies()).toEqual([]);
+
+    const listRequestCount = sourceMock.getRequests("GET").length;
+    const releaseAnswer = settingsMock.holdNextPatch();
+    await field.fill("14");
+    await getButton(page, texts.saveButton).dblclick();
+    await expect(getButton(page, texts.saveButton)).toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    releaseAnswer();
+    const savedText = {
+      en: "Saved. Web pages are read again every 14 days.",
+      bn: bengaliMessages.adminKnowledgeSources.intervalSavedText.replace(
+        "{dayCount}",
+        "14",
+      ),
+    }[locale];
+    await expect(page.getByText(savedText)).toBeVisible();
+    expect(settingsMock.getSentBodies()).toEqual([
+      { recrawl_interval_days: 14 },
+    ]);
+    await expect
+      .poll(() => sourceMock.getRequests("GET").length)
+      .toBe(listRequestCount + 1);
+  });
+
+  test(`test_sources_interval_save_error_keeps_the_number_in_${locale}`, async ({
+    page,
+  }) => {
+    const { settingsMock } = await prepareAdmin(page, locale, [urlSource]);
+    await openHydratedPage(page, adminSourcesPath);
+    const field = page.locator(intervalSelector);
+    await field.fill("14");
+    settingsMock.refuse("PATCH", { status: 503, code: "service_unavailable" });
+    await getButton(page, texts.saveButton).click();
+    await expect(
+      page.getByRole("alert").filter({ hasText: texts.intervalSaveErrorTitle }),
+    ).toContainText(messages.errors.service_unavailable);
+    await expect(field).toHaveValue("14");
+    await expect(getCardHeading(page, urlSource.title)).toBeVisible();
+  });
+
+  test(`test_sources_settings_and_list_errors_stay_apart_in_${locale}`, async ({
+    page,
+  }) => {
+    const { sourceMock, settingsMock } = await prepareAdmin(page, locale, [
+      urlSource,
+    ]);
+    // A 422 is not sent again by itself, so the error shows at once.
+    const refusal = { status: 422, code: "validation_failed" };
+    settingsMock.refuse("GET", refusal);
+    await openHydratedPage(page, adminSourcesPath);
+    const settingsAlert = page
+      .getByRole("alert")
+      .filter({ hasText: texts.intervalLoadErrorTitle });
+    await expect(settingsAlert).toBeVisible();
+    await expect(getCardHeading(page, urlSource.title)).toBeVisible();
+    settingsMock.refuse("GET", null);
+    await getButton(page, texts.retryButton).click();
+    await expect(page.locator(intervalSelector)).toHaveValue("30");
+    await expect(settingsAlert).toHaveCount(0);
+    await expect(
+      page.getByRole("heading", { level: 2, name: texts.intervalTitle }),
+    ).toBeFocused();
+
+    sourceMock.refuseEveryRequest(refusal);
+    await page.locator(statusFilterSelector).selectOption("failed");
+    await expect(
+      page.getByRole("alert").filter({ hasText: texts.listErrorTitle }),
+    ).toBeVisible();
+    await expect(page.locator(intervalSelector)).toHaveValue("30");
+  });
+
   /** Open one state of the page; every state is checked for axe and width. */
   async function openPageState(page: Page, pageState: PageState) {
     if (pageState === "list") {
@@ -650,6 +1137,12 @@ for (const locale of endToEndLocales) {
     } else if (pageState === "file") {
       await getReplaceFileButton(page, pdfSource).click();
       await expect(page.locator(fieldSelectors.file)).toBeVisible();
+    } else if (pageState === "delete") {
+      await openDeleteDialog(page, crowdedSource);
+    } else if (pageState === "settings-error") {
+      await page.locator(intervalSelector).fill("14.0");
+      await getButton(page, texts.saveButton).click();
+      await expect(getErrorSummary(page)).toBeFocused();
     } else {
       await getButton(page, texts.newButton).click();
       if (pageState !== "create-url") {
@@ -692,7 +1185,10 @@ for (const locale of endToEndLocales) {
         await expectNoHorizontalScroll(page);
         // A card hides what does not fit, so its own width counts too.
         expect(await getCutElements(page, "[data-slot='card']")).toEqual([]);
-        if (pageState !== "list") {
+        expect(
+          await getCutElements(page, "[data-slot='modal-dialog']"),
+        ).toEqual([]);
+        if (pageState !== "list" && pageState !== "settings-error") {
           await getButton(page, texts.cancelButton).click();
           await expect(getButton(page, texts.newButton)).toBeVisible();
         }

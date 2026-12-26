@@ -2624,6 +2624,18 @@
             ],
             "title": "Next Crawl At"
           },
+          "searchable_until": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Searchable Until"
+          },
           "created_at": {
             "type": "string",
             "format": "date-time",
@@ -2651,11 +2663,12 @@
           "skipped_document_count",
           "last_indexed_at",
           "next_crawl_at",
+          "searchable_until",
           "created_at",
           "updated_at"
         ],
         "title": "KnowledgeSourceResponse",
-        "description": "One knowledge source in the admin view (API_DESIGN §5.3).\n\nAttributes:\n    id: The id of the source.\n    authority_id: The authority that owns the source.\n    source_type: Where the text comes from: `pdf`, `text` or `url`.\n    title: The name of the source.\n    source_url: The address of a web page; `None` for other types.\n    text_content: The text of a text source. Only the route for one\n        source returns it; every other answer has `None`.\n    indexing_status: The state of the background work.\n    error_code: Why the last indexing failed, or `None`.\n    chunk_count: How many pieces of this source are saved.\n    page_count: The pages of all PDFs in the last good run, or `None`\n        when no PDF was read.\n    empty_page_count: How many of these pages have no text, or `None`.\n    skipped_document_count: How many linked PDFs of a web page the last\n        good run did not read; `None` for the other types.\n    last_indexed_at: When the source was indexed last, or `None`.\n    next_crawl_at: When the web page is read again, or `None`.\n    created_at: When the source was created.\n    updated_at: When the source was changed last."
+        "description": "One knowledge source in the admin view (API_DESIGN §5.3).\n\nAttributes:\n    id: The id of the source.\n    authority_id: The authority that owns the source.\n    source_type: Where the text comes from: `pdf`, `text` or `url`.\n    title: The name of the source.\n    source_url: The address of a web page; `None` for other types.\n    text_content: The text of a text source. Only the route for one\n        source returns it; every other answer has `None`.\n    indexing_status: The state of the background work.\n    error_code: Why the last indexing failed, or `None`.\n    chunk_count: How many pieces of this source are saved.\n    page_count: The pages of all PDFs in the last good run, or `None`\n        when no PDF was read.\n    empty_page_count: How many of these pages have no text, or `None`.\n    skipped_document_count: How many linked PDFs of a web page the last\n        good run did not read; `None` for the other types.\n    last_indexed_at: When the source was indexed last, or `None`.\n    next_crawl_at: When the web page is read again, or `None`.\n    searchable_until: Until when the search uses the saved pieces of a web\n        page; `None` for the other types, without pieces, and when the\n        saved re-crawl interval is broken.\n    created_at: When the source was created.\n    updated_at: When the source was changed last."
       },
       "KnowledgeSourceType": {
         "type": "string",

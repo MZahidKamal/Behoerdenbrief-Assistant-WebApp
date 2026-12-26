@@ -31,6 +31,8 @@ export function buildKnowledgeSource(
     skipped_document_count: 0,
     last_indexed_at: "2026-12-18T22:30:00Z",
     next_crawl_at: "2027-01-17T22:30:00Z",
+    // Far away: the page compares it with the real clock of the test run.
+    searchable_until: "2099-02-16T22:30:00Z",
     created_at: "2026-12-01T09:15:00Z",
     updated_at: "2026-12-18T23:30:00Z",
     ...changedFields,

@@ -749,7 +749,7 @@ Built in T-119 (MEMORY D-301), design-independent from Design System v1.1 parts:
 - A failed source shows its `error_code` text (`robots_disallowed`, `fetch_failed`, `no_text_layer`, `pdf_not_readable`, `malware_detected`, `empty_content`, `embedding_failed`, `internal_error`).
 - Delete → `ConfirmDialog`: the source and all its knowledge are deleted forever.
 
-**Built so far** (T-199, T-200, MEMORY D-326), as a basic page (§2.4):
+**Built so far** (T-199 to T-201, MEMORY D-326, D-352), as a basic page (§2.4):
 
 - A card for each source in place of the table: title, authority, type, status (a Badge with a word), error text, text chunks, last indexed, and for a URL the next crawl and the address as text. 20 sources per page with "Previous", "Page 1 of 3" and "Next".
 - Filters: authority (also inactive ones, marked with a word) and status; the first value is "All". A new filter starts at page 1.
@@ -757,7 +757,12 @@ Built in T-119 (MEMORY D-301), design-independent from Design System v1.1 parts:
 - The forms open in place of the list. "Add source": first the type (web page, text, PDF), then only its fields. "Edit": the title, and the address or the text. "Replace file": only for a PDF. Both change forms say that saving removes the old knowledge until the source is read again.
 - Own texts: `409 invalid_state` (the typed values stay), `404 not_found` (the list is loaded again), and `unsupported_file_type` without pictures.
 - What was not read (T-184): quiet lines at the end of a card, only when there is something to say: "3 of 12 PDF pages have no text." and "2 linked PDFs were skipped." (API: `empty_page_count`, `page_count`, `skipped_document_count`). `malware_detected` has its own text here, because the general text speaks about a letter.
-- Open for T-201: delete, re-index and the settings card. The Sheet, the Toggle Group and the table wait for the S-18 design.
+- Settings card (T-201, MEMORY D-352) above "Add source": the number of days (1–365) with "Save", its own loading and error state with "Try again". The same number sends no request. After a save the source list loads again. It is hidden while a form is open.
+- "Index again" in every card, without a question: the old content stays in the search. A status text says that the source waits; an error shows in the card, and `409 invalid_state` has its own text.
+- "Delete" in every card and every status → `ConfirmDialog` with the name of the source. "Cancel" has the first focus; while the request runs, nothing closes the dialog; an error shows inside it. `404` is no error: the list loads again and the status text says that the source is gone. After a delete the focus goes to the page title.
+- What the search uses (`searchable_until`, RAG §6.1): a line only for a source with a problem. A failed web page: until when the search still uses the old content. After that date, with every status: the search no longer uses it. A failed source without chunks: the search has nothing from it.
+- When a new list takes away the card that has the focus, the focus goes to the page title (K-106).
+- The Sheet, the Toggle Group and the table wait for the S-18 design.
 
 ```
 ┌──────────────────────┬───────────────────────────────────────────────────────────────────────┐
@@ -891,3 +896,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-26 | 0.41 | §2.3: what the pages show while a logout ends, and where they lead (TASKS T-463, MEMORY D-351) |
 | 2026-12-26 | 0.42 | S-10: one key for one list of files, and the look for the letter with this key (TASKS T-461, MEMORY D-227) |
 | 2026-12-26 | 0.43 | S-18: two more error texts, and quiet lines for pages without text and skipped PDFs (TASKS T-184, MEMORY D-330) |
+| 2026-12-26 | 0.44 | S-18: the settings card, "Index again", "Delete" and what the search uses; nothing is open for T-201 (TASKS T-201, MEMORY D-352) |

@@ -14,7 +14,7 @@ import logging
 from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import datetime
+from datetime import datetime, timedelta
 from functools import partial
 from uuid import UUID
 
@@ -45,6 +45,7 @@ from app.features.knowledge.constants import (
     KnowledgeSourceType,
 )
 from app.features.knowledge.exceptions import (
+    BrokenApplicationSettingError,
     FieldNotAllowedForSourceTypeError,
     KnowledgeSourceFileTypeError,
     KnowledgeSourceIsProcessingError,
@@ -54,6 +55,10 @@ from app.features.knowledge.exceptions import (
     KnowledgeSourceUrlExistsError,
 )
 from app.features.knowledge.models import KnowledgeSource
+from app.features.knowledge.searchable_source_service import (
+    calculate_searchable_until,
+    get_web_page_age_limit,
+)
 from app.integrations.storage.base import (
     StorageAdapter,
     StorageBucket,
@@ -78,6 +83,9 @@ class AdminKnowledgeSource:
         empty_page_count: How many of these pages have no text.
         skipped_document_count: The linked PDFs of a web page that this run
             did not read; `None` for the other types.
+        searchable_until: Until when the search uses the chunks of a web page;
+            `None` for other types, without chunks, and when the saved
+            re-crawl interval is broken.
     """
 
     id: UUID
@@ -94,6 +102,7 @@ class AdminKnowledgeSource:
     skipped_document_count: int | None
     last_indexed_at: datetime | None
     next_crawl_at: datetime | None
+    searchable_until: datetime | None
     created_at: datetime
     updated_at: datetime
 
@@ -106,6 +115,19 @@ class AdminKnowledgeSourcePage:
     total_items: int
 
 
+async def _get_age_limit_for_admin(database_session: AsyncSession) -> timedelta | None:
+    # A broken interval must not take the sources away from the admin. The
+    # settings route still answers with an error, so the problem is seen there.
+    try:
+        return await get_web_page_age_limit(database_session)
+    except BrokenApplicationSettingError:
+        logger.error(
+            "The saved re-crawl interval is broken, so the admin cannot see "
+            "until when the search uses a web page"
+        )
+        return None
+
+
 async def _build_admin_sources(
     database_session: AsyncSession, knowledge_sources: Sequence[KnowledgeSource]
 ) -> list[AdminKnowledgeSource]:
@@ -115,6 +137,8 @@ async def _build_admin_sources(
         database_session,
         [knowledge_source.id for knowledge_source in knowledge_sources],
     )
+    # Read once for all sources, for the same reason.
+    age_limit = await _get_age_limit_for_admin(database_session)
     return [
         AdminKnowledgeSource(
             id=knowledge_source.id,
@@ -131,6 +155,12 @@ async def _build_admin_sources(
             skipped_document_count=knowledge_source.skipped_document_count,
             last_indexed_at=knowledge_source.last_indexed_at,
             next_crawl_at=knowledge_source.next_crawl_at,
+            searchable_until=calculate_searchable_until(
+                source_type=knowledge_source.source_type,
+                chunk_count=chunk_counts.get(knowledge_source.id, 0),
+                last_indexed_at=knowledge_source.last_indexed_at,
+                age_limit=age_limit,
+            ),
             created_at=knowledge_source.created_at,
             updated_at=knowledge_source.updated_at,
         )

@@ -1,8 +1,8 @@
 /**
- * Hooks that add a knowledge source, change it and replace its PDF file
- * (SCREENS S-18; PRD AD-02, AD-05; API_DESIGN §5.3). Each save is exactly
- * one request. It ends after the source list is loaded again, so the page
- * shows the new state when the form closes.
+ * Hooks that add a knowledge source, change it, replace its PDF file, read it
+ * again and delete it (SCREENS S-18; PRD AD-02, AD-05; API_DESIGN §5.3). Each
+ * of them is exactly one request. It ends after the source list is loaded
+ * again, so the page shows the new state when the form or dialog closes.
  */
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 
@@ -16,13 +16,14 @@ import type {
   KnowledgeSourceChangeRequest,
 } from "@/features/admin/knowledge-source-types";
 import { requestApi } from "@/lib/api";
+import { ApiError } from "@/lib/api/client";
 import { useAuthSession } from "@/lib/AuthSessionProvider";
 
 /** Sends one save; it gets the access token of the admin. */
-type SaveRequest<Variables> = (
+type SaveRequest<Variables, Result> = (
   variables: Variables,
   accessToken: string | undefined,
-) => Promise<KnowledgeSource>;
+) => Promise<Result>;
 
 /**
  * Give a mutation for one kind of save, with everything that all saves have
@@ -32,8 +33,8 @@ type SaveRequest<Variables> = (
  * @returns The TanStack Query mutation. Its `error` is an ApiError when the
  *   API refused the save.
  */
-function useKnowledgeSourceSave<Variables>(
-  sendRequest: SaveRequest<Variables>,
+function useKnowledgeSourceSave<Variables, Result = KnowledgeSource>(
+  sendRequest: SaveRequest<Variables, Result>,
 ) {
   const queryClient = useQueryClient();
   const { getAccessToken } = useAuthSession();
@@ -124,6 +125,58 @@ export function useReplaceKnowledgeSourceFile() {
           pathParameters: { knowledge_source_id: knowledgeSourceId },
           multipartBody: { file },
         },
+      ),
+  );
+}
+
+/**
+ * How an action on one source ended. `gone` means that somebody deleted the
+ * source before: the lists are loaded again, and it is no error.
+ */
+export type KnowledgeSourceActionEnd = "done" | "gone";
+
+/** Wait for a request about one source; a 404 is an end, not an error. */
+async function waitForActionEnd(
+  request: Promise<unknown>,
+): Promise<KnowledgeSourceActionEnd> {
+  try {
+    await request;
+    return "done";
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) {
+      return "gone";
+    }
+    throw error;
+  }
+}
+
+/** Give a mutation that starts the reading of a source again, by its id. */
+export function useReindexKnowledgeSource() {
+  return useKnowledgeSourceSave<string, KnowledgeSourceActionEnd>(
+    (knowledgeSourceId, accessToken) =>
+      waitForActionEnd(
+        requestApi(
+          "/api/v1/admin/knowledge-sources/{knowledge_source_id}/reindex",
+          {
+            method: "POST",
+            accessToken,
+            pathParameters: { knowledge_source_id: knowledgeSourceId },
+          },
+        ),
+      ),
+  );
+}
+
+/** Give a mutation that deletes a source with all its knowledge, by its id. */
+export function useDeleteKnowledgeSource() {
+  return useKnowledgeSourceSave<string, KnowledgeSourceActionEnd>(
+    (knowledgeSourceId, accessToken) =>
+      waitForActionEnd(
+        requestApi("/api/v1/admin/knowledge-sources/{knowledge_source_id}", {
+          method: "DELETE",
+          accessToken,
+          pathParameters: { knowledge_source_id: knowledgeSourceId },
+        }),
       ),
   );
 }

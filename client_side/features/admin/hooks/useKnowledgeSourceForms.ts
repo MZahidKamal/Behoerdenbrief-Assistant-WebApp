@@ -28,6 +28,16 @@ export function getReplaceFileButtonId(knowledgeSourceId: string): string {
   return `knowledge-source-replace-file-${knowledgeSourceId}`;
 }
 
+/** Give the id of the Index again button of one source. */
+export function getReindexButtonId(knowledgeSourceId: string): string {
+  return `knowledge-source-reindex-${knowledgeSourceId}`;
+}
+
+/** Give the id of the Delete button of one source. */
+export function getDeleteButtonId(knowledgeSourceId: string): string {
+  return `knowledge-source-delete-${knowledgeSourceId}`;
+}
+
 /**
  * Which form is open. The change forms get the source as it was when they
  * opened, so a new list from the server never changes an open form.
@@ -45,6 +55,26 @@ export type KnowledgeSourceFormCloseResult =
   | "fileReplaced"
   | "unchanged"
   | "cancelled";
+
+/**
+ * What the status line can say: how a form closed, or how an action without
+ * a form ended (`gone`: another admin deleted the source before).
+ */
+export type KnowledgeSourceStatus =
+  | KnowledgeSourceFormCloseResult
+  | "reindexed"
+  | "deleted"
+  | "gone";
+
+/**
+ * Shows a status with the title of the source. The function gives the element
+ * that takes the focus; null leaves the focus where it is.
+ */
+export type ShowKnowledgeSourceStatus = (
+  status: KnowledgeSourceStatus,
+  sourceTitle: string,
+  getFocusTarget: () => HTMLElement | null,
+) => void;
 
 /**
  * Called once when a form is done, with the title of the source for the
@@ -71,7 +101,8 @@ function getOpenerButtonId(formState: KnowledgeSourceFormState): string {
  * Give the state of the forms.
  *
  * @returns `formState`, `closeResult` and `closedSourceTitle` for the status
- *   text, and the functions `openForm` and `closeForm`.
+ *   text, the functions `openForm` and `closeForm`, and `showStatus` and
+ *   `clearStatus` for the actions without a form.
  */
 export function useKnowledgeSourceForms() {
   const [formState, setFormState] = useState<KnowledgeSourceFormState>({
@@ -79,7 +110,16 @@ export function useKnowledgeSourceForms() {
   });
   const [closedSourceTitle, setClosedSourceTitle] = useState("");
   const { closeResult, showCloseResult, clearCloseResult } =
-    useFormCloseStatus<KnowledgeSourceFormCloseResult>();
+    useFormCloseStatus<KnowledgeSourceStatus>();
+
+  const showStatus: ShowKnowledgeSourceStatus = (
+    status,
+    sourceTitle,
+    getFocusTarget,
+  ) => {
+    setClosedSourceTitle(sourceTitle);
+    showCloseResult(status, getFocusTarget);
+  };
 
   /** Open a form; an old status text goes away. */
   function openForm(newFormState: KnowledgeSourceFormState) {
@@ -95,14 +135,22 @@ export function useKnowledgeSourceForms() {
   ) => {
     const openerButtonId = getOpenerButtonId(formState);
     setFormState({ mode: "closed" });
-    setClosedSourceTitle(sourceTitle);
-    showCloseResult(
+    showStatus(
       formCloseResult,
+      sourceTitle,
       () =>
         document.getElementById(openerButtonId) ??
         document.getElementById(knowledgeSourcesTitleId),
     );
   };
 
-  return { formState, closeResult, closedSourceTitle, openForm, closeForm };
+  return {
+    formState,
+    closeResult,
+    closedSourceTitle,
+    openForm,
+    closeForm,
+    showStatus,
+    clearStatus: clearCloseResult,
+  };
 }

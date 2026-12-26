@@ -1276,12 +1276,15 @@ KnowledgeSource:
   "skipped_document_count": 2,
   "last_indexed_at": "2026-11-19T21:43:00Z",
   "next_crawl_at": "2026-12-19T21:43:00Z",
+  "searchable_until": "2027-01-18T21:43:00Z",
   "created_at": "…",
   "updated_at": "…"
 }
 ```
 
 The three counts come from the last good indexing (T-184, MEMORY D-330); before it, and after a change of the source, they are `null`. `page_count` and `empty_page_count` (pages without any text) count the pages of all PDFs that were read; without a PDF they are `null`. `skipped_document_count` counts the linked PDFs of a web page that were left out, for example because they are infected or not readable; it is `null` for the other types.
+
+`searchable_until` (T-201, MEMORY D-352) is the last moment at which the search still uses the chunks of a URL source: `last_indexed_at` plus the age limit of RAG §6.1, calculated with the current re-crawl interval. It is `null` for the other types, for a source without chunks, and when the saved interval is broken; then the list still answers and one error line is logged. It does not say whether the vectors belong to the current model.
 
 `text_content` is returned only by the single-source `GET`; lists and the answers of `POST` and `PATCH` return `null`. The internal path of a stored PDF is never returned.
 
@@ -1585,3 +1588,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-26 | 0.48 | §4.5: required header `Idempotency-Key` for the upload, the answers for a known key, `404` and `422 validation_failed` in the error table, filter `upload_key` of the history; §1.9: the same key in several server processes (T-461, MEMORY D-227) |
 | 2026-12-26 | 0.49 | §5.3: `page_count`, `empty_page_count` and `skipped_document_count` of a source, one task `index_knowledge_source` that is sent after the commit; §3.4: error codes `pdf_not_readable` and `malware_detected` of a source (T-184 – T-186, MEMORY D-330) |
 | 2026-12-26 | 0.50 | §5.3: the rules of `reindex`; a daily job deletes files without a source, in place of `delete_source_files` (T-187, T-189, MEMORY D-331) |
+| 2026-12-26 | 0.51 | §5.3: `searchable_until`, until when the search uses a web page (T-201, MEMORY D-352) |

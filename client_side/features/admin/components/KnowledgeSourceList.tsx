@@ -9,12 +9,17 @@
 import { useTranslations } from "next-intl";
 import type { ReactNode } from "react";
 
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { AdminAuthority } from "@/features/admin/authority-types";
+import type { ReindexState } from "@/features/admin/hooks/useKnowledgeSourceActions";
+import { useReindexErrorText } from "@/features/admin/hooks/useKnowledgeSourceFormErrors";
 import {
+  getDeleteButtonId,
   getEditSourceButtonId,
+  getReindexButtonId,
   getReplaceFileButtonId,
 } from "@/features/admin/hooks/useKnowledgeSourceForms";
 import {
@@ -22,6 +27,7 @@ import {
   statusMessageKeys,
   typeMessageKeys,
 } from "@/features/admin/knowledge-source-labels";
+import { getSearchUse } from "@/features/admin/knowledge-source-search-use";
 import type { KnowledgeSource } from "@/features/admin/knowledge-source-types";
 import { formatTimeStampAsGermanDate } from "@/lib/german-date";
 import { cn } from "@/lib/class-name-merge";
@@ -74,10 +80,41 @@ function SourceReadingNotes({ source }: { source: KnowledgeSource }) {
   );
 }
 
+/**
+ * A clear line about what the search still uses, only for a source with a
+ * problem (SCREENS S-18; PRD AD-04).
+ */
+function SourceSearchNote({
+  source,
+  currentTime,
+}: {
+  source: KnowledgeSource;
+  /** The browser clock when the list came, in milliseconds. */
+  currentTime: number;
+}) {
+  const translateSources = useTranslations("adminKnowledgeSources");
+  const searchUse = getSearchUse(source, currentTime);
+  if (searchUse === null) {
+    return null;
+  }
+  return (
+    <p className="text-body text-foreground">
+      {searchUse.kind === "until" &&
+        translateSources("searchUntilText", {
+          date: formatTimeStampAsGermanDate(searchUse.endTimeStamp),
+        })}
+      {searchUse.kind === "ended" && translateSources("searchEndedText")}
+      {searchUse.kind === "nothing" && translateSources("searchNothingText")}
+    </p>
+  );
+}
+
 /** The props of the source list. */
 type KnowledgeSourceListProps = {
   /** The sources of this page, in the order the server gave them. */
   sources: readonly KnowledgeSource[];
+  /** The browser clock when the list came, in milliseconds. */
+  receivedAt: number;
   /** All authorities; a source only has the id of its authority. */
   authorities: readonly AdminAuthority[];
   /** True while another page or filter loads and the old list still shows. */
@@ -86,6 +123,12 @@ type KnowledgeSourceListProps = {
   onEdit: (source: KnowledgeSource) => void;
   /** Called when the Replace file button of a PDF source is pressed. */
   onReplaceFile: (source: KnowledgeSource) => void;
+  /** The state of "Index again" by source id. */
+  reindexStates: Readonly<Partial<Record<string, ReindexState>>>;
+  /** Called when the Index again button of a source is pressed. */
+  onReindex: (source: KnowledgeSource) => void;
+  /** Called when the Delete button of a source is pressed. */
+  onDelete: (source: KnowledgeSource) => void;
 };
 
 /**
@@ -96,13 +139,18 @@ type KnowledgeSourceListProps = {
  */
 export function KnowledgeSourceList({
   sources,
+  receivedAt,
   authorities,
   isBusy,
   onEdit,
   onReplaceFile,
+  reindexStates,
+  onReindex,
+  onDelete,
 }: KnowledgeSourceListProps) {
   const translateSources = useTranslations("adminKnowledgeSources");
   const translateErrors = useTranslations("errors");
+  const getReindexErrorText = useReindexErrorText();
 
   /** Give a time stamp as a German date, or a text when there is none. */
   function formatDate(timeStamp: string | null, emptyText: string): string {
@@ -121,6 +169,10 @@ export function KnowledgeSourceList({
         const authorityName = authorities.find(
           (authority) => authority.id === source.authority_id,
         )?.display_name;
+        const reindexState = reindexStates[source.id];
+        const reindexErrorText = getReindexErrorText(
+          reindexState?.error ?? null,
+        );
         return (
           <li key={source.id}>
             <Card>
@@ -186,13 +238,23 @@ export function KnowledgeSourceList({
                     </SourceDetail>
                   )}
                 </dl>
+                <SourceSearchNote source={source} currentTime={receivedAt} />
                 <SourceReadingNotes source={source} />
+
+                {reindexErrorText !== null && (
+                  <Alert variant="error">
+                    <AlertTitle>
+                      {translateSources("reindexErrorTitle")}
+                    </AlertTitle>
+                    <AlertDescription>{reindexErrorText}</AlertDescription>
+                  </Alert>
+                )}
 
                 {/* The buttons name their source for screen readers; the
                     visible word stays inside the name. They stay usable
                     while the source is processed, so a new list never takes
                     the focus away; the server refuses such a change. */}
-                <div className="flex flex-col gap-3 md:flex-row">
+                <div className="flex flex-col gap-3 md:flex-row md:flex-wrap">
                   <Button
                     id={getEditSourceButtonId(source.id)}
                     type="button"
@@ -221,6 +283,36 @@ export function KnowledgeSourceList({
                       {translateSources("replaceFileButton")}
                     </Button>
                   )}
+                  {/* While it loads it still catches the mouse, or the second
+                      click of a double click would take its focus away. */}
+                  <Button
+                    id={getReindexButtonId(source.id)}
+                    type="button"
+                    variant="outline"
+                    className="data-disabled:aria-busy:pointer-events-auto"
+                    isLoading={reindexState?.isRunning ?? false}
+                    aria-label={translateSources("reindexButtonLabel", {
+                      name: source.title,
+                    })}
+                    onClick={() => {
+                      onReindex(source);
+                    }}
+                  >
+                    {translateSources("reindexButton")}
+                  </Button>
+                  <Button
+                    id={getDeleteButtonId(source.id)}
+                    type="button"
+                    variant="outline"
+                    aria-label={translateSources("deleteButtonLabel", {
+                      name: source.title,
+                    })}
+                    onClick={() => {
+                      onDelete(source);
+                    }}
+                  >
+                    {translateSources("deleteButton")}
+                  </Button>
                 </div>
               </CardContent>
             </Card>

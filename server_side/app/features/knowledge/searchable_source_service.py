@@ -20,8 +20,74 @@ from app.features.knowledge.application_settings_service import (
 from app.features.knowledge.constants import (
     MIN_WEB_PAGE_AGE_LIMIT,
     WEB_PAGE_AGE_RESERVE,
+    KnowledgeSourceType,
 )
 from app.features.knowledge.repository import SearchScope
+
+
+def calculate_web_page_age_limit(recrawl_interval_days: int) -> timedelta:
+    """Tell how old the last good run of a web page may be in the search.
+
+    A healthy page is read again before the limit, so it never disappears from
+    the search (MEMORY K-120). This is the only place with this rule.
+
+    Args:
+        recrawl_interval_days: After how many days a web page is read again.
+
+    Returns:
+        The age limit.
+    """
+    recrawl_interval = timedelta(days=recrawl_interval_days)
+    return max(MIN_WEB_PAGE_AGE_LIMIT, recrawl_interval + WEB_PAGE_AGE_RESERVE)
+
+
+async def get_web_page_age_limit(database_session: AsyncSession) -> timedelta:
+    """Read the re-crawl interval and give the age limit that belongs to it.
+
+    Args:
+        database_session: The session of the caller.
+
+    Returns:
+        The age limit.
+
+    Raises:
+        BrokenApplicationSettingError: The saved re-crawl interval is broken.
+    """
+    return calculate_web_page_age_limit(
+        await get_recrawl_interval_days(database_session)
+    )
+
+
+def calculate_searchable_until(
+    *,
+    source_type: str,
+    chunk_count: int,
+    last_indexed_at: datetime | None,
+    age_limit: timedelta | None,
+) -> datetime | None:
+    """Tell until when the search uses the chunks that a web page has now.
+
+    The search still uses them exactly at this time. The time says nothing
+    about the embedding model: chunks of an older model are not used at all.
+
+    Args:
+        source_type: Where the text comes from.
+        chunk_count: How many chunks the source has.
+        last_indexed_at: When the source was indexed last, or `None`.
+        age_limit: The age limit, or `None` when nobody knows it.
+
+    Returns:
+        The time, or `None` for a PDF, a text and a source without chunks,
+        because their time has no end or never began.
+    """
+    if (
+        source_type != KnowledgeSourceType.URL
+        or chunk_count == 0
+        or last_indexed_at is None
+        or age_limit is None
+    ):
+        return None
+    return last_indexed_at + age_limit
 
 
 async def build_search_scope(
@@ -45,14 +111,10 @@ async def build_search_scope(
     Raises:
         BrokenApplicationSettingError: The saved re-crawl interval is broken.
     """
-    # A healthy page is read again before the limit, so it never disappears
-    # from the search (MEMORY K-120).
-    recrawl_interval = timedelta(days=await get_recrawl_interval_days(database_session))
-    age_limit = max(MIN_WEB_PAGE_AGE_LIMIT, recrawl_interval + WEB_PAGE_AGE_RESERVE)
     return SearchScope(
         authority_id=authority_id,
         embedding_model_name=embedding_model_name,
-        oldest_web_page_time=now - age_limit,
+        oldest_web_page_time=now - await get_web_page_age_limit(database_session),
     )
 
 

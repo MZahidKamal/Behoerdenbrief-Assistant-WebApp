@@ -1271,6 +1271,9 @@ export interface components {
          *             good run did not read; `None` for the other types.
          *         last_indexed_at: When the source was indexed last, or `None`.
          *         next_crawl_at: When the web page is read again, or `None`.
+         *         searchable_until: Until when the search uses the saved pieces of a web
+         *             page; `None` for the other types, without pieces, and when the
+         *             saved re-crawl interval is broken.
          *         created_at: When the source was created.
          *         updated_at: When the source was changed last.
          */
@@ -1306,6 +1309,8 @@ export interface components {
             last_indexed_at: string | null;
             /** Next Crawl At */
             next_crawl_at: string | null;
+            /** Searchable Until */
+            searchable_until: string | null;
             /**
              * Created At
              * Format: date-time

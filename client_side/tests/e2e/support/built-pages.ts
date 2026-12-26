@@ -10,6 +10,7 @@ import {
   mockAdminAccessCheckByAssuranceLevel,
   mockGetOwnAccount,
 } from "@/tests/e2e/support/mock-api";
+import { mockApplicationSettings } from "@/tests/e2e/support/mock-application-settings";
 import { mockKnowledgeSources } from "@/tests/e2e/support/mock-knowledge-sources";
 import { mockLetterHistory } from "@/tests/e2e/support/mock-letter-history";
 import {
@@ -131,6 +132,7 @@ export const builtPages: BuiltPage[] = [
       await mockGetOwnAccount(page, buildOwnAccountResponse({ role: "admin" }));
       await mockAdminAuthorities(page, [buildMockAuthority(1)]);
       await mockKnowledgeSources(page, []);
+      await mockApplicationSettings(page);
     },
   },
 ];

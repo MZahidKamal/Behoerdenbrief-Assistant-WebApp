@@ -301,6 +301,8 @@ Runs inside `process_letter` (step 3), after the authority is known. The same se
 | Its `embedding_model` is the current model (provider and model, §4) | Vectors of two models cannot be compared. After a change of the model, a source stays out of the search until it is embedded again |
 | URL sources only: `last_indexed_at` is not older than the larger of 60 days and "re-crawl interval + 30 days" (named constants) | After that the content is too old to trust: a rule can have changed, or the page can be gone. A healthy source never disappears, because its next crawl comes before the limit, and a broken page has 30 days of new tries. PDF and text sources have no such limit, because only an admin changes them |
 
+The admin sees the end of this time as `searchable_until` (API_DESIGN §5.3); the search and the API use the same function for the age limit (T-201, MEMORY D-352).
+
 An infected official page may be taken over, so nothing of it is shown until a good run. This needs no rule here: such a source has no chunks (§4), also while it is indexed again.
 
 A source from before `embedding_model` existed has an empty value and is not searchable until its next run. Web pages run again by themselves; PDF and text sources need the command of §10.
@@ -679,3 +681,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.24 | §4, §10: 7 days until the next try after every failed run that has used tokens; §10: `reindex_all_sources` is not for a live system before letters have their own worker or queue (T-188, T-190, MEMORY D-331) |
 | 2026-12-26 | 0.25 | §6.1: the vector search is exact and does not use the HNSW index, one matching word is enough for the full-text search (`ts_rank`), order of equal scores, the same content once, similarity of every chunk, transactions; §9.5: tests on a real Postgres (T-195 – T-197, MEMORY D-332, K-121) |
 | 2026-12-26 | 0.26 | §6.3: the authority of the search always comes from the scope, active or not, errors are never `found: false`, the tool records its tokens itself; §7.8: what a handler gets, and the mark for an authority; §11: the query limit is a constant (T-198, T-223, MEMORY D-333) |
+| 2026-12-26 | 0.27 | §6.1: the admin sees until when the search uses a web page (T-201, MEMORY D-352) |
