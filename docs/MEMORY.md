@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.29
+**Document Version:** 2.30
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1424,6 +1424,26 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): Bengali vowel signs counted too; a translation limit of 60,000 characters or none; the number of removed marks in the stored JSON; every text that Python reads as a UUID accepted as an id; source ids in the order of the model; a missing deadline read as "none".
 - Details: RAG §7.3, §7.5, §8.1, §11; ARCHITECTURE §4, §11.1; TASKS T-224 – T-226, T-228, T-230, T-231, T-354, T-406, T-408; MEMORY D-075, D-076, D-253, D-333, D-334
 
+#### D-336 · 2026-12-26 · T-245 – T-247: the three reply tables and the reply values of the history
+- Decision (reviewer), statuses: an `error_code` exists exactly when the status is `failed`, and only a code that this table may have. There is no rule against empty bytes, because the letter tables have none.
+- Decision (reviewer), preview: text and open questions are set exactly when the status is `ready`. No open question is an encrypted empty list, not `NULL`.
+- Decision (reviewer), outdated draft: the new column `text_changed_at` decides it, not `updated_at`. A new encryption key and a restart of stuck work change `updated_at` too, and then every draft would wrongly look outdated. The service sets it only when the content changes.
+- Decision (reviewer), order of the chat: the new column `message_sequence`, always made by the database. A question and its answer are saved in one transaction and have the same `created_at`. The number is never in an API answer.
+- Decision (reviewer), chat messages: a user message is complete at once; an answer has text and basis exactly when it is `ready`. The letter chat never changes the preview. `official_sources` and `both` need a source.
+- Decision (reviewer), one open answer: a partial unique index for letter and `chat_kind`, so two clicks at the same moment cannot start two answers. The service turns the error into `invalid_state`.
+- Decision (reviewer), documents: `generation_requested_at` is never `NULL`; a draft has no value of a lock or of a delivery; a locked or sent document is `ready` with text and PDF; a draft keeps its old text and PDF while a new generation runs. The rule about `sent_on` and `locked_at` stays in the service, because it depends on the time zone.
+- Decision (reviewer), locked document: one update is either a use or a new encryption key. For a new key, text and path change together, and the path stays in the same folder. The database cannot see the key of a file, but it sees the key of the text. So a new path without a new key is refused, and a text with a new key can never keep a PDF with the old one. A locked document is deleted only with its letter, a draft also alone.
+- Decision (reviewer), history: `latest_version_number` is the highest number, and `is_sent` belongs to exactly this version. One query for the whole page.
+- Built, one `UPDATE`: the shared background work sets the last status after the service function. The checks of previews and answers refuse a text before `ready`, so their service functions set the result and `ready` together (T-250, T-256). For the email, `emailed_at` comes before the status `sent` (T-271).
+- Built, no circle: `letters.service` imports `replies.service`, so `replies.service` never imports `letters.service`. What needs both gets a module of its own (T-251).
+- Tested: 1,500 random updates of documents gave the same result as a model of the rules in plain Python; each of the 13 kinds occurred at least 20 times.
+- Known limit: the triggers check no `INSERT` and no `TRUNCATE`. A row can be inserted as locked or sent directly, and only the service prevents that. The database also does not check that text and PDF stay the same in the update that locks the draft.
+- Known limit: the database cannot read a text or a file. A new key with other content of the same length passes the trigger, so T-349 compares the contents.
+- Known limit: SQLAlchemy promises the order of the returned rows, not the order of numbers that the database makes for many rows of one flush. The test passed for ids of the database and of the app, but T-255 still saves the question first and then the answer.
+- Reason: Decisions in the task prompt and the tests of the package. A locked version is the exact letter that the user got (PRD R-09).
+- Alternatives (all not chosen): `updated_at` for the outdated draft; `created_at` for the order of the chat; a new key for the text and the path in two updates; no protection of `pdf_storage_path`; a check of `sent_on` in the database.
+- Details: DATA_MODEL §3.6, §5, §7 – §9, §11; API_DESIGN §4.5, §4.6; SECURITY §5.3; TASKS T-234, T-245 – T-247, T-250, T-251, T-254 – T-258, T-264, T-265, T-267, T-271, T-281, T-338, T-349; MEMORY D-222, D-225, D-254, D-273, D-274, D-334
+
 ### 2.5 API (D-080 – D-089)
 
 #### D-080 · 2026-11-19 · API conventions
@@ -2842,3 +2862,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.27 | D-334 (reading a letter, the checks of its answer and the header versions, T-221, T-403, T-404); D-222: its open point is solved there |
 | 2026-12-26 | 2.28 | D-335 (prompts and answer checks of translation, authority recognition and explanation, T-406, T-224, T-228) |
 | 2026-12-26 | 2.29 | D-335: a way to object is always named in the summary, and a dropped due date asks the user to check the letter (T-228, T-231) |
+| 2026-12-26 | 2.30 | D-336 (the three reply tables, what may change in a locked version, and the reply values of the history, T-245 – T-247) |
