@@ -381,7 +381,7 @@
   "letterHistory": {
     "title": "চিঠিপত্র",
     "listTitle": "আপনার চিঠি",
-    "loadingText": "আপনার চিঠি লোড হচ্ছে…",
+    "loadingText": "আপনার চিঠি লোড হচ্ছে …",
     "loadErrorTitle": "আপনার চিঠি লোড করা যায়নি",
     "retryButton": "আবার চেষ্টা করুন",
     "emptyText": "এখনো কোনো চিঠি নেই।",

@@ -381,7 +381,7 @@
   "letterHistory": {
     "title": "Letters",
     "listTitle": "Your letters",
-    "loadingText": "Your letters are loading…",
+    "loadingText": "Your letters are loading …",
     "loadErrorTitle": "Your letters could not be loaded",
     "retryButton": "Try again",
     "emptyText": "There are no letters yet.",
