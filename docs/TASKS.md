@@ -2492,7 +2492,7 @@ Total: 464 tasks.
   - Read: RAG §8.1–§8.2
   - Learn: Guardrails around LLM output
   - Note: The model reads the letter with `&lt;` and `&gt;` in place of `<` and `>` (RAG §7.2). Before the quote check compares a quote with the letter, it turns both back in the model answer (MEMORY D-075)
-  - Note: Use `is_quote_in_letter_text` of `letters/letter_text_comparison.py` for the quote. When the letter reading dropped a deadline (`dropped_deadline_count` above 0), the user is asked to check the letter, also when the explanation itself has no deadline (RAG §8.1, MEMORY D-334)
+  - Note: The explanation has its own deadline and quote. So its guardrail uses `is_date_in_quote` of `letters/printed_dates.py` as well as `is_quote_in_letter_text` of `letters/letter_text_comparison.py`. When the letter reading dropped a deadline (`dropped_deadline_count` above 0), the user is asked to check the letter, also when the explanation itself has no deadline (RAG §8.1, MEMORY D-334)
 
 - [ ] **T-232** · Explanation without official sources
   - Part: backend
