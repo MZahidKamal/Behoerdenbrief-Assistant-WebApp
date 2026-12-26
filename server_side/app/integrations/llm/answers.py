@@ -11,7 +11,7 @@ Pydantic (SECURITY §15).
 
 import json
 import re
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from enum import StrEnum
 from typing import Any, Final, NoReturn
 
@@ -19,7 +19,10 @@ from pydantic import ConfigDict
 
 from app.core.hidden_values_model import HiddenValuesModel
 from app.integrations.llm.base import LlmAnswerEndReason, LlmResult
-from app.integrations.llm.prompt_building import remove_dangerous_characters
+from app.integrations.llm.prompt_building import (
+    remove_dangerous_characters,
+    restore_angle_brackets,
+)
 
 # Far more than any step needs: the largest answer is a letter with 10 pages.
 # A longer one is not even read, because reading costs time and memory.
@@ -41,10 +44,18 @@ class LlmAnswerProblem(StrEnum):
     TOO_LONG = "too_long"
     NOT_JSON = "not_json"
     WRONG_FORM = "wrong_form"
+    # The next ones come from the check of the values, in the feature of a step.
+    MISSING_TEXT = "missing_text"
+    NOT_BENGALI = "not_bengali"
+    TOO_MANY_VALUES = "too_many_values"
+    # A number or an id that was not in the data of the step.
+    INVENTED_VALUE = "invented_value"
+    # The model guessed without the tool that has the facts.
+    TOOL_NOT_USED = "tool_not_used"
 
 
 class LlmAnswerInvalidError(Exception):
-    """The answer of a model does not have the form of its step.
+    """The answer of a model does not have the form or the facts of its step.
 
     The service tries again, then uses the fallback model, and then the step
     fails with `invalid_llm_output` (RAG §8.1).
@@ -100,7 +111,7 @@ def parse_llm_answer[AnswerType: LlmAnswer](
     try:
         json_value = _read_json(_remove_code_fence(llm_result.text))
         problem = LlmAnswerProblem.WRONG_FORM
-        answer = answer_class.model_validate(_clean_texts(json_value))
+        answer = answer_class.model_validate(_change_texts(json_value, _clean_text))
     except ValueError, RecursionError:
         answer = None
 
@@ -109,6 +120,22 @@ def parse_llm_answer[AnswerType: LlmAnswer](
     if answer is None:
         raise LlmAnswerInvalidError(problem)
     return answer
+
+
+def restore_answer_brackets[AnswerType: LlmAnswer](answer: AnswerType) -> AnswerType:
+    """Turn `&lt;` and `&gt;` back in every text of an answer (MEMORY D-075).
+
+    Only for a step that reads the letter as text. The letter reading sees
+    images, so its `&lt;` is really printed.
+
+    Args:
+        answer: The answer in its right form.
+
+    Returns:
+        The same answer with `<` and `>` in all texts, also in the inner parts.
+    """
+    values = _change_texts(answer.model_dump(), restore_angle_brackets)
+    return type(answer).model_validate(values)
 
 
 def build_answer_json_schema(answer_class: type[LlmAnswer]) -> Mapping[str, object]:
@@ -163,14 +190,22 @@ def _refuse_constant(_constant: str) -> NoReturn:
     raise ValueError("The answer holds a constant that is no JSON.")
 
 
-def _clean_texts(json_value: object) -> object:
+def _clean_text(text: str) -> str:
+    text = _SURROGATES.sub("", text)
+    return remove_dangerous_characters(_OTHER_LINE_BREAKS.sub("\n", text))
+
+
+def _change_texts(json_value: object, change_text: Callable[[str], str]) -> object:
+    # The names of the fields stay as they are.
     if isinstance(json_value, str):
-        text = _SURROGATES.sub("", json_value)
-        return remove_dangerous_characters(_OTHER_LINE_BREAKS.sub("\n", text))
+        return change_text(json_value)
     if isinstance(json_value, list):
-        return [_clean_texts(item) for item in json_value]
+        return [_change_texts(item, change_text) for item in json_value]
     if isinstance(json_value, dict):
-        return {name: _clean_texts(value) for name, value in json_value.items()}
+        return {
+            name: _change_texts(value, change_text)
+            for name, value in json_value.items()
+        }
     return json_value
 
 
@@ -197,6 +232,11 @@ def _simplify_schema(
             simple_schema["additionalProperties"] = False
         elif name == "items":
             simple_schema[name] = _simplify_schema(value, definitions)
+        elif name == "anyOf":
+            # A part that can be `null`, for example an object or nothing.
+            simple_schema[name] = [
+                _simplify_schema(choice, definitions) for choice in value
+            ]
         elif name != "required":
             simple_schema[name] = value
     return simple_schema

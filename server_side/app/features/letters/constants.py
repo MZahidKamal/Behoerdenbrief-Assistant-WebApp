@@ -211,6 +211,11 @@ MAX_LETTER_SEARCH_QUERIES: Final = 3
 EARLIEST_LETTER_DATE: Final = EARLIEST_USER_DEADLINE
 LATEST_LETTER_DATE: Final = LATEST_USER_DEADLINE
 
+# How many of 100 letters of a text for the user must be Bengali. The limit is
+# low, because names, addresses and official terms stay German. It finds an
+# answer that is German or English as a whole.
+MIN_BENGALI_LETTER_PERCENT: Final = 20
+
 # The request for the letter reading (RAG §7.3).
 MAX_LETTER_PAGE_IMAGES: Final = 10
 LETTER_READING_TEMPERATURE: Final = 0.1

@@ -13,6 +13,7 @@ from app.integrations.llm.answers import (
     LlmAnswerProblem,
     build_answer_json_schema,
     parse_llm_answer,
+    restore_answer_brackets,
 )
 from app.integrations.llm.base import LlmAnswerEndReason, LlmResult, LlmToolCall
 
@@ -275,6 +276,63 @@ def test_answer_hides_its_values_when_printed() -> None:
     answer = _parse(f'{{"text": "{MARKED_WORD}", "inner": {{"title": "b"}}}}')
 
     assert MARKED_WORD not in f"{answer} {answer!r}"
+
+
+def test_brackets_come_back_in_every_text_of_an_answer() -> None:
+    allure.dynamic.story("MEMORY D-075")
+    escaped_text = "&lt;a&gt; &amp;lt; &LT; & <b>"
+    answer = _parse(
+        json.dumps(
+            {
+                "text": escaped_text,
+                "inner": {"title": escaped_text},
+                "items": [{"title": "a"}, {"title": escaped_text}],
+            }
+        )
+    )
+
+    restored_answer = restore_answer_brackets(answer)
+
+    # Only our own two codes change. `&` was never escaped.
+    restored_text = "<a> &amp;lt; &LT; & <b>"
+    assert restored_answer.model_dump() == {
+        "text": restored_text,
+        "inner": {"title": restored_text},
+        "items": [{"title": "a"}, {"title": restored_text}],
+        "note": None,
+    }
+    # Without the function, an answer keeps the codes.
+    assert answer.text == escaped_text
+
+
+def test_json_schema_resolves_an_object_that_can_be_null() -> None:
+    allure.dynamic.story("RAG §7.5")
+
+    class AnswerWithOptionalPart(LlmAnswer):
+        """An example form."""
+
+        part: InnerAnswer | None = Field(description="The part, or null.")
+
+    schema = build_answer_json_schema(AnswerWithOptionalPart)
+
+    assert schema.get("properties") == {
+        "part": {
+            "description": "The part, or null.",
+            "anyOf": [
+                {
+                    "description": "The inner part.",
+                    "properties": {
+                        "title": {"description": "An invented title.", "type": "string"}
+                    },
+                    "required": ["title"],
+                    "additionalProperties": False,
+                    "type": "object",
+                },
+                {"type": "null"},
+            ],
+        }
+    }
+    assert "$ref" not in json.dumps(schema)
 
 
 def test_json_schema_has_no_references_and_requires_every_field() -> None:

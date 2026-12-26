@@ -1104,14 +1104,17 @@ class Settings(BaseSettings):
 
     @field_validator("prompt_version_letter_reading")
     @classmethod
-    def check_prompt_version_letter_reading(cls, version_number: int) -> int:
+    def check_prompt_version(
+        cls, version_number: int, information: ValidationInfo
+    ) -> int:
         """Check that the prompt file of this version can be used.
 
         Without this check, a wrong version would stop only the first letter of
-        a user, long after the start.
+        a user, long after the start. The end of the field name is the step.
 
         Args:
             version_number: The version from the settings.
+            information: It names the field that is checked.
 
         Returns:
             The same version.
@@ -1120,8 +1123,9 @@ class Settings(BaseSettings):
             ValueError: The file is missing, empty or not UTF-8. The message
                 names the file.
         """
+        step_name = str(information.field_name).removeprefix("prompt_version_")
         try:
-            load_prompt_file(PromptStep.LETTER_READING, version_number)
+            load_prompt_file(PromptStep(step_name), version_number)
         except PromptFileInvalidError as error:
             raise ValueError(str(error)) from error
         return version_number

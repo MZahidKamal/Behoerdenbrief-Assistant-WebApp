@@ -8,6 +8,7 @@ the user is asked to check the letter.
 
 import re
 import unicodedata
+from collections.abc import Iterable
 from datetime import date
 from typing import Final
 
@@ -95,9 +96,26 @@ def is_date_in_quote(deadline_date: date, quote: str, letter_date: date | None) 
         Whether one of the dates in the quote is this date. A quote without a
         readable date proves nothing.
     """
+    return is_printed_date(deadline_date, find_printed_dates(quote), letter_date)
+
+
+def is_printed_date(
+    wanted_date: date, printed_dates: Iterable[PrintedDate], letter_date: date | None
+) -> bool:
+    """Find out whether a date is one of the printed dates.
+
+    Args:
+        wanted_date: The date that the model gave.
+        printed_dates: The dates from `find_printed_dates`.
+        letter_date: The date of the letter. The wanted date must be less than
+            12 months after it when the letter prints no year.
+
+    Returns:
+        Whether one of the printed dates is this date.
+    """
     return any(
-        _is_same_date(printed_date, deadline_date, letter_date)
-        for printed_date in find_printed_dates(quote)
+        _is_same_date(printed_date, wanted_date, letter_date)
+        for printed_date in printed_dates
     )
 
 
