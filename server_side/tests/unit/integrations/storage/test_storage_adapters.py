@@ -5,8 +5,11 @@ the real adapter. No test uses the network.
 """
 
 from collections.abc import Awaitable, Callable
+from datetime import UTC, datetime
+from uuid import uuid4
 
 import allure
+import httpx
 import pytest
 
 from app.core.exceptions import TemporaryError
@@ -21,8 +24,16 @@ from app.integrations.storage.base import (
     StoragePathInvalidError,
     StorageRequestRefusedError,
     StorageUnavailableError,
+    StoredFile,
 )
-from tests.support.storage_under_test import STORAGE_BUILDERS, StorageUnderTest
+from app.integrations.storage.supabase import SupabaseStorageAdapter
+from tests.support.simulated_supabase_storage import SimulatedSupabaseStorage
+from tests.support.storage_under_test import (
+    SECRET_KEY,
+    STORAGE_BUILDERS,
+    SUPABASE_URL,
+    StorageUnderTest,
+)
 
 pytestmark = [allure.feature("server")]
 
@@ -335,6 +346,72 @@ async def test_method_refuses_a_path_when_its_form_is_wrong(
     assert isinstance(raised.value, StoragePathInvalidError)
     assert not isinstance(raised.value, TemporaryError)
     assert USER_ID not in str(raised.value).lower()
+
+
+async def test_list_source_files_gives_every_file_of_sources_with_its_time(
+    storage: StorageUnderTest,
+) -> None:
+    allure.dynamic.story(FILE_STORY)
+
+    # Arrange: a path of another form is listed too, and no other bucket.
+    created_at = datetime(2026, 5, 4, 3, 2, 1, tzinfo=UTC)
+    source_paths = [PATH, SHORT_PATH, ".emptyFolderPlaceholder"]
+    for storage_path in source_paths:
+        storage.state.files[StorageBucket.SOURCES, storage_path] = CONTENT
+        storage.state.creation_times[storage_path] = created_at
+    for bucket in set(StorageBucket) - {StorageBucket.SOURCES}:
+        storage.state.files[bucket, OTHER_PATH] = CONTENT
+
+    # Act
+    stored_files = await storage.adapter.list_source_files()
+
+    # Assert
+    assert stored_files == [
+        StoredFile(storage_path=storage_path, created_at=created_at)
+        for storage_path in sorted(source_paths)
+    ]
+
+
+@pytest.mark.parametrize("file_count", [0, 1, 2, 3, 6, 7])
+async def test_list_source_files_reads_every_page_of_the_real_storage(
+    file_count: int,
+) -> None:
+    allure.dynamic.story(FILE_STORY)
+
+    # Arrange: three files fit into one answer.
+    state = SimulatedSupabaseStorage(SECRET_KEY.get_secret_value())
+    state.largest_page_size = 3
+    adapter = SupabaseStorageAdapter(
+        SUPABASE_URL, SECRET_KEY, httpx.MockTransport(state.handle_request)
+    )
+    source_paths = [f"{USER_ID}/{uuid4()}" for _ in range(file_count)]
+    state.files.update({(StorageBucket.SOURCES, path): b"" for path in source_paths})
+
+    # Act
+    stored_files = await adapter.list_source_files()
+
+    # Assert: each file exactly once.
+    assert [file.storage_path for file in stored_files] == sorted(source_paths)
+
+
+@pytest.mark.parametrize(
+    ("state_name", "error_type"),
+    [
+        ("is_unavailable", StorageUnavailableError),
+        ("is_refusing_requests", StorageRequestRefusedError),
+    ],
+)
+async def test_list_source_files_raises_when_the_storage_does_not_work(
+    storage: StorageUnderTest, state_name: str, error_type: type[StorageAdapterError]
+) -> None:
+    allure.dynamic.story(ERROR_STORY)
+
+    # Arrange
+    setattr(storage.state, state_name, True)
+
+    # Act and assert
+    with pytest.raises(error_type):
+        await storage.adapter.list_source_files()
 
 
 async def test_delete_files_deletes_nothing_when_one_path_is_wrong(

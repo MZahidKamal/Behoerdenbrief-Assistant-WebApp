@@ -14,7 +14,8 @@ and log lines of an adapter never hold a path, a key or the content of a file.
 
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import datetime
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Final, Protocol, runtime_checkable
@@ -122,6 +123,33 @@ class StoragePathInvalidError(StorageAdapterError):
     """The path is not two or three lowercase UUIDs joined by "/"."""
 
 
+@dataclass(frozen=True)
+class StoredFile:
+    """One entry of the list of a bucket.
+
+    Attributes:
+        storage_path: The path in the bucket, exactly as the storage names it.
+            A file that somebody else stored can have any form of path.
+        created_at: When the storage got the file, with a time zone.
+    """
+
+    storage_path: str = field(repr=False)
+    created_at: datetime
+
+
+def has_storage_path_form(storage_path: str) -> bool:
+    """Tell whether our app could have stored a file under this path.
+
+    Args:
+        storage_path: The path of a file inside its bucket.
+
+    Returns:
+        True for two or three lowercase UUIDs joined by "/".
+    """
+    # `fullmatch` checks the whole text, also a line break at the end.
+    return STORAGE_PATH_PATTERN.fullmatch(storage_path) is not None
+
+
 def check_storage_path(storage_path: str) -> None:
     """Check the form of a path. Every adapter does this before a request.
 
@@ -132,8 +160,7 @@ def check_storage_path(storage_path: str) -> None:
         StoragePathInvalidError: The path has another form. The message does
             not repeat the path.
     """
-    # `fullmatch` checks the whole text, also a line break at the end.
-    if STORAGE_PATH_PATTERN.fullmatch(storage_path) is None:
+    if not has_storage_path_form(storage_path):
         raise StoragePathInvalidError(
             "A storage path must be two or three lowercase UUIDs joined by '/'."
         )
@@ -193,5 +220,17 @@ class StorageAdapter(Protocol):
         Args:
             bucket: The bucket of the files.
             storage_paths: The paths of the files in the bucket.
+        """
+        ...
+
+    async def list_source_files(self) -> list[StoredFile]:
+        """List every file of the bucket `sources`.
+
+        It takes no bucket on purpose. The job that deletes files without a
+        row uses this list, and it must never see the letters of a user.
+
+        Returns:
+            All files, complete. When one part of the list cannot be read, the
+            method raises an error and never returns the rest.
         """
         ...

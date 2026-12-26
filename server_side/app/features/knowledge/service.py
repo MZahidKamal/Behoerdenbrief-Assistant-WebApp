@@ -390,8 +390,8 @@ async def _delete_new_file_after_an_error(
 ) -> AsyncIterator[None]:
     # The database takes its rows back after an error, but the storage does
     # not know about it. `BaseException` also covers a request that is stopped.
-    # Known limit: a commit that fails comes later, so that file stays without
-    # a row. It is a public document (MEMORY D-220).
+    # A commit that fails comes later, so that file stays without a row until
+    # the daily job `delete_unused_source_files` finds it (MEMORY D-220).
     try:
         yield
     except BaseException:
@@ -413,8 +413,8 @@ def _delete_file_after_commit(
     storage_path: str | None,
 ) -> None:
     # Before the commit, a rollback would leave a row without its file. When
-    # the delete fails, one ERROR line is written and the file stays. T-187
-    # makes a background task with new tries out of it.
+    # the delete fails, one ERROR line is written and the file stays until the
+    # daily job `delete_unused_source_files` finds it.
     if storage_path is not None:
         run_after_commit(
             database_session,

@@ -221,13 +221,12 @@ def _add_model_source(
     address = (
         f"https://amt.example.test/{uuid4().hex}" if source_type == "url" else None
     )
-    text_content = None
     file_content = None
+    column_values: dict[str, str] = {}
     if source_type == "text":
-        text_content = documents[0].pages[0] or EMPTY_TEXT
+        column_values["text_content"] = documents[0].pages[0] or EMPTY_TEXT
     if source_type == "pdf" and documents[0].problem != GONE:
         file_content = _build_file(world, documents[0])
-    column_values: dict[str, object] = {"text_content": text_content}
     if address is not None:
         column_values["source_url"] = address
     source_id = add_source(

@@ -272,6 +272,27 @@ async def update_source_and_restart_indexing(
     return knowledge_source
 
 
+async def list_storage_paths(
+    database_session: AsyncSession, *, among: Collection[str] | None = None
+) -> set[str]:
+    """List the files that a source names (SECURITY §7).
+
+    Args:
+        database_session: The session of the job.
+        among: Ask only for these paths; `None` asks for all.
+
+    Returns:
+        The paths.
+    """
+    statement = select(KnowledgeSource.storage_path).where(
+        KnowledgeSource.storage_path.is_not(None)
+    )
+    if among is not None:
+        statement = statement.where(KnowledgeSource.storage_path.in_(among))
+    storage_paths = await database_session.scalars(statement)
+    return {storage_path for storage_path in storage_paths if storage_path is not None}
+
+
 async def delete_chunks_of_source(
     database_session: AsyncSession,
     knowledge_source_id: UUID,

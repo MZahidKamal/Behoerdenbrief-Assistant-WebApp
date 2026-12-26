@@ -4,6 +4,7 @@ The values match the CHECK constraints of the tables. Tests compare them with
 the database (`tests/integration/features/knowledge/`).
 """
 
+from datetime import timedelta
 from enum import StrEnum
 from typing import Final
 
@@ -84,6 +85,16 @@ MAX_EMBEDDING_SECONDS: Final = 600.0
 # last document (185 for its scan and 50 for its text), the embeddings (600) and
 # the save (120). Together these are 1,555 seconds.
 INDEXING_TIMEOUT_SECONDS: Final = 1_700
+
+# A file without a source is deleted only when it is older than this. A younger
+# one can belong to an upload that has not saved its row yet (SECURITY §7).
+MIN_UNUSED_FILE_AGE: Final = timedelta(hours=24)
+
+# The safety brake of the cleaning job. More files without a source than this
+# look like a wrong database or a wrong storage, so nothing is deleted then.
+MAX_UNUSED_FILES: Final = 20
+MAX_UNUSED_FILE_SHARE: Final = 0.5
+MIN_FILES_FOR_SHARE_CHECK: Final = 4
 
 
 class KnowledgeErrorCode(StrEnum):

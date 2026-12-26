@@ -12,6 +12,7 @@ import json
 import logging
 import traceback
 from collections.abc import AsyncIterator, Awaitable, Callable
+from datetime import UTC, datetime
 
 import allure
 import httpx
@@ -59,6 +60,7 @@ DOWNLOAD_URL = (
     f"https://supabase.example.test/storage/v1/object/authenticated/letters/{PATH}"
 )
 DELETE_URL = "https://supabase.example.test/storage/v1/object/letters"
+LIST_URL = "https://supabase.example.test/storage/v1/object/list-v2/sources"
 
 
 class QueuedAnswers:
@@ -98,6 +100,7 @@ METHOD_CALLS: dict[str, AdapterCall] = {
     ),
     "download_file": lambda adapter: adapter.download_file(StorageBucket.LETTERS, PATH),
     "delete_files": lambda adapter: adapter.delete_files(StorageBucket.LETTERS, [PATH]),
+    "list_source_files": lambda adapter: adapter.list_source_files(),
 }
 
 
@@ -196,14 +199,103 @@ async def test_delete_files_sends_a_second_request_when_over_1000_files() -> Non
     assert sent_paths == [paths[:1000], paths[1000:]]
 
 
+def _build_list_page(**changed_values: object) -> dict[str, object]:
+    # The form of a real answer, with one file and no next page.
+    return {
+        "folders": [],
+        "objects": [{"name": OTHER_PATH, "created_at": "2026-12-26T11:49:34.190Z"}],
+        "hasNext": False,
+        **changed_values,
+    }
+
+
+async def test_list_source_files_sends_the_cursor_of_the_last_page() -> None:
+    allure.dynamic.story(REQUEST_STORY)
+
+    # Arrange
+    answers = QueuedAnswers(
+        httpx.Response(200, json=_build_list_page(hasNext=True, nextCursor="abc")),
+        httpx.Response(200, json=_build_list_page(objects=[])),
+    )
+
+    # Act
+    [stored_file] = await _build_adapter(answers).list_source_files()
+
+    # Assert: the address has the bucket `sources` and no other one.
+    assert [str(request.url) for request in answers.requests] == [LIST_URL, LIST_URL]
+    assert [json.loads(request.content) for request in answers.requests] == [
+        {"limit": 1000},
+        {"limit": 1000, "cursor": "abc"},
+    ]
+    assert stored_file.storage_path == OTHER_PATH
+    assert stored_file.created_at == datetime(2026, 12, 26, 11, 49, 34, 190000, UTC)
+    assert OTHER_PATH not in repr(stored_file)
+
+
+# Every answer that a caller could take for a complete list by mistake.
+INCOMPLETE_LIST_ANSWERS: dict[str, bytes] = {
+    "no_json": b"<html>",
+    "a_list": b"[]",
+    "no_objects": b'{"folders": [], "hasNext": false}',
+    "no_has_next": b'{"folders": [], "objects": []}',
+    "has_next_is_a_text": json.dumps(_build_list_page(hasNext="false")).encode(),
+    "no_cursor": json.dumps(_build_list_page(hasNext=True)).encode(),
+    "empty_cursor": json.dumps(_build_list_page(hasNext=True, nextCursor="")).encode(),
+    "folder": json.dumps(_build_list_page(folders=[{"name": "a"}])).encode(),
+    "entry_is_a_text": json.dumps(_build_list_page(objects=["a"])).encode(),
+    "no_time": json.dumps(_build_list_page(objects=[{"name": PATH}])).encode(),
+    "empty_time": json.dumps(
+        _build_list_page(objects=[{"name": PATH, "created_at": None}])
+    ).encode(),
+    "time_without_zone": json.dumps(
+        _build_list_page(objects=[{"name": PATH, "created_at": "2026-12-26T11:49:34"}])
+    ).encode(),
+}
+
+
+@pytest.mark.parametrize("answer_name", list(INCOMPLETE_LIST_ANSWERS))
+async def test_list_source_files_raises_when_a_page_is_not_complete(
+    answer_name: str,
+) -> None:
+    allure.dynamic.story(ERROR_STORY)
+
+    # Arrange: the first page is good, so its files would be there.
+    answers = QueuedAnswers(
+        httpx.Response(200, json=_build_list_page(hasNext=True, nextCursor="abc")),
+        httpx.Response(200, content=INCOMPLETE_LIST_ANSWERS[answer_name]),
+    )
+
+    # Act and assert
+    with pytest.raises(StorageUnavailableError) as raised:
+        await _build_adapter(answers).list_source_files()
+    assert PATH not in "".join(traceback.format_exception(raised.value))
+
+
+async def test_list_source_files_raises_when_the_list_has_no_end(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(ERROR_STORY)
+
+    # Arrange: three pages are allowed, and the third one names a fourth.
+    monkeypatch.setattr(supabase, "MAX_LIST_REQUESTS", 3)
+    endless_page = _build_list_page(hasNext=True, nextCursor="abc")
+    answers = QueuedAnswers(*(httpx.Response(200, json=endless_page),) * 4)
+
+    # Act and assert
+    with pytest.raises(StorageUnavailableError):
+        await _build_adapter(answers).list_source_files()
+    assert len(answers.requests) == 3
+
+
 @pytest.mark.parametrize("method_name", list(METHOD_CALLS))
 async def test_method_sends_the_secret_key_only_in_the_apikey_header(
     method_name: str,
 ) -> None:
     allure.dynamic.story(KEY_HANDLING_STORY)
 
-    # Arrange
-    answers = QueuedAnswers(httpx.Response(200, json=[]))
+    # Arrange: a good answer in the form that the method expects.
+    body = _build_list_page() if method_name == "list_source_files" else []
+    answers = QueuedAnswers(httpx.Response(200, json=body))
 
     # Act
     await METHOD_CALLS[method_name](_build_adapter(answers))
