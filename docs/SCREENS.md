@@ -1,7 +1,7 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.40
+**Document Version:** 0.41
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -144,6 +144,7 @@ Phone (< 768 px):
 
 - Problem Details errors are shown by `code` with the text `errors.<code>` (API_DESIGN §3, TASKS T-053).
 - `401` → session ended: this browser signs out, then `/login?next=…&reason=session_ended` with the info "Please log in again"; the Logout button leads to `/login` without `next` (T-101, MEMORY D-234); `403 account_read_only` → upgrade message with a link to S-15; `429 rate_limited` → "একটু পরে আবার চেষ্টা করুন" with the `Retry-After` time; `503` or network error → `ErrorState` with retry.
+- After every logout and every `401`, user pages and admin pages show only "You are being logged out …" / "আপনাকে লগআউট করা হচ্ছে …" until the logout request has ended, at most 3 seconds. Then `/login` loads. If another tab has logged in meanwhile, `/dashboard` loads instead. A logout in another tab leads to `/login` at once (SECURITY §4.2, MEMORY D-351).
 - `404 not_found` on a detail page → S-25 (also for resources of other users, API_DESIGN §2.3).
 
 ### 2.4 Basic pages (pages without an approved design)
@@ -885,3 +886,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-25 | 0.38 | §2.1: the user-area navigation as built, a horizontal bar and a bottom bar; the sidebar waits for the final design round; §1.1, §8, S-08: the same; new §2.5: document titles (TASKS T-458, MEMORY D-328) |
 | 2026-12-25 | 0.39 | S-10: "Built so far" with the file list, the sending, the unknown result and the errors; §2.1: item "New letter" (TASKS T-237, T-239, MEMORY D-329) |
 | 2026-12-26 | 0.40 | S-10: rotate, cut, replace and dragging, the failed drawing; S-11 as built: cards on every width in place of the table, pages in the address, deadline texts; §2.1: item "Letters"; §1: S-09 with T-462 (TASKS T-238, T-240, MEMORY D-350) |
+| 2026-12-26 | 0.41 | §2.3: what the pages show while a logout ends, and where they lead (TASKS T-463, MEMORY D-351) |

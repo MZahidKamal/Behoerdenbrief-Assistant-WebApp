@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.50
+**Document Version:** 0.51
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -75,7 +75,8 @@ Rules for the code:
 | User | **30 days** after the login | Access tokens are short-lived (Supabase default). The backend enforces the 30 days from the token's authentication time: 30 days or more → `401 session_expired`, and the Supabase session is revoked (MEMORY D-170) |
 | Admin | **8 hours** | After 8 hours the admin must log in again with 2FA |
 
-- Logout revokes the refresh token.
+- Logout ends the session of this browser only (scope `local`), always through one function (`lib/browser-logout.ts`). Supabase removes the session from the browser, the app deletes its caches and chosen files at once, and the page then waits for the logout request, at most 3 seconds, before it loads the login page. The request makes the server end the session, so its refresh token no longer works (MEMORY D-351).
+- Known limit: the app does not repeat a logout request that fails and stores nothing for later. Without a working connection the session is gone from the browser, but on the server it stays until its limit (30 days, admins 8 hours).
 - Account deletion revokes all sessions. A new password (`POST /me/password`) revokes all other sessions; the current one stays (MEMORY D-194).
 - Account deletion and a new password require a login within the last 5 minutes (password entered again, API_DESIGN §2.4); the time is the `timestamp` of the `password` entry in the token's `amr` claim (MEMORY D-172). For a new password, an `otp` entry under 5 minutes old also counts, because the password reset link gives only an `otp` entry (MEMORY D-194).
 - Second factor: a user with a verified factor needs an `aal2` session. For a token that is not `aal2`, `get_current_user` asks `auth.mfa_factors` in the same database, after the account check (§4.3) and before the last activity is written. A verified factor of any type → `403 mfa_required` and one INFO line with a fixed reason, without user id, session id or token. If the query fails, the request fails; it never counts as "no 2FA". This holds also for the session of a password reset link, so the reset page asks for the code before the new password. Row level security of this table would hide the factors without an error, so the same statement checks `row_security_active`: when it is active for the database role of the app, the request fails too, with one ERROR line without personal data. The role needs `SELECT` on the table and must bypass its row level security (MEMORY D-211).
@@ -536,3 +537,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-24 | 0.48 | §10: how a crawled page is parsed safely, with our own reader on lxml instead of trafilatura (T-177, MEMORY D-078) |
 | 2026-12-25 | 0.49 | §7: rows before files for letters, no page on the disk before it is encrypted; §8: rules for the upload of letters (T-215, T-216, MEMORY D-225) |
 | 2026-12-25 | 0.50 | §8: 120 seconds for the body of an upload, an original page only after the malware scan; §11: letter uploads at the same time (T-235, MEMORY D-226) |
+| 2026-12-26 | 0.51 | §4.2: what the logout does, how long it waits, and its known limit (T-463, MEMORY D-351) |

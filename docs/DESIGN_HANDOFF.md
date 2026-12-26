@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.52
+**Document Version:** 0.53
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -459,6 +459,7 @@ Basic form parts without a design of their own (MEMORY D-326; first used on S-18
 Every user page and admin page first shows the account check: loading (`userRouteGuard.loadingText`) or an error alert with a "Try again" button. A read-only account is not shown on the built pages yet (it comes with the subscription pages).
 
 - `userRouteGuard.loadingText`: Loading your account … / আপনার অ্যাকাউন্ট লোড হচ্ছে …
+- `userRouteGuard.loggingOutText`: You are being logged out … / আপনাকে লগআউট করা হচ্ছে … (in the place and the look of the loading text, after a logout until the login page loads, at most 3 seconds; TASKS T-463, MEMORY D-351)
 - `userRouteGuard.errorTitle`: Your account could not be loaded / আপনার অ্যাকাউন্ট লোড করা যায়নি
 - `userRouteGuard.retryButton`: Try again / আবার চেষ্টা করুন
 - **Look (S-08 v1.3, built in TASKS T-444, MEMORY D-322):** one glass status sheet over the full content width, at least 280 px high, its content in the vertical middle; padding 24 px, 32 px from 768 px, 40 px from 1024 px. In it the loading text, or the error alert: title, the text of `errors.<code>` (not in `design.html`), and inside the alert "Try again" (Button `secondary`, size `sm`, with the `rotate-cw` icon).
@@ -793,3 +794,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-25 | 0.50 | §7.8: the navigation of the user area and the document titles; §6 rows site header, S-09 and S-13, and §7.10: the navigation stands above the pages (TASKS T-458, MEMORY D-328) |
 | 2026-12-25 | 0.51 | §3.4: the font files are in the repository; §6 row S-10: built as a basic page; §7.8: menu item "New letter" (TASKS T-460, T-237, T-239, MEMORY D-329) |
 | 2026-12-26 | 0.52 | §6 rows S-10 (rotate, cut, replace, dragging) and S-11 (built as a basic page); §7.8: menu item "Letters" and the icons of both letter items (TASKS T-238, T-240, MEMORY D-350) |
+| 2026-12-26 | 0.53 | §7.8: the text while a logout ends (TASKS T-463, MEMORY D-351) |
