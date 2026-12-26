@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.30
+**Document Version:** 1.31
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -797,7 +797,9 @@ then: send the same task again, one WARNING per row
 ```
 Celery task takes the step's tools (StepTools) from tool_registry and passes them to its service
 → service (letters: reading step · replies: chat) builds the request:
-  prompt + data blocks + the step's tools + the scope (user, letter, authority)
+  prompt + data blocks + the step's tools + the scope (for whom: user, letter, authority, who pays)
+  + the resources (with what: own session, session factory, clock, embedding model, search rules);
+  while the loop runs, it holds no lock and has no uncommitted transaction row (MEMORY D-333)
 → integrations/llm/tool_calling.py:
     1. model call with the tool definitions
     2. model returns a final answer → done
@@ -816,6 +818,7 @@ Celery task takes the step's tools (StepTools) from tool_registry and passes the
 | Step | Tools | Scope set by the backend |
 |---|---|---|
 | Authority recognition (reading) | `list_authorities`, `get_authority_details` | Active authorities only |
+| Letter chat | `search_official_sources`, `get_letter_details` | The letter's user, the letter, the letter's authority |
 | Reply chat | `search_official_sources`, `get_letter_details`, `update_reply_preview` | The letter's user, the letter, the letter's authority |
 
 **Who imports whom:** `tool_registry.py` imports the features' `tools.py`, and these import their service. A service that imports the registry would close a circle, so **no service imports `tool_registry.py`**. The Celery task (or `mcp_server`) takes the tools from the registry and passes them on (MEMORY D-076).
@@ -832,12 +835,13 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
   stdio: python -m app.command_line run_mcp_server_local  (a local process started by the client
     on the same machine, for development and tests only; no token, so it refuses to start when APP_ENV is production)
 → tools: list_authorities, get_authority_details, search_official_sources
-   (the same handlers as in §7.11, public data only)
+   (the same handlers as in §7.11, public data only; a tool that needs an authority gets an extra
+    MCP parameter authority_id, which the server checks and puts into the scope, RAG §6.3)
 → resource: authority catalog (active authorities with their sources: title, URL, last indexed date)
 → prompt: "explain an official topic of an authority in simple Bengali"
 → results contain only public official information; never users, letters, chats, replies (PRD MC-04)
 → every MCP tool call logged in llm_tool_calls (caller mcp_http with the token, or mcp_local)
-→ query embedding tokens recorded in token_usages as mcp_query (with the token for HTTP)
+→ the search tool itself records the query embedding in token_usages as mcp_query (with the token for HTTP)
 ```
 
 ## 8. External Services
@@ -1043,8 +1047,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `LLM_FALLBACK_MODEL_TEXT` | Fallback model for text tasks |
 | `LLM_TIMEOUT_SECONDS` | Time limit of one model call in seconds, before retry / fallback (T-153). Optional, default 60, must be larger than 0; T-150 measures the right value (MEMORY D-077) |
 | `LLM_MAX_TOOL_ROUNDS` | Maximum tool-calling rounds per AI step (5), §7.11 |
-| `TOOL_SEARCH_RESULTS_LIMIT` | Chunks returned by `search_official_sources` (4), RAG §6.3 |
-| `TOOL_SEARCH_QUERY_MAX_CHARACTERS` | Maximum length of a search query sent to a tool by the model or an MCP client (500), SECURITY §10a |
+| `TOOL_SEARCH_RESULTS_LIMIT` | Chunks returned by `search_official_sources` (4), RAG §6.3. Optional; the app starts only with 1–20. The query limit `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500) is no setting but a constant in the code (SECURITY §10a, MEMORY D-333) |
 | `EMBEDDING_MODEL` | Embedding model name. Optional, default `text-multilingual-embedding-002`; the provider comes from `LLM_PROVIDER` |
 | `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS` | Chunking (500 / 800 / 75, RAG §5.2). Optional. The app does not start when the overlap is not smaller than the target, the target is larger than the maximum, or the maximum is over 1,900 (MEMORY D-078) |
 | `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RRF_K`, `RETRIEVAL_MIN_SIMILARITY` | Retrieval (6 / 20 / 60 / 0.50, RAG §6). Optional; the app starts only with 1–50 / 1–200 / 1–1000 / 0–1, and the candidates are never fewer than the top K |
@@ -1481,3 +1484,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-26 | 1.28 | §4.3, §7.3, §9.2: one daily job `delete_unused_source_files` instead of a task `delete_source_files` for each file, the hourly job, `reindex` and the command; §7.9: what the failure function of the indexing does; §12.2: the command costs money (T-187 – T-190, MEMORY D-331) |
 | 2026-12-26 | 1.29 | §7.3: 7 days until the next try after a failed run that has used tokens; §12.2: the command is not for a live system before letters have their own worker or queue (T-188, T-190, MEMORY D-331) |
 | 2026-12-26 | 1.30 | §4.2, §4.3: `retrieval.py`, its own read-only transactions, and who records the tokens; §11.1: limits of the four retrieval settings (T-195 – T-197, MEMORY D-332) |
+| 2026-12-26 | 1.31 | §7.11: the letter chat in the table, who pays and the resources of a tool, no lock while the loop runs; §7.12: the MCP parameter `authority_id`, the search tool records its tokens itself; §11.1: limits of `TOOL_SEARCH_RESULTS_LIMIT`, the query limit is a constant (T-198, T-223, MEMORY D-333) |
