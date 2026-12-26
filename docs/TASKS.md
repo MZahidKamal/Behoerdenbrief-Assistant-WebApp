@@ -2137,7 +2137,7 @@ Total: 464 tasks.
   - Learn: File inputs and conditional form fields
   - Note: A PDF has at most 10 MB and 500 pages; the code `knowledge_source_pdf_too_long` has its text in `messages/`. The text of `unsupported_file_type` also names pictures, which these routes refuse, so the form needs its own words (API_DESIGN §5.3, MEMORY D-220). Done: three forms, "Add source", "Edit" and "Replace file"; each sends one request (MEMORY D-326)
 
-- [ ] **T-201** · Frontend: source actions and settings
+- [x] **T-201** · Frontend: source actions and settings
   - Part: frontend
   - Done when: Delete with confirmation, re-index, re-crawl interval setting; component tests
   - Depends on: T-200, T-189
@@ -2146,6 +2146,7 @@ Total: 464 tasks.
   - Note: The page `/admin/sources` exists since T-199 and T-200 (MEMORY D-326). The new buttons go into the card of `KnowledgeSourceList`. `useKnowledgeSourceMutations.ts` has the shared save (token, reload of both lists, 403 and 404), and `refreshKnowledgeSourceLists` reloads the authority list without taking the page away. The texts for `invalid_state` and `not_found` exist (`useKnowledgeSourceErrorText`). After a delete the button is gone, so the focus goes to the page title
   - Note: An admin must see the sources that have failed for a long time, because the old content of a URL source disappears from the search some time after its last good run (60 days or more, RAG §6.1, MEMORY K-120)
   - Note: The route for "re-index" exists (T-189): `POST /admin/knowledge-sources/{id}/reindex`, `409 invalid_state` while `processing` (API_DESIGN §5.3)
+  - Note: Done: settings card, "Index again" and "Delete" in every card, and `searchable_until` in the API with a line in the card (MEMORY D-352). `components/ui/ConfirmDialog.tsx` is ready for letters, account and tokens
 
 
 ### M11 Plans, Trial and Limits
@@ -3975,3 +3976,4 @@ Total: 464 tasks.
 | 2026-12-26 | 2.02 | T-195, T-196 and T-197 done (one package, MEMORY D-332), each with a corrected "Done when"; Notes in T-198 and T-229 (record the tokens, own transactions of the search) and T-223 (one place for the filter) |
 | 2026-12-26 | 2.03 | Notes in T-198 and T-229 (session factory) and T-222 (length of each query) (MEMORY D-332) |
 | 2026-12-26 | 2.04 | T-198 and T-223 done (one package, MEMORY D-333), each with a corrected "Done when"; Notes in T-165 and T-256 (no lock while a tool runs), T-229 (session factory of the worker runtime), T-254 (step lists), T-288 (authority of an MCP client) and T-289 (searchable sources) |
+| 2026-12-26 | 2.05 | T-201 done (MEMORY D-352): delete, index again, the re-crawl interval, and what the search still uses |

@@ -298,7 +298,7 @@ Built from the components above, in `components/ui/`:
 | `ProgressBar` | The Progress of §9.2: a bar from 0 to 100 %, named by the text beside it that says the same value (MEMORY D-327) |
 | `EmptyState` | Illustration icon, one sentence, one main action (§17) |
 | `ErrorState` | What happened, what to do, retry button when possible |
-| `ConfirmDialog` | Alert Dialog with a clear title and a destructive or primary action |
+| `ConfirmDialog` | Built (T-201, MEMORY D-352) on `ModalDialog`, with the role `alertdialog`: a clear title, a text that names the thing, "Cancel" with the first focus, and a filled destructive button. While the request runs, both buttons are blocked and Escape does nothing. An error shows inside, and the dialog stays open. A click beside it never closes it |
 | `ProcessingSteps` | Calm step display for background work (§10) |
 
 ## 10. States
@@ -490,3 +490,4 @@ These changes follow from this document. They are **not made yet**; each one nee
 | 2026-12-25 | 0.29 | §7.2: the user-area navigation as built, a bar under the header and a bottom bar; the sidebar is planned for the final design round (TASKS T-458, MEMORY D-328) |
 | 2026-12-25 | 0.30 | §4, §16: the font files are in the repository and load with `next/font/local`; table with their hashes (TASKS T-460, MEMORY K-114, D-329) |
 | 2026-12-26 | 0.31 | §9.3: `DeadlineBadge` as built, with a calm text for a date in the past, always amber (TASKS T-240, MEMORY D-350) |
+| 2026-12-26 | 0.32 | §9.3: `ConfirmDialog` as built (TASKS T-201, MEMORY D-352) |
