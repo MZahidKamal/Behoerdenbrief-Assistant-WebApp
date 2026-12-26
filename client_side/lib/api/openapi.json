@@ -1158,11 +1158,25 @@
           "letters"
         ],
         "summary": "Upload Letter",
-        "description": "Upload the pages of a new letter (API_DESIGN §4.5).\n\nAccess: Plan user, with the upload rate limit. The form has only the field\n`pages` with 1 to 10 files in page order. Each upload creates a new letter,\nwhich counts for the monthly limit. Its work runs in the background, so the\nanswer has the status `queued`. An error about one file names its position,\ncounted from 0. When the files cannot be stored, there is no letter and\nnothing counts (`503 service_unavailable`).\n\nA user has only one upload at a time (`429 rate_limited`). When too many\nusers upload at once, the request waits up to 10 seconds, and then the\nanswer is `503 service_unavailable`. Both have a `Retry-After` header.\n\nArgs:\n    plan_user: The user who uploads.\n    file_contents: The files, read after the access checks.\n    database_session: The session of the request.\n    clock: Gives the time of the upload.\n    storage_adapter: Stores the encrypted files.\n    encryption_keys: The keys for the files.\n    task_sender: Sends the background task.\n\nReturns:\n    The new letter.",
+        "description": "Upload the pages of a new letter (API_DESIGN §4.5).\n\nAccess: Plan user, with the upload rate limit. The form has only the field\n`pages` with 1 to 10 files in page order. Each upload creates a new letter,\nwhich counts for the monthly limit. Its work runs in the background, so the\nanswer has the status `queued`. An error about one file names its position,\ncounted from 0. When the files cannot be stored, there is no letter and\nnothing counts (`503 service_unavailable`).\n\nThe header `Idempotency-Key` makes the upload safe to send twice. A second\nrequest with the same key gets the letter of the first one: nothing new is\nsaved, and nothing counts again. While the first one still runs, the answer\nis `429 rate_limited`.\n\nA user has only one upload at a time (`429 rate_limited`). When too many\nusers upload at once, the request waits up to 10 seconds, and then the\nanswer is `503 service_unavailable`. Both have a `Retry-After` header.\n\nArgs:\n    plan_user: The user who uploads.\n    letter_upload: The key and the files, read after the access checks, or\n        the letter that the key already has.\n    database_session: The session of the request.\n    clock: Gives the time of the upload.\n    storage_adapter: Stores the encrypted files.\n    encryption_keys: The keys for the files.\n    task_sender: Sends the background task.\n\nReturns:\n    The new letter, or the one that the same key made before.",
         "operationId": "upload_letter",
         "security": [
           {
             "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "description": "A random UUID for this list of files. A second request with the same key gets the letter of the first one.",
+              "title": "Idempotency-Key"
+            },
+            "description": "A random UUID for this list of files. A second request with the same key gets the letter of the first one."
           }
         ],
         "responses": {
@@ -1410,7 +1424,7 @@
           "letters"
         ],
         "summary": "List Letters",
-        "description": "Show the letter history, the newest letter first (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. The list has only the letters\nof this user, in every status.\n\nArgs:\n    current_user: The user who asks.\n    pagination: The page number and the page size.\n    database_session: The session of the request.\n\nReturns:\n    One page of the letters.",
+        "description": "Show the letter history, the newest letter first (API_DESIGN §4.5).\n\nAccess: User, also with a read-only account. The list has only the letters\nof this user, in every status.\n\nWith `upload_key` it has only the letter that came with this\n`Idempotency-Key` and has all its files. So the frontend can look whether\nan upload arrived after it has lost the connection.\n\nArgs:\n    current_user: The user who asks.\n    pagination: The page number and the page size.\n    database_session: The session of the request.\n    upload_key: The key of one upload, or nothing for all letters.\n\nReturns:\n    One page of the letters.",
         "operationId": "list_letters",
         "security": [
           {
@@ -1418,6 +1432,25 @@
           }
         ],
         "parameters": [
+          {
+            "name": "upload_key",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "uuid"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Only the letter of this upload, with all its files.",
+              "title": "Upload Key"
+            },
+            "description": "Only the letter of this upload, with all its files."
+          },
           {
             "name": "page",
             "in": "query",

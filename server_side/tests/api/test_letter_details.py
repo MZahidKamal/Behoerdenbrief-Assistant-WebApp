@@ -28,6 +28,7 @@ from tests.support.letter_requests import (
     build_page_files,
     save_letter,
     save_letter_user,
+    with_upload_key,
 )
 from tests.support.uploaded_file_samples import JPEG_START, PNG_START
 
@@ -129,7 +130,7 @@ async def test_get_letter_returns_the_same_answer_as_the_upload(
     upload_response = await server_error_client.post(
         LETTERS_ROUTE_PATH,
         files=build_page_files(JPEG_START, PNG_START),
-        headers=header,
+        headers=with_upload_key(header),
     )
 
     # Act

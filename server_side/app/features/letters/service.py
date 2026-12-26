@@ -28,6 +28,7 @@ from app.core.file_storage import (
     store_encrypted_file_at_path,
 )
 from app.core.pagination import PaginationParameters
+from app.core.upload_places import UploadAlreadyRunningError
 from app.core.uploaded_file_checks import CheckedFile, check_uploaded_files
 from app.features.authorities import service as authorities_service
 from app.features.authorities.service import AuthoritySummary
@@ -112,10 +113,42 @@ class LetterListItem:
     created_at: datetime
 
 
+async def find_letter_of_upload(
+    database_session: AsyncSession, *, user_id: UUID, upload_key: UUID
+) -> LetterDetails | None:
+    """Find the letter that an earlier request with this key has made.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who uploads. The key of another user is unknown.
+        upload_key: The key of the upload.
+
+    Returns:
+        The letter with all its files. `None` when the upload may go on: there
+        is no letter with this key, or the server died during its upload.
+
+    Raises:
+        UploadAlreadyRunningError: The earlier upload can still be running, for
+            example in another server process.
+    """
+    letter_and_age = await repository.find_letter_with_upload_key(
+        database_session, user_id, upload_key
+    )
+    if letter_and_age is None:
+        return None
+    letter, is_older_than_longest_upload = letter_and_age
+    if letter.files_stored_at is not None:
+        return await _build_letter_details(database_session, letter)
+    if is_older_than_longest_upload:
+        return None
+    raise UploadAlreadyRunningError
+
+
 async def upload_letter(
     database_session: AsyncSession,
     *,
     user_id: UUID,
+    upload_key: UUID,
     file_contents: Sequence[bytes],
     clock: Clock,
     storage_adapter: StorageAdapter,
@@ -127,9 +160,13 @@ async def upload_letter(
     The rows are saved before the files. So every stored file has a row that
     names it, and no database lock waits for the storage.
 
+    A key gives only one letter. When another request was faster with the same
+    key, this one saves nothing and stores nothing.
+
     Args:
         database_session: The session of the request, with no open transaction.
         user_id: The user who uploads.
+        upload_key: The key of the upload.
         file_contents: The files in the order of the upload.
         clock: Gives the time that decides the month of the limit.
         storage_adapter: Stores the encrypted files.
@@ -137,22 +174,35 @@ async def upload_letter(
         task_sender: Sends the task for the background work.
 
     Returns:
-        The new letter. Its work waits in the queue.
+        The new letter, whose work waits in the queue, or the letter that
+        another request with this key has made.
 
     Raises:
         UploadedFileError: A file is not allowed.
+        UploadAlreadyRunningError: Another request with this key still runs.
         AccountReadOnlyError: The plan of the user has ended meanwhile.
         TransactionLimitReachedError: The monthly limit is used up.
         LetterStorageUnavailableError: The files could not be stored. Nothing
             of the letter is left, and it does not count.
-        LetterNotFoundError: The user deleted the letter during the upload.
+        LetterNotFoundError: The user deleted the letter during the upload, or
+            a new upload has taken over its key.
     """
     # Reading a PDF keeps the processor busy, so it runs in a thread.
     checked_files = await asyncio.to_thread(check_uploaded_files, file_contents)
 
-    letter_id, storage_paths = await _save_letter_rows(
-        database_session, user_id, checked_files, clock.now()
+    saved_rows = await _save_letter_rows(
+        database_session, user_id, upload_key, checked_files, clock.now()
     )
+    if saved_rows is None:
+        # Another request saved this key while the body arrived.
+        existing_letter = await find_letter_of_upload(
+            database_session, user_id=user_id, upload_key=upload_key
+        )
+        if existing_letter is None:
+            # It failed or was deleted just now. The client can try again.
+            raise UploadAlreadyRunningError
+        return existing_letter
+    letter_id, storage_paths = saved_rows
 
     # From here on the letter exists. When the files do not arrive, for any
     # reason, it must disappear again.
@@ -179,10 +229,13 @@ async def upload_letter(
             )
 
     # The user could have deleted the letter while the files were stored. The
-    # deletion did not know the later files, so they are deleted here.
-    letter = await repository.find_letter_of_user(database_session, letter_id, user_id)
+    # deletion did not know the later files, so they are deleted here. A letter
+    # that lost its key goes away too, because a new upload makes the letter.
+    letter = await repository.set_files_stored(database_session, letter_id, upload_key)
     if letter is None:
-        await _delete_files(storage_adapter, letter_id, storage_paths)
+        await _remove_failed_upload(
+            database_session, storage_adapter, letter_id, storage_paths
+        )
         raise LetterNotFoundError
 
     # When the queue is down, the letter stays `queued` and the answer is the
@@ -195,7 +248,11 @@ async def upload_letter(
 
 
 async def list_letters(
-    database_session: AsyncSession, *, user_id: UUID, pagination: PaginationParameters
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    pagination: PaginationParameters,
+    upload_key: UUID | None = None,
 ) -> tuple[list[LetterListItem], int]:
     """List the letters of a user, the newest first (API_DESIGN §4.5).
 
@@ -205,16 +262,24 @@ async def list_letters(
         database_session: The session of the current request.
         user_id: The user who asks.
         pagination: Which page the client wants.
+        upload_key: Only the letter that came with this key and has all its
+            files. `None` lists all letters.
 
     Returns:
-        The letters of this page, and the number of all letters of the user.
+        The letters of this page, and the number of all these letters.
     """
-    total_items = await repository.count_letters_of_user(database_session, user_id)
+    total_items = await repository.count_letters_of_user(
+        database_session, user_id, upload_key
+    )
     if pagination.is_beyond_last_page(total_items):
         return [], total_items
 
     letters = await repository.list_letters_of_user(
-        database_session, user_id, offset=pagination.offset, limit=pagination.limit
+        database_session,
+        user_id,
+        upload_key,
+        offset=pagination.offset,
+        limit=pagination.limit,
     )
     transaction_numbers = await transactions_service.get_transaction_numbers(
         database_session, [letter.id for letter in letters]
@@ -399,28 +464,37 @@ async def create_page_download_token(
 async def _save_letter_rows(
     database_session: AsyncSession,
     user_id: UUID,
+    upload_key: UUID,
     checked_files: Sequence[CheckedFile],
     now: datetime,
-) -> tuple[UUID, list[str]]:
-    # One short transaction. The check locks the limit of the user until its
-    # end, so nothing slow may happen here (MEMORY D-224).
+) -> tuple[UUID, list[str]] | None:
+    # One short transaction: it locks the key and then the limit of the user
+    # until its end, so nothing slow may happen here (MEMORY D-224).
+    await repository.release_key_of_dead_upload(database_session, user_id, upload_key)
+    letter_id = await repository.add_uploaded_letter(
+        database_session, user_id, upload_key
+    )
+    if letter_id is None:
+        return None
+
+    # Only after the key: a repeated request must get its letter, also when
+    # that letter was the last one of the month.
     await transactions_service.check_total_monthly_limit(database_session, user_id, now)
-    letter = await repository.add_uploaded_letter(database_session, user_id)
     await transactions_service.start_uploaded_letter_transaction(
-        database_session, user_id=user_id, letter_id=letter.id, now=now
+        database_session, user_id=user_id, letter_id=letter_id, now=now
     )
     new_pages = [
         NewLetterPage(
             storage_path=build_personal_file_path(
-                StorageBucket.LETTERS, user_id=user_id, letter_id=letter.id
+                StorageBucket.LETTERS, user_id=user_id, letter_id=letter_id
             ),
             content_type=LetterPageContentType(checked_file.file_type),
         )
         for checked_file in checked_files
     ]
-    await repository.add_letter_pages(database_session, letter.id, new_pages)
+    await repository.add_letter_pages(database_session, letter_id, new_pages)
     await commit_and_run_after_commit_callbacks(database_session)
-    return letter.id, [new_page.storage_path for new_page in new_pages]
+    return letter_id, [new_page.storage_path for new_page in new_pages]
 
 
 async def _remove_failed_upload(
@@ -431,15 +505,17 @@ async def _remove_failed_upload(
 ) -> None:
     # The files go first. While one of them can still exist, the rows must
     # stay, because only they know its path.
-    if not await _delete_files(storage_adapter, letter_id, storage_paths):
-        return
-
-    # The transaction stays as `failed`, so the upload does not count.
+    are_files_deleted = await _delete_files(storage_adapter, letter_id, storage_paths)
     try:
-        await transactions_service.fail_transaction_of_letter(
-            database_session, letter_id
-        )
-        await repository.delete_letter(database_session, letter_id)
+        if are_files_deleted:
+            # The transaction stays as `failed`, so the upload does not count.
+            await transactions_service.fail_transaction_of_letter(
+                database_session, letter_id
+            )
+            await repository.delete_letter(database_session, letter_id)
+        else:
+            # The next try of the user must not find this broken letter.
+            await repository.release_upload_key(database_session, letter_id)
         await commit_and_run_after_commit_callbacks(database_session)
     except SQLAlchemyError, OSError:
         await database_session.rollback()

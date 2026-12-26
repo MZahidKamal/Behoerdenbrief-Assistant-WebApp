@@ -58,6 +58,11 @@ export type ApiUploadOptions<Path extends ApiUploadPath> = {
     FileListFieldOf<UploadFormOf<Path>> & string,
     readonly Blob[]
   >;
+  /**
+   * A UUID for these files. The browser can send a request twice by itself;
+   * the server then answers with the same result (API_DESIGN §4.5).
+   */
+  idempotencyKey: string;
   /** Supabase access token; it is sent as a Bearer token. */
   accessToken?: string;
   /** Signal to stop the upload. */
@@ -147,6 +152,7 @@ export async function uploadToApi<Path extends ApiUploadPath>(
   request.open("POST", buildRequestUrl(path));
   // No Content-Type here: the browser sets it with the boundary of the form.
   request.setRequestHeader("Accept", "application/json");
+  request.setRequestHeader("Idempotency-Key", options.idempotencyKey);
   if (accessToken) {
     request.setRequestHeader("Authorization", `Bearer ${accessToken}`);
   }

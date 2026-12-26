@@ -40,7 +40,7 @@ const photoA = buildFile("a", fileStarts.jpeg);
 const photoB = buildFile("b", fileStarts.png);
 
 const connection = {
-  readNewestLetter: vi.fn(),
+  findUploadedLetter: vi.fn(),
   uploadFiles: vi.fn(),
   onArrived: vi.fn(),
 };
@@ -94,7 +94,7 @@ beforeEach(async () => {
     .mockImplementation(async (file: File, _type: string, edit: object) => {
       return new Blob([`${file.name} ${JSON.stringify(edit)}`]);
     });
-  connection.readNewestLetter.mockReset().mockResolvedValue(null);
+  connection.findUploadedLetter.mockReset().mockResolvedValue(null);
   connection.uploadFiles
     .mockReset()
     .mockResolvedValue({ transaction_number: "V-1" });
@@ -155,7 +155,7 @@ describe("the sent version", () => {
 
     const { phase, entries, problem } = store.getState();
     expect(connection.uploadFiles).not.toHaveBeenCalled();
-    expect(connection.readNewestLetter).not.toHaveBeenCalled();
+    expect(connection.findUploadedLetter).not.toHaveBeenCalled();
     expect(phase).toBe("editing");
     expect(entries.map(({ file }) => file)).toEqual([photoA, photoB]);
     expect(problem).toMatchObject({ kind: "error", entryId: entries[1].id });

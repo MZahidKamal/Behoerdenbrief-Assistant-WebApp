@@ -19,9 +19,9 @@ import pytest
 from alembic import command
 from alembic.config import Config
 from pydantic import SecretStr
-from sqlalchemy import delete, func, insert, select
+from sqlalchemy import delete, func, insert, select, text
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
 from app.core.database import Base, create_database_engine
 from app.core.exceptions import CommonErrorCode
@@ -66,6 +66,7 @@ from tests.support.table_catalog import (
     read_row_level_security,
     read_trigger_definitions,
 )
+from tests.support.worker_runtime import empty_test_database, use_own_connection
 
 pytestmark = [allure.feature("letters")]
 
@@ -73,6 +74,9 @@ TABLE_STORY = "DATA_MODEL §3.5"
 
 # The migration just before `add_letters_table`.
 PREVIOUS_MIGRATION_REVISION_ID = "56a8dce98f12"
+
+# The migration just before `add_upload_key_to_letters`.
+REVISION_BEFORE_UPLOAD_KEY = "9600fe0359f9"
 
 # Every index of the table, as Postgres writes it (DATA_MODEL §7).
 EXPECTED_LETTERS_INDEX_DEFINITIONS = [
@@ -82,6 +86,9 @@ EXPECTED_LETTERS_INDEX_DEFINITIONS = [
     "CREATE INDEX ix_letters_user_id_created_at "
     "ON public.letters USING btree (user_id, created_at)",
     "CREATE UNIQUE INDEX pk_letters ON public.letters USING btree (id)",
+    "CREATE UNIQUE INDEX uq_letters_user_id_upload_key "
+    "ON public.letters USING btree (user_id, upload_key) "
+    "WHERE (upload_key IS NOT NULL)",
 ]
 
 INVENTED_LETTER_DATE = date(2026, 1, 12)
@@ -127,7 +134,7 @@ async def test_letter_saves_with_database_defaults(
         for column in Letter.__table__.columns
         if column.nullable
     }
-    assert len(optional_values) == 12
+    assert len(optional_values) == 14
     assert set(optional_values.values()) == {None}
 
 
@@ -712,6 +719,55 @@ def test_downgrade_removes_letters_and_upgrade_creates_them_again(
     # Act and assert
     command.upgrade(alembic_configuration_at_head, "head")
     assert read_table_exists() is True
+
+
+def test_upload_key_migration_keeps_the_letters_in_both_directions(
+    alembic_configuration_at_head: Config,
+    migrated_test_database_url: SecretStr,
+) -> None:
+    allure.dynamic.story("DATA_MODEL §9")
+
+    async def _read_columns(connection: AsyncConnection) -> list[dict[str, object]]:
+        rows = await connection.execute(text("SELECT * FROM letters ORDER BY id"))
+        return [dict(row) for row in rows.mappings()]
+
+    def _read_letters() -> list[dict[str, object]]:
+        return asyncio.run(
+            use_own_connection(migrated_test_database_url, _read_columns)
+        )
+
+    # Arrange: two letters of one user, with everything that the upload saves.
+    empty_test_database(migrated_test_database_url)
+    asyncio.run(_save_two_uploaded_letters(migrated_test_database_url))
+    letters_before = _read_letters()
+
+    # Act and assert: only the two new columns are gone.
+    command.downgrade(alembic_configuration_at_head, REVISION_BEFORE_UPLOAD_KEY)
+    new_columns = {"upload_key", "files_stored_at"}
+    assert _read_letters() == [
+        {name: value for name, value in letter.items() if name not in new_columns}
+        for letter in letters_before
+    ]
+
+    # Act and assert: letters without a key do not disturb each other.
+    command.upgrade(alembic_configuration_at_head, "head")
+    assert _read_letters() == [
+        letter | dict.fromkeys(new_columns) for letter in letters_before
+    ]
+
+
+async def _save_two_uploaded_letters(database_url: SecretStr) -> None:
+    user_id = uuid4()
+    engine = create_database_engine(database_url)
+    try:
+        await save_and_commit_rows(engine, build_user(id=user_id))
+        for _ in range(2):
+            letter = build_letter(
+                user_id, upload_key=uuid4(), files_stored_at=datetime.now(UTC)
+            )
+            await save_and_commit_rows(engine, letter)
+    finally:
+        await engine.dispose()
 
 
 async def _save_letter_with_transaction(database_url: SecretStr) -> None:

@@ -54,6 +54,9 @@ PYPDF_LOGGER_NAME = "pypdf"
 # broken form can repeat bytes of the request, so of a letter (SECURITY §15).
 FORM_PARSER_LOGGER_NAME = "python_multipart"
 
+# The key of a letter upload in the query of `GET /letters` (SECURITY §12).
+UPLOAD_KEY_QUERY_PATTERN = re.compile(r"([?&]upload_key=)[^&\s]*")
+
 # The id of the request that is running now, or None outside a request.
 # A context variable is like a global variable, but each request has its own
 # value. So two requests at the same time never see each other's id.
@@ -326,24 +329,26 @@ class CeleryContextLogFilter(logging.Filter):
         return True
 
 
-class DownloadTokenMaskingLogFilter(logging.Filter):
-    """Replace the download token in Uvicorn's access lines with `***`."""
+class AccessLogMaskingFilter(logging.Filter):
+    """Replace the secret parts of Uvicorn's access lines with `***`."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        """Hide the token in `/api/v1/downloads/{download_token}` paths.
+        """Hide the token of a download path and the key of a letter upload.
 
         Args:
             record: The log record from Python's logging module.
 
         Returns:
-            Always True, so the line is still written, but without the token.
+            Always True, so the line is still written, but without the secrets.
         """
         # Uvicorn writes the path as one of the values in `record.args`, not in
-        # the message text. We check every text value, so the token is hidden
+        # the message text. We check every text value, so a secret is hidden
         # even if Uvicorn changes the order of the values (SECURITY §15).
         if record.name == "uvicorn.access" and isinstance(record.args, tuple):
             record.args = tuple(
-                mask_download_token(value) if isinstance(value, str) else value
+                UPLOAD_KEY_QUERY_PATTERN.sub(r"\g<1>***", mask_download_token(value))
+                if isinstance(value, str)
+                else value
                 for value in record.args
             )
         return True
@@ -374,11 +379,11 @@ def configure_logging(settings: Settings) -> None:
 
     # Filters on our handler see every line, also the lines that other
     # loggers pass up to us: add the request id or the task id, remove Celery's
-    # extra field and hide download tokens.
+    # extra field and hide download tokens and upload keys.
     app_handler.addFilter(RequestIdLogFilter())
     app_handler.addFilter(TaskIdLogFilter())
     app_handler.addFilter(CeleryContextLogFilter())
-    app_handler.addFilter(DownloadTokenMaskingLogFilter())
+    app_handler.addFilter(AccessLogMaskingFilter())
 
     # Remove our handler from an earlier call, so no line is written twice.
     root_logger = logging.getLogger()

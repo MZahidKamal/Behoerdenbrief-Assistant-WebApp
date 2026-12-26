@@ -42,6 +42,7 @@ from tests.support.letter_requests import (
     ObservedBody,
     read_upload_state,
     save_letter_user,
+    with_upload_key,
 )
 from tests.support.observed_storage_adapter import ObservedStorageAdapter
 from tests.support.uploaded_file_samples import JPEG_START
@@ -127,7 +128,7 @@ class _UploadApp:
         return await self.client.post(
             LETTERS_ROUTE_PATH,
             content=body,
-            headers=header | {"Content-Type": content_type},
+            headers=with_upload_key(header) | {"Content-Type": content_type},
         )
 
 
@@ -456,7 +457,10 @@ async def _go_away(upload_app: _UploadApp, header: dict[str, str]) -> None:
     async def _send(message: Message) -> None:
         sent.append(message)
 
-    headers = header | {"Host": "test", "Content-Type": FORM_CONTENT_TYPE}
+    headers = with_upload_key(header) | {
+        "Host": "test",
+        "Content-Type": FORM_CONTENT_TYPE,
+    }
     scope = {
         "type": "http",
         "asgi": {"version": "3.0"},

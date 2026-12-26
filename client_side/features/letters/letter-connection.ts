@@ -1,6 +1,6 @@
 /**
- * The requests of a new letter (API_DESIGN §4.5): read the newest letter and
- * send the files. They run through the caches of TanStack Query, because
+ * The requests of a new letter (API_DESIGN §4.5): send the files and look
+ * whether they arrived. They run through the caches of TanStack Query, because
  * ExpiredSessionHandler watches these for an ended session (MEMORY D-234).
  * Nothing stays in the caches.
  */
@@ -13,7 +13,7 @@ import { ApiError, networkErrorCode, requestApi, uploadToApi } from "@/lib/api";
 
 const lettersPath = "/api/v1/letters";
 
-// A look for the newest letter that takes longer counts as failed.
+// A look for the letter that takes longer counts as failed.
 const readTimeLimitMilliseconds = 15_000;
 
 /**
@@ -28,16 +28,20 @@ export function createLetterConnection(
   getAccessToken: () => Promise<string | undefined>,
 ): LetterConnection {
   return {
-    readNewestLetter: () =>
+    findUploadedLetter: (uploadKey) =>
       queryClient.fetchQuery({
-        queryKey: ["letters", "newest"],
+        queryKey: ["letters", "uploaded", uploadKey],
         queryFn: async () => {
           const timeLimit = AbortSignal.timeout(readTimeLimitMilliseconds);
           try {
-            // The newest letter comes first (API_DESIGN §1.6).
+            // One key has at most one letter (API_DESIGN §4.5).
             const { items } = await requestApi(lettersPath, {
               method: "GET",
-              queryParameters: { page: 1, page_size: 1 },
+              queryParameters: {
+                page: 1,
+                page_size: 1,
+                upload_key: uploadKey,
+              },
               accessToken: await getAccessToken(),
               signal: timeLimit,
             });
@@ -49,7 +53,7 @@ export function createLetterConnection(
             throw new ApiError({
               status: 0,
               code: networkErrorCode,
-              title: "The newest letter could not be read in time.",
+              title: "The look for the letter took too long.",
               detail: null,
               instance: null,
               fieldErrors: [],
@@ -64,13 +68,14 @@ export function createLetterConnection(
         networkMode: "always",
       }),
 
-    uploadFiles: (files, { signal, onProgress, onBodySent }) =>
+    uploadFiles: (files, uploadKey, { signal, onProgress, onBodySent }) =>
       queryClient
         .getMutationCache()
         .build(queryClient, {
           mutationFn: async () =>
             uploadToApi(lettersPath, {
               multipartBody: { pages: files },
+              idempotencyKey: uploadKey,
               accessToken: await getAccessToken(),
               signal,
               onProgress,

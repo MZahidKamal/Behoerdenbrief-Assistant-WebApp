@@ -22,12 +22,12 @@ vi.mock("@/lib/api", async (importOriginal) => ({
   uploadToApi: uploadToApiMock,
 }));
 
-const newestLetter = { id: "letter-1", transaction_number: "V-1" };
+const uploadedLetter = { id: "letter-1", transaction_number: "V-1" };
 let queryClient: QueryClient;
 let connection: LetterConnection;
 
 beforeEach(() => {
-  requestApiMock.mockReset().mockResolvedValue({ items: [newestLetter] });
+  requestApiMock.mockReset().mockResolvedValue({ items: [uploadedLetter] });
   uploadToApiMock.mockReset().mockResolvedValue({ transaction_number: "V-2" });
   queryClient = new QueryClient();
   connection = createLetterConnection(queryClient, async () => "test-token");
@@ -40,25 +40,26 @@ afterEach(() => {
 
 /** Send two files with the connection. */
 function uploadTwoFiles() {
-  return connection.uploadFiles([new Blob(["a"]), new Blob(["b"])], {
+  const files = [new Blob(["a"]), new Blob(["b"])];
+  return connection.uploadFiles(files, "key-1", {
     signal: new AbortController().signal,
     onProgress: () => undefined,
     onBodySent: () => undefined,
   });
 }
 
-describe("reading the newest letter", () => {
+describe("looking for the letter of an upload", () => {
   it("test_each_look_asks_the_server_again_for_one_letter", async () => {
-    expect(await connection.readNewestLetter()).toBe(newestLetter);
+    expect(await connection.findUploadedLetter("key-1")).toBe(uploadedLetter);
     requestApiMock.mockResolvedValue({ items: [] });
-    expect(await connection.readNewestLetter()).toBeNull();
+    expect(await connection.findUploadedLetter("key-1")).toBeNull();
 
     expect(requestApiMock).toHaveBeenCalledTimes(2);
     expect(requestApiMock).toHaveBeenCalledWith(
       "/api/v1/letters",
       expect.objectContaining({
         method: "GET",
-        queryParameters: { page: 1, page_size: 1 },
+        queryParameters: { page: 1, page_size: 1, upload_key: "key-1" },
         accessToken: "test-token",
       }),
     );
@@ -73,7 +74,7 @@ describe("reading the newest letter", () => {
       seenErrors.push(query.state.error);
     });
 
-    await expect(connection.readNewestLetter()).rejects.toBe(error);
+    await expect(connection.findUploadedLetter("key-1")).rejects.toBe(error);
 
     expect(requestApiMock).toHaveBeenCalledTimes(1);
     expect(seenErrors).toContain(error);
@@ -89,7 +90,7 @@ describe("reading the newest letter", () => {
       throw signal.reason;
     });
 
-    await expect(connection.readNewestLetter()).rejects.toMatchObject({
+    await expect(connection.findUploadedLetter("key-1")).rejects.toMatchObject({
       status: 0,
       code: "network_error",
     });
@@ -105,6 +106,7 @@ describe("sending the files", () => {
     const [path, options] = uploadToApiMock.mock.calls[0];
     expect(path).toBe("/api/v1/letters");
     expect(options.accessToken).toBe("test-token");
+    expect(options.idempotencyKey).toBe("key-1");
     expect(options.multipartBody.pages).toHaveLength(2);
   });
 

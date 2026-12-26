@@ -19,8 +19,8 @@ from app.core.download_path import MASKED_DOWNLOAD_TOKEN
 from app.core.logging import (
     APP_LOG_HANDLER_NAME,
     UVICORN_LOGGER_NAMES,
+    AccessLogMaskingFilter,
     CeleryContextLogFilter,
-    DownloadTokenMaskingLogFilter,
     JsonLogFormatter,
     RequestIdLogFilter,
     RequestIdMiddleware,
@@ -554,14 +554,14 @@ def test_celery_context_log_filter_keeps_data_when_logger_is_our_own() -> None:
         ),
     ],
 )
-def test_download_token_masking_log_filter_hides_token_when_path_is_download(
+def test_access_log_masking_filter_hides_token_when_path_is_download(
     path: str, expected_path: str
 ) -> None:
     # Arrange
     record = _make_access_log_record(path)
 
     # Act
-    is_written = DownloadTokenMaskingLogFilter().filter(record)
+    is_written = AccessLogMaskingFilter().filter(record)
 
     # Assert
     assert is_written is True
@@ -569,28 +569,46 @@ def test_download_token_masking_log_filter_hides_token_when_path_is_download(
     assert expected_path in record.getMessage()
 
 
-def test_download_token_masking_log_filter_keeps_path_when_path_is_not_download() -> (
-    None
-):
+@pytest.mark.parametrize(
+    ("query", "expected_query"),
+    [
+        ("?upload_key=example-key", "?upload_key=***"),
+        ("?page=1&upload_key=example-key&page_size=1", "?page=1&upload_key=***&"),
+        ("?upload_key=example-key&upload_key=example-key", "=***&upload_key=***"),
+    ],
+)
+def test_access_log_masking_filter_hides_the_upload_key(
+    query: str, expected_query: str
+) -> None:
+    # Arrange
+    record = _make_access_log_record(f"/api/v1/letters{query}")
+
+    # Act
+    AccessLogMaskingFilter().filter(record)
+
+    # Assert
+    assert "example-key" not in record.getMessage()
+    assert expected_query in record.getMessage()
+
+
+def test_access_log_masking_filter_keeps_path_without_a_secret() -> None:
     # Arrange
     record = _make_access_log_record("/health")
 
     # Act
-    DownloadTokenMaskingLogFilter().filter(record)
+    AccessLogMaskingFilter().filter(record)
 
     # Assert
     assert record.getMessage() == '127.0.0.1:50000 - "GET /health HTTP/1.1" 200'
 
 
-def test_download_token_masking_log_filter_keeps_record_when_logger_is_not_access() -> (
-    None
-):
+def test_access_log_masking_filter_keeps_record_of_another_logger() -> None:
     # Arrange: an app line, not an access line, with values in `args`.
     record = _make_log_record(message="Path %s")
     record.args = ("/api/v1/downloads/x",)
 
     # Act
-    DownloadTokenMaskingLogFilter().filter(record)
+    AccessLogMaskingFilter().filter(record)
 
     # Assert
     assert record.args == ("/api/v1/downloads/x",)

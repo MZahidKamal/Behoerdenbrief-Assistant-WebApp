@@ -1,11 +1,19 @@
 """Helpers for the API tests of the letter routes (MEMORY D-178)."""
 
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import (
+    AsyncIterable,
+    AsyncIterator,
+    Awaitable,
+    Callable,
+    Sequence,
+)
 from dataclasses import dataclass, field
 from datetime import timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
+import httpx
 from cryptography.hazmat.primitives.asymmetric import ec
+from fastapi import FastAPI
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncEngine
 
@@ -16,6 +24,7 @@ from app.features.letters.models import Letter, LetterPage
 from app.features.transactions.models import Transaction
 from app.features.transactions.service import get_monthly_usage
 from app.features.users.constants import AccountStatus
+from app.main import create_app
 from tests.factories.letters import build_letter, build_letter_page
 from tests.factories.transactions import build_transaction
 from tests.support.access_tokens import sign_access_token
@@ -26,6 +35,7 @@ from tests.support.authenticated_requests import (
     save_user,
 )
 from tests.support.database_rows import add_and_flush, save_subscription_of_user
+from tests.support.form_requests import FORM_CONTENT_TYPE
 
 LETTERS_ROUTE_PATH = "/api/v1/letters"
 
@@ -91,6 +101,75 @@ async def save_letter(
         await add_and_flush(session, transaction)
         await add_and_flush(session, build_letter_page(letter.id))
         return letter.id, transaction.transaction_number
+
+
+def with_upload_key(
+    header: dict[str, str], upload_key: UUID | None = None
+) -> dict[str, str]:
+    """Add the key of an upload to the headers of a request.
+
+    Args:
+        header: The other headers, for example the login.
+        upload_key: The key to send. Without it, the upload gets a new one.
+
+    Returns:
+        New headers; the given ones do not change.
+    """
+    return header | {"Idempotency-Key": str(upload_key or uuid4())}
+
+
+def build_other_server_process(application: FastAPI) -> FastAPI:
+    """Build the app again, as a second server process would have it.
+
+    Both apps use the same database, storage, queue and rate limits. Each one
+    has its own upload places, so these cannot stop an upload of the other.
+
+    Args:
+        application: The app of the test.
+
+    Returns:
+        The second app.
+    """
+    other_application = create_app()
+    for name in (
+        "access_token_verifier",
+        "background_task_sender",
+        "clock",
+        "database_session_factory",
+        "encryption_keys",
+        "rate_limit_groups",
+        "rate_limiter",
+        "storage_adapter",
+    ):
+        setattr(other_application.state, name, getattr(application.state, name))
+    return other_application
+
+
+async def upload_to_application(
+    application: FastAPI,
+    header: dict[str, str],
+    upload_key: UUID,
+    body: bytes | AsyncIterable[bytes],
+) -> httpx.Response:
+    """Send one letter upload to one app.
+
+    Args:
+        application: The app, so the server process, that gets the request.
+        header: The login header.
+        upload_key: The key of the upload.
+        body: The whole form.
+
+    Returns:
+        The answer.
+    """
+    transport = httpx.ASGITransport(app=application, raise_app_exceptions=False)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        return await client.post(
+            LETTERS_ROUTE_PATH,
+            content=body,
+            headers=with_upload_key(header, upload_key)
+            | {"Content-Type": FORM_CONTENT_TYPE},
+        )
 
 
 def build_page_files(

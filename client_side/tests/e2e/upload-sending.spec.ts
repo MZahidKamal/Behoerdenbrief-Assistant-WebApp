@@ -348,6 +348,37 @@ test("test_lost_answer_of_a_saved_letter_is_a_success", async ({ page }) => {
   expect(server.startedUploadCount).toBe(1);
 });
 
+test("test_upload_that_the_browser_repeats_makes_one_letter", async ({
+  page,
+}) => {
+  await openUploadPage(page);
+  const server = await startLettersServer(page);
+  // The refused upload leaves a used connection. Only there the browser sends
+  // a request again by itself.
+  server.isConnectionKept = true;
+  server.behaviour = {
+    kind: "refuse",
+    status: 503,
+    code: "service_unavailable",
+  };
+  await chooseFiles(page, [buildPhotoFile("a.png")]);
+  await expectListedFiles(page, ["a.png"]);
+  await getButton(page, texts.sendButton).click();
+  await expect(page.locator("main").getByRole("alert")).toBeVisible();
+  expect(server.startedUploadCount).toBe(1);
+
+  // The server saves the letter, and the connection is cut before the answer.
+  server.behaviour = { kind: "loseAnswer", isLetterSaved: true };
+  await getButton(page, texts.sendButton).click();
+
+  // The page never hears of the cut: the second request gets the answer.
+  await expect(page.getByText("Letter number: V-2026-000002")).toBeVisible();
+  expect(server.startedUploadCount).toBe(3);
+  expect(server.getLetterCount()).toBe(2);
+  expect(server.uploadKeys[0]).toBeTruthy();
+  expect(new Set(server.uploadKeys).size).toBe(1);
+});
+
 test("test_lost_letter_can_be_sent_again_after_the_check", async ({ page }) => {
   await openUploadPage(page);
   const server = await startLettersServer(page);
@@ -369,6 +400,9 @@ test("test_lost_letter_can_be_sent_again_after_the_check", async ({ page }) => {
   server.behaviour = { kind: "accept" };
   await getButton(page, texts.sendButton).click();
   await expect(page.getByText("Letter number: V-2026-000002")).toBeVisible();
+  // The same key: a first letter that comes late would be the same one.
+  expect(server.uploadKeys).toHaveLength(2);
+  expect(new Set(server.uploadKeys).size).toBe(1);
 });
 
 test("test_failed_check_says_not_known_and_can_check_again", async ({

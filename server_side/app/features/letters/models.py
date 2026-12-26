@@ -120,6 +120,15 @@ class Letter(Base):
         # Explicit name: the naming convention would name only the first
         # column. The index serves the history and also the foreign key.
         Index("ix_letters_user_id_created_at", "user_id", "created_at"),
+        # One upload key gives one letter, also when the browser sends the
+        # upload twice at the same moment. Two users never disturb each other.
+        Index(
+            "uq_letters_user_id_upload_key",
+            "user_id",
+            "upload_key",
+            unique=True,
+            postgresql_where=text("upload_key IS NOT NULL"),
+        ),
     )
 
     # `eager_defaults`: INSERT and UPDATE read the values that the database
@@ -156,6 +165,11 @@ class Letter(Base):
     # The date of the current header version.
     letter_date: Mapped[date | None] = mapped_column(Date)
     search_queries_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
+    # The random key that the browser sent with the upload. A second request
+    # with it gets this letter. Empty when the upload failed for good.
+    upload_key: Mapped[UUID | None] = mapped_column()
+    # Empty until all files are stored. The upload sets it at its end.
+    files_stored_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )

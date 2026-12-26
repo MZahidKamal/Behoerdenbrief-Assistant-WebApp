@@ -6,7 +6,7 @@ The app includes this router with the prefix `/api/v1`.
 from typing import Annotated, Any, Final
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, status
+from fastapi import APIRouter, Depends, Query, status
 
 from app.core.background_task_sender import BackgroundTaskSender
 from app.core.date_and_time import Clock
@@ -31,7 +31,7 @@ from app.core.pagination import (
 from app.core.uploaded_file_checks import MAX_UPLOADED_FILES
 from app.features.letters import service
 from app.features.letters.constants import LETTER_PAGES_FIELD_NAME
-from app.features.letters.dependencies import UploadedLetterFiles
+from app.features.letters.dependencies import ReadLetterUpload
 from app.features.letters.schemas import (
     LetterListItemResponse,
     LetterResponse,
@@ -98,7 +98,7 @@ _UPLOAD_FORM_DESCRIPTION: Final[dict[str, Any]] = {
 )
 async def upload_letter(
     plan_user: PlanUser,
-    file_contents: UploadedLetterFiles,
+    letter_upload: ReadLetterUpload,
     database_session: DatabaseSession,
     clock: Annotated[Clock, Depends(get_clock)],
     storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
@@ -114,13 +114,19 @@ async def upload_letter(
     counted from 0. When the files cannot be stored, there is no letter and
     nothing counts (`503 service_unavailable`).
 
+    The header `Idempotency-Key` makes the upload safe to send twice. A second
+    request with the same key gets the letter of the first one: nothing new is
+    saved, and nothing counts again. While the first one still runs, the answer
+    is `429 rate_limited`.
+
     A user has only one upload at a time (`429 rate_limited`). When too many
     users upload at once, the request waits up to 10 seconds, and then the
     answer is `503 service_unavailable`. Both have a `Retry-After` header.
 
     Args:
         plan_user: The user who uploads.
-        file_contents: The files, read after the access checks.
+        letter_upload: The key and the files, read after the access checks, or
+            the letter that the key already has.
         database_session: The session of the request.
         clock: Gives the time of the upload.
         storage_adapter: Stores the encrypted files.
@@ -128,17 +134,20 @@ async def upload_letter(
         task_sender: Sends the background task.
 
     Returns:
-        The new letter.
+        The new letter, or the one that the same key made before.
     """
-    letter = await service.upload_letter(
-        database_session,
-        user_id=plan_user.user.id,
-        file_contents=file_contents,
-        clock=clock,
-        storage_adapter=storage_adapter,
-        encryption_keys=encryption_keys,
-        task_sender=task_sender,
-    )
+    letter = letter_upload.earlier_letter
+    if letter is None:
+        letter = await service.upload_letter(
+            database_session,
+            user_id=plan_user.user.id,
+            upload_key=letter_upload.upload_key,
+            file_contents=letter_upload.file_contents,
+            clock=clock,
+            storage_adapter=storage_adapter,
+            encryption_keys=encryption_keys,
+            task_sender=task_sender,
+        )
     return LetterResponse.model_validate(letter, from_attributes=True)
 
 
@@ -147,22 +156,34 @@ async def list_letters(
     current_user: CurrentUser,
     pagination: Annotated[PaginationParameters, Depends(get_pagination_parameters)],
     database_session: DatabaseSession,
+    upload_key: Annotated[
+        UUID | None,
+        Query(description="Only the letter of this upload, with all its files."),
+    ] = None,
 ) -> PaginatedResponse[LetterListItemResponse]:
     """Show the letter history, the newest letter first (API_DESIGN §4.5).
 
     Access: User, also with a read-only account. The list has only the letters
     of this user, in every status.
 
+    With `upload_key` it has only the letter that came with this
+    `Idempotency-Key` and has all its files. So the frontend can look whether
+    an upload arrived after it has lost the connection.
+
     Args:
         current_user: The user who asks.
         pagination: The page number and the page size.
         database_session: The session of the request.
+        upload_key: The key of one upload, or nothing for all letters.
 
     Returns:
         One page of the letters.
     """
     letters, total_items = await service.list_letters(
-        database_session, user_id=current_user.user.id, pagination=pagination
+        database_session,
+        user_id=current_user.user.id,
+        pagination=pagination,
+        upload_key=upload_key,
     )
     items = [
         LetterListItemResponse.model_validate(letter, from_attributes=True)

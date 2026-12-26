@@ -33,7 +33,7 @@ import { buildOwnAccount } from "@/tests/support/own-account";
 // The mocks are created before vi.mock runs, so the factories can use them.
 const { fakeConnection, fakeDrawing } = vi.hoisted(() => ({
   fakeConnection: {
-    readNewestLetter: vi.fn(),
+    findUploadedLetter: vi.fn(),
     uploadFiles: vi.fn(),
     onArrived: vi.fn(),
   },
@@ -701,7 +701,7 @@ describe("editing a file of the list", () => {
       const statusBefore = getStatus("list").textContent;
       const namesAfter = _name === "the_end_of_the_session" ? [] : ["a", "b", "c"];
       // The upload does not end during this test.
-      fakeConnection.readNewestLetter.mockReturnValue(new Promise(() => {}));
+      fakeConnection.uploadFiles.mockReturnValue(new Promise(() => {}));
 
       endDrag();
       expect(document.querySelector("[data-dragged]")).toBeNull();
@@ -725,17 +725,17 @@ describe("editing a file of the list", () => {
 });
 
 describe("sending the letter", () => {
-  type UploadEvents = Parameters<LetterConnection["uploadFiles"]>[1];
+  type UploadEvents = Parameters<LetterConnection["uploadFiles"]>[2];
   let uploadEvents: UploadEvents;
   let finishUpload: (letter: { transaction_number: string }) => void;
   let failUpload: (error: unknown) => void;
 
   beforeEach(async () => {
-    fakeConnection.readNewestLetter.mockReset().mockResolvedValue(null);
+    fakeConnection.findUploadedLetter.mockReset().mockResolvedValue(null);
     fakeConnection.onArrived.mockReset();
     fakeConnection.uploadFiles
       .mockReset()
-      .mockImplementation((_files: Blob[], events: UploadEvents) => {
+      .mockImplementation((_files, _key, events: UploadEvents) => {
         uploadEvents = events;
         return new Promise((resolve, reject) => {
           finishUpload = resolve;
@@ -918,7 +918,7 @@ describe("sending the letter", () => {
 
   it("test_unknown_result_offers_only_another_check", async () => {
     await clickSend();
-    fakeConnection.readNewestLetter.mockRejectedValue(
+    fakeConnection.findUploadedLetter.mockRejectedValue(
       buildApiError(0, "network_error"),
     );
     await letUploadFail(new UploadResultUnknownError());
@@ -931,10 +931,8 @@ describe("sending the letter", () => {
     const checkButton = getButton(texts.checkAgainButton);
     expect(document.activeElement).toBe(checkButton);
 
-    fakeConnection.readNewestLetter.mockResolvedValue({
-      id: "new-letter",
+    fakeConnection.findUploadedLetter.mockResolvedValue({
       transaction_number: "V-2026-000124",
-      created_at: "2026-12-25T10:00:00Z",
     });
     fireEvent.click(checkButton);
     expect(document.activeElement).toBe(getButton("Send"));

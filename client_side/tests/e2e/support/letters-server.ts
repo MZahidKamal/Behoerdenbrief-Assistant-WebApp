@@ -24,7 +24,14 @@ export type UploadBehaviour =
 /** The fake server of one test. */
 export type LettersServer = {
   behaviour: UploadBehaviour;
-  /** True lets each look for the newest letter lose its connection. */
+  /**
+   * True keeps a connection open after an answer, like the real server. When
+   * a used connection is cut before the answer, Chromium sends the request a
+   * second time by itself; no page can see or stop that. False gives each
+   * upload a new connection.
+   */
+  isConnectionKept: boolean;
+  /** True lets each look for the letter lose its connection. */
   isListBroken: boolean;
   /** Read only this many bytes of an upload; the rest waits. */
   readLimit: number;
@@ -35,8 +42,12 @@ export type LettersServer = {
   giveAnswer: () => void;
   /** The number of uploads that began. */
   startedUploadCount: number;
+  /** The key of each upload that began, in their order. */
+  uploadKeys: (string | undefined)[];
   /** The files of each upload that came completely. */
   uploads: File[][];
+  /** Count the letters, with the older one from the start. */
+  getLetterCount: () => number;
 };
 
 /** Read the files of a form from the bytes of a request. */
@@ -59,10 +70,13 @@ async function readSentFiles(
  */
 export async function startLettersServer(page: Page): Promise<LettersServer> {
   const letters = [buildLetter(1)];
+  // Like the real server: one key has one letter.
+  const lettersByKey = new Map<string, ReturnType<typeof buildLetter>>();
   let letAnswerGo = () => undefined as void;
   let letReadingGo = () => undefined as void;
   const lettersServer: LettersServer = {
     behaviour: { kind: "accept" },
+    isConnectionKept: false,
     isListBroken: false,
     readLimit: Number.POSITIVE_INFINITY,
     // Both also work when the server does not wait yet.
@@ -76,7 +90,9 @@ export async function startLettersServer(page: Page): Promise<LettersServer> {
       letAnswerGo();
     },
     startedUploadCount: 0,
+    uploadKeys: [],
     uploads: [],
+    getLetterCount: () => letters.length,
   };
 
   function buildLetter(number: number) {
@@ -111,12 +127,10 @@ export async function startLettersServer(page: Page): Promise<LettersServer> {
   const server = createServer((request, response) => {
     function answer(status: number, body?: unknown): void {
       response.writeHead(status, {
-        // Each upload gets a new connection. On a used one, Chromium sends
-        // a request a second time by itself when the connection is cut
-        // before the answer; no page can see or stop that.
-        Connection: "close",
+        Connection: lettersServer.isConnectionKept ? "keep-alive" : "close",
         "Access-Control-Allow-Origin": "*",
-        "Access-Control-Allow-Headers": "authorization, accept, content-type",
+        "Access-Control-Allow-Headers":
+          "authorization, accept, content-type, idempotency-key",
         "Content-Type": "application/json",
       });
       response.end(body === undefined ? undefined : JSON.stringify(body));
@@ -124,7 +138,18 @@ export async function startLettersServer(page: Page): Promise<LettersServer> {
 
     async function takeUpload(): Promise<void> {
       lettersServer.startedUploadCount += 1;
+      const uploadKey = request.headers["idempotency-key"]?.toString();
+      lettersServer.uploadKeys.push(uploadKey);
       const body = await readBody(request);
+      if (uploadKey === undefined) {
+        answer(422, { status: 422, code: "validation_failed" });
+        return;
+      }
+      const knownLetter = lettersByKey.get(uploadKey);
+      if (knownLetter !== undefined) {
+        answer(202, knownLetter);
+        return;
+      }
       lettersServer.uploads.push(await readSentFiles(request, body));
       if (lettersServer.isAnswerHeld) {
         await new Promise<void>((resolve) => {
@@ -146,6 +171,7 @@ export async function startLettersServer(page: Page): Promise<LettersServer> {
       }
       if (behaviour.kind === "accept" || behaviour.isLetterSaved) {
         letters.unshift(buildLetter(letters.length + 1));
+        lettersByKey.set(uploadKey, letters[0]);
       }
       if (behaviour.kind === "loseAnswer") {
         request.socket.destroy();
@@ -162,12 +188,17 @@ export async function startLettersServer(page: Page): Promise<LettersServer> {
     } else if (lettersServer.isListBroken) {
       request.socket.destroy();
     } else {
+      const { searchParams } = new URL(request.url ?? "/", apiBaseUrl);
+      const uploadKey = searchParams.get("upload_key");
+      const foundLetter = lettersByKey.get(uploadKey ?? "");
+      const items = foundLetter === undefined ? [] : [foundLetter];
+      const shownLetters = uploadKey === null ? letters : items;
       answer(200, {
-        items: letters.slice(0, 1),
+        items: shownLetters.slice(0, 1),
         page: 1,
         page_size: 1,
-        total_items: letters.length,
-        total_pages: letters.length,
+        total_items: shownLetters.length,
+        total_pages: shownLetters.length,
       });
     }
   });

@@ -51,10 +51,11 @@ from app.worker.celery_app import celery_app
 from app.worker.task_sender import CeleryTaskSender
 
 # CORS rules (SECURITY §12, MEMORY D-112). Only the methods of API_DESIGN.
-# Only the headers the frontend sends: the login token and the body type.
+# Only the headers the frontend sends: the login token, the body type and the
+# key of a letter upload.
 # The frontend may read `Retry-After` after `429 rate_limited` (API_DESIGN §1.9).
 CORS_ALLOWED_METHODS = ("GET", "POST", "PATCH", "DELETE")
-CORS_ALLOWED_HEADERS = ("Authorization", "Content-Type")
+CORS_ALLOWED_HEADERS = ("Authorization", "Content-Type", "Idempotency-Key")
 CORS_EXPOSED_HEADERS = ("Retry-After",)
 
 

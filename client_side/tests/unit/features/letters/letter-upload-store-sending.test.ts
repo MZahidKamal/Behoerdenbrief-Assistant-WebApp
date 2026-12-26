@@ -13,7 +13,7 @@ import {
   maximumLetterFileBytes,
   type LetterConnection,
   type LetterUploadStore,
-  type NewestLetter,
+  type UploadedLetter,
 } from "@/features/letters/letter-upload-store";
 import { ApiError, UploadResultUnknownError } from "@/lib/api";
 import { buildApiError } from "@/tests/support/api-error";
@@ -31,28 +31,27 @@ vi.mock(
   }),
 );
 
-type UploadEvents = Parameters<LetterConnection["uploadFiles"]>[1];
+type UploadEvents = Parameters<LetterConnection["uploadFiles"]>[2];
 
-const readNewestLetterMock = vi.fn<LetterConnection["readNewestLetter"]>();
+const findUploadedLetterMock = vi.fn<LetterConnection["findUploadedLetter"]>();
 const uploadFilesMock = vi.fn<LetterConnection["uploadFiles"]>();
 const onArrivedMock = vi.fn();
 const connection: LetterConnection = {
-  readNewestLetter: readNewestLetterMock,
+  findUploadedLetter: findUploadedLetterMock,
   uploadFiles: uploadFilesMock,
   onArrived: onArrivedMock,
 };
 
 let store: LetterUploadStore;
 let uploadEvents: UploadEvents;
-let finishUpload: (letter: { transaction_number: string }) => void;
+let finishUpload: (letter: UploadedLetter) => void;
 let failUpload: (error: unknown) => void;
 
-const letterBefore = buildLetter("before", "2026-12-25T10:00:00Z");
-const newLetter = buildLetter("new", "2026-12-25T10:05:00Z");
+const newLetter: UploadedLetter = { transaction_number: "V-new" };
 
-/** Build the newest letter of the list. */
-function buildLetter(id: string, createdAt: string): NewestLetter {
-  return { id, transaction_number: `V-${id}`, created_at: createdAt };
+/** The keys of all uploads so far, in their order. */
+function getSentKeys(): string[] {
+  return uploadFilesMock.mock.calls.map(([, uploadKey]) => uploadKey);
 }
 
 /** Tell whether the browser would warn before the tab is closed. */
@@ -68,9 +67,9 @@ beforeEach(async () => {
   prepareLetterFileMock
     .mockReset()
     .mockImplementation(async (file: Blob) => file);
-  readNewestLetterMock.mockReset().mockResolvedValue(letterBefore);
+  findUploadedLetterMock.mockReset().mockResolvedValue(null);
   onArrivedMock.mockReset();
-  uploadFilesMock.mockReset().mockImplementation((_files, events) => {
+  uploadFilesMock.mockReset().mockImplementation((_files, _key, events) => {
     uploadEvents = events;
     return new Promise((resolve, reject) => {
       finishUpload = resolve;
@@ -115,17 +114,13 @@ function getProblemCode(): string | null {
 }
 
 describe("a normal upload", () => {
-  it("test_files_go_out_in_list_order_after_the_newest_letter_was_read", async () => {
+  it("test_files_go_out_in_list_order_with_a_random_key", async () => {
     const steps: string[] = [];
     prepareLetterFileMock.mockImplementation(async (file: File) => {
       steps.push(`start ${file.name}`);
       await Promise.resolve();
       steps.push(`end ${file.name}`);
       return new Blob([`drawn ${file.name}`]);
-    });
-    readNewestLetterMock.mockImplementation(async () => {
-      steps.push("read");
-      return null;
     });
     store.moveEntry(store.getState().entries[2].id, 1);
 
@@ -139,14 +134,16 @@ describe("a normal upload", () => {
       "end c",
       "start b",
       "end b",
-      "read",
     ]);
-    const sentFiles = uploadFilesMock.mock.calls[0][0];
+    const [sentFiles, uploadKey] = uploadFilesMock.mock.calls[0];
     expect(await Promise.all(sentFiles.map((file) => file.text()))).toEqual([
       "drawn a",
       "drawn c",
       "drawn b",
     ]);
+    expect(uploadKey).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-/);
+    // No request goes out before the upload.
+    expect(findUploadedLetterMock).not.toHaveBeenCalled();
   });
 
   it("test_phases_and_warning_until_the_letter_has_arrived", async () => {
@@ -188,7 +185,6 @@ describe("a normal upload", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(uploadFilesMock).toHaveBeenCalledTimes(1);
-    expect(readNewestLetterMock).toHaveBeenCalledTimes(1);
   });
 
   it("test_list_cannot_change_while_the_letter_is_sent", async () => {
@@ -218,7 +214,7 @@ describe("a normal upload", () => {
     store.clear();
     await store.sendLetter(connection);
 
-    expect(readNewestLetterMock).not.toHaveBeenCalled();
+    expect(findUploadedLetterMock).not.toHaveBeenCalled();
     expect(uploadFilesMock).not.toHaveBeenCalled();
   });
 });
@@ -338,20 +334,125 @@ describe("a clear error", () => {
       expect(store.getState().phase).toBe("editing");
       expect(store.getState().entries).toHaveLength(3);
     }
-    // Only the look before each upload; no look after it.
-    expect(readNewestLetterMock).toHaveBeenCalledTimes(6);
+    expect(findUploadedLetterMock).not.toHaveBeenCalled();
     // A second try draws nothing again.
     expect(prepareLetterFileMock).toHaveBeenCalledTimes(3);
+    // Under a refused key the server has nothing, so the key stays.
+    expect(getSentKeys()).toHaveLength(6);
+    expect(new Set(getSentKeys()).size).toBe(1);
+  });
+});
+
+describe("the key of the list", () => {
+  const files = ["a", "b"].map((name) => buildFile(name, fileStarts.jpeg));
+
+  /** Read files with the real clock; the fake one would stop them. */
+  async function changeList(change: () => unknown): Promise<void> {
+    vi.useRealTimers();
+    await change();
+    vi.useFakeTimers();
+  }
+
+  /** Give the id of the entry at this place. */
+  function getEntryId(position: number): string {
+    return store.getState().entries[position].id;
+  }
+
+  /** Send the list and let the server refuse it. */
+  async function sendAndGetRefusal(): Promise<void> {
+    await startSending();
+    await letUploadFail(buildApiError(503, "service_unavailable"));
+  }
+
+  it.each([
+    ["add", () => store.addFiles([buildFile("d", fileStarts.jpeg)])],
+    ["remove", () => store.removeEntry(getEntryId(0))],
+    ["order", () => store.moveEntry(getEntryId(0), 1)],
+    ["rotate", () => store.rotateEntry(getEntryId(1))],
+    [
+      "cut",
+      () => store.cutEntry(getEntryId(1), { ...emptyPictureCut, left: 10 }),
+    ],
+    [
+      "replace",
+      // The same name and the same bytes are still another file.
+      () => store.replaceEntry(getEntryId(1), buildFile("b", fileStarts.jpeg)),
+    ],
+  ])("test_%s_gives_a_new_key", async (_name, change) => {
+    await sendAndGetRefusal();
+    await changeList(change);
+    await sendAndGetRefusal();
+
+    const [firstKey, secondKey] = getSentKeys();
+    expect(secondKey).not.toBe(firstKey);
   });
 
-  it("test_nothing_is_sent_when_the_newest_letter_cannot_be_read", async () => {
-    readNewestLetterMock.mockRejectedValue(buildApiError(0, "network_error"));
+  it("test_undone_changes_keep_the_key", async () => {
+    await sendAndGetRefusal();
+    store.moveEntry(getEntryId(0), 2);
+    store.moveEntry(getEntryId(2), 0);
+    for (let turn = 0; turn < 4; turn += 1) {
+      store.rotateEntry(getEntryId(0));
+    }
+    await sendAndGetRefusal();
+
+    const [firstKey, secondKey] = getSentKeys();
+    expect(secondKey).toBe(firstKey);
+  });
+
+  it.each(["arrived_letter", "logout"])(
+    "test_same_files_after_%s_get_a_new_key",
+    async (end) => {
+      store.clear();
+      await changeList(() => store.addFiles(files));
+      await startSending();
+      if (end === "logout") {
+        store.clear();
+      } else {
+        finishUpload(newLetter);
+        await vi.advanceTimersByTimeAsync(0);
+        store.startNextLetter();
+      }
+      await changeList(() => store.addFiles(files));
+      await startSending();
+
+      const [firstKey, secondKey] = getSentKeys();
+      expect(secondKey).not.toBe(firstKey);
+    },
+  );
+
+  it("test_second_try_after_a_late_letter_shows_this_letter", async () => {
+    // The page says "not arrived", but the first request arrives after that.
+    await startSending();
+    await letUploadFail(new UploadResultUnknownError());
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(store.getState().problem).toEqual({ kind: "notArrived" });
 
     await startSending();
+    // The server knows the key and answers with the letter that came late.
+    finishUpload({ transaction_number: "V-late" });
+    await vi.advanceTimersByTimeAsync(0);
 
-    expect(getProblemCode()).toBe("network_error");
-    expect(store.getState().phase).toBe("editing");
-    expect(uploadFilesMock).not.toHaveBeenCalled();
+    const [firstKey, secondKey] = getSentKeys();
+    expect(secondKey).toBe(firstKey);
+    expect(findUploadedLetterMock).toHaveBeenCalledWith(firstKey);
+    expect(store.getState().arrivedTransactionNumber).toBe("V-late");
+    expect(onArrivedMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("test_429_of_a_repeated_request_keeps_the_key_for_the_next_try", async () => {
+    // The browser sent the request twice; the first one still runs.
+    await startSending();
+    await letUploadFail(buildApiError(429, "rate_limited"));
+    expect(getProblemCode()).toBe("rate_limited");
+
+    await startSending();
+    finishUpload(newLetter);
+    await vi.advanceTimersByTimeAsync(0);
+
+    const [firstKey, secondKey] = getSentKeys();
+    expect(secondKey).toBe(firstKey);
+    expect(store.getState().arrivedTransactionNumber).toBe("V-new");
   });
 });
 
@@ -363,7 +464,7 @@ describe("an unknown result", () => {
     ["crash_of_the_server", buildApiError(500, "internal_error")],
   ])("test_%s_finds_the_new_letter", async (_name, error) => {
     await startSending();
-    readNewestLetterMock.mockResolvedValue(newLetter);
+    findUploadedLetterMock.mockResolvedValue(newLetter);
 
     await letUploadFail(error);
     expect(store.getState().phase).toBe("checkingArrival");
@@ -376,24 +477,13 @@ describe("an unknown result", () => {
     expect(onArrivedMock).toHaveBeenCalledTimes(1);
   });
 
-  it("test_first_letter_of_a_user_counts_as_new", async () => {
-    readNewestLetterMock.mockResolvedValueOnce(null);
-    await startSending();
-    readNewestLetterMock.mockResolvedValue(letterBefore);
-
-    await letUploadFail(new UploadResultUnknownError());
-    await vi.advanceTimersByTimeAsync(2_000);
-
-    expect(store.getState().arrivedTransactionNumber).toBe("V-before");
-  });
-
   it("test_letter_that_comes_late_is_found_by_a_later_look", async () => {
     await startSending();
     await letUploadFail(new UploadResultUnknownError());
 
     await vi.advanceTimersByTimeAsync(5_000);
     expect(store.getState().phase).toBe("checkingArrival");
-    readNewestLetterMock.mockResolvedValue(newLetter);
+    findUploadedLetterMock.mockResolvedValue(newLetter);
     await vi.advanceTimersByTimeAsync(5_000);
 
     expect(store.getState().arrivedTransactionNumber).toBe("V-new");
@@ -411,30 +501,23 @@ describe("an unknown result", () => {
 
     expect(store.getState().problem).toEqual({ kind: "notArrived" });
     expect(store.getState().entries).toHaveLength(3);
-    // One look before the upload and three after it.
-    expect(readNewestLetterMock).toHaveBeenCalledTimes(4);
+    // Every look asks for the key of the upload.
+    const [uploadKey] = getSentKeys();
+    expect(findUploadedLetterMock.mock.calls).toEqual([
+      [uploadKey],
+      [uploadKey],
+      [uploadKey],
+    ]);
 
     await startSending();
     expect(uploadFilesMock).toHaveBeenCalledTimes(2);
   });
 
-  it("test_older_letter_after_a_deletion_elsewhere_is_not_new", async () => {
-    await startSending();
-    readNewestLetterMock.mockResolvedValue(
-      buildLetter("older", "2026-12-24T10:00:00Z"),
-    );
-
-    await letUploadFail(new UploadResultUnknownError());
-    await vi.advanceTimersByTimeAsync(10_000);
-
-    expect(store.getState().problem).toEqual({ kind: "notArrived" });
-  });
-
   it("test_failed_last_look_says_not_known_and_only_checks_again", async () => {
     await startSending();
     // The first look is good but early, the last one fails.
-    readNewestLetterMock
-      .mockResolvedValueOnce(letterBefore)
+    findUploadedLetterMock
+      .mockResolvedValueOnce(null)
       .mockRejectedValue(buildApiError(0, "network_error"));
     await letUploadFail(new UploadResultUnknownError());
     await vi.advanceTimersByTimeAsync(10_000);
@@ -449,7 +532,7 @@ describe("an unknown result", () => {
     expect(store.getState().phase).toBe("checkingArrival");
     await vi.advanceTimersByTimeAsync(0);
     expect(store.getState().phase).toBe("arrivalUnknown");
-    readNewestLetterMock.mockReset().mockResolvedValue(letterBefore);
+    findUploadedLetterMock.mockReset().mockResolvedValue(null);
     void store.checkArrivalAgain();
     await vi.advanceTimersByTimeAsync(0);
     expect(store.getState().problem).toEqual({ kind: "notArrived" });
@@ -457,7 +540,7 @@ describe("an unknown result", () => {
 
   it("test_stop_by_the_user_also_looks_for_the_letter", async () => {
     await startSending();
-    readNewestLetterMock.mockResolvedValue(newLetter);
+    findUploadedLetterMock.mockResolvedValue(newLetter);
 
     store.stopSending();
     await vi.advanceTimersByTimeAsync(0);
@@ -492,7 +575,7 @@ describe("the end of the session", () => {
     expect(store.getState().problem).toBeNull();
     expect(isClosingWarned()).toBe(false);
     // No look for the letter with the login of the next user.
-    expect(readNewestLetterMock).toHaveBeenCalledTimes(1);
+    expect(findUploadedLetterMock).not.toHaveBeenCalled();
   });
 
   it("test_clear_while_photos_are_drawn_sends_nothing", async () => {
@@ -509,35 +592,8 @@ describe("the end of the session", () => {
     await vi.advanceTimersByTimeAsync(0);
 
     expect(prepareLetterFileMock).toHaveBeenCalledTimes(1);
-    expect(readNewestLetterMock).not.toHaveBeenCalled();
     expect(uploadFilesMock).not.toHaveBeenCalled();
   });
-
-  it.each(["good", "failed"])(
-    "test_clear_during_the_first_look_sends_nothing_when_it_is_%s",
-    async (result) => {
-      let endLook: () => void = () => undefined;
-      readNewestLetterMock.mockReturnValueOnce(
-        new Promise((resolve, reject) => {
-          endLook = () => {
-            if (result === "good") {
-              resolve(null);
-            } else {
-              reject(buildApiError(0, "network_error"));
-            }
-          };
-        }),
-      );
-      await startSending();
-
-      store.clear();
-      endLook();
-      await vi.advanceTimersByTimeAsync(0);
-
-      expect(uploadFilesMock).not.toHaveBeenCalled();
-      expect(store.getState().problem).toBeNull();
-    },
-  );
 
   it("test_answers_of_the_old_session_never_show", async () => {
     await startSending();
@@ -560,8 +616,8 @@ describe("the end of the session", () => {
 
   it("test_clear_during_a_look_for_the_letter_shows_no_letter", async () => {
     await startSending();
-    let finishLook: (letter: NewestLetter) => void = () => undefined;
-    readNewestLetterMock.mockReturnValue(
+    let finishLook: (letter: UploadedLetter) => void = () => undefined;
+    findUploadedLetterMock.mockReturnValue(
       new Promise((resolve) => {
         finishLook = resolve;
       }),
