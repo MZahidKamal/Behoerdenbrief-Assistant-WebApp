@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.25
+**Document Version:** 2.28
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1401,6 +1401,27 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Decisions in the task prompt and the tests of the package. A wrong deadline or number harms the user more than a missing one.
 - Alternatives (all not chosen): a retry for every wrong value; cutting a long number or quote; `sender.address` required; calculating a described deadline; a session switch for the new key; an own foreign key to `users`.
 - Details: RAG §7.3, §7.5, §8.1, §11; API_DESIGN §1.12; RULES §6; DATA_MODEL §3.5, §4, §5, §7 – §9; SECURITY §5.3; ARCHITECTURE §4, §11.1; TASKS T-221, T-222, T-231, T-247, T-349, T-403 – T-405, T-409; MEMORY D-075, D-222, D-250 – D-252
+
+#### D-335 · 2026-12-26 · T-406, T-224, T-228: prompts and answer checks of translation, recognition and explanation
+- Decision (reviewer), form: the same two steps as the letter reading (D-334), as pure functions, one module for each step and one shared module `answer_checks.py`. `&lt;` and `&gt;` in the answer become `<` and `>` before the checks (D-075).
+- Decision (reviewer), Bengali: outside of marked numbers, at least 20 percent of the letters must be Bengali, or the answer is invalid output. The limit is low, because names, addresses and official terms stay German. It holds for the whole translation and for the summary.
+- Decision (reviewer), marks of the translation: a `reference_value` that does not stand in the letter is invented, so the answer is invalid output. One that stands in the letter but is not equal to its segment only loses its mark, against the old RAG §8.1: a missing bold mark must not fail a whole letter.
+- Decision (reviewer), size of the translation: a value over 50 characters, more than 50 different values, no text, or a translation over the total limit is invalid output. It is never cut, because a cut translation looks complete.
+- Decision (reviewer), recognition: without a look at `list_authorities`, every answer is invalid output, also `null`. `null` ends the letter with `authority_not_supported`, which cannot be retried, so a guess must never do this. An empty list with `null` is valid. A missing `authority_id` is not the same as `null`. The reason is never stored or logged.
+- Decision (reviewer), due date of an action: it has no quote, so it is kept only when the letter prints this date and it is not before the letter date. Otherwise it becomes `null`, the action stays, and it is counted. A date of an official source is never a due date.
+- Decision (reviewer), confidence of the explanation: `low` for a dropped deadline (with a flag), for more than 20 actions, when only unknown source ids are named, and for an unknown value. The checks never raise it.
+- Decision (reviewer), T-231 stays open: the pure checks of the explanation exist now, and T-231 connects them.
+- Built, limits: translation 120,000 characters, twice the largest letter; summary 4,000; action 500; document 200; note 1,000; reason of the reply 500; reason of the recognition 300. At most 20 documents for one action; more give `low`, like the actions. The texts of the explanation are cut at a word end with one log line without text.
+- Built, output tokens: translation 64,000, recognition 8,000, explanation 16,000. Temperatures: 0.1, 0.1 and 0.2.
+- Built, form: a missing `deadline` or `required_actions` is a wrong form, because missing is not the same as "none". Source ids stay in the order of the given blocks. An empty due date does not count as dropped. The request of the recognition takes only the two tools of RAG §7.8.
+- Measured on 2026-12-26, worst answers found with a letter of 60,000 characters: translation 0.7 seconds, explanation 0.2, recognition under 0.1 (developer computer).
+- Known limit: numbers and dates inside the running Bengali text are not checked by code, and nobody checks that a translation is complete. The evaluation measures both (T-354).
+- Known limit: a statement about a rule that names no source is not found. A due date can be any date that the letter prints, also one that is no deadline. The limits of D-334 for a missing year and for grouped numbers hold here too.
+- Known limit: a letter that prints the signs `&lt;` itself comes back with `<`.
+- Not proven before T-150 and T-151: both providers accept the JSON schemas, the output tokens and the quality of the prompts. The translation of the largest letter is estimated at 28,000 to 70,000 tokens, so it may not fit into 64,000; the answer is then not complete and invalid. `LLM_TIMEOUT_SECONDS` (60) is probably too short for it (T-408).
+- Reason: Decisions in the task prompt and the tests of the package. A wrong date, number or authority harms the user more than a missing one.
+- Alternatives (all not chosen): Bengali vowel signs counted too; a translation limit of 60,000 characters or none; the number of removed marks in the stored JSON; every text that Python reads as a UUID accepted as an id; source ids in the order of the model; a missing deadline read as "none".
+- Details: RAG §7.3, §7.5, §8.1, §11; ARCHITECTURE §4, §11.1; TASKS T-224 – T-226, T-228, T-230, T-231, T-354, T-406, T-408; MEMORY D-075, D-076, D-253, D-333, D-334
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2818,3 +2839,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.25 | D-333 (the three public tools, what a handler gets and who pays, T-198, T-223); D-076: the handler form points to D-333 |
 | 2026-12-26 | 2.26 | D-352 (admin source page: delete, index again, re-crawl interval, what the search still uses, T-201); D-333: known limit of a cancelled token save; K-106 done; K-122 new (double click on a loading button) |
 | 2026-12-26 | 2.27 | D-334 (reading a letter, the checks of its answer and the header versions, T-221, T-403, T-404); D-222: its open point is solved there |
+| 2026-12-26 | 2.28 | D-335 (prompts and answer checks of translation, authority recognition and explanation, T-406, T-224, T-228) |

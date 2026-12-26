@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.04
+**Document Version:** 2.07
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2408,22 +2408,23 @@ Total: 464 tasks.
   - Learn: Keeping the AI result next to the user's corrections
   - Note: `build_stored_header` gives the header without `authority_name`; the name goes only to the recognition. The id of the version is part of the encryption, so create it before `encrypt_json_column_value`. The result counts `dropped_deadline_count` and `dropped_reference_number_count`: keep them for T-231, because the stored header does not show that something is missing (MEMORY D-334)
 
-- [ ] **T-406** · Prompt and schema: translation
+- [x] **T-406** · Prompt and schema: translation
   - Part: backend
-  - Done when: `translation_v1.md` and `LetterTranslationResult` (paragraphs, segments with `reference_value`); unit tests with the fake provider
+  - Done when: `translation_v1.md`, its request and `LetterTranslationResult` (paragraphs, segments with `reference_value`); an invented number, too little Bengali, no text or a too long translation is invalid output, and a wrong mark only goes away; optional setting `PROMPT_VERSION_TRANSLATION`; unit tests with the fake provider
   - Depends on: T-155
   - Read: RAG §7.4, §7.5; MEMORY D-253
   - Learn: Marking exact values inside generated text
-  - Note: RAG §7.3 has no input row for the translation step, and the generation settings there do not name it. Decide both in this task and add them to RAG §7.3.
+  - Note: Done on 2026-12-26. The input is only `letter_text`, the temperature 0.1 (RAG §7.3). No real model was called; T-150 and T-151 prove the schema, the limits and the prompt (MEMORY D-335)
 
 - [ ] **T-408** · `process_letter`: translation step
   - Part: backend
-  - Done when: Step `translating`; translation stored; guardrail on `reference_value` (in the letter text, equal to `text`); tokens `translation`; task tests
+  - Done when: Step `translating`; translation stored; the checks of T-406 connected; tokens `translation`; task tests
   - Depends on: T-405, T-406, T-407, T-153
   - Read: RAG §1, §7.5, §8.1
   - Learn: Guardrails for marked output
   - Note: `GET /letters/{letter_id}` does not have `translation` yet; this task adds it, `null` until this step is done (API_DESIGN §4.5, MEMORY D-225)
-  - Note: The model reads the letter with `&lt;` and `&gt;` in place of `<` and `>` (RAG §7.2). Before the guardrail compares a `reference_value` with the letter, it turns both back in the model answer (MEMORY D-075)
+  - Note: Use `build_letter_translation_request` and `read_translation_answer` (T-406). The second one also turns `&lt;` and `&gt;` back. `LlmAnswerInvalidError` starts the retry and the fallback of RAG §8.1. The result has exactly the form that is stored. Call the check in a thread, because it searches the whole letter (MEMORY D-335)
+  - Note: Open point, to decide in this task with the numbers of T-150 and T-151: the translation of the largest letter may need more than 64,000 output tokens and more than `LLM_TIMEOUT_SECONDS`. Then a long letter needs another way, for example a translation in parts (MEMORY D-335)
 
 - [x] **T-223** · Tools `list_authorities` and `get_authority_details`
   - Part: backend
@@ -2432,12 +2433,13 @@ Total: 464 tasks.
   - Read: RAG §7.8; SECURITY §10a.1
   - Learn: Tools that only read public data
 
-- [ ] **T-224** · Prompt and schema: authority recognition
+- [x] **T-224** · Prompt and schema: authority recognition
   - Part: backend
-  - Done when: `authority_recognition_v1.md` with the tool rules and `AuthorityRecognitionResult` (`authority_id` or `null`, `confidence_level`, `reason`); unit tests with the fake provider
+  - Done when: `authority_recognition_v1.md` with the tool rules, its request with the two tools and `AuthorityRecognitionResult` (`authority_id` or `null`, `confidence_level`, `reason`); an id outside the list, a missing `authority_id` and every answer without a look at the list are invalid output; optional setting `PROMPT_VERSION_AUTHORITY_RECOGNITION`; unit tests with the fake provider
   - Depends on: T-155, T-223
   - Read: RAG §7.1, §7.5, §7.8–§7.9
   - Learn: Writing a prompt that tells the model when to call which tool
+  - Note: Done on 2026-12-26 (MEMORY D-335)
 
 - [ ] **T-225** · `process_letter`: authority recognition
   - Part: backend
@@ -2445,6 +2447,7 @@ Total: 464 tasks.
   - Depends on: T-224, T-166, T-222
   - Read: ARCHITECTURE §7.1 step 7a2; RAG §7.9; DATA_MODEL `letters`
   - Learn: Letting the model choose, and checking its choice
+  - Note: Use `build_authority_recognition_request` and `read_authority_answer` (T-224). The caller collects the ids that `list_authorities` really returned in this run and gives them to the check, or `None` when the tool never ran or only gave an error. The confidence has a meaning only together with an authority. Never store or log the reason (MEMORY D-335)
 
 - [ ] **T-226** · Authority recognition: no authority and invalid answers
   - Part: backend
@@ -2452,6 +2455,7 @@ Total: 464 tasks.
   - Depends on: T-225
   - Read: RAG §7.9, §8.1; API_DESIGN §3.4; PRD E-10
   - Learn: Never trusting a model's answer without checking it
+  - Note: `read_authority_answer` (T-224) refuses an answer when the model never looked at the list, also `null`. So only a checked `null` may end the letter with `authority_not_supported` (MEMORY D-335)
 
 - [ ] **T-227** · `process_letter`: per-authority limit
   - Part: backend
@@ -2462,12 +2466,13 @@ Total: 464 tasks.
   - Note: Call `check_authority_monthly_limit` and set `transactions.authority_id` in the same short database transaction, after the model call has ended (MEMORY D-224)
   - Note: Open point, to decide in this task: the check raises `AccountReadOnlyError` when the plan ends between the upload and the recognition. Decide what happens to this letter (MEMORY D-224)
 
-- [ ] **T-228** · Prompt and schema: explanation
+- [x] **T-228** · Prompt and schema: explanation
   - Part: backend
-  - Done when: `explanation_v1.md` and `LetterExplanationResult`; unit tests with the fake
+  - Done when: `explanation_v1.md`, its request with zero or more knowledge blocks and `LetterExplanationResult`; the pure checks of RAG §8.1 for this step (deadline, due dates, source ids, confidence, limits); optional setting `PROMPT_VERSION_EXPLANATION`; unit tests with the fake provider
   - Depends on: T-155
   - Read: RAG §7.3–§7.5
   - Learn: Grounded answers with source ids
+  - Note: Done on 2026-12-26. T-231 connects the checks (MEMORY D-335)
 
 - [ ] **T-229** · `process_letter`: retrieval
   - Part: backend
@@ -2484,6 +2489,7 @@ Total: 464 tasks.
   - Read: RAG §7; DATA_MODEL `letter_explanations`
   - Learn: Generation step of RAG
   - Note: `GET /letters/{letter_id}` does not have `explanation` yet; this task adds it, `null` until the letter is ready (API_DESIGN §4.5, MEMORY D-225)
+  - Note: Use `build_letter_explanation_request` and `read_explanation_answer` (T-228), the second one in a thread. Send no knowledge block when the search was weak. Give the check exactly the ids of the sent blocks, in their order. `LlmAnswerInvalidError` starts the retry and the fallback of RAG §8.1 (MEMORY D-335)
 
 - [ ] **T-231** · Guardrails for the explanation
   - Part: backend
@@ -2491,8 +2497,8 @@ Total: 464 tasks.
   - Depends on: T-230
   - Read: RAG §8.1–§8.2
   - Learn: Guardrails around LLM output
-  - Note: The model reads the letter with `&lt;` and `&gt;` in place of `<` and `>` (RAG §7.2). Before the quote check compares a quote with the letter, it turns both back in the model answer (MEMORY D-075)
-  - Note: The explanation has its own deadline and quote. So its guardrail uses `is_date_in_quote` of `letters/printed_dates.py` as well as `is_quote_in_letter_text` of `letters/letter_text_comparison.py`. When the letter reading dropped a deadline (`dropped_deadline_count` above 0), the user is asked to check the letter, also when the explanation itself has no deadline (RAG §8.1, MEMORY D-334)
+  - Note: The pure checks and their unit tests exist since T-228 (`check_explanation_answer`). This task connects them to the uncertainty flag and to the text that asks the user to check the letter (MEMORY D-335)
+  - Note: The user is asked to check the letter when `is_deadline_dropped` of the explanation is true, or when the letter reading dropped a deadline (`dropped_deadline_count` above 0), also when the explanation itself has no deadline (RAG §8.1, MEMORY D-334, D-335). Decide here what the user sees when `dropped_due_date_count` is above 0
 
 - [ ] **T-232** · Explanation without official sources
   - Part: backend
@@ -3546,6 +3552,7 @@ Total: 464 tasks.
   - Depends on: T-353
   - Read: RAG §9.3
   - Learn: Measuring LLM quality
+  - Note: The code does not check numbers and dates inside the running Bengali text, and nobody checks that a translation is complete. The evaluation must measure both, for the translation and for the explanation. It also counts statements about rules that name no source (MEMORY D-335)
 
 - [ ] **T-355** · Evaluation report
   - Part: backend
@@ -3985,3 +3992,4 @@ Total: 464 tasks.
 | 2026-12-26 | 2.04 | T-198 and T-223 done (one package, MEMORY D-333), each with a corrected "Done when"; Notes in T-165 and T-256 (no lock while a tool runs), T-229 (session factory of the worker runtime), T-254 (step lists), T-288 (authority of an MCP client) and T-289 (searchable sources) |
 | 2026-12-26 | 2.05 | T-201 done (MEMORY D-352): delete, index again, the re-crawl interval, and what the search still uses |
 | 2026-12-26 | 2.06 | T-221, T-403 and T-404 done (one package, MEMORY D-334), each with a corrected "Done when"; the open point of the re-encryption is decided in T-404, T-247 and T-349 (still open in T-247: the path of a PDF); Notes in T-222, T-231, T-405 (dropped values are counted) and T-409 (limits) |
+| 2026-12-26 | 2.07 | T-406, T-224 and T-228 done (one package, MEMORY D-335), each with a corrected "Done when"; T-408: "Done when" names the checks of T-406, and the open point of a very long translation; Notes in T-225, T-226, T-230, T-231 (which functions to use) and T-354 (what the code does not check) |
