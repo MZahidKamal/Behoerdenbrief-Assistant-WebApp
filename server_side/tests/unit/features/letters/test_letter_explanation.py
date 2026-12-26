@@ -681,6 +681,16 @@ def test_prompt_names_every_field_and_the_most_important_rules() -> None:
         "the rules of the local office can differ",
         "No legal advice. Do not say how good the chances of the reader are.",
         "Do not write a disclaimer.",
+        # A way to object is always named, and it is never advice or a duty.
+        "When the letter names a way to object or to appeal, for example a Widerspruch,"
+        " or a time limit for it, `summary` always says so.",
+        "Give the time limit in the words of the letter and do not calculate a date.",
+        "Say where to send it when the letter says that.",
+        "This is information, never advice to do it.",
+        "A way to object or to appeal is no entry",
+        "A printed date until which the reader can object or appeal is never the"
+        " `deadline`",
+        "Name this date in `summary`.",
         "A date from a `knowledge` block is never a `due_date`.",
         "Do not calculate a date from them.",
         "never guess",

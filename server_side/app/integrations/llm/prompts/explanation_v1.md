@@ -35,10 +35,11 @@ Write only the explanation. Do not translate the whole letter. Do not write a re
 
 - `summary` says in a few short sentences who writes, what the letter is about and what it wants.
 - Do not leave out bad news, such as a refusal, a debt or a reduction.
+- When the letter names a way to object or to appeal, for example a Widerspruch, or a time limit for it, `summary` always says so. Give the time limit in the words of the letter and do not calculate a date. Say where to send it when the letter says that. This is information, never advice to do it.
 
 ## Actions
 
-- `required_actions` has only what the reader really must do or send, one entry for each action, the most important first. The list is empty when the reader must do nothing.
+- `required_actions` has only what the reader really must do or send, one entry for each action, the most important first. The list is empty when the reader must do nothing. A way to object or to appeal is no entry, because the reader does not have to use it.
 - `needed_documents` has the documents that the letter or a `knowledge` block names for this action.
 - `due_date` is the day until which this action must be done, as YYYY-MM-DD. Give it only when the letter prints this date, at least with day and month. Otherwise it is null.
 - A date from a `knowledge` block is never a `due_date`.
@@ -46,6 +47,7 @@ Write only the explanation. Do not translate the whole letter. Do not write a re
 ## Deadline
 
 - `deadline` is the most important day until which the reader must do something, and its date is printed in the letter. It is null when there is none.
+- A printed date until which the reader can object or appeal is never the `deadline`, because the reader does not have to do it. Name this date in `summary`.
 - `date` is this day as YYYY-MM-DD. `quote` has the exact German words of the letter that name it, without any change and short. The quote must contain the printed date, with its year when the letter prints one.
 - When the letter prints a date without a year, use the first such day on or after the date of the letter. This is also true for `due_date`.
 - Words that only describe a time, such as "innerhalb eines Monats" or "14 Tage nach Zugang", are no date. Do not calculate a date from them. Explain in `summary` or in `action` in words what they mean, and leave `deadline` and `due_date` null.
