@@ -296,7 +296,7 @@ Structure and the general frontend rules: **ARCHITECTURE §6**. In addition:
 | Data in prompts | Built only by the prompt-building code (RAG §7.2); only the data allowed by SECURITY §9.1 |
 | Output | Always parsed into the step's Pydantic schema and checked by the guardrails (RAG §8.1) before it is saved |
 | Tokens | Every call records a `token_usages` row (DATA_MODEL §3.4) in the same database transaction as the result. One exception: the tool `search_official_sources` saves its row in a short transaction of its own, so the cost stays recorded when the caller rolls back (MEMORY D-333) |
-| Settings | Model names, temperatures and prompt versions come from configuration (RAG §11), never hard-coded |
+| Settings | Model names and prompt versions come from the configuration (RAG §11), never hard-coded. The temperature of each step is a named constant with the value of RAG §7.3, because another temperature needs a new evaluation, like a new prompt |
 | Tests | Automated tests use the fake provider only (it can script tool calls, ARCHITECTURE §8); real models only in the evaluation (RAG §9) |
 | Tool-calling loop | Only `integrations/llm/tool_calling.py` runs the loop, and it calls models only through `client.py`; services start it with the step's tools (`StepTools`) and the scope. A service never imports `tool_registry.py`, because the imports would run in a circle: the Celery task takes the `StepTools` from the registry and passes it to the service (ARCHITECTURE §7.11, MEMORY D-076) |
 
@@ -488,3 +488,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-25 | 0.39 | §1.5: which checks run before every commit, once per package and at the reviewer; §10.5: which rules get a mutation check, and how many (MEMORY D-161) |
 | 2026-12-25 | 0.40 | §4.2: the letter upload has more than one transaction; §4.4: `process_letter` is a plain task until T-219; §8: the logger of python-multipart is off (T-215, T-216, MEMORY D-225) |
 | 2026-12-26 | 0.41 | §6: the search tool saves its tokens in a transaction of its own, the one exception; §6a: a handler gets the `ToolResources` in place of the database session (T-198, T-223, MEMORY D-333) |
+| 2026-12-26 | 0.42 | §6: the temperature of a step is a named constant and no setting (T-221, MEMORY D-334) |

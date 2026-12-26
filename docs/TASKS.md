@@ -2332,7 +2332,7 @@ Total: 464 tasks.
   - Learn: Versioned resources in a REST API
   - Note: `GET /letters/{letter_id}` does not have `is_header_confirmed` yet; this task adds it (API_DESIGN §4.5, MEMORY D-225)
   - Note: `letters.letter_date` follows the current version (API_DESIGN §4.5), but only for an uploaded letter. A composed letter never has a value there, and a CHECK refuses one (DATA_MODEL §3.5, MEMORY D-222)
-  - Note: Use the limits of `features/letters/constants.py`; the header of the AI uses the same ones, so a user can always save it again. API_DESIGN §1.12 has no limit for the name of the receiver and for the quote of a deadline; the code uses 100 and 300. Add both there. Also check the 100 characters of an address: 6 lines can need more, and a long address of the AI is cut (MEMORY D-334)
+  - Note: Use the limits of `features/letters/constants.py`; the header of the AI uses the same ones, so a user can always save it again (API_DESIGN §1.12, MEMORY D-334)
 
 - [ ] **T-411** · Build cases from each confirmed header version
   - Part: backend
