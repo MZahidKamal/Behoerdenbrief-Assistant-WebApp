@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.95
+**Document Version:** 1.96
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1628,6 +1628,7 @@ Total: 464 tasks.
   - Read: RAG §2; ARCHITECTURE §3
   - Learn: Model availability by region
   - Note: Check with a real call for each chosen model whether it accepts `temperature`. Some current models refuse a request that has it (MEMORY D-075)
+  - Note: Check with real calls of the embedding model, because T-182 and T-183 were built without one: the limits (2,048 tokens for a text, 250 texts and 20,000 tokens for a request) and whether the title counts; that a too long text is refused and not cut with `autoTruncate` off; that the answer has the token count of each text; how many characters a token has in real German chunks, because our batches are planned for at least 2 (MEMORY D-079)
 
 - [x] **T-143** · Table `transactions`
   - Part: backend
@@ -1683,6 +1684,7 @@ Total: 464 tasks.
   - Depends on: T-142, T-147
   - Read: RAG §2, §7.3
   - Learn: Calling a hosted LLM; structured JSON output
+  - Note: The real embedding provider belongs here too: one class with `embed_texts` for the protocol `EmbeddingProvider` (`integrations/embeddings/base.py`), with `autoTruncate` always off. A temporary failure becomes `EmbeddingProviderUnavailableError`, a refused request `EmbeddingRequestRefusedError`, both without a text of the request. The smoke script checks the points of T-142 (MEMORY D-079)
 
 - [ ] **T-150** · Gemini provider: images
   - Part: backend
@@ -1920,7 +1922,7 @@ Total: 464 tasks.
   - Note: The crawler gives the page as bytes (at most 5 MB) and the charset of the header, which can be missing or wrong. A `<meta charset>` in the page is not read by the crawler. The page comes from outside: extraction needs a time limit and may never open a link (MEMORY D-221)
   - Note: Done on 2026-12-24: `extract_html_page` in `features/knowledge/html_extraction.py`. trafilatura is not used, because it lost rules on real pages (MEMORY D-078)
 
-- [ ] **T-178** · Text extraction from PDFs
+- [x] **T-178** · Text extraction from PDFs
   - Part: backend
   - Done when: pypdf returns text per page; no text layer → `no_text_layer`; unit tests
   - Depends on: T-006
@@ -1929,6 +1931,7 @@ Total: 464 tasks.
   - Note: A crawled PDF comes as bytes (at most 10 MB). The crawler has checked only that it starts with `%PDF-`; the other checks come in T-186, before this extraction reads it (MEMORY D-221)
   - Note: Give the text of each page as one list, with an empty string for a page without text. The functions exist already: `clean_pages`, then `build_blocks_from_pages`, which keeps the page numbers (MEMORY D-078)
   - Note: The first commit of this package fixes `clean_pages`, before anything uses it (MEMORY K-109). Decision (reviewer): a line with changing numbers is removed only when the numbers behave like a page counter, so they grow with the page, or when a number is the same on every page. In doubt the line stays, because a foreign line is better than a lost rule. The general test with random texts then also covers `clean_pages`
+  - Note: Done on 2026-12-26: `extract_pdf_pages` in `features/knowledge/pdf_extraction.py`, with limits for the whole file; pypdf 7.4.2; `clean_pages` corrected (MEMORY D-079, K-97, K-109)
 
 - [x] **T-179** · Text cleaning
   - Part: backend
@@ -1956,20 +1959,22 @@ Total: 464 tasks.
   - Note: Done on 2026-12-24: `build_chunks` and `build_chunk_header` in `text_chunking.py`, and the three settings (MEMORY D-078)
   - Note: Corrected on 2026-12-25: a heading without text is no longer lost (RAG §5.1, MEMORY K-108)
 
-- [ ] **T-182** · Embeddings for chunks
+- [x] **T-182** · Embeddings for chunks
   - Part: backend
   - Done when: `knowledge/embedding.py` embeds chunks (`RETRIEVAL_DOCUMENT`, title) in batches within 250 texts and 20,000 tokens, `autoTruncate` off; tests with a fake
   - Depends on: T-142, T-147
   - Read: RAG §2
   - Learn: What an embedding is; batching limits
   - Note: The text of one embedding is `build_chunk_header(authority name, source title, section title)`, then the content of the chunk. A chunk has at most 1,900 estimated tokens by its setting, and the model takes 2,048, so about 148 are free for the header. Two title parts of 150 characters already need up to 76 of them. The estimate can be too low, so check what happens with a text over the limit (MEMORY D-078)
+  - Note: Done on 2026-12-26, before T-142 (decision of the developer): `embed_chunks` in `features/knowledge/embedding.py` and the interface in `integrations/embeddings/base.py`, tested with the fake. The real provider is still missing, see the notes of T-142 and T-149 (MEMORY D-079)
 
-- [ ] **T-183** · Embeddings for queries
+- [x] **T-183** · Embeddings for queries
   - Part: backend
   - Done when: Query embeddings with `RETRIEVAL_QUERY`; a fake embedding for tests that gives similar vectors for similar text; tests
   - Depends on: T-182
   - Read: RAG §2, §6.1
   - Learn: Asymmetric retrieval: documents vs. queries
+  - Note: Done on 2026-12-26: `embed_queries` and `FakeEmbeddingProvider`. The fake compares words and parts of words, not the meaning (MEMORY D-079)
 
 - [ ] **T-184** · Ingestion service
   - Part: backend
@@ -1985,6 +1990,8 @@ Total: 464 tasks.
   - Note: `content_hash` is built from `build_whole_text`, which holds the headings too. A URL source with linked PDFs has several documents, so its hash needs all of them in a fixed order (MEMORY D-078)
   - Note: No chunks at all means `empty_content`, also when there are headings without text. Each chunk brings its `page_number`; `document_url` is the address of the linked PDF when the chunk comes from one (MEMORY D-078)
   - Note: Write a warning into the log when `kept_text_share` is below `MIN_EXPECTED_TEXT_SHARE` (0.8) or `character_count` below `MIN_EXPECTED_CHARACTERS` (500), only with the id of the source, the number and whether the page had a main part. On a page without a main part the menus count as visible text, so the warning can come without a real loss. `ExtractedPage` does not tell this yet: add a field for it in this task. It is no failure (RAG §4, MEMORY D-078)
+  - Note: PDF: call `extract_pdf_pages` in a thread, then `clean_pages`. `PdfHasNoTextError` means `no_text_layer`. `PdfNotReadableError` means that the file is encrypted, damaged or over a limit, and a new try gives the same result; no error code fits it yet, so decide it here together with the migration of T-185 (MEMORY D-079)
+  - Note: Vectors: call `embed_chunks` before the transaction that stores the chunks. `EmbeddingProviderUnavailableError` is temporary, so the task tries again. `EmbeddingRequestRefusedError` and `EmbeddingAnswerInvalidError` mean `embedding_failed` for the whole source. When a later batch fails, the tokens of the earlier batches come with no result, so decide here whether their cost is recorded (MEMORY D-079)
 
 - [ ] **T-185** · Task `ingest_source`
   - Part: backend
@@ -1995,6 +2002,7 @@ Total: 464 tasks.
   - Note: `ingest_source` and `crawl_source` share `knowledge_sources.indexing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its way by the source type (one task per status column, RULES §4.4, MEMORY D-274). The names in ARCHITECTURE §4.3 and §7.3, RAG and API_DESIGN are changed in this task.
   - Note: Send the task after the commit of `POST` and of a real change with `PATCH`; both only set `pending` until now. A source can be deleted or changed while the worker works on it, so the worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (MEMORY D-219)
   - Note: The upload of a PDF has no malware scan. This task scans the file with the adapter of T-138 before anything reads it, and fails closed: without a clean result the file is not read. The error code `malware_detected` for a source needs a migration of its CHECK. Send the task also after the commit of both PDF routes (SECURITY §8, MEMORY D-220)
+  - Note: The same migration can add an error code for a PDF that cannot be read (`PdfNotReadableError`), if T-184 decides for one (MEMORY D-079)
 
 - [ ] **T-186** · Task `crawl_source`
   - Part: backend
@@ -2007,6 +2015,7 @@ Total: 464 tasks.
   - Note: A crawl also gives skipped PDFs with their reason. When the reason is temporary (`reason.is_temporary`), the good chunks of this PDF from the last crawl must not be deleted only because of a short failure (MEMORY D-221)
   - Note: One crawl takes at most 10 minutes with all pauses (`MAX_CRAWL_SECONDS`), and the work between two documents counts too. The time limit of the task must be longer than the crawl, the scans and the embeddings together (ARCHITECTURE §7.9, MEMORY D-221)
   - Note: Extraction, cleaning and chunking of a hostile page of 5 MB took up to 27 seconds and 964 MB of memory, a normal page of this size 1.9 seconds and 136 MB. The memory limit of the worker must leave room for it with all its processes. A thread cannot be stopped from outside, so count this time into the limit of the task (MEMORY D-078)
+  - Note: The text of a hostile PDF takes at most about 20 seconds and 725 MB of memory, then the extraction ends by itself with `PdfNotReadableError`. A normal PDF with 500 pages takes 1.2 seconds. Run it in a thread, one file after the other, and count 20 seconds for each of the 10 linked PDFs into the time limit. Decide in the plan what a linked PDF that cannot be read means for its source: skipped with a reason, as when its download fails (D-221), or the whole source fails (MEMORY D-079)
 
 - [ ] **T-187** · Task `delete_source_files`
   - Part: backend
@@ -2057,6 +2066,7 @@ Total: 464 tasks.
   - Read: DATA_MODEL §12; RAG §3.2
   - Learn: Bootstrapping a knowledge base
   - Note: Seen on 2026-12-24 (MEMORY D-078): the Wohngeld address of bmwsb.bund.de in RAG §3.2 is dead, two candidates are in T-191. verwaltung.bund.de has almost no text without JavaScript, so its content comes as a text block or from another official page. The pages of tk.de about the Familienversicherung and the Krankengeld are overviews with short answers; the full answers are on sub pages, which need sources of their own. Check the whole seed list again before the launch. Solve MEMORY K-110 here: an authority that an admin has renamed is inserted again by the next seed, and its sources would come again too
+  - Note: The two PDFs of the Familienkasse (Merkblatt Kindergeld, Merkblatt Kinderzuschlag) are encrypted with an empty password, and our PDF check refuses them. The developer decides before this task (MEMORY K-118)
 
 - [ ] **T-193** **[Check K-28]** · Seed pages give enough text
   - Part: backend
@@ -2587,6 +2597,7 @@ Total: 464 tasks.
   - Read: PRD E-07, H-01; SCREENS S-09, §9 SC-O2; API_DESIGN §4.5; MEMORY D-350
   - Learn: Several views of the same data
   - Note: Use `DeadlineBadge` (`features/letters/components/`). `GET /letters` has no filter and no order by deadline (SCREENS §9 SC-O2); decide first how the two upper cards get their letters
+  - Note: In the same package (decision of the developer): when the browser knows that it is offline, the upload page sends nothing and says so at once, instead of "We do not know whether the letter arrived" after about 10 seconds
 
 - [ ] **T-242** · Frontend: explanation
   - Part: frontend
@@ -3938,3 +3949,4 @@ Total: 464 tasks.
 | 2026-12-26 | 1.93 | New task T-463 (the logout request reaches the server) in M05, done in the same package (MEMORY D-351); 463 tasks |
 | 2026-12-26 | 1.94 | New task T-464 (a logout never leaves the page waiting, high risk, before the launch) in M05, linked in the launch checklist T-382; 464 tasks |
 | 2026-12-26 | 1.95 | T-461 done (MEMORY D-227): a refusal keeps the key; Notes in T-219 (a letter without `files_stored_at`) and T-234 (the key goes with the letter) |
+| 2026-12-26 | 1.96 | T-178, T-182 and T-183 done (one package, MEMORY D-079); Notes in T-142, T-149, T-184, T-185, T-186, T-192 (encrypted seed PDFs, K-118) and T-462 (offline on the upload page) |

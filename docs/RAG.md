@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.19
+**Document Version:** 0.20
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -69,7 +69,12 @@ Each step is a separate prompt with a separate, validated JSON output. Steps 1�
 | Maximum input | 2,048 tokens per text; `autoTruncate` set to **false**, so an oversized text fails instead of being cut silently |
 | Task type for chunks | `RETRIEVAL_DOCUMENT`, with the source title as the `title` parameter |
 | Task type for queries | `RETRIEVAL_QUERY` |
-| Batch limits | At most **250 texts and 20,000 tokens per request**; the embedding module builds batches that respect both |
+| Batch limits | At most **250 texts and 20,000 tokens per request**; the embedding module builds batches that respect both. It plans with 10,000 estimated tokens, titles included, because German texts can need more tokens than our estimate |
+| Text over the limit | The content of a chunk is never cut. When header and content are too long together, the header gets shorter, only for the embedding. When the model still refuses the text, the whole source fails with `embedding_failed` |
+| Answer | Checked before use: one vector for each text, 768 finite numbers, not all zero. A wrong answer is an error and is not stored |
+| Errors | One retry, only for a temporary error. No fallback model, because vectors of two models cannot be compared |
+
+The embeddings are built and tested with a fake. The real provider comes with T-142 and T-149 (T-182, T-183, MEMORY D-079).
 
 ## 3. Knowledge Sources
 
@@ -194,7 +199,24 @@ Exact rules of step 2 for HTML (T-177, MEMORY D-078). The result is a list of **
 | Safety net | `kept_text_share` is the share of the visible text of this part that was kept, `character_count` the number of characters. Below 0.8 or below 500 the source needs a look: the log gets a warning with the id of the source and the number only (T-184) |
 | No main text | An empty list, no error; the source ends as `empty_content` |
 
-Exact rules of step 3 (T-179): Unicode NFC, not NFKC, so `m²` and `½` stay; ligatures become letters; soft hyphens and invisible signs go away. A word that is split at the end of a line is joined; the hyphen stays before a capital letter or a digit ("E-Mail-Adresse") and before `und`, `oder`, `bzw.`, `sowie`, `bis`. On the first and last three lines of a page, a line goes away when it stands on more than half of at least 3 pages (its numbers may change) or when it is a page number. A line with `§` or `Abs.` always stays.
+Exact rules of step 3 (T-179): Unicode NFC, not NFKC, so `m²` and `½` stay; ligatures become letters; soft hyphens and invisible signs go away. A word that is split at the end of a line is joined; the hyphen stays before a capital letter or a digit ("E-Mail-Adresse") and before `und`, `oder`, `bzw.`, `sowie`, `bis`. On the first and last three lines of a page, a line goes away when it is a page number, or when it stands on more than half of at least 3 pages and each of its numbers follows one of these rules (T-178, MEMORY D-079):
+
+- The number is the same on all pages where the line stands ("Merkblatt 12, Stand 2026").
+- The number counts the pages (number minus page is always the same) **and** stands in a page-number form: after "Seite", "S.", "Blatt" or "Page"; "3 von 12" or "3/12", where the total has at most 3 digits and is not smaller; "- 3 -" at the start or end of the line; or alone at the start or end beside `|`, `•` or `·`.
+
+Every other line stays, also one whose number grows with the page: "Pflegegrad 1", "Kapitel 1", "Haushalt mit 2 Personen". A line with `§`, `Abs.`, `€`, "Euro", "EUR", `%` or "Prozent" always stays. In doubt a line stays, because a foreign line is better than a lost rule.
+
+Exact rules of step 2 for PDFs (T-178, MEMORY D-079); the limits are in SECURITY §8:
+
+| Topic | Rule |
+|---|---|
+| Result | One text for each page in its order; a page without text, for example with only a picture, is an empty string |
+| No text at all | `no_text_layer`; the admin adds the text as a text block |
+| Problem on one page | The whole file fails. That is so for a broken or cut-off content, a missing font or form, an unusual filter and a reached limit. No page is skipped |
+| Letters | Read from the `/ToUnicode` table or the encoding of the font. A shown code without a known letter is an error. Only a simple font that names no encoding at all is read with the standard letters |
+| Forms | Their text is read at the place where the page uses them. Pictures have no text |
+| Order | The order in which the PDF writes its text (the plain mode of pypdf). Two columns stay apart when the PDF writes them one after the other, and a table keeps its rows when it is written row by row. A table that is written column by column loses its rows |
+| Not read | Text in annotations, and scanned pages in a PDF that also has text |
 
 ## 5. Chunking
 
@@ -603,3 +625,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-24 | 0.17 | §4: our own reader on lxml instead of trafilatura, the exact rules of steps 2 and 3; §5: headings, units, splitting, overlap, `section_title`, checked settings, `build_chunk_header`; §3.2: one dead address and one page without text marked (T-177, T-179 – T-181, MEMORY D-078) |
 | 2026-12-25 | 0.18 | §5.1 point 7: headings without text, outer headings and shortened headings stay in `content`, so no word of a source is lost (T-181, MEMORY K-108) |
 | 2026-12-26 | 0.19 | §8.1: a deadline in the past is shown with the calm text of UI_DESIGN §9.3 (T-240, MEMORY D-350) |
+| 2026-12-26 | 0.20 | §2: batches, long texts, checks and errors of the embeddings; §4: when a repeated line goes away, the exact rules for the text of a PDF (T-178, T-182, T-183, MEMORY D-079, K-109) |
