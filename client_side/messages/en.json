@@ -214,6 +214,7 @@
   "userNavigation": {
     "navigationLabel": "Main navigation",
     "homeLink": "Home",
+    "lettersLink": "Letters",
     "newLetterLink": "New letter",
     "subscriptionLink": "Subscription",
     "profileLink": "Profile",
@@ -376,6 +377,39 @@
     "profileCompleteTitle": "Your profile is complete.",
     "noPlanText": "You have no active plan.",
     "subscriptionLink": "View subscription"
+  },
+  "letterHistory": {
+    "title": "Letters",
+    "listTitle": "Your letters",
+    "loadingText": "Your letters are loading…",
+    "loadErrorTitle": "Your letters could not be loaded",
+    "retryButton": "Try again",
+    "emptyText": "There are no letters yet.",
+    "newLetterLink": "Add a new letter",
+    "authorityPending": "Authority not recognised yet",
+    "authorityUnknown": "Authority not recognised",
+    "statusLabel": "Status",
+    "statusQueued": "Waiting",
+    "statusProcessing": "Processing",
+    "statusReady": "Ready",
+    "statusFailed": "Failed",
+    "deadlineLabel": "Deadline",
+    "replyLabel": "Reply",
+    "versionText": "v{number}",
+    "sentText": "sent",
+    "replyNeededText": "reply needed",
+    "uploadedLabel": "Uploaded on",
+    "numberLabel": "Letter number",
+    "pagesLabel": "Pages of the list",
+    "previousPageButton": "Previous",
+    "nextPageButton": "Next",
+    "pageText": "Page {page} of {pageCount}"
+  },
+  "deadline": {
+    "daysLeftText": "{count} days left",
+    "todayText": "Today is the last day",
+    "tomorrowText": "Tomorrow is the last day",
+    "pastText": "The deadline has passed"
   },
   "letterUpload": {
     "title": "New letter",

@@ -214,6 +214,7 @@
   "userNavigation": {
     "navigationLabel": "প্রধান মেনু",
     "homeLink": "হোম",
+    "lettersLink": "চিঠিপত্র",
     "newLetterLink": "নতুন চিঠি",
     "subscriptionLink": "সাবস্ক্রিপশন",
     "profileLink": "প্রোফাইল",
@@ -376,6 +377,39 @@
     "profileCompleteTitle": "আপনার প্রোফাইল সম্পূর্ণ হয়েছে।",
     "noPlanText": "এখন আপনার কোনো সক্রিয় প্ল্যান নেই।",
     "subscriptionLink": "সাবস্ক্রিপশন দেখুন"
+  },
+  "letterHistory": {
+    "title": "চিঠিপত্র",
+    "listTitle": "আপনার চিঠি",
+    "loadingText": "আপনার চিঠি লোড হচ্ছে…",
+    "loadErrorTitle": "আপনার চিঠি লোড করা যায়নি",
+    "retryButton": "আবার চেষ্টা করুন",
+    "emptyText": "এখনো কোনো চিঠি নেই।",
+    "newLetterLink": "নতুন চিঠি যোগ করুন",
+    "authorityPending": "কর্তৃপক্ষ এখনো চেনা যায়নি",
+    "authorityUnknown": "কর্তৃপক্ষ চেনা যায়নি",
+    "statusLabel": "অবস্থা",
+    "statusQueued": "অপেক্ষায়",
+    "statusProcessing": "কাজ চলছে",
+    "statusReady": "তৈরি",
+    "statusFailed": "ব্যর্থ",
+    "deadlineLabel": "সময়সীমা",
+    "replyLabel": "উত্তর",
+    "versionText": "v{number}",
+    "sentText": "পাঠানো হয়েছে",
+    "replyNeededText": "উত্তর দরকার",
+    "uploadedLabel": "আপলোডের তারিখ",
+    "numberLabel": "চিঠির নম্বর",
+    "pagesLabel": "তালিকার পৃষ্ঠা",
+    "previousPageButton": "আগের",
+    "nextPageButton": "পরের",
+    "pageText": "{pageCount}টি পৃষ্ঠার মধ্যে {page} নম্বর"
+  },
+  "deadline": {
+    "daysLeftText": "{count} দিন বাকি",
+    "todayText": "আজ শেষ দিন",
+    "tomorrowText": "আগামীকাল শেষ দিন",
+    "pastText": "সময়সীমা পার হয়ে গেছে"
   },
   "letterUpload": {
     "title": "নতুন চিঠি",

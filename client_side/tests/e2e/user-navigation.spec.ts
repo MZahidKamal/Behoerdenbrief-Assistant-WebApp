@@ -25,12 +25,14 @@ import {
   buildOwnAccountResponse,
   mockGetSubscription,
 } from "@/tests/e2e/support/mock-api";
+import { mockLetterHistory } from "@/tests/e2e/support/mock-letter-history";
 import {
   type EndToEndLocale,
   homeLinkText,
   setLocaleCookie,
 } from "@/tests/e2e/support/page-helpers";
 import { storeThemeChoiceBeforeEveryLoad } from "@/tests/e2e/support/theme-helpers";
+import { buildLetterListItem } from "@/tests/support/letter-list-item";
 
 const navigationSelector = "[data-slot='user-navigation']";
 const messagesByLocale = { en: englishMessages, bn: bengaliMessages };
@@ -40,12 +42,8 @@ const adminAccount = buildOwnAccountResponse({ role: "admin" });
 // The size of a small phone, so the pages are longer than the window.
 const phoneSize = { width: 375, height: 667 };
 
-// The items of later tasks (Letters, Reminders); their texts are only
-// examples of a usual length.
-const laterItemTexts = {
-  en: ["Letters", "Reminders"],
-  bn: ["চিঠিপত্র", "রিমাইন্ডার"],
-};
+// The item of a later task; its text is only an example of a usual length.
+const laterItemTexts = { en: ["Reminders"], bn: ["রিমাইন্ডার"] };
 
 /** The navigation landmark by its English name. */
 function getNavigation(page: Page): Locator {
@@ -86,6 +84,7 @@ async function expectFullPageContent(page: Page, path: string): Promise<void> {
     "/upload": page.getByRole("region", {
       name: englishMessages.letterUpload.tipsTitle,
     }),
+    "/letters": page.getByText("Page 1 of 1"),
   };
   await expect(lastLoadedParts[path]).toBeVisible();
 }
@@ -157,7 +156,7 @@ async function expectNavigationFits(page: Page): Promise<void> {
 }
 
 /**
- * Put the items of the later tasks into the list, so it has seven.
+ * Put the item of the later task into the list, so it has seven.
  *
  * @param page - The Playwright page.
  * @param locale - The UI language.
@@ -222,6 +221,7 @@ async function getFocusState(page: Page) {
 
 for (const width of [1440, 375]) {
   test(`test_navigation_links_open_their_pages_at_${width}px`, async ({ page }) => {
+    await mockLetterHistory(page, []);
     await openLoggedInPageAtWidth(page, "/dashboard", width);
     const navigation = getNavigation(page);
     // A mark on the element shows that it is never built again.
@@ -230,6 +230,11 @@ for (const width of [1440, 375]) {
     });
 
     for (const { linkName, path, title } of [
+      {
+        linkName: "Letters",
+        path: "/letters",
+        title: englishMessages.letterHistory.title,
+      },
       {
         linkName: "New letter",
         path: "/upload",
@@ -283,6 +288,7 @@ test("test_navigation_has_no_admin_link_for_a_user", async ({ page }) => {
 
   await expect(getNavigation(page).getByRole("link")).toHaveText([
     "Home",
+    "Letters",
     "New letter",
     "Subscription",
     "Profile",
@@ -291,7 +297,9 @@ test("test_navigation_has_no_admin_link_for_a_user", async ({ page }) => {
 
 for (const builtPage of builtPages.filter(
   ({ name }) =>
-    !["dashboard", "profile", "subscription", "upload"].includes(name),
+    !["dashboard", "letters", "profile", "subscription", "upload"].includes(
+      name,
+    ),
 )) {
   test(`test_${builtPage.name}_page_has_no_user_navigation`, async ({ page }) => {
     await builtPage.prepare?.(page);
@@ -310,7 +318,7 @@ for (const width of [1440, 375]) {
     await expect(getNavigation(page)).toBeVisible();
 
     const focusedTexts: string[] = [];
-    for (let stop = 0; stop < 9; stop += 1) {
+    for (let stop = 0; stop < 10; stop += 1) {
       await page.keyboard.press("Tab");
       focusedTexts.push(
         await page.evaluate(() => document.activeElement?.textContent ?? ""),
@@ -321,6 +329,7 @@ for (const width of [1440, 375]) {
     // Stops 1 to 3 are Log out and the two switches of the header.
     expect(focusedTexts.slice(4)).toEqual([
       "Home",
+      "Letters",
       "New letter",
       "Subscription",
       "Profile",
@@ -344,7 +353,7 @@ test("test_enter_on_focused_navigation_link_opens_its_page", async ({ page }) =>
 
 for (const locale of endToEndLocales) {
   for (const width of [320, 375, 768, 1024, 1440]) {
-    test(`test_navigation_fits_with_5_and_7_items_at_${width}px_in_${locale}`, async ({
+    test(`test_navigation_fits_with_6_and_7_items_at_${width}px_in_${locale}`, async ({
       page,
     }) => {
       await setLocaleCookie(page, locale);
@@ -352,6 +361,7 @@ for (const locale of endToEndLocales) {
       const texts = messagesByLocale[locale].userNavigation;
       await expect(page.locator(`${navigationSelector} a`)).toHaveText([
         texts.homeLink,
+        texts.lettersLink,
         texts.newLetterLink,
         texts.subscriptionLink,
         texts.profileLink,
@@ -446,10 +456,19 @@ test("test_bottom_bar_stays_at_window_bottom_with_icon_above_text", async ({
   );
 });
 
-for (const path of ["/profile", "/subscription", "/dashboard", "/upload"]) {
+for (const path of [
+  "/profile",
+  "/subscription",
+  "/dashboard",
+  "/letters",
+  "/upload",
+]) {
   test(`test_end_of_page_shows_above_bottom_bar_on_${path.slice(1)}`, async ({
     page,
   }) => {
+    await mockLetterHistory(page, [
+      buildLetterListItem(1, { processing_status: "ready" }),
+    ]);
     await openOnPhone(page, path, { width: 375, height: 500 });
     await expectFullPageContent(page, path);
 
@@ -598,7 +617,7 @@ test.describe("touch mode", () => {
 
     // evaluateAll does not wait, and the links come with the account.
     const links = page.locator(`${navigationSelector} a`);
-    await expect(links).toHaveCount(4);
+    await expect(links).toHaveCount(5);
     const linkHeights = await links.evaluateAll((elements) =>
       elements.map((element) => element.getBoundingClientRect().height),
     );

@@ -12,12 +12,12 @@ import { useTranslations } from "next-intl";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { LoadingText } from "@/components/ui/LoadingText";
+import { PageNavigation } from "@/components/ui/PageNavigation";
 import { KnowledgeSourceCreateForm } from "@/features/admin/components/KnowledgeSourceCreateForm";
 import { KnowledgeSourceEditForm } from "@/features/admin/components/KnowledgeSourceEditForm";
 import { KnowledgeSourceFileForm } from "@/features/admin/components/KnowledgeSourceFileForm";
 import { KnowledgeSourceFilterFields } from "@/features/admin/components/KnowledgeSourceFilterFields";
 import { KnowledgeSourceList } from "@/features/admin/components/KnowledgeSourceList";
-import { KnowledgeSourcePageNavigation } from "@/features/admin/components/KnowledgeSourcePageNavigation";
 import { useAdminAuthorities } from "@/features/admin/hooks/useAdminAuthorities";
 import { useKnowledgeSourceErrorText } from "@/features/admin/hooks/useKnowledgeSourceFormErrors";
 import {
@@ -74,6 +74,7 @@ export function AdminKnowledgeSourcesView() {
     closeResult === null ? undefined : statusTextKeys[closeResult];
   const listErrorText = getErrorText(error);
   const sourcePage = query.data;
+  const pageCount = Math.max(sourcePage?.total_pages ?? 1, 1);
   const isFiltered =
     filters.authorityId !== null || filters.indexingStatus !== null;
 
@@ -185,10 +186,16 @@ export function AdminKnowledgeSourcesView() {
                   openForm({ mode: "replaceFile", source });
                 }}
               />
-              <KnowledgeSourcePageNavigation
+              <PageNavigation
                 page={page}
-                loadedPage={sourcePage.page}
-                pageCount={Math.max(sourcePage.total_pages, 1)}
+                pageCount={pageCount}
+                label={translateSources("pagesLabel")}
+                previousPageText={translateSources("previousPageButton")}
+                nextPageText={translateSources("nextPageButton")}
+                shownPageText={translateSources("pageText", {
+                  page: sourcePage.page,
+                  pageCount,
+                })}
                 onChangePage={changePage}
               />
             </>

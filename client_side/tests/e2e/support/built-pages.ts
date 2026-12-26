@@ -11,12 +11,14 @@ import {
   mockGetOwnAccount,
 } from "@/tests/e2e/support/mock-api";
 import { mockKnowledgeSources } from "@/tests/e2e/support/mock-knowledge-sources";
+import { mockLetterHistory } from "@/tests/e2e/support/mock-letter-history";
 import {
   buildMockTotpFactor,
   mockSupabaseMfa,
   startLoggedIn,
 } from "@/tests/e2e/support/mock-supabase-auth";
 import { openHydratedPage } from "@/tests/e2e/support/page-helpers";
+import { buildLetterListItem } from "@/tests/support/letter-list-item";
 
 /** One built page of the app: its name in a test name and how to open it. */
 export type BuiltPage = {
@@ -75,6 +77,17 @@ export const builtPages: BuiltPage[] = [
     prepare: async (page) => {
       await startLoggedIn(page);
       await mockGetOwnAccount(page, buildOwnAccountResponse());
+    },
+  },
+  {
+    name: "letters",
+    path: "/letters",
+    prepare: async (page) => {
+      await startLoggedIn(page);
+      await mockGetOwnAccount(page, buildOwnAccountResponse());
+      await mockLetterHistory(page, [
+        buildLetterListItem(1, { processing_status: "ready" }),
+      ]);
     },
   },
   {

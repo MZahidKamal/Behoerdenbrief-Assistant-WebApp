@@ -7,6 +7,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 
 import { subscriptionOverviewQueryKey } from "@/features/billing/hooks/useSubscriptionOverview";
+import { letterHistoryQueryKey } from "@/features/letters/letter-history";
 import type { LetterConnection } from "@/features/letters/letter-upload-store";
 import { ApiError, networkErrorCode, requestApi, uploadToApi } from "@/lib/api";
 
@@ -87,6 +88,8 @@ export function createLetterConnection(
       void queryClient.invalidateQueries({
         queryKey: subscriptionOverviewQueryKey,
       });
+      // The new letter is the first one of the history.
+      void queryClient.invalidateQueries({ queryKey: letterHistoryQueryKey });
     },
   };
 }
