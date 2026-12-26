@@ -11,7 +11,13 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Form, Request, UploadFile, status
 from fastapi.exceptions import RequestValidationError
 
-from app.core.dependencies import AdminUser, DatabaseSession, get_storage_adapter
+from app.core.background_task_sender import BackgroundTaskSender
+from app.core.dependencies import (
+    AdminUser,
+    DatabaseSession,
+    get_background_task_sender,
+    get_storage_adapter,
+)
 from app.core.exceptions import FieldErrorCode
 from app.core.pagination import (
     PaginatedResponse,
@@ -155,27 +161,31 @@ async def create_knowledge_source(
     source_create_request: KnowledgeSourceCreateRequest,
     admin_user: AdminUser,
     database_session: DatabaseSession,
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
 ) -> KnowledgeSourceResponse:
     """Add a text or URL source to an authority (API_DESIGN §5.3).
 
     Access: Admin. The authority may be inactive. The new source is `pending`,
     and the answer does not repeat the text. The source and its audit entry are
-    saved in the same database transaction (PRD AD-13). An unknown authority
-    gives `422 authority_not_found`, a content of another type gives
-    `422 field_not_allowed_for_source_type`, and an address that the authority
-    has already gives `409 knowledge_source_url_exists`.
+    saved in the same database transaction (PRD AD-13), and the worker indexes
+    it after that. An unknown authority gives `422 authority_not_found`, a
+    content of another type gives `422 field_not_allowed_for_source_type`, and
+    an address that the authority has already gives
+    `409 knowledge_source_url_exists`.
 
     Args:
         source_create_request: The checked values, with the address in its
             fixed form.
         admin_user: The admin account; its id goes into the audit entry.
         database_session: The session of the request.
+        task_sender: Sends the task that indexes the source.
 
     Returns:
         The new source.
     """
     admin_source = await service.create_source(
         database_session,
+        task_sender=task_sender,
         admin_audit_repository=admin_repository,
         admin_user_id=admin_user.user.id,
         new_source=service.NewKnowledgeSource(
@@ -199,16 +209,17 @@ async def update_knowledge_source(
     source_update_request: KnowledgeSourceUpdateRequest,
     admin_user: AdminUser,
     database_session: DatabaseSession,
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
 ) -> KnowledgeSourceResponse:
     """Change a knowledge source and index it again (API_DESIGN §5.3).
 
     Access: Admin. Only the sent fields change. After a real change, the old
     chunks are gone and the source is `pending` again. The same values write
-    nothing. The change and its audit entry are saved in the same database
-    transaction (PRD AD-13). An unknown id gives `404 not_found`, a source that
-    is `processing` gives `409 invalid_state`, a content of another type gives
-    `422 field_not_allowed_for_source_type`, and an address that the authority
-    has already gives `409 knowledge_source_url_exists`.
+    nothing and start nothing. The change and its audit entry are saved in the
+    same database transaction (PRD AD-13). An unknown id gives `404 not_found`,
+    a source that is `processing` gives `409 invalid_state`, a content of
+    another type gives `422 field_not_allowed_for_source_type`, and an address
+    that the authority has already gives `409 knowledge_source_url_exists`.
 
     Args:
         knowledge_source_id: The id of the source.
@@ -216,12 +227,14 @@ async def update_knowledge_source(
             fixed form.
         admin_user: The admin account; its id goes into the audit entry.
         database_session: The session of the request.
+        task_sender: Sends the task that indexes the source.
 
     Returns:
         The source after the change, without its text.
     """
     admin_source = await service.change_source(
         database_session,
+        task_sender=task_sender,
         admin_audit_repository=admin_repository,
         admin_user_id=admin_user.user.id,
         knowledge_source_id=knowledge_source_id,
@@ -247,16 +260,18 @@ async def upload_knowledge_source_pdf(
     admin_user: AdminUser,
     database_session: DatabaseSession,
     storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
 ) -> KnowledgeSourceResponse:
     """Add a PDF source to an authority (API_DESIGN §5.3).
 
     Access: Admin. The authority may be inactive. The new source is `pending`.
     The source and its audit entry are saved in the same database transaction
-    (PRD AD-13). A file over 10 MB gives `413 file_too_large`, a file that is
-    no PDF gives `415 unsupported_file_type`, a PDF that is encrypted, damaged
-    or has parts that are not allowed gives `422 invalid_pdf`, and more than
-    500 pages give `422 knowledge_source_pdf_too_long`. An unknown authority
-    gives `422 authority_not_found`. When the storage is down, nothing is saved
+    (PRD AD-13), and the worker scans and indexes the file after that. A file
+    over 10 MB gives `413 file_too_large`, a file that is no PDF gives
+    `415 unsupported_file_type`, a PDF that is encrypted, damaged or has parts
+    that are not allowed gives `422 invalid_pdf`, and more than 500 pages give
+    `422 knowledge_source_pdf_too_long`. An unknown authority gives
+    `422 authority_not_found`. When the storage is down, nothing is saved
     (`503 service_unavailable`).
 
     Args:
@@ -264,6 +279,7 @@ async def upload_knowledge_source_pdf(
         admin_user: The admin account; its id goes into the audit entry.
         database_session: The session of the request.
         storage_adapter: Stores the file.
+        task_sender: Sends the task that indexes the source.
 
     Returns:
         The new source.
@@ -271,6 +287,7 @@ async def upload_knowledge_source_pdf(
     admin_source = await service.create_pdf_source(
         database_session,
         storage_adapter=storage_adapter,
+        task_sender=task_sender,
         admin_audit_repository=admin_repository,
         admin_user_id=admin_user.user.id,
         authority_id=pdf_create_request.authority_id,
@@ -294,6 +311,7 @@ async def replace_knowledge_source_pdf(
     admin_user: AdminUser,
     database_session: DatabaseSession,
     storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
 ) -> KnowledgeSourceResponse:
     """Replace the PDF of a source and index it again (API_DESIGN §5.3).
 
@@ -312,6 +330,7 @@ async def replace_knowledge_source_pdf(
         admin_user: The admin account; its id goes into the audit entry.
         database_session: The session of the request.
         storage_adapter: Stores the new file and deletes the old one.
+        task_sender: Sends the task that indexes the source.
 
     Returns:
         The source after the change.
@@ -319,6 +338,7 @@ async def replace_knowledge_source_pdf(
     admin_source = await service.replace_pdf_file(
         database_session,
         storage_adapter=storage_adapter,
+        task_sender=task_sender,
         admin_audit_repository=admin_repository,
         admin_user_id=admin_user.user.id,
         knowledge_source_id=knowledge_source_id,

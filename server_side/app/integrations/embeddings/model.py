@@ -1,0 +1,55 @@
+"""Choose the embedding model from the settings (RAG §2, §11)."""
+
+from dataclasses import dataclass
+
+from app.core.config import InvalidSettingsError, Settings
+from app.integrations.embeddings.base import EmbeddingProvider
+from app.integrations.embeddings.fake import FakeEmbeddingProvider
+
+
+@dataclass(frozen=True, kw_only=True)
+class EmbeddingModel:
+    """The provider and the model that make the vectors.
+
+    Attributes:
+        provider: Sends the texts to the model.
+        provider_name: The name of the provider, for the token usage.
+        model_name: The model that answers.
+    """
+
+    provider: EmbeddingProvider
+    provider_name: str
+    model_name: str
+
+
+def build_embedding_model(settings: Settings) -> EmbeddingModel:
+    """Build the provider that the settings name.
+
+    The setting is optional at the start of the app, so this function checks
+    it. The vectors of the fake have no meaning, and the settings refuse the
+    fake in production.
+
+    Args:
+        settings: The app settings.
+
+    Returns:
+        A new provider with its names.
+
+    Raises:
+        InvalidSettingsError: The provider is missing or does not exist yet.
+            The message names only the setting.
+    """
+    if settings.llm_provider is None:
+        raise InvalidSettingsError("Missing settings: LLM_PROVIDER.")
+
+    # The real provider comes with T-149.
+    if settings.llm_provider == "vertex_gemini":
+        raise InvalidSettingsError(
+            "LLM_PROVIDER: the provider vertex_gemini is not available yet."
+        )
+
+    return EmbeddingModel(
+        provider=FakeEmbeddingProvider(),
+        provider_name=settings.llm_provider,
+        model_name=settings.embedding_model,
+    )

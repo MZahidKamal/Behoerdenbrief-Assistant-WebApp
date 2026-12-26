@@ -291,6 +291,98 @@ def test_background_task_logs_and_ends_when_database_is_unreachable(
     ]
 
 
+def test_failure_function_runs_once_when_retries_are_used_up(
+    example_work_database: SecretStr,
+) -> None:
+    allure.dynamic.story(TASK_STORY)
+
+    # Arrange: each run fails with an error of its own.
+    work_id = add_example_work(example_work_database)
+    errors: list[Exception] = []
+    received_errors: list[Exception] = []
+
+    async def always_fail(_session: AsyncSession, _work_id: UUID) -> None:
+        errors.append(TemporaryError("invented problem"))
+        raise errors[-1]
+
+    async def save_more(session: AsyncSession, work_id: UUID, error: Exception) -> None:
+        received_errors.append(error)
+        await _save_result(session, work_id)
+
+    # Act
+    with register_example_task(
+        celery_app, always_fail, failure_function=save_more
+    ) as task:
+        _run_task(task, work_id)
+
+    # Assert: only the last error, saved together with the status.
+    assert len(errors) == 4
+    assert received_errors == [errors[-1]]
+    assert _read_row(example_work_database, work_id) == ExampleWorkRow(
+        work_status="failed",
+        error_code="internal_error",
+        result_text="Invented result",
+        work_start_count=4,
+    )
+
+
+def test_failure_function_does_not_run_when_row_is_deleted(
+    example_work_database: SecretStr,
+) -> None:
+    allure.dynamic.story(TASK_STORY)
+
+    # Arrange: the user deletes the item, and then the work fails.
+    work_id = add_example_work(example_work_database)
+    received_errors: list[Exception] = []
+
+    async def fail_after_delete(_session: AsyncSession, work_id: UUID) -> None:
+        await delete_example_work(example_work_database, work_id)
+        raise ValueError("invented problem")
+
+    async def save_more(
+        _session: AsyncSession, _work_id: UUID, error: Exception
+    ) -> None:
+        received_errors.append(error)
+
+    # Act
+    with register_example_task(
+        celery_app, fail_after_delete, failure_function=save_more
+    ) as task:
+        _run_task(task, work_id)
+
+    # Assert
+    assert received_errors == []
+    assert _read_row(example_work_database, work_id) is None
+
+
+def test_background_task_leaves_row_when_failure_function_fails(
+    example_work_database: SecretStr,
+) -> None:
+    allure.dynamic.story(TASK_STORY)
+
+    # Arrange
+    work_id = add_example_work(example_work_database)
+
+    async def always_fail(_session: AsyncSession, _work_id: UUID) -> None:
+        raise ValueError("invented problem")
+
+    async def refuse_to_save(
+        _session: AsyncSession, _work_id: UUID, _error: Exception
+    ) -> None:
+        raise DatabaseUnavailableError("invented problem of the database")
+
+    # Act
+    with register_example_task(
+        celery_app, always_fail, failure_function=refuse_to_save
+    ) as task:
+        _run_task(task, work_id)
+
+    # Assert: status and extra rows come together or not at all.
+    row = _read_row(example_work_database, work_id)
+    assert row is not None
+    assert (row.work_status, row.error_code) == ("processing", None)
+
+
 def test_background_task_leaves_row_when_failure_cannot_be_saved(
     example_work_database: SecretStr,
     caplog: pytest.LogCaptureFixture,

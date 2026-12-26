@@ -34,6 +34,7 @@ VISIBILITY_TIMEOUT_SECONDS = 60 * 60
 TASK_MODULES = (
     "app.worker.maintenance_tasks",
     "app.features.billing.tasks",
+    "app.features.knowledge.tasks",
     "app.features.letters.tasks",
 )
 

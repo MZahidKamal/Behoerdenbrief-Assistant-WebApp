@@ -32,6 +32,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.core.background_work import (
     BackgroundWorkKind,
+    WorkFailureFunction,
     WorkServiceFunction,
     create_work_start_count_column,
 )
@@ -257,6 +258,7 @@ def register_example_task(
     retry_delays_seconds: tuple[float, ...] = DEFAULT_RETRY_DELAYS_SECONDS,
     work_kind: BackgroundWorkKind = EXAMPLE_WORK_KIND,
     task_name: str = EXAMPLE_TASK_NAME,
+    failure_function: WorkFailureFunction | None = None,
 ) -> Iterator[Task[[str], None]]:
     """Add the example task to the app, and remove it at the end.
 
@@ -269,6 +271,7 @@ def register_example_task(
         retry_delays_seconds: The delays before the retries.
         work_kind: Describes the table and its statuses.
         task_name: Another name, for a test with two tasks.
+        failure_function: Saves more after the final failure.
 
     Yields:
         The task.
@@ -278,6 +281,7 @@ def register_example_task(
         name=task_name,
         work_kind=work_kind,
         service_function=service_function,
+        failure_function=failure_function,
         timeout_seconds=timeout_seconds,
         retry_delays_seconds=retry_delays_seconds,
     )

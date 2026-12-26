@@ -46,6 +46,7 @@ SETTING_NAMES = [
     "LLM_PROVIDER",
     "LLM_MODEL_VISION",
     "LLM_MODEL_TEXT",
+    "EMBEDDING_MODEL",
     "LLM_TIMEOUT_SECONDS",
     "CRAWLER_USER_AGENT",
     "CRAWLER_TIMEOUT_SECONDS",
@@ -1835,6 +1836,8 @@ def test_load_settings_needs_no_llm_settings(monkeypatch: pytest.MonkeyPatch) ->
     assert settings.llm_model_vision is None
     assert settings.llm_model_text is None
     assert settings.llm_timeout_seconds == 60
+    # This one has a default, so no environment file must change (MEMORY D-330).
+    assert settings.embedding_model == "text-multilingual-embedding-002"
 
 
 def test_load_settings_reads_llm_settings_when_values_are_set(
@@ -1849,11 +1852,13 @@ def test_load_settings_reads_llm_settings_when_values_are_set(
     monkeypatch.setenv("LLM_MODEL_VISION", "example-vision-model")
     monkeypatch.setenv("LLM_MODEL_TEXT", "example-text-model")
     monkeypatch.setenv("LLM_TIMEOUT_SECONDS", "1")
+    monkeypatch.setenv("EMBEDDING_MODEL", "example-embedding-model")
 
     # Act
     settings = load_settings(environment_file=None)
 
     # Assert
+    assert settings.embedding_model == "example-embedding-model"
     assert settings.llm_provider == "vertex_gemini"
     assert settings.llm_model_vision == "example-vision-model"
     assert settings.llm_model_text == "example-text-model"

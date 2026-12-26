@@ -26,6 +26,11 @@ from app.core.exceptions import CommonErrorCode
 # arguments, such as an integration, are bound before, for example with `partial`.
 WorkServiceFunction = Callable[[AsyncSession, UUID], Awaitable[None]]
 
+# After the final failure, a feature can save more than the error code, for
+# example the tokens that the failed run has paid for. It gets the session of
+# the failure step, the id of the row and the last error.
+WorkFailureFunction = Callable[[AsyncSession, UUID, Exception], Awaitable[None]]
+
 
 # A start is counted before the work, so a crash counts too. Without this limit,
 # work that kills its worker would come back for ever. The first run and three
@@ -50,6 +55,8 @@ class WorkStopReason(StrEnum):
     WORK_ENDED = "work_ended"
     # Another run is working on the same row at this moment.
     OTHER_RUN = "other_run"
+    # The content of the row changed while the work ran, so its result is old.
+    CONTENT_CHANGED = "content_changed"
 
 
 class BackgroundWorkStoppedError(Exception):

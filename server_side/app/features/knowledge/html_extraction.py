@@ -68,11 +68,14 @@ class ExtractedPage:
             visible. A low number means that text was lost. It is 0 when the
             page is nested so deeply that the parser stopped before its end.
         character_count: The characters in the blocks, without spaces.
+        has_main_part: Whether the page marks its main part. Without it, the
+            menus count as visible, so a low share can come without a loss.
     """
 
     blocks: tuple[TextBlock, ...] = field(repr=False)
     kept_text_share: float
     character_count: int
+    has_main_part: bool
 
 
 def extract_html_page(content: bytes, header_charset: str | None) -> ExtractedPage:
@@ -88,7 +91,9 @@ def extract_html_page(content: bytes, header_charset: str | None) -> ExtractedPa
     """
     page, is_complete = _parse_page(decode_html(content, header_charset))
     if page is None:
-        return ExtractedPage(blocks=(), kept_text_share=0.0, character_count=0)
+        return ExtractedPage(
+            blocks=(), kept_text_share=0.0, character_count=0, has_main_part=False
+        )
 
     main_part = _find_main_part(page)
     part = page if main_part is None else main_part
@@ -104,7 +109,10 @@ def extract_html_page(content: bytes, header_charset: str | None) -> ExtractedPa
         # Nobody knows how much is missing.
         share = 0.0
     return ExtractedPage(
-        blocks=tuple(blocks), kept_text_share=share, character_count=character_count
+        blocks=tuple(blocks),
+        kept_text_share=share,
+        character_count=character_count,
+        has_main_part=main_part is not None,
     )
 
 

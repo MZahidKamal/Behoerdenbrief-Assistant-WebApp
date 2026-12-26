@@ -143,7 +143,10 @@ def test_extraction_gives_no_block_for_an_empty_page(html: str) -> None:
     allure.dynamic.story(EXTRACTION_STORY)
 
     assert _extract(html) == ExtractedPage(
-        blocks=(), kept_text_share=0.0, character_count=0
+        blocks=(),
+        kept_text_share=0.0,
+        character_count=0,
+        has_main_part="<main>" in html,
     )
 
 
@@ -532,6 +535,23 @@ def test_extraction_counts_the_kept_text() -> None:
 
     assert page.character_count == 6
     assert page.kept_text_share == pytest.approx(0.6)
+
+
+@pytest.mark.parametrize(
+    ("html", "has_main_part"),
+    [
+        ("<main><p>Text.</p></main>", True),
+        ("<div role=main><p>Text.</p></div>", True),
+        ("<article><p>Text.</p></article>", True),
+        ("<div><p>Text.</p></div>", False),
+    ],
+)
+def test_extraction_tells_whether_the_page_has_a_main_part(
+    html: str, has_main_part: bool
+) -> None:
+    allure.dynamic.story(EXTRACTION_STORY)
+
+    assert _extract(html).has_main_part is has_main_part
 
 
 def test_extraction_never_gives_a_share_over_one() -> None:

@@ -1,9 +1,13 @@
 """Database queries of the `knowledge` feature (ARCHITECTURE §5)."""
 
-from collections.abc import Collection, Mapping
+import itertools
+from collections.abc import Collection, Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import datetime
+from typing import Final
 from uuid import UUID
 
-from sqlalchemy import ColumnElement, delete, func, select
+from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -15,6 +19,7 @@ from app.features.knowledge.models import (
     KnowledgeChunk,
     KnowledgeSource,
 )
+from app.features.knowledge.text_chunking import TextChunk
 
 
 async def count_sources_by_authority(
@@ -227,8 +232,9 @@ async def update_source_and_restart_indexing(
     """Save new values and put the source back to `pending` (API_DESIGN §5.3).
 
     The old hash goes too: with it, the worker could think that the text is
-    the same and keep no chunks at all. `last_indexed_at` stays, because it
-    only tells the admin when the source was indexed last.
+    the same and keep no chunks at all. The three counts describe the deleted
+    chunks, so they go as well. `last_indexed_at` stays, because it only tells
+    the admin when the source was indexed last.
 
     Args:
         database_session: The session that loaded and locked the source.
@@ -249,6 +255,9 @@ async def update_source_and_restart_indexing(
         "work_start_count": 0,
         "next_crawl_at": None,
         "content_hash": None,
+        "page_count": None,
+        "empty_page_count": None,
+        "skipped_document_count": None,
     }
     try:
         async with database_session.begin_nested():
@@ -264,19 +273,165 @@ async def update_source_and_restart_indexing(
 
 
 async def delete_chunks_of_source(
-    database_session: AsyncSession, knowledge_source_id: UUID
+    database_session: AsyncSession,
+    knowledge_source_id: UUID,
+    *,
+    kept_document_urls: Collection[str] = (),
 ) -> None:
-    """Delete all chunks of one source, so no search finds the old text.
+    """Delete the chunks of one source, so no search finds the old text.
 
     Args:
         database_session: The session that locked the source.
         knowledge_source_id: The id of the source.
+        kept_document_urls: The linked PDFs whose chunks stay. By default no
+            chunk stays.
     """
     await database_session.execute(
         delete(KnowledgeChunk).where(
-            KnowledgeChunk.knowledge_source_id == knowledge_source_id
+            KnowledgeChunk.knowledge_source_id == knowledge_source_id,
+            # In SQL, a comparison with NULL is never true. Without the first
+            # part, a chunk without an address would stay for ever.
+            or_(
+                KnowledgeChunk.document_url.is_(None),
+                KnowledgeChunk.document_url.not_in(kept_document_urls),
+            ),
         )
     )
+
+
+async def list_document_urls(
+    database_session: AsyncSession, knowledge_source_id: UUID
+) -> set[str]:
+    """List the addresses that the chunks of one source come from.
+
+    Args:
+        database_session: The session of the task.
+        knowledge_source_id: The id of the source.
+
+    Returns:
+        Each address once. A chunk without an address is left out.
+    """
+    document_urls = await database_session.scalars(
+        select(KnowledgeChunk.document_url)
+        .where(KnowledgeChunk.knowledge_source_id == knowledge_source_id)
+        .distinct()
+    )
+    return {document_url for document_url in document_urls if document_url is not None}
+
+
+@dataclass(frozen=True, kw_only=True)
+class NewKnowledgeChunk:
+    """One new chunk with its vector.
+
+    Attributes:
+        document_url: The page or the linked PDF of the chunk, or `None` for
+            an uploaded file and a text.
+        text_chunk: The text with its section, page number and size.
+        embedding: The vector of the text.
+    """
+
+    document_url: str | None
+    text_chunk: TextChunk
+    embedding: Sequence[float] = field(repr=False)
+
+
+# One statement with thousands of vectors would need them all twice in memory.
+_CHUNKS_PER_INSERT: Final = 200
+
+
+async def add_chunks(
+    database_session: AsyncSession,
+    *,
+    knowledge_source: KnowledgeSource,
+    new_chunks: Sequence[NewKnowledgeChunk],
+) -> None:
+    """Save the new chunks of one source, after its old ones were deleted.
+
+    A chunk can never be updated, so kept chunks also keep their positions.
+    The new chunks get the free positions, in their order.
+
+    Args:
+        database_session: The session that locked the source.
+        knowledge_source: The locked source.
+        new_chunks: The chunks in reading order.
+    """
+    kept_positions = set(
+        await database_session.scalars(
+            select(KnowledgeChunk.chunk_position).where(
+                KnowledgeChunk.knowledge_source_id == knowledge_source.id
+            )
+        )
+    )
+    free_positions = (
+        position for position in itertools.count() if position not in kept_positions
+    )
+    for chunk_batch in itertools.batched(new_chunks, _CHUNKS_PER_INSERT, strict=False):
+        await database_session.execute(
+            insert(KnowledgeChunk),
+            [
+                {
+                    "knowledge_source_id": knowledge_source.id,
+                    "authority_id": knowledge_source.authority_id,
+                    "chunk_position": next(free_positions),
+                    "content": new_chunk.text_chunk.content,
+                    # The vector type of pgvector takes only a list.
+                    "embedding": list(new_chunk.embedding),
+                    "document_url": new_chunk.document_url,
+                    "page_number": new_chunk.text_chunk.page_number,
+                    "section_title": new_chunk.text_chunk.section_title,
+                    "token_count": new_chunk.text_chunk.token_count,
+                }
+                for new_chunk in chunk_batch
+            ],
+            # Write empty values too, so one statement fits for all rows.
+            execution_options={"render_nulls": True},
+        )
+
+
+@dataclass(frozen=True, kw_only=True)
+class IndexingResult:
+    """What a good indexing saves in the row of its source (DATA_MODEL §3.3).
+
+    Attributes:
+        content_hash: The hash over all documents.
+        indexed_at: The time of the save.
+        next_crawl_at: When the page is read again; only for a web page.
+        page_count: The pages of all PDFs, or `None` without a PDF.
+        empty_page_count: Those of them without any text.
+        skipped_document_count: The linked PDFs that were skipped; only for a
+            web page.
+    """
+
+    content_hash: str
+    indexed_at: datetime
+    next_crawl_at: datetime | None
+    page_count: int | None
+    empty_page_count: int | None
+    skipped_document_count: int | None
+
+
+async def save_indexing_result(
+    database_session: AsyncSession,
+    knowledge_source: KnowledgeSource,
+    indexing_result: IndexingResult,
+) -> None:
+    """Set a source to `indexed` with everything that belongs to it.
+
+    Args:
+        database_session: The session that locked the source and saved its
+            chunks.
+        knowledge_source: The locked source.
+        indexing_result: The values.
+    """
+    knowledge_source.indexing_status = IndexingStatus.INDEXED
+    knowledge_source.error_code = None
+    knowledge_source.content_hash = indexing_result.content_hash
+    knowledge_source.last_indexed_at = indexing_result.indexed_at
+    knowledge_source.next_crawl_at = indexing_result.next_crawl_at
+    knowledge_source.page_count = indexing_result.page_count
+    knowledge_source.empty_page_count = indexing_result.empty_page_count
+    knowledge_source.skipped_document_count = indexing_result.skipped_document_count
+    await database_session.flush()
 
 
 async def delete_source(

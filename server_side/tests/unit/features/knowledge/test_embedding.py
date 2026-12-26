@@ -15,11 +15,13 @@ from app.features.knowledge.embedding import (
     RETRY_PAUSE_SECONDS,
     EmbeddedTexts,
     EmbeddingAnswerInvalidError,
+    UsedTokens,
     embed_chunks,
     embed_queries,
 )
 from app.features.knowledge.text_chunking import TextChunk, estimate_token_count
 from app.integrations.embeddings.base import (
+    EmbeddingProviderError,
     EmbeddingProviderUnavailableError,
     EmbeddingRequestRefusedError,
     EmbeddingResult,
@@ -389,3 +391,57 @@ async def test_embedding_does_not_repeat_a_refused_request(
         await embed_queries(provider, MODEL_NAME, ["Eins"])
     assert len(provider.received_requests) == 1
     assert pauses == []
+
+
+@pytest.mark.parametrize(
+    ("later_answers", "expected_error", "expected_extra_tokens"),
+    [
+        ([EmbeddingRequestRefusedError("too long")], EmbeddingRequestRefusedError, 0),
+        (
+            [EmbeddingProviderUnavailableError("busy")] * 2,
+            EmbeddingProviderUnavailableError,
+            0,
+        ),
+        # The provider also wants its money for an answer that we cannot use.
+        (
+            [EmbeddingResult(vectors=(), input_tokens=5)],
+            EmbeddingAnswerInvalidError,
+            5,
+        ),
+        # A wrong number never makes the sum smaller.
+        (
+            [EmbeddingResult(vectors=(), input_tokens=-5)],
+            EmbeddingAnswerInvalidError,
+            0,
+        ),
+    ],
+    ids=["refused", "unavailable", "wrong_answer", "negative_tokens"],
+)
+async def test_embed_chunks_counts_the_paid_tokens_when_a_later_batch_fails(
+    later_answers: list[EmbeddingResult | EmbeddingProviderError],
+    expected_error: type[EmbeddingProviderError],
+    expected_extra_tokens: int,
+) -> None:
+    allure.dynamic.story("ARCHITECTURE §7.3")
+
+    # Arrange: the first of two batches is good.
+    provider = FakeEmbeddingProvider([None, *later_answers])
+    used_tokens = UsedTokens()
+
+    # Act
+    with pytest.raises(expected_error):
+        await embed_chunks(
+            provider,
+            MODEL_NAME,
+            [_build_chunk("Eins")] * 251,
+            authority_name=AUTHORITY_NAME,
+            source_title=SOURCE_TITLE,
+            used_tokens=used_tokens,
+        )
+
+    # Assert
+    first_batch = provider.received_requests[0]
+    assert len(first_batch.texts) == 250
+    assert used_tokens.input_tokens == expected_extra_tokens + sum(
+        count_fake_tokens(text) for text in first_batch.texts
+    )

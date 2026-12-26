@@ -5,6 +5,7 @@ the database (`tests/integration/features/knowledge/`).
 """
 
 from enum import StrEnum
+from typing import Final
 
 # How many numbers one embedding has. This is no setting, because the column of
 # the database has the same size: another value needs a migration and a new
@@ -46,6 +47,8 @@ class KnowledgeSourceErrorCode(StrEnum):
     ROBOTS_DISALLOWED = "robots_disallowed"
     FETCH_FAILED = "fetch_failed"
     NO_TEXT_LAYER = "no_text_layer"
+    PDF_NOT_READABLE = "pdf_not_readable"
+    MALWARE_DETECTED = "malware_detected"
     EMPTY_CONTENT = "empty_content"
     EMBEDDING_FAILED = "embedding_failed"
     INTERNAL_ERROR = "internal_error"
@@ -61,6 +64,26 @@ RECRAWL_INTERVAL_MAX_DAYS = 365
 # The longest PDF of a source. Official brochures are much longer than a
 # letter, which has at most 10 pages (API_DESIGN §5.3, MEMORY D-220).
 MAX_KNOWLEDGE_SOURCE_PDF_PAGES = 500
+
+# The one task for all types of sources (ARCHITECTURE §7.3). The routes send it
+# by this name, because the API never imports a task (MEMORY D-330).
+INDEX_KNOWLEDGE_SOURCE_TASK_NAME: Final = (
+    "app.features.knowledge.tasks.index_knowledge_source"
+)
+
+# One vector needs about 24 KB of memory while the worker holds it, so 5,000
+# chunks need about 120 MB.
+MAX_CHUNKS_PER_SOURCE: Final = 5_000
+
+# All embeddings of one source together. When they take longer, the source
+# fails, and it is not tried again, because a second try costs the money again.
+MAX_EMBEDDING_SECONDS: Final = 600.0
+
+# The time limit of the task. The longest way is a web page: the crawl with the
+# work between its documents (600 seconds, its clock runs on during a scan), the
+# last document (185 for its scan and 50 for its text), the embeddings (600) and
+# the save (120). Together these are 1,555 seconds.
+INDEXING_TIMEOUT_SECONDS: Final = 1_700
 
 
 class KnowledgeErrorCode(StrEnum):

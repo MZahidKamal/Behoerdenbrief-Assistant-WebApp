@@ -135,6 +135,9 @@ class CrawledDocument:
 
     Attributes:
         kind: HTML or PDF.
+        requested_address: The address of the page or of the link, before any
+            redirect. It has the fixed form of `normalize_public_web_address`,
+            and it is the same in `SkippedLinkedPdf.address`.
         final_address: The address after all redirects.
         content: The bytes as the server sent them.
         charset: For HTML the charset from the header, when Python knows it.
@@ -142,6 +145,7 @@ class CrawledDocument:
     """
 
     kind: CrawledDocumentKind
+    requested_address: str = field(repr=False)
     final_address: str = field(repr=False)
     content: bytes = field(repr=False)
     charset: str | None = None
@@ -171,8 +175,9 @@ class WebCrawler(Protocol):
         """Fetch a page and then the PDFs that it links to.
 
         Nothing is sent before the first document is asked for. Each PDF is
-        fetched only when the caller asks for the next result. Close the
-        generator when you stop early (`contextlib.aclosing`).
+        fetched only when the caller asks for the next result. The page is read
+        for its links only then too, so the caller can scan it before. Close
+        the generator when you stop early (`contextlib.aclosing`).
 
         Args:
             page_address: The address of an HTML page or of a PDF.
