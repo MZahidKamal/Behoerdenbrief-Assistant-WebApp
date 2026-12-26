@@ -99,23 +99,30 @@ class PdfNotAllowedError(Exception):
 
 
 @dataclass(slots=True)
-class _WorkBudget:
-    """What is left of the work that one file may cause."""
+class PdfWorkBudget:
+    """What is left of the work that one file may cause.
+
+    A budget that is used up stays used up. pypdf catches some errors itself,
+    so whoever works with a file calls `check` once more at the end.
+    """
 
     reading_steps: int
     read_bytes: int
     unpacked_bytes: int
 
     def use_reading_step(self, byte_count: int) -> None:
+        """Count one reading step and the bytes that it read."""
         self.reading_steps -= 1
         self.read_bytes -= byte_count
         self.check()
 
     def use_unpacked_bytes(self, byte_count: int) -> None:
+        """Count unpacked bytes, each time they are unpacked."""
         self.unpacked_bytes -= byte_count
         self.check()
 
     def check(self) -> None:
+        """Stop the work when a part of the budget is used up."""
         if self.reading_steps < 0 or self.read_bytes < 0 or self.unpacked_bytes < 0:
             raise LimitReachedError("The PDF needs too much work.")
 
@@ -127,7 +134,7 @@ class _LimitedStream(BytesIO):
     the number of objects that it can create.
     """
 
-    def __init__(self, content: bytes, budget: _WorkBudget) -> None:
+    def __init__(self, content: bytes, budget: PdfWorkBudget) -> None:
         super().__init__(content)
         self._budget = budget
 
@@ -137,14 +144,14 @@ class _LimitedStream(BytesIO):
         return content
 
 
-class _LimitedPdfReader(PdfReader):
+class LimitedPdfReader(PdfReader):
     """The strict reader of pypdf, without repairs and with our budget.
 
     It replaces private methods of pypdf, so the version of pypdf is fixed in
     `pyproject.toml`. The tests fail when an update moves one of them.
     """
 
-    def __init__(self, file_content: bytes, budget: _WorkBudget) -> None:
+    def __init__(self, file_content: bytes, budget: PdfWorkBudget) -> None:
         self._budget = budget
         self._finished_table_count = 0
         self._unfinished_table_count = 0
@@ -339,7 +346,7 @@ def count_pages_of_allowed_pdf(file_content: bytes) -> int:
 
 
 def _check_and_count_pages(file_content: bytes) -> int | None:
-    budget = _WorkBudget(
+    budget = PdfWorkBudget(
         reading_steps=MAX_PDF_READING_STEPS,
         read_bytes=MAX_PDF_READ_BYTES,
         unpacked_bytes=MAX_PDF_UNPACKED_BYTES,
@@ -362,7 +369,7 @@ def _check_and_count_pages(file_content: bytes) -> int | None:
     # catch every `Exception`.
     try:
         with limits:
-            reader = _LimitedPdfReader(file_content, budget)
+            reader = LimitedPdfReader(file_content, budget)
             _check_all_objects(reader)
             page_count = len(reader.pages)
         # pypdf catches some errors itself, so look at the budget again.
@@ -372,7 +379,7 @@ def _check_and_count_pages(file_content: bytes) -> int | None:
     return page_count
 
 
-def _check_all_objects(reader: _LimitedPdfReader) -> None:
+def _check_all_objects(reader: LimitedPdfReader) -> None:
     references = reader.list_object_references()
     if len(references) > MAX_PDF_OBJECTS:
         raise LimitReachedError("The PDF has too many objects.")

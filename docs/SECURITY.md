@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.53
+**Document Version:** 0.54
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -183,6 +183,22 @@ Steps 1 to 4 run in the API request, in this order and in a thread; any failure 
 | 7. Storage | Encrypted (§5.2) under a generated path (§7) |
 
 PDFs of knowledge sources (T-173, MEMORY D-220) pass steps 1 to 3 with these differences: one file, only the type PDF, at most 500 pages, stored without encryption because they are public documents. The API does not scan them, because only the worker reaches the scanner. The worker scans such a file before it reads it (T-185); until then nothing reads it.
+
+Reading the text of a PDF (`extract_pdf_pages`, T-178, MEMORY D-079). The check of step 3 never unpacks the content of a page, so a small file that passes it can still cause a huge work. The extraction has a budget of its own for the whole file:
+
+| Limit | Value |
+|---|---|
+| Time, checked at every step inside a page | 20 seconds |
+| Characters of the result, counted before a long text is built | 5,000,000 |
+| Unpacked content of pages, forms and fonts, counted each time it is read | 100 MB, one stream 20 MB |
+| Words and operators in one content | 2,000,000 |
+| Forms (parts of a page that can be used again) | 10,000, at most 20 inside each other |
+| Filters of the content | None, `FlateDecode`, or `ASCII85Decode` with `FlateDecode`; no predictor |
+
+- When a limit is reached or a part cannot be read, the whole file fails. A part of a document is never returned.
+- The check for uploads keeps its own, smaller limits.
+- No error text holds content of the file, and the error of pypdf is not attached. pypdf writes warnings with values of the file; `configure_logging` turns them off in the API and in the worker (§15).
+- The function runs in a thread, and nobody can stop a thread from outside. The limits are the only protection, so they may not be raised without a new measurement.
 
 Letters (T-215, T-216, MEMORY D-225):
 
@@ -541,3 +557,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-26 | 0.51 | §4.2: what the logout does, how long it waits, and its known limit (T-463, MEMORY D-351) |
 | 2026-12-26 | 0.52 | §4.2: the known limit of the logout also covers a device with a wrong clock (T-463) |
 | 2026-12-26 | 0.53 | §8: the key of an upload counts only for its own user and is never logged; §12: request header `Idempotency-Key` allowed (T-461, MEMORY D-227) |
+| 2026-12-26 | 0.54 | §8: the limits for reading the text of a PDF of a knowledge source (T-178, MEMORY D-079) |

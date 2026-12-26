@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.25
+**Document Version:** 1.26
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -214,6 +214,9 @@ server_side/
 │   │   │   ├── tools.py              # Tool definition (name, description, input class, mark, handler), ToolScope, run_tool (the only way to run a tool), StepTools (the tools of one step)
 │   │   │   ├── tool_calling.py       # Tool-calling loop: model asks for a tool → handler runs → result back → final answer (max rounds)
 │   │   │   └── prompts/              # Prompt templates
+│   │   ├── embeddings/               # Vectors for texts behind one interface (T-182, T-183)
+│   │   │   ├── base.py               # Request with task type and titles, result, limits of the model, errors
+│   │   │   └── fake.py               # Fake for tests: similar texts give similar vectors
 │   │   ├── storage/
 │   │   │   ├── base.py               # StorageAdapter protocol (upload, download, delete), the buckets with their limits, path check, errors
 │   │   │   ├── fake.py               # In-memory fake for tests
@@ -290,7 +293,7 @@ features/letters/
 └── tools.py           # AI tools of this feature: definitions and handlers that call this feature's service
 ```
 
-The `knowledge/` feature additionally contains `embedding.py`, `retrieval.py` and the steps from a page to its chunks. These steps are plain, synchronous functions without database and settings, so the caller runs them in a thread. `text_blocks.py` is their common form: headings, paragraphs, lists and tables in reading order. `html_extraction.py` (with `html_page_preparation.py` and `html_block_reading.py`) reads a page into blocks, `text_cleaning.py` cleans blocks, texts and PDF pages, `plain_text_blocks.py` finds the blocks of a plain text, and `text_chunking.py` (with `german_sentences.py`) builds the chunks and their header (MEMORY D-078). Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218). The global settings have their own module too, `application_settings_service.py`: the admin routes and the job for the next crawl (T-192) read the re-crawl interval there, with one default of 30 days (MEMORY D-219).
+The `knowledge/` feature additionally contains `embedding.py`, `retrieval.py` and the steps from a page to its chunks. These steps are plain, synchronous functions without database and settings, so the caller runs them in a thread. `text_blocks.py` is their common form: headings, paragraphs, lists and tables in reading order. `html_extraction.py` (with `html_page_preparation.py` and `html_block_reading.py`) reads a page into blocks, `pdf_extraction.py` reads the text of each page of a PDF with the reader and the budget of `core/pdf_checks.py` and limits of its own (MEMORY D-079), `text_cleaning.py` cleans blocks, texts and PDF pages, `plain_text_blocks.py` finds the blocks of a plain text, and `text_chunking.py` (with `german_sentences.py`) builds the chunks and their header (MEMORY D-078). `embedding.py` is asynchronous: it builds the batches for chunks and queries, calls the provider and checks each answer, without the database (MEMORY D-079). Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218). The global settings have their own module too, `application_settings_service.py`: the admin routes and the job for the next crawl (T-192) read the re-crawl interval there, with one default of 30 days (MEMORY D-219).
 
 The `billing/` feature has `overview_service.py` for the page of the plan. It asks `transactions` for the usage, and `transactions` asks `billing/service.py` for the plan, so both in one module would be an import circle (MEMORY D-226).
 
@@ -1448,3 +1451,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-25 | 1.23 | §7.1: new order of the upload (access before the body, rows before files, clean-up after a failure); §12.3: the folder `server_side/seed` is shared with the `server` container (T-215 – T-218, MEMORY D-225) |
 | 2026-12-25 | 1.24 | §4.1: `core/upload_places.py`; §4.2: `billing/overview_service.py`, without an import circle to `transactions`; §7.1: upload place and time for the body (T-209, MEMORY D-226) |
 | 2026-12-26 | 1.25 | §7.1: the key of an upload, looked for before the body, saved before the limit, and `files_stored_at` at the end (T-461, MEMORY D-227) |
+| 2026-12-26 | 1.26 | §4.1: `integrations/embeddings/`; §4.2: `pdf_extraction.py` and `embedding.py` of `knowledge/` (T-178, T-182, T-183, MEMORY D-079) |
