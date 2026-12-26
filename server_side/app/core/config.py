@@ -304,6 +304,10 @@ class Settings(BaseSettings):
         prompt_version_letter_reading: The version of the prompt file for the
             letter reading (RAG §7.1). Optional, the default is 1. The app
             starts only when the file `letter_reading_v<number>.md` exists.
+        prompt_version_translation: The same for the translation.
+        prompt_version_authority_recognition: The same for the recognition of
+            the authority.
+        prompt_version_explanation: The same for the explanation.
     """
 
     model_config = SettingsConfigDict(
@@ -415,6 +419,11 @@ class Settings(BaseSettings):
     tool_search_results_limit: int = Field(default=4, ge=1, le=20)
     # `validate_default`: also the file of the default version must exist.
     prompt_version_letter_reading: int = Field(default=1, ge=1, validate_default=True)
+    prompt_version_translation: int = Field(default=1, ge=1, validate_default=True)
+    prompt_version_authority_recognition: int = Field(
+        default=1, ge=1, validate_default=True
+    )
+    prompt_version_explanation: int = Field(default=1, ge=1, validate_default=True)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -1102,16 +1111,24 @@ class Settings(BaseSettings):
             raise ValueError("must not be fake when APP_ENV is production")
         return llm_provider
 
-    @field_validator("prompt_version_letter_reading")
+    @field_validator(
+        "prompt_version_letter_reading",
+        "prompt_version_translation",
+        "prompt_version_authority_recognition",
+        "prompt_version_explanation",
+    )
     @classmethod
-    def check_prompt_version_letter_reading(cls, version_number: int) -> int:
+    def check_prompt_version(
+        cls, version_number: int, information: ValidationInfo
+    ) -> int:
         """Check that the prompt file of this version can be used.
 
         Without this check, a wrong version would stop only the first letter of
-        a user, long after the start.
+        a user, long after the start. The end of the field name is the step.
 
         Args:
             version_number: The version from the settings.
+            information: It names the field that is checked.
 
         Returns:
             The same version.
@@ -1120,8 +1137,9 @@ class Settings(BaseSettings):
             ValueError: The file is missing, empty or not UTF-8. The message
                 names the file.
         """
+        step_name = str(information.field_name).removeprefix("prompt_version_")
         try:
-            load_prompt_file(PromptStep.LETTER_READING, version_number)
+            load_prompt_file(PromptStep(step_name), version_number)
         except PromptFileInvalidError as error:
             raise ValueError(str(error)) from error
         return version_number

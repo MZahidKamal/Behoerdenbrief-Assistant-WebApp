@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.26
+**Document Version:** 0.30
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -401,16 +401,19 @@ Data blocks (user message). Each tag stands on its own line, and the blocks come
 | Step | Blocks / parts |
 |---|---|
 | Letter reading | Page images (PDF pages rendered to images first, §7.7) |
-| Authority recognition | `letter_text`, `sender_address` (both from letter reading; no images); tools `list_authorities`, `get_authority_details` |
-| Explanation | `letter_text`, `knowledge` |
+| Translation | `letter_text` |
+| Authority recognition | `letter_text`, `sender_address` (both from letter reading; no images; no `sender_address` when the letter shows none); tools `list_authorities`, `get_authority_details` |
+| Explanation | `letter_text`, `knowledge` (none when the search was weak, §8.2: then the model explains only the letter) |
 | Letter chat | `translation` (current, DATA_MODEL `letter_translations`), `explanation`, `letter_text`, `header` (the current header version), `chat_history` (last `REPLY_CHAT_HISTORY_MESSAGES` = **10** letter-chat messages before the new one; older messages are not sent), `user_message`; tools `search_official_sources`, `get_letter_details` (official sources and the same letter's details only); never other letters or profile data (MEMORY D-254, §7.5) |
 | Reply preview | `letter_text`, `explanation`, `knowledge` |
 | Reply chat | `letter_text`, `knowledge` (the explanation's chunks), `reply_preview` (current), `chat_history` (last `REPLY_CHAT_HISTORY_MESSAGES` = **10** messages before the new one; older messages are not sent), `user_message`; tools `search_official_sources`, `get_letter_details`, `update_reply_preview` |
 | German letter | `letter_text`, `knowledge`, `reply_preview` |
 
-Generation settings: temperature **0.1** for letter reading and authority recognition, **0.2** for explanation, preview and German letter, **0.4** for chat answers; JSON output mode where the model supports it.
+Generation settings: temperature **0.1** for letter reading, translation and authority recognition, **0.2** for explanation, preview and German letter, **0.4** for chat answers; JSON output mode where the model supports it.
 
 The letter reading sends 1 to 10 page images and nothing else of the user. Its answer may have at most 32,000 output tokens: about 20,000 for the longest text, the rest for the header, the signs of JSON and the hidden thinking. The JSON schema has a description for every field, no references and no length limits, all fields required and 10 fields that can be `null`, so two providers can accept it. Not proven before T-150 and T-151: that both providers accept the schema, that 32,000 tokens and `LLM_TIMEOUT_SECONDS` are enough for 10 full pages, and the quality of the prompt (MEMORY D-334).
+
+Largest answer of the next steps: translation 64,000 output tokens, authority recognition 8,000, explanation 16,000. Bengali needs many more tokens than German: the translation of the largest letter (60,000 characters) is estimated at 28,000 to 70,000 tokens, without the signs of JSON. So it may not fit; the answer is then not complete and counts as invalid output. Not proven before T-150 and T-151: this estimate, that both providers allow 64,000 output tokens, that `LLM_TIMEOUT_SECONDS` is enough for a long translation (probably not, T-408), and the quality of the three prompts (MEMORY D-335).
 
 ### 7.4 Language and content rules
 
@@ -430,10 +433,10 @@ The letter reading sends 1 to 10 page images and nothing else of the user. Its a
 
 | Schema | Fields |
 |---|---|
-| `AuthorityRecognitionResult` | `authority_id` (one id from the `list_authorities` result, or `null` = no supported authority), `confidence_level` (`high`, `low`), `reason` (short, which names or topic on the letter decided it; not shown to the user) |
+| `AuthorityRecognitionResult` | `authority_id` (one id from the `list_authorities` result, or `null` = no supported authority), `confidence_level` (`high`, `low`; it has a meaning only with an authority), `reason` (optional, short, which names or topic on the letter decided it; never shown, stored or logged) |
 | `LetterReadingResult` | `extracted_text`, `header` (`sender`: `authority_name`, `department`, `officer_name`, `phone`, `email`, `address`, each optional; `receiver`: `name`, `address`, optional; `letter_date`, optional; `deadlines[]` (date + exact German quote); `reference_numbers[]` (`kind`: `aktenzeichen`, `kundennummer`, `bg_nummer`, `versichertennummer`, `other`; `label` as printed; `value` as printed)), `detected_topic`, `search_queries[]` (2–3), `readability` (`good`, `partial`, `poor`). This is what the model writes. The checked result (§8.1) also has the number of dropped deadlines and of dropped reference numbers, and says whether the letter is unreadable. Its header is stored as version 1 (`extracted`, DATA_MODEL `letter_header_versions`), without `authority_name`: the name is only for the recognition, and the authority changes only through PRD E-09. `sender.address` is the authority's office used for authority recognition (§7.9); when the letter shows none, the block `sender_address` is left out, and the reply later needs an address from the user (`recipient_address_missing`, API_DESIGN §4.6) |
-| `LetterTranslationResult` | `paragraphs[]`, each with `segments[]`: `text` (Bengali, or the German value copied exactly) and `reference_value` (the exact German reference number when the segment is one, else `null`). Rule (§8.1): every `reference_value` appears in `extracted_text` (spaces ignored) and equals its `text`. Stored in `letter_translations`; segments with `reference_value` are shown in bold (PRD E-13) |
-| `LetterExplanationResult` | `summary`, `required_actions[]` (action, needed documents, due date), `deadline` (date + exact German quote from the letter, or none), `reply_needed` + `reply_needed_reason`, `confidence_level` (`high`, `medium`, `low`), `uncertainty_note`, `used_knowledge_ids[]` |
+| `LetterTranslationResult` | `paragraphs[]`, each with `segments[]`: `text` (Bengali, or the German value copied exactly) and `reference_value` (the exact German reference number when the segment is one, else `null`). Rule (§8.1): every `reference_value` of the checked result appears in `extracted_text` (spaces ignored) and equals its `text` (spaces ignored); a wrong mark becomes `null`, an invented number makes the answer invalid. Stored in `letter_translations`; segments with `reference_value` are shown in bold (PRD E-13) |
+| `LetterExplanationResult` | `summary`, `required_actions[]` (action, needed documents, due date), `deadline` (date + exact German quote from the letter, or none), `reply_needed` + `reply_needed_reason`, `confidence_level` (`high`, `medium`, `low`), `uncertainty_note`, `used_knowledge_ids[]`. This is what the model writes. The checked result (§8.1) also says whether the deadline was dropped, and has the number of dropped due dates |
 | `ReplyPreviewResult` | `preview_text` (Bengali, in sections: purpose, content, attachments), `open_questions[]` (information the user should add) |
 | `ReplyChatAnswerResult` | `answer_text`, `answer_basis` (`official_sources`, `letter`, `both`, `not_found`), `used_knowledge_ids[]` (from the knowledge blocks or search results). The preview is changed only through the `update_reply_preview` tool, never through this result. `answer_basis` and the used sources are stored with the answer (DATA_MODEL `letter_chat_messages`) and shown to the user. The letter chat (PRD E-14, `chat_kind = explanation`) uses the same schema with its own prompt `explanation_chat_v1.md` and without `update_reply_preview` |
 | `GermanLetterResult` | `subject`, `body_paragraphs[]`, `attachments[]`, `used_placeholders[]` |
@@ -515,12 +518,15 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 | Check | Action when it fails |
 |---|---|
 | The answer is complete (not ended by the output limit or a refusal) and valid JSON with the fields and types of the schema | One retry, then fallback model, then step `failed` (`invalid_llm_output`). Only this makes a letter reading invalid; one wrong value inside a good form is dropped (below) |
-| Every `used_knowledge_ids` entry was in the prompt | Unknown ids removed; if none remain for a rule statement → confidence `low` |
+| Every `used_knowledge_ids` entry was in the prompt | Unknown ids removed; if the model named ids and none remains → confidence `low` |
+| The due date of an action is printed in the letter and not before the letter date | Due date becomes `null` and is counted; the action stays |
+| At least 20 percent of the letters of the translation (without marked numbers) and of the summary are Bengali | Invalid output: one retry, then fallback model, then `invalid_llm_output` |
 | The deadline's German quote appears in the extracted letter text | Deadline dropped, confidence `low`, user asked to check the letter |
 | Deadline is a real date, not before the letter date | Same as above; a deadline already in the past is shown with the calm text of UI_DESIGN §9.3 (`DeadlineBadge`), not with a warning |
 | `extracted_text` is empty | Letter `failed` with `letter_unreadable`; the user is asked to upload better photos |
-| Every translation `reference_value` appears in `extracted_text` (spaces ignored) and equals its segment `text` | Invalid output: one retry, then fallback model, then `invalid_llm_output` (PRD E-13) |
-| Recognised `authority_id` was in the `list_authorities` result | Otherwise invalid output (§7.9) |
+| Every translation `reference_value` appears in `extracted_text` (spaces ignored) | It is an invented number: invalid output, one retry, then fallback model, then `invalid_llm_output` (PRD E-13) |
+| A translation `reference_value` equals its segment `text` (spaces ignored) | Only the mark goes away: the text stays, `reference_value` becomes `null` (MEMORY D-335) |
+| Recognised `authority_id` was in the `list_authorities` result, and the model called this tool | Otherwise invalid output (§7.9), without the call also for `null` |
 | Tool-calling loop stays within `LLM_MAX_TOOL_ROUNDS` | Final call without tools; still no answer → `invalid_llm_output` |
 | `update_reply_preview` text passes the preview validation (length, Bengali) | Error result `invalid_tool_input` to the model; the handler does not run and the preview is unchanged |
 | German letter uses only allowed placeholders | Rendering blocked (SECURITY §9.1) |
@@ -540,6 +546,18 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 - **Search queries.** The first 3 count; fewer or none is no error. T-222 cleans them.
 - **Readability.** An unknown value counts as `poor`.
 - **Known limits.** When a quote has no year, a wrong year is found only by the 12 months after the letter date, and not at all without a letter date. This is also true when the letter prints a year and the model leaves it out of the quote. Nobody checks that the date in the quote is really a deadline. A number that the letter prints in groups can be found when the model gives only its first groups.
+
+**The exact rules of translation, recognition and explanation** (`features/letters/letter_translation.py`, `authority_recognition.py`, `letter_explanation.py`, `answer_checks.py`, MEMORY D-335). The form and the cleaning are the same as for the letter reading. Then `&lt;` and `&gt;` become `<` and `>` in every text.
+
+- **Bengali.** Only letters count, not digits, signs or vowel signs. 20 percent is low, because names, addresses and official terms stay German. A text without any letter is not Bengali.
+- **Translation.** Invalid output: a `reference_value` over 50 characters or not in the letter, more than 50 different values, no text left, or more than 120,000 characters (twice the largest letter). A translation is never cut, because a cut one looks complete. Empty segments and paragraphs are dropped; a segment with only spaces stays, or two words would grow together.
+- **Recognition.** Invalid output: no look at `list_authorities`, a missing `authority_id`, an id that is no UUID or was not in the list. An empty list with `null` is valid. An unknown confidence counts as `low`. The reason has at most 300 characters.
+- **Explanation, form.** Invalid output: no summary, a summary that is not Bengali, or a missing `required_actions`, `deadline` or `reply_needed`.
+- **Explanation, dates.** The deadline has the same check as in the letter reading. A due date has no quote, so it must be one of the dates that the letter prints, with the same rule for a missing year. A date of an official source is never a due date.
+- **Explanation, sources.** Only ids of the given blocks, each once, in the order of the blocks.
+- **Explanation, limits.** Summary 4,000 characters, action 500, document 200, note 1,000, reason of the reply 500, each cut at the end of a word. An action without a text is dropped. At most 20 actions, and at most 20 documents for one action; more give confidence `low`, because the user would not see all of them.
+- **Confidence.** An unknown value counts as `low`. The checks can only lower it.
+- **Known limits.** Numbers and dates inside the running Bengali text are not checked, and nobody checks that a translation is complete: the evaluation measures both (T-354). A statement about a rule that names no source is not found. A due date can be any date that the letter prints.
 
 Error codes of the answering steps: `letter_unreadable`, `authority_not_supported` (no supported authority recognised, not retryable), `invalid_llm_output`, `llm_unavailable` (primary and fallback failed). `transaction_limit_reached` after recognition is a limit check, not an LLM error (ARCHITECTURE §7.1).
 
@@ -562,6 +580,7 @@ The message is built by the app from three parts: a fixed Bengali text from `mes
 ### 8.3 Content limits
 
 - No legal advice: the AI explains what the letter and the official sources say and what the user can do; it never says what the user's legal chances are and never tells the user to take legal action.
+- When the letter names a way to object or to appeal (for example a Widerspruch) or its time limit, the `summary` of the explanation always says so, with the time limit in the words of the letter and where to send it, as information and never as advice; it is no entry in `required_actions`, and its date is not the `deadline` (MEMORY D-335).
 - The disclaimer (PRD §10) is added by the app, not written by the AI.
 - The chat answers only questions about the current letter and its reply; other topics get a short Bengali refusal.
 - A chat message longer than `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` (1,000) is rejected by the API before any LLM call.
@@ -666,7 +685,7 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 
 `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) are optional until T-149. The LLM client uses the vision model only for `letter_reading` and the text model for every other step; `mcp_explain_official_topic` makes no model call (T-152, MEMORY D-077).
 
-`PROMPT_VERSION_LETTER_READING` is optional, the default is 1. The API, the worker and the commands do not start when `letter_reading_v<number>.md` is missing; the message names the setting and the file (T-221, MEMORY D-334).
+`PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION` and `PROMPT_VERSION_EXPLANATION` are optional, the default is 1. The API, the worker and the commands do not start when the file of a version, such as `letter_reading_v<number>.md`, is missing; the message names the setting and the file (T-221, T-406, T-224, T-228, MEMORY D-334, D-335).
 
 The embedding dimension (768) is not a setting. It is a constant in the code, because the database column has the same size and another value needs a migration (DATA_MODEL §6, MEMORY D-218). `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500) is a constant too: it is a security rule and stands in the JSON schema that the model gets (MEMORY D-333).
 
@@ -702,3 +721,5 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.26 | §6.3: the authority of the search always comes from the scope, active or not, errors are never `found: false`, the tool records its tokens itself; §7.8: what a handler gets, and the mark for an authority; §11: the query limit is a constant (T-198, T-223, MEMORY D-333) |
 | 2026-12-26 | 0.27 | §6.1: the admin sees until when the search uses a web page (T-201, MEMORY D-352) |
 | 2026-12-26 | 0.28 | §7.3: what the letter reading sends, its largest answer and its JSON schema; §7.5: `sender.address` is optional, the checked result counts dropped deadlines and numbers, the stored header has no `authority_name`; §8.1: only a wrong form is invalid output, check of the reference numbers, the exact rules of the letter reading, with the date of a deadline in its quote and a too long address that is dropped; §11: `PROMPT_VERSION_LETTER_READING` (T-221, MEMORY D-334) |
+| 2026-12-26 | 0.29 | §7.3: the input and the temperature of the translation, the largest answers of translation, recognition and explanation; §7.5: the checked results; §8.1: a wrong mark only goes away, an invented number stays invalid output, the Bengali check, the due date of an action, no answer without a look at the list, and the exact rules of the three steps; §11: their prompt version settings (T-406, T-224, T-228, MEMORY D-335) |
+| 2026-12-26 | 0.30 | §8.3: the explanation always names a way to object and its time limit, as information (T-228, MEMORY D-335) |

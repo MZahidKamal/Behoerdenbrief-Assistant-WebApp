@@ -260,6 +260,21 @@ def _escape_text(untrusted_text: str) -> str:
     return cleaned_text.replace("<", "&lt;").replace(">", "&gt;")
 
 
+def restore_angle_brackets(answer_text: str) -> str:
+    """Turn `&lt;` and `&gt;` of an answer back into `<` and `>`.
+
+    The model reads its data blocks with the escaped signs, so it also copies
+    them. This is needed before an answer is compared with a letter.
+
+    Args:
+        answer_text: A text that the model wrote.
+
+    Returns:
+        The text with the signs as the letter prints them.
+    """
+    return answer_text.replace("&lt;", "<").replace("&gt;", ">")
+
+
 def _escape_attribute_value(untrusted_value: str) -> str:
     # A quotation mark would end the value, and the rest would be outside.
     escaped_text = _escape_text(untrusted_value).replace('"', "&quot;")

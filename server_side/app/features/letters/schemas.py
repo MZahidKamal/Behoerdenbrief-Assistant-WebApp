@@ -16,6 +16,7 @@ from app.features.letters.constants import (
     EARLIEST_USER_DEADLINE,
     LATEST_USER_DEADLINE,
     AuthorityRecognitionConfidence,
+    ExplanationConfidenceLevel,
     LetterErrorCode,
     LetterKind,
     LetterPageContentType,
@@ -267,6 +268,102 @@ class LetterReadingResult(HiddenValuesModel):
         return not self.extracted_text
 
 
+class LetterTranslationSegment(HiddenValuesModel):
+    """One piece of a translated paragraph.
+
+    Attributes:
+        text: The Bengali text with its spaces, or a reference number.
+        reference_value: The German number when the piece is one, else `None`.
+            The frontend shows such a piece in bold (PRD E-13).
+    """
+
+    text: str
+    reference_value: str | None
+
+
+class LetterTranslationParagraph(HiddenValuesModel):
+    """One paragraph of a translation.
+
+    Attributes:
+        segments: The pieces in their order. Together they are the paragraph.
+    """
+
+    segments: tuple[LetterTranslationSegment, ...]
+
+
+class LetterTranslationResult(HiddenValuesModel):
+    """The checked translation, exactly as it is stored (DATA_MODEL §3.5).
+
+    Attributes:
+        paragraphs: The paragraphs in the order of the letter.
+    """
+
+    paragraphs: tuple[LetterTranslationParagraph, ...]
+
+
+class AuthorityRecognitionResult(HiddenValuesModel):
+    """The checked answer about the authority of a letter (RAG §7.9).
+
+    Attributes:
+        authority_id: An id that `list_authorities` gave, or `None` when no
+            supported authority wrote the letter.
+        confidence_level: How sure the model is. It has a meaning only with an
+            authority.
+        reason: Why the model chose this, only for the evaluation. It is never
+            stored, logged or shown.
+    """
+
+    authority_id: UUID | None
+    confidence_level: AuthorityRecognitionConfidence
+    reason: str | None
+
+
+class LetterRequiredAction(HiddenValuesModel):
+    """One thing that the user must do (API_DESIGN §4.5).
+
+    Attributes:
+        action: What to do, in Bengali.
+        needed_documents: The documents for it.
+        due_date: Until when, only when the letter prints this date.
+    """
+
+    action: str
+    needed_documents: tuple[str, ...]
+    due_date: DateOfDeadline | None
+
+
+class LetterExplanationResult(HiddenValuesModel):
+    """The checked explanation of a letter (RAG §7.5, §8.1).
+
+    Attributes:
+        summary: What the letter says, in simple Bengali.
+        required_actions: At most 20 actions in the order of the model.
+        deadline: The deadline with its German quote, or `None`.
+        reply_needed: Whether the letter wants a reply.
+        reply_needed_reason: Why a reply is needed or not.
+        confidence_level: How sure the explanation is. The checks can only make
+            it lower.
+        uncertainty_note: What is not clear.
+        used_knowledge_ids: The chunks that the explanation is based on, in the
+            order in which the model got them.
+        is_deadline_dropped: Whether the model gave a deadline that the letter
+            does not prove. Then the user is asked to check the letter.
+        dropped_due_date_count: How many dates of actions the letter does not
+            print. The actions themselves stay.
+    """
+
+    summary: str
+    required_actions: tuple[LetterRequiredAction, ...]
+    deadline: LetterHeaderDeadline | None
+    reply_needed: bool
+    reply_needed_reason: str | None
+    confidence_level: ExplanationConfidenceLevel
+    uncertainty_note: str | None
+    used_knowledge_ids: tuple[UUID, ...]
+    is_deadline_dropped: bool
+    dropped_due_date_count: int
+
+
 # The classes below are the form that the model must write. Their docstrings
 # and descriptions go to the model inside the JSON schema.
 
@@ -381,3 +478,112 @@ class LetterReadingAnswer(LlmAnswer):
             {"type": "string", "enum": [level.value for level in LetterReadability]}
         ),
     ] = Field(default=None, description="How well the pages can be read.")
+
+
+class TranslationSegmentAnswer(LlmAnswer):
+    """One piece of a paragraph."""
+
+    text: str = Field(
+        description="Bengali text with its spaces, or one reference number exactly "
+        "as printed."
+    )
+    reference_value: str | None = Field(
+        default=None,
+        description="The same reference number when the piece is one, else null.",
+    )
+
+
+class TranslationParagraphAnswer(LlmAnswer):
+    """One paragraph of the letter."""
+
+    segments: list[TranslationSegmentAnswer] = Field(
+        description="The pieces of the paragraph in their order."
+    )
+
+
+class LetterTranslationAnswer(LlmAnswer):
+    """The complete Bengali translation of one letter."""
+
+    paragraphs: list[TranslationParagraphAnswer] = Field(
+        description="All paragraphs in the order of the letter."
+    )
+
+
+class AuthorityRecognitionAnswer(LlmAnswer):
+    """Which supported authority wrote the letter."""
+
+    # No default value: `null` ends the letter for good, so a missing value must
+    # never look like `null`.
+    authority_id: str | None = Field(
+        description="An id from the result of list_authorities, or null when no "
+        "authority of the list wrote the letter."
+    )
+    confidence_level: Annotated[
+        str | None,
+        WithJsonSchema(
+            {
+                "type": "string",
+                "enum": [level.value for level in AuthorityRecognitionConfidence],
+            }
+        ),
+    ] = Field(
+        default=None,
+        description="low when two authorities of the list still fit, else high.",
+    )
+    reason: str | None = Field(
+        default=None,
+        description="One short sentence: which name or topic decided it.",
+    )
+
+
+class RequiredActionAnswer(LlmAnswer):
+    """One thing that the reader must do."""
+
+    action: _RequiredText = Field(
+        default=None, description="What to do, in one or two short Bengali sentences."
+    )
+    needed_documents: list[str] = Field(
+        default_factory=list,
+        description="The documents that are needed for it; empty when none.",
+    )
+    due_date: str | None = Field(
+        default=None,
+        description="Until when, in the form YYYY-MM-DD, only when the letter "
+        "prints this date; else null.",
+    )
+
+
+class LetterExplanationAnswer(LlmAnswer):
+    """The Bengali explanation of one letter."""
+
+    summary: str = Field(
+        description="What the letter says and wants, in simple Bengali."
+    )
+    # No default values: a model that forgets one of these three fields has not
+    # said "no action", "no deadline" or "no reply".
+    required_actions: list[RequiredActionAnswer] = Field(
+        description="What the reader must do; empty when nothing."
+    )
+    deadline: DeadlineAnswer | None = Field(
+        description="The most important deadline with a printed date, or null."
+    )
+    reply_needed: bool = Field(description="Whether the letter wants a reply.")
+    reply_needed_reason: str | None = Field(
+        default=None, description="Why a reply is needed or not, in Bengali."
+    )
+    confidence_level: Annotated[
+        str | None,
+        WithJsonSchema(
+            {
+                "type": "string",
+                "enum": [level.value for level in ExplanationConfidenceLevel],
+            }
+        ),
+    ] = Field(default=None, description="How sure you are about the explanation.")
+    uncertainty_note: str | None = Field(
+        default=None, description="What is not clear, in Bengali, or null."
+    )
+    used_knowledge_ids: list[str] = Field(
+        default_factory=list,
+        description="The ids of the knowledge blocks that you used; empty when none.",
+    )

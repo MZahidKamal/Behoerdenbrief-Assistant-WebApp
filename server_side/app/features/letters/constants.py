@@ -211,6 +211,11 @@ MAX_LETTER_SEARCH_QUERIES: Final = 3
 EARLIEST_LETTER_DATE: Final = EARLIEST_USER_DEADLINE
 LATEST_LETTER_DATE: Final = LATEST_USER_DEADLINE
 
+# How many of 100 letters of a text for the user must be Bengali. The limit is
+# low, because names, addresses and official terms stay German. It finds an
+# answer that is German or English as a whole.
+MIN_BENGALI_LETTER_PERCENT: Final = 20
+
 # The request for the letter reading (RAG §7.3).
 MAX_LETTER_PAGE_IMAGES: Final = 10
 LETTER_READING_TEMPERATURE: Final = 0.1
@@ -218,6 +223,53 @@ LETTER_READING_TEMPERATURE: Final = 0.1
 # rest is for the header, the signs of JSON and the hidden thinking, which
 # counts too. T-150 measures it with a real model.
 LETTER_READING_MAX_OUTPUT_TOKENS: Final = 32_000
+
+# The translation (RAG §7.3, §8.1). Bengali needs about as many characters as
+# German, and the meanings in brackets come on top. So twice the largest letter
+# is enough for every real translation. A longer one repeats itself or adds
+# something. It is refused and never cut, because a cut one looks complete.
+MAX_TRANSLATION_CHARACTERS: Final = 2 * MAX_EXTRACTED_TEXT_CHARACTERS
+# Different reference numbers in one translation. Each one is searched in the
+# whole letter, so thousands of them would block a worker.
+MAX_MARKED_REFERENCE_NUMBERS: Final = 50
+TRANSLATION_TEMPERATURE: Final = 0.1
+# Bengali needs more tokens than German: estimated 0.4 to 1 token for each
+# character. A normal letter of 3 pages (10,000 characters) then needs at most
+# 12,000 tokens. The largest letter (about 70,000 Bengali characters) needs
+# 28,000 to 70,000 and the signs of JSON, so it can be too long. Then the answer
+# is not complete and counts as invalid. 64,000 is a value that current models
+# allow. T-150 and T-151 measure it with real models.
+TRANSLATION_MAX_OUTPUT_TOKENS: Final = 64_000
+
+# The recognition of the authority (RAG §7.8, §7.9). Without exactly these two
+# tools, the model could not find out which authorities the app supports.
+AUTHORITY_RECOGNITION_TOOL_NAMES: Final = frozenset(
+    {"list_authorities", "get_authority_details"}
+)
+# One or two short sentences. Nobody shows, stores or logs them.
+MAX_RECOGNITION_REASON_CHARACTERS: Final = 300
+AUTHORITY_RECOGNITION_TEMPERATURE: Final = 0.1
+# The answer itself has less than 300 tokens. The rest is for the hidden
+# thinking of one round, which counts too.
+AUTHORITY_RECOGNITION_MAX_OUTPUT_TOKENS: Final = 8_000
+
+# The explanation (RAG §7.5, §8.1). A summary with more than about one and a
+# half pages is no summary, and an action is one or two sentences.
+MAX_SUMMARY_CHARACTERS: Final = 4_000
+MAX_ACTION_CHARACTERS: Final = 500
+MAX_NEEDED_DOCUMENT_CHARACTERS: Final = 200
+MAX_UNCERTAINTY_NOTE_CHARACTERS: Final = 1_000
+MAX_REPLY_NEEDED_REASON_CHARACTERS: Final = 500
+# No real letter asks for so many things. When an answer has more, the user
+# would not see all of them, so the explanation counts as not sure.
+MAX_REQUIRED_ACTIONS: Final = 20
+MAX_NEEDED_DOCUMENTS: Final = 20
+EXPLANATION_TEMPERATURE: Final = 0.2
+# A normal explanation has 1,000 to 4,000 Bengali characters, at most 4,000
+# tokens. The rest is for many actions and for the hidden thinking, which counts
+# too. An answer with all fields at their limits would not fit, and no letter
+# needs it. T-150 and T-151 measure it with real models.
+EXPLANATION_MAX_OUTPUT_TOKENS: Final = 16_000
 
 
 class ExplanationConfidenceLevel(StrEnum):

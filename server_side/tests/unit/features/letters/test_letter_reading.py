@@ -36,6 +36,7 @@ from tests.support.letter_answers import (
     read_answer,
     read_answer_text,
 )
+from tests.support.letter_step_answers import count_nullable_fields
 
 pytestmark = [allure.feature("letters")]
 
@@ -829,32 +830,8 @@ def test_request_refuses_no_page_and_more_than_ten_pages(page_count: int) -> Non
 
 def test_json_schema_is_simple_and_describes_every_field() -> None:
     allure.dynamic.story(SCHEMA_STORY)
-    nullable_field_count = 0
-    open_schemas: list[object] = [build_answer_json_schema(LetterReadingAnswer)]
 
-    while open_schemas:
-        schema = open_schemas.pop()
-        assert isinstance(schema, dict)
-        assert schema.get("description")
-        # Both providers know only a part of JSON Schema.
-        assert set(schema) <= {
-            "type",
-            "description",
-            "properties",
-            "required",
-            "additionalProperties",
-            "items",
-            "enum",
-            "anyOf",
-        }
-        nullable_field_count += "anyOf" in schema
-        properties = schema.get("properties", {})
-        open_schemas.extend(properties.values())
-        if isinstance(schema.get("items"), dict) and "properties" in schema["items"]:
-            open_schemas.append(schema["items"])
-
-    # One provider allows at most 16 fields that can be null.
-    assert nullable_field_count == 10
+    assert count_nullable_fields(LetterReadingAnswer) == 10
 
 
 def test_prompt_names_every_field_and_the_safety_rules() -> None:
