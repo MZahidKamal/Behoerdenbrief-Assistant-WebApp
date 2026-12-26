@@ -184,7 +184,9 @@ def upgrade() -> None:
         "FROM anon, authenticated, service_role"
     )
 
-    # A draft can change and can become locked. A locked version can do exactly
+    # A draft can change. The update that locks it changes neither its text, its
+    # PDF nor its generation, so the user gets exactly the PDF that the user has
+    # seen. A locked version can do exactly
     # one of two things in one update: be used (sent, downloaded, emailed), or
     # get its text and its PDF with a new encryption key (MEMORY D-336).
     # The first byte of an encrypted text is the version of its key, and the
@@ -207,7 +209,19 @@ def upgrade() -> None:
             );
             is_draft_change boolean :=
                 OLD.document_status = 'draft'
-                AND NEW.document_status IN ('draft', 'locked');
+                AND NEW.document_status = 'draft';
+            is_lock boolean :=
+                OLD.document_status = 'draft'
+                AND NEW.document_status = 'locked'
+                AND (
+                    NEW.german_text_encrypted, NEW.pdf_storage_path,
+                    NEW.generation_status, NEW.error_code,
+                    NEW.work_start_count, NEW.generation_requested_at
+                ) IS NOT DISTINCT FROM (
+                    OLD.german_text_encrypted, OLD.pdf_storage_path,
+                    OLD.generation_status, OLD.error_code,
+                    OLD.work_start_count, OLD.generation_requested_at
+                );
             is_same_version boolean :=
                 OLD.document_status IN ('locked', 'sent')
                 AND (
@@ -249,6 +263,7 @@ def upgrade() -> None:
                 is_same_document
                 AND (
                     is_draft_change
+                    OR is_lock
                     OR (is_same_version AND (is_use OR is_new_encryption_key))
                 )
             ) IS NOT TRUE

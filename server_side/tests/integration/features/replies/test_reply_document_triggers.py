@@ -85,6 +85,31 @@ NEW_KEY_CHANGES: dict[str, object] = {
     "german_text_encrypted": VALUE_WITH_NEW_KEY,
     "pdf_storage_path": NEW_PATH,
 }
+# The user has seen this content, so the lock must not change it.
+CHANGES_REFUSED_AT_LOCK: dict[str, object] = {
+    "german_text_encrypted": VALUE_WITH_NEW_KEY,
+    "pdf_storage_path": NEW_PATH,
+    "generation_status": "processing",
+    "generation_requested_at": OTHER_TIME,
+    "error_code": "internal_error",
+    "work_start_count": 1,
+}
+LOCK_BY_DOWNLOAD: dict[str, object] = {
+    "document_status": "locked",
+    "version_number": 1,
+    "delivery_method": "download",
+    "locked_at": OTHER_TIME,
+    "downloaded_at": OTHER_TIME,
+}
+LOCK_BY_EMAIL: dict[str, object] = {
+    "document_status": "locked",
+    "version_number": 1,
+    "delivery_method": "email",
+    "locked_at": OTHER_TIME,
+    "emailed_at": OTHER_TIME,
+    "email_delivery_status": "sent",
+    "email_delivery_start_count": 1,
+}
 ALLOWED_CHANGES: dict[str, dict[str, object]] = {
     "alone": {},
     "with_use": USE_CHANGES,
@@ -140,6 +165,15 @@ def test_trigger_tests_know_every_column_of_documents() -> None:
         *USE_CHANGES,
         *SENT_CHANGES,
         *NEW_KEY_CHANGES,
+        "updated_at",
+    }
+    # The same for the lock. A CHECK keeps `sent_on` empty in a locked version.
+    assert column_names == {
+        *IDENTITY_CHANGES,
+        *CHANGES_REFUSED_AT_LOCK,
+        *LOCK_BY_DOWNLOAD,
+        *LOCK_BY_EMAIL,
+        "sent_on",
         "updated_at",
     }
 
@@ -300,13 +334,7 @@ async def test_draft_can_change_and_become_locked(
                 "german_text_encrypted": VALUE_WITH_SAME_KEY,
                 "pdf_storage_path": "other-user/other-letter/file",
             },
-            {
-                "document_status": "locked",
-                "version_number": 1,
-                "delivery_method": "download",
-                "locked_at": OTHER_TIME,
-                "downloaded_at": OTHER_TIME,
-            },
+            LOCK_BY_DOWNLOAD,
         )
     ]
 
@@ -315,6 +343,77 @@ async def test_draft_can_change_and_become_locked(
     columns = await _read_columns(session, draft.id)
     assert columns["document_status"] == "locked"
     assert columns["german_text_encrypted"] == VALUE_WITH_SAME_KEY
+
+
+@pytest.mark.parametrize(
+    "lock_changes", [LOCK_BY_DOWNLOAD, LOCK_BY_EMAIL], ids=["download", "email"]
+)
+async def test_lock_changes_only_the_columns_of_the_lock(
+    test_database_session: AsyncSession, lock_changes: dict[str, object]
+) -> None:
+    allure.dynamic.story("PRD R-06")
+    draft = await _add_document(test_database_session, "draft")
+    columns_before = await _read_columns(test_database_session, draft.id)
+
+    # Act
+    sqlstate = await _update_document(test_database_session, draft.id, **lock_changes)
+
+    # Assert
+    assert sqlstate is None
+    columns = await _read_columns(test_database_session, draft.id)
+    assert columns == columns_before | lock_changes
+
+
+@pytest.mark.parametrize("column_name", list(CHANGES_REFUSED_AT_LOCK))
+async def test_lock_refuses_a_change_of_what_the_user_has_seen(
+    test_database_session: AsyncSession, column_name: str
+) -> None:
+    allure.dynamic.story(TRIGGER_STORY)
+    draft = await _add_document(test_database_session, "draft")
+    columns_before = await _read_columns(test_database_session, draft.id)
+    changed_values = {column_name: CHANGES_REFUSED_AT_LOCK[column_name]}
+
+    # Act
+    sqlstate = await _update_document(
+        test_database_session, draft.id, **LOCK_BY_DOWNLOAD, **changed_values
+    )
+
+    # Assert
+    assert sqlstate == TRIGGER_ERROR_SQLSTATE
+    assert await _read_columns(test_database_session, draft.id) == columns_before
+
+
+@pytest.mark.parametrize("generation_status", ["queued", "processing", "failed"])
+async def test_lock_of_a_draft_that_is_not_ready_is_refused(
+    test_database_session: AsyncSession, generation_status: str
+) -> None:
+    allure.dynamic.story("PRD R-05")
+
+    # Arrange: a new generation keeps the old text and PDF of the draft.
+    session = test_database_session
+    draft = await _add_document(session, "draft")
+    error_code = "internal_error" if generation_status == "failed" else None
+    await _update_document(
+        session, draft.id, generation_status=generation_status, error_code=error_code
+    )
+    columns_before = await _read_columns(session, draft.id)
+
+    # Act: the lock alone, and a lock that also says that the draft is ready.
+    lock_sqlstate = await _update_document(session, draft.id, **LOCK_BY_DOWNLOAD)
+    ready_lock_sqlstate = await _update_document(
+        session,
+        draft.id,
+        **LOCK_BY_DOWNLOAD,
+        generation_status="ready",
+        error_code=None,
+    )
+
+    # Assert: a CHECK refuses the first one, and the trigger the second one.
+    assert columns_before["generation_status"] == generation_status
+    assert columns_before["pdf_storage_path"] == OLD_PATH
+    assert lock_sqlstate == CHECK_ERROR_SQLSTATE
+    assert ready_lock_sqlstate == TRIGGER_ERROR_SQLSTATE
+    assert await _read_columns(session, draft.id) == columns_before
 
 
 @pytest.mark.parametrize("column_name", list(IDENTITY_CHANGES))
@@ -593,6 +692,7 @@ ALLOWED_KINDS = {"nothing", "draft", "lock", "use", "send", "new_key"}
 REFUSED_KINDS = {
     "refused_identity",
     "refused_status",
+    "refused_lock",
     "refused_version",
     "refused_text_without_path",
     "refused_path_without_text",
@@ -657,6 +757,9 @@ def _name_the_kind(old: dict[str, object], new: dict[str, object]) -> str:
         ("sent", "sent"),
     }:
         return "refused_status"
+    is_lock = (old_status, new_status) == ("draft", "locked")
+    if is_lock and changed & set(CHANGES_REFUSED_AT_LOCK):
+        return "refused_lock"
     if old_status != "draft":
         if changed & set(VERSION_CHANGES):
             return "refused_version"
@@ -702,18 +805,22 @@ def _choose_random_changes(
         {"german_text_encrypted": new_text},
         {"pdf_storage_path": new_path},
     ]
-    lock: dict[str, object] = {
-        "document_status": "locked",
-        "version_number": 1,
-        "delivery_method": "download",
-        "locked_at": OTHER_TIME,
-        "downloaded_at": OTHER_TIME,
-    }
+    new_content: dict[str, object] = random.choice(
+        [
+            {"german_text_encrypted": new_text},
+            {"pdf_storage_path": new_path},
+            {"german_text_encrypted": new_text, "pdf_storage_path": new_path},
+        ]
+    )
+    lock: dict[str, object] = random.choice(
+        [LOCK_BY_DOWNLOAD, LOCK_BY_EMAIL, LOCK_BY_DOWNLOAD | new_content]
+    )
     useful_changes: list[dict[str, object]] = [
         {},
         {"german_text_encrypted": new_text, "pdf_storage_path": new_path},
-        {"german_text_encrypted": new_text, "pdf_storage_path": new_path},
+        new_content,
         lock if old["document_status"] == "draft" else {},
+        lock if old["document_status"] == "draft" else SENT_CHANGES,
         SENT_CHANGES,
         {"downloaded_at": random.choice([None, OTHER_TIME])},
         {
@@ -743,7 +850,7 @@ async def test_random_updates_match_the_model_of_the_rules(
         if update_number % UPDATES_PER_DOCUMENT == 0:
             document = await _add_document(
                 session,
-                random.choice(["draft", "locked", "sent"]),
+                random.choice(["draft", "draft", "locked", "sent"]),
                 german_text_encrypted=b"\x01" + b"t" * 20,
                 pdf_storage_path=f"{FOLDER}/first-{update_number}",
             )
