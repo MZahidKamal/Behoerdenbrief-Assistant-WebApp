@@ -73,3 +73,42 @@ class ChatMessageErrorCode(StrEnum):
     INVALID_LLM_OUTPUT = "invalid_llm_output"
     LLM_UNAVAILABLE = "llm_unavailable"
     INTERNAL_ERROR = "internal_error"
+
+
+class DocumentStatus(StrEnum):
+    """The state of a German letter: `draft` → `locked` → `sent`, no way back.
+
+    `LOCKED` means that the user downloaded the letter or got it by email.
+    `SENT` means that the user entered the sending date (PRD R-10).
+    """
+
+    DRAFT = "draft"
+    LOCKED = "locked"
+    SENT = "sent"
+
+
+class DeliveryMethod(StrEnum):
+    """How the user got a version for the first time. This locked it."""
+
+    DOWNLOAD = "download"
+    EMAIL = "email"
+
+
+class EmailDeliveryStatus(StrEnum):
+    """The state of the email with a version (DATA_MODEL §11).
+
+    There is no `processing`: the row stays `QUEUED` while the email is sent.
+    """
+
+    QUEUED = "queued"
+    SENT = "sent"
+    FAILED = "failed"
+
+
+class ReplyDocumentErrorCode(StrEnum):
+    """Why the work on a German letter failed (API_DESIGN §3.4)."""
+
+    INVALID_LLM_OUTPUT = "invalid_llm_output"
+    LLM_UNAVAILABLE = "llm_unavailable"
+    PDF_RENDERING_FAILED = "pdf_rendering_failed"
+    INTERNAL_ERROR = "internal_error"

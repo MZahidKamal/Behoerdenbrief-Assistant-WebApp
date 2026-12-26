@@ -27,6 +27,7 @@ from app.features.letters.models import (
     LetterPage,
     LetterTranslation,
 )
+from app.features.replies.models import LetterChatMessage, ReplyDocument, ReplyPreview
 from app.features.transactions.models import TokenUsage, Transaction
 from tests.factories.letters import (
     build_letter,
@@ -34,6 +35,11 @@ from tests.factories.letters import (
     build_letter_header_version,
     build_letter_page,
     build_letter_translation,
+)
+from tests.factories.replies import (
+    build_chat_message,
+    build_reply_document,
+    build_reply_preview,
 )
 from tests.factories.transactions import build_token_usage, build_transaction
 from tests.factories.users import build_user
@@ -52,6 +58,9 @@ LETTER_TABLE_NAMES = (
     "letter_explanations",
     "letter_header_versions",
     "letter_translations",
+    "reply_previews",
+    "letter_chat_messages",
+    "reply_documents",
 )
 
 
@@ -72,6 +81,12 @@ async def _add_letter_with_all_rows(session: AsyncSession) -> tuple[UUID, UUID]:
             confirmed_at=letter.created_at,
         ),
         build_letter_translation(letter.id),
+        build_reply_preview(letter.id, "ready"),
+        build_chat_message(letter.id),
+        build_chat_message(letter.id, "assistant", "queued"),
+        build_reply_document(letter.id, "sent"),
+        build_reply_document(letter.id, "locked", version_number=2),
+        build_reply_document(letter.id),
         transaction,
     ):
         await add_and_flush(session, row)
@@ -102,6 +117,9 @@ async def test_delete_letter_removes_its_rows_and_no_others(
         (LetterExplanation.letter_id, 1),
         (LetterHeaderVersion.letter_id, 2),
         (LetterTranslation.letter_id, 1),
+        (ReplyPreview.letter_id, 1),
+        (LetterChatMessage.letter_id, 2),
+        (ReplyDocument.letter_id, 3),
     ):
         letter_ids = (
             await test_database_session.scalars(select(letter_id_column))
@@ -165,6 +183,11 @@ async def _save_letter_with_all_rows(database_url: SecretStr) -> None:
             build_letter_explanation(letter_id),
             build_letter_header_version(letter_id, user_id),
             build_letter_translation(letter_id),
+            build_reply_preview(letter_id, "ready"),
+            build_chat_message(letter_id),
+            build_chat_message(letter_id, "assistant", "queued"),
+            build_reply_document(letter_id, "sent"),
+            build_reply_document(letter_id),
             build_transaction(user_id, id=transaction_id, letter_id=letter_id),
             build_token_usage(transaction_id),
         ):
