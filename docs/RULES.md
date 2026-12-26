@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.40
+**Document Version:** 0.41
 **Status:** Draft
-**Last updated:** 2026-12-25
+**Last updated:** 2026-12-26
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -295,7 +295,7 @@ Structure and the general frontend rules: **ARCHITECTURE §6**. In addition:
 | Prompts | Only from versioned files in `integrations/llm/prompts/` (RAG §7.1); no prompt text in Python code |
 | Data in prompts | Built only by the prompt-building code (RAG §7.2); only the data allowed by SECURITY §9.1 |
 | Output | Always parsed into the step's Pydantic schema and checked by the guardrails (RAG §8.1) before it is saved |
-| Tokens | Every call records a `token_usages` row (DATA_MODEL §3.4) in the same database transaction as the result |
+| Tokens | Every call records a `token_usages` row (DATA_MODEL §3.4) in the same database transaction as the result. One exception: the tool `search_official_sources` saves its row in a short transaction of its own, so the cost stays recorded when the caller rolls back (MEMORY D-333) |
 | Settings | Model names, temperatures and prompt versions come from configuration (RAG §11), never hard-coded |
 | Tests | Automated tests use the fake provider only (it can script tool calls, ARCHITECTURE §8); real models only in the evaluation (RAG §9) |
 | Tool-calling loop | Only `integrations/llm/tool_calling.py` runs the loop, and it calls models only through `client.py`; services start it with the step's tools (`StepTools`) and the scope. A service never imports `tool_registry.py`, because the imports would run in a circle: the Celery task takes the `StepTools` from the registry and passes it to the service (ARCHITECTURE §7.11, MEMORY D-076) |
@@ -305,7 +305,7 @@ Structure and the general frontend rules: **ARCHITECTURE §6**. In addition:
 | Rule | Detail |
 |---|---|
 | One tool, two exposures | A tool is defined once (`integrations/llm/tools.py`) and has one handler (the feature's `tools.py`); the tool-calling loop and the MCP server both use that same handler through `tool_registry.py`. No second implementation for MCP |
-| Handlers are thin | A handler gets three things from `run_tool`: the checked input, the `ToolScope` and the database session. It calls **its own feature's service** with the scope, and returns a small `ToolOutput` or `not_found`. Nothing else calls a handler: the loop and the MCP server use `run_tool`. It never calls a repository, another feature's internals or the LLM |
+| Handlers are thin | A handler gets three things from `run_tool`: the checked input, the `ToolScope` (for whom) and the `ToolResources` (with what, for example the session of the caller and the session factory, MEMORY D-333). It calls **its own feature's service** with the scope, and returns a small `ToolOutput` or `not_found`. Nothing else calls a handler: the loop and the MCP server use `run_tool`. It never calls a repository, another feature's internals or the LLM |
 | Scope from the caller | User, letter and authority come from the scope passed by the service or the MCP server, never from the model's input (SECURITY §10a.1). A handler that needs a user or letter cannot run without that scope |
 | Errors as results | Invalid input, unknown tools and missing rows return a result with `error_code` (`invalid_tool_input`, `unknown_tool`, `not_found`, RAG §7.8), never an exception that stops the loop. A mistake in our code (a missing scope, an unexpected error of a handler) is not turned into a result: it is raised (§7) |
 | Adding a tool | After the developer's approval (§1.2): the `ToolDefinition` and its handler in the feature's `tools.py`, the module in `TOOL_MODULES` and the name in `TOOL_NAMES_BY_STEP` (`app/tool_registry.py`). A test fails when a `features/*/tools.py` is missing in `TOOL_MODULES`; a wrong name stops the start of the app |
@@ -487,3 +487,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-24 | 0.38 | §10.3: a value that cannot be written as UTF-8 is never a test parameter; `tests/conftest.py` stops the run (T-179) |
 | 2026-12-25 | 0.39 | §1.5: which checks run before every commit, once per package and at the reviewer; §10.5: which rules get a mutation check, and how many (MEMORY D-161) |
 | 2026-12-25 | 0.40 | §4.2: the letter upload has more than one transaction; §4.4: `process_letter` is a plain task until T-219; §8: the logger of python-multipart is off (T-215, T-216, MEMORY D-225) |
+| 2026-12-26 | 0.41 | §6: the search tool saves its tokens in a transaction of its own, the one exception; §6a: a handler gets the `ToolResources` in place of the database session (T-198, T-223, MEMORY D-333) |

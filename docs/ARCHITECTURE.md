@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.31
+**Document Version:** 1.32
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -171,7 +171,8 @@ server_side/
 │   ├── tool_registry.py              # Collects the AI tools from the features' tools.py, each marked public or user_scoped; gives each step its tool list and the MCP server only the public tools; no service imports it (§7.11)
 │   ├── core/                         # Cross-cutting, no business logic
 │   │   ├── config.py                 # Settings from environment variables
-│   │   ├── database.py               # Async engine, session, Base
+│   │   ├── database.py               # Async engine, session, Base; read-only snapshot, and a short own transaction with a lock limit
+│   │   ├── search_rules.py           # SearchRules: the numbers of the search in the sources, for knowledge and for the AI tools (MEMORY D-333)
 │   │   ├── background_work.py        # Steps of background work on one row: claim with lock and start count, work, final failure (§7.9)
 │   │   ├── security.py               # Supabase JWT verification, MFA level check, admin session age
 │   │   ├── encryption.py             # AES-256-GCM with key versions; identity HMAC (SECURITY §5)
@@ -211,7 +212,7 @@ server_side/
 │   │   │   ├── client.py             # Model selection, fallback, token usage
 │   │   │   ├── prompt_files.py       # Loads a prompt file by step and version (RAG §7.1)
 │   │   │   ├── prompt_building.py    # Builds the user message and the tool results as data blocks and escapes untrusted text (RAG §7.2)
-│   │   │   ├── tools.py              # Tool definition (name, description, input class, mark, handler), ToolScope, run_tool (the only way to run a tool), StepTools (the tools of one step)
+│   │   │   ├── tools.py              # Tool definition (name, description, input class, marks, handler), ToolScope with the token payer, ToolResources, run_tool (the only way to run a tool), StepTools (the tools of one step)
 │   │   │   ├── tool_calling.py       # Tool-calling loop: model asks for a tool → handler runs → result back → final answer (max rounds)
 │   │   │   └── prompts/              # Prompt templates
 │   │   ├── embeddings/               # Vectors for texts behind one interface (T-182, T-183)
@@ -293,7 +294,7 @@ features/letters/
 └── tools.py           # AI tools of this feature: definitions and handlers that call this feature's service
 ```
 
-The `knowledge/` feature additionally contains `embedding.py`, `retrieval.py` and the steps from a page to its chunks. These steps are plain, synchronous functions without database and settings, so the caller runs them in a thread. `text_blocks.py` is their common form: headings, paragraphs, lists and tables in reading order. `html_extraction.py` (with `html_page_preparation.py` and `html_block_reading.py`) reads a page into blocks, `pdf_extraction.py` reads the text of each page of a PDF with the reader and the budget of `core/pdf_checks.py` and limits of its own (MEMORY D-079), `text_cleaning.py` cleans blocks, texts and PDF pages, `plain_text_blocks.py` finds the blocks of a plain text, and `text_chunking.py` (with `german_sentences.py`) builds the chunks and their header (MEMORY D-078). `embedding.py` is asynchronous: it builds the batches for chunks and queries, calls the provider and checks each answer, without the database (MEMORY D-079). `document_reading.py` puts the steps for one document together and builds the hash, also without the database. `ingestion_service.py` leads a whole indexing: it scans before it reads, checks what has changed and saves everything in one transaction (MEMORY D-330). `retrieval.py` has the one search function for the letter pipeline and the tool; it opens its own short read-only transactions with `open_read_only_snapshot` of `core/database.py`, and its SQL is in the repository (MEMORY D-332). Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218). The global settings have their own module too, `application_settings_service.py`: the admin routes and the job for the next crawl (T-192) read the re-crawl interval there, with one default of 30 days (MEMORY D-219).
+The `knowledge/` feature additionally contains `embedding.py`, `retrieval.py` and the steps from a page to its chunks. These steps are plain, synchronous functions without database and settings, so the caller runs them in a thread. `text_blocks.py` is their common form: headings, paragraphs, lists and tables in reading order. `html_extraction.py` (with `html_page_preparation.py` and `html_block_reading.py`) reads a page into blocks, `pdf_extraction.py` reads the text of each page of a PDF with the reader and the budget of `core/pdf_checks.py` and limits of its own (MEMORY D-079), `text_cleaning.py` cleans blocks, texts and PDF pages, `plain_text_blocks.py` finds the blocks of a plain text, and `text_chunking.py` (with `german_sentences.py`) builds the chunks and their header (MEMORY D-078). `embedding.py` is asynchronous: it builds the batches for chunks and queries, calls the provider and checks each answer, without the database (MEMORY D-079). `document_reading.py` puts the steps for one document together and builds the hash, also without the database. `ingestion_service.py` leads a whole indexing: it scans before it reads, checks what has changed and saves everything in one transaction (MEMORY D-330). `retrieval.py` has the one search function for the letter pipeline and the tool; it opens its own short read-only transactions with `open_read_only_snapshot` of `core/database.py`, and its SQL is in the repository (MEMORY D-332). Pipeline details: RAG.md. Its part of the service layer that counts sources is a module of its own, `source_count_service.py`: `authorities` asks it for the numbers of the admin list, and the other knowledge services ask `authorities`. The module never imports another feature, so the imports cannot run in a circle; a test checks it (MEMORY D-218). `searchable_source_service.py` is a module of its own for the same reason: it builds the rules for a searchable source and lists these sources for `authorities`, and the test proves that it never reaches `authorities`. `tool_search_service.py` is the search behind the tool `search_official_sources`: only active authorities without a letter, no weak chunks, and it saves its tokens itself (MEMORY D-333). `knowledge/tools.py` and `authorities/tools.py` hold the three public tools. The global settings have their own module too, `application_settings_service.py`: the admin routes and the job for the next crawl (T-192) read the re-crawl interval there, with one default of 30 days (MEMORY D-219).
 
 The `billing/` feature has `overview_service.py` for the page of the plan. It asks `transactions` for the usage, and `transactions` asks `billing/service.py` for the plan, so both in one module would be an import circle (MEMORY D-226).
 
@@ -1485,3 +1486,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-26 | 1.29 | §7.3: 7 days until the next try after a failed run that has used tokens; §12.2: the command is not for a live system before letters have their own worker or queue (T-188, T-190, MEMORY D-331) |
 | 2026-12-26 | 1.30 | §4.2, §4.3: `retrieval.py`, its own read-only transactions, and who records the tokens; §11.1: limits of the four retrieval settings (T-195 – T-197, MEMORY D-332) |
 | 2026-12-26 | 1.31 | §7.11: the letter chat in the table, who pays and the resources of a tool, no lock while the loop runs; §7.12: the MCP parameter `authority_id`, the search tool records its tokens itself; §11.1: limits of `TOOL_SEARCH_RESULTS_LIMIT`, the query limit is a constant (T-198, T-223, MEMORY D-333) |
+| 2026-12-26 | 1.32 | §4.1: `core/search_rules.py`, the own transaction in `core/database.py`, what `integrations/llm/tools.py` holds; §4.2: `searchable_source_service.py`, `tool_search_service.py` and the two `tools.py` files (T-198, T-223, MEMORY D-333) |
