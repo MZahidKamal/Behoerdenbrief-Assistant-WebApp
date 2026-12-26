@@ -1162,7 +1162,8 @@ export interface components {
          * IndexingStatus
          * @description The state of the background work on a source (DATA_MODEL §11).
          *
-         *     The search uses only sources that are `INDEXED` (RAG §6.1).
+         *     The status alone never hides a source from the search: its good chunks stay
+         *     while it is read again, and after most failures (RAG §6.1).
          * @enum {string}
          */
         IndexingStatus: "pending" | "processing" | "indexed" | "failed";

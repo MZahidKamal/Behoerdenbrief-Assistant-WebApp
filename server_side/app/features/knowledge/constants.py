@@ -29,7 +29,8 @@ class KnowledgeSourceType(StrEnum):
 class IndexingStatus(StrEnum):
     """The state of the background work on a source (DATA_MODEL §11).
 
-    The search uses only sources that are `INDEXED` (RAG §6.1).
+    The status alone never hides a source from the search: its good chunks stay
+    while it is read again, and after most failures (RAG §6.1).
     """
 
     PENDING = "pending"
@@ -61,6 +62,13 @@ RECRAWL_INTERVAL_SETTING_KEY = "recrawl_interval_days"
 RECRAWL_INTERVAL_DEFAULT_DAYS = 30
 RECRAWL_INTERVAL_MIN_DAYS = 1
 RECRAWL_INTERVAL_MAX_DAYS = 365
+
+# How old the text of a web page may be in the search. The limit is the larger
+# of the first value and "re-crawl interval + the second value". So a healthy
+# page never disappears, and a broken one has some weeks for new tries. PDF and
+# text sources have no limit, because only an admin changes them (RAG §6.1).
+MIN_WEB_PAGE_AGE_LIMIT: Final = timedelta(days=60)
+WEB_PAGE_AGE_RESERVE: Final = timedelta(days=30)
 
 # The longest PDF of a source. Official brochures are much longer than a
 # letter, which has at most 10 pages (API_DESIGN §5.3, MEMORY D-220).

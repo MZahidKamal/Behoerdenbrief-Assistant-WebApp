@@ -52,9 +52,16 @@ def clean_search_queries(search_queries: Sequence[str]) -> list[str]:
 
 
 def _clean_search_query(search_query: str) -> str:
-    # NFKC first: it turns full-width digits, digits in circles and special
-    # spaces into the usual ones.
-    query = _tidy_spaces(unicodedata.normalize("NFKC", search_query))
+    # Control characters and halves of a character ("surrogates") become spaces.
+    # The database refuses some of them, and the error text of its driver would
+    # then show the whole query.
+    query = "".join(
+        " " if unicodedata.category(character) in {"Cc", "Cs"} else character
+        for character in search_query
+    )
+    # NFKC comes before the numbers: it turns full-width digits, digits in
+    # circles and special spaces into the usual ones.
+    query = _tidy_spaces(unicodedata.normalize("NFKC", query))
     query = _LONG_NUMBER.sub(" ", query)
     query = _WORD_WITH_MANY_DIGITS.sub(" ", query)
     return _tidy_spaces(query)

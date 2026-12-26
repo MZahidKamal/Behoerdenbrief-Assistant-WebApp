@@ -284,6 +284,15 @@ class Settings(BaseSettings):
         chunk_overlap_tokens: How much of the chunk before is repeated at
             most. Optional, the default is 75. Must be smaller than
             `chunk_target_tokens`; 0 turns the overlap off.
+        retrieval_top_k: How many chunks the search for a letter gives (RAG
+            §6.1). Optional, the default is 6. From 1 to 50.
+        retrieval_candidates_per_method: How many chunks each query gets from
+            each of the two searches. Optional, the default is 20. Must not be
+            smaller than `retrieval_top_k`, and at most 200.
+        rrf_k: The constant of the fusion. A larger value makes the first
+            places less important. Optional, the default is 60. From 1 to 1000.
+        retrieval_min_similarity: Below this similarity of the best chunk, the
+            search is weak. Optional, the default is 0.50. From 0 to 1.
     """
 
     model_config = SettingsConfigDict(
@@ -380,6 +389,17 @@ class Settings(BaseSettings):
     chunk_max_tokens: int = Field(default=800, gt=0, le=1900)
     chunk_target_tokens: int = Field(default=500, gt=0, validate_default=True)
     chunk_overlap_tokens: int = Field(default=75, ge=0, validate_default=True)
+    # The top comes first, so the candidates can be compared with it.
+    retrieval_top_k: int = Field(default=6, ge=1, le=50)
+    retrieval_candidates_per_method: int = Field(
+        default=20, ge=1, le=200, validate_default=True
+    )
+    rrf_k: int = Field(default=60, ge=1, le=1000)
+    # `nan` must be refused: every comparison with it is false, so no search
+    # would ever be weak.
+    retrieval_min_similarity: float = Field(
+        default=0.5, ge=0, le=1, allow_inf_nan=False
+    )
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -1019,6 +1039,29 @@ class Settings(BaseSettings):
         if target_tokens is not None and overlap_tokens >= target_tokens:
             raise ValueError("must be smaller than CHUNK_TARGET_TOKENS")
         return overlap_tokens
+
+    @field_validator("retrieval_candidates_per_method")
+    @classmethod
+    def check_retrieval_candidates_per_method(
+        cls, candidates: int, information: ValidationInfo
+    ) -> int:
+        """Check that one search can already give all chunks that are wanted.
+
+        Args:
+            candidates: How many chunks each query gets from each search.
+            information: The fields that Pydantic has already checked. The
+                top comes before this field, so it is there when valid.
+
+        Returns:
+            The same number.
+
+        Raises:
+            ValueError: There are fewer candidates than wanted chunks.
+        """
+        top_k = information.data.get("retrieval_top_k")
+        if top_k is not None and candidates < top_k:
+            raise ValueError("must not be smaller than RETRIEVAL_TOP_K")
+        return candidates
 
     @field_validator("llm_provider")
     @classmethod

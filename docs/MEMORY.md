@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.22
+**Document Version:** 2.24
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1326,12 +1326,34 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Old text of DATA_MODEL §12 corrected: `recrawl_due_sources` does not start seeded sources, because `pending` belongs to the job for stuck work.
 - Missing test of the last review added: a database connection that is lost during the save, after paid embeddings, leads to a new try.
 - Known limits, cost: the 7 days follow the tokens of the last try of a run; tokens of an earlier try that was repeated stand only in the log, and after the time limit of the whole task or a worker that dies again and again nobody knows them, so these wait 1 day; at most 120 web pages are read again in one day; tokens are lost when the commit itself fails.
+- Accepted (reviewer): the gap in the 7 days rule (only the tokens of the last try count). T-193 looks at it again when real sources show the real cost.
 - Known limits, worker: after `reindex_all_sources`, up to 100 sources stand in the queue before the next letter. So the command must not be used on a live system before letters have their own worker or queue (T-219, K-98); its help text and the README say so.
 - Known limits, content: an infected linked PDF keeps its old chunks when the whole run then fails for good; kept PDFs keep the old chunk sizes for up to 30 days.
 - Known limits, files: when the brake stops the job, it stays stopped until a person looks; with fewer than 4 files there is no check of the share.
 - Reason: Decisions in the task prompt, the measurement of the storage and the tests of the package.
 - Alternatives (all not chosen): Q1 files: a task with new tries for each deleted file; Q2 change of the model: only clearing `content_hash` by hand; Q3 age limit of a URL source: always 60 days.
 - Details: RAG §4, §6.1, §10; ARCHITECTURE §4.3, §7.3, §7.9; API_DESIGN §5.3; DATA_MODEL §3.3, §3.10, §5, §12; SECURITY §7, §8; README; TASKS T-149, T-187 – T-190, T-192, T-195, T-201, T-219; MEMORY D-212, D-220, D-273, D-274, D-330, K-98, K-120
+
+#### D-332 · 2026-12-26 · T-195, T-196, T-197: the search in the knowledge sources
+- Decision (reviewer), full-text search: one matching word is enough. The German stems of a query are joined with OR; quotes, minus and "or" are normal text; only stop words find nothing.
+- Decision (reviewer), ranking: more different words come before one repeated word. Measured with the query of RAG §6.1: `ts_rank_cd` gives one word 40 times 4.0 and four different words 0.4; `ts_rank` gives 0.025 and 0.061. So `ts_rank`, option 0. The options 1, 2, 8 and 16 put a short chunk with two words before a long chunk with four.
+- Decision (reviewer), vector search: exact, inside the authority, in a materialized CTE, so Postgres cannot choose the HNSW index. No migration (K-121).
+- Measured on the local Postgres 17.12 (pgvector 0.8.2, TestDB, 16,000 near chunks of another authority): a search made to use HNSW gives 0 of 20 rows, the exact one 20 of 20. Median of the exact vector search: 2.4 ms for 200 chunks, 13.4 ms for 5,000, 38.8 ms for 16,000; of the full-text search: 3.1, 6.8 and 18.3 ms.
+- Decision (reviewer), searchable source: the rules of K-120, built in one place for both searches and for the question "has a searchable source". The status never hides a source.
+- Decision (reviewer), result: RRF over all lists (k = 60, first rank 1); the same content takes one place, and the better score stays; the chunks of one source stand together, the source with the best chunk first.
+- Decision (reviewer), weak: the best similarity over all queries counts, also for chunks of the full-text search. Exactly at the limit is not weak. A weak search still gives its chunks.
+- Decision (reviewer), no embedding call without a query or a searchable source. The search counts tokens (`used_tokens`), and the caller records them (T-198, T-229).
+- Built, transactions: the search opens its own short read-only transactions, none during the provider call. Search and load use one snapshot (REPEATABLE READ), so a chunk that is deleted between them breaks nothing. The caller needs a session factory and holds no lock.
+- Built, order of equal values: similarity, title, address, position, and the id only at the very end.
+- Built, privacy: the error text of asyncpg can hold a query with a lone surrogate, and `hide_parameters` does not stop this. So `clean_search_queries` turns control characters and surrogates into spaces, and raw text is never read as a tsquery.
+- Known limit, compound words: "Familienversicherungsfragebogen" does not match "Fragebogen" in the full-text search. The vector search must cover it.
+- Known limits, ranking: two words that are repeated about 20 times each come before three words that stand there once (0.0485 and 0.0456). Accepted (reviewer): the vector search and the fusion balance it, and the evaluation looks at it. Many chunks with the same content use up places of the 20 candidates.
+- Decision (reviewer), too long query: the search keeps refusing it with the error of the provider and never cuts. T-222 limits the length of each query, and T-198 has its own limit already (500 characters).
+- Decision (reviewer), session factory: T-198 decides how a tool gets it, and T-229 does the same for the worker step. The search keeps its own short transactions.
+- 0.50 is only a start value; T-193 and the evaluation (RAG §9) set the real one.
+- Reason: Decisions in the task prompt, the measurements above and the tests of the package.
+- Alternatives (all not chosen): Q1 transaction: the session of the caller, or one very large SQL statement; Q2 equal values: the id alone, or `created_at`; Q3 characters that no database text can hold: an error; Q4 too long query: cut it.
+- Details: RAG §6.1, §8.2, §9.5; ARCHITECTURE §4.3, §11.1; TASKS T-193, T-195 – T-198, T-223, T-229; MEMORY D-330, D-331, K-120, K-121
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2446,7 +2468,8 @@ Status: `open` until checked; then `done` with result and date.
 | K-117 | The HTML, PNG and JPG of the ERD (`docs/ERD/`) are older than the `.drawio` file since T-461, and `letters.work_start_count` is missing in the drawing | Open. Both are corrected together at the next larger change of the tables or before the launch. DATA_MODEL §3.5 is complete |
 | K-118 | Two of the three seed PDFs, Merkblatt Kindergeld and Merkblatt Kinderzuschlag, are encrypted (AES-256) with an empty password and forbid copying. Everybody can open them, but D-213 refuses every encrypted PDF, so both sources would fail. Seen on 2026-12-26 with the files of RAG §3.2 (T-178, D-079) | Decided on 2026-12-26 (D-079): encrypted PDFs stay refused, also with an empty password, and D-213 does not change. T-192 takes this content from the official web pages of the Familienkasse, or as a text block when a page does not have it |
 | K-119 | A table in a PDF that is written column by column loses its rows, because the text comes in the order in which the PDF writes it (T-178, D-079). An amount can then stand beside the wrong household size. This is worse than a missing text, because the answer can then be wrong, and nobody sees it | Open. Before the launch: compare the tables of each real seed PDF with the text we store. When they do not fit, use a web page or a text block for this content |
-| K-120 | Which sources the search uses (T-184, D-330). With the older rule, only `indexed` sources, a source with good chunks was invisible while it was read again and after a failed crawl | Decided on 2026-12-26 (reviewer), T-195 builds it. The search uses the chunks of a source when all of these are true: (1) it has chunks; the status alone does not hide it; (2) its `error_code` is not `malware_detected`, because an infected official page may be taken over, so nothing of it is shown until a good run; (3) for a URL source, `last_indexed_at` is at most 60 days old (a named constant), because a rule can have changed or the page can be gone. PDF and text sources have no such limit, because only an admin changes them. Both open points are closed with D-331 (2026-12-26): the age limit is the larger of 60 days and "re-crawl interval + 30 days", so a healthy source never disappears; and an infected source loses its chunks at once, so (1) already hides it, also while it is indexed again. New rule (4): the `embedding_model` of the source is the current model. Not chosen: only `indexed` sources; all chunks without a limit; a column of its own for "usable" |
+| K-120 | Which sources the search uses (T-184, D-330). With the older rule, only `indexed` sources, a source with good chunks was invisible while it was read again and after a failed crawl | Decided on 2026-12-26 (reviewer), T-195 builds it. The search uses the chunks of a source when all of these are true: (1) it has chunks; the status alone does not hide it; (2) its `error_code` is not `malware_detected`, because an infected official page may be taken over, so nothing of it is shown until a good run; (3) for a URL source, `last_indexed_at` is at most 60 days old (a named constant), because a rule can have changed or the page can be gone. PDF and text sources have no such limit, because only an admin changes them. Both open points are closed with D-331 (2026-12-26): the age limit is the larger of 60 days and "re-crawl interval + 30 days", so a healthy source never disappears; and an infected source loses its chunks at once, so (1) already hides it, also while it is indexed again. New rule (4): the `embedding_model` of the source is the current model. Not chosen: only `indexed` sources; all chunks without a limit; a column of its own for "usable". Done: built in T-195 (2026-12-26) |
+| K-121 | The HNSW index `ix_knowledge_chunks_embedding` is not used by the search (T-195, D-332) | Open. The index stays, no migration. Look at it again when one authority has more than about 20,000 chunks |
 
 ## 4. Models and Evaluation Results
 
@@ -2727,3 +2750,5 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.20 | K-120 decided (chunks, no malware, 60 days for URL sources); D-330: five points confirmed; K-98: memory of the worker with two hostile sources |
 | 2026-12-26 | 2.21 | D-331 (re-crawl, re-index, model of the vectors, infected sources, files without a row, T-187 – T-190); K-120: both open points closed, rule (4) new; K-98: letters need their own worker process or queue |
 | 2026-12-26 | 2.22 | D-331: seven points confirmed, 7 days after every failed run that has used tokens, `reindex_all_sources` not on a live system before letters have their own worker or queue; the same in K-98 |
+| 2026-12-26 | 2.23 | D-332 (the search in the knowledge sources, T-195 – T-197); D-331: the gap in the 7 days rule is accepted; K-120 done; K-121 new (the HNSW index is not used) |
+| 2026-12-26 | 2.24 | D-332: who limits the length of a query, who decides about the session factory, and the ranking edge is accepted |

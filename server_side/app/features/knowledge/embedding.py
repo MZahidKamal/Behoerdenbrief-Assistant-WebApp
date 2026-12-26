@@ -138,7 +138,11 @@ async def embed_chunks(
 
 
 async def embed_queries(
-    provider: EmbeddingProvider, model_name: str, queries: Sequence[str]
+    provider: EmbeddingProvider,
+    model_name: str,
+    queries: Sequence[str],
+    *,
+    used_tokens: UsedTokens | None = None,
 ) -> EmbeddedTexts:
     """Embed the search queries of one letter (RAG §6.1).
 
@@ -146,6 +150,8 @@ async def embed_queries(
         provider: The embedding provider.
         model_name: The embedding model. It must be the one of the chunks.
         queries: The checked queries. An empty list makes no call.
+        used_tokens: Gets the tokens of every answer at once, so the caller
+            knows them also after an error.
 
     Returns:
         One vector for each query, in the same order, and the tokens.
@@ -158,7 +164,11 @@ async def embed_queries(
     """
     texts = [EmbeddingText(text=query) for query in queries]
     return await _embed(
-        provider, model_name, EmbeddingTaskType.RETRIEVAL_QUERY, texts, UsedTokens()
+        provider,
+        model_name,
+        EmbeddingTaskType.RETRIEVAL_QUERY,
+        texts,
+        used_tokens or UsedTokens(),
     )
 
 

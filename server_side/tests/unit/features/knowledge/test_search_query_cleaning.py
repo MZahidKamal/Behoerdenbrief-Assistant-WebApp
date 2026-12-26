@@ -100,6 +100,20 @@ def test_clean_queries_tidies_the_spaces() -> None:
     assert clean_search_queries(["  Kindergeld \n\t Antrag  "]) == ["Kindergeld Antrag"]
 
 
+@pytest.mark.parametrize("code_point", [0x00, 0x07, 0x7F, 0xD800, 0xDFFF], ids=hex)
+def test_clean_queries_removes_characters_that_no_database_takes(
+    code_point: int,
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # The error text of the database driver would show the whole query. And a
+    # long number must not hide behind such a character.
+    character = chr(code_point)
+    search_queries = [f"Kindergeld{character}Antrag", f"Nummer 123{character}4567"]
+
+    assert clean_search_queries(search_queries) == ["Kindergeld Antrag", "Nummer"]
+
+
 @pytest.mark.parametrize(
     "search_query",
     ["", "   ", "123456", "§ 28", "2026", "12.03.2026.", "DE893704004405320130", "?!"],

@@ -21,7 +21,9 @@ class KnowledgeSourceCounts:
 
     Attributes:
         source_count: All sources, whatever their status.
-        indexed_source_count: Only the sources that the search can use.
+        indexed_source_count: Only the sources with the status `indexed`. The
+            search has rules of its own: it can also use a source with another
+            status, and it leaves out an indexed one that is too old (RAG §6.1).
     """
 
     source_count: int

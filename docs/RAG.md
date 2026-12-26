@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.24
+**Document Version:** 0.25
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -281,15 +281,17 @@ Runs inside `process_letter` (step 3), after the authority is known. The same se
 | Step | Rule |
 |---|---|
 | 1. Queries | From letter reading: 2–3 **German** queries describing the letter's topic and request (e.g., "Fragebogen Familienversicherung Frist Rücksendung"). Names, addresses, numbers and dates of the user are **not** allowed (prompt rule + validation). The validation (`clean_search_queries`, MEMORY D-220) removes numbers with more than 4 digits, also with spaces, dots, slashes or dashes between them, together with the letters that touch them. It counts the digits of every script, and it drops repeated queries and queries without a letter. "§ 28", "SGB 5" and "2026" stay. It cannot find names or addresses; only the prompt rule keeps these out. The validated queries are stored encrypted in `letters.search_queries_encrypted` |
-| 2. Vector search | Each query embedded with `RETRIEVAL_QUERY`; cosine distance (`<=>`) on `knowledge_chunks.embedding`; `RETRIEVAL_CANDIDATES_PER_METHOD` (20) per query; tokens recorded as `retrieval_query` on the transaction |
-| 3. Full-text search | Each query against the German full-text column with `websearch_to_tsquery('german', …)`, ranked by `ts_rank_cd`; 20 per query |
+| 2. Vector search | Each query embedded with `RETRIEVAL_QUERY`; cosine distance (`<=>`) on `knowledge_chunks.embedding`; `RETRIEVAL_CANDIDATES_PER_METHOD` (20) per query. The search is **exact**: it measures every searchable chunk of the authority and never uses the HNSW index (below). Without a query or without a searchable source there is no embedding call. The search only counts the tokens; the caller records them as `retrieval_query` on the transaction, also when the search ends with an error |
+| 3. Full-text search | Each query against the German full-text column; 20 per query. **One matching word is enough**: the German word stems of the query are joined with OR (`websearch_to_tsquery` would want all words). Quotes, minus and "or" are normal text. Ranked by `ts_rank` without an option for the length, so a chunk with more different words comes before a chunk that repeats one word. A query with only words such as "der" and "und" finds nothing. Known limit: a German compound word is one word for Postgres, so "Familienversicherungsfragebogen" does not match "Fragebogen"; the vector search must cover this (MEMORY D-332) |
 | Filter (steps 2 and 3) | Chunk's source belongs to the letter's `authority_id` (the recognised authority, or the one the user changed it to) and is a **searchable source** (below) |
-| 4. Fusion | **Reciprocal Rank Fusion** over all result lists: score = Σ 1 / (`RRF_K` + rank), `RRF_K = 60`, rank starting at 1 |
-| 5. Select | Top **6** unique chunks (`RETRIEVAL_TOP_K`); in the prompt, chunks of the same source are given in reading order |
-| 6. Weak retrieval | Similarity = 1 − cosine distance. If the best similarity of the selected chunks is below `RETRIEVAL_MIN_SIMILARITY` (initial 0.50, calibrated in §9), **or** the authority has no searchable source, retrieval is **weak** (§8.2) |
+| 4. Fusion | **Reciprocal Rank Fusion** over all result lists: score = Σ 1 / (`RRF_K` + rank), `RRF_K = 60`, rank starting at 1. Equal scores are ordered by similarity, then by title, address and position, so the same data always gives the same result |
+| 5. Select | Top **6** chunks (`RETRIEVAL_TOP_K`). Exactly the same content takes only one place, because two sources can link the same PDF; the chunk with the better score stays. The chunks of one source stand together in reading order, and the source with the best chunk comes first |
+| 6. Weak retrieval | Similarity = 1 − cosine distance to the nearest query; a chunk that only the full-text search found gets its real similarity too. A value exactly at the limit is not weak, and a weak search still gives its chunks: the caller decides (§8.2). If the best similarity of the selected chunks is below `RETRIEVAL_MIN_SIMILARITY` (initial 0.50, calibrated in §9), **or** the authority has no searchable source, retrieval is **weak** (§8.2) |
 | No reranking | Hybrid + RRF only; a reranker is considered only if the evaluation fails retrieval targets |
 
-HNSW index parameters: `m = 16`, `ef_construction = 64`; query `ef_search = 40` (pgvector defaults; changed only if evaluation shows misses).
+**The HNSW index is not used** (`m = 16`, `ef_construction = 64`). It looks at the chunks of all authorities first and filters then, so it can miss the chunks of a small authority: beside 16,000 near chunks of another authority, a search that was made to use the index gave 0 of 20 rows. The exact search needs about 13 ms for 5,000 chunks and 39 ms for 16,000 (local Postgres 17, MEMORY D-332). The index stays in the database and is looked at again when one authority has more than about 20,000 chunks (MEMORY K-121).
+
+**Transactions:** the search opens two short read-only transactions of its own, one before and one after the embedding call, so none of them is open while the provider works. Everything after the call is read in one snapshot: a source that is indexed again at this moment gives its old chunks completely, or its new ones, or none. The caller must have no transaction with a lock open during the search, and the search does not see rows that the caller has not committed.
 
 **Searchable source** (MEMORY K-120, built in T-195): the search uses the chunks of a source when all of these are true:
 
@@ -597,8 +599,9 @@ Run in CI with the fake LLM and fake embedding adapters (ARCHITECTURE §9). RAG-
 
 - Chunking: section boundaries, legal paragraphs kept whole, maximum size, overlap.
 - Query validation: long digit sequences removed, empty queries dropped.
-- RRF: known rank lists give the expected order; authority filter, and each rule for a searchable source.
-- Weak retrieval: low similarity and "no searchable source" both mark weak.
+- RRF: known rank lists give the expected order; authority filter, and each rule for a searchable source, just inside and just outside its limit.
+- Search on a real Postgres: a chunk with only some words of the query is found; every sign in a query is normal text; all 20 candidates come beside many near chunks of another authority; a random test compares the search with a simple model in plain Python.
+- Weak retrieval: low similarity and "no searchable source" both mark weak; a similarity exactly at the limit does not.
 - Chunk reuse: missing chunk triggers a new retrieval with the stored queries.
 - Guardrails: each row of §8.1.
 - Prompt building: untrusted text only inside blocks, escaping, last 10 chat messages only.
@@ -673,3 +676,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.22 | §6.1: which sources are searchable (chunks, no malware, 60 days for URL sources) in place of the status `indexed`; §6.3, §7.8, §7.10, §9.5 and §10 use the same rule (T-195, MEMORY K-120) |
 | 2026-12-26 | 0.23 | §4: the model belongs to the change check, a linked PDF is kept for at most 30 days, an infected source loses its chunks, the next try after a failure; §6.1: only vectors of the current model, and the age limit of a URL source follows the re-crawl interval; §10: the hourly job, `reindex` and the command (T-187 – T-190, MEMORY D-331, K-120) |
 | 2026-12-26 | 0.24 | §4, §10: 7 days until the next try after every failed run that has used tokens; §10: `reindex_all_sources` is not for a live system before letters have their own worker or queue (T-188, T-190, MEMORY D-331) |
+| 2026-12-26 | 0.25 | §6.1: the vector search is exact and does not use the HNSW index, one matching word is enough for the full-text search (`ts_rank`), order of equal scores, the same content once, similarity of every chunk, transactions; §9.5: tests on a real Postgres (T-195 – T-197, MEMORY D-332, K-121) |
