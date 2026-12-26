@@ -300,6 +300,23 @@ class LetterTranslationResult(HiddenValuesModel):
     paragraphs: tuple[LetterTranslationParagraph, ...]
 
 
+class AuthorityRecognitionResult(HiddenValuesModel):
+    """The checked answer about the authority of a letter (RAG §7.9).
+
+    Attributes:
+        authority_id: An id that `list_authorities` gave, or `None` when no
+            supported authority wrote the letter.
+        confidence_level: How sure the model is. It has a meaning only with an
+            authority.
+        reason: Why the model chose this, only for the evaluation. It is never
+            stored, logged or shown.
+    """
+
+    authority_id: UUID | None
+    confidence_level: AuthorityRecognitionConfidence
+    reason: str | None
+
+
 # The classes below are the form that the model must write. Their docstrings
 # and descriptions go to the model inside the JSON schema.
 
@@ -442,4 +459,31 @@ class LetterTranslationAnswer(LlmAnswer):
 
     paragraphs: list[TranslationParagraphAnswer] = Field(
         description="All paragraphs in the order of the letter."
+    )
+
+
+class AuthorityRecognitionAnswer(LlmAnswer):
+    """Which supported authority wrote the letter."""
+
+    # No default value: `null` ends the letter for good, so a missing value must
+    # never look like `null`.
+    authority_id: str | None = Field(
+        description="An id from the result of list_authorities, or null when no "
+        "authority of the list wrote the letter."
+    )
+    confidence_level: Annotated[
+        str | None,
+        WithJsonSchema(
+            {
+                "type": "string",
+                "enum": [level.value for level in AuthorityRecognitionConfidence],
+            }
+        ),
+    ] = Field(
+        default=None,
+        description="low when two authorities of the list still fit, else high.",
+    )
+    reason: str | None = Field(
+        default=None,
+        description="One short sentence: which name or topic decided it.",
     )

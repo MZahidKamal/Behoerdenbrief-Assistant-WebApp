@@ -241,6 +241,18 @@ TRANSLATION_TEMPERATURE: Final = 0.1
 # allow. T-150 and T-151 measure it with real models.
 TRANSLATION_MAX_OUTPUT_TOKENS: Final = 64_000
 
+# The recognition of the authority (RAG §7.8, §7.9). Without exactly these two
+# tools, the model could not find out which authorities the app supports.
+AUTHORITY_RECOGNITION_TOOL_NAMES: Final = frozenset(
+    {"list_authorities", "get_authority_details"}
+)
+# One or two short sentences. Nobody shows, stores or logs them.
+MAX_RECOGNITION_REASON_CHARACTERS: Final = 300
+AUTHORITY_RECOGNITION_TEMPERATURE: Final = 0.1
+# The answer itself has less than 300 tokens. The rest is for the hidden
+# thinking of one round, which counts too.
+AUTHORITY_RECOGNITION_MAX_OUTPUT_TOKENS: Final = 8_000
+
 
 class ExplanationConfidenceLevel(StrEnum):
     """How sure the AI is about its explanation of a letter (RAG §8.2)."""
