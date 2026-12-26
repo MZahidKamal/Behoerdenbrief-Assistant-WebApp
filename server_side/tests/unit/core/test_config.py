@@ -57,6 +57,7 @@ SETTING_NAMES = [
     "RETRIEVAL_CANDIDATES_PER_METHOD",
     "RRF_K",
     "RETRIEVAL_MIN_SIMILARITY",
+    "TOOL_SEARCH_RESULTS_LIMIT",
 ]
 
 # An invented address for the required FRONTEND_BASE_URL.
@@ -1909,6 +1910,43 @@ def test_load_settings_refuses_wrong_retrieval_settings(
 
     # Act and assert: the message names the setting.
     with pytest.raises(InvalidSettingsError, match=wrong_setting):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize(
+    ("saved_value", "loaded_value"),
+    # Without the variable the default holds, so no environment file must change.
+    [(None, 4), ("1", 1), ("20", 20)],
+)
+def test_load_settings_reads_the_results_limit_of_the_search_tool(
+    monkeypatch: pytest.MonkeyPatch, saved_value: str | None, loaded_value: int
+) -> None:
+    allure.dynamic.story("RAG §6.3")
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    if saved_value is not None:
+        monkeypatch.setenv("TOOL_SEARCH_RESULTS_LIMIT", saved_value)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.tool_search_results_limit == loaded_value
+
+
+@pytest.mark.parametrize("wrong_value", ["0", "21", "-1", "4.5", "four"])
+def test_load_settings_refuses_a_wrong_results_limit_of_the_search_tool(
+    monkeypatch: pytest.MonkeyPatch, wrong_value: str
+) -> None:
+    allure.dynamic.story("RAG §6.3")
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("TOOL_SEARCH_RESULTS_LIMIT", wrong_value)
+
+    # Act and assert: the message names the setting.
+    with pytest.raises(InvalidSettingsError, match="TOOL_SEARCH_RESULTS_LIMIT"):
         load_settings(environment_file=None)
 
 

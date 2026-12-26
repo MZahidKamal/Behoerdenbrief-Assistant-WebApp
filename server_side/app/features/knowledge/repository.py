@@ -743,14 +743,15 @@ class SearchScope:
     """Which chunks a search may use (RAG §6.1, "Searchable source").
 
     Attributes:
-        authority_id: Only the chunks of this authority.
+        authority_id: Only the chunks of this authority. An MCP client can send
+            it, so `repr` does not show it (SECURITY §15).
         embedding_model_name: The full name of the current embedding model.
             Vectors of two models cannot be compared.
         oldest_web_page_time: A web page that was indexed before this time is
             too old to trust.
     """
 
-    authority_id: UUID
+    authority_id: UUID = field(repr=False)
     embedding_model_name: str
     oldest_web_page_time: datetime
 
@@ -835,6 +836,33 @@ async def has_searchable_chunk(
     searchable_chunks = _keep_searchable_chunks(select(KnowledgeChunk.id), search_scope)
     result = await database_session.execute(select(searchable_chunks.exists()))
     return result.scalar_one()
+
+
+async def list_searchable_sources(
+    database_session: AsyncSession, search_scope: SearchScope
+) -> list[tuple[str, str | None]]:
+    """List the sources with at least one searchable chunk (RAG §6.1).
+
+    Args:
+        database_session: The session of the caller.
+        search_scope: The authority and the rules.
+
+    Returns:
+        Title and address of each source, sorted by both.
+    """
+    # The join gives one row for each chunk, and the group makes one of them.
+    # The id is the group, because two sources can have the same title.
+    result = await database_session.execute(
+        _keep_searchable_chunks(
+            select(KnowledgeSource.title, KnowledgeSource.source_url), search_scope
+        )
+        .group_by(KnowledgeSource.id)
+        .order_by(
+            collate(KnowledgeSource.title, "C"),
+            collate(func.coalesce(KnowledgeSource.source_url, ""), "C"),
+        )
+    )
+    return [(title, source_url) for title, source_url in result]
 
 
 async def find_nearest_chunks(

@@ -16,8 +16,8 @@ import allure
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.search_rules import SearchRules
 from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
-from app.features.knowledge.retrieval import SearchRules
 from tests.support.database_rows import add_new_authority
 from tests.support.knowledge_search import (
     ANSWER_TOKENS,

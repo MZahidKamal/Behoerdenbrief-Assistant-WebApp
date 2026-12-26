@@ -14,6 +14,8 @@ from collections.abc import Iterable, Mapping
 from types import ModuleType
 from typing import Final
 
+from app.features.authorities import tools as authorities_tools
+from app.features.knowledge import tools as knowledge_tools
 from app.integrations.llm.prompt_files import PromptStep
 from app.integrations.llm.tools import (
     AnyToolDefinition,
@@ -24,10 +26,16 @@ from app.integrations.llm.tools import (
 )
 
 # The `tools.py` of every feature with tools. A test finds a missing one.
-TOOL_MODULES: Final[tuple[ModuleType, ...]] = ()
+TOOL_MODULES: Final[tuple[ModuleType, ...]] = (authorities_tools, knowledge_tools)
 
 # The tools of each step (SECURITY §10a.1). A step that is not here has none.
-TOOL_NAMES_BY_STEP: Final[Mapping[PromptStep, tuple[str, ...]]] = {}
+# The two chats get `get_letter_details` and the reply chat also
+# `update_reply_preview` with T-254.
+TOOL_NAMES_BY_STEP: Final[Mapping[PromptStep, tuple[str, ...]]] = {
+    PromptStep.AUTHORITY_RECOGNITION: ("list_authorities", "get_authority_details"),
+    PromptStep.REPLY_CHAT_ANSWER: ("search_official_sources",),
+    PromptStep.EXPLANATION_CHAT: ("search_official_sources",),
+}
 
 
 class ToolRegistry:

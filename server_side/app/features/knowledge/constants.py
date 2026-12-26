@@ -70,6 +70,16 @@ RECRAWL_INTERVAL_MAX_DAYS = 365
 MIN_WEB_PAGE_AGE_LIMIT: Final = timedelta(days=60)
 WEB_PAGE_AGE_RESERVE: Final = timedelta(days=30)
 
+# The longest query that a model or an MCP client can send to the search tool.
+# It is a security rule and no setting, and the model reads it in the JSON
+# schema of the tool (SECURITY §10a, MEMORY D-333).
+TOOL_SEARCH_QUERY_MAX_CHARACTERS: Final = 500
+
+# How long the search tool waits for a lock when it saves its paid tokens. A
+# caller that holds a lock on the transaction row waits for the tool itself, so
+# without this limit both would wait for ever (MEMORY D-333).
+TOKEN_USAGE_LOCK_TIMEOUT: Final = timedelta(seconds=5)
+
 # The longest PDF of a source. Official brochures are much longer than a
 # letter, which has at most 10 pages (API_DESIGN §5.3, MEMORY D-220).
 MAX_KNOWLEDGE_SOURCE_PDF_PAGES = 500

@@ -10,10 +10,10 @@ import allure
 import pytest
 
 from app.core.config import get_settings
+from app.core.search_rules import SearchRules
 from app.features.knowledge.repository import FoundChunk
 from app.features.knowledge.retrieval import (
     KnowledgeSearchResult,
-    SearchRules,
     fuse_rankings,
     is_weak_retrieval,
     select_best_chunks,

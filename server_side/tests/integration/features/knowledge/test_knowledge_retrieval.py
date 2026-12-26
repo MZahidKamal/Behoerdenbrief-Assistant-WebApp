@@ -17,6 +17,7 @@ from sqlalchemy import Connection, delete, event, text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
+from app.core.search_rules import SearchRules
 from app.features.knowledge import repository
 from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
 from app.features.knowledge.embedding import EmbeddingAnswerInvalidError, UsedTokens
@@ -26,7 +27,7 @@ from app.features.knowledge.models import (
     KnowledgeSource,
 )
 from app.features.knowledge.repository import FoundChunk
-from app.features.knowledge.retrieval import KnowledgeSearchResult, SearchRules
+from app.features.knowledge.retrieval import KnowledgeSearchResult
 from app.integrations.embeddings.base import (
     EmbeddingRequest,
     EmbeddingRequestRefusedError,

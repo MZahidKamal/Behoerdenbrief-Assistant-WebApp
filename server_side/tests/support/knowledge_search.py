@@ -12,15 +12,12 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
 from app.core.database import create_session_factory
+from app.core.search_rules import SearchRules
 from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
 from app.features.knowledge.embedding import UsedTokens
 from app.features.knowledge.models import KnowledgeChunk, KnowledgeSource
 from app.features.knowledge.repository import SearchScope
-from app.features.knowledge.retrieval import (
-    KnowledgeSearchResult,
-    SearchRules,
-    search_knowledge,
-)
+from app.features.knowledge.retrieval import KnowledgeSearchResult, search_knowledge
 from app.integrations.embeddings.base import EmbeddingProvider, EmbeddingResult
 from app.integrations.embeddings.fake import FakeEmbeddingProvider
 from app.integrations.embeddings.model import EmbeddingModel

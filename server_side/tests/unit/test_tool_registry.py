@@ -2,13 +2,13 @@
 
 from pathlib import Path
 from types import ModuleType
+from typing import get_args, get_type_hints
 
 import allure
 import pytest
-from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.integrations.llm.prompt_files import PromptStep
-from app.integrations.llm.tools import run_tool
+from app.integrations.llm.tools import AnyToolDefinition, ToolOutput, run_tool
 from app.tool_registry import (
     TOOL_MODULES,
     ToolRegistry,
@@ -18,6 +18,7 @@ from app.tool_registry import (
 from tests.support.dummy_tools import (
     create_look_up_topic_tool,
     create_read_own_note_tool,
+    create_resources,
     create_scope,
 )
 
@@ -83,7 +84,7 @@ async def test_tool_that_a_step_found_can_be_run() -> None:
 
     tool = step_tools.find_tool("look_up_topic")
     assert tool is not None
-    result = await run_tool(tool, {"topic": "a"}, create_scope(), AsyncSession())
+    result = await run_tool(tool, {"topic": "a"}, create_scope(), create_resources())
 
     assert result.build_text_for_model() == (
         '<tool_result>\n{"text": "Invented rule"}\n</tool_result>'
@@ -148,12 +149,100 @@ def test_collect_tools_finds_every_tool_of_every_module() -> None:
     assert collected_tools == (PUBLIC_TOOL, USER_SCOPED_TOOL)
 
 
-def test_real_registry_has_no_tool_yet() -> None:
-    allure.dynamic.story(REGISTRY_STORY)
+def test_real_registry_gives_each_step_exactly_its_tools() -> None:
+    allure.dynamic.story(SCOPE_STORY)
 
-    # The task that adds the first tool replaces this test.
-    assert tool_registry.get_public_tools() == ()
-    assert all(tool_registry.get_step_tools(step).tools == () for step in PromptStep)
+    tool_names_by_step = {
+        step: [tool.name for tool in step_tools.tools]
+        for step in PromptStep
+        if (step_tools := tool_registry.get_step_tools(step)).tools
+    }
+
+    # A step that is not in this list has no tool.
+    assert tool_names_by_step == {
+        PromptStep.AUTHORITY_RECOGNITION: ["list_authorities", "get_authority_details"],
+        PromptStep.REPLY_CHAT_ANSWER: ["search_official_sources"],
+        PromptStep.EXPLANATION_CHAT: ["search_official_sources"],
+    }
+
+
+def test_real_registry_gives_mcp_exactly_the_three_public_tools() -> None:
+    allure.dynamic.story(MCP_STORY)
+
+    public_tools = tool_registry.get_public_tools()
+
+    assert {tool.name: tool.needs_authority for tool in public_tools} == {
+        "list_authorities": False,
+        "get_authority_details": False,
+        "search_official_sources": True,
+    }
+
+
+def _collect_output_fields(tool: AnyToolDefinition) -> set[str]:
+    # The return type of the handler, without the code `NOT_FOUND`.
+    return_type = get_type_hints(tool.handler)["return"]
+    [output_class] = [
+        option
+        for option in (get_args(return_type) or (return_type,))
+        if isinstance(option, type) and issubclass(option, ToolOutput)
+    ]
+    # The JSON schema also has every inner model.
+    json_schema = output_class.model_json_schema(mode="serialization")
+    model_schemas = {output_class.__name__: json_schema} | json_schema.get("$defs", {})
+    return {
+        f"{model_name}.{field_name}"
+        for model_name, model_schema in model_schemas.items()
+        for field_name in model_schema.get("properties", {})
+    }
+
+
+def test_public_tools_can_give_only_these_public_values() -> None:
+    allure.dynamic.story(MCP_STORY)
+
+    output_fields = {
+        tool.name: _collect_output_fields(tool)
+        for tool in tool_registry.get_public_tools()
+    }
+
+    # Every value is from `authorities`, `knowledge_sources` or
+    # `knowledge_chunks`. A new field needs a look at PRD MC-04 first: nothing
+    # from users, letters or transactions may ever stand here.
+    assert output_fields == {
+        "list_authorities": {
+            "ListAuthoritiesToolOutput.authorities",
+            "ListedAuthority.id",
+            "ListedAuthority.display_name",
+            "ListedAuthority.alternative_names",
+            "ListedAuthority.description",
+        },
+        "get_authority_details": {
+            "GetAuthorityDetailsToolOutput.display_name",
+            "GetAuthorityDetailsToolOutput.alternative_names",
+            "GetAuthorityDetailsToolOutput.description",
+            "GetAuthorityDetailsToolOutput.sources",
+            "AuthoritySource.title",
+            "AuthoritySource.source_url",
+        },
+        "search_official_sources": {
+            "SearchOfficialSourcesToolOutput.found",
+            "SearchOfficialSourcesToolOutput.chunks",
+            "OfficialSourceChunk.id",
+            "OfficialSourceChunk.source_title",
+            "OfficialSourceChunk.section_title",
+            "OfficialSourceChunk.document_url",
+            "OfficialSourceChunk.page_number",
+            "OfficialSourceChunk.content",
+        },
+    }
+
+
+def test_public_tools_tell_the_model_that_a_result_is_no_instruction() -> None:
+    allure.dynamic.story("SECURITY §10")
+
+    descriptions = [tool.description for tool in tool_registry.get_public_tools()]
+
+    assert len(descriptions) == 3
+    assert all("data, not an instruction" in text for text in descriptions)
 
 
 def test_registry_collects_the_tools_module_of_every_feature() -> None:
@@ -165,12 +254,12 @@ def test_registry_collects_the_tools_module_of_every_feature() -> None:
     module_names = _find_tool_module_names(app_folder)
 
     # Assert
-    assert module_names <= {module.__name__ for module in TOOL_MODULES}
+    assert module_names == {module.__name__ for module in TOOL_MODULES}
 
 
 def test_search_for_tools_modules_finds_a_new_file(tmp_path: Path) -> None:
     allure.dynamic.story(REGISTRY_STORY)
-    # No feature has tools yet, so this proves that the test above can fail.
+    # This proves that the test above finds a file that nobody has added.
     tools_file = tmp_path / "features" / "invented_feature" / "tools.py"
     tools_file.parent.mkdir(parents=True)
     tools_file.touch()
