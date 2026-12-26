@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.23
+**Document Version:** 2.24
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1347,8 +1347,9 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Built, order of equal values: similarity, title, address, position, and the id only at the very end.
 - Built, privacy: the error text of asyncpg can hold a query with a lone surrogate, and `hide_parameters` does not stop this. So `clean_search_queries` turns control characters and surrogates into spaces, and raw text is never read as a tsquery.
 - Known limit, compound words: "Familienversicherungsfragebogen" does not match "Fragebogen" in the full-text search. The vector search must cover it.
-- Known limits, ranking: two words that are repeated about 20 times each come before three words that stand there once (0.0485 and 0.0456); many chunks with the same content use up places of the 20 candidates.
-- Known limit, length: a query over the limit of the embedding model ends with the error of the provider; nothing is cut.
+- Known limits, ranking: two words that are repeated about 20 times each come before three words that stand there once (0.0485 and 0.0456). Accepted (reviewer): the vector search and the fusion balance it, and the evaluation looks at it. Many chunks with the same content use up places of the 20 candidates.
+- Decision (reviewer), too long query: the search keeps refusing it with the error of the provider and never cuts. T-222 limits the length of each query, and T-198 has its own limit already (500 characters).
+- Decision (reviewer), session factory: T-198 decides how a tool gets it, and T-229 does the same for the worker step. The search keeps its own short transactions.
 - 0.50 is only a start value; T-193 and the evaluation (RAG §9) set the real one.
 - Reason: Decisions in the task prompt, the measurements above and the tests of the package.
 - Alternatives (all not chosen): Q1 transaction: the session of the caller, or one very large SQL statement; Q2 equal values: the id alone, or `created_at`; Q3 characters that no database text can hold: an error; Q4 too long query: cut it.
@@ -2750,3 +2751,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.21 | D-331 (re-crawl, re-index, model of the vectors, infected sources, files without a row, T-187 – T-190); K-120: both open points closed, rule (4) new; K-98: letters need their own worker process or queue |
 | 2026-12-26 | 2.22 | D-331: seven points confirmed, 7 days after every failed run that has used tokens, `reindex_all_sources` not on a live system before letters have their own worker or queue; the same in K-98 |
 | 2026-12-26 | 2.23 | D-332 (the search in the knowledge sources, T-195 – T-197); D-331: the gap in the 7 days rule is accepted; K-120 done; K-121 new (the HNSW index is not used) |
+| 2026-12-26 | 2.24 | D-332: who limits the length of a query, who decides about the session factory, and the ranking edge is accepted |

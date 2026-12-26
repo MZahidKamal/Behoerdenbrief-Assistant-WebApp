@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.02
+**Document Version:** 2.03
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2120,7 +2120,7 @@ Total: 464 tasks.
   - Read: RAG §6.3, §7.8; SECURITY §10a; ARCHITECTURE §11
   - Learn: Turning a search function into a tool the model can call
   - Note: Two points to decide in this task (MEMORY D-076). (1) RAG §7.8 gives the tool an `authority_id` as input only over MCP, but a tool has one input class. (2) The tool records the tokens of the query embedding, so it needs the transaction id (chat) or the MCP token id, and `ToolScope` does not have them yet
-  - Note: `search_knowledge` (T-195 – T-197, MEMORY D-332) records no tokens. Give it a `UsedTokens` object and record its tokens, also when the search ends with an error; do not add `embedding_tokens` of the result, because these are the same tokens. It opens its own transactions, so it needs a session factory, and a tool handler has only a session. No transaction with a lock may be open during the search, and rows that are not committed are not seen
+  - Note: `search_knowledge` (T-195 – T-197, MEMORY D-332) records no tokens. Give it a `UsedTokens` object and record its tokens, also when the search ends with an error; do not add `embedding_tokens` of the result, because these are the same tokens. It opens its own transactions, so it needs a session factory, and a tool handler has only a session: this task decides how a tool gets the factory, and the search keeps its own short transactions. A too long query is refused and never cut; the tool has its own limit already (500 characters). No transaction with a lock may be open during the search, and rows that are not committed are not seen
 
 - [x] **T-199** · Frontend: admin source list
   - Part: frontend
@@ -2394,6 +2394,7 @@ Total: 464 tasks.
   - Read: RAG §6.1, §8.1; ARCHITECTURE §7.1 step 7a2
   - Learn: Turning model output into stored data
   - Note: Pass the queries of the model through `clean_search_queries` before they are stored or used. The result can be an empty list. It cannot find names or addresses, so the prompt must keep them out (RAG §6.1, MEMORY D-220)
+  - Note: Decided (MEMORY D-332): this task limits the length of each query. The search itself refuses a too long query and never cuts it
 
 - [ ] **T-405** · Reading step stores header version 1
   - Part: backend
@@ -2470,7 +2471,7 @@ Total: 464 tasks.
   - Depends on: T-222, T-197, T-227
   - Read: RAG §6.1
   - Learn: Where retrieval fits in the pipeline
-  - Note: Use `search_knowledge` (T-195 – T-197, MEMORY D-332). It records no tokens: give it a `UsedTokens` object and record its tokens as `retrieval_query`, also when the search ends with an error; do not add `embedding_tokens` of the result, because these are the same tokens. Commit the step before the search and hold no lock: the search opens its own short transactions from a session factory and does not see rows that are not committed. A query over the limit of the embedding model ends with an error, so T-222 must limit the length of the stored queries
+  - Note: Use `search_knowledge` (T-195 – T-197, MEMORY D-332). It records no tokens: give it a `UsedTokens` object and record its tokens as `retrieval_query`, also when the search ends with an error; do not add `embedding_tokens` of the result, because these are the same tokens. Commit the step before the search and hold no lock: the search opens its own short transactions from a session factory and does not see rows that are not committed. A worker step has only a session, so this task gives it the factory in the way that T-198 decides for a tool. A query over the limit of the embedding model ends with an error, so T-222 must limit the length of the stored queries
 
 - [ ] **T-230** · `process_letter`: explanation
   - Part: backend
@@ -3970,3 +3971,4 @@ Total: 464 tasks.
 | 2026-12-26 | 2.00 | T-187, T-188, T-189 and T-190 done (one package, MEMORY D-331); T-187 has a new title and "Done when" (one daily job); Notes in T-149, T-192, T-195 (only vectors of the current model, age limit), T-201 and T-219 (own worker process or queue for letters) |
 | 2026-12-26 | 2.01 | Notes in T-188 (7 days after a failed run that has used tokens), T-190 and T-219 (`reindex_all_sources` not on a live system before letters have their own worker or queue) (MEMORY D-331) |
 | 2026-12-26 | 2.02 | T-195, T-196 and T-197 done (one package, MEMORY D-332), each with a corrected "Done when"; Notes in T-198 and T-229 (record the tokens, own transactions of the search) and T-223 (one place for the filter) |
+| 2026-12-26 | 2.03 | Notes in T-198 and T-229 (session factory) and T-222 (length of each query) (MEMORY D-332) |
