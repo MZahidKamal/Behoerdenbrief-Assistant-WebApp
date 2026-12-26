@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.01
+**Document Version:** 2.02
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -2090,25 +2090,25 @@ Total: 464 tasks.
   - Learn: Keeping personal data out of search
   - Note: Done on 2026-12-24: `clean_search_queries` in `features/knowledge/search_query_cleaning.py`. It cannot find names or addresses (RAG §6.1, MEMORY D-220)
 
-- [ ] **T-195** · Retrieval: vector search
+- [x] **T-195** · Retrieval: vector search
   - Part: backend
-  - Done when: `knowledge/retrieval.py` finds the nearest chunks by cosine distance, filtered by authority and searchable sources (RAG §6.1); integration tests
+  - Done when: An exact search finds the nearest chunks by cosine distance, without the HNSW index, filtered by authority and searchable sources (RAG §6.1); no embedding call without a query or a searchable source; integration tests, also with many near chunks of another authority
   - Depends on: T-184, T-194
   - Read: RAG §6.1 steps 2, filter
   - Learn: Vector similarity search with pgvector
   - Note: With the filter on the authority, an HNSW index can return fewer rows than asked, because the filter runs after the index search. Test this with many chunks of another authority, and check the iterative scan of pgvector (`hnsw.iterative_scan`; the database has 0.8.2) (MEMORY D-218)
   - Note: Decided (MEMORY K-120, D-331): the search uses the chunks of a source when it has chunks, its `embedding_model` is the current model (`EmbeddingModel.full_name`), and for a URL source `last_indexed_at` is not older than the larger of 60 days and "re-crawl interval + 30 days" (named constants). The status alone never hides a source. An infected source needs no rule, because it has no chunks. Test: a source with vectors of another model, and one with an empty `embedding_model`, are never found. Also correct the docstring of `IndexingStatus` (`features/knowledge/constants.py`): it still says that the search uses only `INDEXED` sources
 
-- [ ] **T-196** · Retrieval: German full-text search
+- [x] **T-196** · Retrieval: German full-text search
   - Part: backend
-  - Done when: `websearch_to_tsquery('german', …)` ranked by `ts_rank_cd`, same filters; integration tests
+  - Done when: One matching word of a query is enough (German stems joined with OR), every sign is normal text, ranked by `ts_rank`, same filters; integration tests
   - Depends on: T-195
   - Read: RAG §6.1 step 3
   - Learn: Keyword search in Postgres
 
-- [ ] **T-197** · Retrieval: fusion and weak retrieval
+- [x] **T-197** · Retrieval: fusion and weak retrieval
   - Part: backend
-  - Done when: Reciprocal Rank Fusion, top 6, reading order per source, weak-retrieval rule (similarity and "no searchable source"); unit tests of RAG §9.5
+  - Done when: `knowledge/retrieval.py` has one function `search_knowledge` for the pipeline and the tool: Reciprocal Rank Fusion, top 6, the same content only once, reading order per source, weak-retrieval rule (similarity and "no searchable source"), used tokens for the caller; unit tests of RAG §9.5 and a random test against a simple model
   - Depends on: T-196
   - Read: RAG §6.1 steps 4–6
   - Learn: Hybrid search and Reciprocal Rank Fusion
@@ -2120,6 +2120,7 @@ Total: 464 tasks.
   - Read: RAG §6.3, §7.8; SECURITY §10a; ARCHITECTURE §11
   - Learn: Turning a search function into a tool the model can call
   - Note: Two points to decide in this task (MEMORY D-076). (1) RAG §7.8 gives the tool an `authority_id` as input only over MCP, but a tool has one input class. (2) The tool records the tokens of the query embedding, so it needs the transaction id (chat) or the MCP token id, and `ToolScope` does not have them yet
+  - Note: `search_knowledge` (T-195 – T-197, MEMORY D-332) records no tokens. Give it a `UsedTokens` object and record its tokens, also when the search ends with an error; do not add `embedding_tokens` of the result, because these are the same tokens. It opens its own transactions, so it needs a session factory, and a tool handler has only a session. No transaction with a lock may be open during the search, and rows that are not committed are not seen
 
 - [x] **T-199** · Frontend: admin source list
   - Part: frontend
@@ -2424,6 +2425,7 @@ Total: 464 tasks.
   - Depends on: T-164, T-074, T-167
   - Read: RAG §7.8; SECURITY §10a.1
   - Learn: Tools that only read public data
+  - Note: The rule for a searchable source is built in one place, `_keep_searchable_chunks` in `features/knowledge/repository.py` (T-195, MEMORY D-332). Use this place and write no second filter. `knowledge` imports `authorities`, so check that the imports do not run in a circle (MEMORY D-218). These tools search nothing and use no tokens; what the caller of the search must record is in T-198 and T-229
 
 - [ ] **T-224** · Prompt and schema: authority recognition
   - Part: backend
@@ -2468,6 +2470,7 @@ Total: 464 tasks.
   - Depends on: T-222, T-197, T-227
   - Read: RAG §6.1
   - Learn: Where retrieval fits in the pipeline
+  - Note: Use `search_knowledge` (T-195 – T-197, MEMORY D-332). It records no tokens: give it a `UsedTokens` object and record its tokens as `retrieval_query`, also when the search ends with an error; do not add `embedding_tokens` of the result, because these are the same tokens. Commit the step before the search and hold no lock: the search opens its own short transactions from a session factory and does not see rows that are not committed. A query over the limit of the embedding model ends with an error, so T-222 must limit the length of the stored queries
 
 - [ ] **T-230** · `process_letter`: explanation
   - Part: backend
@@ -3966,3 +3969,4 @@ Total: 464 tasks.
 | 2026-12-26 | 1.99 | K-120 decided: "Done when" and Notes of T-195, "searchable sources" in T-197, T-223 and T-289; Notes in T-190 (old vectors) and T-201 (sources that have failed for a long time) |
 | 2026-12-26 | 2.00 | T-187, T-188, T-189 and T-190 done (one package, MEMORY D-331); T-187 has a new title and "Done when" (one daily job); Notes in T-149, T-192, T-195 (only vectors of the current model, age limit), T-201 and T-219 (own worker process or queue for letters) |
 | 2026-12-26 | 2.01 | Notes in T-188 (7 days after a failed run that has used tokens), T-190 and T-219 (`reindex_all_sources` not on a live system before letters have their own worker or queue) (MEMORY D-331) |
+| 2026-12-26 | 2.02 | T-195, T-196 and T-197 done (one package, MEMORY D-332), each with a corrected "Done when"; Notes in T-198 and T-229 (record the tokens, own transactions of the search) and T-223 (one place for the filter) |
