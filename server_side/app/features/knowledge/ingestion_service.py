@@ -38,7 +38,7 @@ from app.features.knowledge.constants import (
     MAX_CHUNKS_PER_SOURCE,
     MAX_EMBEDDING_SECONDS,
     MAX_KEPT_DOCUMENT_AGE,
-    RECRAWL_WAIT_AFTER_FAILED_EMBEDDING,
+    RECRAWL_WAIT_AFTER_COSTLY_FAILURE,
     RECRAWL_WAIT_AFTER_FAILURE,
     IndexingStatus,
     KnowledgeSourceErrorCode,
@@ -408,7 +408,8 @@ async def finish_failed_source(
 
     1. An infected source loses all its content, so nothing of it can come
        back while it is indexed again (SECURITY §8).
-    2. A web page gets the time of its next try.
+    2. A web page gets the time of its next try. After a run that cost money,
+       or that failed at the embeddings, it waits longer.
     3. The tokens that the run has used are recorded.
 
     Args:
@@ -417,6 +418,9 @@ async def finish_failed_source(
         error: The last error of the task.
         now: The current time.
     """
+    paid_tokens = error.paid_tokens if isinstance(error, IngestionFailedError) else None
+    has_cost_money = paid_tokens is not None and paid_tokens.input_tokens > 0
+
     # The row can belong to another run or be good by now. So its own status
     # and code decide, not the error of this run.
     failed_source = await repository.get_source_by_id_for_update(
@@ -439,14 +443,15 @@ async def finish_failed_source(
             await repository.remove_all_content(database_session, failed_source)
         if failed_source.source_type == KnowledgeSourceType.URL:
             failed_source.next_crawl_at = now + (
-                RECRAWL_WAIT_AFTER_FAILED_EMBEDDING
-                if failed_source.error_code == KnowledgeSourceErrorCode.EMBEDDING_FAILED
+                RECRAWL_WAIT_AFTER_COSTLY_FAILURE
+                if has_cost_money
+                or failed_source.error_code == KnowledgeSourceErrorCode.EMBEDDING_FAILED
                 else RECRAWL_WAIT_AFTER_FAILURE
             )
             await database_session.flush()
 
-    if isinstance(error, IngestionFailedError) and error.paid_tokens.input_tokens:
-        await _record_tokens(database_session, knowledge_source_id, error.paid_tokens)
+    if paid_tokens is not None and has_cost_money:
+        await _record_tokens(database_session, knowledge_source_id, paid_tokens)
 
 
 async def _read_source(

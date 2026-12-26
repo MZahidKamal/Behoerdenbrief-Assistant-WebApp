@@ -561,6 +561,7 @@ def _check_source(
     world: IngestionWorld,
     was_changed: bool,
     can_have_other_errors: bool,
+    recorded_tokens: int,
 ) -> None:
     # An admin change removes the old content in its own transaction.
     old = before.remove_content() if was_changed else before
@@ -618,7 +619,8 @@ def _check_source(
     if can_have_other_errors:
         allowed_codes |= {"internal_error", "embedding_failed", "fetch_failed"}
     assert after.error_code in allowed_codes
-    waiting_days = 7 if after.error_code == "embedding_failed" else 1
+    is_costly = recorded_tokens > 0 or after.error_code == "embedding_failed"
+    waiting_days = 7 if is_costly else 1
     assert next_crawl_at == (
         now + timedelta(days=waiting_days) if source.source_type == "url" else None
     )
@@ -787,6 +789,7 @@ def test_random_runs_always_leave_rows_that_fit_together(
                 or provider.refused_share > 0
                 or broken_save_share > 0
             ),
+            recorded_tokens=recorded_tokens,
         )
         if after.status == "indexed" and (
             (after.content_hash, after.embedding_model)

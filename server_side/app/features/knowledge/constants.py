@@ -90,10 +90,11 @@ INDEXING_TIMEOUT_SECONDS: Final = 1_700
 # only so long. After that its content is too old to trust (RAG §4).
 MAX_KEPT_DOCUMENT_AGE: Final = timedelta(days=30)
 
-# When a web page is read again after a final failure. A try that reaches the
-# embeddings can cost money every time, so it waits longer (RAG §10).
+# When a web page is read again after a final failure. When the run has used
+# tokens or failed at the embeddings, every new try can cost money, so it waits
+# longer (RAG §10).
 RECRAWL_WAIT_AFTER_FAILURE: Final = timedelta(days=1)
-RECRAWL_WAIT_AFTER_FAILED_EMBEDDING: Final = timedelta(days=7)
+RECRAWL_WAIT_AFTER_COSTLY_FAILURE: Final = timedelta(days=7)
 
 # How many web pages one run of the hourly job starts. One crawl can hold a
 # worker process for many minutes, and letters must not wait behind it.

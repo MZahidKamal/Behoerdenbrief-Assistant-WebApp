@@ -35,6 +35,7 @@ from tests.support.knowledge_ingestion import (
     PAGE_ADDRESS,
     IngestionWorld,
     SavedIndexing,
+    Step,
     add_source,
     build_pdf,
     change_source_columns,
@@ -377,21 +378,36 @@ def test_scan_without_an_answer_deletes_nothing(
 
 
 @pytest.mark.parametrize(
-    ("problem", "expected_code", "expected_days"),
+    ("problem", "expected_code", "has_cost_money", "expected_days"),
     [
-        ("page", "fetch_failed", 1),
-        ("empty", "empty_content", 1),
-        ("infected", "malware_detected", 1),
-        ("embedding", "embedding_failed", 7),
-        ("setting", "embedding_failed", 7),
+        ("page", "fetch_failed", False, 1),
+        ("empty", "empty_content", False, 1),
+        ("infected", "malware_detected", False, 1),
+        ("scan", "internal_error", False, 1),
+        ("save", "internal_error", True, 7),
+        ("embedding", "embedding_failed", False, 7),
+        ("setting", "embedding_failed", False, 7),
     ],
 )
-def test_failed_source_is_planned_again_by_its_error_code(
-    world: IngestionWorld, problem: str, expected_code: str, expected_days: int
+def test_failed_source_is_planned_again_by_its_error_code_and_cost(
+    world: IngestionWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    problem: str,
+    expected_code: str,
+    has_cost_money: bool,
+    expected_days: int,
 ) -> None:
     allure.dynamic.story(RECRAWL_STORY)
 
-    # Arrange
+    # Arrange: a broken save comes after the paid embeddings, a broken scan
+    # before them.
+    async def fail(*_arguments: object, **_options: object) -> None:
+        raise ValueError("invented problem")
+
+    if problem == "scan":
+        world.actions[Step.SCAN] = fail
+    if problem == "save":
+        monkeypatch.setattr(repository, "add_chunks", fail)
     _set_crawl(world, "" if problem == "empty" else PAGE_TEXT)
     if problem == "page":
         world.crawl_results[PAGE_ADDRESS] = create_crawl_error(
@@ -414,6 +430,8 @@ def test_failed_source_is_planned_again_by_its_error_code(
     # Assert
     source = _read_source(world, source_id)
     assert (source.indexing_status, source.error_code) == ("failed", expected_code)
+    recorded_tokens = read_indexing(world, source_id).input_tokens
+    assert (sum(recorded_tokens) > 0) == has_cost_money
     assert source.next_crawl_at == INDEXING_TIME + timedelta(days=expected_days)
 
 
