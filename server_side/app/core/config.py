@@ -307,6 +307,7 @@ class Settings(BaseSettings):
         prompt_version_translation: The same for the translation.
         prompt_version_authority_recognition: The same for the recognition of
             the authority.
+        prompt_version_explanation: The same for the explanation.
     """
 
     model_config = SettingsConfigDict(
@@ -422,6 +423,7 @@ class Settings(BaseSettings):
     prompt_version_authority_recognition: int = Field(
         default=1, ge=1, validate_default=True
     )
+    prompt_version_explanation: int = Field(default=1, ge=1, validate_default=True)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -1113,6 +1115,7 @@ class Settings(BaseSettings):
         "prompt_version_letter_reading",
         "prompt_version_translation",
         "prompt_version_authority_recognition",
+        "prompt_version_explanation",
     )
     @classmethod
     def check_prompt_version(

@@ -156,15 +156,16 @@ async def test_invented_number_is_refused_also_with_another_or_no_text() -> None
 async def test_number_with_angle_brackets_is_found_and_stored_as_printed() -> None:
     allure.dynamic.story("MEMORY D-075")
 
-    result = await read_translation(
+    letter_text = "Zeichen: A<17> vom Amt"
+    paragraphs = [
         [
-            [
-                build_segment("চিঠি &lt;ক&gt; "),
-                build_segment("A&lt;17&gt;", "A&lt;17&gt;"),
-            ]
-        ],
-        letter_text="Zeichen: A<17> vom Amt",
-    )
+            build_segment("চিঠি &lt;ক&gt; "),
+            build_segment("A&lt;17&gt;", "A&lt;17&gt;"),
+        ]
+    ]
+
+    assert await find_translation_problem(paragraphs, letter_text) is None
+    result = await read_translation(paragraphs, letter_text)
 
     first_segment, second_segment = result.paragraphs[0].segments
     assert first_segment.text == "চিঠি <ক> "

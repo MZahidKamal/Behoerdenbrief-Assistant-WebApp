@@ -16,6 +16,7 @@ from app.features.letters.constants import (
     EARLIEST_USER_DEADLINE,
     LATEST_USER_DEADLINE,
     AuthorityRecognitionConfidence,
+    ExplanationConfidenceLevel,
     LetterErrorCode,
     LetterKind,
     LetterPageContentType,
@@ -317,6 +318,52 @@ class AuthorityRecognitionResult(HiddenValuesModel):
     reason: str | None
 
 
+class LetterRequiredAction(HiddenValuesModel):
+    """One thing that the user must do (API_DESIGN §4.5).
+
+    Attributes:
+        action: What to do, in Bengali.
+        needed_documents: The documents for it.
+        due_date: Until when, only when the letter prints this date.
+    """
+
+    action: str
+    needed_documents: tuple[str, ...]
+    due_date: DateOfDeadline | None
+
+
+class LetterExplanationResult(HiddenValuesModel):
+    """The checked explanation of a letter (RAG §7.5, §8.1).
+
+    Attributes:
+        summary: What the letter says, in simple Bengali.
+        required_actions: At most 20 actions in the order of the model.
+        deadline: The deadline with its German quote, or `None`.
+        reply_needed: Whether the letter wants a reply.
+        reply_needed_reason: Why a reply is needed or not.
+        confidence_level: How sure the explanation is. The checks can only make
+            it lower.
+        uncertainty_note: What is not clear.
+        used_knowledge_ids: The chunks that the explanation is based on, in the
+            order in which the model got them.
+        is_deadline_dropped: Whether the model gave a deadline that the letter
+            does not prove. Then the user is asked to check the letter.
+        dropped_due_date_count: How many dates of actions the letter does not
+            print. The actions themselves stay.
+    """
+
+    summary: str
+    required_actions: tuple[LetterRequiredAction, ...]
+    deadline: LetterHeaderDeadline | None
+    reply_needed: bool
+    reply_needed_reason: str | None
+    confidence_level: ExplanationConfidenceLevel
+    uncertainty_note: str | None
+    used_knowledge_ids: tuple[UUID, ...]
+    is_deadline_dropped: bool
+    dropped_due_date_count: int
+
+
 # The classes below are the form that the model must write. Their docstrings
 # and descriptions go to the model inside the JSON schema.
 
@@ -486,4 +533,57 @@ class AuthorityRecognitionAnswer(LlmAnswer):
     reason: str | None = Field(
         default=None,
         description="One short sentence: which name or topic decided it.",
+    )
+
+
+class RequiredActionAnswer(LlmAnswer):
+    """One thing that the reader must do."""
+
+    action: _RequiredText = Field(
+        default=None, description="What to do, in one or two short Bengali sentences."
+    )
+    needed_documents: list[str] = Field(
+        default_factory=list,
+        description="The documents that are needed for it; empty when none.",
+    )
+    due_date: str | None = Field(
+        default=None,
+        description="Until when, in the form YYYY-MM-DD, only when the letter "
+        "prints this date; else null.",
+    )
+
+
+class LetterExplanationAnswer(LlmAnswer):
+    """The Bengali explanation of one letter."""
+
+    summary: str = Field(
+        description="What the letter says and wants, in simple Bengali."
+    )
+    # No default values: a model that forgets one of these three fields has not
+    # said "no action", "no deadline" or "no reply".
+    required_actions: list[RequiredActionAnswer] = Field(
+        description="What the reader must do; empty when nothing."
+    )
+    deadline: DeadlineAnswer | None = Field(
+        description="The most important deadline with a printed date, or null."
+    )
+    reply_needed: bool = Field(description="Whether the letter wants a reply.")
+    reply_needed_reason: str | None = Field(
+        default=None, description="Why a reply is needed or not, in Bengali."
+    )
+    confidence_level: Annotated[
+        str | None,
+        WithJsonSchema(
+            {
+                "type": "string",
+                "enum": [level.value for level in ExplanationConfidenceLevel],
+            }
+        ),
+    ] = Field(default=None, description="How sure you are about the explanation.")
+    uncertainty_note: str | None = Field(
+        default=None, description="What is not clear, in Bengali, or null."
+    )
+    used_knowledge_ids: list[str] = Field(
+        default_factory=list,
+        description="The ids of the knowledge blocks that you used; empty when none.",
     )

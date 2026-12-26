@@ -253,6 +253,24 @@ AUTHORITY_RECOGNITION_TEMPERATURE: Final = 0.1
 # thinking of one round, which counts too.
 AUTHORITY_RECOGNITION_MAX_OUTPUT_TOKENS: Final = 8_000
 
+# The explanation (RAG §7.5, §8.1). A summary with more than about one and a
+# half pages is no summary, and an action is one or two sentences.
+MAX_SUMMARY_CHARACTERS: Final = 4_000
+MAX_ACTION_CHARACTERS: Final = 500
+MAX_NEEDED_DOCUMENT_CHARACTERS: Final = 200
+MAX_UNCERTAINTY_NOTE_CHARACTERS: Final = 1_000
+MAX_REPLY_NEEDED_REASON_CHARACTERS: Final = 500
+# No real letter asks for so many things. When an answer has more, the user
+# would not see all of them, so the explanation counts as not sure.
+MAX_REQUIRED_ACTIONS: Final = 20
+MAX_NEEDED_DOCUMENTS: Final = 20
+EXPLANATION_TEMPERATURE: Final = 0.2
+# A normal explanation has 1,000 to 4,000 Bengali characters, at most 4,000
+# tokens. The rest is for many actions and for the hidden thinking, which counts
+# too. An answer with all fields at their limits would not fit, and no letter
+# needs it. T-150 and T-151 measure it with real models.
+EXPLANATION_MAX_OUTPUT_TOKENS: Final = 16_000
+
 
 class ExplanationConfidenceLevel(StrEnum):
     """How sure the AI is about its explanation of a letter (RAG §8.2)."""
