@@ -105,6 +105,7 @@ async def test_list_sources_returns_every_field_and_no_text(
                 "skipped_document_count": None,
                 "last_indexed_at": None,
                 "next_crawl_at": None,
+                "searchable_until": None,
                 "created_at": "2026-11-03T12:00:00Z",
             },
             {
@@ -122,6 +123,7 @@ async def test_list_sources_returns_every_field_and_no_text(
                 "skipped_document_count": None,
                 "last_indexed_at": None,
                 "next_crawl_at": None,
+                "searchable_until": None,
                 "created_at": "2026-11-02T12:00:00Z",
             },
             {
@@ -139,6 +141,8 @@ async def test_list_sources_returns_every_field_and_no_text(
                 "skipped_document_count": 2,
                 "last_indexed_at": "2026-01-15T12:00:00Z",
                 "next_crawl_at": "2026-12-01T12:00:00Z",
+                # 60 days after the last good run.
+                "searchable_until": "2026-03-16T12:00:00Z",
                 "created_at": "2026-11-01T12:00:00Z",
             },
         ],
@@ -430,6 +434,7 @@ async def test_get_source_returns_text_and_chunk_count(
         "skipped_document_count": None,
         "last_indexed_at": "2026-01-15T12:00:00Z",
         "next_crawl_at": None,
+        "searchable_until": None,
         "created_at": "2026-11-01T12:00:00Z",
     }
 

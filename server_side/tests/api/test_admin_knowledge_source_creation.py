@@ -85,6 +85,7 @@ async def test_create_url_source_returns_202_with_fixed_address(
         "skipped_document_count": None,
         "last_indexed_at": None,
         "next_crawl_at": None,
+        "searchable_until": None,
     }
     source = await read_source(test_database_engine, source_id)
     assert source is not None

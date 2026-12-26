@@ -18,7 +18,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.search_rules import SearchRules
-from app.features.knowledge import repository
+from app.features.knowledge import repository, service
 from app.features.knowledge.constants import IndexingStatus, KnowledgeSourceType
 from app.features.knowledge.embedding import EmbeddingAnswerInvalidError, UsedTokens
 from app.features.knowledge.models import (
@@ -169,6 +169,53 @@ async def test_search_uses_a_web_page_only_up_to_its_age_limit(
         _assert_nothing_to_search(result, provider)
     else:
         assert _read_contents(result) == [GOOD_CONTENT]
+
+
+@pytest.mark.parametrize("interval_days", [1, 30, 31, 365])
+async def test_search_ends_exactly_at_the_time_that_the_admin_sees(
+    test_database_session: AsyncSession, interval_days: int
+) -> None:
+    allure.dynamic.story(SOURCE_STORY)
+
+    # Arrange
+    authority = await add_new_authority(test_database_session)
+    test_database_session.add(
+        ApplicationSetting(
+            setting_key="recrawl_interval_days", setting_value=interval_days
+        )
+    )
+    knowledge_source, _ = await save_searchable_source(
+        test_database_session,
+        authority.id,
+        [(GOOD_CONTENT, 0.0)],
+        source_type=KnowledgeSourceType.URL,
+        indexing_status=IndexingStatus.FAILED,
+        error_code="fetch_failed",
+    )
+    admin_source = await service.get_source(test_database_session, knowledge_source.id)
+    searchable_until = admin_source.searchable_until
+    assert searchable_until is not None
+
+    # Act
+    result_at_the_time = await search_as_a_caller(
+        test_database_session,
+        authority.id,
+        ["Frist"],
+        build_arrow_provider(0.0),
+        now=searchable_until,
+    )
+    later_provider = build_arrow_provider(0.0)
+    result_one_moment_later = await search_as_a_caller(
+        test_database_session,
+        authority.id,
+        ["Frist"],
+        later_provider,
+        now=searchable_until + ONE_MOMENT,
+    )
+
+    # Assert
+    assert _read_contents(result_at_the_time) == [GOOD_CONTENT]
+    _assert_nothing_to_search(result_one_moment_later, later_provider)
 
 
 @pytest.mark.parametrize(

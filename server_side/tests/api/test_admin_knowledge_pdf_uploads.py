@@ -107,6 +107,7 @@ async def test_create_pdf_source_saves_the_file_and_a_pending_source(
         "skipped_document_count": None,
         "last_indexed_at": None,
         "next_crawl_at": None,
+        "searchable_until": None,
         "created_at": source.created_at.isoformat().replace("+00:00", "Z"),
         "updated_at": source.updated_at.isoformat().replace("+00:00", "Z"),
     }
