@@ -377,6 +377,159 @@ def test_clean_pages_keeps_an_amount_at_the_end_of_a_page() -> None:
     assert clean_pages(pages) == pages
 
 
+@pytest.mark.parametrize(
+    ("line", "numbers"),
+    [
+        # Other numbers on each page.
+        ("Haushalt mit 2 Personen: {} Euro", (600, 750, 910)),
+        ("Regelsatz 1.{} für Paare", (200, 350, 400)),
+        ("Merkblatt Seite {}", (10, 20, 30)),
+        # Only one page is different.
+        ("Merkblatt Stand {}", (2026, 2026, 2027)),
+        # The number grows with the page, but it is no page number.
+        ("Pflegegrad {}", (1, 2, 3)),
+        ("Kapitel {}", (1, 2, 3)),
+        ("Tabelle {}: 700 Euro", (1, 2, 3)),
+        ("Haushalt mit {} Personen", (1, 2, 3)),
+        ("Stufe {} - Antrag", (1, 2, 3)),
+        ("Merkblatt Seite 3,{}", (1, 2, 3)),
+        # A year, and a total that is too small.
+        ("Rate {}/2026 der Hilfe", (1, 2, 3)),
+        ("{}/2026", (1, 2, 3)),
+        ("Teil {} von 2", (1, 2, 3)),
+        # The page number is fine, but the amount beside it changes.
+        ("Seite {0} von 9 – Betrag {0}00", (1, 2, 3)),
+        # An amount stays, also when it is the same everywhere.
+        ("Freibetrag 565 Euro | {}", (1, 2, 3)),
+        ("Freibetrag 565 € im Monat", (1, 2, 3)),
+        ("Ab 50 % Grad der Behinderung", (1, 2, 3)),
+    ],
+)
+def test_clean_pages_keeps_a_line_that_is_no_header(
+    line: str, numbers: tuple[int, ...]
+) -> None:
+    allure.dynamic.story(CLEANING_STORY)
+
+    pages = [
+        f"{line.format(number)}\nText {word}."
+        for number, word in zip(numbers, ("eins", "zwei", "drei"), strict=True)
+    ]
+
+    assert clean_pages(pages) == pages
+
+
+def test_clean_pages_keeps_two_different_lines_of_one_page() -> None:
+    allure.dynamic.story(CLEANING_STORY)
+
+    pages = [f"Stufe 1\nStufe 2\nText {word}." for word in ("eins", "zwei", "drei")]
+
+    assert clean_pages(pages) == pages
+
+
+@pytest.mark.parametrize(
+    "footer",
+    [
+        "Amt für Hilfe Seite {}",
+        "Amt für Hilfe – S. {}",
+        "Blatt {} Amt für Hilfe",
+        "Office Page {} of 9",
+        "Amt für Hilfe {} von 9",
+        "Amt für Hilfe {}/9",
+        "Amt für Hilfe - {} -",
+        "– {} – Amt für Hilfe",
+        "Amt für Hilfe | {}",
+        "{} | Amt für Hilfe",
+        "Merkblatt 5 | Stand 2026 | {}",
+    ],
+)
+def test_clean_pages_removes_a_footer_with_a_page_number(footer: str) -> None:
+    allure.dynamic.story(CLEANING_STORY)
+
+    # The second page has only a picture, but it counts as a page.
+    pages = [f"Eins.\n{footer.format(5)}", "", f"Drei.\n{footer.format(7)}"]
+
+    assert clean_pages(pages) == ["Eins.", "", "Drei."]
+
+
+def test_clean_pages_reads_a_number_with_thousands_of_digits() -> None:
+    allure.dynamic.story(CLEANING_STORY)
+
+    # Python refuses to turn such a text into a number.
+    pages = [f"Amt | {digit * 5000}\nText {digit}." for digit in "123"]
+
+    assert clean_pages(pages) == pages
+
+
+_FOOTERS = [
+    "",
+    "Seite {number} von {total}",
+    "Amt für Hilfe – Seite {number}",
+    "Merkblatt 12 | {number}",
+    "Merkblatt 12 – {number}/{total}",
+    "- {number} -",
+]
+
+
+def _create_body_line(generator: random.Random, page_number: int) -> str:
+    # Each line has a rule, an amount or a number that grows with the page.
+    number = generator.randint(1, 5)
+    amount = generator.choice([565, 700, 1200])
+    return generator.choice(
+        [
+            f"Haushalt mit {number} Personen: {amount} Euro",
+            f"Einkommen bis {amount} €",
+            f"Ab {number}0 % Grad der Behinderung",
+            f"Nach § {number} gilt das.",
+            f"Nach Abs. {number} gilt das.",
+            f"Pflegegrad {page_number}",
+            f"Tabelle {page_number}: 700 Euro",
+            f"Seite 1 zeigt {amount} Euro",
+        ]
+    )
+
+
+def test_clean_pages_loses_no_rule_and_no_amount() -> None:
+    allure.dynamic.story(CLEANING_STORY)
+
+    # A fixed seed: the same documents in every run. The first ones have no
+    # page, one page, two pages, and only pages without text.
+    generator = random.Random(178)  # noqa: S311
+    page_counts = [0, 1, 2, 3, *(generator.randint(0, 12) for _ in range(1500))]
+    for document_number, page_count in enumerate(page_counts):
+        header = generator.choice(["", "Merkblatt 12 Stand 2026"])
+        footer = generator.choice(_FOOTERS)
+        first_number = generator.randint(1, 9)
+        empty_share = 1 if document_number < 4 else generator.choice([0, 0, 0.3])
+
+        pages: list[str] = []
+        bodies: list[list[str]] = []
+        added_lines: set[str] = {""}
+        for number in range(first_number, first_number + page_count):
+            if generator.random() < empty_share:
+                pages.append("")
+                bodies.append([])
+                continue
+            body = [
+                _create_body_line(generator, number)
+                for _ in range(generator.randint(0, 9))
+            ]
+            page_footer = footer.format(number=number, total=first_number + 20)
+            added_lines |= {header, page_footer}
+            pages.append("\n".join([header, *body, page_footer]))
+            bodies.append(body)
+
+        cleaned_pages = [page.split("\n") for page in clean_pages(pages)]
+
+        assert [
+            [line for line in lines if line not in added_lines]
+            for lines in cleaned_pages
+        ] == bodies
+        # Most pages have text, so nothing of the header and footer is left.
+        filled_page_count = sum(page != "" for page in pages)
+        if page_count >= 3 and filled_page_count > page_count / 2:
+            assert cleaned_pages == [body or [""] for body in bodies]
+
+
 def test_clean_pages_gives_one_text_for_each_page() -> None:
     allure.dynamic.story(CLEANING_STORY)
 

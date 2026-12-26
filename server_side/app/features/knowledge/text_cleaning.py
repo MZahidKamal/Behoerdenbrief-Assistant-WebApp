@@ -9,7 +9,7 @@ the text, because the text comes from outside.
 
 import re
 import unicodedata
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import replace
 from typing import Final
@@ -51,15 +51,34 @@ _JOINING_WORDS: Final = frozenset(
 # A header or footer has at most this many lines.
 _EDGE_LINES: Final = 3
 _MIN_PAGES_FOR_REPEATED_LINES: Final = 3
-_LEGAL_SIGN: Final = re.compile(r"§|\bAbs\.")
+# A line with a legal paragraph, an amount or a share is a rule. It always stays.
+_RULE_SIGN: Final = re.compile(r"[§€%]|\bAbs\.|\b(?:Euro|EUR|Prozent)\b")
 _NAMED_PAGE_NUMBER: Final = re.compile(
     r"(?:[-–—|]\s?)?(?:Seite|S\.|Blatt|Page)\s?\d{1,4}"
     r"(?:\s?(?:von|/|of)\s?\d{1,4})?(?:\s?[-–—|])?",
     re.IGNORECASE,
 )
-# "3", "- 3 -" or "3/12". It can also be an amount or a date such as "12/2026".
+# "3", "- 3 -" or "3/12". It can also be an amount. The total has at most three
+# digits, because "12/2026" is a date.
 _BARE_PAGE_NUMBER: Final = re.compile(
-    r"(?:[-–—|]\s?)?(\d{1,4})(?:\s?(?:von|/|of)\s?\d{1,4})?(?:\s?[-–—|])?"
+    r"(?:[-–—|]\s?)?(\d{1,4})(?:\s?(?:von|/|of)\s?\d{1,3})?(?:\s?[-–—|])?"
+)
+_NUMBER: Final = re.compile(r"\d+")
+# Where a page number stands in a line with other words. "Pflegegrad 1" on page
+# 1 and "Pflegegrad 2" on page 2 count the pages too, but they are rules.
+_PAGE_NUMBER_PLACES: Final = (
+    # "Seite 3", "S. 3"
+    re.compile(r"(?<!\w)(?:(?i:Seite|Blatt|Page)|S\.)\s?(\d{1,4})(?![.,]?\d|\w)"),
+    # "- 3 -" at the start or the end
+    re.compile(r"^[-–—]\s?(\d{1,4})\s?[-–—](?!\S)"),
+    re.compile(r"(?<!\S)[-–—]\s?(\d{1,4})\s?[-–—]$"),
+    # "Merkblatt | 3", "3 | Merkblatt"
+    re.compile(r"[|•·]\s?(\d{1,4})$"),
+    re.compile(r"^(\d{1,4})\s?[|•·]"),
+)
+# "3 von 12", "3/12"
+_COUNTED_PAGE_NUMBER: Final = re.compile(
+    r"(?<![\w.,/])(\d{1,4})\s?(?:von|/|of)\s?(\d{1,3})(?![\w/]|[.,]\d)"
 )
 
 
@@ -134,7 +153,7 @@ def clean_pages(pages: Sequence[str]) -> list[str]:
     number_offsets = _find_page_number_offsets(page_lines)
 
     def is_removable(line: str, page_index: int) -> bool:
-        if _LEGAL_SIGN.search(line) is not None:
+        if _RULE_SIGN.search(line) is not None:
             return False
         if _hide_numbers(line) in repeated_lines:
             return True
@@ -247,7 +266,7 @@ def _clean_single_line(text: str) -> str:
 
 
 def _hide_numbers(line: str) -> str:
-    return re.sub(r"\d+", "#", line)
+    return _NUMBER.sub("#", line)
 
 
 def _get_edge_lines(lines: Sequence[str]) -> set[str]:
@@ -256,18 +275,62 @@ def _get_edge_lines(lines: Sequence[str]) -> set[str]:
 
 
 def _find_repeated_lines(page_lines: Sequence[Sequence[str]]) -> set[str]:
+    # The lines come back with "#" in the place of each number.
     if len(page_lines) < _MIN_PAGES_FOR_REPEATED_LINES:
         return set()
-    counts = Counter(
-        repeated_line
-        for lines in page_lines
-        for repeated_line in {_hide_numbers(line) for line in _get_edge_lines(lines)}
-    )
+    places_by_line: defaultdict[str, list[tuple[int, str]]] = defaultdict(list)
+    for page_index, lines in enumerate(page_lines):
+        for line in _get_edge_lines(lines):
+            places_by_line[_hide_numbers(line)].append((page_index, line))
     return {
-        line
-        for line, count in counts.items()
+        repeated_line
+        for repeated_line, places in places_by_line.items()
         # A line of only numbers can be an amount. See the page numbers.
-        if count > len(page_lines) / 2 and any(sign.isalpha() for sign in line)
+        if len({page_index for page_index, _ in places}) > len(page_lines) / 2
+        and any(sign.isalpha() for sign in repeated_line)
+        and _has_only_header_numbers(places)
+    }
+
+
+def _has_only_header_numbers(places: Sequence[tuple[int, str]]) -> bool:
+    # Whether each number of a repeated line is the same everywhere or is the
+    # page number. Any other number can be a rule: "Haushalt mit 2 Personen".
+    page_number_positions = set.intersection(
+        *(_find_page_number_positions(line) for _, line in places)
+    )
+    numbers_by_position = zip(
+        *(_NUMBER.findall(line) for _, line in places), strict=True
+    )
+    for position, numbers in enumerate(numbers_by_position):
+        if len(set(numbers)) == 1:
+            continue
+        if position not in page_number_positions:
+            return False
+        offsets = {
+            int(number) - page_index
+            for number, (page_index, _) in zip(numbers, places, strict=True)
+        }
+        if len(offsets) > 1:
+            return False
+    return True
+
+
+def _find_page_number_positions(line: str) -> set[int]:
+    # Which numbers of the line, counted from 0, stand like a page number.
+    starts = {
+        match.start(1)
+        for pattern in _PAGE_NUMBER_PLACES
+        for match in pattern.finditer(line)
+    }
+    starts |= {
+        match.start(1)
+        for match in _COUNTED_PAGE_NUMBER.finditer(line)
+        if int(match[1]) <= int(match[2])
+    }
+    return {
+        position
+        for position, match in enumerate(_NUMBER.finditer(line))
+        if match.start() in starts
     }
 
 
