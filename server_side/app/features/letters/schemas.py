@@ -267,6 +267,39 @@ class LetterReadingResult(HiddenValuesModel):
         return not self.extracted_text
 
 
+class LetterTranslationSegment(HiddenValuesModel):
+    """One piece of a translated paragraph.
+
+    Attributes:
+        text: The Bengali text with its spaces, or a reference number.
+        reference_value: The German number when the piece is one, else `None`.
+            The frontend shows such a piece in bold (PRD E-13).
+    """
+
+    text: str
+    reference_value: str | None
+
+
+class LetterTranslationParagraph(HiddenValuesModel):
+    """One paragraph of a translation.
+
+    Attributes:
+        segments: The pieces in their order. Together they are the paragraph.
+    """
+
+    segments: tuple[LetterTranslationSegment, ...]
+
+
+class LetterTranslationResult(HiddenValuesModel):
+    """The checked translation, exactly as it is stored (DATA_MODEL §3.5).
+
+    Attributes:
+        paragraphs: The paragraphs in the order of the letter.
+    """
+
+    paragraphs: tuple[LetterTranslationParagraph, ...]
+
+
 # The classes below are the form that the model must write. Their docstrings
 # and descriptions go to the model inside the JSON schema.
 
@@ -381,3 +414,32 @@ class LetterReadingAnswer(LlmAnswer):
             {"type": "string", "enum": [level.value for level in LetterReadability]}
         ),
     ] = Field(default=None, description="How well the pages can be read.")
+
+
+class TranslationSegmentAnswer(LlmAnswer):
+    """One piece of a paragraph."""
+
+    text: str = Field(
+        description="Bengali text with its spaces, or one reference number exactly "
+        "as printed."
+    )
+    reference_value: str | None = Field(
+        default=None,
+        description="The same reference number when the piece is one, else null.",
+    )
+
+
+class TranslationParagraphAnswer(LlmAnswer):
+    """One paragraph of the letter."""
+
+    segments: list[TranslationSegmentAnswer] = Field(
+        description="The pieces of the paragraph in their order."
+    )
+
+
+class LetterTranslationAnswer(LlmAnswer):
+    """The complete Bengali translation of one letter."""
+
+    paragraphs: list[TranslationParagraphAnswer] = Field(
+        description="All paragraphs in the order of the letter."
+    )

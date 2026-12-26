@@ -224,6 +224,23 @@ LETTER_READING_TEMPERATURE: Final = 0.1
 # counts too. T-150 measures it with a real model.
 LETTER_READING_MAX_OUTPUT_TOKENS: Final = 32_000
 
+# The translation (RAG §7.3, §8.1). Bengali needs about as many characters as
+# German, and the meanings in brackets come on top. So twice the largest letter
+# is enough for every real translation. A longer one repeats itself or adds
+# something. It is refused and never cut, because a cut one looks complete.
+MAX_TRANSLATION_CHARACTERS: Final = 2 * MAX_EXTRACTED_TEXT_CHARACTERS
+# Different reference numbers in one translation. Each one is searched in the
+# whole letter, so thousands of them would block a worker.
+MAX_MARKED_REFERENCE_NUMBERS: Final = 50
+TRANSLATION_TEMPERATURE: Final = 0.1
+# Bengali needs more tokens than German: estimated 0.4 to 1 token for each
+# character. A normal letter of 3 pages (10,000 characters) then needs at most
+# 12,000 tokens. The largest letter (about 70,000 Bengali characters) needs
+# 28,000 to 70,000 and the signs of JSON, so it can be too long. Then the answer
+# is not complete and counts as invalid. 64,000 is a value that current models
+# allow. T-150 and T-151 measure it with real models.
+TRANSLATION_MAX_OUTPUT_TOKENS: Final = 64_000
+
 
 class ExplanationConfidenceLevel(StrEnum):
     """How sure the AI is about its explanation of a letter (RAG §8.2)."""

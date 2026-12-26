@@ -59,6 +59,12 @@ SETTING_NAMES = [
     "RETRIEVAL_MIN_SIMILARITY",
     "TOOL_SEARCH_RESULTS_LIMIT",
     "PROMPT_VERSION_LETTER_READING",
+    "PROMPT_VERSION_TRANSLATION",
+]
+
+# Every setting with the version of a prompt file (RAG §7.1).
+PROMPT_VERSION_SETTINGS = [
+    name for name in SETTING_NAMES if name.startswith("PROMPT_VERSION_")
 ]
 
 # An invented address for the required FRONTEND_BASE_URL.
@@ -1951,52 +1957,55 @@ def test_load_settings_refuses_a_wrong_results_limit_of_the_search_tool(
         load_settings(environment_file=None)
 
 
+@pytest.mark.parametrize("setting_name", PROMPT_VERSION_SETTINGS)
 @pytest.mark.parametrize("saved_value", [None, "1"])
-def test_load_settings_reads_the_prompt_version_of_the_letter_reading(
-    monkeypatch: pytest.MonkeyPatch, saved_value: str | None
+def test_load_settings_reads_the_prompt_version_of_each_step(
+    monkeypatch: pytest.MonkeyPatch, saved_value: str | None, setting_name: str
 ) -> None:
     allure.dynamic.story("RAG §7.1")
 
     # Arrange
     _set_other_required_settings(monkeypatch)
     if saved_value is not None:
-        monkeypatch.setenv("PROMPT_VERSION_LETTER_READING", saved_value)
+        monkeypatch.setenv(setting_name, saved_value)
 
     # Act
     settings = load_settings(environment_file=None)
 
     # Assert
-    assert settings.prompt_version_letter_reading == 1
+    assert settings.model_dump().get(setting_name.lower()) == 1
 
 
+@pytest.mark.parametrize("setting_name", PROMPT_VERSION_SETTINGS)
 @pytest.mark.parametrize("wrong_value", ["0", "-1", "1.5", "one"])
 def test_load_settings_refuses_a_wrong_prompt_version(
-    monkeypatch: pytest.MonkeyPatch, wrong_value: str
+    monkeypatch: pytest.MonkeyPatch, wrong_value: str, setting_name: str
 ) -> None:
     allure.dynamic.story("RAG §7.1")
 
     # Arrange
     _set_other_required_settings(monkeypatch)
-    monkeypatch.setenv("PROMPT_VERSION_LETTER_READING", wrong_value)
+    monkeypatch.setenv(setting_name, wrong_value)
 
     # Act and assert: the message names the setting.
-    with pytest.raises(InvalidSettingsError, match="PROMPT_VERSION_LETTER_READING"):
+    with pytest.raises(InvalidSettingsError, match=setting_name):
         load_settings(environment_file=None)
 
 
+@pytest.mark.parametrize("setting_name", PROMPT_VERSION_SETTINGS)
 def test_load_settings_stops_when_the_prompt_file_is_missing(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, setting_name: str
 ) -> None:
     allure.dynamic.story("RAG §7.1")
+    step_name = setting_name.removeprefix("PROMPT_VERSION_").lower()
 
     # Arrange: no prompt will ever have this version.
     _set_other_required_settings(monkeypatch)
-    monkeypatch.setenv("PROMPT_VERSION_LETTER_READING", "9999")
+    monkeypatch.setenv(setting_name, "9999")
 
     # Act and assert: the message names the setting and the missing file.
     with pytest.raises(
-        InvalidSettingsError,
-        match=r"PROMPT_VERSION_LETTER_READING.*letter_reading_v9999\.md",
+        InvalidSettingsError, match=rf"{setting_name}.*{step_name}_v9999\.md"
     ):
         load_settings(environment_file=None)
 

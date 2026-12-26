@@ -304,6 +304,7 @@ class Settings(BaseSettings):
         prompt_version_letter_reading: The version of the prompt file for the
             letter reading (RAG §7.1). Optional, the default is 1. The app
             starts only when the file `letter_reading_v<number>.md` exists.
+        prompt_version_translation: The same for the translation.
     """
 
     model_config = SettingsConfigDict(
@@ -415,6 +416,7 @@ class Settings(BaseSettings):
     tool_search_results_limit: int = Field(default=4, ge=1, le=20)
     # `validate_default`: also the file of the default version must exist.
     prompt_version_letter_reading: int = Field(default=1, ge=1, validate_default=True)
+    prompt_version_translation: int = Field(default=1, ge=1, validate_default=True)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
@@ -1102,7 +1104,7 @@ class Settings(BaseSettings):
             raise ValueError("must not be fake when APP_ENV is production")
         return llm_provider
 
-    @field_validator("prompt_version_letter_reading")
+    @field_validator("prompt_version_letter_reading", "prompt_version_translation")
     @classmethod
     def check_prompt_version(
         cls, version_number: int, information: ValidationInfo
