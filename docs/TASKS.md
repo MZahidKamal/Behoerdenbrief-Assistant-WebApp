@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.96
+**Document Version:** 1.97
 **Status:** Draft
 **Last updated:** 2026-12-26
 
@@ -1990,7 +1990,9 @@ Total: 464 tasks.
   - Note: `content_hash` is built from `build_whole_text`, which holds the headings too. A URL source with linked PDFs has several documents, so its hash needs all of them in a fixed order (MEMORY D-078)
   - Note: No chunks at all means `empty_content`, also when there are headings without text. Each chunk brings its `page_number`; `document_url` is the address of the linked PDF when the chunk comes from one (MEMORY D-078)
   - Note: Write a warning into the log when `kept_text_share` is below `MIN_EXPECTED_TEXT_SHARE` (0.8) or `character_count` below `MIN_EXPECTED_CHARACTERS` (500), only with the id of the source, the number and whether the page had a main part. On a page without a main part the menus count as visible text, so the warning can come without a real loss. `ExtractedPage` does not tell this yet: add a field for it in this task. It is no failure (RAG §4, MEMORY D-078)
-  - Note: PDF: call `extract_pdf_pages` in a thread, then `clean_pages`. `PdfHasNoTextError` means `no_text_layer`. `PdfNotReadableError` means that the file is encrypted, damaged or over a limit, and a new try gives the same result; no error code fits it yet, so decide it here together with the migration of T-185 (MEMORY D-079)
+  - Note: PDF: call `extract_pdf_pages` in a thread, then `clean_pages`. `PdfHasNoTextError` means `no_text_layer`. `PdfNotReadableError` means that the file is encrypted, damaged or over a limit, and a new try gives the same result: error code `pdf_not_readable`. T-184 and T-185 come in one package, and its migration adds this code together with `malware_detected`. The admin page needs a clear text for both codes (MEMORY D-079)
+  - Note: Count the pages without text in a PDF that has text, for example scanned pages. When there are any, the log gets a warning with only the id of the source and the numbers. Check in the plan whether the admin page can show it too, for example "3 of 12 pages have no text", because an admin does not read the log (MEMORY D-079)
+  - Note: A table that is written column by column loses its rows, so an amount can stand beside the wrong household size. The tables of the real seed PDFs are compared with the stored text before the launch (MEMORY K-119)
   - Note: Vectors: call `embed_chunks` before the transaction that stores the chunks. `EmbeddingProviderUnavailableError` is temporary, so the task tries again. `EmbeddingRequestRefusedError` and `EmbeddingAnswerInvalidError` mean `embedding_failed` for the whole source. When a later batch fails, the tokens of the earlier batches come with no result, so decide here whether their cost is recorded (MEMORY D-079)
 
 - [ ] **T-185** · Task `ingest_source`
@@ -2002,7 +2004,7 @@ Total: 464 tasks.
   - Note: `ingest_source` and `crawl_source` share `knowledge_sources.indexing_status`, so they are one task with one `BackgroundWorkKind`, which chooses its way by the source type (one task per status column, RULES §4.4, MEMORY D-274). The names in ARCHITECTURE §4.3 and §7.3, RAG and API_DESIGN are changed in this task.
   - Note: Send the task after the commit of `POST` and of a real change with `PATCH`; both only set `pending` until now. A source can be deleted or changed while the worker works on it, so the worker locks the row again before it saves, and saves nothing when the row is gone or not `processing` any more (MEMORY D-219)
   - Note: The upload of a PDF has no malware scan. This task scans the file with the adapter of T-138 before anything reads it, and fails closed: without a clean result the file is not read. The error code `malware_detected` for a source needs a migration of its CHECK. Send the task also after the commit of both PDF routes (SECURITY §8, MEMORY D-220)
-  - Note: The same migration can add an error code for a PDF that cannot be read (`PdfNotReadableError`), if T-184 decides for one (MEMORY D-079)
+  - Note: One package with T-184. The same migration adds the error code `pdf_not_readable` (`PdfNotReadableError`) together with `malware_detected`. The admin page needs a clear text for both codes (MEMORY D-079)
 
 - [ ] **T-186** · Task `crawl_source`
   - Part: backend
@@ -2066,7 +2068,7 @@ Total: 464 tasks.
   - Read: DATA_MODEL §12; RAG §3.2
   - Learn: Bootstrapping a knowledge base
   - Note: Seen on 2026-12-24 (MEMORY D-078): the Wohngeld address of bmwsb.bund.de in RAG §3.2 is dead, two candidates are in T-191. verwaltung.bund.de has almost no text without JavaScript, so its content comes as a text block or from another official page. The pages of tk.de about the Familienversicherung and the Krankengeld are overviews with short answers; the full answers are on sub pages, which need sources of their own. Check the whole seed list again before the launch. Solve MEMORY K-110 here: an authority that an admin has renamed is inserted again by the next seed, and its sources would come again too
-  - Note: The two PDFs of the Familienkasse (Merkblatt Kindergeld, Merkblatt Kinderzuschlag) are encrypted with an empty password, and our PDF check refuses them. The developer decides before this task (MEMORY K-118)
+  - Note: The two PDFs of the Familienkasse (Merkblatt Kindergeld, Merkblatt Kinderzuschlag) are encrypted with an empty password and stay refused (decided on 2026-12-26). Take their content from the official web pages of the Familienkasse, or as a text block when a page does not have it, and correct the list in RAG §3.2 (MEMORY D-079, K-118)
 
 - [ ] **T-193** **[Check K-28]** · Seed pages give enough text
   - Part: backend
@@ -3950,3 +3952,4 @@ Total: 464 tasks.
 | 2026-12-26 | 1.94 | New task T-464 (a logout never leaves the page waiting, high risk, before the launch) in M05, linked in the launch checklist T-382; 464 tasks |
 | 2026-12-26 | 1.95 | T-461 done (MEMORY D-227): a refusal keeps the key; Notes in T-219 (a letter without `files_stored_at`) and T-234 (the key goes with the letter) |
 | 2026-12-26 | 1.96 | T-178, T-182 and T-183 done (one package, MEMORY D-079); Notes in T-142, T-149, T-184, T-185, T-186, T-192 (encrypted seed PDFs, K-118) and T-462 (offline on the upload page) |
+| 2026-12-26 | 1.97 | Notes in T-184 and T-185 (one package, error code `pdf_not_readable`, pages without text, tables written column by column) and T-192 (content of the encrypted PDFs) (MEMORY D-079, K-118, K-119) |
