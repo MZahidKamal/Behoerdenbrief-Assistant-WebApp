@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.47
+**Document Version:** 0.48
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -679,7 +679,7 @@ Checks: `error_code` is set exactly when the status is `failed`. The text and th
 
 Checks:
 - A user message is `ready` with start count 0. It has a text, and no basis, no error, no source and no changed preview.
-- An answer has its text and its basis exactly when it is `ready`, and an `error_code` (`invalid_llm_output`, `llm_unavailable`, `internal_error`) exactly when it is `failed`. Before `ready` it has no source and no changed preview. So the service saves the whole answer and the status `ready` in one `UPDATE`.
+- An answer has its text and its basis exactly when it is `ready`, and an `error_code` (`invalid_llm_output`, `llm_unavailable`, `preview_changed`, `internal_error`) exactly when it is `failed`. Before `ready` it has no source and no changed preview. So the service saves the whole answer and the status `ready` in one `UPDATE`.
 - `source_references` is a JSON array. `official_sources` and `both` need at least one source.
 
 #### `reply_documents`
@@ -1009,7 +1009,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | MCP access tokens: only the SHA-256 hash is stored; the token is shown once; revoked or expired tokens are refused; tokens are never deleted (AD-14, MC-05) | `mcp_access.service`; the trigger function `reject_delete()` rejects every `DELETE` (T-144); no delete method in the repository |
 | Tool calls are logged without input or result; `application` calls need a transaction, `mcp_http` calls need a token, `mcp_local` calls have neither | `CHECK` on `llm_tool_calls` (`caller_type` with the matching columns; fixed error codes; `tool_name` only in snake_case, so no text of a model fits); `transactions.service` (`NewLlmToolCall` has no field for a text, T-158); tool-calling loop and `mcp_server` |
 | Tool calls are kept 1 year and never changed (T-157) | The shared trigger function `reject_delete_before_retention_period()` with `'1 year'` rejects `DELETE` of younger rows; `reject_update()` rejects every `UPDATE`; retention job `purge_old_tool_calls` |
-| Chat limit: user messages per letter ≤ `plans.chat_message_limit_per_letter` (R-12) | `replies.service` |
+| Chat limit: user messages per letter ≤ `plans.chat_message_limit_per_letter` (R-12), also with two requests at the same moment | `replies/chat_question_service.py`: it locks the row of the letter (`FOR NO KEY UPDATE`), then reads the states, counts both chats and saves, in one transaction. Every other writer of the reply takes the same lock first (MEMORY D-345) |
 | Transactions, token usages, plans, plan prices, subscriptions and invoices are never deleted | The shared trigger function `reject_delete()` rejects every `DELETE` (T-143, T-202, T-203); no delete method in repositories. Token usages are also never changed by our code (no update method); they have no trigger against updates, because `SET NULL` of a deleted knowledge source is an update (MEMORY D-216) |
 | A transaction has `completed_at` exactly when its status is `completed` | `CHECK ((transaction_status = 'completed') = (completed_at IS NOT NULL))` |
 | Admin audit logs (2 years) and Stripe events (1 year) are deleted only by retention jobs, never earlier | The shared trigger function `reject_delete_before_retention_period()` rejects `DELETE` of rows younger than the retention period given as the trigger argument (`'2 years'` on `admin_audit_logs`, T-111; `'1 year'` on `stripe_events`, T-203); retention jobs (ARCHITECTURE §7.10) |
@@ -1316,3 +1316,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-27 | 0.45 | §3.11: `last_used_at` is written at most once a minute, and one function decides about the validity with the clock of the app (T-286, MEMORY D-229) |
 | 2026-12-27 | 0.46 | §3.3, §6: the embedding model is `gemini-embedding-001`, still with 768 numbers, normalized by our code (T-142, T-149, MEMORY D-339) |
 | 2026-12-27 | 0.47 | `token_usages.token_counts_complete` (§3.4, ERD); the round numbers of the tool-calling loop, which tool calls have no row (§3.4), its own short transactions (§5) (T-165, T-166, MEMORY D-343) |
+| 2026-12-27 | 0.48 | `letter_chat_messages`: new error code `preview_changed` (§3.6); a downgrade of its migration turns this code into `internal_error`; the chat limit under the lock of the letter (§5) (T-255, T-256, MEMORY D-345) |

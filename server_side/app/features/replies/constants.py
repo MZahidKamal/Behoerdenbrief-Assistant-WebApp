@@ -68,11 +68,19 @@ class ChatAnswerBasis(StrEnum):
     NOT_FOUND = "not_found"
 
 
+class RepliesErrorCode(StrEnum):
+    """Error codes of the API answers of this feature (API_DESIGN §3.3)."""
+
+    CHAT_MESSAGE_LIMIT_REACHED = "chat_message_limit_reached"
+
+
 class ChatMessageErrorCode(StrEnum):
     """Why the work on a chat answer failed (API_DESIGN §3.4)."""
 
     INVALID_LLM_OUTPUT = "invalid_llm_output"
     LLM_UNAVAILABLE = "llm_unavailable"
+    # The answer has a new preview, but the old one is not the same any more.
+    PREVIEW_CHANGED = "preview_changed"
     INTERNAL_ERROR = "internal_error"
 
 
@@ -145,6 +153,12 @@ REPLY_PREVIEW_MAX_OUTPUT_TOKENS: Final = 16_000
 REPLY_CHAT_TOOL_NAMES: Final = frozenset(
     {"search_official_sources", "get_letter_details", "update_reply_preview"}
 )
+# A question of the user, counted after the cleaning (RAG §8.3). It is a part of
+# the API contract, so it is no setting.
+REPLY_CHAT_MESSAGE_MAX_CHARACTERS: Final = 1_000
+# The full name of the task in `tasks.py`. A service sends it by this name,
+# because it must not import a task. One task works for both chats.
+ANSWER_CHAT_MESSAGE_TASK_NAME: Final = "app.features.replies.tasks.answer_chat_message"
 # As long as the longest summary of a letter. A chat answer is much shorter.
 MAX_CHAT_ANSWER_CHARACTERS: Final = 4_000
 REPLY_CHAT_TEMPERATURE: Final = 0.4

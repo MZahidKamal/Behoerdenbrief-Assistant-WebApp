@@ -142,6 +142,25 @@ def _run_event_loop(event_loop: asyncio.AbstractEventLoop) -> None:
         event_loop.close()
 
 
+def get_worker_session_factory() -> async_sessionmaker[AsyncSession]:
+    """Give the session factory of this worker process.
+
+    For work that needs a second session beside the one of `run_async`, for
+    example one that saves the cost of a model call at once. The task module
+    passes it to the service function. Such a session is committed on its own,
+    so the rollback of the task does not undo it.
+
+    Returns:
+        The factory. Use its sessions only on the event loop of the worker.
+
+    Raises:
+        WorkerRuntimeNotStartedError: This process has no started runtime.
+    """
+    if _worker_runtime is None:
+        raise WorkerRuntimeNotStartedError("The worker runtime is not started.")
+    return _worker_runtime.session_factory
+
+
 def run_async[ResultType](
     service_function: Callable[[AsyncSession], Awaitable[ResultType]],
     *,

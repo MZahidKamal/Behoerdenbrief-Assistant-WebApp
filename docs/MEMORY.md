@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.43
+**Document Version:** 2.44
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -1644,6 +1644,27 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): preview: the tool saves by itself; owner: the table of the letters in `replies/`, or a second query; read-only: `SET TRANSACTION` before each tool, which opens a transaction also for the search.
 - Details: API_DESIGN §4.6; ARCHITECTURE §4.2, §7.11; RAG §7.8; SECURITY §10a.1; `test_reply_state.py`, `test_chat_tools.py`, `test_tool_calling.py`; TASKS T-251, T-254 – T-257, T-419; MEMORY D-076, D-333, D-336, D-337, D-343
 
+#### D-345 · 2026-12-27 · T-255 – T-258: the reply chat, from the question to the saved answer
+- Decision (reviewer), question: the letter row is locked first. Then the states are read, both chats are counted, and question and waiting answer are saved, all in one transaction. The task is sent after the commit. A refused question is neither saved nor counted, and a letter without a transaction is an error, never a free chat.
+- Decision (reviewer), task: one Celery task for `letter_chat_messages`, which chooses its service function by `chat_kind`. A row of the letter chat ends as `internal_error` until T-416.
+- Decision (reviewer), sessions: the transaction of the work may stay open while the loop runs, because it holds only the advisory lock. The loop has a session of its own. The task module gives the session factory.
+- Decision (reviewer), blocks: the chunks of the explanation that still exist. A missing one is left out in the chat; the new search stays in T-249.
+- Decision (reviewer), save: everything together, only when the answer still belongs to this start. A new preview is saved only when id, text and questions are those that the model got. Otherwise the answer fails with the new code `preview_changed`, without an automatic second run. An answer without a new preview is saved also beside a changed one.
+- Decision (reviewer), retry: only the newest message of the chat, when it has failed. Same lock and states as a question, a new count of starts, not counted as a question, but under the rate limit `chat`.
+- Decision (reviewer), prompt: version 1 stays active in this package, so the chat is not live before version 2 is corrected and tried.
+- Decision (reviewer), cost: a largest number of tokens for one letter comes before the launch (T-466).
+- Chosen in the work, order of the locks: letter, answer, preview, also in the save step. So a deletion of the letter and a save never wait for each other.
+- Chosen in the work, answer of the request: it is read in the transaction of the request, so it shows the new state and needs one connection.
+- Chosen in the work, `preview_changed`: the service sets it itself, with an INFO line, because it is no error of the app. A preview that is missing or not ready at the start gives the same code, without a model call.
+- Chosen in the work, length: `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` is a constant and no setting. The length counts after the cleaning. Half of a surrogate pair is `invalid_format`.
+- Chosen in the work, API: every chat message has `error_code`. This replaces the point "shows no error code" of D-344. A retry is possible when all questions of the plan are used.
+- Chosen in the work, time: 660 seconds for the task, 60 more than the loop.
+- Worst cost of one question: 9 paid model calls in one loop, 36 with the automatic retries, 54 after crashes; each retry by hand starts again.
+- Tested: the TestDB with two sessions at the same moment and a scripted model; during the loop no row is locked and the cost is saved already. 25 of 25 mutations were caught. No real model was called.
+- Reason: Rules in the task prompt. Two clicks at the same moment must not start two paid answers, and the AI must not delete a change of somebody else.
+- Alternatives (all not chosen): save step: lock only the preview; answer of the request: commit in the route and a new snapshot; `preview_changed`: an exception with this code; length: an environment setting; task: one name for each chat.
+- Details: API_DESIGN §3.4, §4.6; ARCHITECTURE §4.2, §7.2, §7.11; RAG §6.2, §7.8; SECURITY §10, §11; DATA_MODEL §3.6, §5; `test_reply_chat_questions.py`, `test_reply_chat_retries.py`, `test_answer_chat_message.py`; TASKS T-249, T-252, T-255 – T-258, T-264, T-275, T-281, T-416, T-466; MEMORY D-274, D-333, D-336, D-343, D-344
+
 ### 2.5 API (D-080 – D-089)
 
 #### D-080 · 2026-11-19 · API conventions
@@ -3078,3 +3099,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-27 | 2.41 | D-342 (second try and fallback in the LLM client, small first word of the letter, T-153, T-161); K-124: two more open points |
 | 2026-12-27 | 2.42 | D-343 (tool-calling loop, its limits, its cost list and the mark for unknown token counts, T-165, T-166) |
 | 2026-12-27 | 2.43 | D-344 (reply state, the two chat tools and stricter rules of the loop, T-251, T-254); K-117: the exported page is behind the drawing |
+| 2026-12-27 | 2.44 | D-345 (the reply chat, from the question to the saved answer, T-255 – T-258) |

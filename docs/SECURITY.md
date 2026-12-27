@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.65
+**Document Version:** 0.66
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -290,7 +290,7 @@ All letter text, crawled pages and chat messages are **data, never instructions*
 | Scope of data | Retrieval only searches public knowledge chunks of the letter's authority; the prompt contains only the current user's current letter |
 | Output handling | Output is rendered as plain text (escaped), never as HTML or code; placeholders filled only from an allowlist (§9.1) |
 | Crawled content | Only the text that our own reader takes from the page is stored; scripts and HTML are dropped. The page is parsed with the HTML parser of lxml without network, without entities or a DTD from outside and with its limits for huge pages on: it stops at about 255 nested elements. No link is opened and no file is read; tests block both (MEMORY D-078) |
-| Chat limits | Message length limit (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, 1,000) and per-letter message limit (plan setting) |
+| Chat limits | Message length limit (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, 1,000, a constant) and per-letter message limit (plan setting). The letter is locked before the count, so many clicks at the same moment never start more answers than allowed. An answer is never free: a letter without a transaction is an error. A retry by hand is only under the rate limit; a limit of the tokens of one letter comes with T-466 (MEMORY D-345) |
 | Human control | The user reviews every explanation and letter; the disclaimer is shown (PRD §10) |
 
 Prompt texts and evaluation are documented in RAG.md.
@@ -307,7 +307,7 @@ Prompt texts and evaluation are documented in RAG.md.
 | Who pays | The scope names the payer of the tokens: a transaction, or MCP with its access token or none (local command). There is no default and no guess from missing ids, and a scope with a letter and the MCP form is refused, so the cost of a chat can never look like an MCP query (MEMORY D-333) |
 | Input checks | Every tool input is validated with a Pydantic schema (unknown fields rejected); invalid input gets the error result `invalid_tool_input`, never a crash; search queries at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500, a constant and no setting) |
 | Small results | Results contain only what the model needs (e.g. chunk text, title, URL); never encryption keys, internal settings, other users' rows or profile data |
-| No tool writes | A tool can only read with the session of the loop: its transaction is read-only in Postgres and always ends with a rollback. The one exception is the search tool, which saves its own token row in a transaction of its own. `update_reply_preview` only checks the new Bengali preview and the list of open questions with the same rules as the preview step (RAG §7.8, §8.1) and gives them back. The chat saves them together with its answer (T-256), only for the letter of the scope. So no tool can lock a version, create a German letter, send email or delete anything. The user sees every change (MEMORY D-344) |
+| No tool writes | A tool can only read with the session of the loop: its transaction is read-only in Postgres and always ends with a rollback. The one exception is the search tool, which saves its own token row in a transaction of its own. `update_reply_preview` only checks the new Bengali preview and the list of open questions with the same rules as the preview step (RAG §7.8, §8.1) and gives them back. The chat saves them together with its answer (T-256), only for the letter of the scope, and only when nobody has changed the preview since the model read it (MEMORY D-345). So no tool can lock a version, create a German letter, send email or delete anything. The user sees every change (MEMORY D-344) |
 | One statement for the owner | `get_letter_details` and `update_reply_preview` check the letter and the user of the scope in one statement. A letter of another user, an unknown one and one without an explanation or a ready preview all give `not_found` |
 | Fields that the model never sees | An output can have fields that only our own code reads (`HIDDEN_FROM_MODEL` in `integrations/llm/tools.py`), today the new preview and its questions. They are in no text for a model or for MCP, in no `repr` and in no log line |
 | Limits of a loop | At most `LLM_MAX_TOOL_ROUNDS` (5) rounds with tools, 9 paid model calls, 25 tool runs (5 for one answer), 60,000 characters of tool results before the last round, and 600 seconds, so a manipulated model cannot loop or create unlimited costs. The same call with the same input runs only once. The setting can only make the rounds fewer (ARCHITECTURE §7.11, MEMORY D-343, D-344) |
@@ -344,7 +344,7 @@ Redis-backed, applied in `core/rate_limit.py`; the groups and their windows are 
 | Signup code resends (`POST /registrations/verification-code`) | 3 per 15 minutes per email, counted over all IP addresses, in addition to the limit per IP address (MEMORY D-192) |
 | Password reset requests (`POST /password-resets`) | 3 per 15 minutes per email, counted over all IP addresses, in addition to the limit per IP address (MEMORY D-193) |
 | Letter upload | 20 per hour per user |
-| Chat messages | 10 per minute per user (in addition to the per-letter plan limit) |
+| Chat messages and retries of a failed answer | 10 per minute per user together (in addition to the per-letter plan limit, which counts no retry) |
 | Data export requests | 3 per day per user |
 | MCP requests (`/mcp`) | 30 per minute and 1,000 per day per MCP access token |
 | Failed MCP token checks | 10 per 15 minutes per IP address (the authentication limit above) |
@@ -595,3 +595,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-27 | 0.63 | §9.1: the German letter also gets the open questions of the preview (T-465, MEMORY D-341) |
 | 2026-12-27 | 0.64 | §10a.1: all limits of a tool-calling loop, and which tool calls have a row or only a log line (T-165, T-166, MEMORY D-343) |
 | 2026-12-27 | 0.65 | §10a.1: no tool writes any more, the owner check in one statement, fields that the model never sees, the limit for the text of the results and the repeated call; §17: their tests (T-254, MEMORY D-344) |
+| 2026-12-27 | 0.66 | §10: the chat limit under the lock of the letter, no answer without a transaction; §10a.1: a changed preview is never overwritten; §11: a retry counts for the chat limit of requests (T-255 – T-258, MEMORY D-345) |

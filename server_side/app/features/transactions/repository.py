@@ -254,6 +254,23 @@ async def find_transaction_owner_and_start(
     return None if row is None else (row.user_id, row.started_at)
 
 
+async def find_transaction_id_of_letter(
+    database_session: AsyncSession, letter_id: UUID
+) -> UUID | None:
+    """Find the transaction that pays for the work on a letter.
+
+    Args:
+        database_session: The session to read with.
+        letter_id: The letter.
+
+    Returns:
+        The transaction id, or `None` when the letter has none.
+    """
+    return await database_session.scalar(
+        select(Transaction.id).where(Transaction.letter_id == letter_id)
+    )
+
+
 async def add_uploaded_letter_transaction(
     database_session: AsyncSession, user_id: UUID, letter_id: UUID, started_at: datetime
 ) -> None:

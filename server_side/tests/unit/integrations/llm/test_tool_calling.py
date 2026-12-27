@@ -1104,6 +1104,52 @@ def test_repeated_call_does_not_run_again(caplog: pytest.LogCaptureFixture) -> N
     assert SECRET_MARKER not in str([vars(record) for record in caplog.records])
 
 
+class LookUpPlaceToolInput(LookUpTopicToolInput):
+    """An input with two fields, so its keys can have two orders."""
+
+    place: str
+
+
+def test_repeated_call_is_found_when_its_keys_have_another_order() -> None:
+    allure.dynamic.story(COST_STORY)
+    received_topics: list[str] = []
+
+    async def look_up_place(
+        tool_input: LookUpPlaceToolInput, scope: ToolScope, resources: ToolResources
+    ) -> ToolOutput:
+        received_topics.append(tool_input.topic)
+        return DummyToolOutput(text=tool_input.place)
+
+    tool = ToolDefinition(
+        name="look_up_place",
+        description="Look up an invented place.",
+        input_class=LookUpPlaceToolInput,
+        exposure=ToolExposure.PUBLIC,
+        needs_authority=False,
+        handler=look_up_place,
+    )
+    inputs = [{"topic": "a", "place": "b"}, {"place": "b", "topic": "a"}]
+    model = ScriptedModel(
+        [
+            *[
+                ask_for_tools(
+                    create_tool_call(tool_name="look_up_place", tool_input=tool_input)
+                )
+                for tool_input in inputs
+            ],
+            give_answer(),
+        ]
+    )
+
+    run_in_virtual_time(
+        run_loop(
+            create_loop_client(model), StepTools(tools=(tool,)), RecorderInMemory()
+        )
+    )
+
+    assert received_topics == ["a"]
+
+
 def test_repeated_call_after_an_error_runs_again() -> None:
     allure.dynamic.story(LOOP_STORY)
     received_topics: list[str] = []

@@ -5,15 +5,22 @@ subquery of `letters/ownership_service.py`, which gives the letter only to its
 owner: a reply of another user is never even loaded (API_DESIGN §2.3).
 """
 
-from collections.abc import Collection
+from collections.abc import Collection, Sequence
 from uuid import UUID
 
 from sqlalchemy import ScalarSelect, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import defer
 
-from app.features.replies.constants import ChatKind, ChatSenderRole, GenerationStatus
+from app.features.replies.constants import (
+    ChatKind,
+    ChatMessageStatus,
+    ChatSenderRole,
+    DocumentStatus,
+    GenerationStatus,
+)
 from app.features.replies.models import LetterChatMessage, ReplyDocument, ReplyPreview
 
 
@@ -162,3 +169,222 @@ async def list_reply_documents(
         .order_by(ReplyDocument.version_number)
     )
     return list(documents)
+
+
+async def is_draft_being_generated(
+    database_session: AsyncSession, own_letter_id: ScalarSelect[UUID]
+) -> bool:
+    """Tell whether the German letter of one letter is being written now.
+
+    Args:
+        database_session: The session to read with.
+        own_letter_id: The letter with its owner, from `select_own_letter_id`.
+
+    Returns:
+        `True` while the draft waits or is worked on.
+    """
+    draft_id = await database_session.scalar(
+        select(ReplyDocument.id).where(
+            ReplyDocument.letter_id == own_letter_id,
+            ReplyDocument.document_status == DocumentStatus.DRAFT,
+            ReplyDocument.generation_status.in_(
+                [GenerationStatus.QUEUED, GenerationStatus.PROCESSING]
+            ),
+        )
+    )
+    return draft_id is not None
+
+
+async def find_newest_chat_message(
+    database_session: AsyncSession,
+    own_letter_id: ScalarSelect[UUID],
+    chat_kind: ChatKind,
+) -> LetterChatMessage | None:
+    """Load the last message of one chat of a letter.
+
+    Args:
+        database_session: The session to read with.
+        own_letter_id: The letter with its owner, from `select_own_letter_id`.
+        chat_kind: Which of the two chats.
+
+    Returns:
+        The message as it is in the database now, or `None` for an empty chat.
+    """
+    return await database_session.scalar(
+        select(LetterChatMessage)
+        .where(
+            LetterChatMessage.letter_id == own_letter_id,
+            LetterChatMessage.chat_kind == chat_kind,
+        )
+        .order_by(LetterChatMessage.message_sequence.desc())
+        .limit(1)
+        .execution_options(populate_existing=True)
+    )
+
+
+async def has_chat_message(
+    database_session: AsyncSession,
+    own_letter_id: ScalarSelect[UUID],
+    chat_kind: ChatKind,
+    chat_message_id: UUID,
+) -> bool:
+    """Tell whether one chat of a letter has a message with this id.
+
+    Args:
+        database_session: The session to read with.
+        own_letter_id: The letter with its owner, from `select_own_letter_id`.
+        chat_kind: Which of the two chats.
+        chat_message_id: The message.
+
+    Returns:
+        False also for a message of another letter or of the other chat.
+    """
+    found_id = await database_session.scalar(
+        select(LetterChatMessage.id).where(
+            LetterChatMessage.id == chat_message_id,
+            LetterChatMessage.letter_id == own_letter_id,
+            LetterChatMessage.chat_kind == chat_kind,
+        )
+    )
+    return found_id is not None
+
+
+_OPEN_ANSWER_UNIQUE_INDEX_NAME = "uq_letter_chat_messages_open_answer"
+
+
+async def save_messages_with_open_answer(
+    database_session: AsyncSession, messages: Sequence[LetterChatMessage]
+) -> bool:
+    """Save messages one after the other, the last one is a waiting answer.
+
+    One flush for each message: the database numbers them in this order, and
+    this number orders the chat (MEMORY D-336).
+
+    Args:
+        database_session: The session of the request.
+        messages: New messages, or a stored answer that waits again.
+
+    Returns:
+        `False` when the chat already has an open answer. Then the transaction
+        is broken, and the caller must end the request with an error.
+
+    Raises:
+        IntegrityError: Another rule of the table fails.
+    """
+    try:
+        for message in messages:
+            database_session.add(message)
+            await database_session.flush()
+    except IntegrityError as error:
+        # `error.orig` holds only the database message. Neither text is logged.
+        if _OPEN_ANSWER_UNIQUE_INDEX_NAME not in str(error.orig):
+            raise
+        return False
+    return True
+
+
+# The worker knows only the id of a row whose owner was checked when it was
+# saved. Never call the functions below for a request.
+
+
+async def find_chat_message(
+    database_session: AsyncSession, chat_message_id: UUID
+) -> LetterChatMessage | None:
+    """Load one message for the worker.
+
+    Args:
+        database_session: The session of the worker.
+        chat_message_id: The message.
+
+    Returns:
+        The message, or `None` when it is gone.
+    """
+    return await database_session.scalar(
+        select(LetterChatMessage).where(LetterChatMessage.id == chat_message_id)
+    )
+
+
+async def list_ready_messages_before(
+    database_session: AsyncSession, answer: LetterChatMessage, message_limit: int
+) -> list[LetterChatMessage]:
+    """Load the newest finished messages before an answer, for the worker.
+
+    Args:
+        database_session: The session of the worker.
+        answer: The answer that is being written.
+        message_limit: How many messages to load at most.
+
+    Returns:
+        The messages of the same chat, the oldest first. The last one is the
+        question of the answer. An answer that failed has no text and is left
+        out.
+    """
+    messages = await database_session.scalars(
+        select(LetterChatMessage)
+        .where(
+            LetterChatMessage.letter_id == answer.letter_id,
+            LetterChatMessage.chat_kind == answer.chat_kind,
+            LetterChatMessage.message_sequence < answer.message_sequence,
+            LetterChatMessage.processing_status == ChatMessageStatus.READY,
+        )
+        .order_by(LetterChatMessage.message_sequence.desc())
+        .limit(message_limit)
+    )
+    return list(messages)[::-1]
+
+
+async def find_preview_of_letter(
+    database_session: AsyncSession, letter_id: UUID
+) -> ReplyPreview | None:
+    """Load the preview of a letter for the worker, without a lock.
+
+    Args:
+        database_session: The session of the worker.
+        letter_id: The letter.
+
+    Returns:
+        The preview in every state, or `None` when the letter has none.
+    """
+    return await database_session.scalar(
+        select(ReplyPreview).where(ReplyPreview.letter_id == letter_id)
+    )
+
+
+async def lock_preview_of_letter(
+    database_session: AsyncSession, letter_id: UUID
+) -> ReplyPreview | None:
+    """Lock the preview of a letter and load it as it is after the wait.
+
+    Args:
+        database_session: The session that also saves the new preview.
+        letter_id: The letter.
+
+    Returns:
+        The preview in every state, or `None` when the letter has none.
+    """
+    return await database_session.scalar(
+        select(ReplyPreview)
+        .where(ReplyPreview.letter_id == letter_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+async def lock_chat_message(
+    database_session: AsyncSession, chat_message_id: UUID
+) -> LetterChatMessage | None:
+    """Lock one message and load it as it is after the wait.
+
+    Args:
+        database_session: The session that also saves the answer.
+        chat_message_id: The message.
+
+    Returns:
+        The message, or `None` when it is gone.
+    """
+    return await database_session.scalar(
+        select(LetterChatMessage)
+        .where(LetterChatMessage.id == chat_message_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )

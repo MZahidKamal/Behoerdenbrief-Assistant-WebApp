@@ -753,6 +753,29 @@ async def list_existing_chunk_ids(
     return set(result)
 
 
+async def list_chunks_with_source_titles(
+    database_session: AsyncSession, chunk_ids: Collection[UUID]
+) -> list[tuple[KnowledgeChunk, str]]:
+    """Load chunks by their ids, with the title of their source.
+
+    The vector is not loaded, because no prompt needs it.
+
+    Args:
+        database_session: The session of the caller.
+        chunk_ids: The chunks that an earlier step has used.
+
+    Returns:
+        The chunks that still exist, in no fixed order.
+    """
+    result = await database_session.execute(
+        select(KnowledgeChunk, KnowledgeSource.title)
+        .options(defer(KnowledgeChunk.embedding, raiseload=True))
+        .join(KnowledgeSource, KnowledgeSource.id == KnowledgeChunk.knowledge_source_id)
+        .where(KnowledgeChunk.id.in_(chunk_ids))
+    )
+    return [(row[0], row[1]) for row in result]
+
+
 # The search (RAG §6.1).
 
 

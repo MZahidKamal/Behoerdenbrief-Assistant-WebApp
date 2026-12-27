@@ -6,22 +6,29 @@ The app includes this router with the prefix `/api/v1`.
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.background_task_sender import BackgroundTaskSender
 from app.core.database import commit_and_run_after_commit_callbacks
 from app.core.date_and_time import Clock
 from app.core.dependencies import (
+    ChatRateLimit,
     CurrentUser,
     DatabaseSession,
+    PlanUser,
+    get_background_task_sender,
     get_clock,
     get_database_session_factory,
     get_encryption_keys,
 )
 from app.core.encryption import EncryptionKeys
 from app.core.exceptions import describe_problem_answer
-from app.features.replies import reply_state_service
-from app.features.replies.schemas import ReplyStateResponse
+from app.features.replies import chat_question_service, reply_state_service
+from app.features.replies.schemas import (
+    ReplyChatMessageCreateRequest,
+    ReplyStateResponse,
+)
 
 router = APIRouter(tags=["replies"])
 
@@ -69,6 +76,134 @@ async def get_reply_state(
     return await reply_state_service.get_reply_state(
         session_factory,
         user_id=current_user.user.id,
+        letter_id=letter_id,
+        now=clock.now(),
+        encryption_keys=encryption_keys,
+    )
+
+
+@router.post(
+    "/letters/{letter_id}/reply/chat-messages",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="send_reply_chat_message",
+    dependencies=[ChatRateLimit],
+    responses={
+        403: describe_problem_answer(
+            "The letter has all questions of the plan "
+            "(`chat_message_limit_reached`), or the account is read-only."
+        ),
+        404: describe_problem_answer("The user has no letter with this id."),
+        409: describe_problem_answer(
+            "The letter or its preview is not ready, the previous answer is not "
+            "finished, or the German letter is being written."
+        ),
+    },
+)
+async def send_reply_chat_message(
+    letter_id: UUID,
+    request_body: ReplyChatMessageCreateRequest,
+    plan_user: PlanUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+) -> ReplyStateResponse:
+    """Send a question to the reply chat (API_DESIGN §4.6).
+
+    Access: Plan user, with the chat rate limit. The question is saved with an
+    empty answer that is `queued`; the background work writes it. Ask for the
+    reply state until the answer is `ready` or `failed`.
+
+    Hidden characters and the spaces around the text are removed first. Then the
+    text must have 1 to 1,000 characters. The questions of both chats of a
+    letter count together. A refused question is not saved and not counted.
+
+    Args:
+        letter_id: The letter.
+        request_body: The question.
+        plan_user: The user who asks, with a current plan.
+        database_session: The session of the request.
+        clock: Gives the time for the limit of the plan.
+        encryption_keys: The keys for the texts.
+        task_sender: Starts the background work after the commit.
+
+    Returns:
+        The state of the reply with the new question and its waiting answer.
+    """
+    user_id = plan_user.user.id
+    now = clock.now()
+    await chat_question_service.send_reply_chat_question(
+        database_session,
+        user_id=user_id,
+        letter_id=letter_id,
+        question_text=request_body.message_text,
+        now=now,
+        encryption_keys=encryption_keys,
+        task_sender=task_sender,
+    )
+    return await reply_state_service.get_reply_state_after_change(
+        database_session,
+        user_id=user_id,
+        letter_id=letter_id,
+        now=now,
+        encryption_keys=encryption_keys,
+    )
+
+
+@router.post(
+    "/letters/{letter_id}/reply/chat-messages/{chat_message_id}/retry",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="retry_reply_chat_message",
+    dependencies=[ChatRateLimit],
+    responses={
+        403: describe_problem_answer("The account is read-only."),
+        404: describe_problem_answer(
+            "The user has no such message in the reply chat of this letter."
+        ),
+        409: describe_problem_answer(
+            "This is not a failed answer at the end of the chat, the letter or its "
+            "preview is not ready, or the German letter is being written."
+        ),
+    },
+)
+async def retry_reply_chat_message(
+    letter_id: UUID,
+    chat_message_id: UUID,
+    plan_user: PlanUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+) -> ReplyStateResponse:
+    """Try a failed answer of the reply chat again (API_DESIGN §4.6).
+
+    Access: Plan user, with the chat rate limit. Only the last message of the
+    chat can be tried again, and only when it is a `failed` answer. A retry is
+    no new question: it is not counted, and it is possible at the limit.
+
+    Args:
+        letter_id: The letter.
+        chat_message_id: The failed answer.
+        plan_user: The user who asks, with a current plan.
+        database_session: The session of the request.
+        clock: Gives the time for the limit of the plan.
+        encryption_keys: The keys for the texts.
+        task_sender: Starts the background work after the commit.
+
+    Returns:
+        The state of the reply; the answer is `queued` again.
+    """
+    user_id = plan_user.user.id
+    await chat_question_service.retry_reply_chat_answer(
+        database_session,
+        user_id=user_id,
+        letter_id=letter_id,
+        chat_message_id=chat_message_id,
+        task_sender=task_sender,
+    )
+    return await reply_state_service.get_reply_state_after_change(
+        database_session,
+        user_id=user_id,
         letter_id=letter_id,
         now=clock.now(),
         encryption_keys=encryption_keys,

@@ -2241,6 +2241,400 @@
         }
       }
     },
+    "/api/v1/letters/{letter_id}/reply/chat-messages": {
+      "post": {
+        "tags": [
+          "replies"
+        ],
+        "summary": "Send Reply Chat Message",
+        "description": "Send a question to the reply chat (API_DESIGN §4.6).\n\nAccess: Plan user, with the chat rate limit. The question is saved with an\nempty answer that is `queued`; the background work writes it. Ask for the\nreply state until the answer is `ready` or `failed`.\n\nHidden characters and the spaces around the text are removed first. Then the\ntext must have 1 to 1,000 characters. The questions of both chats of a\nletter count together. A refused question is not saved and not counted.\n\nArgs:\n    letter_id: The letter.\n    request_body: The question.\n    plan_user: The user who asks, with a current plan.\n    database_session: The session of the request.\n    clock: Gives the time for the limit of the plan.\n    encryption_keys: The keys for the texts.\n    task_sender: Starts the background work after the commit.\n\nReturns:\n    The state of the reply with the new question and its waiting answer.",
+        "operationId": "send_reply_chat_message",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "letter_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Letter Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReplyChatMessageCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyStateResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The letter has all questions of the plan (`chat_message_limit_reached`), or the account is read-only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no letter with this id.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The letter or its preview is not ready, the previous answer is not finished, or the German letter is being written.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/letters/{letter_id}/reply/chat-messages/{chat_message_id}/retry": {
+      "post": {
+        "tags": [
+          "replies"
+        ],
+        "summary": "Retry Reply Chat Message",
+        "description": "Try a failed answer of the reply chat again (API_DESIGN §4.6).\n\nAccess: Plan user, with the chat rate limit. Only the last message of the\nchat can be tried again, and only when it is a `failed` answer. A retry is\nno new question: it is not counted, and it is possible at the limit.\n\nArgs:\n    letter_id: The letter.\n    chat_message_id: The failed answer.\n    plan_user: The user who asks, with a current plan.\n    database_session: The session of the request.\n    clock: Gives the time for the limit of the plan.\n    encryption_keys: The keys for the texts.\n    task_sender: Starts the background work after the commit.\n\nReturns:\n    The state of the reply; the answer is `queued` again.",
+        "operationId": "retry_reply_chat_message",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "letter_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Letter Id"
+            }
+          },
+          {
+            "name": "chat_message_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Chat Message Id"
+            }
+          }
+        ],
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReplyStateResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The account is read-only.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "The user has no such message in the reply chat of this letter.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This is not a failed answer at the end of the chat, the letter or its preview is not ready, or the German letter is being written.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "description": "The body of every error response (API_DESIGN §3.1).\n\nAttributes:\n    type: A link that names the kind of problem:\n        `<FRONTEND_BASE_URL>/problems/<code>`.\n    title: Short English summary of this kind of problem.\n    status: The HTTP status code, the same as the response status.\n    detail: English text about this one case, never personal data.\n    instance: The path of the request, for example `/api/v1/letters`.\n    code: The error code. The frontend translates by this value.\n    errors: Only for `422 validation_failed`: the invalid fields. Other\n        responses leave this field out.\n    file_position: Only for an error about one uploaded file: its position\n        in the request. The first file is 0. Other responses leave this\n        field out.",
+                  "properties": {
+                    "type": {
+                      "title": "Type",
+                      "type": "string"
+                    },
+                    "title": {
+                      "title": "Title",
+                      "type": "string"
+                    },
+                    "status": {
+                      "title": "Status",
+                      "type": "integer"
+                    },
+                    "detail": {
+                      "title": "Detail",
+                      "type": "string"
+                    },
+                    "instance": {
+                      "title": "Instance",
+                      "type": "string"
+                    },
+                    "code": {
+                      "title": "Code",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "title",
+                    "status",
+                    "detail",
+                    "instance",
+                    "code"
+                  ],
+                  "title": "ProblemDetailsResponse",
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/billing/plans": {
       "get": {
         "tags": [
@@ -2631,6 +3025,17 @@
         ],
         "title": "ChatAnswerBasis",
         "description": "What a chat answer is based on (RAG §7.5)."
+      },
+      "ChatMessageErrorCode": {
+        "type": "string",
+        "enum": [
+          "invalid_llm_output",
+          "llm_unavailable",
+          "preview_changed",
+          "internal_error"
+        ],
+        "title": "ChatMessageErrorCode",
+        "description": "Why the work on a chat answer failed (API_DESIGN §3.4)."
       },
       "ChatMessageStatus": {
         "type": "string",
@@ -4222,6 +4627,23 @@
         "title": "RegistrationVerificationResponse",
         "description": "The answer of a successful code check (API_DESIGN §4.2).\n\nAttributes:\n    account_status: Always `verified`."
       },
+      "ReplyChatMessageCreateRequest": {
+        "properties": {
+          "message_text": {
+            "type": "string",
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Message Text"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "message_text"
+        ],
+        "title": "ReplyChatMessageCreateRequest",
+        "description": "The body of `POST /letters/{letter_id}/reply/chat-messages`.\n\nAttributes:\n    message_text: The question, cleaned and checked."
+      },
       "ReplyChatMessageResponse": {
         "properties": {
           "id": {
@@ -4245,6 +4667,16 @@
           },
           "processing_status": {
             "$ref": "#/components/schemas/ChatMessageStatus"
+          },
+          "error_code": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ChatMessageErrorCode"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "preview_was_updated": {
             "type": "boolean",
@@ -4279,13 +4711,14 @@
           "sender_role",
           "message_text",
           "processing_status",
+          "error_code",
           "preview_was_updated",
           "answer_basis",
           "sources",
           "created_at"
         ],
         "title": "ReplyChatMessageResponse",
-        "description": "One message of the reply chat.\n\nAttributes:\n    id: The message id.\n    sender_role: Who wrote it.\n    message_text: The text, or `None` while the answer is not ready.\n    processing_status: The state of the answer. A question is always ready.\n    preview_was_updated: Whether this answer changed the preview.\n    answer_basis: What a ready answer is based on, else `None`.\n    sources: The official sources of a ready answer.\n    created_at: When the message was sent."
+        "description": "One message of the reply chat.\n\nAttributes:\n    id: The message id.\n    sender_role: Who wrote it.\n    message_text: The text, or `None` while the answer is not ready.\n    processing_status: The state of the answer. A question is always ready.\n    error_code: Why the work failed; only for a failed answer.\n    preview_was_updated: Whether this answer changed the preview.\n    answer_basis: What a ready answer is based on, else `None`.\n    sources: The official sources of a ready answer.\n    created_at: When the message was sent."
       },
       "ReplyChatResponse": {
         "properties": {
