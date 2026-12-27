@@ -125,6 +125,11 @@ def test_answered_previews_have_the_planned_attachments() -> None:
         ),
         ({"reply_needed_reason": "বকেয়া অবদান আছে।"}, ["wrong fixed word"]),
         ({"reply_needed_reason": "বকেয়া কিস্তি আছে।"}, ["wrong fixed word"]),
+        ({"reply_needed_reason": "বকেয়া চাঁদা আছে।"}, ["wrong fixed word"]),
+        ({"reply_needed_reason": "আয়ের প্রশংসাপত্র দিন।"}, ["wrong fixed word"]),
+        ({"reply_needed_reason": "পরিচর্যা বীমা আছে।"}, ["wrong fixed word"]),
+        ({"reply_needed_reason": "প্রিমিয়াম ও প্রত্যয়নপত্র।"}, []),
+        ({"reply_needed_reason": "নার্সিং কেয়ার বীমা আছে।"}, []),
         ({"reply_needed_reason": "কিস্তিতে পরিশোধ করা যায়।"}, []),
     ],
 )
@@ -139,7 +144,7 @@ def test_errors_of_an_explanation_are_counted(
 def test_errors_of_a_translation_are_counted() -> None:
     allure.dynamic.story(COMPARISON_STORY)
 
-    good = find_translation_errors(CASE, "চাঁদা\n10 পৃষ্ঠার মধ্যে পৃষ্ঠা 1")
+    good = find_translation_errors(CASE, "প্রিমিয়াম\n10 পৃষ্ঠার মধ্যে পৃষ্ঠা 1")
     wrong = find_translation_errors(CASE, "অবদান\nপৃষ্ঠা 1 এর 10\nচার বছরের মধ্যে")
 
     assert good == []

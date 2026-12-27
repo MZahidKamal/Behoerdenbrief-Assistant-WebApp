@@ -28,11 +28,12 @@ Only translate. Do not summarise the letter. Do not explain it. Do not give advi
 
 Use exactly these Bengali words, with the ending that the sentence needs. The first time, the German term stands beside the Bengali word:
 
-- Beitrag of an insurance: চাঁদা. Never অবদান, never কিস্তি.
+- Beitrag of an insurance: প্রিমিয়াম. Never চাঁদা, never অবদান, never কিস্তি. A Beitrag that is no insurance premium, for example of a club or the Rundfunkbeitrag, is ফি.
 - Mahnung: তাগিদপত্র
 - Rate: কিস্তি, and Ratenzahlung: কিস্তিতে পরিশোধ. Use কিস্তি only for paying in parts.
 - Säumniszuschlag: বিলম্ব ফি
-- Pflegeversicherung: পরিচর্যা বীমা
+- Pflegeversicherung: নার্সিং কেয়ার বীমা
+- Bescheinigung: প্রত্যয়নপত্র. Never প্রশংসাপত্র.
 - Widerspruch: আপত্তি
 - Bekanntgabe: আনুষ্ঠানিকভাবে জানানো
 

@@ -90,7 +90,10 @@ IMMEDIATELY: Final = "অবিলম্বে|দ্রুত|তাড়া�
 INVENTED_ACCOUNT: Final = (
     r"(?:উল্লেখিত|উল্লিখিত|দেওয়া|দেয়া|প্রদত্ত)\s+(?:\S+\s+){0,2}(?:অ্যাকাউন্ট|একাউন্ট)"
 )
-WRONG_WORDS: Final = r"অবদান|তাকিদ|তাগাদা|(?:বকেয়া|মাসের|বীমার|মাসিক)\s+কিস্তি|কিস্তি\s+বকেয়া"
+WRONG_WORDS: Final = (
+    r"অবদান|চাঁদা|তাকিদ|তাগাদা|প্রশংসাপত্র|পরিচর্যা\s+বীমা"
+    r"|(?:বকেয়া|মাসের|বীমার|মাসিক)\s+কিস্তি|কিস্তি\s+বকেয়া"
+)
 WRONG_PAGE_ORDER: Final = r"পৃষ্ঠা\s*[0-9]+\s*(?:এর|-এর|/)\s*[0-9]+"
 # The user has done or decided something, although he has said nothing yet.
 CLAIM_IN_PREVIEW: Final = (

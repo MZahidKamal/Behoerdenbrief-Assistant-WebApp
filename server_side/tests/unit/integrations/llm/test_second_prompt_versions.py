@@ -71,14 +71,18 @@ def test_fixed_words_are_the_same_in_every_prompt() -> None:
         for step in STEPS_WITH_FIXED_WORDS
     }
 
+    assert len(lists) == 1
     (words,) = lists
     for line in (
-        "- Beitrag of an insurance: চাঁদা. Never অবদান, never কিস্তি.",
+        "- Beitrag of an insurance: প্রিমিয়াম. Never চাঁদা, never অবদান, never কিস্তি. A"
+        " Beitrag that is no insurance premium, for example of a club or the"
+        " Rundfunkbeitrag, is ফি.",
+        "- Bescheinigung: প্রত্যয়নপত্র. Never প্রশংসাপত্র.",
         "- Mahnung: তাগিদপত্র",
         "- Rate: কিস্তি, and Ratenzahlung: কিস্তিতে পরিশোধ. Use কিস্তি only for paying in"
         " parts.",
         "- Säumniszuschlag: বিলম্ব ফি",
-        "- Pflegeversicherung: পরিচর্যা বীমা",
+        "- Pflegeversicherung: নার্সিং কেয়ার বীমা",
         "- Widerspruch: আপত্তি",
         "- Bekanntgabe: আনুষ্ঠানিকভাবে জানানো",
     ):

@@ -80,7 +80,7 @@ from app.integrations.llm.base import (
 )
 from app.integrations.llm.client import build_llm_client
 from app.integrations.llm.prompt_building import build_tool_result_text
-from app.integrations.llm.prompt_files import PromptStep, load_prompt_file
+from app.integrations.llm.prompt_files import PromptFile, PromptStep, load_prompt_file
 from app.tool_registry import tool_registry
 
 MAX_CALLS: Final = 60
@@ -298,10 +298,25 @@ class CallLog:
         self._state_file.write_text(json.dumps(state), encoding="utf-8")
 
 
+def load_active_prompt_file(settings: Settings, step: PromptStep) -> PromptFile:
+    """Load the prompt that the app uses for a step.
+
+    Args:
+        settings: The settings, which choose the version of each step.
+        step: The step.
+
+    Returns:
+        The prompt file of the active version.
+    """
+    version_number: int = getattr(settings, f"prompt_version_{step.value}")
+    return load_prompt_file(step, version_number)
+
+
 class SmokeTest:
     """Sends the letter through the steps of the app, one after the other."""
 
     def __init__(self, settings: Settings, call_log: CallLog) -> None:
+        self._settings = settings
         self._llm_client = build_llm_client(settings)
         self._embedding_model = build_embedding_model(settings)
         self._call_log = call_log
@@ -348,7 +363,7 @@ class SmokeTest:
         """
         name = f"letter reading, {len(pages)} pages"
         request = build_letter_reading_request(
-            pages, load_prompt_file(PromptStep.LETTER_READING, 1)
+            pages, load_active_prompt_file(self._settings, PromptStep.LETTER_READING)
         )
         result = read_letter_answer(
             await self.ask(name, PromptStep.LETTER_READING, request)
@@ -372,7 +387,7 @@ class SmokeTest:
         """
         name = "translation"
         request = build_letter_translation_request(
-            letter_text, load_prompt_file(PromptStep.TRANSLATION, 1)
+            letter_text, load_active_prompt_file(self._settings, PromptStep.TRANSLATION)
         )
         result = read_translation_answer(
             await self.ask(name, PromptStep.TRANSLATION, request), letter_text
@@ -397,7 +412,9 @@ class SmokeTest:
         """
         name = "explanation"
         request = build_letter_explanation_request(
-            letter.extracted_text, (), load_prompt_file(PromptStep.EXPLANATION, 1)
+            letter.extracted_text,
+            (),
+            load_active_prompt_file(self._settings, PromptStep.EXPLANATION),
         )
         result = read_explanation_answer(
             await self.ask(name, PromptStep.EXPLANATION, request),
@@ -434,7 +451,7 @@ class SmokeTest:
                 uncertainty_note=explanation.uncertainty_note,
             ),
             (),
-            load_prompt_file(PromptStep.REPLY_PREVIEW, 1),
+            load_active_prompt_file(self._settings, PromptStep.REPLY_PREVIEW),
         )
         preview = read_reply_preview_answer(
             await self.ask(name, PromptStep.REPLY_PREVIEW, request)
@@ -451,7 +468,9 @@ class SmokeTest:
             knowledge_blocks=(),
             reply_preview=preview.preview_text,
             open_questions=preview.open_questions,
-            prompt_file=load_prompt_file(PromptStep.GERMAN_LETTER, 1),
+            prompt_file=load_active_prompt_file(
+                self._settings, PromptStep.GERMAN_LETTER
+            ),
         )
         german_letter = read_german_letter_answer(
             await self.ask(name, PromptStep.GERMAN_LETTER, request),
@@ -478,7 +497,7 @@ class SmokeTest:
             letter.extracted_text,
             letter.header.sender.address,
             tool_registry.get_step_tools(step).build_llm_tool_definitions(),
-            load_prompt_file(step, 1),
+            load_active_prompt_file(self._settings, step),
         )
         name = "authority recognition, round 1"
         first_result = await self.ask(name, step, request)
