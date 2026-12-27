@@ -56,6 +56,7 @@ SETTING_NAMES = [
     "LLM_MODEL_VISION",
     "LLM_MODEL_TEXT",
     "EMBEDDING_MODEL",
+    "EMBEDDING_LOCATION",
     "LLM_TIMEOUT_SECONDS",
     "GOOGLE_CLOUD_PROJECT",
     "GOOGLE_CLOUD_LOCATION",
@@ -179,6 +180,8 @@ LLM_SETTINGS_STORY = "ARCHITECTURE §11"
 
 # The rules for the place of the processing and for the credentials.
 LLM_LOCATION_STORY = "SECURITY §9.2"
+# Text models and embedding model run in different places.
+LOCATION_SETTING_NAMES = ("GOOGLE_CLOUD_LOCATION", "EMBEDDING_LOCATION")
 GOOGLE_CLOUD_CREDENTIALS_STORY = "SECURITY §13"
 
 # A part of every invented Google Cloud value. No error may ever show it.
@@ -2084,8 +2087,9 @@ def test_load_settings_needs_no_llm_settings(monkeypatch: pytest.MonkeyPatch) ->
     assert settings.llm_model_vision is None
     assert settings.llm_model_text is None
     assert settings.llm_timeout_seconds == 60
-    # This one has a default, so no environment file must change (MEMORY D-330).
-    assert settings.embedding_model == "text-multilingual-embedding-002"
+    # These two have a default, so no environment file must change (MEMORY D-339).
+    assert settings.embedding_model == "gemini-embedding-001"
+    assert settings.embedding_location == "europe-west4"
 
 
 def test_load_settings_reads_llm_settings_when_values_are_set(
@@ -2242,25 +2246,27 @@ def test_load_settings_reads_google_cloud_credentials_with_line_breaks_in_key(
     load_pem_private_key(read_credentials["private_key"].encode(), password=None)
 
 
+@pytest.mark.parametrize("setting_name", LOCATION_SETTING_NAMES)
 @pytest.mark.parametrize(
     "location", ["eu", "europe-west1", "europe-west3", "europe-west4"]
 )
 def test_load_settings_allows_google_cloud_location_inside_the_eu(
-    monkeypatch: pytest.MonkeyPatch, location: str
+    monkeypatch: pytest.MonkeyPatch, location: str, setting_name: str
 ) -> None:
     allure.dynamic.story(LLM_LOCATION_STORY)
 
     # Arrange
     _set_other_required_settings(monkeypatch)
-    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", location)
+    monkeypatch.setenv(setting_name, location)
 
     # Act
     settings = load_settings(environment_file=None)
 
     # Assert
-    assert settings.google_cloud_location == location
+    assert getattr(settings, setting_name.lower()) == location
 
 
+@pytest.mark.parametrize("setting_name", LOCATION_SETTING_NAMES)
 @pytest.mark.parametrize(
     "location",
     [
@@ -2275,18 +2281,16 @@ def test_load_settings_allows_google_cloud_location_inside_the_eu(
     ],
 )
 def test_load_settings_refuses_google_cloud_location_outside_the_eu(
-    monkeypatch: pytest.MonkeyPatch, location: str
+    monkeypatch: pytest.MonkeyPatch, location: str, setting_name: str
 ) -> None:
     allure.dynamic.story(LLM_LOCATION_STORY)
 
     # Arrange
     _set_other_required_settings(monkeypatch)
-    monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", location)
+    monkeypatch.setenv(setting_name, location)
 
     # Act and assert
-    with pytest.raises(
-        InvalidSettingsError, match="GOOGLE_CLOUD_LOCATION .*must be one of"
-    ):
+    with pytest.raises(InvalidSettingsError, match=f"{setting_name} .*must be one of"):
         load_settings(environment_file=None)
 
 

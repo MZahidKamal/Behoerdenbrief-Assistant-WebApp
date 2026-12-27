@@ -292,16 +292,20 @@ class Settings(BaseSettings):
         llm_timeout_seconds: How long one model call may take. Optional, the
             default is 60. Must be larger than 0.
         google_cloud_project: The id of the Google Cloud project that runs the
-            AI models. Optional for now, like `llm_provider`. It is no
+            AI models. Needed only with the provider `vertex_gemini`. It is no
             password, but it is kept like one, so no log line shows it.
-        google_cloud_location: Where the AI models run. Optional for now. Only
-            a place inside the EU (`ALLOWED_GOOGLE_CLOUD_LOCATIONS`), never
-            `global` (SECURITY §9.2).
+        google_cloud_location: Where the text models run. Needed only with
+            `vertex_gemini`. Only a place inside the EU
+            (`ALLOWED_GOOGLE_CLOUD_LOCATIONS`), never `global` (SECURITY §9.2).
         google_cloud_credentials_json: The key file of the service account, as
-            one JSON text (SECURITY §13). Optional for now. Kept as a secret.
+            one JSON text (SECURITY §13). Needed only with `vertex_gemini`.
+            Kept as a secret.
         embedding_model: The model that turns texts into vectors (RAG §2).
-            Optional, the default is `text-multilingual-embedding-002`. After
-            a change, every knowledge source must be indexed again.
+            Optional, the default is `gemini-embedding-001`. After a change,
+            every knowledge source must be indexed again.
+        embedding_location: Where the embedding model runs. Optional, the
+            default is `europe-west4`. The same places are allowed as for
+            `google_cloud_location`.
         chunk_max_tokens: The largest size of a chunk, its overlap included
             (RAG §5.2). Optional, the default is 800. At most 1,900.
         chunk_target_tokens: The size at which a chunk is full. Optional, the
@@ -422,12 +426,15 @@ class Settings(BaseSettings):
     llm_model_vision: str | None = None
     llm_model_text: str | None = None
     llm_timeout_seconds: int = Field(default=60, gt=0)
-    # Optional until the real provider needs them (T-149), but a wrong value
-    # stops the start already now. `SecretStr` shows `**********` when printed.
+    # Only the provider `vertex_gemini` needs them, but a wrong value stops the
+    # start always. `SecretStr` shows `**********` when printed.
     google_cloud_project: SecretStr | None = None
     google_cloud_location: str | None = None
     google_cloud_credentials_json: SecretStr | None = None
-    embedding_model: str = "text-multilingual-embedding-002"
+    embedding_model: str = "gemini-embedding-001"
+    # The embedding model does not run in the place "eu", so it has its own
+    # location (MEMORY D-339).
+    embedding_location: str = "europe-west4"
     # The embedding model reads at most 2,048 tokens, and the chunk header needs
     # room too. The maximum comes first, so the other two can be compared with
     # it. `validate_default`: a default can be wrong beside a changed value.
@@ -1148,7 +1155,7 @@ class Settings(BaseSettings):
             raise ValueError("must not be fake when APP_ENV is production")
         return llm_provider
 
-    @field_validator("google_cloud_location")
+    @field_validator("google_cloud_location", "embedding_location")
     @classmethod
     def check_google_cloud_location(cls, location: str | None) -> str | None:
         """Check that the AI models run inside the EU (SECURITY §9.2).
