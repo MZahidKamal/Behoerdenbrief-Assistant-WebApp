@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.37
+**Document Version:** 2.38
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -1552,8 +1552,9 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Embeddings: `autoTruncate` is off, the task type and the title are parameters of the request, and there is one token count for each request. An answer without a count is not used. Another model means embedding again (D-331).
 - Proven with invented letters: the JSON schemas and the tool definitions go unchanged to the model, also together in one request. The search found the right chunk first for 9 of 10 questions. In two letters all dates were right.
 - Measured, 10 pages: half-full pages took 26 seconds for the reading and 36 seconds for the translation, 112 seconds for all seven calls. Full pages took 36 seconds for the reading; the translation was not sent and is estimated at 71 seconds.
-- Open, for the developer: `LLM_TIMEOUT_SECONDS`. 60 is too short; 180 is proposed. The code still has 60.
-- Seen in the texts, no prompt was changed: "Beitrag" became a Bengali word that sounds like a donation (translation); one summary spoke of a date without naming it (explanation); without an answer to the open question, one German letter wrote a condition as a fact.
+- Decision (reviewer), time limit: the default of `LLM_TIMEOUT_SECONDS` is 180, not 60. The embedding model uses the same setting. The longest translation (60,000 characters, calculated at more than 3 minutes) stays with T-408.
+- Checked around this limit, nothing else was changed: one model step can take 540 seconds (try, retry and fallback of T-153). `process_letter` has up to 9 model calls (reading, translation, explanation and up to 6 for the authority recognition). When every one needs its full time, this is 4,860 seconds, and 361 more for the vectors of the search. A task may take at most 1,800 seconds (`MAXIMUM_TIMEOUT_SECONDS`), and Redis gives a message out again after 3,600. With 60 seconds the sum was 1,741. T-153 and T-219 solve this. Work that runs holds a lock, so `STUCK_WORK_AGE` (15 minutes) is no problem. For a source, one hanging batch takes 361 of the 600 seconds for all embeddings, so this fits.
+- Seen in the texts, no prompt was changed: false statements in the preview and the German letter, a date that is not named, and wrong words. They are the open check K-124.
 - Changed: `measure_ai_models.py` is removed. `smoke_test_ai_models.py` does its work through our own providers and refuses to run in CI.
 - Known limit: the reply chat was not tried with the real model, because two of its three tools come with T-254. The letters were short invented letters or one invented letter with 10 pages, never a photo.
 - Reason: Rules in the task prompt.
@@ -2637,6 +2638,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-75 | A menu opened by keyboard focuses its first item, not the checked one (Design System v2.1 `spec.md` §3.2); Base UI 1.9.0 has no first-focus option for a menu, and moving the focus to the checked item after the open showed the first item highlighted in one painted frame (T-437, D-299) | `components/ui/dropdown-menu.tsx`; the language and the theme switch; TASKS T-434 | done | Fixed in T-434: `CheckedItemFocusOnOpen` in the menu popup focuses the checked item in a microtask on every open, before Base UI's first focus; by keyboard and by mouse the checked item has the focus, and the development frame probe shows no painted frame with the first item (3 DOM-only first-item highlights per keyboard open) (D-304). 2026-12-21 |
 | K-116 | The bottom bar of the user area on a real iPhone: the links must stand above the home indicator (safe area). It can only be checked by hand; the developer does it together with the HEIC test | T-458, D-328; TASKS T-134, T-135 | open | |
 | K-123 | Before real letters of users go to Google Vertex AI, four answers: (1) the sentence in the terms of Google about training with customer data, with its link; (2) how to turn off the cache for the project; (3) the storage for abuse monitoring and how to opt out; (4) whether Claude counts under the spend cap of the project | SECURITY §9.2; D-339 | open | Until all four are answered, only invented letters go to the models. Where to start: [data retention and cache](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/zero-data-retention), [spend cap](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps) |
+| K-124 | Wrong texts of the real model, seen with invented letters (T-149, T-150). To solve in this order: (a) the preview claims things that the user has not said: papers are attached, a form is signed, and a proof is listed although the letter wants it only when it exists; (b) the German letter turns an open question into a fact ("Da es mir nicht möglich ist, den Betrag auf einmal zu zahlen"); (c) the explanation says "before this date" and names no date, or says "pay immediately" although the letter names a date (the second one only in the first measurement, not in the smoke runs); (d) wrong words: "তাকিদপত্র" in place of "তাগিদপত্র", and "অবদান" for "Beitrag" | RAG §7.3, §8.3; D-340; TASKS T-250, T-264 | open | Must be closed before real letters. (a) and (b) come first: the letter goes to an authority in the name of the user, so a false statement can harm the user. The next backend package revises the prompts with the real model |
 
 ### 3.2 Known issues
 
@@ -2987,3 +2989,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-27 | 2.35 | D-229 (MCP access tokens: service and admin endpoints, T-286, T-287); D-338 (filling the placeholders of the German letter, T-263, and numbers before a unit in the preview) |
 | 2026-12-27 | 2.36 | D-338: announced sender lines at the end of a letter stay; D-229: signs of the texts of an authority and of the title of a knowledge source; §2.3: new numbers D-370 – D-389 for data and security |
 | 2026-12-27 | 2.37 | D-339 (the models, their regions and the cost of a letter, T-141, T-142); D-340 (the providers for Gemini and for the embeddings, T-149, T-150); K-02 done; K-01 and K-23 with their state; K-123 new (four answers before real letters); §4.1 filled |
+| 2026-12-27 | 2.38 | D-340: the default of `LLM_TIMEOUT_SECONDS` is 180, and the limits around it; K-124 new (wrong texts of the real model, to close before real letters) |

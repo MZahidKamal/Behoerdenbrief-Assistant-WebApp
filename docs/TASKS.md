@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.16
+**Document Version:** 2.17
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -1697,7 +1697,7 @@ Total: 464 tasks.
   - Read: RAG §7.7
   - Learn: Multimodal (vision) models
   - Note: Measure a real letter with 10 pages against `LLM_TIMEOUT_SECONDS` and correct the default of 60 seconds, which nobody has measured yet (MEMORY D-077)
-  - Note: Done on 2026-12-27. Measured: 36 seconds for the reading of 10 full pages, about 71 seconds estimated for their translation. 60 seconds is too short; 180 is proposed. The default is not changed, because the developer decides it (MEMORY D-340)
+  - Note: Done on 2026-12-27. Measured: 36 seconds for the reading of 10 full pages, about 71 seconds estimated for their translation. 60 seconds was too short, so the default is 180 now (MEMORY D-340)
 
 - [ ] **T-151** · Claude provider
   - Part: backend
@@ -1724,6 +1724,7 @@ Total: 464 tasks.
   - Learn: Retry and fallback strategies
   - Note: Adds the settings of the fallback and the mark for the fallback in `LlmClientResult`. A call that ended by the time limit has no token counts, although it may have cost money; decide how this is handled (MEMORY D-077)
   - Note: There is no proven fallback model yet (T-151, MEMORY K-01). The provider makes one try and names an error as temporary or refused; only a temporary one is worth a second try (MEMORY D-340)
+  - Note: With `LLM_TIMEOUT_SECONDS` = 180, one try, one retry and the fallback take up to 540 seconds for one model call. A task may take at most 1,800 seconds, so decide here whether a call that ended by the time limit gets a second try, or whether all tries together get one limit (MEMORY D-340)
 
 - [x] **T-154** · Prompt file loading
   - Part: backend
@@ -2372,6 +2373,7 @@ Total: 464 tasks.
   - Note: The scan uses `ClamdMalwareScannerAdapter` (T-138, MEMORY D-214). An infected file is deleted and the letter fails with `malware_detected`. The delays between the retries must together be longer than a restart and a reload of the scanner (measured: 7 s and 11 s) and than the first download of the signatures (23 s with a fast connection, minutes with a slow one). A file that is "not fully scanned" is handled like a refused file, never like a clean one; proposal: `letter_unreadable`, to be confirmed in this task.
   - Note: Open point, to decide in this task: `record_token_usage` (T-146) writes in the caller's transaction. When the work rolls back, the usage row is lost although the model call cost money. Decide how the cost of failed attempts is kept (MEMORY D-216).
   - Note: The shared background work changes only the status and the error code, so `processing_step` stays after the end. This task clears the step at the end of the work, and the API shows it only while the status is `processing`. No CHECK enforces this (MEMORY D-222)
+  - Note: This task chooses the time limit of `process_letter`. The model calls alone need up to 4,860 seconds at the worst: 9 calls (reading, translation, explanation, up to 6 for the recognition) with 540 seconds each (T-153), and 361 more for the vectors of the search. The scan comes on top. Allowed are at most 1,800 seconds (`MAXIMUM_TIMEOUT_SECONDS`), and Redis gives a message out again after 3,600 (`VISIBILITY_TIMEOUT_SECONDS`). Saving finished steps in between would solve it too. Normal is much less: all calls for 10 half-full pages took 112 seconds together, with the preview and the German letter (MEMORY D-340)
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -2722,6 +2724,7 @@ Total: 464 tasks.
   - Learn: Chaining background tasks
   - Note: Register the `BackgroundWorkKind` of `reply_previews` (example: `PREVIEW_WORK_KIND` in `test_reply_previews_table.py`). The service function saves text, open questions, `text_changed_at` and the status `ready` in one `UPDATE`; the checks refuse a text before `ready`. No open question is an encrypted empty list, not `NULL`. `text_changed_at` is set only when the content changes, never with a new key (MEMORY D-336)
   - Note: Use `build_explanation_block`, `build_reply_preview_request` and `read_reply_preview_answer`. The deadline of the block is the one of the user, else the one of the AI. A letter without a letter text has no such step (MEMORY D-337)
+  - Note: The preview may not go live before MEMORY K-124 is closed: the real model claimed things that the user had not said, for example that papers are attached and a form is signed (MEMORY D-340)
 
 - [ ] **T-251** · `GET /letters/{letter_id}/reply`
   - Part: backend
@@ -2841,6 +2844,7 @@ Total: 464 tasks.
   - Note: Use `build_german_letter_request` and `read_german_letter_answer`. The preview and the letter text of the check are the same texts that the request has sent, also when the user changes the preview in between. A letter without a preview is refused before the call. The order is: checks, fill the placeholders (T-263), render the PDF (MEMORY D-337)
   - Note: Register the `BackgroundWorkKind` of the document generation (example: `GENERATION_WORK_KIND` in `test_reply_documents_table.py`). Text and PDF path change together in one `UPDATE`. A new PDF gets a new path, and the old file is deleted only after the commit. While a new generation runs or after it failed, the draft keeps its old text and PDF. Two first clicks at the same moment break the index `uq_reply_documents_draft`; the service turns this error into `409 invalid_state` (MEMORY D-336)
   - Note: Call `users.service.get_letter_sender`, then `fill_german_letter(letter, sender=…, calendar_day=get_berlin_calendar_day(clock.now()))` (`features/replies/letter_filling.py`). It raises `LetterSenderDataMissingError` (a value of the profile is missing), `LetterPlaceholderWrongError` and `LlmAnswerInvalidError` with `missing_text`. This task decides which error code the user sees for each; best check the sender data before the call of the model, so that no tokens are used for nothing (T-263, MEMORY D-338)
+  - Note: The draft may not go live before MEMORY K-124 is closed: the real model wrote an open question of the preview as a fact into the German letter (MEMORY D-340)
 
 - [ ] **T-265** · Outdated draft and chat blocking
   - Part: backend
@@ -4060,3 +4064,4 @@ Total: 464 tasks.
 | 2026-12-27 | 2.14 | T-263, T-286 and T-287 done (one package, MEMORY D-338, D-229), each with a corrected "Done when"; Notes in T-260 (escape every value), T-264 (functions and error codes) and T-292 (functions of the token check) |
 | 2026-12-27 | 2.15 | The Note about the functions of the token check moved from T-292 to T-291, which calls them (MEMORY D-229) |
 | 2026-12-27 | 2.16 | T-141, T-142, T-149 and T-150 done (one package, MEMORY D-339, D-340), the last three with a corrected "Done when"; Notes in T-151 and T-153 (no proven fallback yet), T-161 (mostly built), T-330 (cost of a letter), T-373 (four answers before real letters, MEMORY K-123) and T-408 (measured numbers) |
+| 2026-12-27 | 2.17 | T-150: the time limit of a model call is 180 seconds; Notes in T-153 and T-219 (the limits around it, MEMORY D-340) and in T-250 and T-264 (not live before MEMORY K-124 is closed) |

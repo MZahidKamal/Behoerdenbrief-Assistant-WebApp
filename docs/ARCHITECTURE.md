@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.38
+**Document Version:** 1.39
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -1062,7 +1062,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `LLM_FALLBACK_LOCATION` | Vertex AI EU region where the fallback Claude model is offered |
 | `LLM_FALLBACK_MODEL_VISION` | Fallback model for reading letters |
 | `LLM_FALLBACK_MODEL_TEXT` | Fallback model for text tasks |
-| `LLM_TIMEOUT_SECONDS` | Time limit of one model call in seconds, before retry / fallback (T-153). Optional, default 60, must be larger than 0. Measured in T-150: 60 is too short for a letter with 10 full pages; 180 is proposed and not decided yet (MEMORY D-077, D-340) |
+| `LLM_TIMEOUT_SECONDS` | Time limit of one model call in seconds, before retry / fallback (T-153). Optional, default 180, must be larger than 0. It also counts for one request of the embedding model. Measured in T-150: 60 is too short for a letter with 10 full pages (MEMORY D-077, D-340) |
 | `LLM_MAX_TOOL_ROUNDS` | Maximum tool-calling rounds per AI step (5), §7.11 |
 | `TOOL_SEARCH_RESULTS_LIMIT` | Chunks returned by `search_official_sources` (4), RAG §6.3. Optional; the app starts only with 1–20. The query limit `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500) is no setting but a constant in the code (SECURITY §10a, MEMORY D-333) |
 | `EMBEDDING_MODEL` | Embedding model name. Optional, default `gemini-embedding-001`; the provider comes from `LLM_PROVIDER` |
@@ -1510,3 +1510,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-27 | 1.36 | §4.2: `users/notification_settings_service.py`, without an import circle to `letters`; §7.1: reminders change in the same transaction, scheduled ones are deleted; §7.5: the daily job works on the saved rows, also older ones (T-316 – T-318, MEMORY D-228) |
 | 2026-12-27 | 1.37 | §4.2: `letter_filling.py` of `replies/` and its import of `users/service.py` (T-263, MEMORY D-338) |
 | 2026-12-27 | 1.38 | §1, §3: the chosen models and `google-genai` 3.12.0; §8: the connection to Google Cloud; §11.1: when the settings of the models are needed, new `EMBEDDING_LOCATION`, the measured time; §13.5: tool calls proven for Gemini (T-142, T-149, T-150, MEMORY D-339, D-340) |
+| 2026-12-27 | 1.39 | §11.1: the default of `LLM_TIMEOUT_SECONDS` is 180 (T-150, MEMORY D-340) |
