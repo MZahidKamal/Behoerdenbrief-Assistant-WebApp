@@ -1,0 +1,30 @@
+Beispiel-Krankenkasse
+Beitragsservice
+Musterallee 7
+54321 Beispielstadt
+
+Herrn
+Max Muster
+Probestraße 21
+54321 Beispielstadt
+
+Versichertennummer: X123456789
+Aktenzeichen: BS-2026/4711-08
+Beispielstadt, 10.12.2026
+
+Mahnung: offene Beiträge
+
+Sehr geehrter Herr Muster,
+
+auf Ihrem Beitragskonto fehlen folgende Beträge:
+Beitrag Oktober 2026: 187,43 €
+Beitrag November 2026: 187,43 €
+Säumniszuschlag: 3,50 €
+Gesamtbetrag: 378,36 €
+
+Überweisen Sie den Gesamtbetrag bis spätestens 04.01.2027.
+Können Sie nicht alles auf einmal zahlen? Dann beantragen Sie
+bitte vor diesem Tag eine Ratenzahlung.
+
+Mit freundlichen Grüßen
+Ihre Beispiel-Krankenkasse

@@ -2020,17 +2020,35 @@ def test_load_settings_refuses_a_wrong_length_of_the_chat_history(
         load_settings(environment_file=None)
 
 
+def test_prompt_versions_have_their_measured_defaults(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story("RAG §7.1")
+    _set_other_required_settings(monkeypatch)
+
+    settings = load_settings(environment_file=None).model_dump()
+
+    # Version 2 only where the comparison of T-465 has proven it.
+    assert {name: settings.get(name.lower()) for name in PROMPT_VERSION_SETTINGS} == {
+        "PROMPT_VERSION_LETTER_READING": 1,
+        "PROMPT_VERSION_TRANSLATION": 2,
+        "PROMPT_VERSION_AUTHORITY_RECOGNITION": 1,
+        "PROMPT_VERSION_EXPLANATION": 2,
+        "PROMPT_VERSION_REPLY_PREVIEW": 2,
+        "PROMPT_VERSION_REPLY_CHAT_ANSWER": 1,
+        "PROMPT_VERSION_GERMAN_LETTER": 2,
+    }
+
+
 @pytest.mark.parametrize("setting_name", PROMPT_VERSION_SETTINGS)
-@pytest.mark.parametrize("saved_value", [None, "1"])
 def test_load_settings_reads_the_prompt_version_of_each_step(
-    monkeypatch: pytest.MonkeyPatch, saved_value: str | None, setting_name: str
+    monkeypatch: pytest.MonkeyPatch, setting_name: str
 ) -> None:
     allure.dynamic.story("RAG §7.1")
 
     # Arrange
     _set_other_required_settings(monkeypatch)
-    if saved_value is not None:
-        monkeypatch.setenv(setting_name, saved_value)
+    monkeypatch.setenv(setting_name, "1")
 
     # Act
     settings = load_settings(environment_file=None)
