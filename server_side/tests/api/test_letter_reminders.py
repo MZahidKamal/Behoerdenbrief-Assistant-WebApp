@@ -5,7 +5,7 @@ Today is 5 December 2026, and the setting of the user is 7, 3 and 1 days.
 
 import asyncio
 from collections.abc import Mapping
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from uuid import UUID, uuid4
 
 import allure
@@ -13,7 +13,7 @@ import httpx
 import pytest
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import FastAPI
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core.database import create_session_factory
@@ -22,8 +22,9 @@ from app.features.letters.models import Letter
 from app.features.notifications import repository as notifications_repository
 from app.features.notifications.models import Reminder
 from app.features.users.constants import AccountStatus
+from app.features.users.models import User
 from app.features.users.service import lock_notification_settings
-from tests.support.authenticated_requests import save_user
+from tests.support.authenticated_requests import NOW, save_user
 from tests.support.knowledge_requests import wait_until_a_statement_waits
 from tests.support.letter_requests import LETTERS_ROUTE_PATH, save_letter_user
 from tests.support.manual_clock import ManualClock
@@ -353,3 +354,50 @@ async def test_two_letters_of_one_user_can_change_together(
     # Assert
     assert is_finished_before_the_other_change
     assert response.status_code == 200
+
+
+async def test_two_changes_with_an_outdated_last_login_never_deadlock(
+    server_error_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story("MEMORY D-228")
+
+    # Arrange: both requests must write the day of the last activity.
+    user_id, header = await save_letter_user(test_database_engine, signing_key)
+    letter_ids = [await _save_letter(test_database_engine, user_id) for _ in range(2)]
+    async with create_session_factory(test_database_engine).begin() as session:
+        await session.execute(
+            update(User)
+            .where(User.id == user_id)
+            .values(last_login_at=NOW - timedelta(days=2))
+        )
+
+    # Act: both requests have read the old value and wait for the same user row.
+    async with create_session_factory(test_database_engine)() as session:
+        await lock_notification_settings(session, user_id, is_shared=False)
+        requests = [
+            asyncio.create_task(
+                server_error_client.patch(
+                    f"{LETTERS_ROUTE_PATH}/{letter_id}",
+                    json={"user_deadline": "2026-12-24"},
+                    headers=header,
+                )
+            )
+            for letter_id in letter_ids
+        ]
+        await wait_until_a_statement_waits(test_database_engine, statement_count=2)
+    responses = await asyncio.gather(*requests)
+
+    # Assert: the exclusive lock of the last activity comes before the shared one.
+    assert [response.status_code for response in responses] == [200, 200]
+    for letter_id in letter_ids:
+        assert await read_reminders(test_database_engine, letter_id) == {
+            date(2026, 12, 12): "sent",
+            date(2026, 12, 14): "canceled",
+            date(2026, 12, 17): "scheduled",
+            date(2026, 12, 21): "scheduled",
+            date(2026, 12, 23): "scheduled",
+        }
+    async with create_session_factory(test_database_engine)() as session:
+        assert (await session.get_one(User, user_id)).last_login_at == NOW
