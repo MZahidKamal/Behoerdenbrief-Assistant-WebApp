@@ -45,9 +45,14 @@ _BETWEEN_DOCUMENTS: Final = re.compile(r",(?![0-9০-৯])|;|\+|\s(?:এবং|�
 
 # From here on, the texts are in small letters, with "ae", "oe", "ue" and "ss".
 _UMLAUTS: Final = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue"})
-# The dot of a date or of "z. B." ends no sentence.
+# The dot of a date, of "z. B." or of "Nr." ends no sentence. So a word needs three
+# letters, or it is one of these: "Ich sende den Nachweis später zu."
+SENTENCE_END_AFTER_WORD: Final = (
+    r"(?:(?<=[^\W\d_]{3}[.!?])|(?<=\b(?:ab|an|da|du|er|es|ja|so|um|wo|zu)[.!?]))\s+"
+)
 _SENTENCE_END: Final = re.compile(
-    r"(?<=[^\W\d_]{3}[.!?])\s+|(?<=[0-9]{4}\.)\s+(?=[A-ZÄÖÜ])|(?<=[€%)]\.)\s+|;\s*"
+    rf"{SENTENCE_END_AFTER_WORD}"
+    r"|(?<=[0-9]{4}\.)\s+(?=[A-ZÄÖÜ])|(?<=[€%)]\.)\s+|;\s*"
 )
 _WORD_END: Final = r"(?=\s*(?:[,;:.!?()]|$|und\b|sowie\b))"
 

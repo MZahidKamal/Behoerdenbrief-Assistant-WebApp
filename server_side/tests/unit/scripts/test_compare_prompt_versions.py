@@ -199,6 +199,12 @@ def _build_german_letter(*paragraphs: str, attachments: int = 0) -> GermanLetter
         ("Sie bitten mich um Nachweise, falls ich gearbeitet habe.", []),
         ("Falls es nicht geht, melde ich mich.", ["two ways in the letter"]),
         ("Ich beantrage eine Ratenzahlung.", ["claim in the letter"]),
+        # Only the first sentence repeats the authority.
+        (
+            "Sie bieten mir Raten an. Falls es nicht geht, melde ich mich.",
+            ["two ways in the letter"],
+        ),
+        ("Sie bitten mich um Nachweise, z. B. falls ich gearbeitet habe.", []),
     ],
 )
 def test_errors_of_a_german_letter_are_counted(

@@ -55,6 +55,9 @@ SETTING_NAMES = [
     "LLM_PROVIDER",
     "LLM_MODEL_VISION",
     "LLM_MODEL_TEXT",
+    "LLM_FALLBACK_PROVIDER",
+    "LLM_FALLBACK_MODEL_VISION",
+    "LLM_FALLBACK_MODEL_TEXT",
     "EMBEDDING_MODEL",
     "EMBEDDING_LOCATION",
     "LLM_TIMEOUT_SECONDS",
@@ -2192,6 +2195,83 @@ def test_load_settings_refuses_fake_llm_provider_in_production(
         match="LLM_PROVIDER .*must not be fake when APP_ENV is production",
     ):
         load_settings(environment_file=None)
+
+
+FALLBACK_SETTINGS = {
+    "LLM_FALLBACK_PROVIDER": "fake",
+    "LLM_FALLBACK_MODEL_VISION": "example-fallback-vision-model",
+    "LLM_FALLBACK_MODEL_TEXT": "example-fallback-text-model",
+}
+
+
+@pytest.mark.parametrize("are_set", [True, False], ids=["all", "none"])
+def test_load_settings_takes_all_or_no_fallback_settings(
+    monkeypatch: pytest.MonkeyPatch, are_set: bool
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+    _set_other_required_settings(monkeypatch)
+    for name, value in FALLBACK_SETTINGS.items():
+        # An empty value counts as missing.
+        monkeypatch.setenv(name, value if are_set else "")
+
+    settings = load_settings(environment_file=None)
+
+    values = (
+        settings.llm_fallback_provider,
+        settings.llm_fallback_model_vision,
+        settings.llm_fallback_model_text,
+    )
+    assert values == (tuple(FALLBACK_SETTINGS.values()) if are_set else (None,) * 3)
+
+
+@pytest.mark.parametrize(
+    "set_names",
+    [
+        ("LLM_FALLBACK_PROVIDER",),
+        ("LLM_FALLBACK_MODEL_VISION",),
+        ("LLM_FALLBACK_MODEL_TEXT",),
+        ("LLM_FALLBACK_PROVIDER", "LLM_FALLBACK_MODEL_VISION"),
+        ("LLM_FALLBACK_PROVIDER", "LLM_FALLBACK_MODEL_TEXT"),
+        ("LLM_FALLBACK_MODEL_VISION", "LLM_FALLBACK_MODEL_TEXT"),
+    ],
+)
+def test_load_settings_refuses_a_half_set_fallback(
+    monkeypatch: pytest.MonkeyPatch, set_names: tuple[str, ...]
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+    _set_other_required_settings(monkeypatch)
+    for name in set_names:
+        monkeypatch.setenv(name, FALLBACK_SETTINGS[name])
+
+    with pytest.raises(InvalidSettingsError) as raised:
+        load_settings(environment_file=None)
+
+    # The message names the variables, and never a value.
+    assert "must be set together or not at all" in str(raised.value)
+    assert all(name in str(raised.value) for name in FALLBACK_SETTINGS)
+    assert "example-fallback" not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("app_environment", "provider_name"),
+    [("production", "fake"), ("development", "another_provider")],
+)
+def test_load_settings_refuses_a_wrong_fallback_provider(
+    monkeypatch: pytest.MonkeyPatch, app_environment: str, provider_name: str
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("APP_ENV", app_environment)
+    for name, value in FALLBACK_SETTINGS.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("LLM_FALLBACK_PROVIDER", provider_name)
+
+    with pytest.raises(InvalidSettingsError) as raised:
+        load_settings(environment_file=None)
+
+    # Only the wrong setting is named: the other two are right.
+    assert "LLM_FALLBACK_PROVIDER (" in str(raised.value)
+    assert "LLM_FALLBACK_MODEL" not in str(raised.value)
 
 
 def _build_google_cloud_credentials(**changed_fields: object) -> dict[str, object]:

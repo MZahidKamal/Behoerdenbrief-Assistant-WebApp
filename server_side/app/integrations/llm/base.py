@@ -169,12 +169,15 @@ class LlmToolCall:
         tool_input: The input that the model wrote. Nobody has checked it yet.
         provider_signature: Some models sign a call and want the signature back
             with it in the next request. Our code never reads it.
+        signed_by: The provider and the model that signed the call. `LlmClient`
+            sets it, and it never sends a signature to another model.
     """
 
     call_id: str = field(repr=False)
     tool_name: str = field(repr=False)
     tool_input: Mapping[str, object] = field(repr=False)
     provider_signature: bytes | None = field(default=None, repr=False)
+    signed_by: str | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, kw_only=True)

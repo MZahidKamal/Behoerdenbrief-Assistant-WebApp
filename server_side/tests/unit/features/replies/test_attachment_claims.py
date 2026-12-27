@@ -62,6 +62,12 @@ CLAIMS = [
     "Aus dem beigefügten Nachweis sehen Sie mein Einkommen.",
     # A paper that is refused hides no other paper.
     "Ein Foto habe ich nicht, der Vertrag ist beigefügt.",
+    # A short word can end a sentence, so "later" does not reach the next one.
+    "Die Verdienstbescheinigung sende ich Ihnen später zu. Ich reiche die "
+    "Bescheinigung ein.",
+    "Den Ausweis hole ich morgen ab. Ich sende Ihnen eine Kopie.",
+    "Wenn etwas fehlt, rufen Sie mich an! Ich sende Ihnen den Vertrag.",
+    "Später ziehe ich um. Ich sende Ihnen den Vertrag.",
 ]
 
 NO_CLAIMS = [
@@ -103,6 +109,12 @@ NO_CLAIMS = [
     "Ich habe Ihre Mahnung vom 21.12.2026 erhalten.",
     "Bitte bestätigen Sie mir den Eingang dieses Schreibens.",
     "Bitte senden Sie mir eine Kopie des Bescheids.",
+    # The dot of a short form or of a date ends no sentence.
+    "Später, z. B. im Januar, sende ich Ihnen den Vertrag.",
+    "Sobald ich die Nr. habe, sende ich Ihnen den Vertrag.",
+    "Später, in ca. 3 Wochen, sende ich Ihnen den Vertrag.",
+    "Bis zum 11. Januar sende ich Ihnen den Vertrag.",
+    "Den Vertrag sende ich Ihnen später zu.",
 ]
 
 

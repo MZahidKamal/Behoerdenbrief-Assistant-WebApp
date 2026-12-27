@@ -46,7 +46,10 @@ from app.features.letters.letter_translation import (
     read_translation_answer,
 )
 from app.features.letters.schemas import LetterExplanationResult
-from app.features.replies.attachment_claims import count_preview_attachments
+from app.features.replies.attachment_claims import (
+    SENTENCE_END_AFTER_WORD,
+    count_preview_attachments,
+)
 from app.features.replies.german_letter import (
     build_german_letter_request,
     read_german_letter_answer,
@@ -238,7 +241,7 @@ def find_german_letter_errors(letter: GermanLetterResult) -> list[str]:
     """
     kinds = ["attachment in the letter"] * len(letter.attachments)
     for text in (letter.subject, *letter.body_paragraphs):
-        for sentence in re.split(r"(?<=[^\W\d]{3}[.!?])\s+", text):
+        for sentence in re.split(SENTENCE_END_AFTER_WORD, text):
             is_repeated = _finds(SAID_BY_AUTHORITY, sentence)
             if _finds(CONDITION_IN_LETTER, sentence) and not is_repeated:
                 kinds.append("two ways in the letter")
@@ -415,7 +418,8 @@ class PromptComparison:
         find_errors: Callable[[AnswerType], list[str]],
     ) -> AnswerType | None:
         async def send() -> LlmResult:
-            return (await self._llm_client.generate_answer(step, request)).llm_result
+            # One call and no second try: the money is reserved for one.
+            return await self._llm_client.send_single_request(step, request)
 
         step_row = {**row, "step": step.value}
         self.rows.append(step_row)
