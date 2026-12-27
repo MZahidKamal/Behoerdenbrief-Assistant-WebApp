@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.33
+**Document Version:** 2.34
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -1106,6 +1106,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Chosen in the work, lock order: **row of the user, then letters by `id`, then reminders.** A new deadline takes `FOR SHARE` on the user, so two letters of one user change together, then the `UPDATE` of the letter. The settings take `FOR NO KEY UPDATE` on the user and `FOR KEY SHARE` on the letters, so no letter disappears in between.
 - Compared with the lock order: the day of the last login, the change of the own data, registration and identity hash, the upload, the deletion of a letter, the claim of background work and the job for stuck work. None locks a letter first and the user afterwards, so no deadlock was found. A new place that locks both must follow the order.
 - Chosen in the work, deleted in between: a letter gives 404, a missing account 401, an account set to deleted 403 `account_deleted` as everywhere (API_DESIGN §2.2). Nothing is left behind.
+- Decision (reviewer), later tasks: the daily job sets `sent` after the provider has accepted the message, because a missed deadline is worse than a second message; email and push are separate (T-321). A letter task whose account, user row or letter is gone ends without a result and without a retry, but records its used tokens where the rows allow it (T-230).
 - Known limit: when the user changes the deadline or the days away and back on the same day, the reminder of today does not come back.
 - Known limit: new days during a second analysis (T-281) can add rows for the old deadline again. The end of the analysis (T-230) brings the right state.
 - Reason: Rules in the task prompt.
@@ -2912,3 +2913,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.31 | D-337 (prompts and answer checks of the reply preview, the reply chat and the German letter, T-248, T-253, T-262); D-336: the lock names the generation that the page has shown, and two known limits stand on two lines |
 | 2026-12-26 | 2.32 | D-337: Bengali month names in the preview, no calculated date, name and address of the letter text, danger to life with the source of the number (T-248, T-253, T-262) |
 | 2026-12-27 | 2.33 | D-228 (reminders, their days, the settings and the lock order, T-316 – T-318); D-337: two more forms of a Bengali date and a new measurement |
+| 2026-12-27 | 2.34 | D-228: when a reminder counts as sent (T-321), and a letter task of a deleted account (T-230) |

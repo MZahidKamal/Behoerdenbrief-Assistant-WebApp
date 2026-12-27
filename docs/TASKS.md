@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.12
+**Document Version:** 2.13
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -2490,7 +2490,8 @@ Total: 464 tasks.
   - Learn: Generation step of RAG
   - Note: `GET /letters/{letter_id}` does not have `explanation` yet; this task adds it, `null` until the letter is ready (API_DESIGN §4.5, MEMORY D-225)
   - Note: Use `build_letter_explanation_request` and `read_explanation_answer` (T-228), the second one in a thread. Send no knowledge block when the search was weak. Give the check exactly the ids of the sent blocks, in their order. `LlmAnswerInvalidError` starts the retry and the fallback of RAG §8.1 (MEMORY D-335)
-  - Note: Schedule the reminders in the transaction that saves the result, also without a deadline. First `users.service.lock_notification_settings(…, is_shared=True)`, before any write or lock of the letter in this transaction (lock order: user, letters, reminders), then save the result, then `notifications.service.update_reminders` with the valid deadline (`user_deadline`, otherwise `extracted_deadline`) and the locked days. The lock raises an error for a missing or deleted account; decide what the task does then (MEMORY D-228)
+  - Note: Schedule the reminders in the transaction that saves the result, also without a deadline. First `users.service.lock_notification_settings(…, is_shared=True)`, before any write or lock of the letter in this transaction (lock order: user, letters, reminders), then save the result, then `notifications.service.update_reminders` with the valid deadline (`user_deadline`, otherwise `extracted_deadline`) and the locked days. The lock raises an error for a missing or deleted account (MEMORY D-228)
+  - Note: Decided by the reviewer: when the account was deleted in the meantime, or the row of the user or the letter is gone, the task ends without a result. Nothing is written to the letter, no reminder is added, no retry and no fallback model; one INFO line without personal data. The tokens that were already used are still recorded where the rows allow it (MEMORY D-228)
 
 - [ ] **T-231** · Guardrails for the explanation
   - Part: backend
@@ -3324,7 +3325,7 @@ Total: 464 tasks.
   - Read: ARCHITECTURE §7.5; SECURITY §14a
   - Learn: Idempotent daily jobs
   - Note: Take the scheduled rows with `remind_on` up to today in Berlin, not only equal to today, because the worker can be down for a day. When the deadline is already over, cancel. When several days of one letter are due, send only once and cancel the others. Check the deadline and the two switches again at the moment of sending. Set `reminder_status` and `sent_at` in one `UPDATE`; a sent or canceled row cannot change any more. A row can disappear at any time, and the job follows the lock order user, letters, reminders, or locks only the reminder (MEMORY D-228)
-  - Note: Open question for the reviewer: when is the status set? Before the message goes out: a crash in between loses the reminder, and the user can miss a deadline. After it: a crash in between sends the message a second time
+  - Note: Decided by the reviewer: the status is set to `sent` after the provider has accepted the message, because a missed deadline is worse than a second message. To keep second messages rare: each reminder has its own short transaction; the row is claimed, so two workers never send it together; no lock is held while the provider is called; an idempotency key made from the reminder id is passed on where the provider supports one. Email and push are separate: when one of them was accepted, a retry never sends that one again. This task decides how this is stored; a new column is allowed (MEMORY D-228)
 
 - [ ] **T-322** · Frontend: reminder settings
   - Part: frontend
@@ -4039,3 +4040,4 @@ Total: 464 tasks.
 | 2026-12-26 | 2.10 | T-248, T-253 and T-262 done (one package, MEMORY D-337), each with a corrected "Done when"; T-254: `update_reply_preview` also gets the complete list of open questions; Notes in T-250, T-256, T-257, T-263, T-264, T-416, T-417 and T-419 (which functions to use) and T-354 (what no code checks); Notes in T-266, T-267 and T-276 (the lock names the generation that the page has shown, MEMORY D-336) |
 | 2026-12-26 | 2.11 | Notes in T-354 and T-416 (a chat message about danger to life, MEMORY D-337) |
 | 2026-12-27 | 2.12 | T-316, T-317 and T-318 done (one package, MEMORY D-228), each with a corrected "Done when"; T-281: scheduled reminders are deleted there; Notes in T-230 and T-281 (which functions to use, lock order), T-321 (due rows, open question about the moment of the status), T-338 (cascade, lock order) and T-340 (settings, not the rows) |
+| 2026-12-27 | 2.13 | Decided: T-321 sets `sent` after the provider has accepted the message, email and push separately; T-230 ends without a result when the account or the letter is gone (MEMORY D-228) |
