@@ -52,6 +52,9 @@ class NewTokenUsage:
             for a step without tools.
         input_tokens: The tokens that the model read.
         output_tokens: The tokens that the model wrote; `0` for an embedding.
+        token_counts_complete: `False` when a count is missing, for example
+            after a time limit. Then the call was not free: nobody knows what
+            it cost.
     """
 
     operation_type: TokenUsageOperationType
@@ -65,6 +68,7 @@ class NewTokenUsage:
     tool_round_number: int | None
     input_tokens: int
     output_tokens: int
+    token_counts_complete: bool
 
 
 async def add_token_usage(
@@ -94,6 +98,7 @@ async def add_token_usage(
         tool_round_number=new_token_usage.tool_round_number,
         input_tokens=new_token_usage.input_tokens,
         output_tokens=new_token_usage.output_tokens,
+        token_counts_complete=new_token_usage.token_counts_complete,
     )
     database_session.add(token_usage)
     await database_session.flush()

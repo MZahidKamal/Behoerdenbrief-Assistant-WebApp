@@ -19,6 +19,7 @@ before them are then lost for the cost list.
 
 import asyncio
 import logging
+import math
 import random
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, replace
@@ -142,6 +143,30 @@ class LlmModels:
 
 
 @dataclass(frozen=True, kw_only=True)
+class LlmStepLimits:
+    """Tighter limits for one step that is a round of a tool-calling loop.
+
+    The rounds of a loop share their time and their failures (MEMORY D-343).
+    The default values change nothing for a single step.
+
+    Attributes:
+        max_seconds: How long all calls of the step may take together. The
+            limit of the client holds too, so the smaller one counts.
+        forgiven_failures: After how many failed calls the step may still make
+            another one.
+        uses_only_fallback: Ask only the fallback model, with at most one
+            second try. The primary model is not asked.
+    """
+
+    max_seconds: float = math.inf
+    forgiven_failures: int = 2
+    uses_only_fallback: bool = False
+
+
+NO_EXTRA_LIMITS: Final = LlmStepLimits()
+
+
+@dataclass(frozen=True, kw_only=True)
 class _ChosenModel:
     provider: LlmProvider
     provider_name: str
@@ -191,6 +216,7 @@ class LlmClient:
         prompt_step: PromptStep,
         request: LlmRequest,
         read_answer: Callable[[LlmResult], AnswerType],
+        limits: LlmStepLimits = NO_EXTRA_LIMITS,
     ) -> LlmClientResult[AnswerType]:
         """Get the checked answer of a step, with at most three paid calls.
 
@@ -204,6 +230,8 @@ class LlmClient:
             read_answer: Reads and checks the answer. It runs in a thread,
                 because it can take seconds. It raises `LlmAnswerInvalidError`
                 for an answer that the step cannot use.
+            limits: What a tool-calling loop allows this round. Every other
+                caller leaves it out.
 
         Returns:
             The checked answer and every call that was made for it.
@@ -212,17 +240,27 @@ class LlmClient:
             LlmStepAnswerInvalidError: The last call gave an unusable answer.
             LlmStepUnavailableError: The last call gave no answer. It is a
                 `TemporaryLlmStepUnavailableError` when a later run can work.
-            ValueError: The step makes no model call.
+            ValueError: The step makes no model call, or only the fallback may
+                answer and there is none.
         """
-        chosen_models = self._choose_models(prompt_step)
+        chosen_models = self._choose_models(
+            prompt_step, uses_only_fallback=limits.uses_only_fallback
+        )
         # The clock of the loop never goes back, and `asyncio.timeout` uses it too.
         clock = asyncio.get_running_loop().time
-        end_time = clock() + WHOLE_TIME_LIMIT_FACTOR * self._timeout_seconds
+        end_time = clock() + min(
+            WHOLE_TIME_LIMIT_FACTOR * self._timeout_seconds, limits.max_seconds
+        )
 
         failed_calls: list[_FailedCall] = []
+        previous_model: _ChosenModel | None = None
         for chosen_model in chosen_models:
+            if len(failed_calls) > limits.forgiven_failures:
+                break
+            is_second_try = chosen_model is previous_model
+            previous_model = chosen_model
             pause_seconds = 0.0
-            if failed_calls and not chosen_model.is_fallback:
+            if is_second_try:
                 if failed_calls[-1].failure not in FAILURES_WITH_SECOND_TRY:
                     continue
                 if failed_calls[-1].failure == LlmCallFailure.UNAVAILABLE:
@@ -288,15 +326,21 @@ class LlmClient:
                 "The LLM call was longer than its time limit."
             ) from None
 
-    def _choose_models(self, prompt_step: PromptStep) -> tuple[_ChosenModel, ...]:
+    def _choose_models(
+        self, prompt_step: PromptStep, *, uses_only_fallback: bool = False
+    ) -> tuple[_ChosenModel, ...]:
         # The whole order of the calls. A call can be left out, but never added.
         model_purpose = MODEL_PURPOSE_BY_PROMPT_STEP[prompt_step]
         if model_purpose is None:
             raise ValueError(f"The step {prompt_step} makes no model call.")
         primary = _choose_model(self._primary, model_purpose, is_fallback=False)
         if self._fallback is None:
+            if uses_only_fallback:
+                raise ValueError("There is no fallback model.")
             return primary, primary
         fallback = _choose_model(self._fallback, model_purpose, is_fallback=True)
+        if uses_only_fallback:
+            return fallback, fallback
         return primary, primary, fallback
 
 

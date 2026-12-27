@@ -924,9 +924,11 @@ def test_failed_source_records_the_tokens_of_its_paid_batches(
     assert saved.input_tokens == [
         sum(count_fake_tokens(text) for text in first_request.texts)
     ]
+    # The refused call gave no count.
+    assert saved.are_counts_complete == [False]
 
 
-def test_failed_source_records_no_tokens_when_nothing_was_paid(
+def test_failed_source_records_a_call_that_gave_no_count(
     world: IngestionWorld,
 ) -> None:
     allure.dynamic.story(TASK_STORY)
@@ -943,7 +945,33 @@ def test_failed_source_records_no_tokens_when_nothing_was_paid(
     # Assert
     saved = read_indexing(world, source_id)
     assert saved.status == ("failed", "embedding_failed")
+    # Nobody knows whether this call was free, so the row says it.
+    assert (saved.input_tokens, saved.are_counts_complete) == ([0], [False])
+
+
+def test_failed_source_records_no_tokens_when_no_call_was_made(
+    world: IngestionWorld,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(TASK_STORY)
+
+    # Arrange: our own code breaks before the first call to the provider.
+    async def fail(*_arguments: object, **_options: object) -> None:
+        raise ValueError("invented problem")
+
+    monkeypatch.setattr(ingestion_service, "embed_chunks", fail)
+    source_id = add_source(world, "text", text_content=PAGE_TEXT)
+
+    # Act
+    with caplog.at_level(logging.WARNING, logger="app"):
+        run_indexing(source_id)
+
+    # Assert: no row and no log line, because nothing can have cost money.
+    saved = read_indexing(world, source_id)
+    assert saved.status == ("failed", "internal_error")
     assert saved.input_tokens == []
+    assert not any("input_tokens" in vars(record) for record in caplog.records)
 
 
 def test_retry_after_a_temporary_error_records_only_its_own_tokens(

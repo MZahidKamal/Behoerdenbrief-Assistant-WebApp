@@ -61,6 +61,7 @@ SETTING_NAMES = [
     "EMBEDDING_MODEL",
     "EMBEDDING_LOCATION",
     "LLM_TIMEOUT_SECONDS",
+    "LLM_MAX_TOOL_ROUNDS",
     "GOOGLE_CLOUD_PROJECT",
     "GOOGLE_CLOUD_LOCATION",
     "GOOGLE_CLOUD_CREDENTIALS_JSON",
@@ -2272,6 +2273,101 @@ def test_load_settings_refuses_a_wrong_fallback_provider(
     # Only the wrong setting is named: the other two are right.
     assert "LLM_FALLBACK_PROVIDER (" in str(raised.value)
     assert "LLM_FALLBACK_MODEL" not in str(raised.value)
+
+
+PRIMARY_SETTINGS = {
+    "LLM_PROVIDER": "fake",
+    "LLM_MODEL_VISION": "example-vision-model",
+    "LLM_MODEL_TEXT": "example-text-model",
+}
+
+
+@pytest.mark.parametrize(
+    "same_purposes",
+    [("VISION",), ("TEXT",), ("VISION", "TEXT")],
+    ids=["vision", "text", "both"],
+)
+def test_load_settings_refuses_the_primary_model_as_its_own_fallback(
+    monkeypatch: pytest.MonkeyPatch, same_purposes: tuple[str, ...]
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+    _set_other_required_settings(monkeypatch)
+    for name, value in (PRIMARY_SETTINGS | FALLBACK_SETTINGS).items():
+        monkeypatch.setenv(name, value)
+    for purpose in same_purposes:
+        monkeypatch.setenv(
+            f"LLM_FALLBACK_MODEL_{purpose}", PRIMARY_SETTINGS[f"LLM_MODEL_{purpose}"]
+        )
+
+    with pytest.raises(InvalidSettingsError) as raised:
+        load_settings(environment_file=None)
+
+    # Each purpose is compared alone. The message names no value.
+    message = str(raised.value)
+    assert "must not be the same model as" in message
+    for purpose in ("VISION", "TEXT"):
+        is_named = f"LLM_FALLBACK_MODEL_{purpose} (" in message
+        assert is_named == (purpose in same_purposes)
+    assert "example-" not in message
+
+
+@pytest.mark.parametrize(
+    "changed_settings",
+    [
+        # The same provider with other models.
+        {},
+        # The same models at another provider.
+        {
+            "LLM_PROVIDER": "vertex_gemini",
+            "LLM_FALLBACK_MODEL_VISION": "example-vision-model",
+            "LLM_FALLBACK_MODEL_TEXT": "example-text-model",
+        },
+        # Vision is never compared with text.
+        {
+            "LLM_FALLBACK_MODEL_VISION": "example-text-model",
+            "LLM_FALLBACK_MODEL_TEXT": "example-vision-model",
+        },
+    ],
+    ids=["other_models", "other_provider", "crossed_purposes"],
+)
+def test_load_settings_takes_a_fallback_that_is_another_model(
+    monkeypatch: pytest.MonkeyPatch, changed_settings: dict[str, str]
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+    _set_other_required_settings(monkeypatch)
+    all_settings = PRIMARY_SETTINGS | FALLBACK_SETTINGS | changed_settings
+    for name, value in all_settings.items():
+        monkeypatch.setenv(name, value)
+
+    settings = load_settings(environment_file=None)
+
+    assert settings.llm_fallback_model_text == all_settings["LLM_FALLBACK_MODEL_TEXT"]
+
+
+@pytest.mark.parametrize(("saved_value", "loaded_value"), [("", 5), ("1", 1), ("5", 5)])
+def test_load_settings_reads_the_number_of_tool_rounds(
+    monkeypatch: pytest.MonkeyPatch, saved_value: str, loaded_value: int
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("LLM_MAX_TOOL_ROUNDS", saved_value)
+
+    settings = load_settings(environment_file=None)
+
+    assert settings.llm_max_tool_rounds == loaded_value
+
+
+# More than 5 rounds would break the largest number of paid calls (D-343).
+@pytest.mark.parametrize("wrong_value", ["0", "-1", "6", "many"])
+def test_load_settings_refuses_a_wrong_number_of_tool_rounds(
+    monkeypatch: pytest.MonkeyPatch, wrong_value: str
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("LLM_MAX_TOOL_ROUNDS", wrong_value)
+
+    with pytest.raises(InvalidSettingsError, match="LLM_MAX_TOOL_ROUNDS"):
+        load_settings(environment_file=None)
 
 
 def _build_google_cloud_credentials(**changed_fields: object) -> dict[str, object]:

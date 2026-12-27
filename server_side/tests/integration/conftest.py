@@ -8,6 +8,22 @@ from alembic.config import Config
 from pydantic import SecretStr
 
 from tests.support.migrations import build_alembic_configuration_for_test_database
+from tests.support.worker_runtime import empty_test_database
+
+
+@pytest.fixture
+def emptied_database_url(migrated_test_database_url: SecretStr) -> Iterator[SecretStr]:
+    """Give the TestDB with empty tables, and empty them again at the end.
+
+    Args:
+        migrated_test_database_url: The TestDB URL after the migrations.
+
+    Yields:
+        The TestDB URL.
+    """
+    empty_test_database(migrated_test_database_url)
+    yield migrated_test_database_url
+    empty_test_database(migrated_test_database_url)
 
 
 @pytest.fixture

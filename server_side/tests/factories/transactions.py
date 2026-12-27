@@ -84,6 +84,7 @@ def build_token_usage_column_values(
         "prompt_version": None if is_embedding else f"{operation_type}_v1",
         "input_tokens": 1200,
         "output_tokens": 0 if is_embedding else 300,
+        "token_counts_complete": True,
     }
     return invented_column_values | column_values
 

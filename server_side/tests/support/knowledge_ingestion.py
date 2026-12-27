@@ -420,11 +420,13 @@ class SavedIndexing:
         source: The source, or `None` when it is gone.
         chunks: Its chunks, sorted by their position.
         input_tokens: The tokens of each of its usage rows, the oldest first.
+        are_counts_complete: The mark of each of these rows, in the same order.
     """
 
     source: KnowledgeSource | None
     chunks: list[KnowledgeChunk]
     input_tokens: list[int]
+    are_counts_complete: list[bool]
 
     @property
     def status(self) -> tuple[str, str | None] | None:
@@ -461,15 +463,18 @@ def read_indexing(world: IngestionWorld, knowledge_source_id: UUID) -> SavedInde
             .where(KnowledgeChunk.knowledge_source_id == knowledge_source_id)
             .order_by(KnowledgeChunk.chunk_position)
         )
-        input_tokens = await session.scalars(
-            select(TokenUsage.input_tokens)
-            .where(TokenUsage.knowledge_source_id == knowledge_source_id)
-            .order_by(TokenUsage.created_at)
-        )
+        token_usages = (
+            await session.scalars(
+                select(TokenUsage)
+                .where(TokenUsage.knowledge_source_id == knowledge_source_id)
+                .order_by(TokenUsage.created_at)
+            )
+        ).all()
         return SavedIndexing(
             source=await session.get(KnowledgeSource, knowledge_source_id),
             chunks=list(chunks),
-            input_tokens=list(input_tokens),
+            input_tokens=[row.input_tokens for row in token_usages],
+            are_counts_complete=[row.token_counts_complete for row in token_usages],
         )
 
     return asyncio.run(use_own_session(world.database_url, read_rows))

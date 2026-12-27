@@ -46,6 +46,7 @@ def _build_new_explanation_usage(transaction_id: UUID | None) -> NewTokenUsage:
         tool_round_number=None,
         input_tokens=1200,
         output_tokens=300,
+        token_counts_complete=True,
     )
 
 
@@ -80,6 +81,7 @@ async def test_record_token_usage_stores_every_field_of_a_chat_round(
         tool_round_number=2,
         input_tokens=2500,
         output_tokens=410,
+        token_counts_complete=False,
     )
 
     # Act
@@ -113,6 +115,7 @@ async def test_record_token_usage_stores_source_of_knowledge_ingestion(
         tool_round_number=None,
         input_tokens=18000,
         output_tokens=0,
+        token_counts_complete=True,
     )
 
     # Act
@@ -148,6 +151,7 @@ async def test_record_token_usage_stores_access_token_of_mcp_query(
         tool_round_number=None,
         input_tokens=12,
         output_tokens=0,
+        token_counts_complete=True,
     )
 
     # Act
@@ -181,6 +185,7 @@ def test_new_token_usage_has_no_field_for_text_of_prompt_or_answer() -> None:
         "tool_round_number",
         "input_tokens",
         "output_tokens",
+        "token_counts_complete",
     }
 
 

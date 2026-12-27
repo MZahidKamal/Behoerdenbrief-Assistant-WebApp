@@ -184,6 +184,9 @@ class TokenUsage(Base):
     tool_round_number: Mapped[int | None] = mapped_column(SmallInteger)
     input_tokens: Mapped[int] = mapped_column(Integer)
     output_tokens: Mapped[int] = mapped_column(Integer)
+    # `False`: the real cost is unknown and can be higher than the two counts. A
+    # sum of tokens must say so (MEMORY D-343).
+    token_counts_complete: Mapped[bool]
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")
     )
