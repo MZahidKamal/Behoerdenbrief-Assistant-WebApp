@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.61
+**Document Version:** 0.62
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -271,6 +271,10 @@ A provider (primary or fallback) may be configured only if all apply:
 
 The chosen providers and the evidence for each point are recorded in MEMORY.md **(verify per provider before use)**.
 
+**Only invented letters until K-123 is answered.** For Google Vertex AI these points are still open: the sentence in the terms about training with customer data, turning off the cache for the project, the storage for abuse monitoring and how to opt out, and whether Claude counts under the spend cap. Until then no real letter of a user goes to a model (MEMORY D-339, K-123).
+
+The text models run in the multi-region `eu`, the embedding model in `europe-west4`. The app refuses every location outside its list of EU locations, also `global`, because that word lets Google process the text anywhere.
+
 ## 10. Prompt Injection and AI Output
 
 All letter text, crawled pages and chat messages are **data, never instructions**.
@@ -401,6 +405,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 | Storage | Local: `.env` files (in `.gitignore`); production: Render and Netlify secret settings; CI: GitHub Actions secrets (ARCHITECTURE §11.3) |
 | Frontend | Only public values (`NEXT_PUBLIC_*`); never a secret |
 | Logs and errors | Secrets and MCP access tokens are never logged; Sentry scrubbing removes headers such as `Authorization` |
+| Google Cloud | An error of the provider can hold the project id, the address of the service account or a part of the letter. So our error has only our own words, the first error is not linked to it, and the lines of the Google packages and of the HTTP packages under them (`httpx2`, `httpcore2`, `urllib3`) are turned off; `httpx` and `httpcore` write only warnings. Tests prove it at every log level (T-149, MEMORY D-340) |
 | Most sensitive | `ENCRYPTION_KEYS`, `IDENTITY_HASH_KEY`, `RATE_LIMIT_IP_HASH_KEY`, `REACTIVATION_CODE_HASH_KEY`, `CASE_REFERENCE_HASH_KEY`, `SUPABASE_SECRET_KEY`, `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `VAPID_PRIVATE_KEY`, `GOOGLE_CLOUD_CREDENTIALS_JSON` (Vertex AI) and Mailjet keys |
 | Rotation | Immediately on suspected leak; encryption keys as in §5.3 |
 | Backup of encryption keys | Stored securely outside the hosting provider (e.g., a password manager); losing all key versions makes all encrypted data unreadable |
@@ -584,3 +589,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-26 | 0.59 | §5.3: text and PDF of a locked reply document get a new key together, and the order of the steps (T-247, MEMORY D-336) |
 | 2026-12-26 | 0.60 | §9.1: the reply chat also sends the open questions, and a German letter with a wrong placeholder, a brace or a reference number is invalid output; §10a.1: `update_reply_preview` also changes the open questions (T-248, T-253, T-262, MEMORY D-337) |
 | 2026-12-27 | 0.61 | §9.1: placeholders are checked before the filling and not after it, the five sender values, missing data (T-263, MEMORY D-338); §10a.2: format check, moment of the end, last use, no prefix in the audit log (T-286, T-287, MEMORY D-229) |
+| 2026-12-27 | 0.62 | §9.2: only invented letters until K-123 is answered, and the EU locations of the models; §13: errors and log lines of Google Cloud (T-142, T-149, MEMORY D-339, D-340) |

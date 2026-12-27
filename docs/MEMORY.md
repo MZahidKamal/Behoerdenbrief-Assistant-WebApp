@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.36
+**Document Version:** 2.37
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -1134,13 +1134,13 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
 #### D-060 · 2026-11-19 · Models on Vertex AI in the EU
-- Decision: Gemini on Vertex AI in Frankfurt as primary model; Claude on Vertex AI in an EU region as fallback; both through one Google Cloud account.
+- Decision: Gemini on Vertex AI in Frankfurt as primary model; Claude on Vertex AI in an EU region as fallback; both through one Google Cloud account. **Region and models changed in D-339 (2026-12-27).**
 - Reason: EU data processing, one contract and DPA, automatic fallback to a different model family.
 - Alternatives: Direct provider APIs outside the EU (rejected for data location).
 - Details: RAG §2; SECURITY §9.2
 
 #### D-061 · 2026-11-19 · Embedding model
-- Decision: `text-multilingual-embedding-002` (768 dimensions) on Vertex AI Frankfurt.
+- Decision: `text-multilingual-embedding-002` (768 dimensions) on Vertex AI Frankfurt. **Replaced by D-339 (2026-12-27):** `gemini-embedding-001`, also with 768 numbers.
 - Reason: Multilingual (German sources and queries), available in the EU region, small vector size.
 - Alternatives: Not recorded.
 - Details: RAG §2; DATA_MODEL §6
@@ -1524,6 +1524,41 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Rules in the task prompt. The template prints the sender already, and refusing the letter would only cost a new try.
 - Alternatives (all not chosen): a closing above a removed address: only a known limit.
 - Details: RAG §7.6, §8.1; SECURITY §9.1; ARCHITECTURE §4.2; `test_letter_filling.py`, `test_letter_sender.py`, `test_bengali_dates.py`; TASKS T-260, T-263, T-264; MEMORY D-250, D-337
+
+#### D-339 · 2026-12-27 · T-141, T-142: the models, their regions and the cost of a letter
+- Decision (reviewer), text and images: `gemini-3.8-flash` in the multi-region `eu`, for `LLM_MODEL_VISION` and `LLM_MODEL_TEXT`.
+- Decision (reviewer), embeddings: `gemini-embedding-001` with 768 numbers in `europe-west4`, a documented region. New optional setting `EMBEDDING_LOCATION` with this default, only from the list of EU locations. Our code normalizes the numbers and still refuses a vector of zeros.
+- Decision (reviewer), fallback: `claude-sonnet-5-6` in `eu` stays the plan and is not proven. The developer enables the model and its quota by hand before T-151; until then no more calls to it (K-01).
+- Decision (reviewer), thinking: `LlmRequest` has one field with our own values `LOW` and `MEDIUM`, default `LOW`. Every step says it openly, and all steps use `LOW` now. The evaluation (T-352 and later) decides about `MEDIUM`.
+- Decision (reviewer), real letters: until K-123 is answered, only invented letters go to the models.
+- Measured with real calls (135 calls in the first part, about 0.35 EUR): `gemini-3.8-flash` answers in `eu` and gives 404 in `europe-west3`. It refuses the thinking level `MINIMAL`. One page image costs 1,092 input tokens. The one call to Claude ended with 429.
+- Measured for the embeddings: the model works in `europe-west1`, `europe-west3` and `europe-west4`, not in `eu`. Its 768 numbers have a length of about 0.59. 250 texts in one request work, 251 are refused. About 59,400 tokens in one request were accepted, so the documented limit of 20,000 was not enforced; our batches keep it. A too long text is refused with `autoTruncate` off. German chunks have 4.70 characters for each token, the lowest value was 4.21.
+- Cost of one letter with 3 pages, an estimate: about 0.20 to 0.35 USD. Assumptions: 12 calls, 78,000 input tokens, 8,900 answer tokens and up to 18,000 thinking tokens; only the input of the letter reading was measured. Prices for `eu` from January 2027, for 1 million tokens: 1.65 USD input and 8.25 USD output.
+- Planned end of the models, as documented: `gemini-3.8-flash` 2027-09-02 or later, `gemini-embedding-001` not before 2028-05-20, `text-multilingual-embedding-002` 2027-04-01.
+- Reason: the access to Gemini 3.5 Flash in Frankfurt is not documented for pay-as-you-go, and that model ends earlier. The old embedding model ends in April 2027.
+- Alternatives (all not chosen): text model: Gemini 3.5 Flash in `europe-west3`; embedding model: `gemini-embedding-2` in `eu` (measured; it ignores the task type and the title); region of the embeddings: `europe-west3`.
+- Known limit: the documentation was read as search excerpts, not as whole pages. Links: [prices](https://cloud.google.com/gemini-enterprise-agent-platform/generative-ai/pricing), [lifecycle](https://docs.cloud.google.com/gemini/platform/models/model-versions), [Gemini 3.8 Flash](https://docs.cloud.google.com/gemini-enterprise-agent-platform/models/gemini/3-8-flash), [Claude prices](https://platform.claude.com/docs/en/about-claude/pricing).
+- Details: RAG §2, §7.3, §7.7; ARCHITECTURE §3, §11.1; SECURITY §9.2; DATA_MODEL §6; TASKS T-141, T-142, T-151, T-153; MEMORY D-060, D-061, K-01, K-02, K-123, §4.1
+
+#### D-340 · 2026-12-27 · T-149, T-150: the providers for Gemini and for the embeddings
+- Decision (reviewer), form: one provider for text and images behind `LlmProvider`, one for the vectors behind `EmbeddingProvider`. Only these two and `integrations/google_cloud.py` import the package of Google; a test checks it.
+- Decision (reviewer), settings: they are needed only when `LLM_PROVIDER` is `vertex_gemini`. A missing value names only the variables.
+- Decision (reviewer), errors: the package makes no second try. 408, 429, 5xx, a broken connection and a time limit are temporary; 400, 401, 403 and 404 are refused. No text of the provider, no project id, no account and no token is in the error, its cause, its `repr` or a log line, at every log level.
+- Decision (reviewer), end of an answer: every end has a fixed result and a test (RAG §2). Output tokens include the thinking. A missing count is marked openly.
+- Chosen in the work: a new end reason `unusable` for no candidate, an empty text, a broken or not allowed tool call and a reason that we do not know. Without it, such an answer could look like a good one.
+- Chosen in the work: our own httpx client goes into the package. So its second HTTP library is not used, and a hidden second try and a redirect are not possible.
+- Chosen in the work: a client belongs to one event loop. Each worker task runs its own loop, and a client of an old loop does not work in a new one. The worker closes it after each task.
+- Chosen in the work: Gemini puts a signature on a tool call and wants it back. It is one field that only this provider reads (`provider_signature`).
+- Embeddings: `autoTruncate` is off, the task type and the title are parameters of the request, and there is one token count for each request. An answer without a count is not used. Another model means embedding again (D-331).
+- Proven with invented letters: the JSON schemas and the tool definitions go unchanged to the model, also together in one request. The search found the right chunk first for 9 of 10 questions. In two letters all dates were right.
+- Measured, 10 pages: half-full pages took 26 seconds for the reading and 36 seconds for the translation, 112 seconds for all seven calls. Full pages took 36 seconds for the reading; the translation was not sent and is estimated at 71 seconds.
+- Open, for the developer: `LLM_TIMEOUT_SECONDS`. 60 is too short; 180 is proposed. The code still has 60.
+- Seen in the texts, no prompt was changed: "Beitrag" became a Bengali word that sounds like a donation (translation); one summary spoke of a date without naming it (explanation); without an answer to the open question, one German letter wrote a condition as a fact.
+- Changed: `measure_ai_models.py` is removed. `smoke_test_ai_models.py` does its work through our own providers and refuses to run in CI.
+- Known limit: the reply chat was not tried with the real model, because two of its three tools come with T-254. The letters were short invented letters or one invented letter with 10 pages, never a photo.
+- Reason: Rules in the task prompt.
+- Alternatives (all not chosen): not recorded.
+- Details: RAG §2, §7.3, §7.7, §11; ARCHITECTURE §3.1, §8, §11.1; SECURITY §13; `test_google_cloud.py`, `test_vertex_gemini_provider.py`, `test_vertex_gemini_embedding_provider.py`, `test_smoke_test_ai_models.py`; TASKS T-149, T-150, T-153, T-161, T-254, T-408; MEMORY D-075, D-077, D-079, D-331, D-339
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2529,8 +2564,8 @@ Status: `open` until checked; then `done` with result and date.
 
 | Id | Check | Where it matters | Status | Result |
 |---|---|---|---|---|
-| K-01 | Which Claude models Vertex AI offers in EU regions | RAG §2 | open | |
-| K-02 | Which Gemini models are offered in `europe-west3`; current Vertex AI / Google Gen AI Python SDK package | RAG §2; ARCHITECTURE §3 | open | |
+| K-01 | Which Claude models Vertex AI offers in EU regions | RAG §2 | open | `claude-sonnet-5-6` in `eu` is the plan. Its one test call ended with 429 (2026-12-27). Before T-151 the developer enables the model and its quota by hand; until then no more calls (D-339) |
+| K-02 | Which Gemini models are offered in `europe-west3`; current Vertex AI / Google Gen AI Python SDK package | RAG §2; ARCHITECTURE §3 | done | `gemini-3.8-flash` is not offered in `europe-west3`, but in `eu`; it is the chosen model. Package: `google-genai` 3.12.0 (2026-12-27, D-339) |
 | K-03 | Celery support for Python 3.15 (else 3.14) | ARCHITECTURE §13.5 | done | Python 3.15 final since 2026-10-09, but Celery 5.7.0 (2026-11-05), billiard 4.3.2 and kombu 5.7.0 list Python 3.10–3.14 only; Celery tests 3.15 only on CI. Chosen: Python 3.14 (D-030 fallback). Check again when a Celery release lists 3.15. 2026-11-22 |
 | K-04 | Supabase JWT: verification method, claim for MFA level (`aal2`), claim for authentication time (8-hour admin limit, 5-minute recent login) | SECURITY §4.2–§4.3; API_DESIGN §2.4 | done | Verification method: JWKS public keys, ES256 (D-053). Checked with real tokens from the local Supabase in T-071: every token has `alg` ES256 and the `kid` of the local JWKS key, and the signature is valid. MFA level: `aal` (`aal1` after the password login, `aal2` after TOTP). Authentication time: `amr`, a list of `{method, timestamp}` (`password`, `totp`, and `otp` for the sign-up email code); there is no `auth_time` claim. A token refresh keeps the `amr` timestamps, `session_id` and `aal`, also after TOTP; only `iat` and `exp` change. Which timestamp is used: D-172. 2026-12-04 |
 | K-05 | Supabase signup code: `{{ .Token }}` in the "Confirm signup" template and server-side code check; fallback: own code via Mailjet | ARCHITECTURE §13.5; API_DESIGN §4.2 | done | The "Confirm signup" email sends the 6-digit `{{ .Token }}`; the backend checks it with `POST /auth/v1/verify` (`type` `signup`); wrong, used and expired codes get `403 otp_expired`. Checked in the local Supabase with Mailpit (T-072). Fallback not needed (D-173). 2026-12-04 |
@@ -2551,7 +2586,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-20 | Browser PDF viewers work with a single-use token and no range requests | SECURITY §7 | open | |
 | K-21 | GitHub secret scanning and push protection for the repository | SECURITY §12 | done | Private personal repositories on GitHub Free have no protected branches, secret scanning or push protection; GitHub Pro adds protected branches only; GitHub Secret Protection can be bought only by organizations (Team, Enterprise Cloud). Public repositories get secret scanning and push protection for free. Repository made public (D-051) and both enabled (GitHub docs, checked 2026-11-21). 2026-11-22 |
 | K-22 | Provider requirements (DPA, no training, retention, region) for every processor — fill §5 | SECURITY §9.2 | open | |
-| K-23 | Tool (function) calling of the chosen Gemini and Claude models on Vertex AI, and how tool definitions are passed in the current SDK | RAG §2; ARCHITECTURE §13.5 | open | |
+| K-23 | Tool (function) calling of the chosen Gemini and Claude models on Vertex AI, and how tool definitions are passed in the current SDK | RAG §2; ARCHITECTURE §13.5 | open | Proven for `gemini-3.8-flash` with the two tools of the authority recognition, unchanged, also together with a JSON schema (2026-12-27, D-340). Open for Claude (K-01) |
 | K-24 | Official MCP Python SDK: mounting the Streamable HTTP app in FastAPI at `/mcp`, reading the `Authorization` header, running over stdio; current MCP specification version | ARCHITECTURE §13.5; API_DESIGN §6 | open | |
 | K-25 | Which MCP clients can send a bearer token to a remote server (some expect OAuth) | ARCHITECTURE §13.5 | open | |
 | K-26 | `Origin` header validation as required by the MCP specification (DNS rebinding) | SECURITY §10a.2 | open | |
@@ -2601,6 +2636,7 @@ Status: `open` until checked; then `done` with result and date.
 | K-74 | The axe check of the E2E tests was flaky: CI run 50564792928 failed `test_admin_layout_shows_navigation_for_admin_in_bn` (`admin-layout.spec.ts`) with axe `document-title`, because axe ran right after the `/admin` redirect, before `generateMetadata` in `app/layout.tsx` had set the title | `tests/e2e/support/axe-helpers.ts`; MEMORY D-298 | done | `findAxeViolations` waits with `await expect(page).toHaveTitle(/\S/)` until the document has a non-empty title, then runs axe (T-436, D-298); the full E2E suite passed with it (240 passed). 2026-12-20 |
 | K-75 | A menu opened by keyboard focuses its first item, not the checked one (Design System v2.1 `spec.md` §3.2); Base UI 1.9.0 has no first-focus option for a menu, and moving the focus to the checked item after the open showed the first item highlighted in one painted frame (T-437, D-299) | `components/ui/dropdown-menu.tsx`; the language and the theme switch; TASKS T-434 | done | Fixed in T-434: `CheckedItemFocusOnOpen` in the menu popup focuses the checked item in a microtask on every open, before Base UI's first focus; by keyboard and by mouse the checked item has the focus, and the development frame probe shows no painted frame with the first item (3 DOM-only first-item highlights per keyboard open) (D-304). 2026-12-21 |
 | K-116 | The bottom bar of the user area on a real iPhone: the links must stand above the home indicator (safe area). It can only be checked by hand; the developer does it together with the HEIC test | T-458, D-328; TASKS T-134, T-135 | open | |
+| K-123 | Before real letters of users go to Google Vertex AI, four answers: (1) the sentence in the terms of Google about training with customer data, with its link; (2) how to turn off the cache for the project; (3) the storage for abuse monitoring and how to opt out; (4) whether Claude counts under the spend cap of the project | SECURITY §9.2; D-339 | open | Until all four are answered, only invented letters go to the models. Where to start: [data retention and cache](https://docs.cloud.google.com/gemini-enterprise-agent-platform/resources/zero-data-retention), [spend cap](https://docs.cloud.google.com/billing/docs/how-to/budgets-spend-caps) |
 
 ### 3.2 Known issues
 
@@ -2665,10 +2701,10 @@ Filled during setup and after every evaluation run (RAG §2, §9.2).
 
 | Step | Provider | Model and version | Region | Since |
 |---|---|---|---|---|
-| Letter reading (primary) | Vertex AI Gemini | | `europe-west3` | |
-| Text steps (primary) | Vertex AI Gemini | | `europe-west3` | |
-| Fallback (vision and text) | Vertex AI Claude | | | |
-| Embeddings | Vertex AI | `text-multilingual-embedding-002` | `europe-west3` | |
+| Letter reading (primary) | Vertex AI Gemini | `gemini-3.8-flash` | `eu` | 2026-12-27 |
+| Text steps (primary) | Vertex AI Gemini | `gemini-3.8-flash` | `eu` | 2026-12-27 |
+| Fallback (vision and text) | Vertex AI Claude | planned: `claude-sonnet-5-6`, not proven (K-01) | `eu` | |
+| Embeddings | Vertex AI | `gemini-embedding-001`, 768 numbers | `europe-west4` | 2026-12-27 |
 
 ### 4.2 Evaluation runs
 
@@ -2950,3 +2986,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-27 | 2.34 | D-228: when a reminder counts as sent (T-321), and a letter task of a deleted account (T-230) |
 | 2026-12-27 | 2.35 | D-229 (MCP access tokens: service and admin endpoints, T-286, T-287); D-338 (filling the placeholders of the German letter, T-263, and numbers before a unit in the preview) |
 | 2026-12-27 | 2.36 | D-338: announced sender lines at the end of a letter stay; D-229: signs of the texts of an authority and of the title of a knowledge source; §2.3: new numbers D-370 – D-389 for data and security |
+| 2026-12-27 | 2.37 | D-339 (the models, their regions and the cost of a letter, T-141, T-142); D-340 (the providers for Gemini and for the embeddings, T-149, T-150); K-02 done; K-01 and K-23 with their state; K-123 new (four answers before real letters); §4.1 filled |

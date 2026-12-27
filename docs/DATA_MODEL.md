@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.45
+**Document Version:** 0.46
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -338,7 +338,7 @@ CHECK constraints of `authorities` (T-074, MEMORY D-175):
 | `page_count` | integer | yes | Pages of all PDFs that the last good indexing read; `NULL` without a PDF and before the first indexing |
 | `empty_page_count` | integer | yes | Those of them without any text, for example scanned pages |
 | `skipped_document_count` | integer | yes | URL sources: linked PDFs that the last good indexing left out (RAG §4) |
-| `embedding_model` | text | yes | Provider and model of all vectors of the source, for example `fake/text-multilingual-embedding-002`; saved together with the chunks; `NULL` without chunks and for a source that was last embedded before T-188 |
+| `embedding_model` | text | yes | Provider and model of all vectors of the source, for example `vertex_gemini/gemini-embedding-001`; saved together with the chunks; `NULL` without chunks and for a source that was last embedded before T-188 |
 | `documents_kept_since` | timestamptz | yes | URL sources only: since when at least one linked PDF lives only from old chunks; `NULL` when no PDF is kept (RAG §4) |
 | `created_at`, `updated_at` | timestamptz | no | |
 
@@ -1067,7 +1067,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Extension | `pgvector` (`CREATE EXTENSION vector`), enabled in the first migration |
 | Table | `knowledge_chunks` |
 | Column | `embedding vector(768)` |
-| Dimension | **768** (`text-multilingual-embedding-002`, RAG §2). It is the constant `EMBEDDING_DIMENSION` in `features/knowledge/constants.py`, not a setting, because another value needs a migration (MEMORY D-218) |
+| Dimension | **768** (`gemini-embedding-001`, RAG §2). The model can give more numbers; we ask for 768, so no migration was needed, and our code normalizes every vector to the length 1 (MEMORY D-339). It is the constant `EMBEDDING_DIMENSION` in `features/knowledge/constants.py`, not a setting, because another value needs a migration (MEMORY D-218) |
 | Schema | The type `vector` and its operator class are in the schema `extensions`. Migrations write this schema in the name and never depend on the `search_path`. Queries find `<=>` without an extra setting, because Supabase gives the role `postgres` a `search_path` with `extensions` |
 | Distance | Cosine distance (`<=>`) |
 | Index | **HNSW** on `embedding` with `vector_cosine_ops`, `m = 16`, `ef_construction = 64` (RAG §6) |
@@ -1313,3 +1313,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-26 | 0.43 | The three reply tables: `text_changed_at`, `message_sequence`, `generation_requested_at` never `NULL`, and their checks (§3.6, ERD text); rules (§5), indexes (§7), rights (§8), triggers and two functions (§9), result and `ready` in one `UPDATE` (§11) (T-245 – T-247, MEMORY D-336) |
 | 2026-12-27 | 0.44 | `reminders`: one foreign key over letter and owner (§3.7, §4), the wanted days, rescheduling deletes and adds instead of canceling, the lock order (§5), partial index (§7), rights (§8), the update trigger (§9), who sets the final states (§11) (T-316 – T-318, MEMORY D-228) |
 | 2026-12-27 | 0.45 | §3.11: `last_used_at` is written at most once a minute, and one function decides about the validity with the clock of the app (T-286, MEMORY D-229) |
+| 2026-12-27 | 0.46 | §3.3, §6: the embedding model is `gemini-embedding-001`, still with 768 numbers, normalized by our code (T-142, T-149, MEMORY D-339) |

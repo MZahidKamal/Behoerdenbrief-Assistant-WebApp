@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.35
+**Document Version:** 0.36
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -52,14 +52,30 @@ Each step is a separate prompt with a separate, validated JSON output. Steps 1�
 
 | Use | Model (configuration) | Provider and region |
 |---|---|---|
-| Letter reading (vision), explanation, preview, chat, German letter | Primary: a current **Gemini** model available in Frankfurt (`LLM_MODEL_VISION`, `LLM_MODEL_TEXT`) | Google **Vertex AI**, `europe-west3` (Frankfurt) |
-| Fallback for all LLM steps | A current **Claude** model available in an EU region (`LLM_FALLBACK_MODEL_VISION`, `LLM_FALLBACK_MODEL_TEXT`) | Google **Vertex AI**, EU region (`LLM_FALLBACK_LOCATION`) **(verify which Claude models are offered in EU regions)** |
-| Embeddings | **`text-multilingual-embedding-002`** | Google Vertex AI, `europe-west3` |
+| Letter reading (vision), explanation, preview, chat, German letter | Primary: **`gemini-3.8-flash`** (`LLM_MODEL_VISION`, `LLM_MODEL_TEXT`) | Google **Vertex AI**, multi-region **`eu`** (`GOOGLE_CLOUD_LOCATION`) |
+| Fallback for all LLM steps | Planned: **`claude-sonnet-5-6`** (`LLM_FALLBACK_MODEL_VISION`, `LLM_FALLBACK_MODEL_TEXT`) | Google **Vertex AI**, `eu` (`LLM_FALLBACK_LOCATION`) **(not proven: the first call was refused with 429, MEMORY K-01)** |
+| Embeddings | **`gemini-embedding-001`** (`EMBEDDING_MODEL`) | Google Vertex AI, **`europe-west4`** (`EMBEDDING_LOCATION`) |
 
-- Exact model versions are chosen at setup from the models offered in the region and recorded in MEMORY.md; they are configuration, not code.
+- The models were chosen after a measurement with real calls (MEMORY D-339); they are configuration, not code. Both locations are inside the EU, and the app refuses every other one.
+- **Thinking:** every step says how much the model thinks before it answers, `LOW` or `MEDIUM` (`LlmThinkingEffort`). All steps use `LOW` now. The evaluation (§9) decides about `MEDIUM`. The provider translates the value.
 - Both providers run under one Google Cloud account and DPA; they must meet SECURITY §9.2.
 - Fallback rule (ARCHITECTURE §8): primary call fails, times out (`LLM_TIMEOUT_SECONDS`) or returns invalid output → one retry → fallback model → step `failed`. Every call records provider, model, prompt version, tool round and tokens in `token_usages`.
-- **Tool calling:** both the primary and the fallback model must support tool (function) calling on Vertex AI **(verify for the chosen model versions)**. The loop continues on the fallback model when the primary fails in the middle of a step (ARCHITECTURE §7.11).
+- **Tool calling:** both the primary and the fallback model must support tool (function) calling on Vertex AI. Proven for the primary model, also together with a JSON schema; not proven for the fallback. Gemini puts a signature on its call, and it must come back unchanged with the result (`LlmToolCall.provider_signature`). The loop continues on the fallback model when the primary fails in the middle of a step (ARCHITECTURE §7.11).
+
+**How an answer of Gemini ends** (`integrations/llm/providers/vertex_gemini.py`)
+
+| What the provider says | Our end reason |
+|---|---|
+| Finished, with text | `complete` |
+| Finished, with tool calls that were allowed | `tool_calls_requested` |
+| Token limit reached, also without any text | `output_limit_reached`; a tool call in it never runs |
+| Stopped by a content filter | `refused` |
+| Prompt blocked before the model | `refused` |
+| No candidate, no text, a broken or not allowed tool call, no reason or a reason that we do not know | `unusable`, with a log line that holds no text of the provider |
+
+The output tokens include the hidden thinking, because we pay for it. When the provider leaves out a count, or its total does not fit, the result says so (`token_counts_complete`).
+
+**Errors:** 408, 429, 5xx, a time limit, a broken connection and an answer that is no JSON are temporary. Every other status, such as 400, 401, 403 and 404, is a refused request. The package of Google makes exactly one try and follows no redirect; the retry belongs to our client (T-153). No error and no log line holds a text of the provider (SECURITY §13).
 
 **Embedding model facts**
 
@@ -69,12 +85,14 @@ Each step is a separate prompt with a separate, validated JSON output. Steps 1�
 | Maximum input | 2,048 tokens per text; `autoTruncate` set to **false**, so an oversized text fails instead of being cut silently |
 | Task type for chunks | `RETRIEVAL_DOCUMENT`, with the source title as the `title` parameter |
 | Task type for queries | `RETRIEVAL_QUERY` |
-| Batch limits | At most **250 texts and 20,000 tokens per request**; the embedding module builds batches that respect both. It plans with 10,000 estimated tokens, titles included, because German texts can need more tokens than our estimate |
+| Length of a vector | The model gives 768 of its 3,072 numbers with a length of about 0.59. Our code normalizes every vector to the length 1; a vector of zeros is refused before |
+| Token count | One count for the whole request, never one for each text. Without it the answer is not used |
+| Batch limits | At most **250 texts and 20,000 tokens per request**; the embedding module builds batches that respect both. It plans with 10,000 estimated tokens, titles included. Measured: 251 texts are refused, German chunks have 4.2 to 4.7 characters for a token, and the model also took about 59,000 tokens in one request. The planned limits stay (MEMORY D-339) |
 | Text over the limit | The content of a chunk is never cut. When header and content are too long together, the header gets shorter, only for the embedding. When the model still refuses the text, the whole source fails with `embedding_failed` |
 | Answer | Checked before use: one vector for each text, 768 finite numbers, not all zero. A wrong answer is an error and is not stored |
 | Errors | One retry, only for a temporary error. No fallback model, because vectors of two models cannot be compared |
 
-The embeddings are built and tested with a fake. The real provider comes with T-142 and T-149 (T-182, T-183, MEMORY D-079). The worker chooses the provider from `LLM_PROVIDER`; the fake is forbidden in production, and its vectors are worthless for a real search. So every source is indexed again after the change to the real model (§4, §10).
+The tests use a fake; the real provider exists since T-149 (`integrations/embeddings/vertex_gemini.py`, MEMORY D-079, D-340). The worker chooses the provider from `LLM_PROVIDER`; the fake is forbidden in production, and its vectors are worthless for a real search. So every source is indexed again after the change to the real model: run `reindex_all_sources` once (§4, §10).
 
 ## 3. Knowledge Sources
 
@@ -181,7 +199,7 @@ Exact rules of the change check, of linked PDFs and of failures (T-184 to T-188,
 | Topic | Rule |
 |---|---|
 | Hash | Each document gives its address and a digest of its text and its page numbers. The entries are sorted by address, and each part has its length in front, so two documents never flow into each other. The model and the chunk sizes are not in the hash. The model is compared on its own (next row); after a change of the chunk sizes, `reindex_all_sources` clears `content_hash` (§10) |
-| Embedding model | `embedding_model` holds provider and model of all vectors of the source, for example `fake/text-multilingual-embedding-002`. With another current model, the same text is embedded again, and no old chunk of a linked PDF is kept, so vectors of two models never stand in one source. Without a provider there is no current model: an unchanged source stays `indexed` |
+| Embedding model | `embedding_model` holds provider and model of all vectors of the source, for example `vertex_gemini/gemini-embedding-001`. With another current model, the same text is embedded again, and no old chunk of a linked PDF is kept, so vectors of two models never stand in one source. Without a provider there is no current model: an unchanged source stays `indexed` |
 | No chunk at all | `empty_content` |
 | Linked PDF that is infected, not readable, over 500 pages, without text or too much for the 5,000 chunks | Skipped; the page and the other PDFs are indexed. Its old chunks go away. It counts in `skipped_document_count` |
 | Linked PDF that fails for a short time | Skipped and counted, but its chunks of the last crawl stay. The hash holds the mark "kept" for it, so the source is read as changed when the PDF comes back. `documents_kept_since` holds the start, one value for the source. After 30 days (`MAX_KEPT_DOCUMENT_AGE`) nothing is kept any more; a page without a text of its own then ends as `empty_content` and loses its old chunks. A run that keeps no PDF empties the value |
@@ -412,11 +430,11 @@ Data blocks (user message). Each tag stands on its own line, and the blocks come
 
 Generation settings: temperature **0.1** for letter reading, translation and authority recognition, **0.2** for explanation, preview and German letter, **0.4** for chat answers; JSON output mode where the model supports it.
 
-The letter reading sends 1 to 10 page images and nothing else of the user. Its answer may have at most 32,000 output tokens: about 20,000 for the longest text, the rest for the header, the signs of JSON and the hidden thinking. The JSON schema has a description for every field, no references and no length limits, all fields required and 10 fields that can be `null`, so two providers can accept it. Not proven before T-150 and T-151: that both providers accept the schema, that 32,000 tokens and `LLM_TIMEOUT_SECONDS` are enough for 10 full pages, and the quality of the prompt (MEMORY D-334).
+The letter reading sends 1 to 10 page images and nothing else of the user. Its answer may have at most 32,000 output tokens: about 20,000 for the longest text, the rest for the header, the signs of JSON and the hidden thinking. The JSON schema has a description for every field, no references and no length limits, all fields required and 10 fields that can be `null`, so two providers can accept it. Measured with Gemini: it accepts the schema, and 10 full pages (22,933 characters) needed 7,978 output tokens and 36 seconds. Not proven: the longest text of 60,000 characters, the fallback model (T-151) and the quality of the prompt with real letters (MEMORY D-334, D-340).
 
-Largest answer of the next steps: translation 64,000 output tokens, authority recognition 8,000, explanation 16,000. Bengali needs many more tokens than German: the translation of the largest letter (60,000 characters) is estimated at 28,000 to 70,000 tokens, without the signs of JSON. So it may not fit; the answer is then not complete and counts as invalid output. Not proven before T-150 and T-151: this estimate, that both providers allow 64,000 output tokens, that `LLM_TIMEOUT_SECONDS` is enough for a long translation (probably not, T-408), and the quality of the three prompts (MEMORY D-335).
+Largest answer of the next steps: translation 64,000 output tokens, authority recognition 8,000, explanation 16,000. Bengali needs many more tokens than German: the translation of the largest letter (60,000 characters) is estimated at 28,000 to 70,000 tokens, without the signs of JSON. So it may not fit; the answer is then not complete and counts as invalid output. Measured once with Gemini: a letter of 11,479 characters needed 6,370 output tokens and 36 seconds, about 177 tokens for each second. Calculated from this, the largest letter needs about 33,000 tokens and more than 3 minutes, so it fits into the tokens, but not into `LLM_TIMEOUT_SECONDS` (T-408). Not proven: this calculation, the fallback model (T-151) and the quality of the three prompts (MEMORY D-335, D-340).
 
-Largest answer of the reply steps: preview 16,000 output tokens, reply chat 16,000 for each round, German letter 12,000. The longest preview with all questions is estimated at 9,000 tokens, also inside a tool call of the chat, and the longest German letter at 4,000. The rest is for the hidden thinking. Not proven before T-150 and T-151: these estimates and the quality of the three prompts (MEMORY D-337).
+Largest answer of the reply steps: preview 16,000 output tokens, reply chat 16,000 for each round, German letter 12,000. The longest preview with all questions is estimated at 9,000 tokens, also inside a tool call of the chat, and the longest German letter at 4,000. The rest is for the hidden thinking. Measured with Gemini: a short preview needed 228 output tokens, two short German letters 196 and 183. Not proven: the longest ones, the reply chat, the fallback model (T-151) and the quality of the three prompts (MEMORY D-337, D-340).
 
 ### 7.4 Language and content rules
 
@@ -482,7 +500,7 @@ Known limits: a closing and the address in one single paragraph stay, and so doe
 
 - Image pages are used as stored after the upload checks (SECURITY §8).
 - PDF pages are rendered to images in the worker with **pypdfium2** before reading, so both models receive the same input type.
-- All pages of a letter are sent in one reading call (at most 10 pages, PRD U-09).
+- All pages of a letter are sent in one reading call (at most 10 pages, PRD U-09), in their order. Measured with Gemini: one page image costs 1,092 input tokens, and 10 full pages are read in 36 seconds (T-150, MEMORY D-339, D-340).
 
 ### 7.8 Tools
 
@@ -713,9 +731,9 @@ Explanations already given to users are not regenerated after knowledge changes;
 
 RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 
-`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_FALLBACK_LOCATION`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
+`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_FALLBACK_LOCATION`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `EMBEDDING_LOCATION`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
 
-`LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and `LLM_TIMEOUT_SECONDS` (default 60) are optional until T-149. The LLM client uses the vision model only for `letter_reading` and the text model for every other step; `mcp_explain_official_topic` makes no model call (T-152, MEMORY D-077).
+The app starts without `LLM_PROVIDER`. With `vertex_gemini`, the first use of a model needs `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and the three `GOOGLE_CLOUD_…` settings; an error names only the missing variables. `LLM_TIMEOUT_SECONDS` (default 60), `EMBEDDING_MODEL` and `EMBEDDING_LOCATION` have a default (ARCHITECTURE §11, MEMORY D-340). The LLM client uses the vision model only for `letter_reading` and the text model for every other step; `mcp_explain_official_topic` makes no model call (T-152, MEMORY D-077).
 
 `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER` and `PROMPT_VERSION_GERMAN_LETTER` are optional, the default is 1. The API, the worker and the commands do not start when the file of a version, such as `letter_reading_v<number>.md`, is missing; the message names the setting and the file (T-221, T-406, T-224, T-228, T-248, T-253, T-262, MEMORY D-334, D-335, D-337).
 
@@ -762,3 +780,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-27 | 0.33 | §8.1: a Bengali date can have the day behind the month, and a range gives both days (T-262, MEMORY D-337) |
 | 2026-12-27 | 0.34 | §7.6: how the placeholders are filled, and which paragraphs about the sender are removed (T-263, MEMORY D-338); §8.1: a number before a unit or a time is no day of a month |
 | 2026-12-27 | 0.35 | §7.6: paragraphs about the sender at the end stay when a line with a colon announces them (MEMORY D-338) |
+| 2026-12-27 | 0.36 | §2: the chosen models and their locations, the thinking of each step, the ends of an answer, the errors, facts of `gemini-embedding-001`; §4: example of the model name; §7.3, §7.7: measured tokens and times; §11: which settings are needed (T-142, T-149, T-150, MEMORY D-339, D-340) |

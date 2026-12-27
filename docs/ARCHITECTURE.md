@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.37
+**Document Version:** 1.38
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -48,7 +48,7 @@
 2. **The API stays fast; heavy work runs in Celery.** Reading letters, reply chat answers, German letter generation and PDF rendering, ingestion and crawling, emails, deletion of files and reminders are background tasks. The frontend polls for status.
 3. **The backend owns all business logic**: transactions, chat limits, draft and version locking, plan limits, token accounting, subscriptions.
 4. **Authorities and plans are data, not code** (PRD §4, §9).
-5. **The LLM provider is replaceable** behind one internal interface, with an automatic fallback model: primary Gemini and fallback Claude, both on Google Vertex AI in the EU; embeddings `text-multilingual-embedding-002` (RAG §2).
+5. **The LLM provider is replaceable** behind one internal interface, with an automatic fallback model: primary Gemini and fallback Claude, both on Google Vertex AI in the EU; embeddings `gemini-embedding-001` (RAG §2).
 6. **All user data stays in the EU.**
 7. **Feature-based modules**: code is grouped by business domain, not by technical type.
 8. **Asynchronous by default**: all I/O is async: FastAPI endpoints (`async def`), SQLAlchemy async with asyncpg, httpx for external APIs, async Storage and LLM adapters. Exceptions:
@@ -107,7 +107,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Web crawling | httpx + lxml | Fetch official pages and linked PDFs, robots.txt respected; lxml parses the HTML, and our own reader takes the main text without menus and footers (RAG §4, MEMORY D-078) |
 | PDF checks and text extraction | pypdf | Checks uploaded PDFs for dangerous parts and counts their pages (SECURITY §8); text layer of knowledge-source PDFs with page numbers (RAG §4) |
 | PDF page rendering | pypdfium2 | Renders pages of uploaded PDF letters to images before letter reading (RAG §7.7) |
-| Vertex AI client | Google Gen AI / Vertex AI Python SDK **(verify current package)** | Gemini, Claude on Vertex and embeddings through one Google Cloud account |
+| Vertex AI client | `google-genai` 3.12.0, with our own httpx client | Gemini and embeddings through one Google Cloud account. Only three modules import it (§8). It adds about 40 MB to the image. The package for Claude comes with T-151 |
 | Payments | Stripe (Python SDK) | Card, PayPal, SEPA; subscriptions and invoices; no card data stored by us |
 | Web Push | Web Push protocol with VAPID keys, sent with pywebpush | Standard browser push from our own backend; no third-party push account |
 | Email | Mailjet | Reminder emails, reply PDFs ("Email me"), trial-end emails; also the custom SMTP server for Supabase Auth emails |
@@ -146,9 +146,9 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Database backup | Supabase built-in backups | No own backup system to run (availability depends on plan, see §13.5) |
 | Auth | Supabase Auth (incl. MFA) | Login, password reset, 2FA out of the box |
 | File storage | Supabase Storage (private buckets) | Same provider and region; files encrypted by the backend and streamed through the API |
-| LLM | Gemini (primary) and Claude (fallback) on **Google Vertex AI**, Frankfurt / EU | EU processing, one account and DPA, two different model makers (RAG §2) |
-| Embeddings | `text-multilingual-embedding-002` on Vertex AI Frankfurt (768 dimensions) | Multilingual (German sources, German queries), EU region |
-| LLM tool calling | Function calling of the Gemini and Claude models on Vertex AI, behind one provider-independent loop in `integrations/llm/` | The model decides when to call a tool; same tools for both providers (support for the chosen models to be verified, §13.5) |
+| LLM | `gemini-3.8-flash` (primary) and `claude-sonnet-5-6` (planned fallback, not proven yet) on **Google Vertex AI**, multi-region `eu` | EU processing, one account and DPA, two different model makers (RAG §2, MEMORY D-339) |
+| Embeddings | `gemini-embedding-001` on Vertex AI, `europe-west4` (768 dimensions) | Multilingual (German sources, German queries), EU region |
+| LLM tool calling | Function calling of the Gemini and Claude models on Vertex AI, behind one provider-independent loop in `integrations/llm/` | The model decides when to call a tool; same tools for both providers (proven for Gemini, open for Claude, §13.5) |
 | MCP server | Official MCP Python SDK (`mcp`, its FastMCP API), mounted in the FastAPI app at `/mcp` (Streamable HTTP) and runnable over stdio | Standard protocol for external AI clients; real services and database (transport details to be verified, §13.5) |
 | Containers | Docker (multi-stage, slim) + Docker Compose | Same environment locally, in CI and in deployment |
 | Local Supabase | Supabase CLI (installed with Scoop; pinned version in CI) | Postgres + pgvector, Auth, Storage and Mailpit locally in Docker; the same database image in CI (MEMORY D-039, D-117) |
@@ -879,7 +879,9 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 | Sentry | Error monitoring (frontend, API, worker) |
 | External AI clients (MCP) | Partners' AI clients that use the public tools, the resource and the prompt through `/mcp` with an access token |
 
-**LLM fallback:** `integrations/llm/client.py` calls the primary model; on error, timeout or invalid output it retries once, then switches to the fallback model. Every call returns token usage, which the calling service records on the transaction (knowledge ingestion is recorded on the knowledge source instead, DATA_MODEL §3.4). Changing provider or model is a configuration change by the developer (PRD AI-02).
+**LLM fallback:** `integrations/llm/client.py` calls the primary model; on error, timeout or invalid output it retries once, then switches to the fallback model. Every call returns token usage, which the calling service records on the transaction (knowledge ingestion is recorded on the knowledge source instead, DATA_MODEL §3.4). Changing provider or model is a configuration change by the developer (PRD AI-02). The retry and the fallback come with T-153; until then the client makes one try.
+
+**Google Cloud:** `integrations/google_cloud.py` builds the client and names every error in our own words. Only this module, `llm/providers/vertex_gemini.py` and `embeddings/vertex_gemini.py` import the package of Google; a test checks it. A client belongs to one event loop: each loop gets its own, the worker closes it at the end of a task and the API when it stops. The package makes one try and follows no redirect (MEMORY D-340).
 
 **Fake integrations:** every adapter in `integrations/` has a fake version that calls no real service (e.g., `llm/providers/fake.py` gives the answers that the test has set, in order, also tool calls; the fake email adapter only records what would have been sent). Which version runs is chosen by configuration (e.g., `LLM_PROVIDER=fake`). Used in automated tests, CI and E2E (see §9 for exceptions).
 
@@ -1050,20 +1052,21 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `TEST_REDIS_URL` | Redis database for the Redis tests only. Optional. The path must name a database from 1 to 15, no query, and not the same host, port and database as `REDIS_URL`, `TASK_QUEUE_REDIS_URL` or `TASK_RESULT_REDIS_URL`; the tests empty this database before each test (§9.2, MEMORY D-180, D-270) |
 | `TASK_QUEUE_REDIS_URL` | Redis connection of the Celery task queue (broker). Required. Same form as `REDIS_URL`: scheme `redis` or `rediss`, a host and a valid port, the database in the path; kept as a secret. Locally database 1: `redis://127.0.0.1:6379/1` on Windows, `redis://redis:6379/1` in Docker. Not named `CELERY_BROKER_URL`, because Celery reads that variable itself before the value the app gives it (MEMORY D-270) |
 | `TASK_RESULT_REDIS_URL` | Redis connection of the Celery task results (result backend). Our tasks ignore their results, so nothing is stored there today (MEMORY D-273). Required. Same rules as `TASK_QUEUE_REDIS_URL`; locally database 2. `create_celery_app` refuses to start when one of Celery's own variables `CELERY_BROKER_URL`, `CELERY_BROKER_READ_URL`, `CELERY_BROKER_WRITE_URL` or `CELERY_RESULT_BACKEND` is set, because Celery would use it instead of the checked URLs (fail closed; the message names only the variables) (MEMORY D-270) |
-| `LLM_PROVIDER` | Primary provider name: `vertex_gemini` (`fake` in tests and local development; refused when `APP_ENV` is `production`). Optional until T-149, so the app starts without it (MEMORY D-077) |
-| `GOOGLE_CLOUD_PROJECT` | Google Cloud project for Vertex AI |
-| `GOOGLE_CLOUD_LOCATION` | Vertex AI region for primary model and embeddings (`europe-west3`) |
-| `GOOGLE_CLOUD_CREDENTIALS_JSON` | Service account credentials (secret) |
-| `LLM_MODEL_VISION` | Model for reading letters. Optional until T-149 (MEMORY D-077) |
-| `LLM_MODEL_TEXT` | Model for every other step: translation, authority recognition, explanation, preview, chats and German letter. Optional until T-149 (MEMORY D-077) |
+| `LLM_PROVIDER` | Primary provider name: `vertex_gemini` (`fake` in tests and local development; refused when `APP_ENV` is `production`). Optional: the app starts without it, but no model can be used. With `vertex_gemini`, the next five settings are needed at the first use of a model; an error names only the missing variables (MEMORY D-077, D-340) |
+| `GOOGLE_CLOUD_PROJECT` | Google Cloud project for Vertex AI (kept as a secret, never in a log or an error) |
+| `GOOGLE_CLOUD_LOCATION` | Where the primary model runs: `eu`. Only `eu`, `europe-west1`, `europe-west3` and `europe-west4` are allowed; the chosen model does not exist in `europe-west3` (MEMORY D-339) |
+| `GOOGLE_CLOUD_CREDENTIALS_JSON` | Service account credentials (secret): the whole key file as one line. Its form is checked at the start |
+| `LLM_MODEL_VISION` | Model for reading letters: `gemini-3.8-flash` |
+| `LLM_MODEL_TEXT` | Model for every other step: translation, authority recognition, explanation, preview, chats and German letter: `gemini-3.8-flash` |
 | `LLM_FALLBACK_PROVIDER` | Fallback provider name: `vertex_claude` |
 | `LLM_FALLBACK_LOCATION` | Vertex AI EU region where the fallback Claude model is offered |
 | `LLM_FALLBACK_MODEL_VISION` | Fallback model for reading letters |
 | `LLM_FALLBACK_MODEL_TEXT` | Fallback model for text tasks |
-| `LLM_TIMEOUT_SECONDS` | Time limit of one model call in seconds, before retry / fallback (T-153). Optional, default 60, must be larger than 0; T-150 measures the right value (MEMORY D-077) |
+| `LLM_TIMEOUT_SECONDS` | Time limit of one model call in seconds, before retry / fallback (T-153). Optional, default 60, must be larger than 0. Measured in T-150: 60 is too short for a letter with 10 full pages; 180 is proposed and not decided yet (MEMORY D-077, D-340) |
 | `LLM_MAX_TOOL_ROUNDS` | Maximum tool-calling rounds per AI step (5), §7.11 |
 | `TOOL_SEARCH_RESULTS_LIMIT` | Chunks returned by `search_official_sources` (4), RAG §6.3. Optional; the app starts only with 1–20. The query limit `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500) is no setting but a constant in the code (SECURITY §10a, MEMORY D-333) |
-| `EMBEDDING_MODEL` | Embedding model name. Optional, default `text-multilingual-embedding-002`; the provider comes from `LLM_PROVIDER` |
+| `EMBEDDING_MODEL` | Embedding model name. Optional, default `gemini-embedding-001`; the provider comes from `LLM_PROVIDER` |
+| `EMBEDDING_LOCATION` | Where the embedding model runs. Optional, default `europe-west4`, because the model is not offered in `eu`. The same list as for `GOOGLE_CLOUD_LOCATION` (MEMORY D-339) |
 | `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS` | Chunking (500 / 800 / 75, RAG §5.2). Optional. The app does not start when the overlap is not smaller than the target, the target is larger than the maximum, or the maximum is over 1,900 (MEMORY D-078) |
 | `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RRF_K`, `RETRIEVAL_MIN_SIMILARITY` | Retrieval (6 / 20 / 60 / 0.50, RAG §6). Optional; the app starts only with 1–50 / 1–200 / 1–1000 / 0–1, and the candidates are never fewer than the top K |
 | `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` | Chat messages sent as history (optional, from 1 to 50, default 10; T-253) and maximum length of a user message (1,000), RAG §7.3, §8.3 |
@@ -1361,7 +1364,7 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 - **Supabase JWT:** decided: public keys from the JWKS endpoint (MEMORY D-053); claim names still open (K-04).
 - **Local Supabase (K-39):** done; only the E2E job in CI must confirm `host.docker.internal` on Linux (MEMORY K-39).
 - **Render deploy hooks and disabling auto-deploy:** confirm both options in the current Render and Netlify documentation.
-- **Tool calling on Vertex AI:** confirm that the chosen Gemini and Claude models on Vertex AI support function calling (authority recognition is text-only, RAG §7.9; the chat is text-only), and how tool definitions are passed in the current SDK (MEMORY K-23).
+- **Tool calling on Vertex AI:** confirm that the chosen Gemini and Claude models on Vertex AI support function calling (authority recognition is text-only, RAG §7.9; the chat is text-only), and how tool definitions are passed in the current SDK (MEMORY K-23). Proven for Gemini with the authority recognition on 2026-12-27; still open for Claude.
 - **MCP SDK:** confirm how the current official MCP Python SDK mounts its Streamable HTTP app inside FastAPI at `/mcp` and runs over stdio, and how it reads the `Authorization` header.
 - **MCP clients and access tokens:** confirm which MCP clients can send a bearer token to a remote server (some clients expect OAuth for remote servers); document the supported clients in the README.
 
@@ -1506,3 +1509,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-26 | 1.35 | §4.2: `explanation_block.py` of `letters/` and the step modules of `replies/`; §11.1: the prompt version settings of the three reply steps and the limits of `REPLY_CHAT_HISTORY_MESSAGES` (T-248, T-253, T-262, MEMORY D-337) |
 | 2026-12-27 | 1.36 | §4.2: `users/notification_settings_service.py`, without an import circle to `letters`; §7.1: reminders change in the same transaction, scheduled ones are deleted; §7.5: the daily job works on the saved rows, also older ones (T-316 – T-318, MEMORY D-228) |
 | 2026-12-27 | 1.37 | §4.2: `letter_filling.py` of `replies/` and its import of `users/service.py` (T-263, MEMORY D-338) |
+| 2026-12-27 | 1.38 | §1, §3: the chosen models and `google-genai` 3.12.0; §8: the connection to Google Cloud; §11.1: when the settings of the models are needed, new `EMBEDDING_LOCATION`, the measured time; §13.5: tool calls proven for Gemini (T-142, T-149, T-150, MEMORY D-339, D-340) |
