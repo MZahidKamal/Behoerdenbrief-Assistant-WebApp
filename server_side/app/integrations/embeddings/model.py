@@ -1,10 +1,16 @@
 """Choose the embedding model from the settings (RAG §2, §11)."""
 
 from dataclasses import dataclass
+from functools import partial
 
 from app.core.config import InvalidSettingsError, Settings
 from app.integrations.embeddings.base import EmbeddingProvider
 from app.integrations.embeddings.fake import FakeEmbeddingProvider
+from app.integrations.embeddings.vertex_gemini import VertexGeminiEmbeddingProvider
+from app.integrations.google_cloud import (
+    get_google_cloud_client,
+    read_google_cloud_access,
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -44,20 +50,22 @@ def build_embedding_model(settings: Settings) -> EmbeddingModel:
         A new provider with its names.
 
     Raises:
-        InvalidSettingsError: The provider is missing or does not exist yet.
-            The message names only the setting.
+        InvalidSettingsError: The provider is missing, or a setting that the
+            real provider needs. The message names only the variables.
     """
     if settings.llm_provider is None:
         raise InvalidSettingsError("Missing settings: LLM_PROVIDER.")
 
-    # The real provider comes with T-149.
+    provider: EmbeddingProvider = FakeEmbeddingProvider()
     if settings.llm_provider == "vertex_gemini":
-        raise InvalidSettingsError(
-            "LLM_PROVIDER: the provider vertex_gemini is not available yet."
+        access = read_google_cloud_access(settings, settings.embedding_location)
+        provider = VertexGeminiEmbeddingProvider(
+            get_client=partial(get_google_cloud_client, access),
+            timeout_seconds=settings.llm_timeout_seconds,
         )
 
     return EmbeddingModel(
-        provider=FakeEmbeddingProvider(),
+        provider=provider,
         provider_name=settings.llm_provider,
         model_name=settings.embedding_model,
     )

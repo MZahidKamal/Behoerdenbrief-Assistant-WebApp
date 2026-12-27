@@ -7,6 +7,7 @@ file (ARCHITECTURE §11). Values are never written in the code.
 
 import base64
 import binascii
+import json
 from functools import lru_cache
 from pathlib import Path
 from typing import Annotated, Literal
@@ -63,6 +64,17 @@ REDIS_URL_FIELD_NAMES_IN_USE = (
 # A legacy `service_role` or `anon` key is a JWT and has no such prefix.
 SUPABASE_SECRET_KEY_PREFIX = "sb_secret_"  # noqa: S105  (a key prefix, not a key)
 SUPABASE_PUBLISHABLE_KEY_PREFIX = "sb_publishable_"
+
+# Letters are processed only in the EU (SECURITY §9.2). `eu` is the group of all
+# EU regions; the others are Belgium, Frankfurt and the Netherlands. `global` can
+# be any country. London (`europe-west2`) and Zurich (`europe-west6`) are not in
+# the EU, although their names look like it.
+ALLOWED_GOOGLE_CLOUD_LOCATIONS = ("eu", "europe-west1", "europe-west3", "europe-west4")
+
+# What the key file of a service account must have, or no access token can be
+# created with it.
+GOOGLE_CLOUD_CREDENTIALS_TYPE = "service_account"
+NEEDED_GOOGLE_CLOUD_CREDENTIALS_FIELDS = ("private_key", "client_email", "token_uri")
 
 
 class InvalidSettingsError(Exception):
@@ -278,10 +290,22 @@ class Settings(BaseSettings):
         llm_model_text: The model for every other step. Optional for now,
             like `llm_provider`.
         llm_timeout_seconds: How long one model call may take. Optional, the
-            default is 60. Must be larger than 0.
+            default is 180. Must be larger than 0.
+        google_cloud_project: The id of the Google Cloud project that runs the
+            AI models. Needed only with the provider `vertex_gemini`. It is no
+            password, but it is kept like one, so no log line shows it.
+        google_cloud_location: Where the text models run. Needed only with
+            `vertex_gemini`. Only a place inside the EU
+            (`ALLOWED_GOOGLE_CLOUD_LOCATIONS`), never `global` (SECURITY §9.2).
+        google_cloud_credentials_json: The key file of the service account, as
+            one JSON text (SECURITY §13). Needed only with `vertex_gemini`.
+            Kept as a secret.
         embedding_model: The model that turns texts into vectors (RAG §2).
-            Optional, the default is `text-multilingual-embedding-002`. After
-            a change, every knowledge source must be indexed again.
+            Optional, the default is `gemini-embedding-001`. After a change,
+            every knowledge source must be indexed again.
+        embedding_location: Where the embedding model runs. Optional, the
+            default is `europe-west4`. The same places are allowed as for
+            `google_cloud_location`.
         chunk_max_tokens: The largest size of a chunk, its overlap included
             (RAG §5.2). Optional, the default is 800. At most 1,900.
         chunk_target_tokens: The size at which a chunk is full. Optional, the
@@ -401,8 +425,18 @@ class Settings(BaseSettings):
     llm_provider: Literal["vertex_gemini", "fake"] | None = None
     llm_model_vision: str | None = None
     llm_model_text: str | None = None
-    llm_timeout_seconds: int = Field(default=60, gt=0)
-    embedding_model: str = "text-multilingual-embedding-002"
+    # Reading 10 full pages took 36 seconds, and their translation is estimated
+    # at 71 (MEMORY D-340). The embedding model uses the same limit.
+    llm_timeout_seconds: int = Field(default=180, gt=0)
+    # Only the provider `vertex_gemini` needs them, but a wrong value stops the
+    # start always. `SecretStr` shows `**********` when printed.
+    google_cloud_project: SecretStr | None = None
+    google_cloud_location: str | None = None
+    google_cloud_credentials_json: SecretStr | None = None
+    embedding_model: str = "gemini-embedding-001"
+    # The embedding model does not run in the place "eu", so it has its own
+    # location (MEMORY D-339).
+    embedding_location: str = "europe-west4"
     # The embedding model reads at most 2,048 tokens, and the chunk header needs
     # room too. The maximum comes first, so the other two can be compared with
     # it. `validate_default`: a default can be wrong beside a changed value.
@@ -1122,6 +1156,71 @@ class Settings(BaseSettings):
         if llm_provider == "fake" and information.data.get("app_env") == "production":
             raise ValueError("must not be fake when APP_ENV is production")
         return llm_provider
+
+    @field_validator("google_cloud_location", "embedding_location")
+    @classmethod
+    def check_google_cloud_location(cls, location: str | None) -> str | None:
+        """Check that the AI models run inside the EU (SECURITY §9.2).
+
+        The location also becomes a part of the web address of the provider, so
+        only a known name is safe.
+
+        Args:
+            location: The location, or `None` when it is not set.
+
+        Returns:
+            The same location.
+
+        Raises:
+            ValueError: The location is not in the list.
+        """
+        if location is not None and location not in ALLOWED_GOOGLE_CLOUD_LOCATIONS:
+            raise ValueError(
+                f"must be one of {', '.join(ALLOWED_GOOGLE_CLOUD_LOCATIONS)}"
+            )
+        return location
+
+    @field_validator("google_cloud_credentials_json")
+    @classmethod
+    def check_google_cloud_credentials_json(
+        cls, credentials_json: SecretStr | None
+    ) -> SecretStr | None:
+        """Check that the credentials are the key file of a service account.
+
+        Without this check, a wrong value would stop only the first letter of a
+        user, long after the start.
+
+        Args:
+            credentials_json: The JSON text as a secret, or `None` when it is
+                not set.
+
+        Returns:
+            The same text.
+
+        Raises:
+            ValueError: The text is no JSON object, has another type, or misses
+                a field. The message never shows a part of the value.
+        """
+        if credentials_json is None:
+            return None
+
+        # The error of the JSON reader keeps the whole text. So it ends here, and
+        # our own error is raised outside the `except` and is not tied to it.
+        try:
+            credentials = json.loads(credentials_json.get_secret_value())
+        except ValueError:
+            credentials = None
+        if not isinstance(credentials, dict):
+            raise ValueError("must be a JSON object")
+
+        # Another type, for example the login of a person, needs other fields.
+        if credentials.get("type") != GOOGLE_CLOUD_CREDENTIALS_TYPE:
+            raise ValueError(f"must have the type {GOOGLE_CLOUD_CREDENTIALS_TYPE}")
+        for field_name in NEEDED_GOOGLE_CLOUD_CREDENTIALS_FIELDS:
+            field_value = credentials.get(field_name)
+            if not isinstance(field_value, str) or not field_value.strip():
+                raise ValueError(f"must have a text in the field {field_name}")
+        return credentials_json
 
     @field_validator(
         "prompt_version_letter_reading",

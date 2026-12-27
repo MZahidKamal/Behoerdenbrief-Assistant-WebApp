@@ -72,6 +72,7 @@ from app.integrations.llm.base import (
     LlmImagePart,
     LlmRequest,
     LlmResult,
+    LlmThinkingEffort,
     LlmUserMessage,
 )
 from app.integrations.llm.prompt_files import PromptFile
@@ -105,6 +106,7 @@ def build_letter_reading_request(
         answer_json_schema=build_answer_json_schema(LetterReadingAnswer),
         temperature=LETTER_READING_TEMPERATURE,
         max_output_tokens=LETTER_READING_MAX_OUTPUT_TOKENS,
+        thinking_effort=LlmThinkingEffort.LOW,
     )
 
 

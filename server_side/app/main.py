@@ -44,6 +44,7 @@ from app.features.letters.router import router as letters_router
 from app.features.mcp_access.admin_router import router as mcp_access_admin_router
 from app.features.users.router import router as users_router
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
+from app.integrations.google_cloud import close_google_cloud_clients
 from app.integrations.leaked_passwords.have_i_been_pwned import (
     HaveIBeenPwnedLeakedPasswordChecker,
 )
@@ -116,17 +117,20 @@ def create_app() -> FastAPI:
     async def close_connections_on_shutdown(
         _application: FastAPI,
     ) -> AsyncIterator[None]:
-        """Close all database and Redis connections when the app stops.
+        """Close all connections of the app when it stops.
 
         Yields:
             Nothing. The app runs between start and stop.
         """
         yield
+        # Each step runs even when the one before fails.
         try:
             await database_engine.dispose()
         finally:
-            # Close Redis even when closing the database fails.
-            await redis_client.aclose()
+            try:
+                await redis_client.aclose()
+            finally:
+                await close_google_cloud_clients()
 
     # The API documentation is a full map of all endpoints. It helps us while
     # we build, but in production it would only help an attacker, so there

@@ -1,11 +1,20 @@
 """Unit tests for reading the app settings in `app/core/config.py`."""
 
 import base64
+import json
+import traceback
 from collections.abc import Iterator
 from pathlib import Path
 
 import allure
 import pytest
+from cryptography.hazmat.primitives.asymmetric import rsa
+from cryptography.hazmat.primitives.serialization import (
+    Encoding,
+    NoEncryption,
+    PrivateFormat,
+    load_pem_private_key,
+)
 
 from app.core.client_ip_address import RATE_LIMIT_IP_HASH_KEY_LENGTH_IN_BYTES
 from app.core.config import (
@@ -47,7 +56,11 @@ SETTING_NAMES = [
     "LLM_MODEL_VISION",
     "LLM_MODEL_TEXT",
     "EMBEDDING_MODEL",
+    "EMBEDDING_LOCATION",
     "LLM_TIMEOUT_SECONDS",
+    "GOOGLE_CLOUD_PROJECT",
+    "GOOGLE_CLOUD_LOCATION",
+    "GOOGLE_CLOUD_CREDENTIALS_JSON",
     "CRAWLER_USER_AGENT",
     "CRAWLER_TIMEOUT_SECONDS",
     "CHUNK_TARGET_TOKENS",
@@ -164,6 +177,15 @@ RETRIEVAL_SETTINGS_STORY = "RAG §6.1"
 
 # The rule for the settings of the AI model.
 LLM_SETTINGS_STORY = "ARCHITECTURE §11"
+
+# The rules for the place of the processing and for the credentials.
+LLM_LOCATION_STORY = "SECURITY §9.2"
+# Text models and embedding model run in different places.
+LOCATION_SETTING_NAMES = ("GOOGLE_CLOUD_LOCATION", "EMBEDDING_LOCATION")
+GOOGLE_CLOUD_CREDENTIALS_STORY = "SECURITY §13"
+
+# A part of every invented Google Cloud value. No error may ever show it.
+INVENTED_VALUE_MARKER = "invented-marker"
 
 # REACTIVATION_CODE_HASH_KEY: an invented key, different from every other
 # example key (MEMORY D-196).
@@ -2064,9 +2086,10 @@ def test_load_settings_needs_no_llm_settings(monkeypatch: pytest.MonkeyPatch) ->
     assert settings.llm_provider is None
     assert settings.llm_model_vision is None
     assert settings.llm_model_text is None
-    assert settings.llm_timeout_seconds == 60
-    # This one has a default, so no environment file must change (MEMORY D-330).
-    assert settings.embedding_model == "text-multilingual-embedding-002"
+    assert settings.llm_timeout_seconds == 180
+    # These two have a default, so no environment file must change (MEMORY D-339).
+    assert settings.embedding_model == "gemini-embedding-001"
+    assert settings.embedding_location == "europe-west4"
 
 
 def test_load_settings_reads_llm_settings_when_values_are_set(
@@ -2151,6 +2174,205 @@ def test_load_settings_refuses_fake_llm_provider_in_production(
         match="LLM_PROVIDER .*must not be fake when APP_ENV is production",
     ):
         load_settings(environment_file=None)
+
+
+def _build_google_cloud_credentials(**changed_fields: object) -> dict[str, object]:
+    # The form of a service account file of Google Cloud. Every value holds the
+    # marker, so a test can check that no part of a value is ever shown.
+    credentials: dict[str, object] = {
+        "type": "service_account",
+        "project_id": f"{INVENTED_VALUE_MARKER}-project",
+        "private_key": f"{INVENTED_VALUE_MARKER}-key",
+        "client_email": f"{INVENTED_VALUE_MARKER}@example.test",
+        "token_uri": f"https://{INVENTED_VALUE_MARKER}.example.test/token",
+    }
+    return credentials | changed_fields
+
+
+@pytest.mark.parametrize("missing_kind", ["removed", "empty"])
+def test_load_settings_needs_no_google_cloud_settings(
+    monkeypatch: pytest.MonkeyPatch, missing_kind: str
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+
+    # Arrange: the fixture above removes the three settings. An empty value
+    # counts as missing, like in a copied `.env.example`.
+    _set_other_required_settings(monkeypatch)
+    if missing_kind == "empty":
+        monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "")
+        monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "")
+        monkeypatch.setenv("GOOGLE_CLOUD_CREDENTIALS_JSON", "")
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert settings.google_cloud_project is None
+    assert settings.google_cloud_location is None
+    assert settings.google_cloud_credentials_json is None
+
+
+def test_load_settings_reads_google_cloud_credentials_with_line_breaks_in_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(LLM_SETTINGS_STORY)
+
+    # Arrange: a new key for this test only. `json.dumps` writes each line
+    # break of the key as the two characters `\n`, as Google does.
+    private_key_text = (
+        rsa.generate_private_key(public_exponent=65537, key_size=2048)
+        .private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
+        .decode()
+    )
+    credentials_text = json.dumps(
+        _build_google_cloud_credentials(private_key=private_key_text)
+    )
+    assert "\n" not in credentials_text
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "example-project")
+    monkeypatch.setenv("GOOGLE_CLOUD_CREDENTIALS_JSON", credentials_text)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert: the key has its line breaks again, so it can be used.
+    assert settings.google_cloud_project is not None
+    assert settings.google_cloud_project.get_secret_value() == "example-project"
+    assert settings.google_cloud_credentials_json is not None
+    read_credentials = json.loads(
+        settings.google_cloud_credentials_json.get_secret_value()
+    )
+    assert read_credentials["private_key"] == private_key_text
+    load_pem_private_key(read_credentials["private_key"].encode(), password=None)
+
+
+@pytest.mark.parametrize("setting_name", LOCATION_SETTING_NAMES)
+@pytest.mark.parametrize(
+    "location", ["eu", "europe-west1", "europe-west3", "europe-west4"]
+)
+def test_load_settings_allows_google_cloud_location_inside_the_eu(
+    monkeypatch: pytest.MonkeyPatch, location: str, setting_name: str
+) -> None:
+    allure.dynamic.story(LLM_LOCATION_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(setting_name, location)
+
+    # Act
+    settings = load_settings(environment_file=None)
+
+    # Assert
+    assert getattr(settings, setting_name.lower()) == location
+
+
+@pytest.mark.parametrize("setting_name", LOCATION_SETTING_NAMES)
+@pytest.mark.parametrize(
+    "location",
+    [
+        "global",
+        "us",
+        "us-central1",
+        # London and Zurich have a European name, but they are not in the EU.
+        "europe-west2",
+        "europe-west6",
+        "EU",
+        "eu.example.test/",
+    ],
+)
+def test_load_settings_refuses_google_cloud_location_outside_the_eu(
+    monkeypatch: pytest.MonkeyPatch, location: str, setting_name: str
+) -> None:
+    allure.dynamic.story(LLM_LOCATION_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(setting_name, location)
+
+    # Act and assert
+    with pytest.raises(InvalidSettingsError, match=f"{setting_name} .*must be one of"):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize(
+    "credentials_text",
+    [
+        f'{{"type": "service_account", "private_key": "{INVENTED_VALUE_MARKER}',
+        f"{INVENTED_VALUE_MARKER}",
+        " ",
+        "null",
+        json.dumps([_build_google_cloud_credentials()]),
+        json.dumps(INVENTED_VALUE_MARKER),
+        json.dumps(_build_google_cloud_credentials(type="authorized_user")),
+        json.dumps(_build_google_cloud_credentials(type=None)),
+        json.dumps(_build_google_cloud_credentials(private_key="")),
+        json.dumps(_build_google_cloud_credentials(private_key=None)),
+        json.dumps(_build_google_cloud_credentials(client_email=" ")),
+        json.dumps(_build_google_cloud_credentials(client_email=[1])),
+        json.dumps(_build_google_cloud_credentials(token_uri=1)),
+        json.dumps({"type": "service_account", "project_id": INVENTED_VALUE_MARKER}),
+    ],
+    ids=[
+        "broken_json",
+        "no_json",
+        "only_a_space",
+        "null",
+        "list",
+        "text",
+        "other_type",
+        "type_null",
+        "private_key_empty",
+        "private_key_null",
+        "client_email_only_a_space",
+        "client_email_list",
+        "token_uri_number",
+        "fields_missing",
+    ],
+)
+def test_load_settings_refuses_wrong_google_cloud_credentials_without_a_value(
+    monkeypatch: pytest.MonkeyPatch, credentials_text: str
+) -> None:
+    allure.dynamic.story(GOOGLE_CLOUD_CREDENTIALS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("GOOGLE_CLOUD_CREDENTIALS_JSON", credentials_text)
+
+    # Act
+    with pytest.raises(
+        InvalidSettingsError, match="GOOGLE_CLOUD_CREDENTIALS_JSON "
+    ) as error_information:
+        load_settings(environment_file=None)
+
+    # Assert: no part of the value stands in the error or in an error behind
+    # it. An error of the JSON reader would keep the whole text in `doc`.
+    assert INVENTED_VALUE_MARKER not in "".join(
+        traceback.format_exception(error_information.value)
+    )
+    error: BaseException | None = error_information.value
+    while error is not None:
+        assert not isinstance(error, json.JSONDecodeError)
+        error = error.__cause__ or error.__context__
+
+
+def test_load_settings_hides_google_cloud_values_when_settings_are_printed(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(GOOGLE_CLOUD_CREDENTIALS_STORY)
+
+    # Arrange
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", f"{INVENTED_VALUE_MARKER}-project")
+    monkeypatch.setenv(
+        "GOOGLE_CLOUD_CREDENTIALS_JSON", json.dumps(_build_google_cloud_credentials())
+    )
+
+    # Act
+    printed_settings = repr(load_settings(environment_file=None))
+
+    # Assert
+    assert "google_cloud_credentials_json" in printed_settings
+    assert INVENTED_VALUE_MARKER not in printed_settings
 
 
 def test_load_settings_reads_rate_limit_ip_hash_key_when_base64_key_is_set(

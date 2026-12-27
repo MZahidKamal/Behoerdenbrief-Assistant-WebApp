@@ -18,12 +18,18 @@ from app.core.logging import RequestIdMiddleware
 from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
 from app.core.rate_limit_groups import build_rate_limit_groups
 from app.core.security import SupabaseAccessTokenVerifier
+from app.integrations import google_cloud
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
 from app.integrations.leaked_passwords.have_i_been_pwned import (
     HaveIBeenPwnedLeakedPasswordChecker,
 )
 from app.integrations.storage.supabase import SupabaseStorageAdapter
 from app.main import create_app
+from tests.support.fake_google_cloud import (
+    FakeTransport,
+    build_access,
+    create_fake_client,
+)
 
 # Allure groups the results by feature. The app factory belongs to no feature.
 pytestmark = [allure.feature("server")]
@@ -353,3 +359,27 @@ async def test_create_app_closes_redis_client_when_closing_database_fails(
 
     # Assert: Redis is closed anyway.
     assert fake_redis_client.close_count == 1
+
+
+async def test_create_app_closes_google_cloud_client_when_app_stops(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story("ARCHITECTURE §8")
+
+    # Arrange: a request of the app has opened a client.
+    transport = FakeTransport()
+    monkeypatch.setattr(
+        google_cloud,
+        "create_google_cloud_client",
+        lambda _access: create_fake_client(transport),
+    )
+    application = create_app()
+
+    # Act: start and stop the app, as Uvicorn does.
+    async with application.router.lifespan_context(application):
+        google_cloud.get_google_cloud_client(build_access())
+        was_closed_too_early = transport.is_closed
+
+    # Assert
+    assert not was_closed_too_early
+    assert transport.is_closed

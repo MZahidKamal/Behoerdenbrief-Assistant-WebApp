@@ -40,6 +40,7 @@ from app.integrations.llm.base import (
     LlmRequest,
     LlmResult,
     LlmTextPart,
+    LlmThinkingEffort,
     LlmToolDefinition,
     LlmUserMessage,
 )
@@ -124,6 +125,7 @@ def build_reply_chat_request(
         answer_json_schema=build_answer_json_schema(ReplyChatAnswer),
         temperature=REPLY_CHAT_TEMPERATURE,
         max_output_tokens=REPLY_CHAT_MAX_OUTPUT_TOKENS,
+        thinking_effort=LlmThinkingEffort.LOW,
         tools=tuple(tools),
         tool_calls_allowed=True,
     )

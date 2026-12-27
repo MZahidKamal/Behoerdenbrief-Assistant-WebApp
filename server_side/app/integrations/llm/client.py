@@ -17,10 +17,15 @@ import asyncio
 from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import partial
 from types import MappingProxyType
 from typing import Final
 
 from app.core.config import InvalidSettingsError, Settings
+from app.integrations.google_cloud import (
+    get_google_cloud_client,
+    read_google_cloud_access,
+)
 from app.integrations.llm.base import (
     LlmProvider,
     LlmProviderUnavailableError,
@@ -29,6 +34,7 @@ from app.integrations.llm.base import (
 )
 from app.integrations.llm.prompt_files import PromptStep
 from app.integrations.llm.providers.fake import FakeLlmProvider
+from app.integrations.llm.providers.vertex_gemini import VertexGeminiLlmProvider
 
 
 class LlmModelPurpose(StrEnum):
@@ -153,8 +159,8 @@ def build_llm_client(settings: Settings) -> LlmClient:
         The client for the primary models.
 
     Raises:
-        InvalidSettingsError: A needed setting is missing, or the provider
-            does not exist yet. The message names only the variables.
+        InvalidSettingsError: A needed setting is missing or cannot be used.
+            The message names only the variables.
     """
     provider_name = settings.llm_provider
     vision_model_name = settings.llm_model_vision
@@ -168,14 +174,16 @@ def build_llm_client(settings: Settings) -> LlmClient:
         missing_names = [name for name, value in needed_values.items() if value is None]
         raise InvalidSettingsError(f"Missing settings: {', '.join(missing_names)}.")
 
-    # The real provider comes with T-149.
+    # Only the real provider needs the settings of Google Cloud.
+    provider: LlmProvider = FakeLlmProvider()
     if provider_name == "vertex_gemini":
-        raise InvalidSettingsError(
-            "LLM_PROVIDER: the provider vertex_gemini is not available yet."
+        access = read_google_cloud_access(settings, settings.google_cloud_location)
+        provider = VertexGeminiLlmProvider(
+            get_client=partial(get_google_cloud_client, access)
         )
 
     return LlmClient(
-        provider=FakeLlmProvider(),
+        provider=provider,
         provider_name=provider_name,
         vision_model_name=vision_model_name,
         text_model_name=text_model_name,
