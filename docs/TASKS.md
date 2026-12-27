@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.22
+**Document Version:** 2.23
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -44,7 +44,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M10 Knowledge Ingestion and Retrieval | T-167 – T-201 (35) | Admin adds sources; chunks, embeddings, hybrid search, search tool, seed sources of all launch authorities |
 | M11 Plans, Trial and Limits | T-202 – T-211 (10) | Plans, trial start, read-only, monthly limits |
 | M12 Letters and Explanation | T-212 – T-244, T-403 – T-415, T-458, T-461, T-462 (49) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
-| M13 Reply | T-245 – T-283, T-416 – T-422 (46) | Bengali preview, letter chat and reply chat with tools, German letter PDF from the current header, versions, email, authority change, new letters without upload, dashboard lookup |
+| M13 Reply | T-245 – T-283, T-416 – T-422, T-466 (47) | Bengali preview, letter chat and reply chat with tools, German letter PDF from the current header, versions, email, authority change, new letters without upload, dashboard lookup |
 | M14 MCP Server | T-284 – T-300 (17) | MCP server at `/mcp` and as a local command, access tokens, protection, MCP tests |
 | M15 Payments | T-301 – T-313 (13) | Stripe Checkout, Portal, webhooks, invoices |
 | M16 Notifications | T-314 – T-324 (11) | Account emails, email and push reminders |
@@ -55,7 +55,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394, T-459 (6) | Landing page, legal pages, legal checks, launch checklist, private repository |
 
-Total: 465 tasks.
+Total: 466 tasks.
 
 ## 3. Tasks
 
@@ -2732,6 +2732,7 @@ Total: 465 tasks.
   - Depends on: T-231
   - Read: RAG §6.2
   - Learn: Keeping RAG answers consistent over time
+  - Note: `load_knowledge_blocks` (`knowledge/knowledge_block_service.py`) gives the chunks of `source_references` that still exist, in their order. The chat leaves out a missing one, because it has the search tool. This task adds the new search for the preview and the German letter, and uses the same function (MEMORY D-345)
 
 - [ ] **T-250** · Task `create_reply_preview`
   - Part: backend
@@ -2759,6 +2760,7 @@ Total: 465 tasks.
   - Depends on: T-251
   - Read: API_DESIGN §4.6; PRD R-01
   - Learn: Starting work on demand
+  - Note: Lock the letter first with `lock_ready_letter` (`letters/service.py`) and then read the states, as the chat does. So a new preview never starts beside a chat answer (MEMORY D-345)
 
 - [x] **T-253** · Prompt and schema: chat answer
   - Part: backend
@@ -2778,7 +2780,7 @@ Total: 465 tasks.
   - Note: Add both tools to `TOOL_NAMES_BY_STEP`: `get_letter_details` for the letter chat and the reply chat, `update_reply_preview` only for the reply chat. The handlers get `ToolScope` and `ToolResources`, and both definitions have `needs_authority=False` (MEMORY D-333). `tests/unit/test_tool_registry.py` compares the tools of every step with a fixed list
   - Note: Done on 2026-12-27 with T-251. The preview tool saves nothing, and the loop never commits: a tool can only read with the session of `ToolResources`. The new text and questions are hidden fields of the output, which the model never sees. `get_letter_details` gives no open questions. The same call runs once, and 60,000 characters of results end the rounds with tools. What the chat must do with the output is in T-256 (MEMORY D-344)
 
-- [ ] **T-255** · `POST …/reply/chat-messages`
+- [x] **T-255** · `POST …/reply/chat-messages`
   - Part: backend
   - Done when: Saves the user message and a queued assistant message; plan chat limit, 1,000 characters, chat rate limit, state rules; API tests
   - Depends on: T-251, T-205
@@ -2786,10 +2788,11 @@ Total: 465 tasks.
   - Learn: Limits and validation for chat
   - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted. Use `remove_dangerous_characters` of `integrations/llm/prompt_building.py`, not a second function (MEMORY D-075)
   - Note: Save the question and its waiting answer in one transaction, but flush the question first and then the answer. SQLAlchemy does not promise the order of database numbers for several rows of one flush, and `message_sequence` orders the chat. A second click at the same moment breaks the index `uq_letter_chat_messages_open_answer`; the service turns exactly this error into `409 invalid_state`, and then the second question is not saved and not counted (MEMORY D-336)
+  - Note: Done on 2026-12-27 with T-256, T-257 and T-258. `lock_ready_letter` (`letters/service.py`) locks the letter first; every state and the used messages are read after it. The largest length of a message is a constant, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, not a setting (MEMORY D-345)
 
-- [ ] **T-256** · Task `answer_reply_chat_message`
+- [x] **T-256** · Task `answer_chat_message`
   - Part: backend
-  - Done when: `answer_reply_chat_message` answers in Bengali through the tool-calling loop with `search_official_sources`, `get_letter_details` and `update_reply_preview`; the answer is stored; topic limits of RAG §8.3; tokens of every round recorded; task tests
+  - Done when: `answer_chat_message` answers in Bengali through the tool-calling loop with `search_official_sources`, `get_letter_details` and `update_reply_preview`; the answer is stored; topic limits of RAG §8.3; tokens of every round recorded; task tests
   - Depends on: T-255, T-253, T-254, T-198, T-166
   - Read: ARCHITECTURE §7.2 step 2, §7.11; RAG §6.3, §7.8, §8.2–§8.3
   - Learn: Asynchronous chat
@@ -2803,8 +2806,10 @@ Total: 465 tasks.
   - Note: Fill `encryption_keys` of `ToolResources`; without them `get_letter_details` raises an error of our own code. A letter without an explanation or without a ready preview gives `not_found` to the model (MEMORY D-344)
   - Note: The largest last request is about 274,000 tokens with the default settings (RAG §7.8), of which the history of 10 messages is at most 25,000. Check it again when this task fixes what the request holds, and correct RAG §7.8 when a part is different. The time and the cost of such a request are not measured (MEMORY D-344)
   - Note: `reply_chat_answer_v2.md` has the main rule of a reply, but no real call has tried it. So `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1. The loop and both tools exist now. Try version 2 with invented letters before this task is live: an answer of the user becomes a fact, everything else stays a question (T-465, MEMORY D-341)
+  - Note: Done on 2026-12-27 with T-255, T-257 and T-258. The open point is decided: the transaction of the work stays open while the loop runs, because it holds only the advisory lock. The loop has a session of its own, and the task module gives the session factory to the service function (`get_worker_session_factory`). The new preview is saved only when id, text and questions are still those that the model got; otherwise the answer fails with `preview_changed` (MEMORY D-345)
+  - Note: Not live yet. `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1 in this package, and version 1 does not have the main rule of a reply. The next package corrects version 2, tries it with the real model and sets the setting to 2. Until then no user may use the chat (MEMORY D-345)
 
-- [ ] **T-257** · Chat answers: basis, sources and preview flag
+- [x] **T-257** · Chat answers: basis, sources and preview flag
   - Part: backend
   - Done when: Each answer stores `answer_basis`, the used sources (`source_references`) and `preview_was_updated`; when nothing is found the answer says so (`not_found`); task tests
   - Depends on: T-256
@@ -2813,14 +2818,16 @@ Total: 465 tasks.
   - Note: The chat service sets `preview_was_updated` from the result of the tool-calling loop: `true` when `update_reply_preview` ran with success (T-165, MEMORY D-076)
   - Note: A check of the table needs at least one source for `official_sources` and `both`. First remove unknown source ids. When the model names one of these two and no known source is left, the answer is invalid output: one retry, then the fallback model, then `invalid_llm_output` (RAG §8.1). The code never changes the basis itself, because `letter` or `not_found` would then say something about the text that nobody checked. With `letter` and `not_found`, sources are not an error (MEMORY D-336)
   - Note: `read_chat_answer` does all of this since T-253: it removes unknown ids, refuses `official_sources` and `both` without a known one, and keeps no id for the other two. This task saves the result (MEMORY D-337)
+  - Note: Done on 2026-12-27 with T-256. The sources keep the order in which the model got them. `load_knowledge_blocks` and `build_source_references` (`knowledge/knowledge_block_service.py`) are for every later step (MEMORY D-345)
 
-- [ ] **T-258** · Retry a failed chat answer
+- [x] **T-258** · Retry a failed chat answer
   - Part: backend
   - Done when: `POST …/chat-messages/{id}/retry` for failed assistant messages; not counted as a user message; API tests
   - Depends on: T-257
   - Read: API_DESIGN §4.6
   - Learn: Retry without double counting
   - Note: A retry sets the failed answer back to `queued`, so it also breaks the index `uq_letter_chat_messages_open_answer` when another answer of this chat is waiting or running. The service turns this error into `409 invalid_state`, as in T-255 (MEMORY D-336)
+  - Note: Done on 2026-12-27 with T-255. Only the newest message of the chat can be tried again. It is also possible when all questions of the plan are used, and it counts for the rate limit `chat` (MEMORY D-345)
 
 - [ ] **T-259** **[Check K-15]** · WeasyPrint system packages
   - Part: backend
@@ -2871,6 +2878,7 @@ Total: 465 tasks.
   - Note: Call `users.service.get_letter_sender`, then `fill_german_letter(letter, sender=…, calendar_day=get_berlin_calendar_day(clock.now()))` (`features/replies/letter_filling.py`). It raises `LetterSenderDataMissingError` (a value of the profile is missing), `LetterPlaceholderWrongError` and `LlmAnswerInvalidError` with `missing_text`. This task decides which error code the user sees for each; best check the sender data before the call of the model, so that no tokens are used for nothing (T-263, MEMORY D-338)
   - Note: The real model wrote an open question of the preview as a fact into the German letter (MEMORY D-340). Version 2 of the prompt did this in none of 35 letters, so this part of K-124 is closed (T-465, MEMORY D-341)
   - Note: A letter may be created while questions of the preview are open. No document forbids it, and SCREENS S-12 shows the questions as a soft list. `build_german_letter_request` gets them as `open_questions`; what is open is not in the letter. The user must see this state before (T-274). An answer with an attachment that the preview does not have is `invented_attachment`, invalid output (T-465, MEMORY D-341)
+  - Note: Lock the letter first with `lock_ready_letter`, then read the states and start the draft. The chat refuses a question while the draft is `queued` or `processing`, and this endpoint refuses a draft while a chat answer is open (API_DESIGN §4.6); only the common lock makes both safe for two requests at the same moment (MEMORY D-345)
 
 - [ ] **T-265** · Outdated draft and chat blocking
   - Part: backend
@@ -2960,6 +2968,8 @@ Total: 465 tasks.
   - Read: PRD R-02, R-12; SCREENS S-12
   - Learn: Building a chat interface
   - Note: For a read-only account (`is_read_only` of `GET /me`) sending and retrying a message are disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
+  - Note: Both endpoints answer `202` with the whole reply state: put it into the cache with `setQueryData`. Show "try again" only at the newest message, and only when it has failed. A failed answer has an `error_code`; `preview_changed` needs a new text in both languages (the preview was changed in between, please try again). `409 invalid_state` has the reason in `detail`, only in English and for developers: load the reply again (API_DESIGN §4.6, MEMORY D-345)
+  - Note: The largest length of a message is 1,000 characters after the cleaning; the number is in the API types (`maxLength`). A text with only invisible signs is `too_short` (MEMORY D-345)
 
 - [ ] **T-276** · Frontend: generate and preview the German letter
   - Part: frontend
@@ -3008,6 +3018,7 @@ Total: 465 tasks.
   - Learn: Redoing part of a pipeline safely when the user corrects the AI
   - Note: Read the `pdf_storage_path` of the draft before its row is deleted, and delete the file in the bucket `replies` after the commit. The delete trigger lets a draft go alone, but never a locked or sent version (MEMORY D-336)
   - Note: Delete the reminders with `notifications.service.delete_scheduled_reminders`, in the same transaction and after the change of the letter row. Sent and canceled rows stay. New reminder days during the new analysis can add rows for the old deadline again; the end of the analysis (T-230) brings the right state (MEMORY D-228)
+  - Note: Lock the letter row first, as the chat does. A chat answer that runs meanwhile finds its row gone: it ends quietly and saves nothing except its cost (`_lock_letter_and_answer` in `replies/chat_answer_service.py`). Test it here once with the real change, because the letter is `processing` again at that moment (MEMORY D-345)
 
 - [ ] **T-282** · Authority change after `authority_not_supported`
   - Part: backend
@@ -3037,6 +3048,7 @@ Total: 465 tasks.
   - Note: `GET /letters/{letter_id}` does not have `explanation_chat` yet; this task adds it (API_DESIGN §4.5, MEMORY D-225)
   - Note: No task of its own: this task only adds the letter chat, with its `chat_kind` and its service function, to the one chat task of T-256, because both chats use `letter_chat_messages.processing_status` (RULES §4.4, MEMORY D-274).
   - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted, with the same cleaning function as in T-255 (MEMORY D-075)
+  - Note: Take the same lock, `lock_ready_letter`, before counting and saving; only so both chats together never go over the limit. Reuse `clean_question_text`, `save_messages_with_open_answer` and `count_user_messages`. In `answer_chat_message` (`replies/chat_answer_service.py`), a row of this chat fails with `internal_error` until this task adds its branch (MEMORY D-345)
 
 - [ ] **T-417** · Reply uses the current header
   - Part: backend
@@ -3082,6 +3094,16 @@ Total: 465 tasks.
   - Depends on: T-421, T-418, T-419, T-274
   - Read: PRD C-04; SCREENS S-09, S-12b
   - Learn: Starting a flow from saved data
+
+- [ ] **T-466** · Largest number of tokens for one letter
+  - Part: backend
+  - Done when: The tokens of a letter (all steps and both chats, read from `token_usages`) have a largest number, a setting. It is checked before each answer, also before a retry, and between the rounds of the tool-calling loop: when it is reached, the next round is the last one, without tools. A row with incomplete counts is included with an assumed value, a second setting. At the limit only the chats close, with an own error code and a field in the reply state; the preview and the German letter stay usable. Tests: exactly at the limit, incomplete rows, both chats, two requests at the same moment
+  - Depends on: T-256
+  - Read: API_DESIGN §4.6; RAG §7.8; ARCHITECTURE §7.11; MEMORY D-345, K-123
+  - Learn: A cost limit that does not take the result away from the user
+  - Note: Before the launch. Without it, one question can make 36 paid model calls (54 after crashes of the worker), and every retry by hand starts again (MEMORY D-345)
+  - Note: Proposal for the code: `403 letter_usage_limit_reached`. Text for the user: "The chat of this letter has reached its limit. You can still use the preview and create the German letter." The page never shows tokens or money. A refused question is not saved and not counted, and the reply state closes the chat before the user writes
+  - Note: Set the number from the measured cost of T-330. In theory the chat of one letter could cost about 45 EUR today, a normal letter about 0.19 to 0.33 EUR. Input and output tokens and the two models have different prices, so a sum of tokens is only a rough limit for money
 
 
 ### M14 MCP Server
@@ -3453,6 +3475,8 @@ Total: 465 tasks.
   - Read: API_DESIGN §5.5
   - Learn: Versioned prices
   - Note: One letter with 3 pages costs about 0.20 to 0.35 USD for the models (an estimate, its assumptions are in MEMORY D-339). Compare the limits and the price of each plan with it before the launch
+  - Note: Before the prices are set, measure the real cost with about 20 invented letters, with chat, preview and German letter. This needs its own approval, because it makes paid calls. With the estimate, 15 letters of a plan for 4.99 EUR can cost up to 15 × 0.33 = 4.95 EUR, so nothing would be left (T-466)
+  - Note: The spend cap of the Google project is 8 EUR per month today. The developer raises it before the launch, or all AI steps stop when it is reached. Open: whether the use of the fallback model on Vertex AI counts for this cap (MEMORY K-123)
   - Note: A trial plan never gets a price. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
 - [ ] **T-331** · `GET /admin/audit-logs`
@@ -3866,7 +3890,7 @@ Total: 465 tasks.
 - [ ] **T-382** · Launch checklist
   - Part: other
   - Done when: Every other task in this file is done; all success criteria of PRD §11 checked and documented; no open check in MEMORY §3.1 blocks launch; Stripe live mode switched on by the developer; all documents in `docs/` up to date
-  - Depends on: T-378, T-381, T-356, T-371, T-459, T-461, T-464
+  - Depends on: T-378, T-381, T-356, T-371, T-459, T-461, T-464, T-466
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
 
@@ -4103,3 +4127,4 @@ Total: 465 tasks.
 | 2026-12-27 | 2.20 | T-153 and T-161 done (one package with leftovers of T-465, MEMORY D-342), both with a corrected "Done when" and "Depends on"; T-151 now depends on T-153; Notes in T-151 (what is left for the second provider), T-166 (change of the model in a loop), T-219 (missing token counts, new worst time) and T-354 (the word "ফি") |
 | 2026-12-27 | 2.21 | T-165 and T-166 done (one package, MEMORY D-343); Notes in T-219 (paid calls after a cancel, fewer paid calls, closed connection, new worst time), T-254 (commit after each tool), T-256 (session for the loop, how to call it), T-325 and T-326 (incomplete token counts) |
 | 2026-12-27 | 2.22 | T-251 and T-254 done (one package, MEMORY D-344), T-251 with corrected "Depends on", T-254 with a corrected "Done when"; T-377: the workers stop before the migrations, `lock_timeout`; Notes in T-255 (name of the cleaning function), T-256 (saves the preview, keys, largest request, version 2 of the prompt) and T-419 (first preview of a composed letter) |
+| 2026-12-27 | 2.23 | T-255, T-256, T-257 and T-258 done (one package, MEMORY D-345), T-256 with the task name `answer_chat_message`; new task T-466 (largest number of tokens for one letter, before the launch), linked in the launch checklist T-382; Notes in T-249 (same function for the chunks), T-252, T-264, T-281 and T-416 (same lock of the letter), T-256 (not live before version 2 of the prompt), T-275 (error code, retry, length) and T-330 (measured cost, spend cap); 466 tasks |

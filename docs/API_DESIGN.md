@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.59
+**Document Version:** 0.60
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -327,6 +327,7 @@ Background work does not return an HTTP error; the resource gets `failed` and an
 | Letter | `transaction_limit_reached` | DATA_MODEL §5 (per-authority limit after recognition) | No; not counted; a new upload after the limit resets or after an upgrade |
 | Letter, preview, chat answer, draft | `invalid_llm_output`, `llm_unavailable` | RAG §8.1 | Yes |
 | Letter, preview, chat answer, draft, data export, knowledge source | `internal_error` (an unexpected error, our time limit, or 6 starts without an end) | this document | Yes; a knowledge source: Admin edits or re-indexes |
+| Chat answer | `preview_changed` | §4.6 | Yes |
 | Draft | `pdf_rendering_failed` | §4.6 | Yes |
 | Knowledge source | `robots_disallowed`, `fetch_failed`, `no_text_layer`, `pdf_not_readable`, `malware_detected`, `empty_content`, `embedding_failed` | RAG §4 | Admin edits or re-indexes |
 | Reply version email | `email_delivery_status = failed` (no code) | §4.6 | Yes ("send again") |
@@ -926,8 +927,8 @@ Access: User. One response for preview, chat, draft and versions; poll while any
     "user_messages_used": 3,
     "user_message_limit": 20,
     "messages": [
-      { "id": "c1…", "sender_role": "user", "message_text": "amar wife er income 450 euro", "processing_status": "ready", "preview_was_updated": false, "created_at": "…" },
-      { "id": "c2…", "sender_role": "assistant", "message_text": "ধন্যবাদ, তথ্যটি যোগ করেছি।", "processing_status": "ready", "preview_was_updated": true, "answer_basis": "letter", "sources": [], "created_at": "…" }
+      { "id": "c1…", "sender_role": "user", "message_text": "amar wife er income 450 euro", "processing_status": "ready", "error_code": null, "preview_was_updated": false, "answer_basis": null, "sources": [], "created_at": "…" },
+      { "id": "c2…", "sender_role": "assistant", "message_text": "ধন্যবাদ, তথ্যটি যোগ করেছি।", "processing_status": "ready", "error_code": null, "preview_was_updated": true, "answer_basis": "letter", "sources": [], "created_at": "…" }
     ]
   },
   "draft": {
@@ -957,6 +958,7 @@ Access: User. One response for preview, chat, draft and versions; poll while any
 - `chat.user_messages_used` counts the questions of both chats of the letter, also while the letter is not `ready`. `chat.user_message_limit` is `null` for a read-only account, because it has no plan.
 - `chat.messages` are oldest first, all messages of the reply chat (small, limited by plan). The order comes from the column `message_sequence`, because a question and its answer have the same `created_at`. The number itself is never in an answer.
 - Assistant messages have `answer_basis` (`official_sources`, `letter`, `both`, `not_found`) and `sources` (`title`, `url`, `is_still_available`) of the official sources used (RAG §7.5); user messages have `null` and an empty list. `answer_basis = not_found` → the frontend shows a small "not found in official sources" mark under the answer (PRD R-02).
+- A failed answer has an `error_code`: `invalid_llm_output`, `llm_unavailable` (RAG §8.1), `preview_changed` or `internal_error`. `preview_changed`: the model wrote a new preview, but the stored one was changed in the meantime, so neither the answer nor its preview was saved. Nothing starts again by itself; the user can retry (MEMORY D-345). For every other message it is `null`.
 - `draft` is `null` when there is no current draft. The German text is never returned as editable text; it is shown only as PDF (PRD R-04, R-05).
 - `draft.is_outdated` is `true` when the text of the Bengali preview changed after the draft generation was requested (`reply_previews.text_changed_at > generation_requested_at`); the frontend warns "generate again", but locking is still allowed (PRD R-05). The column `updated_at` of the table never decides this: a new encryption key and a restart of stuck work change it too (MEMORY D-336).
 - `versions` are sorted by `version_number`.
@@ -977,20 +979,23 @@ Access: Plan user. Rate limit **chat**. Request:
 { "message_text": "amar wife er income 450 euro, eta letter e add koro" }
 ```
 
-`message_text`: 1–1,000 characters (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, RAG §8.3). Saves the user message, creates an assistant message in `queued` and starts `answer_reply_chat_message` (ARCHITECTURE §7.2). Response `202`: reply state.
+`message_text`: 1–1,000 characters (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, RAG §8.3), counted after dangerous characters and the spaces at both ends are removed. A text without a visible character is `422` with `too_short`. Saves the user message, creates an assistant message in `queued` and starts `answer_chat_message` (ARCHITECTURE §7.2). Response `202`: reply state.
+
+The checks run in this order: login and plan, rate limit, form of the text, letter of this user, the states below, the limit of the plan. A refused message is neither saved nor counted. Two requests for one letter run one after the other, so both chats together never go over the limit (MEMORY D-345).
 
 | Status | `code` | When |
 |---|---|---|
 | 403 | `chat_message_limit_reached` | Plan limit of user messages per letter reached (PRD R-12) |
-| 409 | `invalid_state` | Preview not `ready`, the previous answer is still `queued` or `processing`, or a draft is being generated |
+| 409 | `invalid_state` | Letter or preview not `ready`, the previous answer is still `queued` or `processing`, or a draft is being generated. `detail` names the reason |
 
 #### `POST /api/v1/letters/{letter_id}/reply/chat-messages/{chat_message_id}/retry` — Retry a failed answer
 
-Access: Plan user. Only for an assistant message with `processing_status = failed`; does not count as a user message. Response `202`: reply state.
+Access: Plan user. Rate limit **chat**. No body. Only for the newest message of the reply chat, and only when it is an assistant message with `processing_status = failed`. It does not count as a user message, so it is also possible when the limit of the plan is reached. The error code is removed, and the answer is `queued` again. Response `202`: reply state.
 
 | Status | `code` | When |
 |---|---|---|
-| 409 | `invalid_state` | Message is not a failed assistant message |
+| 404 | `not_found` | Unknown letter or message, a message of another letter or of the letter chat, or anything of another user |
+| 409 | `invalid_state` | Letter or preview not `ready`, a draft is being generated, or the message is not a failed answer at the end of the chat. `detail` names the reason |
 
 #### `POST /api/v1/letters/{letter_id}/reply/draft` — Generate the German letter
 
@@ -1612,3 +1617,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-27 | 0.57 | §1.12: signs of the texts of an authority and of the title and the text of a knowledge source (MEMORY D-229) |
 | 2026-12-27 | 0.58 | §1.12: `address_line` and `city` refuse invisible signs (T-465, MEMORY D-338) |
 | 2026-12-27 | 0.59 | §4.6: what `user_messages_used` counts, `user_message_limit` is `null` for a read-only account, only the messages of the reply chat (T-251, MEMORY D-344) |
+| 2026-12-27 | 0.60 | §4.6: `error_code` of a chat answer, order of the checks of a question, how its length is counted, which answer can be tried again and its `404`; §3.4: new code `preview_changed`; the task is `answer_chat_message` (T-255 – T-258, MEMORY D-345) |

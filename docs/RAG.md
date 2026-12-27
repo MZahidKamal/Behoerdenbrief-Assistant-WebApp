@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.42
+**Document Version:** 0.43
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -329,7 +329,8 @@ A source from before `embedding_model` existed has an empty value and is not sea
 
 - Preview, chat and German letter use the **explanation's chunks**: the ids in `letter_explanations.source_references` are loaded again from `knowledge_chunks`.
 - In the **chat**, the model can also search the letter's authority itself with the `search_official_sources` tool when the explanation's chunks do not answer the user's question (§6.3, §7.8).
-- If **any** of these chunks no longer exists (re-crawl, edit or deletion of a source), retrieval (§6.1 steps 2–6) runs again with the stored `search_queries`, and the new chunks are used for that step. `source_references` of the explanation is not changed (it records what the explanation was based on).
+- Chat: a chunk that no longer exists (re-crawl, edit or deletion of a source) is left out. The model has the search tool (§6.3) and can look for the rule itself (MEMORY D-345).
+- Preview and German letter: if **any** of these chunks no longer exists, retrieval (§6.1 steps 2–6) runs again with the stored `search_queries`, and the new chunks are used for that step (T-249). `source_references` of the explanation is not changed (it records what the explanation was based on).
 
 ### 6.3 Search tool (`search_official_sources`)
 
@@ -530,6 +531,8 @@ The format of a tool lives in `integrations/llm/tools.py`: name (snake_case, at 
 
 The loop runs the tools of one answer one after the other, in the order of the model, and at most 5 of them; each further one gets `invalid_tool_input` without a run. An unexpected error of a tool ends the loop and never goes to the model (MEMORY D-343). The same tool with the same input does not run again after a run that gave an output: the model gets `{"already_answered": true, "note": …}`.
 
+**What the reply chat saves** (MEMORY D-345). Answer, basis, sources, the last new preview and the final status are saved together after the loop. The new preview is saved only when the stored one is still the one that the model got: the same row, `ready`, with the same text and the same questions, compared after the decryption. Otherwise the answer ends as `failed` with `preview_changed`, and there is no new run by itself. An answer without a new preview is saved in every case. The sources of an answer keep the order in which the model got them: first the given chunks, then the found ones.
+
 **Size of the tool results** (MEMORY D-344). When all results of a loop together have 60,000 characters or more (`MAX_TOOL_RESULT_CHARACTERS`), the next round is the last one, without tools. No result is cut. So the largest sum is 59,999 characters plus one full round. Calculated from the output classes with every text at its limit:
 
 | Part | Characters |
@@ -684,7 +687,7 @@ The message is built by the app from three parts: a fixed Bengali text from `mes
 - German letter: the letter text can show the name and the address of the user. The AI never copies them; it writes the placeholder, and only when the sentence needs it (SECURITY §9.1, MEMORY D-337).
 - The chat answers only questions about the current letter and its reply; other topics get a short Bengali refusal.
 - Danger to life: when the user writes in a chat about danger to life or about hurting themselves, this is never refused. The answer comes first and is kind, says that this matters more than the letter, names 112 for an emergency and the TelefonSeelsorge with its free number 0800 1110111, and advises to talk to a trusted person. `answer_basis` is `letter`, and no tool is called. These two numbers are the only exception to the rule that the AI uses nothing from its own knowledge. The letter chat gets the same rule (T-416, MEMORY D-337).
-- A chat message longer than `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` (1,000) is rejected by the API before any LLM call.
+- A chat message longer than `REPLY_CHAT_MESSAGE_MAX_CHARACTERS` (1,000, a constant in the code) is rejected by the API before any LLM call. The length counts after the cleaning, and a message without a visible character is rejected too.
 - Prompt injection, data scope, tool and MCP security: SECURITY §10, §10a.
 
 ## 9. Evaluation
@@ -784,7 +787,7 @@ Explanations already given to users are not regenerated after knowledge changes;
 
 RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 
-`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_LOCATION`, `LLM_FALLBACK_MODEL_VISION`, `LLM_FALLBACK_MODEL_TEXT`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `EMBEDDING_LOCATION`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
+`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_LOCATION`, `LLM_FALLBACK_MODEL_VISION`, `LLM_FALLBACK_MODEL_TEXT`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `EMBEDDING_LOCATION`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
 
 The app starts without `LLM_PROVIDER`. With `vertex_gemini`, the first use of a model needs `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and the three `GOOGLE_CLOUD_…` settings; an error names only the missing variables. The fallback is optional: `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_MODEL_VISION` and `LLM_FALLBACK_MODEL_TEXT` are all set or none, and the app does not start with a half set (T-153, MEMORY D-342); `LLM_FALLBACK_LOCATION` comes with T-151. `LLM_TIMEOUT_SECONDS` (default 180, also for the embeddings), `EMBEDDING_MODEL` and `EMBEDDING_LOCATION` have a default (ARCHITECTURE §11, MEMORY D-340). The LLM client uses the vision model only for `letter_reading` and the text model for every other step; `mcp_explain_official_topic` makes no model call (T-152, MEMORY D-077).
 
@@ -840,3 +843,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-27 | 0.40 | §8.1: what follows a failed call, the time for all calls, the final errors and the cost list; §2, §7.9, §11: the same rule and the settings of the fallback; §7.6: small first word after the salutation; §8.1: the end of a sentence in the check of the attachments (T-153, MEMORY D-342) |
 | 2026-12-27 | 0.41 | §7.8, §8.1: how many tools of one answer run, the shared failures, the fallback and the time of a tool-calling loop; §6.3: an embedding call without a count has a row that says so (T-165, T-166, MEMORY D-343) |
 | 2026-12-27 | 0.42 | §7.8: what the two chat tools give, the preview tool saves nothing, the same call runs once, the largest sum of the tool results and the largest last request; §9.5: their tests (T-254, MEMORY D-344) |
+| 2026-12-27 | 0.43 | §6.2: the chat leaves out a missing chunk; §7.8: what the reply chat saves, and when a new preview is refused; §8.3, §11: the largest length of a message is a constant and counts after the cleaning (T-255 – T-257, MEMORY D-345) |
