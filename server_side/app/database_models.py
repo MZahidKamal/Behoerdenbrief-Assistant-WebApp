@@ -19,6 +19,7 @@ from app.features.billing import models as billing_models  # noqa: F401
 from app.features.knowledge import models as knowledge_models  # noqa: F401
 from app.features.letters import models as letters_models  # noqa: F401
 from app.features.mcp_access import models as mcp_access_models  # noqa: F401
+from app.features.notifications import models as notifications_models  # noqa: F401
 from app.features.replies import models as replies_models  # noqa: F401
 from app.features.transactions import models as transactions_models  # noqa: F401
 from app.features.users import models as users_models  # noqa: F401

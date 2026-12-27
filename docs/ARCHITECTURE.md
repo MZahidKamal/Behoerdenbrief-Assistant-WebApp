@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.35
+**Document Version:** 1.36
 **Status:** Draft
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -304,6 +304,8 @@ The `replies/` feature has one module of the same form for each step: `reply_pre
 
 The `billing/` feature has `overview_service.py` for the page of the plan. It asks `transactions` for the usage, and `transactions` asks `billing/service.py` for the plan, so both in one module would be an import circle (MEMORY D-226).
 
+The `users/` feature has `notification_settings_service.py` for the reminder settings. New days change the reminders of all letters, so it asks `letters/service.py`, which asks `notifications/service.py`. `letters/service.py` asks `users/service.py` for the days, so both in one module would be an import circle (MEMORY D-228). A test proves the import direction.
+
 ### 4.3 Feature responsibilities
 
 | Feature | Owns | Celery tasks |
@@ -495,7 +497,8 @@ client_side/
                               needed, sources, confidence → tokens recorded
       c. status: ready (or failed with error code; retryable failure → transaction failed, not counted;
          user retry with the same transaction, API_DESIGN §4.5)
-      d. If a deadline exists: notifications.service schedules reminders
+      d. notifications.service.update_reminders schedules the reminders of the deadline, in the transaction
+         that saves the result (T-230)
       e. If a reply is needed: enqueue create_reply_preview (7.2)
 8.  Browser shows the header box (Confirm, Edit), the Bengali translation with bold reference numbers, the
     letter chat, and the explanation: recognised authority, deadline on top, actions, reply needed (yes/no),
@@ -503,10 +506,12 @@ client_side/
 8a. User confirms or corrects the header → letters.service saves it (a correction is a new version)
     → cases.service rebuilds the cases, reference numbers and contacts of this letter in the same transaction
 9.  User corrects or adds the deadline → letters.service saves the user value
-    → notifications.service reschedules reminders
+    → notifications.service reschedules the reminders in the same transaction: missing days are added,
+      scheduled ones that no longer fit are deleted. New days in the settings do the same for all letters
+      with a deadline after today. Both ways first lock the row of the user (MEMORY D-228)
 10. User changes a wrongly recognised authority, or picks one for a letter that failed with
     authority_not_supported (API_DESIGN §4.5; not possible once a version is locked)
-    → per-authority limit checked → preview, chat and draft of the letter deleted, reminders canceled
+    → per-authority limit checked → preview, chat, draft and scheduled reminders of the letter deleted
     → letter status processing, step analysing → step 7b–7e again with the new authority
     → same transaction, not counted again (a failed transaction becomes started again)
 ```
@@ -629,8 +634,11 @@ Account: user confirms account deletion
 
 ```
 Celery Beat (daily) → send_due_reminders
-→ letters whose deadline (user-corrected value if present, otherwise AI value)
-  is exactly one of the user's reminder days away (default 7, 3, 1)
+→ takes the scheduled rows of `reminders` with remind_on up to today, also older ones, because the
+  worker can be down for a day. The rows were written when the deadline or the reminder days changed
+  (7.1; default 7, 3 and 1 days before the deadline)
+→ checks the deadline (user-corrected value if present, otherwise AI value) and the two switches again:
+  a deadline that is over → canceled; several due rows of one letter → one is sent, the others canceled
 → for each user: email (if enabled) and push to every registered device (if enabled),
   generic text only, no authority name or letter details (SECURITY §14a)
 → expired or invalid push subscriptions are removed
@@ -1496,3 +1504,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-26 | 1.33 | §4.1: `core/hidden_values_model.py` and `integrations/llm/answers.py`; §4.2: `letter_reading.py` and `letter_text_comparison.py` of `letters/`; §11.1: `PROMPT_VERSION_LETTER_READING` (T-221, MEMORY D-334) |
 | 2026-12-26 | 1.34 | §4.2: `letter_translation.py`, `authority_recognition.py`, `letter_explanation.py` and `answer_checks.py` of `letters/`; §11.1: the prompt version settings of these three steps (T-406, T-224, T-228, MEMORY D-335) |
 | 2026-12-26 | 1.35 | §4.2: `explanation_block.py` of `letters/` and the step modules of `replies/`; §11.1: the prompt version settings of the three reply steps and the limits of `REPLY_CHAT_HISTORY_MESSAGES` (T-248, T-253, T-262, MEMORY D-337) |
+| 2026-12-27 | 1.36 | §4.2: `users/notification_settings_service.py`, without an import circle to `letters`; §7.1: reminders change in the same transaction, scheduled ones are deleted; §7.5: the daily job works on the saved rows, also older ones (T-316 – T-318, MEMORY D-228) |

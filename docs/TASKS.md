@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.11
+**Document Version:** 2.13
 **Status:** Draft
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -2490,6 +2490,8 @@ Total: 464 tasks.
   - Learn: Generation step of RAG
   - Note: `GET /letters/{letter_id}` does not have `explanation` yet; this task adds it, `null` until the letter is ready (API_DESIGN §4.5, MEMORY D-225)
   - Note: Use `build_letter_explanation_request` and `read_explanation_answer` (T-228), the second one in a thread. Send no knowledge block when the search was weak. Give the check exactly the ids of the sent blocks, in their order. `LlmAnswerInvalidError` starts the retry and the fallback of RAG §8.1 (MEMORY D-335)
+  - Note: Schedule the reminders in the transaction that saves the result, also without a deadline. First `users.service.lock_notification_settings(…, is_shared=True)`, before any write or lock of the letter in this transaction (lock order: user, letters, reminders), then save the result, then `notifications.service.update_reminders` with the valid deadline (`user_deadline`, otherwise `extracted_deadline`) and the locked days. The lock raises an error for a missing or deleted account (MEMORY D-228)
+  - Note: Decided by the reviewer: when the account was deleted in the meantime, or the row of the user or the letter is gone, the task ends without a result. Nothing is written to the letter, no reminder is added, no retry and no fallback model; one INFO line without personal data. The tokens that were already used are still recorded where the rows allow it (MEMORY D-228)
 
 - [ ] **T-231** · Guardrails for the explanation
   - Part: backend
@@ -2959,11 +2961,12 @@ Total: 464 tasks.
 
 - [ ] **T-281** · Authority change: reset and new explanation
   - Part: backend
-  - Done when: Preview, chat messages and draft deleted, `authority_id` and `authority_changed_by_user_at` set, transaction moved to the new authority (same transaction, not counted again), explanation started again (`processing`, step `analysing`); reminders are canceled in T-317; API and task tests
+  - Done when: Preview, chat messages, draft and scheduled reminders deleted, `authority_id` and `authority_changed_by_user_at` set, transaction moved to the new authority (same transaction, not counted again), explanation started again (`processing`, step `analysing`); API and task tests
   - Depends on: T-280
   - Read: ARCHITECTURE §7.1 step 10; DATA_MODEL §5; PRD E-09
   - Learn: Redoing part of a pipeline safely when the user corrects the AI
   - Note: Read the `pdf_storage_path` of the draft before its row is deleted, and delete the file in the bucket `replies` after the commit. The delete trigger lets a draft go alone, but never a locked or sent version (MEMORY D-336)
+  - Note: Delete the reminders with `notifications.service.delete_scheduled_reminders`, in the same transaction and after the change of the letter row. Sent and canceled rows stay. New reminder days during the new analysis can add rows for the old deadline again; the end of the analysis (T-230) brings the right state (MEMORY D-228)
 
 - [ ] **T-282** · Authority change after `authority_not_supported`
   - Part: backend
@@ -3279,24 +3282,24 @@ Total: 464 tasks.
   - Read: ARCHITECTURE §3, §13.5
   - Learn: SMTP relays
 
-- [ ] **T-316** · Table `reminders`
+- [x] **T-316** · Table `reminders`
   - Part: backend
-  - Done when: Migration and model; integration test
+  - Done when: Migration and model; the owner of a reminder is always the owner of its letter, `sent_at` is set exactly when it is sent, one reminder for a letter and a day, a sent or canceled one never changes; integration tests
   - Depends on: T-212
   - Read: DATA_MODEL `reminders`
   - Learn: Scheduling data
 
-- [ ] **T-317** · Reminder scheduling
+- [x] **T-317** · Reminder scheduling
   - Part: backend
-  - Done when: Reminders are created and rescheduled when a deadline or the reminder days change; past ones are canceled; scheduled reminders are canceled when the user changes the letter's authority (T-281); unit tests
+  - Done when: When the user changes a deadline, missing reminders are added and scheduled ones that no longer fit are deleted, in the same transaction; no new reminder for today or a past day; sent and canceled ones stay; functions for the end of the analysis (T-230) and the authority change (T-281) exist; unit, integration and API tests
   - Depends on: T-316, T-236, T-046
   - Read: DATA_MODEL §5; PRD E-07, N-03
   - Learn: Scheduling future events
   - Note: `PATCH /letters/{letter_id}` changes `user_deadline` without any reminder. This task adds the rescheduling in `update_letter` of `features/letters/service.py`, in the same transaction, for a new date and for `null` (then the date of the AI is valid again). A date in the past is allowed there and gets no reminder (MEMORY D-226)
 
-- [ ] **T-318** · `PATCH /me/notification-settings`
+- [x] **T-318** · `PATCH /me/notification-settings`
   - Part: backend
-  - Done when: Validation (1–60, distinct) and rescheduling; API tests
+  - Done when: Validation (1–60, distinct, at least one day); new days reschedule the reminders of all letters with a deadline after today with a fixed number of statements; new days and a new deadline at the same moment give the right state; API tests
   - Depends on: T-317, T-091
   - Read: API_DESIGN §4.3
   - Learn: Settings with side effects
@@ -3321,6 +3324,8 @@ Total: 464 tasks.
   - Depends on: T-317, T-320, T-314
   - Read: ARCHITECTURE §7.5; SECURITY §14a
   - Learn: Idempotent daily jobs
+  - Note: Take the scheduled rows with `remind_on` up to today in Berlin, not only equal to today, because the worker can be down for a day. When the deadline is already over, cancel. When several days of one letter are due, send only once and cancel the others. Check the deadline and the two switches again at the moment of sending. Set `reminder_status` and `sent_at` in one `UPDATE`; a sent or canceled row cannot change any more. A row can disappear at any time, and the job follows the lock order user, letters, reminders, or locks only the reminder (MEMORY D-228)
+  - Note: Decided by the reviewer: the status is set to `sent` after the provider has accepted the message, because a missed deadline is worse than a second message. To keep second messages rare: each reminder has its own short transaction; the row is claimed, so two workers never send it together; no lock is held while the provider is called; an idempotency key made from the reminder id is passed on where the provider supports one. Email and push are separate: when one of them was accepted, a retry never sends that one again. This task decides how this is stored; a new column is allowed (MEMORY D-228)
 
 - [ ] **T-322** · Frontend: reminder settings
   - Part: frontend
@@ -3461,6 +3466,7 @@ Total: 464 tasks.
   - Learn: Deleting data across features
   - Note: An upload can still run while the account is deleted. It saves its rows first and its files after them, and it checks the account only at its start. So this task must find a letter that appears after the deletion began, for example with a second look at the end (MEMORY D-225)
   - Note: As in T-234, read the `pdf_storage_path` of all reply documents of the account, drafts and versions, before the rows are gone, and delete these files in the bucket `replies`. A locked version cannot be deleted alone, only together with its letter. T-343 reuses this (MEMORY D-336)
+  - Note: The reminders go with their letters by the cascade, also sent and canceled ones; no own step is needed. Change the row of the user first and the letters after it (lock order, MEMORY D-228)
 
 - [ ] **T-339** · Data export: table and endpoints
   - Part: backend
@@ -3477,6 +3483,7 @@ Total: 464 tasks.
   - Read: PRD H-06
   - Learn: Building archives safely
   - Note: Supabase Storage limits the size of one file (50 MB on the Free plan), and our bucket `exports` has a limit of 50 MiB. An export with many letters can be larger. This task decides what happens then (MEMORY K-94)
+  - Note: The export contains the reminder settings of the user, not the rows of `reminders` (MEMORY D-228)
 
 - [ ] **T-341** · Task `delete_expired_data_exports`
   - Part: backend
@@ -4032,3 +4039,5 @@ Total: 464 tasks.
 | 2026-12-26 | 2.09 | T-245, T-246 and T-247 done (one package, MEMORY D-336), each with a corrected "Done when"; the open point about the path of a PDF is closed; Notes in T-234, T-281 and T-338 (delete the PDF files), T-250, T-256, T-264 and T-271 (background work, one `UPDATE`), T-251, T-254 and T-265 (`text_changed_at`), T-255 and T-258 (one open answer), T-257 (a basis without a source), T-267 (lock) and T-349 (new key for text and PDF together) |
 | 2026-12-26 | 2.10 | T-248, T-253 and T-262 done (one package, MEMORY D-337), each with a corrected "Done when"; T-254: `update_reply_preview` also gets the complete list of open questions; Notes in T-250, T-256, T-257, T-263, T-264, T-416, T-417 and T-419 (which functions to use) and T-354 (what no code checks); Notes in T-266, T-267 and T-276 (the lock names the generation that the page has shown, MEMORY D-336) |
 | 2026-12-26 | 2.11 | Notes in T-354 and T-416 (a chat message about danger to life, MEMORY D-337) |
+| 2026-12-27 | 2.12 | T-316, T-317 and T-318 done (one package, MEMORY D-228), each with a corrected "Done when"; T-281: scheduled reminders are deleted there; Notes in T-230 and T-281 (which functions to use, lock order), T-321 (due rows, open question about the moment of the status), T-338 (cascade, lock order) and T-340 (settings, not the rows) |
+| 2026-12-27 | 2.13 | Decided: T-321 sets `sent` after the provider has accepted the message, email and push separately; T-230 ends without a result when the account or the letter is gone (MEMORY D-228) |

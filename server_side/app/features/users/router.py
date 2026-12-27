@@ -29,9 +29,11 @@ from app.core.exceptions import FieldErrorCode
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
 from app.features.billing import service as billing_service
-from app.features.users import repository, service
+from app.features.users import notification_settings_service, repository, service
 from app.features.users.repository import UserAddress, UserIdentity
 from app.features.users.schemas import (
+    NotificationSettingsChangeRequest,
+    NotificationSettingsResponse,
     OwnAccountChangeRequest,
     OwnAccountResponse,
     PasswordChangeRequest,
@@ -359,6 +361,44 @@ async def change_own_account(
         is_account_read_only=billing_service.is_account_read_only,
     )
     return OwnAccountResponse.model_validate(own_account, from_attributes=True)
+
+
+@router.patch("/me/notification-settings", operation_id="update_notification_settings")
+async def change_own_notification_settings(
+    settings_change_request: NotificationSettingsChangeRequest,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> NotificationSettingsResponse:
+    """Change the reminder settings (API_DESIGN §4.3).
+
+    Access: User, also with a read-only account. A missing field keeps its
+    value, and an empty body changes nothing. The days are saved from the
+    largest to the smallest. New days change the reminders of all letters with
+    a deadline after today at once; the two switches change no reminder.
+
+    Args:
+        settings_change_request: The checked body.
+        current_user: The account and its checked token.
+        database_session: The session of this request; it commits at the end.
+        clock: Gives the day of today for the reminders.
+
+    Returns:
+        All reminder settings after the change.
+    """
+    settings = await notification_settings_service.change_notification_settings(
+        database_session,
+        current_user.user.id,
+        notification_settings_service.NotificationSettingsChange(
+            reminder_email_enabled=settings_change_request.reminder_email_enabled,
+            reminder_push_enabled=settings_change_request.reminder_push_enabled,
+            reminder_days_before_deadline=(
+                settings_change_request.reminder_days_before_deadline
+            ),
+        ),
+        clock,
+    )
+    return NotificationSettingsResponse.model_validate(settings, from_attributes=True)
 
 
 @router.post(

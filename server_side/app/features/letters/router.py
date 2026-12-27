@@ -235,18 +235,21 @@ async def update_letter(
     letter_update_request: LetterUpdateRequest,
     current_user: CurrentUser,
     database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
 ) -> LetterResponse:
     """Correct the deadline of a letter (API_DESIGN §4.5).
 
     Access: User, also with a read-only account. A date sets the deadline of
     the user, `null` removes it, and an empty body changes nothing. The date of
     the AI always stays. A letter that is not ready gives `409 invalid_state`.
+    The reminders of the letter follow the valid deadline at once.
 
     Args:
         letter_id: The letter.
         letter_update_request: The changes.
         current_user: The user who asks.
         database_session: The session of the request.
+        clock: Gives the day of today for the reminders.
 
     Returns:
         The letter after the change.
@@ -257,6 +260,7 @@ async def update_letter(
         letter_id=letter_id,
         is_deadline_sent="user_deadline" in letter_update_request.model_fields_set,
         user_deadline=letter_update_request.user_deadline,
+        clock=clock,
     )
     return LetterResponse.model_validate(letter, from_attributes=True)
 

@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.54
+**Document Version:** 0.55
 **Status:** Draft
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -583,7 +583,11 @@ Access: User. Request (any subset):
 { "reminder_email_enabled": true, "reminder_push_enabled": true, "reminder_days_before_deadline": [7, 3, 1] }
 ```
 
-`reminder_days_before_deadline`: one or more distinct values, each 1–60 (DATA_MODEL `users`). Changing the days reschedules open reminders (DATA_MODEL §5). Response `200`: the `notification_settings` object.
+`reminder_days_before_deadline`: 1 to 60 distinct whole numbers, each 1–60 (DATA_MODEL `users`). They are saved and returned from the largest to the smallest. New days reschedule the reminders of all letters with a deadline after today, in the same transaction (DATA_MODEL §5); the two switches change no reminder. An empty body changes nothing; `null` for a field is refused. A read-only account can change the settings too (PRD B-09). Response `200`: the `notification_settings` object, as in `GET /api/v1/me`.
+
+| Status | Code | When |
+|---|---|---|
+| 422 | `validation_failed` | Field errors: `out_of_range` (a day below 1 or over 60), `too_short` (no day), `too_long` (more than 60 values), `invalid_format` (`null`, a wrong type such as `"7"`, `7.0` or `true` as a day, the same day twice, an unknown field) |
 
 #### Push subscriptions — `/api/v1/me/push-subscriptions`
 
@@ -817,7 +821,7 @@ Access: User (also read-only). Request:
 { "user_deadline": "2026-12-05" }
 ```
 
-`user_deadline: null` removes the correction (the AI value applies again). An empty body changes nothing. The date of the AI is never changed. A date in the past is allowed, because the user can correct an old letter. Changing the deadline reschedules reminders (PRD E-07, from T-317). Response `200`: Letter.
+`user_deadline: null` removes the correction (the AI value applies again). An empty body changes nothing. The date of the AI is never changed. A date in the past is allowed, because the user can correct an old letter. Changing the deadline reschedules the reminders of the letter in the same transaction; the same date again changes nothing (PRD E-07, DATA_MODEL §5). Response `200`: Letter.
 
 | Status | `code` | When |
 |---|---|---|
@@ -883,7 +887,7 @@ Access: Plan user. Rate limit **general**. Request:
 { "authority_id": "7c3d…" }
 ```
 
-Allowed when the letter is `ready` (the AI recognised a wrong authority, PRD E-09) or `failed` with `authority_not_supported` (the AI wrongly found no supported authority, PRD E-10), and no reply version of the letter is locked. The API checks the per-authority limit for the new authority, deletes the preview, chat messages and draft, cancels scheduled reminders, sets `authority_id` and `authority_changed_by_user_at`, moves the transaction to the new authority, and starts the explanation again with the new authority (letter `processing`, step `analysing`; ARCHITECTURE §7.1 step 10). The same transaction is used; it is not counted again (a failed transaction becomes `started` again). Response `202`: Letter.
+Allowed when the letter is `ready` (the AI recognised a wrong authority, PRD E-09) or `failed` with `authority_not_supported` (the AI wrongly found no supported authority, PRD E-10), and no reply version of the letter is locked. The API checks the per-authority limit for the new authority, deletes the preview, chat messages, draft and scheduled reminders, sets `authority_id` and `authority_changed_by_user_at`, moves the transaction to the new authority, and starts the explanation again with the new authority (letter `processing`, step `analysing`; ARCHITECTURE §7.1 step 10). The same transaction is used; it is not counted again (a failed transaction becomes `started` again). Response `202`: Letter.
 
 | Status | `code` | When |
 |---|---|---|
@@ -1597,3 +1601,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-26 | 0.52 | §1.12: an address of the header has at most 200 characters, limits for the name of the receiver (100) and the quote of a deadline (300) (T-221, MEMORY D-334) |
 | 2026-12-26 | 0.53 | §4.5: `latest_version_number` and `is_sent` of the history have real values, and `is_sent` belongs to the newest version; §4.6: `is_outdated` and `preview.updated_at` use `text_changed_at`, order of the chat messages (T-245 – T-247, MEMORY D-336) |
 | 2026-12-26 | 0.54 | §4.6: the preview token and the lock of a draft name the generation that the page has shown (`generation_requested_at`); another one gets `409 invalid_state` (T-266, T-267, MEMORY D-336) |
+| 2026-12-27 | 0.55 | §4.3: rules and field errors of the reminder settings, order of the days; §4.5: a new deadline reschedules the reminders in the same transaction, a new authority deletes the scheduled ones (T-316 – T-318, MEMORY D-228) |

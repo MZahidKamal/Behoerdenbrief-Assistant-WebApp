@@ -16,8 +16,10 @@ from pydantic import (
     BaseModel,
     BeforeValidator,
     ConfigDict,
+    Field,
     SecretStr,
     StrictBool,
+    StrictInt,
     StringConstraints,
     field_validator,
 )
@@ -25,7 +27,13 @@ from pydantic_core import PydanticCustomError
 
 from app.core.exceptions import FieldErrorCode
 from app.core.schema_validators import refuse_null_value, require_iso_date_text
-from app.features.users.constants import MINIMUM_AGE_IN_YEARS, AccountStatus, UserRole
+from app.features.users.constants import (
+    MAX_REMINDER_DAYS_BEFORE_DEADLINE,
+    MIN_REMINDER_DAYS_BEFORE_DEADLINE,
+    MINIMUM_AGE_IN_YEARS,
+    AccountStatus,
+    UserRole,
+)
 from app.features.users.identity_normalisation import (
     APOSTROPHE_CHARACTERS,
     HYPHEN_CHARACTERS,
@@ -410,6 +418,71 @@ class OwnAccountResponse(BaseModel):
     is_read_only: bool
     notification_settings: NotificationSettingsResponse
     created_at: datetime
+
+
+def check_different_days(days: list[int]) -> list[int]:
+    """Refuse a list that has the same day twice.
+
+    Args:
+        days: The sent days.
+
+    Returns:
+        The same days.
+
+    Raises:
+        PydanticCustomError: `invalid_format`: a day stands there twice.
+    """
+    if len(set(days)) != len(days):
+        raise PydanticCustomError(
+            FieldErrorCode.INVALID_FORMAT, "The same day is in the list twice."
+        )
+    return days
+
+
+# `StrictInt`: `true`, "7" and 7.0 are no days.
+ReminderDaysBeforeDeadline = Annotated[
+    list[
+        Annotated[
+            StrictInt,
+            Field(
+                ge=MIN_REMINDER_DAYS_BEFORE_DEADLINE,
+                le=MAX_REMINDER_DAYS_BEFORE_DEADLINE,
+            ),
+        ]
+    ],
+    Field(min_length=1, max_length=MAX_REMINDER_DAYS_BEFORE_DEADLINE),
+    AfterValidator(check_different_days),
+]
+
+
+class NotificationSettingsChangeRequest(BaseModel):
+    """The body of `PATCH /api/v1/me/notification-settings` (API_DESIGN §4.3).
+
+    A missing field keeps its stored value; a sent `null` is refused.
+
+    Attributes:
+        reminder_email_enabled: Turn the reminders by email on or off.
+        reminder_push_enabled: Turn the reminders by push message on or off.
+        reminder_days_before_deadline: The days before a deadline that get a
+            reminder: 1 to 60, each once, in any order.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    reminder_email_enabled: StrictBool | None = None
+    reminder_push_enabled: StrictBool | None = None
+    reminder_days_before_deadline: ReminderDaysBeforeDeadline | None = None
+
+    @field_validator(
+        "reminder_email_enabled",
+        "reminder_push_enabled",
+        "reminder_days_before_deadline",
+        mode="before",
+    )
+    @classmethod
+    def refuse_null(cls, value: object) -> object:
+        """Refuse a sent `null` with `refuse_null_value`."""
+        return refuse_null_value(value)
 
 
 class OwnAccountChangeRequest(BaseModel):

@@ -39,17 +39,36 @@ _MONTH_BY_NAME: Final = {
 
 _YEAR: Final = "(?:19|20)[0-9]{2}"
 # "১লা", "২রা", "৪ঠা", "৫ই", "২১শে": the endings of a day.
-_DAY_ENDING: Final = "(?:লা|রা|ঠা|ই|শে)?"
+_ENDING_WORD: Final = "(?:লা|রা|ঠা|ই|শে)"
+_DAY_ENDING: Final = f"{_ENDING_WORD}?"
 # "মের", "এপ্রিলের", "মার্চে": a longer word such as "মেয়ে" is no month.
 _MONTH_ENDING: Final = "(?:ের|র|ে|তে|ই)?(?![\u0980-\u09ff])"
 # In "৫ মে ২০০০ ইউরো" the last number is an amount.
 _NO_YEAR_AFTER: Final = "(?![0-9]|[.,][0-9]| ?(?:€|eur|ইউরো))"
+# In "মে ৫ ইউরো", "মে ৫টি" and "মে ৫ জন" the number is no day.
+_NO_DAY_AFTER: Final = "(?![0-9]|[.,][0-9]| ?(?:€|eur|ইউরো|টা|টি|জন))"
 
+_MONTH: Final = "|".join(_MONTH_BY_NAME)
+_DAY_START: Final = "(?<![0-9])(?<![0-9][.,])"
+# "৫-৭ মে" and "৫ই থেকে ৭ই মে"
+_RANGE_SIGN: Final = " ?(?:[-–—]|থেকে) ?"
+
+# "৫ মে", also with the first day of a range before it.
+_DAY_FIRST: Final = (
+    rf"(?:{_DAY_START}(?P<range_start>[0-9]{{1,2}}) ?{_DAY_ENDING}{_RANGE_SIGN})?"
+    rf"{_DAY_START}(?P<day>[0-9]{{1,2}})[. \-]{{0,2}}{_DAY_ENDING} ?"
+    rf"(?P<month>{_MONTH}){_MONTH_ENDING}"
+)
+# "মে ৫". The word "গ্রামে" (in the village) also ends with these letters.
+_MONTH_FIRST: Final = (
+    rf"(?<![\u0980-\u09ff])(?P<leading_month>{_MONTH}) ?"
+    rf"(?:(?P<leading_range_start>[0-9]{{1,2}}){_RANGE_SIGN})?"
+    rf"(?P<following_day>[0-9]{{1,2}}){_NO_DAY_AFTER}(?: ?{_ENDING_WORD})?"
+)
+# One pattern for both, so "১০" in "৫ মে ১০টায়" is never read as a second date.
 _BENGALI_DATE: Final = re.compile(
     rf"(?:(?<![0-9])(?P<year_before>{_YEAR}) সাল(?:ের|ে)?[ ,]{{1,2}})?"
-    r"(?<![0-9])(?<![0-9][.,])(?P<day>[0-9]{1,2})"
-    rf"[. \-]{{0,2}}{_DAY_ENDING} ?"
-    rf"(?P<month>{'|'.join(_MONTH_BY_NAME)}){_MONTH_ENDING}"
+    rf"(?:{_DAY_FIRST}|{_MONTH_FIRST})"
     rf"(?:[ ,]{{1,2}}(?P<year_after>{_YEAR}){_NO_YEAR_AFTER})?"
 )
 # Without a year, 29 February must be a real day too.
@@ -64,16 +83,29 @@ def find_bengali_dates(prepared_text: str) -> list[PrintedDate]:
             signs, and with a space between a digit and a letter.
 
     Returns:
-        Year, month and day of each date. The year is `None` when there is none.
+        Year, month and day of each date. The year is `None` when there is none. A
+        range gives its first and its last day.
     """
     found_dates: list[PrintedDate] = []
     for match in _BENGALI_DATE.finditer(prepared_text):
         year_text = match["year_after"] or match["year_before"]
         year = int(year_text) if year_text else None
-        month, day = _MONTH_BY_NAME[match["month"]], int(match["day"])
-        try:
-            date(year or _LEAP_YEAR, month, day)
-        except ValueError:
-            continue
-        found_dates.append((year, month, day))
+        month = _MONTH_BY_NAME[match["month"] or match["leading_month"]]
+        days = [int(match["day"] or match["following_day"])]
+
+        # "৩০-২ মে" starts in April, so its first number is no day of May.
+        range_start = match["range_start"] or match["leading_range_start"]
+        if range_start and int(range_start) < days[0]:
+            days.insert(0, int(range_start))
+        found_dates += [
+            (year, month, day) for day in days if _is_real_day(year, month, day)
+        ]
     return found_dates
+
+
+def _is_real_day(year: int | None, month: int, day: int) -> bool:
+    try:
+        date(year or _LEAP_YEAR, month, day)
+    except ValueError:
+        return False
+    return True

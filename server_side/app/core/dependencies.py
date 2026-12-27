@@ -45,6 +45,7 @@ from app.core.security import (
 from app.core.upload_places import UploadPlaces
 from app.features.billing.service import is_account_read_only
 from app.features.users.constants import (
+    DELETED_ACCOUNT_STATUSES,
     LAST_ACTIVITY_UPDATE_INTERVAL,
     AccountStatus,
     UserRole,
@@ -67,9 +68,6 @@ logger = logging.getLogger(__name__)
 
 # Only these accounts may use the API as a user (API_DESIGN §2.2).
 USABLE_ACCOUNT_STATUSES: Final = (AccountStatus.VERIFIED, AccountStatus.ACTIVE)
-
-# These accounts get `403 account_deleted` (API_DESIGN §2.2).
-DELETED_ACCOUNT_STATUSES: Final = (AccountStatus.DELETED, AccountStatus.PURGED)
 
 # Reads `Authorization: Bearer <token>`; the scheme name may have any letter
 # case. With `auto_error=False` it only reads the header and gives `None` when

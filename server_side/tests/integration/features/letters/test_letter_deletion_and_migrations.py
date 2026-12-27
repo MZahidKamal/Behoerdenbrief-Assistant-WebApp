@@ -9,6 +9,7 @@ reason as in `test_alembic_migrations.py`: our `env.py` calls
 """
 
 import asyncio
+from datetime import date
 from uuid import UUID, uuid4
 
 import allure
@@ -27,6 +28,7 @@ from app.features.letters.models import (
     LetterPage,
     LetterTranslation,
 )
+from app.features.notifications.models import Reminder
 from app.features.replies.models import LetterChatMessage, ReplyDocument, ReplyPreview
 from app.features.transactions.models import TokenUsage, Transaction
 from tests.factories.letters import (
@@ -36,6 +38,7 @@ from tests.factories.letters import (
     build_letter_page,
     build_letter_translation,
 )
+from tests.factories.reminders import build_reminder
 from tests.factories.replies import (
     build_chat_message,
     build_reply_document,
@@ -61,6 +64,7 @@ LETTER_TABLE_NAMES = (
     "reply_previews",
     "letter_chat_messages",
     "reply_documents",
+    "reminders",
 )
 
 
@@ -87,6 +91,8 @@ async def _add_letter_with_all_rows(session: AsyncSession) -> tuple[UUID, UUID]:
         build_reply_document(letter.id, "sent"),
         build_reply_document(letter.id, "locked", version_number=2),
         build_reply_document(letter.id),
+        build_reminder(letter.id, letter.user_id),
+        build_reminder(letter.id, letter.user_id, "sent", remind_on=date(2026, 12, 13)),
         transaction,
     ):
         await add_and_flush(session, row)
@@ -120,6 +126,7 @@ async def test_delete_letter_removes_its_rows_and_no_others(
         (ReplyPreview.letter_id, 1),
         (LetterChatMessage.letter_id, 2),
         (ReplyDocument.letter_id, 3),
+        (Reminder.letter_id, 2),
     ):
         letter_ids = (
             await test_database_session.scalars(select(letter_id_column))
@@ -188,6 +195,7 @@ async def _save_letter_with_all_rows(database_url: SecretStr) -> None:
             build_chat_message(letter_id, "assistant", "queued"),
             build_reply_document(letter_id, "sent"),
             build_reply_document(letter_id),
+            build_reminder(letter_id, user_id),
             build_transaction(user_id, id=transaction_id, letter_id=letter_id),
             build_token_usage(transaction_id),
         ):

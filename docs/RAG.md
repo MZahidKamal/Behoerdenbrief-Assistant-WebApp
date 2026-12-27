@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.32
+**Document Version:** 0.33
 **Status:** Draft
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -571,7 +571,7 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 - **Chat.** The answer is cut at 4,000 characters at the end of a word, and the rest must still be Bengali. The ids stay in the order in which the model got them, each once. With `letter` and `not_found` no id is kept.
 - **German letter, limits.** Subject 150 characters, all paragraphs together 8,000 characters and at most 40 paragraphs, at most 20 attachments with 200 characters each.
 - **German letter, all texts.** Subject, every paragraph and every attachment have the same checks, also a paragraph that is removed later. Invisible signs are removed first. Not allowed are: a sign of the Bengali script, a brace outside of the three exact placeholders, and a reference number of the header with at least 5 signs (spaces do not count).
-- **German letter, dates.** Every readable date (`printed_dates.py`) must stand in the preview or in the letter text: same day and month, and the same year when both have one. In the preview, and only there, a date can also have a Bengali month name (`features/replies/bengali_dates.py`): the 12 usual names and their common other spellings, with Bengali or Latin digits, with an ending such as "১৫ই" or "মের", and with the year behind it, before it ("২০২৭ সালের ৫ মে") or without a year.
+- **German letter, dates.** Every readable date (`printed_dates.py`) must stand in the preview or in the letter text: same day and month, and the same year when both have one. In the preview, and only there, a date can also have a Bengali month name (`features/replies/bengali_dates.py`): the 12 usual names and their common other spellings, with Bengali or Latin digits, with an ending such as "১৫ই" or "মের", and with the year behind it, before it ("২০২৭ সালের ৫ মে") or without a year. The day can also stand behind the month ("মে ৫"), and a range gives both days ("৫-৭ মে") when the first one is smaller.
 - **German letter, amounts.** The number of every amount in euro (`450 €`, `450,00 Euro`, `1.234,56 EUR`, `€ 450`) must stand in the preview or in the letter text, there also without a currency. The values are compared, so 450 and 450,00 are equal. Bengali digits in a source count as digits. A number that nobody can read for sure counts as unknown.
 - **Known limits.** Not checked in the German letter: numbers in words, numbers without a currency, amounts in cent, the first number of "450 bis 500 €", and a reference number that is written with other signs or other capital letters. An invented amount passes when the same number stands anywhere in a source. Nobody checks that the letter says the same as the preview, that the name of the user is not in it (this step does not know the name), or that a preview has no gap such as "[...]": the evaluation measures this (T-354).
 
@@ -747,3 +747,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.30 | §8.3: the explanation always names a way to object and its time limit, as information (T-228, MEMORY D-335) |
 | 2026-12-26 | 0.31 | §7.2: block `open_questions`; §7.3: inputs and largest answers of the reply steps, no letter text for a composed letter; §7.5: what the model writes and what our code adds; §7.6: a salutation or closing of the model is removed; §7.8: `update_reply_preview` also gets the complete list of open questions; §8.1: checks and exact rules of preview, reply chat and German letter; §8.3: a request to object is allowed when the user wants it; §11: their settings (T-248, T-253, T-262, MEMORY D-337) |
 | 2026-12-26 | 0.32 | §8.1: a date in the preview can have a Bengali month name; §8.3: no calculated date, the name and the address of the letter text are never copied, and the answer to danger to life (T-248, T-253, T-262, MEMORY D-337) |
+| 2026-12-27 | 0.33 | §8.1: a Bengali date can have the day behind the month, and a range gives both days (T-262, MEMORY D-337) |

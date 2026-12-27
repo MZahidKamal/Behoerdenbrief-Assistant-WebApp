@@ -10,6 +10,7 @@ only plain values. Each value is bound to its table, column and row id
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final
@@ -142,6 +143,16 @@ class DecryptedUser:
     identity_data_retained_until: date | None
     created_at: datetime
     updated_at: datetime
+
+
+@dataclass(frozen=True, kw_only=True)
+class LockedNotificationSettings:
+    """The reminder settings of an account whose row is locked."""
+
+    account_status: str
+    reminder_email_enabled: bool
+    reminder_push_enabled: bool
+    reminder_days_before_deadline: tuple[int, ...]
 
 
 async def get_user_by_id(database_session: AsyncSession, user_id: UUID) -> User | None:
@@ -287,6 +298,76 @@ async def update_last_login_at(
             or_(User.last_login_at.is_(None), User.last_login_at < outdated_before),
         )
         .values(last_login_at=last_login_at)
+    )
+
+
+async def get_locked_notification_settings(
+    database_session: AsyncSession, user_id: UUID, *, is_shared: bool
+) -> LockedNotificationSettings | None:
+    """Lock the row of one account and read its reminder settings.
+
+    The lock lasts until the transaction ends. It never waits for a new letter
+    of the user, because its foreign key takes a weaker lock.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The account id.
+        is_shared: `True` when the settings must only stay the same. Many
+            transactions can hold this lock. `False` when they can change.
+
+    Returns:
+        The values that count once the lock is there, or `None` without a row.
+    """
+    # Only columns: the session can already have an older `User` object, and it
+    # would keep its old values.
+    result = await database_session.execute(
+        select(
+            User.account_status,
+            User.reminder_email_enabled,
+            User.reminder_push_enabled,
+            User.reminder_days_before_deadline,
+        )
+        .where(User.id == user_id)
+        # `FOR SHARE` or `FOR NO KEY UPDATE`
+        .with_for_update(read=is_shared, key_share=not is_shared)
+    )
+    row = result.one_or_none()
+    if row is None:
+        return None
+    return LockedNotificationSettings(
+        account_status=row.account_status,
+        reminder_email_enabled=row.reminder_email_enabled,
+        reminder_push_enabled=row.reminder_push_enabled,
+        reminder_days_before_deadline=tuple(row.reminder_days_before_deadline),
+    )
+
+
+async def update_notification_settings(
+    database_session: AsyncSession,
+    user_id: UUID,
+    *,
+    reminder_email_enabled: bool,
+    reminder_push_enabled: bool,
+    reminder_days_before_deadline: Sequence[int],
+) -> None:
+    """Replace the reminder settings of one account.
+
+    Args:
+        database_session: The session of the current request. It holds the lock
+            of `get_locked_notification_settings`.
+        user_id: The account id.
+        reminder_email_enabled: Reminders by email are on.
+        reminder_push_enabled: Reminders by push message are on.
+        reminder_days_before_deadline: The days before a deadline.
+    """
+    await database_session.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(
+            reminder_email_enabled=reminder_email_enabled,
+            reminder_push_enabled=reminder_push_enabled,
+            reminder_days_before_deadline=list(reminder_days_before_deadline),
+        )
     )
 
 

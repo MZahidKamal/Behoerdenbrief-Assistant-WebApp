@@ -123,6 +123,19 @@ def test_greeting_in_the_middle_of_the_letter_stays() -> None:
     assert remove_template_phrases(paragraphs) == paragraphs
 
 
+@pytest.mark.parametrize(("name_count", "is_removed"), [(3, True), (4, False)])
+def test_closing_is_removed_with_at_most_three_lines_of_names(
+    name_count: int, is_removed: bool
+) -> None:
+    allure.dynamic.story(TEMPLATE_STORY)
+    paragraphs = (CONTENT, "Mit freundlichen Grüßen", *["Erika Beispiel"] * name_count)
+
+    # A longer list of names can be content of the user, for example witnesses.
+    assert remove_template_phrases(paragraphs) == (
+        (CONTENT,) if is_removed else paragraphs
+    )
+
+
 @pytest.mark.parametrize(
     "paragraphs",
     [
