@@ -1009,6 +1009,82 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/letters/{letter_id}/reply/chat-messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Send Reply Chat Message
+         * @description Send a question to the reply chat (API_DESIGN §4.6).
+         *
+         *     Access: Plan user, with the chat rate limit. The question is saved with an
+         *     empty answer that is `queued`; the background work writes it. Ask for the
+         *     reply state until the answer is `ready` or `failed`.
+         *
+         *     Hidden characters and the spaces around the text are removed first. Then the
+         *     text must have 1 to 1,000 characters. The questions of both chats of a
+         *     letter count together. A refused question is not saved and not counted.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         request_body: The question.
+         *         plan_user: The user who asks, with a current plan.
+         *         database_session: The session of the request.
+         *         clock: Gives the time for the limit of the plan.
+         *         encryption_keys: The keys for the texts.
+         *         task_sender: Starts the background work after the commit.
+         *
+         *     Returns:
+         *         The state of the reply with the new question and its waiting answer.
+         */
+        post: operations["send_reply_chat_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/letters/{letter_id}/reply/chat-messages/{chat_message_id}/retry": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Reply Chat Message
+         * @description Try a failed answer of the reply chat again (API_DESIGN §4.6).
+         *
+         *     Access: Plan user, with the chat rate limit. Only the last message of the
+         *     chat can be tried again, and only when it is a `failed` answer. A retry is
+         *     no new question: it is not counted, and it is possible at the limit.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         chat_message_id: The failed answer.
+         *         plan_user: The user who asks, with a current plan.
+         *         database_session: The session of the request.
+         *         clock: Gives the time for the limit of the plan.
+         *         encryption_keys: The keys for the texts.
+         *         task_sender: Starts the background work after the commit.
+         *
+         *     Returns:
+         *         The state of the reply; the answer is `queued` again.
+         */
+        post: operations["retry_reply_chat_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/plans": {
         parameters: {
             query?: never;
@@ -1280,6 +1356,12 @@ export interface components {
          * @enum {string}
          */
         ChatAnswerBasis: "official_sources" | "letter" | "both" | "not_found";
+        /**
+         * ChatMessageErrorCode
+         * @description Why the work on a chat answer failed (API_DESIGN §3.4).
+         * @enum {string}
+         */
+        ChatMessageErrorCode: "invalid_llm_output" | "llm_unavailable" | "preview_changed" | "internal_error";
         /**
          * ChatMessageStatus
          * @description The state of the work on a chat answer (DATA_MODEL §11).
@@ -2165,6 +2247,17 @@ export interface components {
             account_status: "verified";
         };
         /**
+         * ReplyChatMessageCreateRequest
+         * @description The body of `POST /letters/{letter_id}/reply/chat-messages`.
+         *
+         *     Attributes:
+         *         message_text: The question, cleaned and checked.
+         */
+        ReplyChatMessageCreateRequest: {
+            /** Message Text */
+            message_text: string;
+        };
+        /**
          * ReplyChatMessageResponse
          * @description One message of the reply chat.
          *
@@ -2173,6 +2266,7 @@ export interface components {
          *         sender_role: Who wrote it.
          *         message_text: The text, or `None` while the answer is not ready.
          *         processing_status: The state of the answer. A question is always ready.
+         *         error_code: Why the work failed; only for a failed answer.
          *         preview_was_updated: Whether this answer changed the preview.
          *         answer_basis: What a ready answer is based on, else `None`.
          *         sources: The official sources of a ready answer.
@@ -2188,6 +2282,7 @@ export interface components {
             /** Message Text */
             message_text: string | null;
             processing_status: components["schemas"]["ChatMessageStatus"];
+            error_code: components["schemas"]["ChatMessageErrorCode"] | null;
             /** Preview Was Updated */
             preview_was_updated: boolean;
             answer_basis: components["schemas"]["ChatAnswerBasis"] | null;
@@ -3784,6 +3879,205 @@ export interface operations {
             };
             /** @description The user has no letter with this id. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    send_reply_chat_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplyChatMessageCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyStateResponse"];
+                };
+            };
+            /** @description The letter has all questions of the plan (`chat_message_limit_reached`), or the account is read-only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The letter or its preview is not ready, the previous answer is not finished, or the German letter is being written. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_reply_chat_message: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+                chat_message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyStateResponse"];
+                };
+            };
+            /** @description The account is read-only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The user has no such message in the reply chat of this letter. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description This is not a failed answer at the end of the chat, the letter or its preview is not ready, or the German letter is being written. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

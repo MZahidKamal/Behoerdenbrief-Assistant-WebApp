@@ -8,15 +8,21 @@ No API answer has a storage path, the German text, the number that orders the
 messages or a count of tokens: they are internal.
 """
 
+import unicodedata
 from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
-from pydantic import Field, WithJsonSchema
+from pydantic import AfterValidator, ConfigDict, Field, WithJsonSchema
+from pydantic_core import PydanticCustomError
 
+from app.core.exceptions import FieldErrorCode
 from app.core.hidden_values_model import HiddenValuesModel
+from app.features.letters.answer_checks import has_visible_text
 from app.features.replies.constants import (
+    REPLY_CHAT_MESSAGE_MAX_CHARACTERS,
     ChatAnswerBasis,
+    ChatMessageErrorCode,
     ChatMessageStatus,
     ChatSenderRole,
     DeliveryMethod,
@@ -28,6 +34,62 @@ from app.features.replies.constants import (
     ReplyPreviewErrorCode,
 )
 from app.integrations.llm.answers import LlmAnswer
+from app.integrations.llm.prompt_building import remove_dangerous_characters
+
+
+def clean_question_text(message_text: str) -> str:
+    """Clean the question of a user and check its length (RAG §8.3).
+
+    The length counts after the cleaning, so hidden characters neither fill the
+    limit nor make an empty question look like a real one (MEMORY D-075).
+
+    Args:
+        message_text: The text as the user has sent it.
+
+    Returns:
+        The text without hidden characters and without spaces around it.
+
+    Raises:
+        PydanticCustomError: `invalid_format`: the text has half of a character.
+            `too_short`: nobody would see anything of it. `too_long`: it has
+            more than 1,000 characters.
+    """
+    # Half of a surrogate pair (`Cs`) cannot be encoded, so it cannot be saved.
+    if any(unicodedata.category(sign) == "Cs" for sign in message_text):
+        raise PydanticCustomError(
+            FieldErrorCode.INVALID_FORMAT, "The message has a broken character."
+        )
+    cleaned_text = remove_dangerous_characters(message_text).strip()
+    if not has_visible_text(cleaned_text):
+        raise PydanticCustomError(
+            FieldErrorCode.TOO_SHORT, "The message must have a visible character."
+        )
+    if len(cleaned_text) > REPLY_CHAT_MESSAGE_MAX_CHARACTERS:
+        raise PydanticCustomError(FieldErrorCode.TOO_LONG, "The message is too long.")
+    return cleaned_text
+
+
+class ReplyChatMessageCreateRequest(HiddenValuesModel):
+    """The body of `POST /letters/{letter_id}/reply/chat-messages`.
+
+    Attributes:
+        message_text: The question, cleaned and checked.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    message_text: Annotated[
+        str,
+        AfterValidator(clean_question_text),
+        # The validator checks the limits, so the API description names them here.
+        WithJsonSchema(
+            {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": REPLY_CHAT_MESSAGE_MAX_CHARACTERS,
+            }
+        ),
+    ]
 
 
 class ReplyPreviewResponse(HiddenValuesModel):
@@ -71,6 +133,7 @@ class ReplyChatMessageResponse(HiddenValuesModel):
         sender_role: Who wrote it.
         message_text: The text, or `None` while the answer is not ready.
         processing_status: The state of the answer. A question is always ready.
+        error_code: Why the work failed; only for a failed answer.
         preview_was_updated: Whether this answer changed the preview.
         answer_basis: What a ready answer is based on, else `None`.
         sources: The official sources of a ready answer.
@@ -81,6 +144,7 @@ class ReplyChatMessageResponse(HiddenValuesModel):
     sender_role: ChatSenderRole
     message_text: str | None
     processing_status: ChatMessageStatus
+    error_code: ChatMessageErrorCode | None
     preview_was_updated: bool
     answer_basis: ChatAnswerBasis | None
     sources: list[UsedSourceResponse]

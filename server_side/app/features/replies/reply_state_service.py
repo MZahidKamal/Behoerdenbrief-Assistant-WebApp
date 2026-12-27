@@ -6,6 +6,7 @@ circle.
 """
 
 from collections.abc import Sequence
+from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
@@ -70,33 +71,99 @@ async def get_reply_state(
             answer at all, because a missing text would look like an empty one.
     """
     async with open_read_only_snapshot(session_factory) as session:
-        is_letter_ready = await letters_service.is_letter_ready(
-            session, user_id=user_id, letter_id=letter_id
+        reply_rows = await _read_reply_rows(
+            session, user_id=user_id, letter_id=letter_id, now=now
         )
-        subscription = await billing_service.get_current_subscription(
-            session, user_id, now
-        )
-        own_letter_id = select_own_letter_id(letter_id, user_id)
-        user_messages_used = await repository.count_user_messages(
-            session, own_letter_id
-        )
-
-        preview: ReplyPreview | None = None
-        messages: list[LetterChatMessage] = []
-        documents: list[ReplyDocument] = []
-        if is_letter_ready:
-            preview = await repository.find_reply_preview(session, own_letter_id)
-            messages = await repository.list_reply_chat_messages(session, own_letter_id)
-            documents = await repository.list_reply_documents(session, own_letter_id)
-        used_sources = await build_used_sources(
-            session, [message.source_references for message in messages]
-        )
-
     # The connection is free again, and only the memory is needed from here.
+    return _build_state(reply_rows, encryption_keys)
+
+
+async def get_reply_state_after_change(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    letter_id: UUID,
+    now: datetime,
+    encryption_keys: EncryptionKeys,
+) -> ReplyStateResponse:
+    """Read the state in the transaction that has just changed it.
+
+    A request saves with one transaction, and this one is not committed yet. So
+    only its own session sees the change (RULES §4.2). The caller has locked the
+    letter, so no second request changes the reply between the queries.
+
+    Args:
+        database_session: The session of the request, after its flush.
+        user_id: The user who asks.
+        letter_id: The letter.
+        now: The current time, for the limit of the plan.
+        encryption_keys: The keys for the texts.
+
+    Returns:
+        The state with the change.
+
+    Raises:
+        LetterNotFoundError: This user has no letter with this id.
+        DecryptionFailedError: One stored text cannot be read.
+    """
+    reply_rows = await _read_reply_rows(
+        database_session, user_id=user_id, letter_id=letter_id, now=now
+    )
+    return _build_state(reply_rows, encryption_keys)
+
+
+# `repr=False`: the rows hold the texts of the user (SECURITY §15).
+@dataclass(frozen=True, kw_only=True, repr=False)
+class _ReplyRows:
+    user_message_limit: int | None
+    user_messages_used: int
+    preview: ReplyPreview | None
+    messages: list[LetterChatMessage]
+    # The sources of each message, in the order of the messages.
+    used_sources: Sequence[Sequence[UsedSource]]
+    documents: list[ReplyDocument]
+
+
+async def _read_reply_rows(
+    session: AsyncSession, *, user_id: UUID, letter_id: UUID, now: datetime
+) -> _ReplyRows:
+    is_letter_ready = await letters_service.is_letter_ready(
+        session, user_id=user_id, letter_id=letter_id
+    )
+    subscription = await billing_service.get_current_subscription(session, user_id, now)
+    own_letter_id = select_own_letter_id(letter_id, user_id)
+    user_messages_used = await repository.count_user_messages(session, own_letter_id)
+
+    preview: ReplyPreview | None = None
+    messages: list[LetterChatMessage] = []
+    documents: list[ReplyDocument] = []
+    if is_letter_ready:
+        preview = await repository.find_reply_preview(session, own_letter_id)
+        messages = await repository.list_reply_chat_messages(session, own_letter_id)
+        documents = await repository.list_reply_documents(session, own_letter_id)
+    used_sources = await build_used_sources(
+        session, [message.source_references for message in messages]
+    )
+    return _ReplyRows(
+        user_message_limit=(
+            None if subscription is None else subscription.chat_message_limit_per_letter
+        ),
+        user_messages_used=user_messages_used,
+        preview=preview,
+        messages=messages,
+        used_sources=used_sources,
+        documents=documents,
+    )
+
+
+def _build_state(
+    reply_rows: _ReplyRows, encryption_keys: EncryptionKeys
+) -> ReplyStateResponse:
+    preview = reply_rows.preview
     draft = next(
         (
             document
-            for document in documents
+            for document in reply_rows.documents
             if document.document_status == DocumentStatus.DRAFT
         ),
         None,
@@ -104,21 +171,19 @@ async def get_reply_state(
     return ReplyStateResponse(
         preview=None if preview is None else _build_preview(preview, encryption_keys),
         chat=ReplyChatResponse(
-            user_messages_used=user_messages_used,
-            user_message_limit=(
-                None
-                if subscription is None
-                else subscription.chat_message_limit_per_letter
-            ),
+            user_messages_used=reply_rows.user_messages_used,
+            user_message_limit=reply_rows.user_message_limit,
             messages=[
                 _build_message(message, sources, encryption_keys)
-                for message, sources in zip(messages, used_sources, strict=True)
+                for message, sources in zip(
+                    reply_rows.messages, reply_rows.used_sources, strict=True
+                )
             ],
         ),
         draft=None if draft is None else _build_draft(draft, preview),
         versions=[
             ReplyVersionResponse.model_validate(document, from_attributes=True)
-            for document in documents
+            for document in reply_rows.documents
             if document.document_status != DocumentStatus.DRAFT
         ],
     )
@@ -187,6 +252,7 @@ def _build_message(
                 encryption_keys,
             ),
             "processing_status": message.processing_status,
+            "error_code": message.error_code,
             "preview_was_updated": message.preview_was_updated,
             "answer_basis": message.answer_basis,
             "sources": [

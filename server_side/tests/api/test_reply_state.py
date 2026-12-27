@@ -58,7 +58,9 @@ from tests.support.letter_requests import (
     LETTERS_ROUTE_PATH,
     save_letter,
     save_letter_user,
+    save_ready_letter,
 )
+from tests.support.single_connection_pool import use_one_database_connection
 from tests.support.sql_statements import record_sql_statements
 
 pytestmark = [allure.feature("replies")]
@@ -86,15 +88,6 @@ async def _get_reply(
     client: httpx.AsyncClient, letter_id: UUID, header: dict[str, str]
 ) -> httpx.Response:
     return await client.get(f"{LETTERS_ROUTE_PATH}/{letter_id}/reply", headers=header)
-
-
-async def _save_ready_letter(engine: AsyncEngine, user_id: UUID) -> UUID:
-    authority = build_authority()
-    await save_and_commit_rows(engine, authority)
-    letter_id, _ = await save_letter(
-        engine, user_id, LetterProcessingStatus.READY, authority_id=authority.id
-    )
-    return letter_id
 
 
 async def _save_chunk(engine: AsyncEngine) -> UUID:
@@ -127,7 +120,7 @@ async def test_reply_state_shows_exactly_the_planned_fields(
     # wrong order, and one of the two sources does not exist any more.
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key)
-    letter_id = await _save_ready_letter(engine, user_id)
+    letter_id = await save_ready_letter(engine, user_id)
     text_changed_at = datetime(2026, 11, 3, 9, 0, tzinfo=UTC)
     await save_ready_preview(
         engine,
@@ -199,6 +192,7 @@ async def test_reply_state_shows_exactly_the_planned_fields(
                     "sender_role": "user",
                     "message_text": "amar ay 450 euro",
                     "processing_status": "ready",
+                    "error_code": None,
                     "preview_was_updated": False,
                     "answer_basis": None,
                     "sources": [],
@@ -209,6 +203,7 @@ async def test_reply_state_shows_exactly_the_planned_fields(
                     "sender_role": "assistant",
                     "message_text": "ধন্যবাদ, যোগ করেছি।",
                     "processing_status": "ready",
+                    "error_code": None,
                     "preview_was_updated": True,
                     "answer_basis": "both",
                     "sources": [
@@ -264,7 +259,7 @@ async def test_reply_state_is_empty_for_a_ready_letter_without_a_reply(
 ) -> None:
     allure.dynamic.story(ROUTE_STORY)
     user_id, header = await save_letter_user(test_database_engine, signing_key)
-    letter_id = await _save_ready_letter(test_database_engine, user_id)
+    letter_id = await save_ready_letter(test_database_engine, user_id)
 
     response = await _get_reply(server_error_client, letter_id, header)
 
@@ -330,7 +325,7 @@ async def test_reply_state_shows_unfinished_work_without_a_text(
     # Arrange: the preview, one answer and the draft have the same state.
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key)
-    letter_id = await _save_ready_letter(engine, user_id)
+    letter_id = await save_ready_letter(engine, user_id)
     await save_and_commit_rows(
         engine,
         build_reply_preview(letter_id, generation_status, error_code=error_code),
@@ -359,6 +354,7 @@ async def test_reply_state_shows_unfinished_work_without_a_text(
     }
     [message] = answer.get("chat").get("messages")
     assert message.get("processing_status") == generation_status
+    assert message.get("error_code", "missing") == error_code
     assert message.get("message_text", "missing") is None
     assert message.get("answer_basis", "missing") is None
     draft = answer.get("draft")
@@ -389,7 +385,7 @@ async def test_draft_is_outdated_only_when_the_text_changed_later(
     # later than the request. It must not count (MEMORY D-336).
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key)
-    letter_id = await _save_ready_letter(engine, user_id)
+    letter_id = await save_ready_letter(engine, user_id)
     changed_at = INVENTED_REQUESTED_AT + timedelta(seconds=seconds_after_request)
     await save_ready_preview(
         engine, letter_id, PREVIEW_TEXT, text_changed_at=changed_at
@@ -403,24 +399,24 @@ async def test_draft_is_outdated_only_when_the_text_changed_later(
     assert response.json().get("draft").get("is_outdated") is is_outdated
 
 
-async def test_messages_with_the_same_time_keep_the_order_of_the_chat(
+async def test_messages_keep_the_order_of_the_chat_when_their_times_do_not(
     server_error_client: httpx.AsyncClient,
     test_database_engine: AsyncEngine,
     signing_key: ec.EllipticCurvePrivateKey,
 ) -> None:
     allure.dynamic.story("MEMORY D-336")
 
-    # Arrange: neither the id nor the time gives the right order. The last
-    # message even has an earlier time.
+    # Arrange: neither the id nor the time gives the right order, also not the
+    # newest time first.
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key)
-    letter_id = await _save_ready_letter(engine, user_id)
+    letter_id = await save_ready_letter(engine, user_id)
     message_ids = [
         UUID("cccccccc-0000-4000-8000-000000000003"),
         UUID("aaaaaaaa-0000-4000-8000-000000000001"),
         UUID("bbbbbbbb-0000-4000-8000-000000000002"),
     ]
-    times = [NOW, NOW, NOW - timedelta(hours=1)]
+    times = [NOW, NOW - timedelta(hours=2), NOW - timedelta(hours=1)]
     for message_id, created_at in zip(message_ids, times, strict=True):
         await save_ready_chat_message(
             engine,
@@ -451,8 +447,8 @@ async def test_used_messages_count_only_questions_of_this_letter(
     # Arrange: two questions and an answer here, three questions elsewhere.
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key)
-    letter_id = await _save_ready_letter(engine, user_id)
-    other_letter_id = await _save_ready_letter(engine, user_id)
+    letter_id = await save_ready_letter(engine, user_id)
+    other_letter_id = await save_ready_letter(engine, user_id)
     await save_user_messages(engine, letter_id, 2)
     await save_ready_chat_message(engine, letter_id, ChatSenderRole.ASSISTANT, "উত্তর")
     await save_user_messages(engine, other_letter_id, 3)
@@ -480,9 +476,9 @@ async def test_reply_state_hides_letters_that_the_user_does_not_have(
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key)
     other_user_id, other_header = await save_letter_user(engine, signing_key)
-    foreign_id = await _save_ready_letter(engine, other_user_id)
+    foreign_id = await save_ready_letter(engine, other_user_id)
     await save_ready_preview(engine, foreign_id, PREVIEW_TEXT)
-    deleted_id = await _save_ready_letter(engine, user_id)
+    deleted_id = await save_ready_letter(engine, user_id)
     async with engine.begin() as connection:
         await connection.execute(delete(Letter).where(Letter.id == deleted_id))
 
@@ -511,7 +507,7 @@ async def test_reply_state_works_for_a_read_only_account(
     allure.dynamic.story("PRD B-09")
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key, is_read_only=True)
-    letter_id = await _save_ready_letter(engine, user_id)
+    letter_id = await save_ready_letter(engine, user_id)
     await save_ready_preview(engine, letter_id, PREVIEW_TEXT)
     await save_user_messages(engine, letter_id, 1)
 
@@ -570,7 +566,7 @@ async def test_reply_state_needs_the_same_queries_for_more_rows(
     # counted.
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key)
-    letter_id = await _save_ready_letter(engine, user_id)
+    letter_id = await save_ready_letter(engine, user_id)
     await save_ready_preview(engine, letter_id, PREVIEW_TEXT)
     await _get_reply(server_error_client, letter_id, header)
 
@@ -623,7 +619,7 @@ async def test_reply_state_is_one_picture_of_the_database(
     # that says "I changed the preview", together with the changed preview.
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key)
-    letter_id = await _save_ready_letter(engine, user_id)
+    letter_id = await save_ready_letter(engine, user_id)
     await save_ready_preview(engine, letter_id, PREVIEW_TEXT)
     find_preview = repository.find_reply_preview
 
@@ -663,7 +659,7 @@ async def test_reply_state_does_not_wait_for_a_locked_letter(
     # Arrange: the worker holds the letter and the preview.
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key)
-    letter_id = await _save_ready_letter(engine, user_id)
+    letter_id = await save_ready_letter(engine, user_id)
     await save_ready_preview(engine, letter_id, PREVIEW_TEXT)
 
     async with create_session_factory(engine)() as other_session:
@@ -676,6 +672,29 @@ async def test_reply_state_does_not_wait_for_a_locked_letter(
 
     # Assert
     assert response.status_code == 200
+
+
+async def test_reply_state_needs_only_one_database_connection(
+    access_level_application: FastAPI,
+    server_error_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> None:
+    allure.dynamic.story("MEMORY D-344")
+
+    # Arrange: the login check and the reading use two sessions, but the first
+    # one must give its connection back before the second one starts.
+    engine = test_database_engine
+    user_id, header = await save_letter_user(engine, signing_key)
+    letter_id = await save_ready_letter(engine, user_id)
+
+    # Act
+    async with use_one_database_connection(access_level_application, engine):
+        response = await _get_reply(server_error_client, letter_id, header)
+
+    # Assert
+    assert response.status_code == 200
+    assert response.json() == EMPTY_STATE
 
 
 # --- A value that cannot be decrypted ---
@@ -696,7 +715,7 @@ async def test_reply_state_fails_without_a_text_when_one_value_is_broken(
     # Arrange: one value was encrypted for another row.
     engine = test_database_engine
     user_id, header = await save_letter_user(engine, signing_key)
-    letter_id = await _save_ready_letter(engine, user_id)
+    letter_id = await save_ready_letter(engine, user_id)
     broken_columns: Mapping[str, dict[str, Any]] = {
         "preview_text": {"bengali_preview_encrypted": b"\x01broken value"},
         "open_questions": {"open_questions_encrypted": b"\x01broken value"},
