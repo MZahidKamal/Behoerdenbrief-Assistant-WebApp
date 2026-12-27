@@ -414,6 +414,39 @@ async def update_letter(
     return letter
 
 
+async def update_reminders_of_user(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    days_before_deadline: Sequence[int],
+    clock: Clock,
+) -> None:
+    """Bring the reminders of all letters into the state of new reminder days.
+
+    Only letters with a deadline after today count (PRD N-03). The number of
+    statements is the same for one letter and for a thousand.
+
+    Args:
+        database_session: The session of the current request. It holds the lock
+            of `users.service.lock_notification_settings` with
+            `is_shared=False`, so no deadline changes at the same time.
+        user_id: The user who asks.
+        days_before_deadline: The new setting of the user.
+        clock: Gives the current time.
+    """
+    today = get_berlin_calendar_day(clock.now())
+    deadlines = await repository.list_locked_deadlines_after(
+        database_session, user_id, today
+    )
+    await notifications_service.update_reminders(
+        database_session,
+        user_id=user_id,
+        deadlines=deadlines,
+        days_before_deadline=days_before_deadline,
+        today=today,
+    )
+
+
 def is_letter_scanned(
     processing_status: str, processing_step: str | None, error_code: str | None
 ) -> bool:

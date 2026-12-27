@@ -26,6 +26,22 @@ def test_reminder_service_reaches_only_modules_of_notifications() -> None:
     }
 
 
+def test_only_the_settings_module_reaches_users_and_letters() -> None:
+    allure.dynamic.story(IMPORT_STORY)
+    settings_module = "app.features.users.notification_settings_service"
+
+    modules_of_settings = find_reached_modules(settings_module)
+    modules_of_letters = find_reached_modules("app.features.letters.service")
+
+    assert {
+        "app.features.users.service",
+        "app.features.letters.service",
+        "app.features.notifications.service",
+    } <= modules_of_settings
+    assert "app.features.users.service" in modules_of_letters
+    assert settings_module not in modules_of_letters
+
+
 def test_users_service_never_reaches_letters_or_reminders() -> None:
     allure.dynamic.story(IMPORT_STORY)
 

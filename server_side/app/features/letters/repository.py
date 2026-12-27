@@ -246,6 +246,35 @@ async def set_user_deadline_of_ready_letter(
     return changed_letter_id is not None
 
 
+async def list_locked_deadlines_after(
+    database_session: AsyncSession, user_id: UUID, day: date
+) -> dict[UUID, date]:
+    """Read the valid deadlines of a user after one day and keep these letters.
+
+    The lock only stops a deletion, because a reminder of a letter that is gone
+    would be refused. A normal change of a letter does not wait for it.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The user who asks.
+        day: Only deadlines after this day count.
+
+    Returns:
+        The valid deadline of each letter, by the letter id.
+    """
+    # The date of the user counts before the one of the AI (PRD E-07).
+    effective_deadline = func.coalesce(Letter.user_deadline, Letter.extracted_deadline)
+    result = await database_session.execute(
+        select(Letter.id, effective_deadline)
+        .where(Letter.user_id == user_id, effective_deadline > day)
+        # Always the same order, so two transactions never wait for each other.
+        .order_by(Letter.id)
+        # `FOR KEY SHARE`
+        .with_for_update(read=True, key_share=True)
+    )
+    return {letter_id: deadline for letter_id, deadline in result}
+
+
 async def find_letter_with_page_of_user(
     database_session: AsyncSession,
     *,

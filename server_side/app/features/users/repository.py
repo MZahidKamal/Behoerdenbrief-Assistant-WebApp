@@ -10,6 +10,7 @@ only plain values. Each value is bound to its table, column and row id
 """
 
 import logging
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
 from typing import Final
@@ -338,6 +339,35 @@ async def get_locked_notification_settings(
         reminder_email_enabled=row.reminder_email_enabled,
         reminder_push_enabled=row.reminder_push_enabled,
         reminder_days_before_deadline=tuple(row.reminder_days_before_deadline),
+    )
+
+
+async def update_notification_settings(
+    database_session: AsyncSession,
+    user_id: UUID,
+    *,
+    reminder_email_enabled: bool,
+    reminder_push_enabled: bool,
+    reminder_days_before_deadline: Sequence[int],
+) -> None:
+    """Replace the reminder settings of one account.
+
+    Args:
+        database_session: The session of the current request. It holds the lock
+            of `get_locked_notification_settings`.
+        user_id: The account id.
+        reminder_email_enabled: Reminders by email are on.
+        reminder_push_enabled: Reminders by push message are on.
+        reminder_days_before_deadline: The days before a deadline.
+    """
+    await database_session.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(
+            reminder_email_enabled=reminder_email_enabled,
+            reminder_push_enabled=reminder_push_enabled,
+            reminder_days_before_deadline=list(reminder_days_before_deadline),
+        )
     )
 
 

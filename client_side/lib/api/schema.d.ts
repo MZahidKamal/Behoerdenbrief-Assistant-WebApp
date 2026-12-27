@@ -222,6 +222,40 @@ export interface paths {
         patch: operations["update_own_account"];
         trace?: never;
     };
+    "/api/v1/me/notification-settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change Own Notification Settings
+         * @description Change the reminder settings (API_DESIGN §4.3).
+         *
+         *     Access: User, also with a read-only account. A missing field keeps its
+         *     value, and an empty body changes nothing. The days are saved from the
+         *     largest to the smallest. New days change the reminders of all letters with
+         *     a deadline after today at once; the two switches change no reminder.
+         *
+         *     Args:
+         *         settings_change_request: The checked body.
+         *         current_user: The account and its checked token.
+         *         database_session: The session of this request; it commits at the end.
+         *         clock: Gives the day of today for the reminders.
+         *
+         *     Returns:
+         *         All reminder settings after the change.
+         */
+        patch: operations["update_notification_settings"];
+        trace?: never;
+    };
     "/api/v1/me/password": {
         parameters: {
             query?: never;
@@ -799,12 +833,14 @@ export interface paths {
          *     Access: User, also with a read-only account. A date sets the deadline of
          *     the user, `null` removes it, and an empty body changes nothing. The date of
          *     the AI always stays. A letter that is not ready gives `409 invalid_state`.
+         *     The reminders of the letter follow the valid deadline at once.
          *
          *     Args:
          *         letter_id: The letter.
          *         letter_update_request: The changes.
          *         current_user: The user who asks.
          *         database_session: The session of the request.
+         *         clock: Gives the day of today for the reminders.
          *
          *     Returns:
          *         The letter after the change.
@@ -1560,6 +1596,26 @@ export interface components {
          */
         LimitScope: "per_authority" | "total";
         /**
+         * NotificationSettingsChangeRequest
+         * @description The body of `PATCH /api/v1/me/notification-settings` (API_DESIGN §4.3).
+         *
+         *     A missing field keeps its stored value; a sent `null` is refused.
+         *
+         *     Attributes:
+         *         reminder_email_enabled: Turn the reminders by email on or off.
+         *         reminder_push_enabled: Turn the reminders by push message on or off.
+         *         reminder_days_before_deadline: The days before a deadline that get a
+         *             reminder: 1 to 60, each once, in any order.
+         */
+        NotificationSettingsChangeRequest: {
+            /** Reminder Email Enabled */
+            reminder_email_enabled?: boolean | null;
+            /** Reminder Push Enabled */
+            reminder_push_enabled?: boolean | null;
+            /** Reminder Days Before Deadline */
+            reminder_days_before_deadline?: number[] | null;
+        };
+        /**
          * NotificationSettingsResponse
          * @description The reminder settings in `GET /api/v1/me` (API_DESIGN §4.3).
          *
@@ -2190,6 +2246,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["OwnAccountResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_notification_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["NotificationSettingsChangeRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NotificationSettingsResponse"];
                 };
             };
             /** @description Validation Error */
