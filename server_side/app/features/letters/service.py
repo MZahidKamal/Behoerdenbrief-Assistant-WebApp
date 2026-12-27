@@ -378,6 +378,34 @@ async def is_letter_ready(
     return processing_status == LetterProcessingStatus.READY
 
 
+async def lock_ready_letter(
+    database_session: AsyncSession, *, user_id: UUID, letter_id: UUID
+) -> None:
+    """Lock a ready letter of a user until the caller's transaction ends.
+
+    Everything that starts or saves work on the reply of a letter calls it
+    first. So two requests check the states and the limit one after the other,
+    and a letter is never deleted in the middle. Keep the transaction short:
+    never call a model while the letter is locked.
+
+    Args:
+        database_session: The session that also saves the change.
+        user_id: The user who must own the letter.
+        letter_id: The letter.
+
+    Raises:
+        LetterNotFoundError: This user has no letter with this id.
+        InvalidLetterStateError: The letter is not ready.
+    """
+    processing_status = await repository.lock_letter_of_user(
+        database_session, letter_id, user_id
+    )
+    if processing_status is None:
+        raise LetterNotFoundError
+    if processing_status != LetterProcessingStatus.READY:
+        raise InvalidLetterStateError(processing_status)
+
+
 async def update_letter(
     database_session: AsyncSession,
     *,

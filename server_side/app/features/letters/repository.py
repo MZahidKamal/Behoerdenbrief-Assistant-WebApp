@@ -8,7 +8,7 @@ is never even loaded (API_DESIGN §2.3).
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 from datetime import date
-from typing import Final
+from typing import Any, Final
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, delete, func, select, update
@@ -250,6 +250,57 @@ async def find_processing_status_of_user(
             Letter.id == letter_id, Letter.user_id == user_id
         )
     )
+
+
+async def lock_letter_of_user(
+    database_session: AsyncSession, letter_id: UUID, user_id: UUID
+) -> str | None:
+    """Lock one letter of this user and read its status.
+
+    The lock lasts until the caller's transaction ends. A second caller and the
+    deletion of the letter wait for it. A new row that only refers to the letter
+    does not wait.
+
+    Args:
+        database_session: The session of the caller.
+        letter_id: The letter.
+        user_id: The user who must own the letter.
+
+    Returns:
+        The status after the wait, or `None` when this user has no letter with
+        this id.
+    """
+    return await database_session.scalar(
+        select(Letter.processing_status)
+        .where(Letter.id == letter_id, Letter.user_id == user_id)
+        # `FOR NO KEY UPDATE`
+        .with_for_update(key_share=True)
+    )
+
+
+async def find_letter_with_source_references(
+    database_session: AsyncSession, letter_id: UUID
+) -> tuple[Letter, list[dict[str, Any]]] | None:
+    """Load a letter and the sources of its explanation for the worker.
+
+    There is no user in the query: the worker knows only the id of a row whose
+    owner was checked when it was saved. Never call it for a request.
+
+    Args:
+        database_session: The session of the worker.
+        letter_id: The letter.
+
+    Returns:
+        The letter and its `source_references`, or `None` when it is gone. The
+        list is empty for a letter without an explanation.
+    """
+    result = await database_session.execute(
+        select(Letter, LetterExplanation.source_references)
+        .outerjoin(LetterExplanation, LetterExplanation.letter_id == Letter.id)
+        .where(Letter.id == letter_id)
+    )
+    row = result.one_or_none()
+    return None if row is None else (row[0], row[1] or [])
 
 
 async def find_explanation_of_user(

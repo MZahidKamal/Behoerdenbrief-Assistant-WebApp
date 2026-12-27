@@ -1,8 +1,50 @@
-"""Errors of the `replies` feature.
+"""Errors of the `replies` feature (API_DESIGN §3.3, §4.6).
 
-They stop the rendering of a letter. No error holds a text of the letter or a
-value of the user (SECURITY §15).
+No error holds a text of the letter or of the chat, or a value of the user
+(SECURITY §15).
 """
+
+from app.core.exceptions import AppException, CommonErrorCode
+from app.features.replies.constants import RepliesErrorCode
+
+
+class InvalidReplyStateError(AppException):
+    """The action does not fit the state of the reply.
+
+    Args:
+        reason: A fixed sentence of our own code. The answer shows it.
+    """
+
+    code = CommonErrorCode.INVALID_STATE
+    status = 409
+    title = "Invalid state"
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(reason)
+
+
+class ChatMessageLimitReachedError(AppException):
+    """The letter has all questions that the plan allows (PRD R-12)."""
+
+    code = RepliesErrorCode.CHAT_MESSAGE_LIMIT_REACHED
+    status = 403
+    title = "Chat message limit reached"
+
+
+class ChatMessageNotFoundError(AppException):
+    """This letter has no such message in this chat (API_DESIGN §2.3)."""
+
+    code = CommonErrorCode.NOT_FOUND
+    status = 404
+    title = "Chat message not found"
+
+
+class ChatKindNotSupportedError(Exception):
+    """No service function answers the questions of this chat."""
+
+    def __init__(self) -> None:
+        """Set a text without any value."""
+        super().__init__("The questions of this chat cannot be answered yet.")
 
 
 class LetterPlaceholderWrongError(Exception):

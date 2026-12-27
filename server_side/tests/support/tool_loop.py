@@ -6,7 +6,7 @@ list of events. So a test sees the order of everything that happened.
 
 import asyncio
 from collections import deque
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass, field
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -49,10 +49,13 @@ class ModelStep:
     Attributes:
         ending: The answer or the error; `None` for a call that never ends.
         seconds: How long the call takes.
+        while_working: What happens elsewhere before the call ends, for example
+            a change of the database by somebody else.
     """
 
     ending: LlmResult | LlmProviderError | None
     seconds: float = 0.0
+    while_working: Callable[[], Awaitable[None]] | None = None
 
 
 def ask_for_tools(*tool_calls: LlmToolCall, seconds: float = 0.0) -> ModelStep:
@@ -142,6 +145,8 @@ class ScriptedModel:
         assert self._steps, "The loop made one model call too many."
         step = self._steps.popleft()
         await asyncio.sleep(step.seconds)
+        if step.while_working is not None:
+            await step.while_working()
         if step.ending is None:
             await asyncio.Event().wait()
         assert step.ending is not None

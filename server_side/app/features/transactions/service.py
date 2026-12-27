@@ -236,6 +236,32 @@ async def check_authority_monthly_limit(
         raise TransactionLimitReachedError
 
 
+async def get_transaction_id_of_letter(
+    database_session: AsyncSession, letter_id: UUID
+) -> UUID:
+    """Get the transaction that pays for the work on a letter.
+
+    Every letter is saved together with its transaction. A letter without one is
+    an error of our data, never a free letter.
+
+    Args:
+        database_session: The session to read with.
+        letter_id: The letter.
+
+    Returns:
+        The transaction id.
+
+    Raises:
+        RuntimeError: The letter has no transaction.
+    """
+    transaction_id = await repository.find_transaction_id_of_letter(
+        database_session, letter_id
+    )
+    if transaction_id is None:
+        raise RuntimeError("The letter has no transaction.")
+    return transaction_id
+
+
 async def get_monthly_usage(
     database_session: AsyncSession, user_id: UUID, now: datetime
 ) -> MonthlyUsage | None:

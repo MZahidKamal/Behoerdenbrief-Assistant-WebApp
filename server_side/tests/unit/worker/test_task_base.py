@@ -25,6 +25,7 @@ from app.worker.task_base import (
     RunAsyncCalledFromEventLoopError,
     TaskTimeLimitExceededError,
     WorkerRuntimeNotStartedError,
+    get_worker_session_factory,
     run_async,
     start_worker_runtime,
     stop_worker_runtime,
@@ -291,6 +292,25 @@ def test_run_async_raises_clear_error_when_runtime_is_not_started() -> None:
     assert _list_event_loop_threads() == []
     with pytest.raises(WorkerRuntimeNotStartedError):
         run_async(_return_event_loop, timeout_seconds=GENEROUS_TIMEOUT_SECONDS)
+
+
+def test_session_factory_is_missing_when_the_runtime_is_not_started() -> None:
+    allure.dynamic.story(WORKER_RUNTIME_STORY)
+
+    with pytest.raises(WorkerRuntimeNotStartedError):
+        get_worker_session_factory()
+
+
+def test_session_factory_uses_the_engine_of_the_runtime(worker_runtime: None) -> None:
+    allure.dynamic.story(WORKER_RUNTIME_STORY)
+
+    # The same engine as `run_async`, so both share one pool of connections.
+    async def get_engine(session: AsyncSession) -> object:
+        return session.bind
+
+    engine = run_async(get_engine, timeout_seconds=GENEROUS_TIMEOUT_SECONDS)
+
+    assert get_worker_session_factory()().bind is engine
 
 
 def test_run_async_raises_clear_error_when_called_from_event_loop(

@@ -25,6 +25,7 @@ from app.features.transactions.models import Transaction
 from app.features.transactions.service import get_monthly_usage
 from app.features.users.constants import AccountStatus
 from app.main import create_app
+from tests.factories.authorities import build_authority
 from tests.factories.letters import build_letter, build_letter_page
 from tests.factories.transactions import build_transaction
 from tests.support.access_tokens import sign_access_token
@@ -34,7 +35,11 @@ from tests.support.authenticated_requests import (
     build_claims,
     save_user,
 )
-from tests.support.database_rows import add_and_flush, save_subscription_of_user
+from tests.support.database_rows import (
+    add_and_flush,
+    save_and_commit_rows,
+    save_subscription_of_user,
+)
 from tests.support.form_requests import FORM_CONTENT_TYPE
 
 LETTERS_ROUTE_PATH = "/api/v1/letters"
@@ -101,6 +106,30 @@ async def save_letter(
         await add_and_flush(session, transaction)
         await add_and_flush(session, build_letter_page(letter.id))
         return letter.id, transaction.transaction_number
+
+
+async def save_ready_letter(
+    engine: AsyncEngine, user_id: UUID, **column_values: object
+) -> UUID:
+    """Save a finished letter of a new authority, with its transaction.
+
+    Args:
+        engine: The engine for the TestDB.
+        user_id: The owner.
+        **column_values: Columns of the letter to set.
+
+    Returns:
+        The letter id.
+    """
+    authority = build_authority()
+    await save_and_commit_rows(engine, authority)
+    letter_id, _ = await save_letter(
+        engine,
+        user_id,
+        LetterProcessingStatus.READY,
+        **({"authority_id": authority.id} | column_values),
+    )
+    return letter_id
 
 
 def with_upload_key(

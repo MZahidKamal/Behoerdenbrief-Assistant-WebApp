@@ -36,6 +36,7 @@ TASK_MODULES = (
     "app.features.billing.tasks",
     "app.features.knowledge.tasks",
     "app.features.letters.tasks",
+    "app.features.replies.tasks",
 )
 
 # The full names of the jobs, because this file cannot import them.
