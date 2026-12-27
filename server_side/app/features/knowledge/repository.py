@@ -735,6 +735,24 @@ async def count_chunks_by_source(
     }
 
 
+async def list_existing_chunk_ids(
+    database_session: AsyncSession, chunk_ids: Collection[UUID]
+) -> set[UUID]:
+    """Tell which chunks still exist, with one query for all.
+
+    Args:
+        database_session: The session of the caller.
+        chunk_ids: The chunks that an answer was based on.
+
+    Returns:
+        The ids that are still in the table.
+    """
+    result = await database_session.scalars(
+        select(KnowledgeChunk.id).where(KnowledgeChunk.id.in_(chunk_ids))
+    )
+    return set(result)
+
+
 # The search (RAG §6.1).
 
 

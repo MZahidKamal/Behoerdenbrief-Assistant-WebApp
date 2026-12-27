@@ -122,7 +122,9 @@ def parse_llm_answer[AnswerType: LlmAnswer](
     try:
         json_value = _read_json(_remove_code_fence(llm_result.text))
         problem = LlmAnswerProblem.WRONG_FORM
-        answer = answer_class.model_validate(_change_texts(json_value, _clean_text))
+        answer = answer_class.model_validate(
+            _change_texts(json_value, clean_model_text)
+        )
     except ValueError, RecursionError:
         answer = None
 
@@ -147,6 +149,23 @@ def restore_answer_brackets[AnswerType: LlmAnswer](answer: AnswerType) -> Answer
     """
     values = _change_texts(answer.model_dump(), restore_angle_brackets)
     return type(answer).model_validate(values)
+
+
+def clean_model_text(text: str) -> str:
+    """Remove from a text of a model what no text may hold.
+
+    `parse_llm_answer` does this for every answer. A tool does it itself for a
+    text in its input.
+
+    Args:
+        text: The text as the model wrote it.
+
+    Returns:
+        The text without control characters and halves of characters. Every
+        line break is a normal one.
+    """
+    text = _SURROGATES.sub("", text)
+    return remove_dangerous_characters(_OTHER_LINE_BREAKS.sub("\n", text))
 
 
 def build_answer_json_schema(answer_class: type[LlmAnswer]) -> Mapping[str, object]:
@@ -199,11 +218,6 @@ def _build_object(pairs: list[tuple[str, object]]) -> dict[str, object]:
 def _refuse_constant(_constant: str) -> NoReturn:
     # Python reads `NaN` and `Infinity`, but they are no JSON.
     raise ValueError("The answer holds a constant that is no JSON.")
-
-
-def _clean_text(text: str) -> str:
-    text = _SURROGATES.sub("", text)
-    return remove_dangerous_characters(_OTHER_LINE_BREAKS.sub("\n", text))
 
 
 def _change_texts(json_value: object, change_text: Callable[[str], str]) -> object:

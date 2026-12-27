@@ -1,17 +1,162 @@
-"""Schemas of the `replies` feature: the answers of the model and their results.
+"""Schemas of the `replies` feature: API answers, and the answers of the model.
 
-First come the checked results, then the forms that the model must write
-(RAG §7.5). `repr` shows no value of them (SECURITY §15).
+First come the API answers (API_DESIGN §4.6), then the checked results of the
+model, and then the forms that the model must write (RAG §7.5). `repr` shows no
+value of them (SECURITY §15).
+
+No API answer has a storage path, the German text, the number that orders the
+messages or a count of tokens: they are internal.
 """
 
+from datetime import date, datetime
 from typing import Annotated
 from uuid import UUID
 
 from pydantic import Field, WithJsonSchema
 
 from app.core.hidden_values_model import HiddenValuesModel
-from app.features.replies.constants import ChatAnswerBasis, GermanLetterPlaceholder
+from app.features.replies.constants import (
+    ChatAnswerBasis,
+    ChatMessageStatus,
+    ChatSenderRole,
+    DeliveryMethod,
+    DocumentStatus,
+    EmailDeliveryStatus,
+    GenerationStatus,
+    GermanLetterPlaceholder,
+    ReplyDocumentErrorCode,
+    ReplyPreviewErrorCode,
+)
 from app.integrations.llm.answers import LlmAnswer
+
+
+class ReplyPreviewResponse(HiddenValuesModel):
+    """The Bengali preview of a reply.
+
+    Attributes:
+        generation_status: The state of the background work.
+        error_code: Why the work failed; only for a failed preview.
+        preview_text: The text, or `None` while there is none.
+        open_questions: What only the user knows; empty without a text.
+        updated_at: When the text changed, or `None` while there is none.
+    """
+
+    generation_status: GenerationStatus
+    error_code: ReplyPreviewErrorCode | None
+    preview_text: str | None
+    open_questions: list[str]
+    updated_at: datetime | None
+
+
+class UsedSourceResponse(HiddenValuesModel):
+    """One official source of an answer.
+
+    Attributes:
+        title: The title when the answer was written.
+        url: The link, or `None` for a source without one.
+        is_still_available: `False` when the source has changed since then or
+            is gone. The app then shows "source updated".
+    """
+
+    title: str
+    url: str | None
+    is_still_available: bool
+
+
+class ReplyChatMessageResponse(HiddenValuesModel):
+    """One message of the reply chat.
+
+    Attributes:
+        id: The message id.
+        sender_role: Who wrote it.
+        message_text: The text, or `None` while the answer is not ready.
+        processing_status: The state of the answer. A question is always ready.
+        preview_was_updated: Whether this answer changed the preview.
+        answer_basis: What a ready answer is based on, else `None`.
+        sources: The official sources of a ready answer.
+        created_at: When the message was sent.
+    """
+
+    id: UUID
+    sender_role: ChatSenderRole
+    message_text: str | None
+    processing_status: ChatMessageStatus
+    preview_was_updated: bool
+    answer_basis: ChatAnswerBasis | None
+    sources: list[UsedSourceResponse]
+    created_at: datetime
+
+
+class ReplyChatResponse(HiddenValuesModel):
+    """The reply chat of a letter.
+
+    Attributes:
+        user_messages_used: The questions of the user in both chats of the
+            letter. They count together.
+        user_message_limit: The limit of the plan, or `None` for a read-only
+            account, which has no plan now.
+        messages: The messages of the reply chat, the oldest first.
+    """
+
+    user_messages_used: int
+    user_message_limit: int | None
+    messages: list[ReplyChatMessageResponse]
+
+
+class ReplyDraftResponse(HiddenValuesModel):
+    """The current draft of the German letter, without its text.
+
+    Attributes:
+        id: The document id.
+        generation_status: The state of the background work.
+        error_code: Why the work failed; only for a failed draft.
+        is_outdated: Whether the preview changed after this draft was asked for.
+        generation_requested_at: When the user asked for this draft.
+    """
+
+    id: UUID
+    generation_status: GenerationStatus
+    error_code: ReplyDocumentErrorCode | None
+    is_outdated: bool
+    generation_requested_at: datetime
+
+
+class ReplyVersionResponse(HiddenValuesModel):
+    """One locked version of the German letter.
+
+    Attributes:
+        id: The document id.
+        version_number: The number, from 1.
+        document_status: `locked`, or `sent` with a sending date.
+        delivery_method: How the user got the version for the first time.
+        locked_at: When this was.
+        email_delivery_status: The state of an email, or `None` without one.
+        sent_on: The sending date that the user entered.
+    """
+
+    id: UUID
+    version_number: int
+    document_status: DocumentStatus
+    delivery_method: DeliveryMethod
+    locked_at: datetime
+    email_delivery_status: EmailDeliveryStatus | None
+    sent_on: date | None
+
+
+class ReplyStateResponse(HiddenValuesModel):
+    """Everything about the reply to one letter (API_DESIGN §4.6).
+
+    Attributes:
+        preview: The preview, or `None` when nobody has asked for one.
+        chat: The reply chat.
+        draft: The current draft, or `None` without one.
+        versions: The locked versions by their number.
+    """
+
+    preview: ReplyPreviewResponse | None
+    chat: ReplyChatResponse
+    draft: ReplyDraftResponse | None
+    versions: list[ReplyVersionResponse]
 
 
 class ReplyPreviewResult(HiddenValuesModel):

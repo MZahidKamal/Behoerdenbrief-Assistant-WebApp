@@ -7,14 +7,20 @@ number has a fixed limit (ARCHITECTURE §7.11, MEMORY D-343):
 - Three failed model calls in all rounds together. So one loop never makes more
   than 6 + 3 = 9 paid model calls.
 - Five tool runs for one answer of the model, one after the other.
+- 60,000 characters of tool results. After that, the model must answer.
 - Ten minutes for everything.
+
+The same call does not run twice: after a run with an output, the model only
+hears that it already has the result.
 
 An integration imports no feature. So the caller gives a recorder that saves
 every model call and every tool call at once: a later error or a rollback of the
 caller never loses the cost.
 
-No transaction is open while a model or a tool works. The loop refuses a session
-that is already in a transaction, and it commits or rolls back after each tool.
+No transaction is open while a model works. The loop refuses a session that is
+already in a transaction. A tool can only read with this session, and the loop
+rolls it back after each tool. What a tool wants to change, it gives back as its
+output, and the caller saves it together with the answer.
 
 A cancelled task goes through at once. The model calls of the round that was
 running are then not saved.
@@ -22,18 +28,16 @@ running are then not saved.
 
 import asyncio
 import contextlib
+import json
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from typing import Final, Protocol, cast
+from typing import Final, Literal, Protocol, cast
 from uuid import uuid4
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.core.database import (
-    commit_and_run_after_commit_callbacks,
-    discard_after_commit_callbacks,
-)
+from app.core.database import allow_only_reading, discard_after_commit_callbacks
 from app.integrations.llm.base import (
     LlmAssistantMessage,
     LlmRequest,
@@ -70,6 +74,9 @@ MAX_TOOL_ROUNDS: Final = 5
 # In all rounds together. One more failed call ends the loop.
 FORGIVEN_FAILED_CALLS: Final = 3
 MAX_TOOL_RUNS_PER_ANSWER: Final = 5
+# The text of all tool results together. It is counted after each round, so the
+# results of one round can go above it. RAG §7.8 has the largest sum.
+MAX_TOOL_RESULT_CHARACTERS: Final = 60_000
 
 # Everything together: model calls, pauses, tools and saving.
 TOOL_LOOP_TIME_LIMIT_SECONDS: Final = 600.0
@@ -85,6 +92,13 @@ class ToolLoopSessionInUseError(Exception):
     This is a mistake in our code: the transaction, and maybe a lock, would
     stay open for minutes while the model works.
     """
+
+
+class RepeatedToolCallOutput(ToolOutput):
+    """What the model gets when it already has the result of the same call."""
+
+    already_answered: Literal[True] = True
+    note: str = "You already have the result of this call. Use it."
 
 
 class ToolLoopRecorder(Protocol):
@@ -173,7 +187,7 @@ async def run_tool_calling_loop[AnswerType](
         step_tools: The tools of the step, at least one.
         scope: For whom the tools work, set by our code.
         resources: With what the tools work. The session must not be in a
-            transaction. The loop commits it after each successful tool.
+            transaction. The tools only read with it.
         recorder: Saves every model call and every tool call. Nobody saves
             them a second time: a final error comes without its saved calls.
         max_tool_rounds: The setting `LLM_MAX_TOOL_ROUNDS`.
@@ -225,6 +239,7 @@ async def run_tool_calling_loop[AnswerType](
             tool_calls_allowed=(
                 round_number <= max_tool_rounds
                 and seconds_left >= MIN_SECONDS_FOR_A_ROUND_WITH_TOOLS
+                and tool_runner.result_characters < MAX_TOOL_RESULT_CHARACTERS
             ),
         )
         successful_runs = tuple(tool_runner.successful_runs)
@@ -309,6 +324,11 @@ class _ToolRunner:
     recorder: ToolLoopRecorder
     end_time: float
     successful_runs: list[SuccessfulToolRun] = field(default_factory=list, repr=False)
+    # Each successful run by its tool name and its input as JSON.
+    runs_by_call: dict[tuple[str, str], SuccessfulToolRun] = field(
+        default_factory=dict, repr=False
+    )
+    result_characters: int = 0
 
     async def run_tools(
         self, tool_calls: tuple[LlmToolCall, ...], round_number: int
@@ -334,7 +354,7 @@ class _ToolRunner:
                 ToolRunResult(output=None, error_code=ToolErrorCode.INVALID_TOOL_INPUT)
             ] * refused_count
 
-        return tuple(
+        tool_results = tuple(
             LlmToolResult(
                 call_id=tool_call.call_id,
                 tool_name=tool_call.tool_name,
@@ -343,6 +363,10 @@ class _ToolRunner:
             )
             for tool_call, run_result in zip(tool_calls, run_results, strict=True)
         )
+        self.result_characters += sum(
+            len(tool_result.content) for tool_result in tool_results
+        )
+        return tool_results
 
     async def _run_one_tool(
         self, tool_call: LlmToolCall, round_number: int
@@ -351,6 +375,24 @@ class _ToolRunner:
         start_time = clock()
         # Without time for one more round, nobody could use the result.
         _require_time_for_a_call(self.end_time - start_time)
+
+        # Only a tool of ours can be in `runs_by_call`, never an invented name.
+        call_key = (
+            tool_call.tool_name,
+            json.dumps(dict(tool_call.tool_input), sort_keys=True),
+        )
+        earlier_run = self.runs_by_call.get(call_key)
+        if earlier_run is not None:
+            logger.info(
+                "The model repeated a tool call",
+                extra={
+                    "tool_name": earlier_run.tool_name,
+                    "tool_round_number": round_number,
+                },
+            )
+            # The model wants this result now, so it is the newest one again.
+            self.successful_runs.append(earlier_run)
+            return ToolRunResult(output=RepeatedToolCallOutput(), error_code=None)
 
         tool = self.step_tools.find_tool(tool_call.tool_name)
         if tool is None:
@@ -367,9 +409,11 @@ class _ToolRunner:
             duration_milliseconds=_count_milliseconds(start_time),
         )
         if tool is not None and run_result.output is not None:
-            self.successful_runs.append(
-                SuccessfulToolRun(tool_name=tool.name, output=run_result.output)
+            successful_run = SuccessfulToolRun(
+                tool_name=tool.name, output=run_result.output
             )
+            self.successful_runs.append(successful_run)
+            self.runs_by_call[call_key] = successful_run
         return run_result
 
     async def _run_known_tool(
@@ -380,13 +424,11 @@ class _ToolRunner:
         time_limit = asyncio.timeout_at(self.end_time)
         try:
             async with time_limit:
-                run_result = await run_tool(
-                    tool, tool_call.tool_input, self.scope, self.resources
-                )
-            if run_result.error_code is None:
-                await commit_and_run_after_commit_callbacks(session)
-            else:
-                await _roll_back(session)
+                with allow_only_reading(session):
+                    run_result = await run_tool(
+                        tool, tool_call.tool_input, self.scope, self.resources
+                    )
+            await _roll_back(session)
         except Exception as error:
             # `llm_tool_calls` has no code for this case, so this line is all
             # that is left. It has no error text and no traceback.

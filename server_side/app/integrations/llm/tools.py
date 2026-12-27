@@ -20,10 +20,11 @@ from enum import StrEnum
 from typing import Any, Final, Literal
 from uuid import UUID
 
-from pydantic import ConfigDict, ValidationError
+from pydantic import ConfigDict, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.date_and_time import Clock
+from app.core.encryption import EncryptionKeys
 from app.core.hidden_values_model import HiddenValuesModel
 from app.core.search_rules import SearchRules
 from app.integrations.embeddings.model import EmbeddingModel
@@ -69,14 +70,30 @@ class ToolScopeMissingError(Exception):
     """
 
 
+class ToolResourceMissingError(Exception):
+    """A tool was started without a resource that it needs.
+
+    This is a mistake in our code too.
+    """
+
+
 class ToolInput(HiddenValuesModel):
     """The base of every tool input. Its fields are what the model can choose."""
 
     model_config = ConfigDict(extra="forbid")
 
 
+# Marks a field of a tool output that only our own code reads, for example
+# `new_text: Annotated[str, HIDDEN_FROM_MODEL]`. Pydantic leaves it out of every
+# JSON, so no model and no MCP client gets it. Use it for no other purpose.
+HIDDEN_FROM_MODEL: Final = Field(exclude=True)
+
+
 class ToolOutput(HiddenValuesModel):
-    """The base of every tool output. It has only what the model needs."""
+    """The base of every tool output: what the model needs.
+
+    A field with `HIDDEN_FROM_MODEL` is only for our own code.
+    """
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -152,6 +169,19 @@ class ToolScope:
             raise ToolScopeMissingError("The scope of the tool has no authority.")
         return self.authority_id
 
+    def require_user_and_letter_ids(self) -> tuple[UUID, UUID]:
+        """Give the user and the letter to a tool that works on a letter.
+
+        Returns:
+            The user id and the letter id, in this order.
+
+        Raises:
+            ToolScopeMissingError: The scope has no user or no letter.
+        """
+        if self.user_id is None or self.letter_id is None:
+            raise ToolScopeMissingError("The scope of the tool has no letter.")
+        return self.user_id, self.letter_id
+
 
 @dataclass(frozen=True, kw_only=True, repr=False)
 class ToolResources:
@@ -161,8 +191,9 @@ class ToolResources:
     forget one. `repr` shows no value at all.
 
     Attributes:
-        database_session: The session of the caller. Its transaction belongs to
-            the caller, so a tool must not wait for a provider while it uses it.
+        database_session: The session of the caller, only for reading. Its
+            transaction belongs to the caller, so a tool must not wait for a
+            provider while it uses it.
         session_factory: Opens sessions for short transactions of the tool. The
             caller must hold no lock and have no uncommitted transaction row
             while a tool runs (MEMORY D-333).
@@ -171,6 +202,8 @@ class ToolResources:
             error when the settings name no usable provider.
         search_rules: The numbers of the search in the official sources.
         search_results_limit: How many chunks a search gives at most.
+        encryption_keys: Reads the texts of the letter; `None` for MCP, which
+            never works on a letter.
     """
 
     database_session: AsyncSession
@@ -179,6 +212,20 @@ class ToolResources:
     build_embedding_model: Callable[[], EmbeddingModel]
     search_rules: SearchRules
     search_results_limit: int
+    encryption_keys: EncryptionKeys | None
+
+    def require_encryption_keys(self) -> EncryptionKeys:
+        """Give the keys to a tool that reads the texts of a letter.
+
+        Returns:
+            The encryption keys.
+
+        Raises:
+            ToolResourceMissingError: The caller gave no keys.
+        """
+        if self.encryption_keys is None:
+            raise ToolResourceMissingError("The tool needs the encryption keys.")
+        return self.encryption_keys
 
 
 # A handler gets the checked input, for whom it works and with what. It calls

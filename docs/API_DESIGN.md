@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.58
+**Document Version:** 0.59
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -954,7 +954,8 @@ Access: User. One response for preview, chat, draft and versions; poll while any
 - For a letter that is not `ready` yet, the response is `200` with `preview: null`, empty `messages`, `draft: null`, empty `versions`.
 - `preview` is `null` if no preview was ever requested (e.g., `reply_needed = false`).
 - `preview.updated_at` is the time when its text changed (`reply_previews.text_changed_at`), and `null` while there is no text.
-- `chat.messages` are oldest first, all messages of the letter (small, limited by plan). The order comes from the column `message_sequence`, because a question and its answer have the same `created_at`. The number itself is never in an answer.
+- `chat.user_messages_used` counts the questions of both chats of the letter, also while the letter is not `ready`. `chat.user_message_limit` is `null` for a read-only account, because it has no plan.
+- `chat.messages` are oldest first, all messages of the reply chat (small, limited by plan). The order comes from the column `message_sequence`, because a question and its answer have the same `created_at`. The number itself is never in an answer.
 - Assistant messages have `answer_basis` (`official_sources`, `letter`, `both`, `not_found`) and `sources` (`title`, `url`, `is_still_available`) of the official sources used (RAG §7.5); user messages have `null` and an empty list. `answer_basis = not_found` → the frontend shows a small "not found in official sources" mark under the answer (PRD R-02).
 - `draft` is `null` when there is no current draft. The German text is never returned as editable text; it is shown only as PDF (PRD R-04, R-05).
 - `draft.is_outdated` is `true` when the text of the Bengali preview changed after the draft generation was requested (`reply_previews.text_changed_at > generation_requested_at`); the frontend warns "generate again", but locking is still allowed (PRD R-05). The column `updated_at` of the table never decides this: a new encryption key and a restart of stuck work change it too (MEMORY D-336).
@@ -1610,3 +1611,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-27 | 0.56 | §1.12: signs of `partner_name`, form and latest value of `expires_at`; §5.9: order, several tokens, expired tokens, what the audit log holds, `404` and `422` (T-287, MEMORY D-229) |
 | 2026-12-27 | 0.57 | §1.12: signs of the texts of an authority and of the title and the text of a knowledge source (MEMORY D-229) |
 | 2026-12-27 | 0.58 | §1.12: `address_line` and `city` refuse invisible signs (T-465, MEMORY D-338) |
+| 2026-12-27 | 0.59 | §4.6: what `user_messages_used` counts, `user_message_limit` is `null` for a read-only account, only the messages of the reply chat (T-251, MEMORY D-344) |

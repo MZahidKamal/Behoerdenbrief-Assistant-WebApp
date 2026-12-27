@@ -161,8 +161,39 @@ def test_real_registry_gives_each_step_exactly_its_tools() -> None:
     # A step that is not in this list has no tool.
     assert tool_names_by_step == {
         PromptStep.AUTHORITY_RECOGNITION: ["list_authorities", "get_authority_details"],
-        PromptStep.REPLY_CHAT_ANSWER: ["search_official_sources"],
-        PromptStep.EXPLANATION_CHAT: ["search_official_sources"],
+        PromptStep.REPLY_CHAT_ANSWER: [
+            "search_official_sources",
+            "get_letter_details",
+            "update_reply_preview",
+        ],
+        # This chat only explains, so it can change nothing.
+        PromptStep.EXPLANATION_CHAT: ["search_official_sources", "get_letter_details"],
+    }
+
+
+def test_chat_tools_show_the_model_only_these_values() -> None:
+    allure.dynamic.story("SECURITY §10a.1")
+    chat_tools = tool_registry.get_step_tools(PromptStep.REPLY_CHAT_ANSWER)
+
+    output_fields = {
+        tool_name: _collect_output_fields(tool)
+        for tool_name in ("get_letter_details", "update_reply_preview")
+        if (tool := chat_tools.find_tool(tool_name)) is not None
+    }
+
+    # No open questions, no quote and no id. The new preview is hidden.
+    assert output_fields == {
+        "get_letter_details": {
+            "GetLetterDetailsToolOutput.summary",
+            "GetLetterDetailsToolOutput.required_actions",
+            "GetLetterDetailsToolOutput.deadline",
+            "GetLetterDetailsToolOutput.reply_needed",
+            "GetLetterDetailsToolOutput.reply_needed_reason",
+            "LetterRequiredAction.action",
+            "LetterRequiredAction.needed_documents",
+            "LetterRequiredAction.due_date",
+        },
+        "update_reply_preview": {"UpdateReplyPreviewToolOutput.updated"},
     }
 
 

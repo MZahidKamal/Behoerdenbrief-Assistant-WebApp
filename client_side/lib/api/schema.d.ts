@@ -969,6 +969,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/letters/{letter_id}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Reply State
+         * @description Show the preview, the chat, the draft and the versions (API_DESIGN §4.6).
+         *
+         *     Access: User, also with a read-only account. The frontend asks again while
+         *     anything is `queued` or `processing`. All parts of one answer are from the
+         *     same moment. For a letter that is not ready, the answer is empty. A letter
+         *     of another user, a deleted letter and an unknown id give the same
+         *     `404 not_found`.
+         *
+         *     `user_messages_used` counts the questions of both chats of the letter.
+         *     `user_message_limit` is `null` for a read-only account.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         current_user: The user who asks.
+         *         database_session: The session of the request.
+         *         session_factory: Opens the transaction that reads.
+         *         clock: Gives the time for the limit of the plan.
+         *         encryption_keys: The keys for the texts.
+         *
+         *     Returns:
+         *         The state of the reply.
+         */
+        get: operations["get_reply_state"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/billing/plans": {
         parameters: {
             query?: never;
@@ -1235,11 +1275,46 @@ export interface components {
             remaining_this_month: number;
         };
         /**
+         * ChatAnswerBasis
+         * @description What a chat answer is based on (RAG §7.5).
+         * @enum {string}
+         */
+        ChatAnswerBasis: "official_sources" | "letter" | "both" | "not_found";
+        /**
+         * ChatMessageStatus
+         * @description The state of the work on a chat answer (DATA_MODEL §11).
+         *
+         *     A message of the user is always `READY`, because nothing works on it.
+         * @enum {string}
+         */
+        ChatMessageStatus: "queued" | "processing" | "ready" | "failed";
+        /**
+         * ChatSenderRole
+         * @description Who wrote a chat message.
+         * @enum {string}
+         */
+        ChatSenderRole: "user" | "assistant";
+        /**
          * Currency
          * @description The currencies of prices and invoices.
          * @enum {string}
          */
         Currency: "EUR";
+        /**
+         * DeliveryMethod
+         * @description How the user got a version for the first time. This locked it.
+         * @enum {string}
+         */
+        DeliveryMethod: "download" | "email";
+        /**
+         * DocumentStatus
+         * @description The state of a German letter: `draft` → `locked` → `sent`, no way back.
+         *
+         *     `LOCKED` means that the user downloaded the letter or got it by email.
+         *     `SENT` means that the user entered the sending date (PRD R-10).
+         * @enum {string}
+         */
+        DocumentStatus: "draft" | "locked" | "sent";
         /**
          * DownloadTokenResponse
          * @description The answer of every route that creates a download token (API_DESIGN §1.8).
@@ -1259,6 +1334,20 @@ export interface components {
              */
             expires_at: string;
         };
+        /**
+         * EmailDeliveryStatus
+         * @description The state of the email with a version (DATA_MODEL §11).
+         *
+         *     There is no `processing`: the row stays `QUEUED` while the email is sent.
+         * @enum {string}
+         */
+        EmailDeliveryStatus: "queued" | "sent" | "failed";
+        /**
+         * GenerationStatus
+         * @description The state of the work on a preview or a German letter (DATA_MODEL §11).
+         * @enum {string}
+         */
+        GenerationStatus: "queued" | "processing" | "ready" | "failed";
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -2076,6 +2165,172 @@ export interface components {
             account_status: "verified";
         };
         /**
+         * ReplyChatMessageResponse
+         * @description One message of the reply chat.
+         *
+         *     Attributes:
+         *         id: The message id.
+         *         sender_role: Who wrote it.
+         *         message_text: The text, or `None` while the answer is not ready.
+         *         processing_status: The state of the answer. A question is always ready.
+         *         preview_was_updated: Whether this answer changed the preview.
+         *         answer_basis: What a ready answer is based on, else `None`.
+         *         sources: The official sources of a ready answer.
+         *         created_at: When the message was sent.
+         */
+        ReplyChatMessageResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            sender_role: components["schemas"]["ChatSenderRole"];
+            /** Message Text */
+            message_text: string | null;
+            processing_status: components["schemas"]["ChatMessageStatus"];
+            /** Preview Was Updated */
+            preview_was_updated: boolean;
+            answer_basis: components["schemas"]["ChatAnswerBasis"] | null;
+            /** Sources */
+            sources: components["schemas"]["UsedSourceResponse"][];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * ReplyChatResponse
+         * @description The reply chat of a letter.
+         *
+         *     Attributes:
+         *         user_messages_used: The questions of the user in both chats of the
+         *             letter. They count together.
+         *         user_message_limit: The limit of the plan, or `None` for a read-only
+         *             account, which has no plan now.
+         *         messages: The messages of the reply chat, the oldest first.
+         */
+        ReplyChatResponse: {
+            /** User Messages Used */
+            user_messages_used: number;
+            /** User Message Limit */
+            user_message_limit: number | null;
+            /** Messages */
+            messages: components["schemas"]["ReplyChatMessageResponse"][];
+        };
+        /**
+         * ReplyDocumentErrorCode
+         * @description Why the work on a German letter failed (API_DESIGN §3.4).
+         * @enum {string}
+         */
+        ReplyDocumentErrorCode: "invalid_llm_output" | "llm_unavailable" | "pdf_rendering_failed" | "internal_error";
+        /**
+         * ReplyDraftResponse
+         * @description The current draft of the German letter, without its text.
+         *
+         *     Attributes:
+         *         id: The document id.
+         *         generation_status: The state of the background work.
+         *         error_code: Why the work failed; only for a failed draft.
+         *         is_outdated: Whether the preview changed after this draft was asked for.
+         *         generation_requested_at: When the user asked for this draft.
+         */
+        ReplyDraftResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            generation_status: components["schemas"]["GenerationStatus"];
+            error_code: components["schemas"]["ReplyDocumentErrorCode"] | null;
+            /** Is Outdated */
+            is_outdated: boolean;
+            /**
+             * Generation Requested At
+             * Format: date-time
+             */
+            generation_requested_at: string;
+        };
+        /**
+         * ReplyPreviewErrorCode
+         * @description Why the work on a Bengali preview failed (API_DESIGN §3.4).
+         *
+         *     `INTERNAL_ERROR` has the same value as in `CommonErrorCode`: the background
+         *     work stores it when no other code fits (MEMORY D-273).
+         * @enum {string}
+         */
+        ReplyPreviewErrorCode: "invalid_llm_output" | "llm_unavailable" | "internal_error";
+        /**
+         * ReplyPreviewResponse
+         * @description The Bengali preview of a reply.
+         *
+         *     Attributes:
+         *         generation_status: The state of the background work.
+         *         error_code: Why the work failed; only for a failed preview.
+         *         preview_text: The text, or `None` while there is none.
+         *         open_questions: What only the user knows; empty without a text.
+         *         updated_at: When the text changed, or `None` while there is none.
+         */
+        ReplyPreviewResponse: {
+            generation_status: components["schemas"]["GenerationStatus"];
+            error_code: components["schemas"]["ReplyPreviewErrorCode"] | null;
+            /** Preview Text */
+            preview_text: string | null;
+            /** Open Questions */
+            open_questions: string[];
+            /** Updated At */
+            updated_at: string | null;
+        };
+        /**
+         * ReplyStateResponse
+         * @description Everything about the reply to one letter (API_DESIGN §4.6).
+         *
+         *     Attributes:
+         *         preview: The preview, or `None` when nobody has asked for one.
+         *         chat: The reply chat.
+         *         draft: The current draft, or `None` without one.
+         *         versions: The locked versions by their number.
+         */
+        ReplyStateResponse: {
+            preview: components["schemas"]["ReplyPreviewResponse"] | null;
+            chat: components["schemas"]["ReplyChatResponse"];
+            draft: components["schemas"]["ReplyDraftResponse"] | null;
+            /** Versions */
+            versions: components["schemas"]["ReplyVersionResponse"][];
+        };
+        /**
+         * ReplyVersionResponse
+         * @description One locked version of the German letter.
+         *
+         *     Attributes:
+         *         id: The document id.
+         *         version_number: The number, from 1.
+         *         document_status: `locked`, or `sent` with a sending date.
+         *         delivery_method: How the user got the version for the first time.
+         *         locked_at: When this was.
+         *         email_delivery_status: The state of an email, or `None` without one.
+         *         sent_on: The sending date that the user entered.
+         */
+        ReplyVersionResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Version Number */
+            version_number: number;
+            document_status: components["schemas"]["DocumentStatus"];
+            delivery_method: components["schemas"]["DeliveryMethod"];
+            /**
+             * Locked At
+             * Format: date-time
+             */
+            locked_at: string;
+            email_delivery_status: components["schemas"]["EmailDeliveryStatus"] | null;
+            /** Sent On */
+            sent_on: string | null;
+        };
+        /**
          * SubscriptionOverviewResponse
          * @description The plan and the usage of the user.
          *
@@ -2166,6 +2421,24 @@ export interface components {
              * Format: date
              */
             resets_on: string;
+        };
+        /**
+         * UsedSourceResponse
+         * @description One official source of an answer.
+         *
+         *     Attributes:
+         *         title: The title when the answer was written.
+         *         url: The link, or `None` for a source without one.
+         *         is_still_available: `False` when the source has changed since then or
+         *             is gone. The app then shows "source updated".
+         */
+        UsedSourceResponse: {
+            /** Title */
+            title: string;
+            /** Url */
+            url: string | null;
+            /** Is Still Available */
+            is_still_available: boolean;
         };
         /**
          * UserAddressResponse
@@ -3458,6 +3731,59 @@ export interface operations {
             };
             /** @description The page is not scanned for malware, or browsers cannot show it. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_reply_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyStateResponse"];
+                };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

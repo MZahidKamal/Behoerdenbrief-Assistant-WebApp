@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.21
+**Document Version:** 2.22
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -2744,13 +2744,14 @@ Total: 465 tasks.
   - Note: The real model claimed things that the user had not said, for example that papers are attached and a form is signed (MEMORY D-340). Version 2 of the prompt had no such claim in 35 previews, so this part of K-124 is closed (T-465, MEMORY D-341).
   - Note: When `reply_needed` is false, for example for a refusal, the app does not offer a preview by itself: `process_letter` enqueues no preview, and the user starts it with his own wish (`POST /letters/{letter_id}/reply/preview`, SCREENS S-12 "Prepare a reply anyway"). Without a wish the German letter only repeats the refusal (MEMORY D-341, K-124). The endpoint has no field for the wish; it comes through the reply chat (T-254), unless a decision changes this
 
-- [ ] **T-251** · `GET /letters/{letter_id}/reply`
+- [x] **T-251** · `GET /letters/{letter_id}/reply`
   - Part: backend
   - Done when: The reply state of API_DESIGN §4.6 (preview, chat with `answer_basis` and `sources` per answer, draft, versions; empty state for letters not ready); API tests
-  - Depends on: T-250
+  - Depends on: T-245, T-246, T-247
   - Read: API_DESIGN §4.6
   - Learn: One read endpoint for a whole screen
   - Note: `preview.updated_at` comes from `text_changed_at`, not from the column `updated_at`. The messages are ordered by `message_sequence`, and this number is never in the answer. `letters.service` imports `replies.service`, so `replies.service` must not import `letters.service`: the reply state needs the letter and gets a module of its own, like `billing/overview_service.py` (MEMORY D-336)
+  - Note: Done on 2026-12-27 before T-250, with T-254. New writers of the reply reuse `select_own_letter_id` (`letters/ownership_service.py`) for the owner, `count_user_messages` (`replies/repository.py`) for the used messages of both chats, and `build_used_sources` (`knowledge/source_reference_service.py`) for `is_still_available`. A failed chat answer has no error code in the answer, because API_DESIGN §4.6 has none (MEMORY D-344)
 
 - [ ] **T-252** · `POST /letters/{letter_id}/reply/preview`
   - Part: backend
@@ -2767,17 +2768,15 @@ Total: 465 tasks.
   - Learn: Context windows in chat
   - Note: Done on 2026-12-26 with T-248 and T-262. The tools themselves come with T-254 (MEMORY D-337)
 
-- [ ] **T-254** · Tools `get_letter_details` and `update_reply_preview`
+- [x] **T-254** · Tools `get_letter_details` and `update_reply_preview`
   - Part: backend
-  - Done when: `features/replies/tools.py`: letter details (summary, actions, deadline, reply needed, open questions) and preview update through `replies.service` with the normal validation, both only for the letter in the scope; registered as `user_scoped`; unit tests
+  - Done when: `features/letters/tools.py`: letter details (summary, actions, deadline, reply needed with its reason); `features/replies/tools.py`: the check of a new preview, which saves nothing and gives it back to our code; both only for the letter in the scope; registered as `user_scoped`; tests on the TestDB
   - Depends on: T-164, T-251
   - Read: RAG §7.8; SECURITY §10a.1; RULES §6a
   - Learn: Tools that read or change the user's own data, and why they must never reach MCP
   - Note: `update_reply_preview` has two required inputs: `preview_text`, the complete new text, and `open_questions`, the complete new list, which may be empty. Without the list, a question that the user has answered would stay open for ever (MEMORY D-337). The input class checks the text with `find_preview_text_problem` and tidies the list with `tidy_open_questions` (`features/replies/reply_preview.py`), never with a copy of them. First turn `&lt;` and `&gt;` back into brackets, as in the answers. A wrong text gives `invalid_tool_input`; there is no new error code. The tool does not set `preview_was_updated` and `ToolScope` gets no chat message id: the chat service sets the mark (T-257, MEMORY D-076)
   - Note: Add both tools to `TOOL_NAMES_BY_STEP`: `get_letter_details` for the letter chat and the reply chat, `update_reply_preview` only for the reply chat. The handlers get `ToolScope` and `ToolResources`, and both definitions have `needs_authority=False` (MEMORY D-333). `tests/unit/test_tool_registry.py` compares the tools of every step with a fixed list
-  - Note: `update_reply_preview` sets `text_changed_at` only when the new text is different from the old one. An update with the same text must not make the draft outdated (MEMORY D-336)
-  - Note: `reply_chat_answer_v2.md` has the main rule of a reply, but no real call has tried it: this needs the tool loop (T-165) and these two tools. So `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1. Try version 2 with invented letters after this task and before T-256 is live: an answer of the user becomes a fact, everything else stays a question (T-465, MEMORY D-341)
-  - Note: The loop commits the session of `ToolResources` after every successful tool, and rolls it back after an error result or an exception. So the handlers do not commit, and a changed preview stays saved also when the loop or the answer fails later. A later change in the same loop replaces it. Decide here what the user sees then. An unexpected exception of a handler ends the loop; a normal problem is an error result (T-165, MEMORY D-343)
+  - Note: Done on 2026-12-27 with T-251. The preview tool saves nothing, and the loop never commits: a tool can only read with the session of `ToolResources`. The new text and questions are hidden fields of the output, which the model never sees. `get_letter_details` gives no open questions. The same call runs once, and 60,000 characters of results end the rounds with tools. What the chat must do with the output is in T-256 (MEMORY D-344)
 
 - [ ] **T-255** · `POST …/reply/chat-messages`
   - Part: backend
@@ -2785,7 +2784,7 @@ Total: 465 tasks.
   - Depends on: T-251, T-205
   - Read: API_DESIGN §4.6; PRD R-02, R-12
   - Learn: Limits and validation for chat
-  - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted. Use the cleaning function of `integrations/llm/prompt_building.py` (still private; this task makes it public), not a second one (MEMORY D-075)
+  - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted. Use `remove_dangerous_characters` of `integrations/llm/prompt_building.py`, not a second function (MEMORY D-075)
   - Note: Save the question and its waiting answer in one transaction, but flush the question first and then the answer. SQLAlchemy does not promise the order of database numbers for several rows of one flush, and `message_sequence` orders the chat. A second click at the same moment breaks the index `uq_letter_chat_messages_open_answer`; the service turns exactly this error into `409 invalid_state`, and then the second question is not saved and not counted (MEMORY D-336)
 
 - [ ] **T-256** · Task `answer_reply_chat_message`
@@ -2800,6 +2799,10 @@ Total: 465 tasks.
   - Note: Use `build_reply_chat_request` and `read_chat_answer`. `earlier_messages` never holds the new message. `known_ids` are the ids of the given knowledge blocks and then the ids of all chunks that `search_official_sources` gave in this run (MEMORY D-337)
   - Note: To decide before the code: the shared background work cannot give its session to the loop. `do_background_work` takes an advisory lock, reads the status row and runs the service function in one open transaction, which `task_base.py` commits only at the end. `run_tool_calling_loop` refuses a session in a transaction. So the loop needs a second session for `ToolResources`, and the service function gets no session factory today. Decide how it gets one. Decide also whether the transaction of the work may stay open for up to 600 seconds while the loop runs; it must hold no lock on the transaction row, or saving the cost fails after 5 seconds (T-165, MEMORY D-343)
   - Note: How to call the loop: `run_tool_calling_loop` with `max_tool_rounds = settings.llm_max_tool_rounds` and a new `TransactionToolLoopRecorder` for each loop, with the session factory, the transaction id, the kind of work and the prompt version. The transaction row is committed before. The function that reads the answer gets the list of the successful tools: the chunk ids are in the outputs of `search_official_sources`, and `preview_was_updated` is true when `update_reply_preview` is in the list. Do not save the calls again, also not those of a final error. The same holds for the recognition, which reads the ids of the listed authorities there (T-165, MEMORY D-343)
+  - Note: Save the new preview here. The last `UpdateReplyPreviewToolOutput` in `tool_runs` has `preview_text` and `open_questions`, cleaned and checked. Save them with the chat answer, its status and `preview_was_updated` in one transaction, only when the preview is still `ready` and belongs to the letter and the user of the scope. So a failed loop changes nothing, and a new run starts from the old preview. Set `text_changed_at` only when the text is different from the stored one, or the draft would look outdated (MEMORY D-336, D-344)
+  - Note: Fill `encryption_keys` of `ToolResources`; without them `get_letter_details` raises an error of our own code. A letter without an explanation or without a ready preview gives `not_found` to the model (MEMORY D-344)
+  - Note: The largest last request is about 274,000 tokens with the default settings (RAG §7.8), of which the history of 10 messages is at most 25,000. Check it again when this task fixes what the request holds, and correct RAG §7.8 when a part is different. The time and the cost of such a request are not measured (MEMORY D-344)
+  - Note: `reply_chat_answer_v2.md` has the main rule of a reply, but no real call has tried it. So `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1. The loop and both tools exist now. Try version 2 with invented letters before this task is live: an answer of the user becomes a fact, everything else stays a question (T-465, MEMORY D-341)
 
 - [ ] **T-257** · Chat answers: basis, sources and preview flag
   - Part: backend
@@ -3057,6 +3060,7 @@ Total: 465 tasks.
   - Read: RAG §1, §7.6; ARCHITECTURE §7.2
   - Learn: Prompts with optional inputs
   - Note: Prompts, builders and checks can do this since T-253 and T-262: give `letter_text=None` to the chat and to the German letter, and an empty preview to the chat. The first message of the user then fills the preview through `update_reply_preview`. The German letter needs a preview, so without one the draft is refused before the call (MEMORY D-337)
+  - Note: Today both chat tools give `not_found` for a composed letter: `get_letter_details` needs an explanation, and `update_reply_preview` needs a ready preview. This task decides how the first preview starts. Until then this sentence of the chat prompt (versions 1 and 2) is wrong: without the block `reply_preview`, the model writes the first complete preview with the tool. Correct the tool or the prompt here (MEMORY D-344)
 
 - [ ] **T-420** · Frontend: letter chat beside the translation
   - Part: frontend
@@ -3814,11 +3818,12 @@ Total: 465 tasks.
 
 - [ ] **T-377** · Deploy workflow
   - Part: other
-  - Done when: `deploy.yml` on `main`: E2E (with `supabase start`), migrations, seed, then the Render and Netlify deploy hooks
+  - Done when: `deploy.yml` on `main`: E2E (with `supabase start`), stop the workers, migrations with a `lock_timeout`, seed, then the Render and Netlify deploy hooks, which start the new code
   - Depends on: T-376, T-366, T-367
   - Read: ARCHITECTURE §13
   - Learn: Continuous deployment with gates
   - Note: `migrations/env.py` reads the URL through the settings (T-037). The migrate job sets `DATABASE_URL` to the `PRODUCTION_DATABASE_URL` secret and also sets the other required settings (`APP_ENV`, `FRONTEND_BASE_URL`, `CORS_ALLOWED_ORIGINS`), or the settings check stops Alembic
+  - Note: Decided by the reviewer, needed before the launch: stop the workers, then migrate, then start the new code. After a migration with a new required column, an old worker cannot write its token rows any more. `migrations/env.py` sets no `lock_timeout` today; this task adds one, so a migration that waits for a lock ends with an error and does not block the app (MEMORY D-344)
 
 - [ ] **T-378** · First production deploy and smoke test
   - Part: other
@@ -4097,3 +4102,4 @@ Total: 465 tasks.
 | 2026-12-27 | 2.19 | Note in T-250: no preview by itself when no reply is needed, the user starts it (MEMORY D-341) |
 | 2026-12-27 | 2.20 | T-153 and T-161 done (one package with leftovers of T-465, MEMORY D-342), both with a corrected "Done when" and "Depends on"; T-151 now depends on T-153; Notes in T-151 (what is left for the second provider), T-166 (change of the model in a loop), T-219 (missing token counts, new worst time) and T-354 (the word "ফি") |
 | 2026-12-27 | 2.21 | T-165 and T-166 done (one package, MEMORY D-343); Notes in T-219 (paid calls after a cancel, fewer paid calls, closed connection, new worst time), T-254 (commit after each tool), T-256 (session for the loop, how to call it), T-325 and T-326 (incomplete token counts) |
+| 2026-12-27 | 2.22 | T-251 and T-254 done (one package, MEMORY D-344), T-251 with corrected "Depends on", T-254 with a corrected "Done when"; T-377: the workers stop before the migrations, `lock_timeout`; Notes in T-255 (name of the cleaning function), T-256 (saves the preview, keys, largest request, version 2 of the prompt) and T-419 (first preview of a composed letter) |

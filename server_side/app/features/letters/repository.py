@@ -6,8 +6,9 @@ is never even loaded (API_DESIGN §2.3).
 """
 
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date
+from typing import Final
 from uuid import UUID
 
 from sqlalchemy import ColumnElement, delete, func, select, update
@@ -20,7 +21,12 @@ from app.features.letters.constants import (
     LetterPageContentType,
     LetterProcessingStatus,
 )
-from app.features.letters.models import Letter, LetterPage
+from app.features.letters.models import Letter, LetterExplanation, LetterPage
+
+# The date of the user counts before the one of the AI (PRD E-07).
+_EFFECTIVE_DEADLINE: Final = func.coalesce(
+    Letter.user_deadline, Letter.extracted_deadline
+)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -29,6 +35,21 @@ class NewLetterPage:
 
     storage_path: str
     content_type: LetterPageContentType
+
+
+@dataclass(frozen=True, kw_only=True)
+class ExplanationWithLetterFacts:
+    """The explanation of a letter with two facts that the letter itself has.
+
+    Attributes:
+        explanation: The row with its encrypted values.
+        effective_deadline: The date of the user, else the one of the AI.
+        reply_needed: Whether the letter wants a reply.
+    """
+
+    explanation: LetterExplanation = field(repr=False)
+    effective_deadline: date | None
+    reply_needed: bool | None
 
 
 async def add_uploaded_letter(
@@ -211,6 +232,55 @@ async def find_letter_of_user(
     )
 
 
+async def find_processing_status_of_user(
+    database_session: AsyncSession, letter_id: UUID, user_id: UUID
+) -> str | None:
+    """Read only the status of one letter of this user.
+
+    Args:
+        database_session: The session of the caller.
+        letter_id: The letter.
+        user_id: The user who asks.
+
+    Returns:
+        The status, or `None` when this user has no letter with this id.
+    """
+    return await database_session.scalar(
+        select(Letter.processing_status).where(
+            Letter.id == letter_id, Letter.user_id == user_id
+        )
+    )
+
+
+async def find_explanation_of_user(
+    database_session: AsyncSession, letter_id: UUID, user_id: UUID
+) -> ExplanationWithLetterFacts | None:
+    """Load the explanation of one letter of this user.
+
+    One query checks both ids and reads both tables, so the values fit.
+
+    Args:
+        database_session: The session of the caller.
+        letter_id: The letter.
+        user_id: The user who must own the letter.
+
+    Returns:
+        The explanation, still encrypted, or `None` when the letter has none or
+        belongs to another user.
+    """
+    result = await database_session.execute(
+        select(LetterExplanation, _EFFECTIVE_DEADLINE, Letter.reply_needed)
+        .join(Letter, Letter.id == LetterExplanation.letter_id)
+        .where(Letter.id == letter_id, Letter.user_id == user_id)
+    )
+    row = result.one_or_none()
+    if row is None:
+        return None
+    return ExplanationWithLetterFacts(
+        explanation=row[0], effective_deadline=row[1], reply_needed=row[2]
+    )
+
+
 async def set_user_deadline_of_ready_letter(
     database_session: AsyncSession,
     *,
@@ -262,11 +332,9 @@ async def list_locked_deadlines_after(
     Returns:
         The valid deadline of each letter, by the letter id.
     """
-    # The date of the user counts before the one of the AI (PRD E-07).
-    effective_deadline = func.coalesce(Letter.user_deadline, Letter.extracted_deadline)
     result = await database_session.execute(
-        select(Letter.id, effective_deadline)
-        .where(Letter.user_id == user_id, effective_deadline > day)
+        select(Letter.id, _EFFECTIVE_DEADLINE)
+        .where(Letter.user_id == user_id, _EFFECTIVE_DEADLINE > day)
         # Always the same order, so two transactions never wait for each other.
         .order_by(Letter.id)
         # `FOR KEY SHARE`
