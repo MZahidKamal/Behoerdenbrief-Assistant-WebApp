@@ -30,6 +30,10 @@ from app.features.letters.letter_text_comparison import (
     is_number_in_letter_text,
     remove_spaces,
 )
+from app.features.replies.attachment_claims import (
+    claims_attachment,
+    count_preview_attachments,
+)
 from app.features.replies.constants import (
     GERMAN_LETTER_MAX_OUTPUT_TOKENS,
     GERMAN_LETTER_TEMPERATURE,
@@ -47,6 +51,7 @@ from app.features.replies.letter_facts import (
     has_invented_date,
     read_known_facts,
 )
+from app.features.replies.reply_preview import build_open_question_blocks
 from app.features.replies.schemas import GermanLetterAnswer, GermanLetterResult
 from app.features.replies.template_phrases import remove_template_phrases
 from app.integrations.llm.answers import (
@@ -84,6 +89,7 @@ def build_german_letter_request(
     letter_text: str | None,
     knowledge_blocks: Sequence[KnowledgeBlock],
     reply_preview: str,
+    open_questions: Sequence[str],
     prompt_file: PromptFile,
 ) -> LlmRequest:
     """Build the request that writes the German subject and body.
@@ -94,6 +100,8 @@ def build_german_letter_request(
         knowledge_blocks: The chunks of the explanation; empty when there are
             none.
         reply_preview: The current Bengali preview.
+        open_questions: What the user has not answered yet. The letter must say
+            nothing about it.
         prompt_file: The loaded prompt of the step `german_letter`.
 
     Returns:
@@ -108,6 +116,7 @@ def build_german_letter_request(
             *build_optional_text_blocks(DataBlockName.LETTER_TEXT, letter_text),
             *knowledge_blocks,
             TextBlock(block_name=DataBlockName.REPLY_PREVIEW, text=reply_preview),
+            *build_open_question_blocks(open_questions),
         ]
     )
     return LlmRequest(
@@ -173,8 +182,8 @@ def check_german_letter_answer(
 
     Raises:
         LlmAnswerInvalidError: A text is missing or too long, or it holds a
-            Bengali sign, a wrong placeholder, a reference number, or a date or
-            an amount that no source has.
+            Bengali sign, a wrong placeholder, a reference number, or a date, an
+            amount or an attachment that no source has.
     """
     subject = _tidy_german_text(answer.subject)
     body_texts = [_tidy_german_text(text) for text in answer.body_paragraphs]
@@ -210,6 +219,8 @@ def check_german_letter_answer(
         raise LlmAnswerInvalidError(LlmAnswerProblem.MISSING_TEXT)
     if len(body_paragraphs) > MAX_GERMAN_BODY_PARAGRAPHS:
         raise LlmAnswerInvalidError(LlmAnswerProblem.TOO_MANY_VALUES)
+    if _has_invented_attachment(subject, body_paragraphs, attachments, reply_preview):
+        raise LlmAnswerInvalidError(LlmAnswerProblem.INVENTED_ATTACHMENT)
 
     printed_text = "\n".join((subject, *body_paragraphs, *attachments))
     return GermanLetterResult(
@@ -261,6 +272,22 @@ def _check_limits(
         raise LlmAnswerInvalidError(LlmAnswerProblem.TOO_LONG)
     if len(attachments) > MAX_GERMAN_ATTACHMENTS:
         raise LlmAnswerInvalidError(LlmAnswerProblem.TOO_MANY_VALUES)
+
+
+def _has_invented_attachment(
+    subject: str,
+    body_paragraphs: Sequence[str],
+    attachments: Sequence[str],
+    reply_preview: str,
+) -> bool:
+    known_count = count_preview_attachments(reply_preview)
+    if len(attachments) > known_count:
+        return True
+    # With one known document, a sentence about it is right.
+    return known_count == 0 and (
+        claims_attachment(subject, is_subject=True)
+        or any(map(claims_attachment, body_paragraphs))
+    )
 
 
 def _find_problem(

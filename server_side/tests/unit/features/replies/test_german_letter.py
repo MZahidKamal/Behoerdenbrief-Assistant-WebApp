@@ -213,7 +213,13 @@ async def test_invented_value_in_a_removed_closing_still_refuses_the_letter() ->
         ({"body_paragraphs": ["a"] * 41}, LlmAnswerProblem.TOO_MANY_VALUES),
         ({"body_paragraphs": ["a\n" * 41]}, LlmAnswerProblem.TOO_MANY_VALUES),
         ({"attachments": []}, None),
-        ({"attachments": ["a"] * 20 + [" "]}, None),
+        (
+            {
+                "reply_preview": "ভাড়া ৪৫০ ইউরো\nসংযুক্তি:" + "\n- নথি" * 20,
+                "attachments": ["a"] * 20 + [" "],
+            },
+            None,
+        ),
         ({"attachments": ["a"] * 21}, LlmAnswerProblem.TOO_MANY_VALUES),
         ({"attachments": ["a" * 200]}, None),
         ({"attachments": ["a" * 201]}, LlmAnswerProblem.TOO_LONG),
@@ -458,6 +464,7 @@ def test_german_letter_request_has_the_blocks_in_their_order(
         letter_text=letter_text,
         knowledge_blocks=[source] if has_letter else [],
         reply_preview="চিঠি <ক>",
+        open_questions=["এক <?>", "দুই?"] if has_letter else [],
         prompt_file=prompt_file,
     )
 
@@ -466,7 +473,8 @@ def test_german_letter_request_has_the_blocks_in_their_order(
         message_text = (
             "<letter_text>\nBrief &lt;A&gt;\n</letter_text>\n"
             f'<knowledge id="{CHUNK_ID}" title="Quelle">\nText &lt;1&gt;\n'
-            f"</knowledge>\n{message_text}"
+            f"</knowledge>\n{message_text}\n"
+            "<open_questions>\n- এক &lt;?&gt;\n- দুই?\n</open_questions>"
         )
     assert request.messages == (
         LlmUserMessage(parts=(LlmTextPart(text=message_text),)),
@@ -486,6 +494,7 @@ def test_german_letter_request_needs_a_preview() -> None:
             letter_text="Brief",
             knowledge_blocks=[],
             reply_preview=" \n",
+            open_questions=[],
             prompt_file=load_prompt_file(PromptStep.GERMAN_LETTER, 1),
         )
 

@@ -46,6 +46,7 @@ from app.integrations.llm.prompt_building import (
     DataBlockName,
     KnowledgeBlock,
     TextBlock,
+    build_optional_text_blocks,
     build_user_message_text,
 )
 from app.integrations.llm.prompt_files import PromptFile
@@ -165,3 +166,16 @@ def tidy_open_questions(questions: Sequence[str]) -> tuple[str, ...]:
         cut_text(question, MAX_OPEN_QUESTION_CHARACTERS, "reply_preview.open_question")
         for question in different_questions[:MAX_OPEN_QUESTIONS]
     )
+
+
+def build_open_question_blocks(open_questions: Sequence[str]) -> tuple[TextBlock, ...]:
+    """Build the block of the open questions for a later step.
+
+    Args:
+        open_questions: The current list; empty when nothing is open.
+
+    Returns:
+        One block with one question on each line, or no block.
+    """
+    question_lines = "\n".join(f"- {question}" for question in open_questions)
+    return build_optional_text_blocks(DataBlockName.OPEN_QUESTIONS, question_lines)

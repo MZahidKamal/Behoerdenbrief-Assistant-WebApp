@@ -29,6 +29,7 @@ async def _find_date_problem(
             reply_preview=reply_preview,
             letter_text=letter_text,
             body_paragraphs=[f"Ich komme am {german_date} zu Ihnen."],
+            attachments=[],
         )
     )
 

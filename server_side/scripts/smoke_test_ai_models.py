@@ -184,7 +184,15 @@ CHUNKS_WITH_QUESTIONS: Final = (
 class CallLog:
     """Counts calls and money, stops before the limits, and keeps the answers."""
 
-    def __init__(self, output_folder: Path) -> None:
+    def __init__(
+        self,
+        output_folder: Path,
+        *,
+        call_limit: int = MAX_CALLS,
+        cost_limit: float = MAX_COST_IN_EUR,
+    ) -> None:
+        self._call_limit = call_limit
+        self._cost_limit = cost_limit
         self._output_folder = output_folder
         self._state_file = output_folder / "budget.json"
         self._reserved_cost = 0.0
@@ -223,8 +231,8 @@ class CallLog:
         """
         spent_cost = self.cost + self._reserved_cost
         if (
-            self.call_count + possible_calls > MAX_CALLS
-            or spent_cost + highest_cost > MAX_COST_IN_EUR
+            self.call_count + possible_calls > self._call_limit
+            or spent_cost + highest_cost > self._cost_limit
         ):
             raise SystemExit(f"Not sent, limit of calls or cost: {name}.")
         self.call_count += possible_calls
@@ -309,15 +317,6 @@ class SmokeTest:
         Returns:
             The answer, not checked yet.
         """
-        input_tokens = len(request.system_prompt) / 2 + sum(
-            len(part.text) if isinstance(part, LlmTextPart) else TOKENS_OF_A_PAGE
-            for message in request.messages
-            if isinstance(message, LlmUserMessage)
-            for part in message.parts
-        )
-
-        def read_cost(result: LlmResult) -> float:
-            return _calculate_cost(result.input_tokens, result.output_tokens)
 
         async def send() -> LlmResult:
             return (await self._llm_client.generate_answer(step, request)).llm_result
@@ -325,10 +324,7 @@ class SmokeTest:
         result = await self._call_log.run(
             name,
             send,
-            # 5,000 more for the schema and the tools.
-            highest_cost=_calculate_cost(
-                input_tokens + 5_000, request.max_output_tokens
-            ),
+            highest_cost=estimate_highest_cost(request),
             read_cost=read_cost,
         )
         counts_mark = "" if result.token_counts_complete else " (not complete)"
@@ -454,6 +450,7 @@ class SmokeTest:
             letter_text=letter.extracted_text,
             knowledge_blocks=(),
             reply_preview=preview.preview_text,
+            open_questions=preview.open_questions,
             prompt_file=load_prompt_file(PromptStep.GERMAN_LETTER, 1),
         )
         german_letter = read_german_letter_answer(
@@ -601,6 +598,59 @@ class SmokeTest:
         )
 
 
+def estimate_highest_cost(request: LlmRequest) -> float:
+    """Work out what one call can cost at most.
+
+    Args:
+        request: The request before it is sent.
+
+    Returns:
+        The cost in EUR when the answer is as long as it may be.
+    """
+    input_tokens = len(request.system_prompt) / 2 + sum(
+        len(part.text) if isinstance(part, LlmTextPart) else TOKENS_OF_A_PAGE
+        for message in request.messages
+        if isinstance(message, LlmUserMessage)
+        for part in message.parts
+    )
+    # 5,000 more for the schema and the tools.
+    return _calculate_cost(input_tokens + 5_000, request.max_output_tokens)
+
+
+def read_cost(result: LlmResult) -> float:
+    """Work out what a finished call has cost.
+
+    Args:
+        result: The answer with its token counts.
+
+    Returns:
+        The cost in EUR.
+    """
+    return _calculate_cost(result.input_tokens, result.output_tokens)
+
+
+def load_settings_for_real_models(timeout_seconds: int) -> Settings:
+    """Load the settings and choose the real provider, for this script only.
+
+    `.env` stays as it is.
+
+    Args:
+        timeout_seconds: The time limit of one call.
+
+    Returns:
+        The changed copy of the settings.
+    """
+    return load_settings(environment_file=None).model_copy(
+        update={
+            "llm_provider": "vertex_gemini",
+            "llm_model_vision": TEXT_MODEL,
+            "llm_model_text": TEXT_MODEL,
+            "llm_timeout_seconds": timeout_seconds,
+            "embedding_model": EMBEDDING_MODEL,
+        }
+    )
+
+
 def _calculate_cost(input_tokens: float, output_tokens: float) -> float:
     return (input_tokens * INPUT_PRICE + output_tokens * OUTPUT_PRICE) / 1e6
 
@@ -622,16 +672,7 @@ async def run_smoke_test(arguments: argparse.Namespace) -> None:
     Args:
         arguments: The arguments of the command line.
     """
-    # The script chooses the real provider itself; `.env` stays as it is.
-    settings = load_settings(environment_file=None).model_copy(
-        update={
-            "llm_provider": "vertex_gemini",
-            "llm_model_vision": TEXT_MODEL,
-            "llm_model_text": TEXT_MODEL,
-            "llm_timeout_seconds": arguments.timeout_seconds,
-            "embedding_model": EMBEDDING_MODEL,
-        }
-    )
+    settings = load_settings_for_real_models(arguments.timeout_seconds)
     configure_logging(settings)
     call_log = CallLog(arguments.output_folder)
     smoke_test = SmokeTest(settings, call_log)
