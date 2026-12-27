@@ -351,6 +351,33 @@ async def get_letter(
     return await _build_letter_details(database_session, letter)
 
 
+async def is_letter_ready(
+    database_session: AsyncSession, *, user_id: UUID, letter_id: UUID
+) -> bool:
+    """Tell whether the work on one letter of a user is finished.
+
+    It loads only the status, so a page can ask often.
+
+    Args:
+        database_session: The session of the caller.
+        user_id: The user who asks.
+        letter_id: The letter.
+
+    Returns:
+        `True` for a letter with the status `ready`.
+
+    Raises:
+        LetterNotFoundError: This user has no letter with this id. The answer
+            does not say whether another user has one (API_DESIGN §2.3).
+    """
+    processing_status = await repository.find_processing_status_of_user(
+        database_session, letter_id, user_id
+    )
+    if processing_status is None:
+        raise LetterNotFoundError
+    return processing_status == LetterProcessingStatus.READY
+
+
 async def update_letter(
     database_session: AsyncSession,
     *,

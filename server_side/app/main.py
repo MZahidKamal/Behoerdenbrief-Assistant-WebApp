@@ -42,6 +42,7 @@ from app.features.downloads.router import router as downloads_router
 from app.features.knowledge.admin_router import router as knowledge_admin_router
 from app.features.letters.router import router as letters_router
 from app.features.mcp_access.admin_router import router as mcp_access_admin_router
+from app.features.replies.router import router as replies_router
 from app.features.users.router import router as users_router
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
 from app.integrations.google_cloud import close_google_cloud_clients
@@ -274,6 +275,7 @@ def create_app() -> FastAPI:
     application.include_router(mcp_access_admin_router, prefix="/api/v1/admin")
     application.include_router(downloads_router, prefix="/api/v1")
     application.include_router(letters_router, prefix="/api/v1")
+    application.include_router(replies_router, prefix="/api/v1")
     application.include_router(billing_router, prefix="/api/v1")
 
     return application
