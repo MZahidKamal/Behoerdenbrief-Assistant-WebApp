@@ -59,6 +59,20 @@ class LlmAnswerEndReason(StrEnum):
     REFUSED = "refused"
     # The model waits for the results of its tool calls.
     TOOL_CALLS_REQUESTED = "tool_calls_requested"
+    # Nobody can use the answer: it is empty or broken, or the provider gave a
+    # reason that we do not know.
+    UNUSABLE = "unusable"
+
+
+class LlmThinkingEffort(StrEnum):
+    """How much a model may think before it answers.
+
+    The thinking is hidden, but we pay for it. The names are our own: every
+    provider translates them into its own setting.
+    """
+
+    LOW = "low"
+    MEDIUM = "medium"
 
 
 class LlmProviderError(Exception):
@@ -146,18 +160,21 @@ class LlmToolDefinition:
 class LlmToolCall:
     """The wish of the model to run one tool.
 
-    All three values come from the model and can hold text of a letter, so
-    `repr` hides them.
+    All values come from the model and can hold text of a letter, so `repr`
+    hides them.
 
     Attributes:
         call_id: Connects the call with its result. It is unique in a request.
         tool_name: The tool that the model wants. It can be an invented name.
         tool_input: The input that the model wrote. Nobody has checked it yet.
+        provider_signature: Some models sign a call and want the signature back
+            with it in the next request. Our code never reads it.
     """
 
     call_id: str = field(repr=False)
     tool_name: str = field(repr=False)
     tool_input: Mapping[str, object] = field(repr=False)
+    provider_signature: bytes | None = field(default=None, repr=False)
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -225,7 +242,8 @@ class LlmRequest:
         temperature: How freely the model chooses its words, from 0 to 1. Low
             values give nearly the same answer each time.
         max_output_tokens: The largest number of tokens that the model may
-            write. It limits the cost.
+            write, its hidden thinking included. It limits the cost.
+        thinking_effort: How much the model may think before it answers.
         tools: The tools of the step. They stay in the request in the last
             round, because the earlier calls name them.
         tool_calls_allowed: Whether the model may ask for a tool now. `False`
@@ -237,6 +255,7 @@ class LlmRequest:
     answer_json_schema: Mapping[str, object] | None
     temperature: float
     max_output_tokens: int
+    thinking_effort: LlmThinkingEffort = LlmThinkingEffort.LOW
     tools: tuple[LlmToolDefinition, ...] = ()
     tool_calls_allowed: bool = False
 
@@ -309,6 +328,9 @@ class LlmResult:
         tool_calls: The tools that the model asks for. Filled exactly when
             `end_reason` is `TOOL_CALLS_REQUESTED`. A provider never returns a
             call that the output limit cut off: its input could be half.
+        token_counts_complete: `False` when the provider left out a count or
+            its counts do not fit together. Then the real number can be higher
+            than the two counts here, and a missing count is 0.
     """
 
     text: str = field(repr=False)
@@ -316,6 +338,7 @@ class LlmResult:
     output_tokens: int
     end_reason: LlmAnswerEndReason
     tool_calls: tuple[LlmToolCall, ...] = ()
+    token_counts_complete: bool = True
 
     def __post_init__(self) -> None:
         tool_calls_expected = self.end_reason == LlmAnswerEndReason.TOOL_CALLS_REQUESTED

@@ -4,8 +4,10 @@ import asyncio
 
 import allure
 import pytest
+from pydantic import SecretStr
 
 from app.core.config import InvalidSettingsError, Settings, load_settings
+from app.integrations.google_cloud import GoogleCloudAccess
 from app.integrations.llm import client as client_module
 from app.integrations.llm.base import (
     LlmAnswerEndReason,
@@ -24,6 +26,11 @@ from app.integrations.llm.client import (
 )
 from app.integrations.llm.prompt_files import PromptStep
 from app.integrations.llm.providers.fake import FakeLlmProvider
+from tests.support.fake_google_cloud import (
+    PROJECT_ID,
+    build_access,
+    build_credentials_text,
+)
 from tests.support.llm_tool_messages import create_tool_request
 
 pytestmark = [allure.feature("server")]
@@ -69,13 +76,16 @@ def _create_client(provider: LlmProvider, *, timeout_seconds: float = 60) -> Llm
 
 
 def _build_settings(**changed_values: object) -> Settings:
-    # The four values are always set here, so the environment of this computer
+    # These values are always set here, so the environment of this computer
     # cannot change a test.
     llm_values: dict[str, object] = {
         "llm_provider": "fake",
         "llm_model_vision": VISION_MODEL_NAME,
         "llm_model_text": TEXT_MODEL_NAME,
         "llm_timeout_seconds": 60,
+        "google_cloud_project": None,
+        "google_cloud_location": None,
+        "google_cloud_credentials_json": None,
     }
     return load_settings(environment_file=None).model_copy(
         update=llm_values | changed_values
@@ -265,8 +275,47 @@ def test_build_llm_client_names_only_the_missing_settings(
     assert str(raised.value) == expected_message
 
 
-def test_build_llm_client_refuses_the_provider_that_does_not_exist_yet() -> None:
+def test_build_llm_client_needs_google_cloud_only_for_the_real_provider() -> None:
     allure.dynamic.story(SETTINGS_STORY)
 
-    with pytest.raises(InvalidSettingsError, match="vertex_gemini is not available"):
+    # The fake starts without them.
+    build_llm_client(_build_settings())
+
+    with pytest.raises(InvalidSettingsError) as raised:
         build_llm_client(_build_settings(llm_provider="vertex_gemini"))
+
+    assert str(raised.value) == (
+        "Missing settings: GOOGLE_CLOUD_PROJECT, GOOGLE_CLOUD_LOCATION, "
+        "GOOGLE_CLOUD_CREDENTIALS_JSON."
+    )
+
+
+async def test_build_llm_client_uses_the_location_of_the_text_models(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story("SECURITY §9.2")
+
+    # Arrange: record the access that the provider asks a client for.
+    used_accesses: list[GoogleCloudAccess] = []
+
+    def refuse_client(access: GoogleCloudAccess) -> None:
+        used_accesses.append(access)
+        raise TimeoutError
+
+    monkeypatch.setattr(client_module, "get_google_cloud_client", refuse_client)
+    client = build_llm_client(
+        _build_settings(
+            llm_provider="vertex_gemini",
+            google_cloud_project=SecretStr(PROJECT_ID),
+            google_cloud_credentials_json=SecretStr(build_credentials_text()),
+            google_cloud_location="eu",
+            embedding_location="europe-west4",
+        )
+    )
+
+    # Act
+    with pytest.raises(LlmProviderUnavailableError):
+        await client.generate_answer(PromptStep.TRANSLATION, create_tool_request())
+
+    # Assert
+    assert used_accesses == [build_access("eu")]

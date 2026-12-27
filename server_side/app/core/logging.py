@@ -54,6 +54,15 @@ PYPDF_LOGGER_NAME = "pypdf"
 # broken form can repeat bytes of the request, so of a letter (SECURITY §15).
 FORM_PARSER_LOGGER_NAME = "python_multipart"
 
+# The packages of Google. Their lines can hold the project id, the address of
+# the service account and parts of a request or an answer, so of a letter
+# (SECURITY §13, §15). Our providers say in their own words what went wrong.
+GOOGLE_LOGGER_NAMES = ("google", "google_genai")
+
+# The HTTP packages under them. At INFO and DEBUG they write the full address of
+# a request, and the project id is a part of it.
+GOOGLE_HTTP_LOGGER_NAMES = ("httpx2", "httpcore2", "urllib3")
+
 # The key of a letter upload in the query of `GET /letters` (SECURITY §12).
 UPLOAD_KEY_QUERY_PATTERN = re.compile(r"([?&]upload_key=)[^&\s]*")
 
@@ -410,3 +419,8 @@ def configure_logging(settings: Settings) -> None:
     # libraries use no level above ERROR, so this turns their lines off.
     logging.getLogger(PYPDF_LOGGER_NAME).setLevel(logging.CRITICAL)
     logging.getLogger(FORM_PARSER_LOGGER_NAME).setLevel(logging.CRITICAL)
+
+    # The same for Google. urllib3 also warns with the address of a request, so
+    # its limit is as high as the one of the Google packages.
+    for logger_name in GOOGLE_LOGGER_NAMES + GOOGLE_HTTP_LOGGER_NAMES:
+        logging.getLogger(logger_name).setLevel(logging.CRITICAL)

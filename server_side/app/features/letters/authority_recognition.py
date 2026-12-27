@@ -41,6 +41,7 @@ from app.integrations.llm.base import (
     LlmRequest,
     LlmResult,
     LlmTextPart,
+    LlmThinkingEffort,
     LlmToolDefinition,
     LlmUserMessage,
 )
@@ -93,6 +94,7 @@ def build_authority_recognition_request(
         answer_json_schema=build_answer_json_schema(AuthorityRecognitionAnswer),
         temperature=AUTHORITY_RECOGNITION_TEMPERATURE,
         max_output_tokens=AUTHORITY_RECOGNITION_MAX_OUTPUT_TOKENS,
+        thinking_effort=LlmThinkingEffort.LOW,
         tools=tuple(tools),
         tool_calls_allowed=True,
     )

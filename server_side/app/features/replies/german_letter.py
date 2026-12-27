@@ -60,6 +60,7 @@ from app.integrations.llm.base import (
     LlmRequest,
     LlmResult,
     LlmTextPart,
+    LlmThinkingEffort,
     LlmUserMessage,
 )
 from app.integrations.llm.prompt_building import (
@@ -115,6 +116,7 @@ def build_german_letter_request(
         answer_json_schema=build_answer_json_schema(GermanLetterAnswer),
         temperature=GERMAN_LETTER_TEMPERATURE,
         max_output_tokens=GERMAN_LETTER_MAX_OUTPUT_TOKENS,
+        thinking_effort=LlmThinkingEffort.LOW,
     )
 
 

@@ -29,6 +29,7 @@ from app.core.database import (
     create_session_factory,
     discard_after_commit_callbacks,
 )
+from app.integrations.google_cloud import close_google_cloud_clients
 
 EVENT_LOOP_THREAD_NAME = "worker-event-loop"
 
@@ -276,7 +277,10 @@ async def _end_work_and_close_connections(engine: AsyncEngine) -> None:
         work.cancel()
     await asyncio.gather(*left_over_work, return_exceptions=True)
 
-    await engine.dispose()
+    try:
+        await close_google_cloud_clients()
+    finally:
+        await engine.dispose()
 
     # The loop starts helper threads, for example for `asyncio.to_thread`.
     await asyncio.get_running_loop().shutdown_default_executor()

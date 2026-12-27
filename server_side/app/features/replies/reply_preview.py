@@ -39,6 +39,7 @@ from app.integrations.llm.base import (
     LlmRequest,
     LlmResult,
     LlmTextPart,
+    LlmThinkingEffort,
     LlmUserMessage,
 )
 from app.integrations.llm.prompt_building import (
@@ -88,6 +89,7 @@ def build_reply_preview_request(
         answer_json_schema=build_answer_json_schema(ReplyPreviewAnswer),
         temperature=REPLY_PREVIEW_TEMPERATURE,
         max_output_tokens=REPLY_PREVIEW_MAX_OUTPUT_TOKENS,
+        thinking_effort=LlmThinkingEffort.LOW,
     )
 
 

@@ -65,6 +65,7 @@ from app.integrations.llm.base import (
     LlmRequest,
     LlmResult,
     LlmTextPart,
+    LlmThinkingEffort,
     LlmUserMessage,
 )
 from app.integrations.llm.prompt_building import (
@@ -108,6 +109,7 @@ def build_letter_explanation_request(
         answer_json_schema=build_answer_json_schema(LetterExplanationAnswer),
         temperature=EXPLANATION_TEMPERATURE,
         max_output_tokens=EXPLANATION_MAX_OUTPUT_TOKENS,
+        thinking_effort=LlmThinkingEffort.LOW,
     )
 
 
