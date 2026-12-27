@@ -131,8 +131,8 @@ class Letter(Base):
             unique=True,
             postgresql_where=text("upload_key IS NOT NULL"),
         ),
-        # `id` alone is unique already. The foreign key of the header versions
-        # needs the pair (MEMORY D-334).
+        # `id` alone is unique already. The foreign keys of the header versions
+        # and of the reminders need the pair (MEMORY D-334, D-228).
         UniqueConstraint("id", "user_id", name="uq_letters_id_user_id"),
     )
 
