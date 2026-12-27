@@ -194,6 +194,65 @@ def test_day_that_does_not_exist_is_no_bengali_date(
     assert find_bengali_dates(unicodedata.normalize("NFC", text)) == expected_dates
 
 
+@pytest.mark.parametrize(
+    ("preview", "german_date", "expected_problem"),
+    [
+        ("মে ৩০ দিনের মধ্যে", "30.05.2027", INVENTED),
+        ("মে ৪ সপ্তাহ", "04.05.2027", INVENTED),
+        ("মে ২ মাস", "02.05.2027", INVENTED),
+        ("মে ১ বছরের জন্য", "01.05.2027", INVENTED),
+        ("মে ১০ কর্মদিবসের মধ্যে", "10.05.2027", INVENTED),
+        ("মে ২ ঘণ্টা", "02.05.2027", INVENTED),
+        ("মে ২ ঘন্টা", "02.05.2027", INVENTED),
+        ("মে ৫ মিনিট", "05.05.2027", INVENTED),
+        ("মে ৩০%", "30.05.2027", INVENTED),
+        ("মে ৩০ শতাংশ", "30.05.2027", INVENTED),
+        ("মে ৩ কপি", "03.05.2027", INVENTED),
+        ("মে ১০:৩০", "10.05.2027", INVENTED),
+        # The unit belongs to both numbers of a range.
+        ("মে ৫-৭ দিনের মধ্যে", "05.05.2027", INVENTED),
+        ("মে ৫-৭ দিনের মধ্যে", "07.05.2027", INVENTED),
+        ("মে ৫ থেকে ৭ সপ্তাহ", "05.05.2027", INVENTED),
+        # These are still dates; the city Dinajpur starts like the word for day.
+        ("মে ৫ তারিখে", "05.05.2027", None),
+        ("মে ৫-৭ তারিখে", "05.05.2027", None),
+        ("মে ৫ দিনাজপুরে", "05.05.2027", None),
+        ("মে ৫: অফিসে যাব", "05.05.2027", None),
+        ("মে ৫, ৩০ দিনের মধ্যে", "05.05.2027", None),
+        ("৫ মে ৩০ দিনের মধ্যে", "05.05.2027", None),
+    ],
+    ids=[
+        "days",
+        "weeks",
+        "months",
+        "years",
+        "working_days",
+        "hours",
+        "hours_other_spelling",
+        "minutes",
+        "percent_sign",
+        "percent_word",
+        "copies",
+        "time",
+        "range_of_days_first_number",
+        "range_of_days_last_number",
+        "range_with_a_word",
+        "word_for_date",
+        "range_with_the_word_for_date",
+        "city",
+        "colon",
+        "unit_after_a_comma",
+        "day_first",
+    ],
+)
+async def test_number_before_a_unit_is_no_day_of_the_month(
+    preview: str, german_date: str, expected_problem: LlmAnswerProblem | None
+) -> None:
+    allure.dynamic.story(CHECK_STORY)
+
+    assert await _find_date_problem(preview, german_date) == expected_problem
+
+
 async def test_bengali_date_counts_only_in_the_preview() -> None:
     allure.dynamic.story(CHECK_STORY)
 

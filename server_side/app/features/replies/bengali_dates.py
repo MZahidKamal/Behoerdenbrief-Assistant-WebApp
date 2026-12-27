@@ -45,13 +45,17 @@ _DAY_ENDING: Final = f"{_ENDING_WORD}?"
 _MONTH_ENDING: Final = "(?:ের|র|ে|তে|ই)?(?![\u0980-\u09ff])"
 # In "৫ মে ২০০০ ইউরো" the last number is an amount.
 _NO_YEAR_AFTER: Final = "(?![0-9]|[.,][0-9]| ?(?:€|eur|ইউরো))"
-# In "মে ৫ ইউরো", "মে ৫টি" and "মে ৫ জন" the number is no day.
-_NO_DAY_AFTER: Final = "(?![0-9]|[.,][0-9]| ?(?:€|eur|ইউরো|টা|টি|জন))"
+# "৫-৭ মে" and "৫ই থেকে ৭ই মে"
+_RANGE_SIGN: Final = " ?(?:[-–—]|থেকে) ?"
+# "দিনের" and "মাসে", but not the city "দিনাজপুর".
+_UNIT_WORD: Final = f"(?:দিন|কর্মদিবস|সপ্তাহ|মাস|বছর|ঘণ্টা|ঘন্টা|মিনিট|শতাংশ|কপি){_MONTH_ENDING}"
+_UNIT: Final = f"(?:€|%|eur|ইউরো|টা|টি|জন|{_UNIT_WORD})"
+# In "মে ৫ ইউরো", "মে ৫টি", "মে ৩০ দিন", "মে ৫-৭ দিন" and "মে ১০:৩০" the
+# number is no day.
+_NO_DAY_AFTER: Final = f"(?![0-9]|[.,:][0-9]|(?:{_RANGE_SIGN}[0-9]+)? ?{_UNIT})"
 
 _MONTH: Final = "|".join(_MONTH_BY_NAME)
 _DAY_START: Final = "(?<![0-9])(?<![0-9][.,])"
-# "৫-৭ মে" and "৫ই থেকে ৭ই মে"
-_RANGE_SIGN: Final = " ?(?:[-–—]|থেকে) ?"
 
 # "৫ মে", also with the first day of a range before it.
 _DAY_FIRST: Final = (
