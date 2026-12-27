@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.40
+**Document Version:** 1.41
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -210,7 +210,8 @@ server_side/
 │   │   ├── llm/
 │   │   │   ├── base.py               # Provider-independent interface: request, result, tool calls and tool results, LlmProvider protocol, errors
 │   │   │   ├── providers/            # One file per provider + fake.py for tests (scripted answers)
-│   │   │   ├── client.py             # Model selection, fallback, token usage
+│   │   │   ├── client.py             # Model selection, second try, fallback, time limits
+│   │   │   ├── call_results.py       # Result and final errors of a step, with every paid call
 │   │   │   ├── answers.py            # Checks the form of every JSON answer and builds the JSON schema of a step (RAG §8.1)
 │   │   │   ├── prompt_files.py       # Loads a prompt file by step and version (RAG §7.1)
 │   │   │   ├── prompt_building.py    # Builds the user message and the tool results as data blocks and escapes untrusted text (RAG §7.2)
@@ -771,7 +772,9 @@ Reply objects:
 | Version | `locked → sent` (created from the draft on download or email) |
 | Chat message answer | `queued → processing → ready | failed` |
 
-Failed tasks store an error code (not the error text with personal data). Retries: automatic for temporary errors (LLM timeout, network, storage, email, push); none for validation errors.
+Failed tasks store an error code (not the error text with personal data). Retries: automatic for temporary errors (LLM timeout, network, storage, email, push); none for validation errors, also not for `invalid_llm_output`.
+
+**Paid model calls of one step in the worst case** (MEMORY D-342): 3 calls (§8) in each run, and 4 runs by itself (1 and 3 retries), so 12. When workers also die or messages are lost, a task has at most 6 starts, so 18. A user who starts a failed letter again starts this from the beginning.
 
 **One start of a task** (`create_background_task`, RULES §4.2, §4.4, MEMORY D-273). Each step is one transaction:
 
@@ -827,7 +830,8 @@ Celery task takes the step's tools (StepTools) from tool_registry and passes the
        sees the tool definitions, but may not call one (otherwise the step fails with invalid_llm_output)
 → every round's tokens recorded on the transaction (one token_usages row per model call, with its round number)
 → every tool call logged in llm_tool_calls: tool name, round, success, duration; never input or result
-→ fallback (§8) works per model call; the loop continues on the fallback model
+→ fallback (§8) works per model call; the loop continues on the fallback model (T-166)
+→ the client removes the signature of a tool call before the call goes to another provider or model
 ```
 
 | Step | Tools | Scope set by the backend |
@@ -879,7 +883,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 | Sentry | Error monitoring (frontend, API, worker) |
 | External AI clients (MCP) | Partners' AI clients that use the public tools, the resource and the prompt through `/mcp` with an access token |
 
-**LLM fallback:** `integrations/llm/client.py` calls the primary model; on error, timeout or invalid output it retries once, then switches to the fallback model. Every call returns token usage, which the calling service records on the transaction (knowledge ingestion is recorded on the knowledge source instead, DATA_MODEL §3.4). Changing provider or model is a configuration change by the developer (PRD AI-02). The retry and the fallback come with T-153; until then the client makes one try.
+**LLM fallback:** `integrations/llm/client.py` calls the primary model, then makes at most one second try on it, then one try on the fallback model, never more than three calls. Only a temporary error that is no time limit and an invalid answer get the second try; a time limit, a refused request and a refused or cut answer go directly to the fallback (table: RAG §8.1). All calls of a step together have twice `LLM_TIMEOUT_SECONDS`. The fallback is optional (§11.1). The caller gives the function that reads and checks the answer, because the check belongs to the try; it runs in a thread. Every started call comes back with its token usage, also in the final error (`integrations/llm/call_results.py`), and the calling service records it on the transaction (knowledge ingestion is recorded on the knowledge source instead, DATA_MODEL §3.4). Changing provider or model is a configuration change by the developer (PRD AI-02). Until T-151 no real fallback model is proven (T-153, MEMORY D-342, K-01).
 
 **Google Cloud:** `integrations/google_cloud.py` builds the client and names every error in our own words. Only this module, `llm/providers/vertex_gemini.py` and `embeddings/vertex_gemini.py` import the package of Google; a test checks it. A client belongs to one event loop: each loop gets its own, the worker closes it at the end of a task and the API when it stops. The package makes one try and follows no redirect (MEMORY D-340).
 
@@ -959,7 +963,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
   - `send_trial_ending_emails`: correct users selected; each user gets one email (T-314).
   - `sync_subscription_status`: local subscription matches Stripe state.
   - `delete_letter_files`, `delete_account_files`: all stored files removed; retried on storage errors.
-  - Failure paths: LLM timeout triggers retry, then fallback; permanent error sets status `failed` with an error code.
+  - Failure paths: an LLM time limit goes directly to the fallback, a busy provider gets a second try first (RAG §8.1); permanent error sets status `failed` with an error code.
 - Retries, lock, start count and final failure are tested once for all tasks, with the example in `tests/support/example_background_work.py`: a real table that the fixture `example_work_database` creates in the TestDB and drops again. It also shows how a feature builds its own task. These tests call `task.apply(..., throw=False)`, so a retry runs at once and does not end the test.
 - Tasks still contain no business logic (§5); these tests verify wiring, status handling and retries.
 
@@ -1058,11 +1062,11 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `GOOGLE_CLOUD_CREDENTIALS_JSON` | Service account credentials (secret): the whole key file as one line. Its form is checked at the start |
 | `LLM_MODEL_VISION` | Model for reading letters: `gemini-3.8-flash` |
 | `LLM_MODEL_TEXT` | Model for every other step: translation, authority recognition, explanation, preview, chats and German letter: `gemini-3.8-flash` |
-| `LLM_FALLBACK_PROVIDER` | Fallback provider name: `vertex_claude` |
-| `LLM_FALLBACK_LOCATION` | Vertex AI EU region where the fallback Claude model is offered |
-| `LLM_FALLBACK_MODEL_VISION` | Fallback model for reading letters |
-| `LLM_FALLBACK_MODEL_TEXT` | Fallback model for text tasks |
-| `LLM_TIMEOUT_SECONDS` | Time limit of one model call in seconds, before retry / fallback (T-153). Optional, default 180, must be larger than 0. It also counts for one request of the embedding model. Measured in T-150: 60 is too short for a letter with 10 full pages (MEMORY D-077, D-340) |
+| `LLM_FALLBACK_PROVIDER` | Fallback provider name. Optional, empty by default: then there is no fallback. This one and the two fallback models are all set or none; with a half set the app does not start, and the error names only the variables. Today `vertex_gemini` or `fake` (refused in production); `vertex_claude` comes with T-151 (T-153, MEMORY D-342) |
+| `LLM_FALLBACK_LOCATION` | Vertex AI EU region where the fallback Claude model is offered. The code reads it from T-151 on; a `vertex_gemini` fallback uses `GOOGLE_CLOUD_LOCATION` |
+| `LLM_FALLBACK_MODEL_VISION` | Fallback model for reading letters. Optional, see `LLM_FALLBACK_PROVIDER` |
+| `LLM_FALLBACK_MODEL_TEXT` | Fallback model for every other step. Optional, see `LLM_FALLBACK_PROVIDER` |
+| `LLM_TIMEOUT_SECONDS` | Time limit of one model call in seconds. All calls of one step together (second try and fallback) have twice this time, so 360 seconds by default (T-153, MEMORY D-342). Optional, default 180, must be larger than 0. It also counts for one request of the embedding model. Measured in T-150: 60 is too short for a letter with 10 full pages (MEMORY D-077, D-340) |
 | `LLM_MAX_TOOL_ROUNDS` | Maximum tool-calling rounds per AI step (5), §7.11 |
 | `TOOL_SEARCH_RESULTS_LIMIT` | Chunks returned by `search_official_sources` (4), RAG §6.3. Optional; the app starts only with 1–20. The query limit `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500) is no setting but a constant in the code (SECURITY §10a, MEMORY D-333) |
 | `EMBEDDING_MODEL` | Embedding model name. Optional, default `gemini-embedding-001`; the provider comes from `LLM_PROVIDER` |
@@ -1512,3 +1516,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-27 | 1.38 | §1, §3: the chosen models and `google-genai` 3.12.0; §8: the connection to Google Cloud; §11.1: when the settings of the models are needed, new `EMBEDDING_LOCATION`, the measured time; §13.5: tool calls proven for Gemini (T-142, T-149, T-150, MEMORY D-339, D-340) |
 | 2026-12-27 | 1.39 | §11.1: the default of `LLM_TIMEOUT_SECONDS` is 180 (T-150, MEMORY D-340) |
 | 2026-12-27 | 1.40 | §4.2: `attachment_claims.py` of `replies/`; §11.1: the default version of four prompts is 2 (T-465, MEMORY D-341) |
+| 2026-12-27 | 1.41 | §8: second try, fallback and the time for all calls of a step; §7.9: paid calls in the worst case; §7.11: signatures stay with their model; §9.2: failure paths; §11.1: the optional settings of the fallback (T-153, MEMORY D-342) |

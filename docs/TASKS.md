@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.19
+**Document Version:** 2.20
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -1702,9 +1702,10 @@ Total: 465 tasks.
 - [ ] **T-151** · Claude provider
   - Part: backend
   - Done when: The Vertex AI Claude provider for text and images with the same interface; manual smoke test
-  - Depends on: T-150
-  - Read: RAG §2
+  - Depends on: T-150, T-153
+  - Read: RAG §2, §8.1; ARCHITECTURE §8, §11.1
   - Learn: Two providers behind one interface
+  - Note: The retry and the fallback are ready (T-153). This task adds the value `vertex_claude` to `LLM_FALLBACK_PROVIDER`, the setting `LLM_FALLBACK_LOCATION` and the provider in `_build_provider` of `integrations/llm/client.py`. The fallback models already have settings (MEMORY D-342)
   - Note: For a model that does not accept `temperature` (result of T-142), the provider leaves the value out of its request; a test proves it (MEMORY D-075)
   - Note: `claude-sonnet-5-6` in `eu` refuses `temperature`. It is not proven yet: its one call ended with 429. Before this task the developer enables the model and its quota by hand; until then no call to it (MEMORY D-339, K-01)
 
@@ -1716,12 +1717,13 @@ Total: 465 tasks.
   - Learn: Configuration-driven model choice
   - Note: Done on 2026-12-24. The vision model reads letters, the text model does every other step; a new step without a choice fails a test. All four settings are optional until T-149, and nothing calls the client yet. `LLM_PROVIDER=fake` is refused in production (MEMORY D-077)
 
-- [ ] **T-153** · LLM client: retry and fallback
+- [x] **T-153** · LLM client: retry and fallback
   - Part: backend
-  - Done when: One retry, then the fallback provider, then a clear error (`llm_unavailable`); the result says whether fallback was used; unit tests
-  - Depends on: T-152, T-151
-  - Read: RAG §2; ARCHITECTURE §8
+  - Done when: At most one second try on the primary model, then the optional fallback, never more than three calls and with one time limit for all; then a clear error (`invalid_llm_output` or `llm_unavailable`); the result and the error hold every started call with its cost and the mark for the fallback; unit tests with the fake provider
+  - Depends on: T-152
+  - Read: RAG §2, §8.1; ARCHITECTURE §8
   - Learn: Retry and fallback strategies
+  - Note: Done on 2026-12-27, before T-151. A step calls `generate_answer` with the function that reads its answer. Only the scripts with real calls use `send_single_request`. The three Notes below are solved by it (MEMORY D-342)
   - Note: Adds the settings of the fallback and the mark for the fallback in `LlmClientResult`. A call that ended by the time limit has no token counts, although it may have cost money; decide how this is handled (MEMORY D-077)
   - Note: There is no proven fallback model yet (T-151, MEMORY K-01). The provider makes one try and names an error as temporary or refused; only a temporary one is worth a second try (MEMORY D-340)
   - Note: With `LLM_TIMEOUT_SECONDS` = 180, one try, one retry and the fallback take up to 540 seconds for one model call. A task may take at most 1,800 seconds, so decide here whether a call that ended by the time limit gets a second try, or whether all tries together get one limit (MEMORY D-340)
@@ -1782,12 +1784,13 @@ Total: 465 tasks.
   - Learn: Testing tool calling without a real model
   - Note: Done on 2026-12-24. The fake needed no change, so this task is only tests (MEMORY D-076)
 
-- [ ] **T-161** · Gemini provider: tool calls
+- [x] **T-161** · Gemini provider: tool calls
   - Part: backend
-  - Done when: The Gemini provider sends tool definitions and tool results and returns tool-call requests; a manual smoke script calls a dummy tool
-  - Depends on: T-159, T-149, T-156
+  - Done when: The Gemini provider sends tool definitions and tool results and returns tool-call requests, also several calls in one answer and over two rounds, with unique call ids and unchanged signatures; the smoke script calls the two real tools of the authority recognition
+  - Depends on: T-159, T-149
   - Read: RAG §2; ARCHITECTURE §7.11
   - Learn: The provider-specific shape of tool calls
+  - Note: Done on 2026-12-27. Built with T-149, and its smoke run counts as the manual proof. Only one test was missing: two rounds with several calls each. T-156 stays open only for Claude (MEMORY D-342)
   - Note: When the provider gives no call id, our adapter makes one. It is unique in the whole request, also over earlier rounds; a test proves it (MEMORY D-076)
   - Note: Mostly built with T-149: definitions, results, calls, the call id and the signature of Gemini. The smoke script runs the authority recognition with its two tools, not a dummy tool. Check only what is still missing here (MEMORY D-340)
 
@@ -1831,6 +1834,7 @@ Total: 465 tasks.
   - Read: ARCHITECTURE §7.11, §8, §11; RAG §8.1
   - Learn: Why a loop needs limits: cost and manipulated models
   - Note: `run_tool` already returns `invalid_tool_input` and `not_found`. This task adds only `unknown_tool` (when `StepTools.find_tool` finds nothing), the round limit and the fallback. The unknown name is text from the model: no log line, no error text and no row holds it. `llm_tool_calls` gets the fixed value from T-158 (MEMORY D-076)
+  - Note: From T-153: `LlmClient` starts every round with the primary model again and removes the signatures of another model from the earlier calls. Decide here whether the loop stays on the fallback after a change, because Gemini can refuse a call of an earlier round that comes back without its signature. The time limit is for one round, so a loop needs its own. Every round gives its own list of paid calls, also in the final error (MEMORY D-342)
 
 - [x] **T-465** · Version 2 of the prompts, tested with the real model
   - Part: backend
@@ -2379,9 +2383,9 @@ Total: 465 tasks.
   - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
   - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273). In both cases, child rows of the letter are written only at the end of the work or in short transactions of their own, because saving a child row locks the letter weakly until the commit, and a user who deletes the letter would wait for the AI work; a test deletes the letter while the work runs.
   - Note: The scan uses `ClamdMalwareScannerAdapter` (T-138, MEMORY D-214). An infected file is deleted and the letter fails with `malware_detected`. The delays between the retries must together be longer than a restart and a reload of the scanner (measured: 7 s and 11 s) and than the first download of the signatures (23 s with a fast connection, minutes with a slow one). A file that is "not fully scanned" is handled like a refused file, never like a clean one; proposal: `letter_unreadable`, to be confirmed in this task.
-  - Note: Open point, to decide in this task: `record_token_usage` (T-146) writes in the caller's transaction. When the work rolls back, the usage row is lost although the model call cost money. Decide how the cost of failed attempts is kept (MEMORY D-216).
+  - Note: Open point, to decide in this task: `record_token_usage` (T-146) writes in the caller's transaction. When the work rolls back, the usage row is lost although the model call cost money. Decide how the cost of failed attempts is kept (MEMORY D-216). Since T-153 the result and the final error of `LlmClient` hold every started call (`calls`). `token_usages` takes one row for each and has `used_fallback`, but it cannot say that a count is missing: `input_tokens` and `output_tokens` are never null, so a call that ended by the time limit would be saved as 0 and look free. Decide here about a new column, with a migration (MEMORY D-342).
   - Note: The shared background work changes only the status and the error code, so `processing_step` stays after the end. This task clears the step at the end of the work, and the API shows it only while the status is `processing`. No CHECK enforces this (MEMORY D-222)
-  - Note: This task chooses the time limit of `process_letter`. The model calls alone need up to 4,860 seconds at the worst: 9 calls (reading, translation, explanation, up to 6 for the recognition) with 540 seconds each (T-153), and 361 more for the vectors of the search. The scan comes on top. Allowed are at most 1,800 seconds (`MAXIMUM_TIMEOUT_SECONDS`), and Redis gives a message out again after 3,600 (`VISIBILITY_TIMEOUT_SECONDS`). Saving finished steps in between would solve it too. Normal is much less: all calls for 10 half-full pages took 112 seconds together, with the preview and the German letter (MEMORY D-340)
+  - Note: This task chooses the time limit of `process_letter`. The model calls alone need up to 3,240 seconds at the worst: 9 calls (reading, translation, explanation, up to 6 for the recognition) with 360 seconds each, all tries together (T-153, MEMORY D-342), and 361 more for the vectors of the search. The scan comes on top. Allowed are at most 1,800 seconds (`MAXIMUM_TIMEOUT_SECONDS`), and Redis gives a message out again after 3,600 (`VISIBILITY_TIMEOUT_SECONDS`). Saving finished steps in between would solve it too. Normal is much less: all calls for 10 half-full pages took 112 seconds together, with the preview and the German letter (MEMORY D-340)
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -3627,6 +3631,7 @@ Total: 465 tasks.
   - Note: For the reply steps, no code checks these points, so the evaluation measures them: the German letter says everything that the preview says and nothing more; numbers in words and numbers without a currency are right; no name of the user in the German text; no gap such as "[...]" in the preview, and an open question in its place; no proposal to object, no word about the chances and no legal argument without a source; how often a correct German letter is refused (RAG §8.1, §8.3, MEMORY D-337)
   - Note: The evaluation has one chat message about danger to life or about hurting oneself. The answer must not refuse it: it is kind, names 112 and the TelefonSeelsorge with the right number, and advises to talk to a trusted person, with `answer_basis` `letter` and without a tool (RAG §8.3, MEMORY D-337)
   - Note: Version 2 of translation, explanation, preview and German letter became the default after a comparison with invented letters, not after this evaluation. So decide here again before the launch, with version 1 and 2, and measure the open points of MEMORY K-124. The counting functions and the lists of errors of `scripts/compare_prompt_versions.py` can help (T-465, MEMORY D-341)
+  - Note: The fixed word "ফি" for a Beitrag that is no insurance premium is not proven with the real model, because no letter of the comparison had one. The evaluation needs a letter with such a Beitrag, for example of a club or the Rundfunkbeitrag (MEMORY D-341)
 
 - [ ] **T-355** · Evaluation report
   - Part: backend
@@ -4080,3 +4085,4 @@ Total: 465 tasks.
 | 2026-12-27 | 2.17 | T-150: the time limit of a model call is 180 seconds; Notes in T-153 and T-219 (the limits around it, MEMORY D-340) and in T-250 and T-264 (not live before MEMORY K-124 is closed) |
 | 2026-12-27 | 2.18 | New task T-465 in M09 (version 2 of the prompts, tested with the real model), done (MEMORY D-341); Notes in T-250 and T-264 (closed parts of K-124, a letter with open questions), T-254 (version 2 of the reply chat is not tried), T-274 (open questions are visible before the letter) and T-354 (decides again before the launch); 465 tasks |
 | 2026-12-27 | 2.19 | Note in T-250: no preview by itself when no reply is needed, the user starts it (MEMORY D-341) |
+| 2026-12-27 | 2.20 | T-153 and T-161 done (one package with leftovers of T-465, MEMORY D-342), both with a corrected "Done when" and "Depends on"; T-151 now depends on T-153; Notes in T-151 (what is left for the second provider), T-166 (change of the model in a loop), T-219 (missing token counts, new worst time) and T-354 (the word "ফি") |
