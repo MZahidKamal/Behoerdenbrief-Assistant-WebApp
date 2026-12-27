@@ -28,7 +28,7 @@ _SALUTATION_PART: Final = re.compile(
 )
 _CLOSING_START: Final = re.compile(
     "(?i:(?:mit )?(?:freundliche|beste|viele|herzliche|schöne|liebe)[mn]? "
-    r"(?:grüßen?|grüssen?|gruß|gruss)|hochachtungsvoll|mfg)(?=$|[ ,.!])"
+    r"(?:grüßen?|grüssen?|gruß|gruss)|hochachtungsvoll|mfg)(?=$|[ ,.!:])"
 )
 _NAME: Final = re.compile(f"{_NAME_WORDS}{{0,12}}")
 
@@ -55,20 +55,33 @@ def remove_template_phrases(paragraphs: Sequence[str]) -> tuple[str, ...]:
     # The name of the user can stand in the same paragraph or below it.
     first_checked = max(0, len(body) - _MAX_PARAGRAPHS_AFTER_CLOSING - 1)
     for position in range(first_checked, len(body)):
-        if _is_closing(body[position : len(body)]):
+        if is_closing(body[position:]):
             return body[:position]
     return body
+
+
+def is_closing(paragraphs: Sequence[str]) -> bool:
+    """Tell whether paragraphs are only a closing, with or without a name.
+
+    A closing can end with a colon ("Mit freundlichen Grüßen:"). It announces
+    nothing.
+
+    Args:
+        paragraphs: At least one paragraph; the closing must start the first one.
+
+    Returns:
+        Whether nothing else stands there.
+    """
+    match = _CLOSING_START.match(paragraphs[0])
+    if match is None:
+        return False
+    # Only here: a later line such as "Anlagen:" is no name.
+    first_name = paragraphs[0][match.end() :].lstrip(" :")
+    names = (first_name, *paragraphs[1:])
+    return all(_NAME.fullmatch(name.strip(" ,.!")) for name in names)
 
 
 def _is_salutation(paragraph: str) -> bool:
     # "Sehr geehrte Frau Muster, sehr geehrter Herr Beispiel,"
     parts = [part.strip() for part in paragraph.rstrip(" ,.!:").split(",")]
     return all(_SALUTATION_PART.fullmatch(part) for part in parts)
-
-
-def _is_closing(paragraphs: Sequence[str]) -> bool:
-    match = _CLOSING_START.match(paragraphs[0])
-    if match is None:
-        return False
-    names = (paragraphs[0][match.end() :], *paragraphs[1:])
-    return all(_NAME.fullmatch(name.strip(" ,.!")) for name in names)

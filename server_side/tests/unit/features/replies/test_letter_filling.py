@@ -259,10 +259,90 @@ def test_paragraph_with_only_the_sender_is_removed(
     paragraph: str, *, is_at_start: bool
 ) -> None:
     allure.dynamic.story(TEMPLATE_STORY)
-    paragraphs = ["Erster Satz.", "Zweiter Satz."]
-    paragraphs.insert(0 if is_at_start else 2, paragraph)
+    sentences = ["Erster Satz.", "Zweiter Satz."]
+    paragraphs = (
+        [paragraph, *sentences] if is_at_start else [*sentences, "MfG", paragraph]
+    )
 
     assert _fill(paragraphs).body_paragraphs == ("Erster Satz.", "Zweiter Satz.")
+
+
+@pytest.mark.parametrize(
+    ("last_paragraphs", "kept_count"),
+    [
+        ([ADDRESS_SIGN], 1),
+        (["Musterstraße 1"], 1),
+        (["10115 Berlin"], 1),
+        (["Musterstraße 1", "10115 Berlin"], 2),
+        # Only the lines of the template below the address go away.
+        ([ADDRESS, DATE_SIGN, DATE_SIGN], 1),
+        ([DATE_SIGN, ADDRESS], 2),
+        # The name makes a signature of all lines beside it.
+        ([NAME_SIGN, ADDRESS], 0),
+        ([ADDRESS, NAME_SIGN], 0),
+        ([f"{NAME_SIGN}, {ADDRESS_SIGN}"], 0),
+        ([NAME_SIGN], 0),
+        ([DATE_SIGN], 0),
+        # So does a closing directly above them.
+        (["Mit freundlichen Grüßen", ADDRESS], 0),
+        (["Mit freundlichen Grüßen Erika Beispiel", ADDRESS], 0),
+        (["Mit freundlichen Grüßen:", ADDRESS], 0),
+        (["Mit freundlichen Grüßen:", "Musterstraße 1", "10115 Berlin"], 0),
+        # A closing below an address says nothing about the address.
+        ([ADDRESS, "Mit freundlichen Grüßen", NAME_SIGN], 1),
+    ],
+)
+def test_address_at_the_end_is_removed_only_from_a_signature(
+    last_paragraphs: list[str], kept_count: int
+) -> None:
+    allure.dynamic.story(TEMPLATE_STORY)
+
+    paragraphs = _fill(
+        ["Guter Text.", "Meine neue Adresse lautet", *last_paragraphs]
+    ).body_paragraphs
+
+    kept_texts = [
+        text.replace(ADDRESS_SIGN, ADDRESS).replace(DATE_SIGN, CITY_AND_DATE)
+        for text in last_paragraphs[:kept_count]
+    ]
+    assert paragraphs == ("Guter Text.", "Meine neue Adresse lautet", *kept_texts)
+
+
+@pytest.mark.parametrize(
+    ("paragraphs", "expected_paragraphs"),
+    [
+        # First the name and the closing, then the name above them.
+        (["Guter Text.", NAME_SIGN, "MfG", ADDRESS_SIGN], ("Guter Text.",)),
+        (["Guter Text.", DATE_SIGN, "MfG", NAME_SIGN], ("Guter Text.",)),
+        ([NAME_SIGN, "Guten Tag,", DATE_SIGN, "Guter Text."], ("Guter Text.",)),
+    ],
+    ids=["name_above_closing", "date_above_closing", "date_below_salutation"],
+)
+def test_both_rules_run_until_nothing_changes(
+    paragraphs: list[str], expected_paragraphs: tuple[str, ...]
+) -> None:
+    allure.dynamic.story(TEMPLATE_STORY)
+
+    assert _fill(paragraphs).body_paragraphs == expected_paragraphs
+
+
+@pytest.mark.parametrize(
+    "closing",
+    ["Mit freundlichen Grüßen:", "MfG :", "Viele Grüße: Erika Beispiel"],
+)
+def test_closing_with_a_colon_announces_nothing(closing: str) -> None:
+    allure.dynamic.story(TEMPLATE_STORY)
+
+    assert _fill(["Guter Text.", closing, NAME_SIGN]).body_paragraphs == (
+        "Guter Text.",
+    )
+
+
+def test_other_line_with_a_colon_below_a_closing_stays() -> None:
+    allure.dynamic.story(TEMPLATE_STORY)
+    paragraphs = ("Guter Text.", "Mit freundlichen Grüßen", "Anlagen:")
+
+    assert _fill(paragraphs).body_paragraphs == paragraphs
 
 
 @pytest.mark.parametrize(
@@ -333,10 +413,10 @@ def test_sender_below_a_line_with_a_colon_stays(paragraphs: list[str]) -> None:
         ),
         (["Es fehlt noch:", "Mit freundlichen Grüßen", NAME], ("Es fehlt noch:",)),
         (
-            ["Es fehlt noch:", "Ein Vertrag.", ADDRESS],
+            ["Es fehlt noch:", "Ein Vertrag.", NAME],
             ("Es fehlt noch:", "Ein Vertrag."),
         ),
-        (["Um 10:30 Uhr komme ich.", ADDRESS], ("Um 10:30 Uhr komme ich.",)),
+        (["Um 10:30 Uhr komme ich.", NAME], ("Um 10:30 Uhr komme ich.",)),
         ([f"{NAME}:", ADDRESS, "Guter Text."], ("Guter Text.",)),
     ],
     ids=[
@@ -423,7 +503,13 @@ def test_random_letters_are_filled_like_in_a_simple_model() -> None:
             last_rows.insert(0, kept.pop())
         # The row before each of the last rows can announce them.
         is_announced = any(row[-1] == ":" for row in [*kept[-1:], *last_rows[:-1]])
-        if last_rows and is_announced:
+        # Without a name, only the place and the date below an address go away.
+        has_name = any(NAME_SIGN in row for row in last_rows)
+        if not is_announced and not has_name:
+            while last_rows and set(last_rows[-1]) <= {DATE_SIGN, ":"}:
+                last_rows.pop()
+        has_kept_address = bool(last_rows) and not is_announced and not has_name
+        if is_announced or has_kept_address:
             kept += last_rows
         expected = tuple(
             " ".join(values.get(piece, piece) for piece in row) for row in kept
@@ -442,8 +528,10 @@ def test_random_letters_are_filled_like_in_a_simple_model() -> None:
             all(piece in sender_pieces for piece in row) for row in kept
         )
         outcomes["announced"] += bool(last_rows) and is_announced
+        outcomes["address kept"] += has_kept_address
 
     # Each rare case really occurs.
+    assert outcomes["address kept"] >= 50
     assert min(outcomes[name] for name in ("nothing left", "cut")) >= 50
     assert min(outcomes[name] for name in ("sender row inside", "announced")) >= 50
 

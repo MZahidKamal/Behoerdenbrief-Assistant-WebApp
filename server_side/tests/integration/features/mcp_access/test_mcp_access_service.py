@@ -8,6 +8,7 @@ from uuid import UUID, uuid4
 
 import allure
 import pytest
+from sqlalchemy import update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.pagination import PaginationParameters
@@ -224,6 +225,25 @@ async def test_every_refused_token_gives_the_same_error_and_no_log(
         "McpAccessTokenRefusedError('The MCP access token is not valid.')"
     }
     assert caplog.records == []
+
+
+async def test_revoke_counts_for_a_session_that_has_read_the_token_before(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(TOKEN_STORY)
+    row = await _save_known_token(test_database_session)
+    assert await _find_accepted_id(test_database_session, KNOWN_TOKEN) == row.id
+
+    # Past the ORM, like the revoke of another session: the read row stays old.
+    await test_database_session.execute(
+        update(McpAccessToken)
+        .where(McpAccessToken.id == row.id)
+        .values(revoked_at=NOW)
+        .execution_options(synchronize_session=False)
+    )
+    assert row.revoked_at is None
+
+    assert await _find_accepted_id(test_database_session, KNOWN_TOKEN) is None
 
 
 async def test_a_thousand_new_tokens_are_different_and_have_the_right_form(

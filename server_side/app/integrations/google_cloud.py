@@ -188,6 +188,8 @@ def create_google_cloud_client(
         credentials=credentials or _create_credentials(access),
         http_options=types.HttpOptions(
             base_url=build_base_url(access.location),
+            # The stable version. The default of the package is a test version.
+            api_version="v1",
             httpx_async_client=http_client,
             # The default is one try as well. We say it, so an update of the
             # package cannot change it.

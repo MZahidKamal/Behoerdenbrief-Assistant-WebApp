@@ -145,6 +145,30 @@ async def test_provider_sends_prompt_text_and_settings() -> None:
     assert set(body) == {"contents", "systemInstruction", "generationConfig"}
 
 
+async def test_provider_never_goes_on_with_an_answer_by_itself() -> None:
+    allure.dynamic.story(PROVIDER_STORY)
+    # With this token, the package itself could send a second paid request.
+    unfinished_answer = {
+        "candidates": [
+            {
+                "content": {"role": "model", "parts": [{"text": "Ja"}]},
+                "finishReason": "CONTINUATION",
+                "continuationToken": base64.b64encode(b"next").decode(),
+            }
+        ],
+        "usageMetadata": COUNTS,
+    }
+    transport = FakeTransport(
+        [httpx.Response(200, json=unfinished_answer), _build_answer({"text": " Ende"})]
+    )
+    provider = _create_provider(create_fake_client(transport))
+
+    result = await provider.generate_answer(_build_request(), MODEL_NAME)
+
+    assert len(transport.requests) == 1
+    assert result.end_reason == LlmAnswerEndReason.OUTPUT_LIMIT_REACHED
+
+
 @pytest.mark.parametrize(
     ("effort", "expected_level"),
     [(LlmThinkingEffort.LOW, "LOW"), (LlmThinkingEffort.MEDIUM, "MEDIUM")],
