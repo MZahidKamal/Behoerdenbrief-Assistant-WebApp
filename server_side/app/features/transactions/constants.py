@@ -4,6 +4,7 @@ The values match the CHECK constraints of the tables. Tests compare them with
 the database (`tests/integration/features/transactions/`).
 """
 
+from datetime import timedelta
 from enum import StrEnum
 from typing import Final
 
@@ -33,6 +34,13 @@ COUNTED_TRANSACTION_STATUSES: Final = (
     TransactionStatus.COMPLETED,
 )
 COUNTED_TRANSACTION_KINDS: Final = (TransactionKind.UPLOADED_LETTER,)
+
+
+# How long a short own transaction waits for a lock when it saves the cost of a
+# search or of a tool-calling loop. A caller that holds a lock on the transaction
+# row waits for that work itself, so without this limit both would wait for ever
+# (MEMORY D-333).
+TOKEN_USAGE_LOCK_TIMEOUT: Final = timedelta(seconds=5)
 
 
 class TransactionsErrorCode(StrEnum):

@@ -298,6 +298,9 @@ class Settings(BaseSettings):
         llm_timeout_seconds: How long one model call may take. Optional, the
             default is 180. Must be larger than 0. All calls of one step
             together may take twice as long.
+        llm_max_tool_rounds: In how many rounds of a tool-calling loop the
+            model may ask for tools. After them it must answer (ARCHITECTURE
+            §7.11). Optional, the default is 5. From 1 to 5.
         google_cloud_project: The id of the Google Cloud project that runs the
             AI models. Needed only with the provider `vertex_gemini`. It is no
             password, but it is kept like one, so no log line shows it.
@@ -440,6 +443,9 @@ class Settings(BaseSettings):
     # Reading 10 full pages took 36 seconds, and their translation is estimated
     # at 71 (MEMORY D-340). The embedding model uses the same limit.
     llm_timeout_seconds: int = Field(default=180, gt=0)
+    # Never more than 5: the largest number of paid calls of one tool-calling
+    # loop is counted with it (MEMORY D-343).
+    llm_max_tool_rounds: int = Field(default=5, ge=1, le=5)
     # Only the provider `vertex_gemini` needs them, but a wrong value stops the
     # start always. `SecretStr` shows `**********` when printed.
     google_cloud_project: SecretStr | None = None
@@ -1179,6 +1185,44 @@ class Settings(BaseSettings):
                 "LLM_FALLBACK_MODEL_TEXT must be set together or not at all"
             )
         return text_model_name
+
+    @field_validator("llm_fallback_model_vision", "llm_fallback_model_text")
+    @classmethod
+    def check_fallback_is_another_model(
+        cls, fallback_model_name: str | None, information: ValidationInfo
+    ) -> str | None:
+        """Check that the fallback is not the primary model once more.
+
+        Such a fallback fails together with the primary model and is only a
+        third paid call to it. Vision is compared with vision and text with
+        text. The same provider with another model is allowed.
+
+        Args:
+            fallback_model_name: The fallback model, or `None`.
+            information: The fields that Pydantic has already checked. The
+                primary settings and the provider of the fallback come before
+                both fields, so they are there when valid.
+
+        Returns:
+            The same model name.
+
+        Raises:
+            ValueError: Provider and model are the same as the primary ones.
+                The message names only the variable.
+        """
+        primary_field_name = str(information.field_name).replace("_fallback", "")
+        primary_provider = information.data.get("llm_provider")
+        if (
+            fallback_model_name is not None
+            and primary_provider is not None
+            and information.data.get("llm_fallback_provider") == primary_provider
+            and information.data.get(primary_field_name) == fallback_model_name
+        ):
+            raise ValueError(
+                f"must not be the same model as {primary_field_name.upper()} when "
+                "the provider is the same too"
+            )
+        return fallback_model_name
 
     @field_validator("llm_provider", "llm_fallback_provider")
     @classmethod

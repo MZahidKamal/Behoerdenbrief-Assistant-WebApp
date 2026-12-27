@@ -95,8 +95,10 @@ async def record_llm_tool_call(
 ) -> LlmToolCall:
     """Write one run of a tool, also a failed one (DATA_MODEL §3.4).
 
-    Call it once for every tool that a model or an MCP client asked for. It
-    stores what happened, never the input or the result (SECURITY §10a.1).
+    Call it once for every tool that ran and for every unknown tool. A tool
+    after the fifth of one answer, and a tool that ended with an unexpected
+    error or by the time limit, have only a log line (MEMORY D-343). It stores
+    what happened, never the input or the result (SECURITY §10a.1).
 
     Args:
         database_session: The session of the caller.

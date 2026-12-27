@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.41
+**Document Version:** 2.42
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -1605,6 +1605,25 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): not recorded.
 - Details: RAG §2, §7.6, §8.1; ARCHITECTURE §7.9, §7.11, §8, §11.1; `test_llm_client_retry.py`; TASKS T-151, T-153, T-161, T-166, T-219; MEMORY D-076, D-077, D-216, D-273, D-340
 
+#### D-343 · 2026-12-27 · T-165, T-166: tool-calling loop, its limits and its cost list
+- Decision (reviewer), rounds: at most 5 rounds with tools, then one in which a tool call is invalid output. The tools of one answer run one after the other, at most 5; each further one gets `invalid_tool_input`. The check of the final answer also gets the results of the successful tools.
+- Decision (reviewer), cost: at most 3 calls may fail over all rounds, so 6 + 3 = 9 paid calls. After an answer of the fallback, the loop stays on it, with at most one second try in each round.
+- Decision (reviewer), time: 600 seconds for everything. With less than 60 left, the next round is the last one; with less than 30, none starts (`llm_unavailable`). The rules of D-342 for a single step stay the same.
+- Decision (reviewer), saving: the calls of a round are saved before its tools run, and a tool after it ran, each in a short transaction of its own with the lock timeout of D-333. The search tool saves its own tokens. When saving fails, the error goes through, and a log line keeps the numbers.
+- Decision (reviewer), sessions: no open transaction while a model or a tool works. The loop refuses a session in a transaction, commits it after a success and rolls it back after an error. An unexpected error of a tool ends the loop.
+- Decision (reviewer), counts: `token_usages.token_counts_complete` is required for every writer and `true` for the old rows. The app does not start when the fallback is the primary model of the same purpose.
+- Chosen in the work, failures: three are forgiven, and the fourth one ends the loop. If the third one ended it, the worst case would be 8 and not 9.
+- Chosen in the work, tools without a row: calls over the limit of 5, and a tool that ends with an unexpected error or at the time limit, because the table has no code for them. Each has a log line without content.
+- Chosen in the work, tools at the end: no tool starts with less than 30 seconds left, because no round could use its result. The time limit of the loop is not temporary, so the task does not pay for a whole loop again.
+- Chosen in the work, final error: it comes without its saved calls, so nobody saves them twice. It stays the error also when saving fails.
+- Chosen in the work, embeddings: a started call without a count has a row with `false`, also with 0 tokens, for the search and the indexing. `LLM_MAX_TOOL_ROUNDS` allows 1 to 5. A call id that a model repeats gets a new one.
+- Worst case, proven by a test: 9 model calls and 25 tools in one loop; 36 and 100 with the 4 runs of a task; 54 and 150 with all 6 starts.
+- Known limits: after a cancelled task or our own error, the calls of the running round are lost (T-219). The shared background work holds a transaction and a lock while the service works, so its session cannot go into the loop (T-256).
+- Tested: every sequence of a short loop and 1,500 random long ones in virtual time, a hostile model, the TestDB with a lock and the real search tool; 25 of 25 mutations were caught. No real model was called.
+- Reason: Rules in the task prompt. A model decides here how often we pay and which code runs.
+- Alternatives (all not chosen): failures: the third one ends the loop; tools over the limit: a row for each; unexpected tool error: a new error code in the table; time limit of the loop: a temporary error.
+- Details: ARCHITECTURE §7.9, §7.11, §11.1; RAG §6.3, §7.8, §8.1; SECURITY §10a.1; DATA_MODEL §3.4; RULES §6; `test_tool_calling.py`, `test_tool_loop_recorder.py`; TASKS T-165, T-166, T-219, T-254, T-256; MEMORY D-076, D-273, D-333, D-342
+
 ### 2.5 API (D-080 – D-089)
 
 #### D-080 · 2026-11-19 · API conventions
@@ -3037,3 +3056,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-27 | 2.39 | D-341 (a reply states only what a source proves, and version 2 of the prompts, T-465); D-338: address at the end, closing with a colon, signs of the address; D-340: API version `v1`; K-124: four more faults, most parts closed, the rest open |
 | 2026-12-27 | 2.40 | D-341: the fixed words decided by the developer, 14 more calls with them, no preview by itself when no reply is needed; K-124: the open rest with the new numbers |
 | 2026-12-27 | 2.41 | D-342 (second try and fallback in the LLM client, small first word of the letter, T-153, T-161); K-124: two more open points |
+| 2026-12-27 | 2.42 | D-343 (tool-calling loop, its limits, its cost list and the mark for unknown token counts, T-165, T-166) |

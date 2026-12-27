@@ -81,9 +81,17 @@ class UsedTokens:
     Attributes:
         input_tokens: The tokens of all answers until now, also of an answer
             that was refused as wrong.
+        are_counts_complete: `False` after a call that gave no count, for
+            example because of a time limit. Nobody knows what it cost.
     """
 
     input_tokens: int = 0
+    are_counts_complete: bool = True
+
+    @property
+    def has_possible_cost(self) -> bool:
+        """Whether a call was started that has cost money, or can have."""
+        return self.input_tokens > 0 or not self.are_counts_complete
 
 
 async def embed_chunks(
@@ -183,10 +191,12 @@ async def _embed(
     tokens_before = used_tokens.input_tokens
     for batch in _build_batches(texts):
         request = EmbeddingRequest(task_type=task_type, texts=batch)
-        result = await _send_request(provider, model_name, request)
+        result = await _send_request(provider, model_name, request, used_tokens)
         # Count before the check: a wrong answer was paid too. A negative
         # number is wrong itself, so it never makes the sum smaller.
         used_tokens.input_tokens += max(result.input_tokens, 0)
+        if result.input_tokens < 1:
+            used_tokens.are_counts_complete = False
         _check_answer(request, result)
         vectors += [_normalize(vector) for vector in result.vectors]
     return EmbeddedTexts(
@@ -240,15 +250,33 @@ def _build_batches(
 
 
 async def _send_request(
-    provider: EmbeddingProvider, model_name: str, request: EmbeddingRequest
+    provider: EmbeddingProvider,
+    model_name: str,
+    request: EmbeddingRequest,
+    used_tokens: UsedTokens,
 ) -> EmbeddingResult:
     try:
-        return await provider.embed_texts(request, model_name)
+        return await _call_provider(provider, model_name, request, used_tokens)
     except EmbeddingProviderUnavailableError:
         # Only this error is temporary. Every other one goes to the caller.
         pass
     await asyncio.sleep(RETRY_PAUSE_SECONDS)
-    return await provider.embed_texts(request, model_name)
+    return await _call_provider(provider, model_name, request, used_tokens)
+
+
+async def _call_provider(
+    provider: EmbeddingProvider,
+    model_name: str,
+    request: EmbeddingRequest,
+    used_tokens: UsedTokens,
+) -> EmbeddingResult:
+    try:
+        return await provider.embed_texts(request, model_name)
+    except Exception, asyncio.CancelledError:
+        # The call was started, so it can have cost money. Without an answer
+        # there is no count (MEMORY D-343).
+        used_tokens.are_counts_complete = False
+        raise
 
 
 def _check_answer(request: EmbeddingRequest, result: EmbeddingResult) -> None:

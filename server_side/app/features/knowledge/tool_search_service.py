@@ -17,12 +17,14 @@ import logging
 
 from app.core.database import open_own_transaction, open_read_only_snapshot
 from app.features.authorities.service import require_active_authority_by_id
-from app.features.knowledge.constants import TOKEN_USAGE_LOCK_TIMEOUT
 from app.features.knowledge.embedding import UsedTokens
 from app.features.knowledge.repository import FoundChunk
 from app.features.knowledge.retrieval import search_knowledge
 from app.features.transactions import repository as transactions_repository
-from app.features.transactions.constants import TokenUsageOperationType
+from app.features.transactions.constants import (
+    TOKEN_USAGE_LOCK_TIMEOUT,
+    TokenUsageOperationType,
+)
 from app.features.transactions.repository import NewTokenUsage
 from app.features.transactions.service import record_token_usage
 from app.integrations.embeddings.model import EmbeddingModel
@@ -99,8 +101,9 @@ async def _save_used_tokens(
     embedding_model: EmbeddingModel,
     used_tokens: UsedTokens,
 ) -> None:
-    # No call to the provider, so no row.
-    if not used_tokens.input_tokens:
+    # No call to the provider, so no row. A call that gave no count has a row:
+    # it can have cost money (MEMORY D-343).
+    if not used_tokens.has_possible_cost:
         return
 
     new_token_usage = _build_token_usage(scope, embedding_model, used_tokens)
@@ -113,15 +116,17 @@ async def _save_used_tokens(
                 token_usage_repository=transactions_repository,
                 new_token_usage=new_token_usage,
             )
-    except Exception:
+    except Exception, asyncio.CancelledError:
         # This line is all that is left of the cost. It has no traceback,
-        # because that would also show the error of the search before it.
+        # because that would also show the error of the search before it. The
+        # time limit of the tool-calling loop can also stop the save itself.
         logger.error(
             "The tokens of a tool search could not be saved",
             extra={
                 "operation_type": new_token_usage.operation_type,
                 "transaction_id": new_token_usage.transaction_id,
                 "input_tokens": new_token_usage.input_tokens,
+                "token_counts_complete": new_token_usage.token_counts_complete,
             },
         )
         raise
@@ -152,4 +157,5 @@ def _build_token_usage(
         tool_round_number=None,
         input_tokens=used_tokens.input_tokens,
         output_tokens=0,
+        token_counts_complete=used_tokens.are_counts_complete,
     )

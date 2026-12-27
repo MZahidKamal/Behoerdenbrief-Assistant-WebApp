@@ -20,23 +20,20 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import InvalidSettingsError
 from app.features.authorities.models import Authority
 from app.features.knowledge import repository, tool_search_service
-from app.features.knowledge.constants import (
-    TOKEN_USAGE_LOCK_TIMEOUT,
-    KnowledgeSourceType,
-)
+from app.features.knowledge.constants import KnowledgeSourceType
 from app.features.knowledge.tools import (
     SEARCH_OFFICIAL_SOURCES_TOOL,
     OfficialSourceChunk,
     SearchOfficialSourcesToolOutput,
 )
+from app.features.transactions.constants import TOKEN_USAGE_LOCK_TIMEOUT
 from app.features.transactions.models import TokenUsage, Transaction
 from app.integrations.embeddings.base import (
-    EmbeddingProvider,
     EmbeddingProviderUnavailableError,
     EmbeddingRequestRefusedError,
+    EmbeddingResult,
 )
 from app.integrations.embeddings.fake import FakeEmbeddingProvider
-from app.integrations.embeddings.model import EmbeddingModel
 from app.integrations.llm.tools import (
     McpTokenPayer,
     ToolErrorCode,
@@ -47,7 +44,7 @@ from app.integrations.llm.tools import (
     run_tool,
 )
 from tests.factories.authorities import build_authority
-from tests.factories.knowledge import build_knowledge_chunk
+from tests.factories.knowledge import build_embedding, build_knowledge_chunk
 from tests.support.database_rows import (
     add_and_flush,
     add_new_authority,
@@ -55,12 +52,12 @@ from tests.support.database_rows import (
     add_new_transaction,
     count_rows,
 )
-from tests.support.dummy_tools import create_resources, create_scope
+from tests.support.dummy_tools import create_scope
 from tests.support.knowledge_search import (
     ANSWER_TOKENS,
     SEARCH_TIME,
     build_arrow_provider,
-    get_session_factory,
+    create_search_resources,
     save_searchable_source,
 )
 
@@ -98,19 +95,6 @@ def _create_chat_scope(authority_id: UUID, transaction_id: UUID) -> ToolScope:
     )
 
 
-def _create_database_resources(
-    session: AsyncSession, provider: EmbeddingProvider, *, search_results_limit: int = 4
-) -> ToolResources:
-    return create_resources(
-        database_session=session,
-        session_factory=get_session_factory(session),
-        build_embedding_model=lambda: EmbeddingModel(
-            provider=provider, provider_name="fake", model_name="search-model"
-        ),
-        search_results_limit=search_results_limit,
-    )
-
-
 async def _run_search(
     scope: ToolScope, resources: ToolResources, query: str = "Frist"
 ) -> ToolRunResult:
@@ -127,6 +111,13 @@ def _read_contents(result: ToolRunResult) -> list[str]:
 
 async def _read_token_usages(session: AsyncSession) -> list[TokenUsage]:
     return list(await session.scalars(select(TokenUsage)))
+
+
+async def _read_counts(session: AsyncSession) -> list[tuple[int, bool]]:
+    return [
+        (row.input_tokens, row.token_counts_complete)
+        for row in await _read_token_usages(session)
+    ]
 
 
 async def _save_authority_with_source(
@@ -173,7 +164,7 @@ async def test_search_tool_gives_exactly_the_public_values(
     # Act
     result = await _run_search(
         scope,
-        _create_database_resources(test_database_session, build_arrow_provider(0.0)),
+        create_search_resources(test_database_session, build_arrow_provider(0.0)),
     )
 
     # Assert
@@ -203,7 +194,7 @@ async def test_search_tool_gives_at_most_the_limit(
     # Act
     result = await _run_search(
         scope,
-        _create_database_resources(
+        create_search_resources(
             test_database_session,
             build_arrow_provider(0.0),
             search_results_limit=search_results_limit,
@@ -230,7 +221,7 @@ async def test_search_tool_never_gives_weak_chunks(
     # Act
     result = await _run_search(
         scope,
-        _create_database_resources(test_database_session, build_arrow_provider(0.0)),
+        create_search_resources(test_database_session, build_arrow_provider(0.0)),
     )
 
     # Assert: the search was paid all the same.
@@ -267,7 +258,7 @@ async def test_search_tool_finds_only_searchable_sources_of_the_authority(
     # Act
     result = await _run_search(
         _create_mcp_scope(authority_id),
-        _create_database_resources(test_database_session, build_arrow_provider(0.0)),
+        create_search_resources(test_database_session, build_arrow_provider(0.0)),
     )
 
     # Assert
@@ -293,7 +284,7 @@ async def test_mcp_search_does_not_find_an_inactive_or_unknown_authority(
     # Act
     result = await _run_search(
         _create_mcp_scope(inactive_id if is_known else uuid4()),
-        _create_database_resources(test_database_session, provider),
+        create_search_resources(test_database_session, provider),
     )
 
     # Assert: both look the same, and nothing was paid.
@@ -318,7 +309,7 @@ async def test_chat_search_still_works_with_an_inactive_authority(
     # Act
     result = await _run_search(
         scope,
-        _create_database_resources(test_database_session, build_arrow_provider(0.0)),
+        create_search_resources(test_database_session, build_arrow_provider(0.0)),
     )
 
     # Assert
@@ -350,7 +341,7 @@ async def test_search_tool_saves_one_complete_token_row(
     # Act
     result = await _run_search(
         scope,
-        _create_database_resources(test_database_session, build_arrow_provider(0.0)),
+        create_search_resources(test_database_session, build_arrow_provider(0.0)),
     )
 
     # Assert: every column except the two that the database fills.
@@ -373,6 +364,7 @@ async def test_search_tool_saves_one_complete_token_row(
         "tool_round_number": None,
         "input_tokens": ANSWER_TOKENS,
         "output_tokens": 0,
+        "token_counts_complete": True,
     }
 
 
@@ -389,7 +381,7 @@ async def test_search_without_a_searchable_source_saves_no_token_row(
 
     # Act
     result = await _run_search(
-        scope, _create_database_resources(test_database_session, provider)
+        scope, create_search_resources(test_database_session, provider)
     )
 
     # Assert
@@ -413,7 +405,7 @@ async def test_token_row_stays_when_the_caller_rolls_back(
     # Act
     await _run_search(
         scope,
-        _create_database_resources(test_database_session, build_arrow_provider(0.0)),
+        create_search_resources(test_database_session, build_arrow_provider(0.0)),
     )
     await test_database_session.rollback()
 
@@ -446,9 +438,7 @@ async def test_failed_search_keeps_its_error_and_its_paid_tokens(
     with pytest.raises(error_class, match="invented problem"):
         await _run_search(
             _create_mcp_scope(authority_id),
-            _create_database_resources(
-                test_database_session, build_arrow_provider(0.0)
-            ),
+            create_search_resources(test_database_session, build_arrow_provider(0.0)),
         )
 
     # Assert
@@ -472,14 +462,74 @@ async def test_provider_error_never_looks_like_an_empty_result(
     [answer] = await asyncio.gather(
         _run_search(
             _create_mcp_scope(authority_id),
-            _create_database_resources(test_database_session, provider),
+            create_search_resources(test_database_session, provider),
         ),
         return_exceptions=True,
     )
 
-    # Assert: nobody has looked, and nobody was paid.
+    # Assert: nobody has looked. Both calls were started, and nobody knows what
+    # they cost, so the one row does not look free.
     assert isinstance(answer, EmbeddingProviderUnavailableError)
-    assert await _read_token_usages(test_database_session) == []
+    assert await _read_counts(test_database_session) == [(0, False)]
+
+
+async def test_search_after_a_second_try_has_incomplete_counts(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story(PAYER_STORY)
+
+    # Arrange: the first call gives no count, the second one answers.
+    authority_id = await _save_authority_with_source(test_database_session)
+    await test_database_session.commit()
+    vector = tuple(build_embedding(0.0))
+    provider = FakeEmbeddingProvider(
+        [
+            EmbeddingProviderUnavailableError(),
+            EmbeddingResult(vectors=(vector,), input_tokens=ANSWER_TOKENS),
+        ]
+    )
+
+    # Act
+    result = await _run_search(
+        _create_mcp_scope(authority_id),
+        create_search_resources(test_database_session, provider),
+    )
+
+    # Assert
+    assert _read_contents(result) == [GOOD_CONTENT]
+    assert await _read_counts(test_database_session) == [(ANSWER_TOKENS, False)]
+
+
+async def test_search_that_is_stopped_while_it_saves_keeps_its_tokens_in_the_log(
+    test_database_session: AsyncSession,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(PAYER_STORY)
+
+    # Arrange: the time limit of the caller ends exactly during the save.
+    authority_id = await _save_authority_with_source(test_database_session)
+    await test_database_session.commit()
+
+    async def stop(*arguments: object, **values: object) -> NoReturn:
+        raise asyncio.CancelledError
+
+    monkeypatch.setattr(tool_search_service, "record_token_usage", stop)
+
+    # Act
+    with (
+        caplog.at_level(logging.DEBUG, logger="app"),
+        pytest.raises(asyncio.CancelledError),
+    ):
+        await _run_search(
+            _create_mcp_scope(authority_id),
+            create_search_resources(test_database_session, build_arrow_provider(0.0)),
+        )
+
+    # Assert
+    [record] = caplog.records
+    assert vars(record).get("input_tokens") == ANSWER_TOKENS
+    assert vars(record).get("token_counts_complete") is True
 
 
 async def test_broken_model_setting_stays_an_error(
@@ -493,7 +543,7 @@ async def test_broken_model_setting_stays_an_error(
         raise InvalidSettingsError("invented setting")
 
     resources = replace(
-        _create_database_resources(test_database_session, FakeEmbeddingProvider()),
+        create_search_resources(test_database_session, FakeEmbeddingProvider()),
         build_embedding_model=fail,
     )
 
@@ -535,7 +585,7 @@ async def test_lock_on_the_transaction_row_ends_with_an_error(
             asyncio.wait_for(
                 _run_search(
                     _create_chat_scope(authority_id, transaction_id),
-                    _create_database_resources(
+                    create_search_resources(
                         test_database_session, build_arrow_provider(0.0)
                     ),
                 ),
@@ -577,7 +627,7 @@ async def test_errors_show_neither_the_query_nor_the_authority(
     if broken_part == "token row":
         # No such token exists, so the foreign key refuses the row.
         mcp_access_token_id = uuid4()
-    resources = _create_database_resources(test_database_session, provider)
+    resources = create_search_resources(test_database_session, provider)
     if broken_part == "search":
         # Postgres refuses a negative limit when the statement runs.
         resources = replace(

@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.41
+**Document Version:** 1.42
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -249,7 +249,7 @@ server_side/
 │   │   ├── knowledge/                # Sources, crawling, ingestion, chunks, retrieval (RAG)
 │   │   ├── letters/                  # Upload and composed letters, pages, extracted text, header versions, translation, explanation, letter chat, deadline correction
 │   │   ├── replies/                  # Bengali preview, reply chat, draft, versions, download, email
-│   │   ├── transactions/             # Transactions, token usage, limit checks
+│   │   ├── transactions/             # Transactions, token usage, limit checks; tool_loop_recorder.py saves the calls of a tool-calling loop
 │   │   ├── billing/                  # Plans, trials, subscriptions, invoices, Stripe webhooks
 │   │   ├── notifications/            # Reminders, push subscriptions, email and push delivery
 │   │   ├── admin/                    # Read-only views: transactions, users, billing, statistics; audit log
@@ -774,7 +774,7 @@ Reply objects:
 
 Failed tasks store an error code (not the error text with personal data). Retries: automatic for temporary errors (LLM timeout, network, storage, email, push); none for validation errors, also not for `invalid_llm_output`.
 
-**Paid model calls of one step in the worst case** (MEMORY D-342): 3 calls (§8) in each run, and 4 runs by itself (1 and 3 retries), so 12. When workers also die or messages are lost, a task has at most 6 starts, so 18. A user who starts a failed letter again starts this from the beginning.
+**Paid model calls of one step in the worst case** (MEMORY D-342): 3 calls (§8) in each run, and 4 runs by itself (1 and 3 retries), so 12. When workers also die or messages are lost, a task has at most 6 starts, so 18. A step with a tool-calling loop has 9 calls in each run, so 36 and 54 (§7.11, MEMORY D-343). A user who starts a failed letter again starts this from the beginning.
 
 **One start of a task** (`create_background_task`, RULES §4.2, §4.4, MEMORY D-273). Each step is one transaction:
 
@@ -828,11 +828,29 @@ Celery task takes the step's tools (StepTools) from tool_registry and passes the
          → results sent back to the model as JSON in a data block → step 1 again
     3. at most LLM_MAX_TOOL_ROUNDS (5) rounds; then the model must answer without tools: it still
        sees the tool definitions, but may not call one (otherwise the step fails with invalid_llm_output)
-→ every round's tokens recorded on the transaction (one token_usages row per model call, with its round number)
-→ every tool call logged in llm_tool_calls: tool name, round, success, duration; never input or result
-→ fallback (§8) works per model call; the loop continues on the fallback model (T-166)
+→ every model call of a round, also a failed one, is saved in token_usages before the tools of this round run
+→ every tool call is saved in llm_tool_calls after it ran: tool name, round, success, duration; never input or result
+→ fallback (§8): when the fallback model has answered a round, the loop stays on it until its end (T-166)
 → the client removes the signature of a tool call before the call goes to another provider or model
 ```
+
+**Limits of one loop** (T-165, T-166, MEMORY D-343). The model decides how often we pay, so every number is fixed:
+
+| What | Limit |
+|---|---|
+| Rounds | `LLM_MAX_TOOL_ROUNDS` (5) with tools, then one without. A tool call in the last round is invalid output |
+| Failed model calls | 3 are forgiven in all rounds together; the next one ends the loop. So one loop makes at most 6 + 3 = **9 paid model calls** |
+| Tools of one answer | The first 5 run, one after the other, in the order of the model. Each further one gets `invalid_tool_input`. So one loop runs at most **25 tools** |
+| Time | 600 seconds for everything. A model call gets the smaller of its own limit and what is left. With less than 60 seconds, the next round is the last one, without tools. With less than 30 seconds, no round and no tool starts, and the loop ends with `llm_unavailable` |
+| With the retries of a task | 4 runs: 36 model calls and 100 tools. With all 6 starts of one background work: 54 and 150 |
+
+**The caller of the loop:**
+
+- It gives a session that is **not** in a transaction, or the loop refuses to start. The loop commits this session after each successful tool and rolls it back after each error, so no transaction is open while a model or a tool works.
+- It gives a recorder. `TransactionToolLoopRecorder` in `features/transactions` saves each round and each tool in a short transaction of its own with a lock timeout of 5 seconds, so a rollback of the caller loses no cost. The search tool saves its own tokens; the loop never saves them again.
+- Its check of the final answer also gets the results of the successful tools, for example the ids of the found chunks. The loop returns them too.
+- It never saves the calls of the loop itself: a final error of the loop comes without its saved calls.
+- An unexpected error of a tool ends the loop and goes to the caller. It is never sent to the model.
 
 | Step | Tools | Scope set by the backend |
 |---|---|---|
@@ -1062,12 +1080,12 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `GOOGLE_CLOUD_CREDENTIALS_JSON` | Service account credentials (secret): the whole key file as one line. Its form is checked at the start |
 | `LLM_MODEL_VISION` | Model for reading letters: `gemini-3.8-flash` |
 | `LLM_MODEL_TEXT` | Model for every other step: translation, authority recognition, explanation, preview, chats and German letter: `gemini-3.8-flash` |
-| `LLM_FALLBACK_PROVIDER` | Fallback provider name. Optional, empty by default: then there is no fallback. This one and the two fallback models are all set or none; with a half set the app does not start, and the error names only the variables. Today `vertex_gemini` or `fake` (refused in production); `vertex_claude` comes with T-151 (T-153, MEMORY D-342) |
+| `LLM_FALLBACK_PROVIDER` | Fallback provider name. Optional, empty by default: then there is no fallback. This one and the two fallback models are all set or none; with a half set the app does not start, and the error names only the variables. The same holds for a fallback with the same provider **and** the same model as the primary one, compared for vision and for text alone; the same provider with another model is allowed (MEMORY D-343). Today `vertex_gemini` or `fake` (refused in production); `vertex_claude` comes with T-151 (T-153, MEMORY D-342) |
 | `LLM_FALLBACK_LOCATION` | Vertex AI EU region where the fallback Claude model is offered. The code reads it from T-151 on; a `vertex_gemini` fallback uses `GOOGLE_CLOUD_LOCATION` |
 | `LLM_FALLBACK_MODEL_VISION` | Fallback model for reading letters. Optional, see `LLM_FALLBACK_PROVIDER` |
 | `LLM_FALLBACK_MODEL_TEXT` | Fallback model for every other step. Optional, see `LLM_FALLBACK_PROVIDER` |
 | `LLM_TIMEOUT_SECONDS` | Time limit of one model call in seconds. All calls of one step together (second try and fallback) have twice this time, so 360 seconds by default (T-153, MEMORY D-342). Optional, default 180, must be larger than 0. It also counts for one request of the embedding model. Measured in T-150: 60 is too short for a letter with 10 full pages (MEMORY D-077, D-340) |
-| `LLM_MAX_TOOL_ROUNDS` | Maximum tool-calling rounds per AI step (5), §7.11 |
+| `LLM_MAX_TOOL_ROUNDS` | Maximum tool-calling rounds per AI step, §7.11. Optional, default 5, from 1 to 5: more would break the largest number of paid calls (MEMORY D-343) |
 | `TOOL_SEARCH_RESULTS_LIMIT` | Chunks returned by `search_official_sources` (4), RAG §6.3. Optional; the app starts only with 1–20. The query limit `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500) is no setting but a constant in the code (SECURITY §10a, MEMORY D-333) |
 | `EMBEDDING_MODEL` | Embedding model name. Optional, default `gemini-embedding-001`; the provider comes from `LLM_PROVIDER` |
 | `EMBEDDING_LOCATION` | Where the embedding model runs. Optional, default `europe-west4`, because the model is not offered in `eu`. The same list as for `GOOGLE_CLOUD_LOCATION` (MEMORY D-339) |
@@ -1517,3 +1535,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-27 | 1.39 | §11.1: the default of `LLM_TIMEOUT_SECONDS` is 180 (T-150, MEMORY D-340) |
 | 2026-12-27 | 1.40 | §4.2: `attachment_claims.py` of `replies/`; §11.1: the default version of four prompts is 2 (T-465, MEMORY D-341) |
 | 2026-12-27 | 1.41 | §8: second try, fallback and the time for all calls of a step; §7.9: paid calls in the worst case; §7.11: signatures stay with their model; §9.2: failure paths; §11.1: the optional settings of the fallback (T-153, MEMORY D-342) |
+| 2026-12-27 | 1.42 | §7.11: the limits of one loop and what its caller must do; §7.9: paid calls of a step with a loop; §4.1: `tool_loop_recorder.py`; §11.1: `LLM_MAX_TOOL_ROUNDS` from 1 to 5, a fallback that is another model (T-165, T-166, MEMORY D-343) |

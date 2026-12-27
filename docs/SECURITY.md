@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.63
+**Document Version:** 0.64
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -308,8 +308,8 @@ Prompt texts and evaluation are documented in RAG.md.
 | Input checks | Every tool input is validated with a Pydantic schema (unknown fields rejected); invalid input gets the error result `invalid_tool_input`, never a crash; search queries at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500, a constant and no setting) |
 | Small results | Results contain only what the model needs (e.g. chunk text, title, URL); never encryption keys, internal settings, other users' rows or profile data |
 | Only one writing tool | `update_reply_preview` changes only the Bengali preview of the current letter and its list of open questions, through `replies.service` with the same checks as the preview step (RAG §7.8, §8.1); it cannot lock a version, create a German letter, send email or delete anything. The user sees every change |
-| Round limit | At most `LLM_MAX_TOOL_ROUNDS` (5) rounds per step, so a manipulated model cannot loop or create unlimited costs |
-| Logging | Every call is logged in `llm_tool_calls` with tool name, round, success, error code and duration; **never** tool input or result (DATA_MODEL §3.4) |
+| Limits of a loop | At most `LLM_MAX_TOOL_ROUNDS` (5) rounds with tools, 9 paid model calls, 25 tool runs (5 for one answer) and 600 seconds, so a manipulated model cannot loop or create unlimited costs. The setting can only make the rounds fewer (ARCHITECTURE §7.11, MEMORY D-343) |
+| Logging | Every call that ran, and every call of an unknown tool, is saved in `llm_tool_calls` with tool name, round, success, error code and duration; **never** tool input or result (DATA_MODEL §3.4). The name of an unknown tool is in no row, log line, error or `repr`. Calls over the limit of five are one log line with their number, and a tool with an unexpected error is one log line with the type of the error, without its text |
 
 ### 10a.2 MCP server
 
@@ -591,3 +591,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-27 | 0.61 | §9.1: placeholders are checked before the filling and not after it, the five sender values, missing data (T-263, MEMORY D-338); §10a.2: format check, moment of the end, last use, no prefix in the audit log (T-286, T-287, MEMORY D-229) |
 | 2026-12-27 | 0.62 | §9.2: only invented letters until K-123 is answered, and the EU locations of the models; §13: errors and log lines of Google Cloud (T-142, T-149, MEMORY D-339, D-340) |
 | 2026-12-27 | 0.63 | §9.1: the German letter also gets the open questions of the preview (T-465, MEMORY D-341) |
+| 2026-12-27 | 0.64 | §10a.1: all limits of a tool-calling loop, and which tool calls have a row or only a log line (T-165, T-166, MEMORY D-343) |

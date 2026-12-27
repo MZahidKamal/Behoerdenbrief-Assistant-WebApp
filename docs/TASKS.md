@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.20
+**Document Version:** 2.21
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -1818,7 +1818,7 @@ Total: 465 tasks.
   - Learn: One tool, two exposures: the AI steps and MCP use the same handler
   - Note: Done on 2026-12-24. The registry is empty: each tool task adds its module to `TOOL_MODULES` and the tool name to its step in `TOOL_NAMES_BY_STEP`. The first one replaces the test that the registry is empty. No service imports the registry (MEMORY D-076)
 
-- [ ] **T-165** · Tool-calling loop
+- [x] **T-165** · Tool-calling loop
   - Part: backend
   - Done when: `integrations/llm/tool_calling.py` runs model call → tool calls with the caller's scope → results back → next round until a final answer; tokens recorded per round and every tool call recorded; unit tests with the fake provider
   - Depends on: T-164, T-160, T-153, T-158
@@ -1826,8 +1826,9 @@ Total: 465 tasks.
   - Learn: The loop that turns a model's tool requests into real results
   - Note: Run every tool with `run_tool` and send `build_text_for_model()` of its result back. The service gets the `StepTools` from the Celery task. With the final answer the loop also returns which tools ran with success, so the chat service can set `preview_was_updated` (MEMORY D-076). Record each call with `record_llm_tool_call` and the duration of `run_tool`; as `tool_name` pass only the name of the `ToolDefinition`, never the name from the model. A test proves it: the model asks for an invented name in correct snake_case, and the row has `unknown_tool` and never this name (MEMORY D-217)
   - Note: No lock and no uncommitted transaction row while a tool runs. The search tool saves its tokens in a transaction of its own, and this row needs a lock on the transaction row; a caller that holds one gets an error after 5 seconds. So commit or end the own transaction before each round. The search tool records its own tokens; the loop must not record them again (MEMORY D-333)
+  - Note: Done on 2026-12-27, together with T-166. `run_tool_calling_loop` runs the loop, and `TransactionToolLoopRecorder` in `features/transactions` saves its cost. The check of the final answer also gets the results of the successful tools, and the loop returns them. New column `token_usages.token_counts_complete` (MEMORY D-343)
 
-- [ ] **T-166** · Tool-calling loop: errors, round limit and fallback
+- [x] **T-166** · Tool-calling loop: errors, round limit and fallback
   - Part: backend
   - Done when: Unknown tools and invalid input return error results (`unknown_tool`, `invalid_tool_input`); after `LLM_MAX_TOOL_ROUNDS` the model must answer without tools, otherwise `invalid_llm_output`; the loop continues on the fallback model when the primary fails in the middle; unit tests
   - Depends on: T-165
@@ -1835,6 +1836,7 @@ Total: 465 tasks.
   - Learn: Why a loop needs limits: cost and manipulated models
   - Note: `run_tool` already returns `invalid_tool_input` and `not_found`. This task adds only `unknown_tool` (when `StepTools.find_tool` finds nothing), the round limit and the fallback. The unknown name is text from the model: no log line, no error text and no row holds it. `llm_tool_calls` gets the fixed value from T-158 (MEMORY D-076)
   - Note: From T-153: `LlmClient` starts every round with the primary model again and removes the signatures of another model from the earlier calls. Decide here whether the loop stays on the fallback after a change, because Gemini can refuse a call of an earlier round that comes back without its signature. The time limit is for one round, so a loop needs its own. Every round gives its own list of paid calls, also in the final error (MEMORY D-342)
+  - Note: Done on 2026-12-27. At most 9 paid model calls, 25 tools and 600 seconds in one loop; the loop stays on the fallback after its first answer. All numbers: ARCHITECTURE §7.11 (MEMORY D-343)
 
 - [x] **T-465** · Version 2 of the prompts, tested with the real model
   - Part: backend
@@ -2383,9 +2385,12 @@ Total: 465 tasks.
   - Note: Built with `create_background_task` (MEMORY D-273). `processing_step` is saved in its own short transaction on a second session, so the polling frontend sees it while the work runs. The work transaction must not write or lock the letter row before its end, else the second session waits for it. A final failure with a retryable code, `authority_not_supported` or `transaction_limit_reached` also sets `transactions.transaction_status` to `failed`, in the same transaction as the failure of the letter (API_DESIGN §4.5); the shared code gets a small extension point for this in this task.
   - Note: Open point, to decide before the code of this task: the work is one transaction, so a temporary error in a late step repeats all earlier AI steps and their cost. Decide whether finished steps are saved in between and skipped by the next start (MEMORY D-273). In both cases, child rows of the letter are written only at the end of the work or in short transactions of their own, because saving a child row locks the letter weakly until the commit, and a user who deletes the letter would wait for the AI work; a test deletes the letter while the work runs.
   - Note: The scan uses `ClamdMalwareScannerAdapter` (T-138, MEMORY D-214). An infected file is deleted and the letter fails with `malware_detected`. The delays between the retries must together be longer than a restart and a reload of the scanner (measured: 7 s and 11 s) and than the first download of the signatures (23 s with a fast connection, minutes with a slow one). A file that is "not fully scanned" is handled like a refused file, never like a clean one; proposal: `letter_unreadable`, to be confirmed in this task.
-  - Note: Open point, to decide in this task: `record_token_usage` (T-146) writes in the caller's transaction. When the work rolls back, the usage row is lost although the model call cost money. Decide how the cost of failed attempts is kept (MEMORY D-216). Since T-153 the result and the final error of `LlmClient` hold every started call (`calls`). `token_usages` takes one row for each and has `used_fallback`, but it cannot say that a count is missing: `input_tokens` and `output_tokens` are never null, so a call that ended by the time limit would be saved as 0 and look free. Decide here about a new column, with a migration (MEMORY D-342).
+  - Note: Open point, to decide in this task: `record_token_usage` (T-146) writes in the caller's transaction. When the work rolls back, the usage row is lost although the model call cost money. Decide how the cost of failed attempts is kept (MEMORY D-216). Since T-153 the result and the final error of `LlmClient` hold every started call (`calls`). `token_usages` takes one row for each and has `used_fallback`. A call without counts is saved with `token_counts_complete = false`, so it never looks free (built with T-165, MEMORY D-343).
+  - Note: To decide before the first real letter: how paid calls are kept when the task is cancelled by its time limit, or when our own code fails after a paid call. The list `calls` is lost in both cases, also for the running round of a tool-calling loop. The finished rounds of a loop are saved already (MEMORY D-342, D-343)
+  - Note: To decide before the first real letter: how the 12 and 18 paid calls of one step in the worst case get fewer, and the 36 and 54 of a step with a tool-calling loop. The proposal is the open point above: finished steps are saved and not paid again (MEMORY D-342, D-343)
+  - Note: A model call that the time limit of the task cancels counts as possibly paid. Our code cannot show whether Google stops the work and the bill then. One test with a local server proves here that the connection is really closed when the task is cancelled (`app/worker/task_base.py`, `vertex_gemini.py`, `httpcore`)
   - Note: The shared background work changes only the status and the error code, so `processing_step` stays after the end. This task clears the step at the end of the work, and the API shows it only while the status is `processing`. No CHECK enforces this (MEMORY D-222)
-  - Note: This task chooses the time limit of `process_letter`. The model calls alone need up to 3,240 seconds at the worst: 9 calls (reading, translation, explanation, up to 6 for the recognition) with 360 seconds each, all tries together (T-153, MEMORY D-342), and 361 more for the vectors of the search. The scan comes on top. Allowed are at most 1,800 seconds (`MAXIMUM_TIMEOUT_SECONDS`), and Redis gives a message out again after 3,600 (`VISIBILITY_TIMEOUT_SECONDS`). Saving finished steps in between would solve it too. Normal is much less: all calls for 10 half-full pages took 112 seconds together, with the preview and the German letter (MEMORY D-340)
+  - Note: This task chooses the time limit of `process_letter`. The model calls alone need up to 1,680 seconds at the worst: reading, translation and explanation with 360 seconds each, all tries together, and the loop of the recognition with 600 seconds (T-153, T-166, MEMORY D-342, D-343), and 361 more for the vectors of the search. The scan comes on top. Allowed are at most 1,800 seconds (`MAXIMUM_TIMEOUT_SECONDS`), and Redis gives a message out again after 3,600 (`VISIBILITY_TIMEOUT_SECONDS`). Saving finished steps in between would solve it too. Normal is much less: all calls for 10 half-full pages took 112 seconds together, with the preview and the German letter (MEMORY D-340)
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -2772,6 +2777,7 @@ Total: 465 tasks.
   - Note: Add both tools to `TOOL_NAMES_BY_STEP`: `get_letter_details` for the letter chat and the reply chat, `update_reply_preview` only for the reply chat. The handlers get `ToolScope` and `ToolResources`, and both definitions have `needs_authority=False` (MEMORY D-333). `tests/unit/test_tool_registry.py` compares the tools of every step with a fixed list
   - Note: `update_reply_preview` sets `text_changed_at` only when the new text is different from the old one. An update with the same text must not make the draft outdated (MEMORY D-336)
   - Note: `reply_chat_answer_v2.md` has the main rule of a reply, but no real call has tried it: this needs the tool loop (T-165) and these two tools. So `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1. Try version 2 with invented letters after this task and before T-256 is live: an answer of the user becomes a fact, everything else stays a question (T-465, MEMORY D-341)
+  - Note: The loop commits the session of `ToolResources` after every successful tool, and rolls it back after an error result or an exception. So the handlers do not commit, and a changed preview stays saved also when the loop or the answer fails later. A later change in the same loop replaces it. Decide here what the user sees then. An unexpected exception of a handler ends the loop; a normal problem is an error result (T-165, MEMORY D-343)
 
 - [ ] **T-255** · `POST …/reply/chat-messages`
   - Part: backend
@@ -2792,6 +2798,8 @@ Total: 465 tasks.
   - Note: No lock and no uncommitted transaction row while a tool runs: commit the status step before the loop, and lock nothing until it has ended. The scope names the payer as `TransactionTokenPayer`; a chat without its transaction is an error. The search tool records its own tokens (MEMORY D-333)
   - Note: Register the `BackgroundWorkKind` of `letter_chat_messages` (example: `CHAT_WORK_KIND` in `test_letter_chat_messages_table.py`). The service function saves text, `answer_basis`, sources, `preview_was_updated` and the status `ready` in one `UPDATE`; the checks refuse a part of them before `ready` (MEMORY D-336)
   - Note: Use `build_reply_chat_request` and `read_chat_answer`. `earlier_messages` never holds the new message. `known_ids` are the ids of the given knowledge blocks and then the ids of all chunks that `search_official_sources` gave in this run (MEMORY D-337)
+  - Note: To decide before the code: the shared background work cannot give its session to the loop. `do_background_work` takes an advisory lock, reads the status row and runs the service function in one open transaction, which `task_base.py` commits only at the end. `run_tool_calling_loop` refuses a session in a transaction. So the loop needs a second session for `ToolResources`, and the service function gets no session factory today. Decide how it gets one. Decide also whether the transaction of the work may stay open for up to 600 seconds while the loop runs; it must hold no lock on the transaction row, or saving the cost fails after 5 seconds (T-165, MEMORY D-343)
+  - Note: How to call the loop: `run_tool_calling_loop` with `max_tool_rounds = settings.llm_max_tool_rounds` and a new `TransactionToolLoopRecorder` for each loop, with the session factory, the transaction id, the kind of work and the prompt version. The transaction row is committed before. The function that reads the answer gets the list of the successful tools: the chunk ids are in the outputs of `search_official_sources`, and `preview_was_updated` is true when `update_reply_preview` is in the list. Do not save the calls again, also not those of a final error. The same holds for the recognition, which reads the ids of the listed authorities there (T-165, MEMORY D-343)
 
 - [ ] **T-257** · Chat answers: basis, sources and preview flag
   - Part: backend
@@ -3394,6 +3402,7 @@ Total: 465 tasks.
   - Depends on: T-145, T-110, T-026
   - Read: API_DESIGN §5.6; PRD AD-06
   - Learn: Joining and aggregating data
+  - Note: The sum of the tokens of a transaction must show when one of its rows has `token_counts_complete = false`. Then the sum is only a smallest value, and the real cost can be higher (MEMORY D-343)
 
 - [ ] **T-326** · `GET /admin/statistics`
   - Part: backend
@@ -3401,6 +3410,7 @@ Total: 465 tasks.
   - Depends on: T-325, T-157, T-281
   - Read: API_DESIGN §5.6; PRD AD-07
   - Learn: Aggregation queries
+  - Note: Every sum of tokens also gives the number of rows with `token_counts_complete = false`, as in T-325 (MEMORY D-343)
 
 - [ ] **T-327** · `GET /admin/users`
   - Part: backend
@@ -4086,3 +4096,4 @@ Total: 465 tasks.
 | 2026-12-27 | 2.18 | New task T-465 in M09 (version 2 of the prompts, tested with the real model), done (MEMORY D-341); Notes in T-250 and T-264 (closed parts of K-124, a letter with open questions), T-254 (version 2 of the reply chat is not tried), T-274 (open questions are visible before the letter) and T-354 (decides again before the launch); 465 tasks |
 | 2026-12-27 | 2.19 | Note in T-250: no preview by itself when no reply is needed, the user starts it (MEMORY D-341) |
 | 2026-12-27 | 2.20 | T-153 and T-161 done (one package with leftovers of T-465, MEMORY D-342), both with a corrected "Done when" and "Depends on"; T-151 now depends on T-153; Notes in T-151 (what is left for the second provider), T-166 (change of the model in a loop), T-219 (missing token counts, new worst time) and T-354 (the word "ফি") |
+| 2026-12-27 | 2.21 | T-165 and T-166 done (one package, MEMORY D-343); Notes in T-219 (paid calls after a cancel, fewer paid calls, closed connection, new worst time), T-254 (commit after each tool), T-256 (session for the loop, how to call it), T-325 and T-326 (incomplete token counts) |

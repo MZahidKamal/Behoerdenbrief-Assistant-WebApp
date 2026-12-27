@@ -110,11 +110,13 @@ class PaidTokens:
 
     Attributes:
         input_tokens: The tokens as the provider counted them.
+        are_counts_complete: `False` when one call of the run gave no count.
         provider_name: The provider that answered.
         model_name: The model that answered.
     """
 
     input_tokens: int
+    are_counts_complete: bool
     provider_name: str
     model_name: str
 
@@ -370,6 +372,7 @@ async def _index_content(
     def count_paid_tokens() -> PaidTokens:
         return PaidTokens(
             input_tokens=used_tokens.input_tokens,
+            are_counts_complete=used_tokens.are_counts_complete,
             provider_name=embedding_model.provider_name,
             model_name=embedding_model.model_name,
         )
@@ -419,7 +422,10 @@ async def finish_failed_source(
         now: The current time.
     """
     paid_tokens = error.paid_tokens if isinstance(error, IngestionFailedError) else None
-    has_cost_money = paid_tokens is not None and paid_tokens.input_tokens > 0
+    # A call without a count can have cost money too (MEMORY D-343).
+    has_cost_money = paid_tokens is not None and (
+        paid_tokens.input_tokens > 0 or not paid_tokens.are_counts_complete
+    )
 
     # The row can belong to another run or be good by now. So its own status
     # and code decide, not the error of this run.
@@ -722,6 +728,7 @@ async def _record_tokens(
             tool_round_number=None,
             input_tokens=paid_tokens.input_tokens,
             output_tokens=0,
+            token_counts_complete=paid_tokens.are_counts_complete,
         ),
     )
 
@@ -741,11 +748,12 @@ def _build_ingestion_error(
 
 def _log_lost_tokens(knowledge_source_id: UUID, used_tokens: UsedTokens) -> None:
     # After a retry, only this line knows the tokens of the first run.
-    if used_tokens.input_tokens:
+    if used_tokens.has_possible_cost:
         logger.warning(
             "An indexing run used tokens and saved no chunks",
             extra={
                 "knowledge_source_id": knowledge_source_id,
                 "input_tokens": used_tokens.input_tokens,
+                "token_counts_complete": used_tokens.are_counts_complete,
             },
         )

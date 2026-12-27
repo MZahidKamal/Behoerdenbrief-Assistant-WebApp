@@ -3,6 +3,7 @@
 All texts are invented.
 """
 
+import asyncio
 import math
 import random
 from collections.abc import Sequence
@@ -21,8 +22,10 @@ from app.features.knowledge.embedding import (
 )
 from app.features.knowledge.text_chunking import TextChunk, estimate_token_count
 from app.integrations.embeddings.base import (
+    EmbeddingProvider,
     EmbeddingProviderError,
     EmbeddingProviderUnavailableError,
+    EmbeddingRequest,
     EmbeddingRequestRefusedError,
     EmbeddingResult,
     EmbeddingTaskType,
@@ -496,3 +499,35 @@ async def test_embed_queries_adds_its_tokens_to_the_given_counter() -> None:
     # "Kindergeld" has 10 characters, and the fake counts 3 for each token.
     assert result.input_tokens == 4
     assert used_tokens.input_tokens == 104
+    assert used_tokens.are_counts_complete
+
+
+class _CancelledProvider(FakeEmbeddingProvider):
+    async def embed_texts(
+        self, request: EmbeddingRequest, model_name: str
+    ) -> EmbeddingResult:
+        raise asyncio.CancelledError
+
+
+@pytest.mark.parametrize(
+    ("provider", "is_complete"),
+    [
+        (FakeEmbeddingProvider([EmbeddingResult(vectors=(), input_tokens=1)]), True),
+        (FakeEmbeddingProvider([EmbeddingResult(vectors=(), input_tokens=0)]), False),
+        (FakeEmbeddingProvider([EmbeddingRequestRefusedError("no")]), False),
+        (_CancelledProvider(), False),
+    ],
+    ids=["count", "no_count", "error", "cancelled"],
+)
+async def test_embed_queries_marks_a_call_that_gave_no_count(
+    provider: EmbeddingProvider, is_complete: bool
+) -> None:
+    allure.dynamic.story("RAG §6.3: tokens")
+    used_tokens = UsedTokens()
+    assert not used_tokens.has_possible_cost
+
+    with pytest.raises((EmbeddingProviderError, asyncio.CancelledError)):
+        await embed_queries(provider, MODEL_NAME, ["Eins"], used_tokens=used_tokens)
+
+    assert used_tokens.are_counts_complete is is_complete
+    assert used_tokens.has_possible_cost

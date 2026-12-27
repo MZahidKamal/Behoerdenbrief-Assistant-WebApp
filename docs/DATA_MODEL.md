@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.46
+**Document Version:** 0.47
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -458,9 +458,10 @@ One row per LLM or embedding call. The indexing of a source is one row for the w
 | `model_name` | text | no | Model used |
 | `used_fallback` | boolean | no | `true` if the fallback model answered; no default |
 | `prompt_version` | text | yes | Prompt file version used, e.g. `explanation_v1` (RAG §7.1); `NULL` exactly for the three embedding operations |
-| `tool_round_number` | smallint | yes | Round of the tool-calling loop for this model call (1, 2, …, at most `LLM_MAX_TOOL_ROUNDS`); `NULL` for steps without tools (ARCHITECTURE §7.11) |
+| `tool_round_number` | smallint | yes | Round of the tool-calling loop for this model call (1, 2, …, at most `LLM_MAX_TOOL_ROUNDS` + 1: the last round has no tools). A failed call and its second try are two rows with the same round; `NULL` for steps without tools and for the search of a tool (ARCHITECTURE §7.11) |
 | `input_tokens` | integer | no | |
 | `output_tokens` | integer | no | `0` for an embedding call |
+| `token_counts_complete` | boolean | no | `false` when a count is missing, for example after a time limit: the two counts are then too low or 0, and nobody knows the real cost. No default, so every writer must say it; the rows from before the column have `true`. Every sum of tokens must also show whether one of its rows has `false` (MEMORY D-343) |
 | `created_at` | timestamptz | no | |
 
 CHECK constraints of `token_usages` (T-145, MEMORY D-216):
@@ -477,7 +478,7 @@ CHECK constraints of `token_usages` (T-145, MEMORY D-216):
 
 #### `llm_tool_calls`
 
-One row per tool call, made by our own LLM steps or through the MCP server (ARCHITECTURE §7.11–§7.12). It stores **no tool input and no tool result**, only what is needed for debugging, evaluation and statistics. Kept for 1 year.
+One row per tool call, made by our own LLM steps or through the MCP server (ARCHITECTURE §7.11–§7.12). It stores **no tool input and no tool result**, only what is needed for debugging, evaluation and statistics. The tool-calling loop writes the row after the tool ran. So a call over the limit of five in one answer and a tool that ended with an unexpected error have no row, only a log line without content (MEMORY D-343). Kept for 1 year.
 
 | Column | Type | Null | Description |
 |---|---|---|---|
@@ -1017,7 +1018,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Purging identity data sets `account_status = purged`, clears email, name and date of birth, keeps `identity_hash`, deletes the Supabase Auth user | `users.service` |
 | Registration matching a **purged** account: a new account is created without trial; the `identity_hash` moves from the purged row to the new row (purged row: `NULL`), and the new row stores `previous_user_id` | `users.service` (one database transaction) |
 | A token usage belongs to a transaction, except `knowledge_ingestion` and `mcp_query`, which never have one (MCP searches are linked to the MCP access token when there is one) | `CHECK ((transaction_id IS NULL) = (operation_type IN ('knowledge_ingestion', 'mcp_query')))` |
-| Every model call and every embedding call writes one `token_usages` row in the same database transaction as its result (RULES §6) | `transactions.service.record_token_usage` (T-146): one insert with a flush, never a commit. When the caller rolls back, the row is lost although the call cost money; T-219 decides how the cost of failed attempts is kept (MEMORY D-216) |
+| Every model call and every embedding call writes one `token_usages` row in the same database transaction as its result (RULES §6) | `transactions.service.record_token_usage` (T-146): one insert with a flush, never a commit. When the caller rolls back, the row is lost although the call cost money; T-219 decides how the cost of failed attempts is kept (MEMORY D-216). Two writers use a short transaction of their own instead: the search tool (D-333) and the tool-calling loop (D-343) |
 | Every admin action is written to `admin_audit_logs` in the same database transaction (AD-13) | `admin.service.record_admin_action`, called by the services of admin routes: it adds the row and flushes it in the caller's session and never commits, so the caller's commit saves both and its rollback removes both (T-112) |
 | One transaction per letter | Unique `transactions.letter_id` |
 | One key of an upload gives a user only one letter (T-461) | Partial unique index on `(user_id, upload_key)`. The insert skips a taken key without an error, because an error text of Postgres shows the key. The key is checked before the monthly limit and lives as long as its letter |
@@ -1314,3 +1315,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-27 | 0.44 | `reminders`: one foreign key over letter and owner (§3.7, §4), the wanted days, rescheduling deletes and adds instead of canceling, the lock order (§5), partial index (§7), rights (§8), the update trigger (§9), who sets the final states (§11) (T-316 – T-318, MEMORY D-228) |
 | 2026-12-27 | 0.45 | §3.11: `last_used_at` is written at most once a minute, and one function decides about the validity with the clock of the app (T-286, MEMORY D-229) |
 | 2026-12-27 | 0.46 | §3.3, §6: the embedding model is `gemini-embedding-001`, still with 768 numbers, normalized by our code (T-142, T-149, MEMORY D-339) |
+| 2026-12-27 | 0.47 | `token_usages.token_counts_complete` (§3.4, ERD); the round numbers of the tool-calling loop, which tool calls have no row (§3.4), its own short transactions (§5) (T-165, T-166, MEMORY D-343) |

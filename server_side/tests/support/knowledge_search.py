@@ -21,6 +21,7 @@ from app.features.knowledge.retrieval import KnowledgeSearchResult, search_knowl
 from app.integrations.embeddings.base import EmbeddingProvider, EmbeddingResult
 from app.integrations.embeddings.fake import FakeEmbeddingProvider
 from app.integrations.embeddings.model import EmbeddingModel
+from app.integrations.llm.tools import ToolResources
 from tests.factories.knowledge import (
     INVENTED_CONTENT_HASH,
     build_embedding,
@@ -28,6 +29,7 @@ from tests.factories.knowledge import (
     build_knowledge_source,
 )
 from tests.support.database_rows import add_and_flush
+from tests.support.dummy_tools import create_resources
 
 # The invented time of every search.
 SEARCH_TIME = datetime(2026, 6, 1, 12, 0, tzinfo=UTC)
@@ -130,6 +132,29 @@ def get_session_factory(session: AsyncSession) -> async_sessionmaker[AsyncSessio
     """
     assert isinstance(session.bind, AsyncEngine)
     return create_session_factory(session.bind)
+
+
+def create_search_resources(
+    session: AsyncSession, provider: EmbeddingProvider, *, search_results_limit: int = 4
+) -> ToolResources:
+    """Create the resources with which the search tool works on the TestDB.
+
+    Args:
+        session: The session of the caller. Other sessions use its engine.
+        provider: Gives the vector of the query.
+        search_results_limit: How many chunks a search gives at most.
+
+    Returns:
+        The resources with the current model.
+    """
+    return create_resources(
+        database_session=session,
+        session_factory=get_session_factory(session),
+        build_embedding_model=lambda: EmbeddingModel(
+            provider=provider, provider_name="fake", model_name="search-model"
+        ),
+        search_results_limit=search_results_limit,
+    )
 
 
 async def search_as_a_caller(

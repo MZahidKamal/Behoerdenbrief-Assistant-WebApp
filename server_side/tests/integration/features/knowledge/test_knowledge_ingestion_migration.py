@@ -5,7 +5,6 @@ are normal `def` functions, because our `env.py` calls `asyncio.run(...)`.
 """
 
 import asyncio
-from collections.abc import Iterator
 from uuid import UUID, uuid4
 
 import allure
@@ -20,7 +19,7 @@ from app.core.database import create_database_engine
 from tests.factories.authorities import build_authority
 from tests.factories.knowledge import build_knowledge_chunk, build_knowledge_source
 from tests.support.database_rows import save_and_commit_rows
-from tests.support.worker_runtime import empty_test_database, use_own_connection
+from tests.support.worker_runtime import use_own_connection
 
 pytestmark = [allure.feature("knowledge")]
 
@@ -33,21 +32,6 @@ UPKEEP_MIGRATION_REVISION_ID = "c81d4f07a2be"
 
 NEW_COLUMN_NAMES = {"page_count", "empty_page_count", "skipped_document_count"}
 UPKEEP_COLUMN_NAMES = {"embedding_model", "documents_kept_since"}
-
-
-@pytest.fixture
-def emptied_database_url(migrated_test_database_url: SecretStr) -> Iterator[SecretStr]:
-    """Give the TestDB with empty tables, and empty them again at the end.
-
-    Args:
-        migrated_test_database_url: The TestDB URL after the migrations.
-
-    Yields:
-        The TestDB URL.
-    """
-    empty_test_database(migrated_test_database_url)
-    yield migrated_test_database_url
-    empty_test_database(migrated_test_database_url)
 
 
 async def _save_sources(

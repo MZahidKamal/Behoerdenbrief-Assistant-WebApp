@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.42
+**Document Version:** 0.43
 **Status:** Draft
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -295,7 +295,7 @@ Structure and the general frontend rules: **ARCHITECTURE §6**. In addition:
 | Prompts | Only from versioned files in `integrations/llm/prompts/` (RAG §7.1); no prompt text in Python code |
 | Data in prompts | Built only by the prompt-building code (RAG §7.2); only the data allowed by SECURITY §9.1 |
 | Output | Always parsed into the step's Pydantic schema and checked by the guardrails (RAG §8.1) before it is saved |
-| Tokens | Every call records a `token_usages` row (DATA_MODEL §3.4) in the same database transaction as the result. One exception: the tool `search_official_sources` saves its row in a short transaction of its own, so the cost stays recorded when the caller rolls back (MEMORY D-333) |
+| Tokens | Every call records a `token_usages` row (DATA_MODEL §3.4) in the same database transaction as the result. Two exceptions save their rows in a short transaction of their own, so the cost stays recorded when the caller rolls back: the tool `search_official_sources` (MEMORY D-333) and the recorder of the tool-calling loop (MEMORY D-343). Every writer says with `token_counts_complete` whether the counts are complete; a call without counts is never saved as free |
 | Settings | Model names and prompt versions come from the configuration (RAG §11), never hard-coded. The temperature of each step is a named constant with the value of RAG §7.3, because another temperature needs a new evaluation, like a new prompt |
 | Tests | Automated tests use the fake provider only (it can script tool calls, ARCHITECTURE §8); real models only in the evaluation (RAG §9) |
 | Tool-calling loop | Only `integrations/llm/tool_calling.py` runs the loop, and it calls models only through `client.py`; services start it with the step's tools (`StepTools`) and the scope. A service never imports `tool_registry.py`, because the imports would run in a circle: the Celery task takes the `StepTools` from the registry and passes it to the service (ARCHITECTURE §7.11, MEMORY D-076) |
@@ -489,3 +489,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-25 | 0.40 | §4.2: the letter upload has more than one transaction; §4.4: `process_letter` is a plain task until T-219; §8: the logger of python-multipart is off (T-215, T-216, MEMORY D-225) |
 | 2026-12-26 | 0.41 | §6: the search tool saves its tokens in a transaction of its own, the one exception; §6a: a handler gets the `ToolResources` in place of the database session (T-198, T-223, MEMORY D-333) |
 | 2026-12-26 | 0.42 | §6: the temperature of a step is a named constant and no setting (T-221, MEMORY D-334) |
+| 2026-12-27 | 0.43 | §6: the recorder of the tool-calling loop is the second exception, and every token row says whether its counts are complete (T-165, T-166, MEMORY D-343) |

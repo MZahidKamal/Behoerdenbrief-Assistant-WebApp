@@ -116,6 +116,7 @@ async def test_token_usage_saves_with_database_defaults(
         "used_fallback",
         "input_tokens",
         "output_tokens",
+        "token_counts_complete",
     ],
 )
 async def test_insert_token_usage_fails_when_required_value_is_missing(
