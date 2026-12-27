@@ -693,6 +693,91 @@ export interface paths {
         patch: operations["update_application_settings"];
         trace?: never;
     };
+    "/api/v1/admin/mcp-access-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Mcp Access Tokens
+         * @description List the MCP access tokens, the newest first (API_DESIGN §5.9).
+         *
+         *     Access: Admin. The list has the revoked and expired tokens too, and never
+         *     the full token. This view writes no audit entry (API_DESIGN §5).
+         *
+         *     Args:
+         *         admin_user: The admin account and its checked token; only the access
+         *             check needs it.
+         *         database_session: The session of the request.
+         *         pagination: The page that the admin wants.
+         *         clock: Tells "now" for `is_valid`.
+         *
+         *     Returns:
+         *         One page of the access tokens.
+         */
+        get: operations["list_mcp_access_tokens"];
+        put?: never;
+        /**
+         * Create Mcp Access Token
+         * @description Create an MCP access token for a partner (API_DESIGN §5.9).
+         *
+         *     Access: Admin. Only this answer has the full token; nobody can read it again
+         *     later. The new token and its audit entry are saved in the same database
+         *     transaction (PRD AD-13).
+         *
+         *     Args:
+         *         create_request: The checked values. Without `expires_at` the token is
+         *             valid until it is revoked.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *         clock: Tells "now" for the check of `expires_at`.
+         *
+         *     Returns:
+         *         The new access token with the full token.
+         */
+        post: operations["create_mcp_access_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/mcp-access-tokens/{mcp_access_token_id}/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Revoke Mcp Access Token
+         * @description Revoke an MCP access token (API_DESIGN §5.9).
+         *
+         *     Access: Admin. The token stops working at once, and a revoke is never taken
+         *     back. An expired token can still be revoked. The change and its audit entry
+         *     are saved in the same database transaction (PRD AD-13). An unknown id gives
+         *     `404 not_found`, a token that is revoked already `409 invalid_state`.
+         *
+         *     Args:
+         *         mcp_access_token_id: The id of the access token.
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *         clock: Tells the time of the revoke.
+         *
+         *     Returns:
+         *         The access token after the change, without the full token.
+         */
+        post: operations["revoke_mcp_access_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{download_token}": {
         parameters: {
             query?: never;
@@ -1596,6 +1681,77 @@ export interface components {
          */
         LimitScope: "per_authority" | "total";
         /**
+         * McpAccessTokenCreateRequest
+         * @description The body of `POST /admin/mcp-access-tokens` (API_DESIGN §5.9).
+         */
+        McpAccessTokenCreateRequest: {
+            /** Partner Name */
+            partner_name: string;
+            /** Expires At */
+            expires_at?: string | null;
+        };
+        /**
+         * McpAccessTokenCreatedResponse
+         * @description The answer to a creation, the only one with the full token.
+         *
+         *     A model of its own, so the list and the revoke cannot return the token by
+         *     mistake (SECURITY §10a.2).
+         */
+        McpAccessTokenCreatedResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Partner Name */
+            partner_name: string;
+            /** Token Prefix */
+            token_prefix: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Is Valid */
+            is_valid: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Token */
+            token: string;
+        };
+        /**
+         * McpAccessTokenResponse
+         * @description One MCP access token in the admin view, never with the token itself.
+         */
+        McpAccessTokenResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Partner Name */
+            partner_name: string;
+            /** Token Prefix */
+            token_prefix: string;
+            /** Expires At */
+            expires_at: string | null;
+            /** Revoked At */
+            revoked_at: string | null;
+            /** Last Used At */
+            last_used_at: string | null;
+            /** Is Valid */
+            is_valid: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
          * NotificationSettingsChangeRequest
          * @description The body of `PATCH /api/v1/me/notification-settings` (API_DESIGN §4.3).
          *
@@ -1734,6 +1890,19 @@ export interface components {
         PaginatedResponse_LetterListItemResponse_: {
             /** Items */
             items: components["schemas"]["LetterListItemResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Items */
+            total_items: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** PaginatedResponse[McpAccessTokenResponse] */
+        PaginatedResponse_McpAccessTokenResponse_: {
+            /** Items */
+            items: components["schemas"]["McpAccessTokenResponse"][];
             /** Page */
             page: number;
             /** Page Size */
@@ -2732,6 +2901,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApplicationSettingsResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_mcp_access_tokens: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_McpAccessTokenResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_mcp_access_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpAccessTokenCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpAccessTokenCreatedResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    revoke_mcp_access_token: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                mcp_access_token_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpAccessTokenResponse"];
                 };
             };
             /** @description Validation Error */

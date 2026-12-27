@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.60
+**Document Version:** 0.61
 **Status:** Draft
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -253,7 +253,9 @@ Rules of the malware scan (MEMORY D-214):
 | Embeddings | Public knowledge chunks, search queries derived from the letter, search queries from tools (model or MCP client) | Profile data |
 | MCP server | Nothing is sent to a chat model; only the search query is embedded | Any user data (§10a) |
 
-**Placeholders:** the LLM writes the German letter with the placeholders `{{SENDER_FULL_NAME}}`, `{{SENDER_ADDRESS}}` and `{{CITY_AND_DATE}}` only. The backend replaces them with the decrypted profile values when the PDF is rendered. Reference numbers are never written by the LLM: the template's reference block lists them from the current header version (RAG §7.6, MEMORY D-250). An answer with any other placeholder, a single brace or a reference number of the header is invalid output (RAG §8.1, MEMORY D-337). The rendering checks the placeholders again: a letter with an unknown or unfilled one is not rendered.
+**Placeholders:** the LLM writes the German letter with the placeholders `{{SENDER_FULL_NAME}}`, `{{SENDER_ADDRESS}}` and `{{CITY_AND_DATE}}` only. The backend replaces them with the decrypted profile values when the PDF is rendered. Reference numbers are never written by the LLM: the template's reference block lists them from the current header version (RAG §7.6, MEMORY D-250). An answer with any other placeholder, a single brace or a reference number of the header is invalid output (RAG §8.1, MEMORY D-337). The rendering checks the placeholders again **before** it fills them: a letter with an unknown one or with a single brace is not rendered. After the filling there is no such check, because a brace in a name is a sign of the name.
+
+**Filling (T-263, MEMORY D-338):** `users.service.get_letter_sender` gives the rendering only five decrypted values: first name, last name, street line, postal code and city. The customer number is never one of them (PRD A-05). Without one of the five, no letter is made. The filling is one pass with a function, so a backslash, a brace or a whole placeholder in a profile value stays as it is. The sender data and the filled letter show no value in `repr`, in an error or in a log line. The values are not escaped for HTML: that is the task of the template (T-260).
 
 The letter itself can still contain personal data (it is addressed to the user); this is unavoidable and covered by consent (§16.2).
 
@@ -311,8 +313,9 @@ Prompt texts and evaluation are documented in RAG.md.
 |---|---|
 | Public data only | Tools `list_authorities`, `get_authority_details`, `search_official_sources`, the authority catalog resource and one prompt. They reach only active authorities, their sources and knowledge chunks; never users, letters, chats, replies, transactions or settings (PRD MC-04). The user-scoped tools (`get_letter_details`, `update_reply_preview`) are never registered on the MCP server |
 | Access token (HTTP) | `Authorization: Bearer <token>` on every request (PRD MC-05). The token is 32 random bytes from Python `secrets`, URL-safe (about 43 characters), shown to admin **once** at creation; only its SHA-256 hash and its first 8 characters are stored (DATA_MODEL `mcp_access_tokens`) |
-| Token check | Hash looked up on every request; revoked or expired tokens are refused. Missing, wrong, revoked and expired tokens all get the same **401** answer, which never says which case it was |
-| Token management | Only admins (role + 2FA) create and revoke tokens (PRD AD-14); every create and revoke is written to the admin audit log, without the token; a suspected leak is handled by revoking the token |
+| Token check | `mcp_access.service.check_access_token`: a text that has not exactly 43 URL-safe signs is refused before any hash and any query. Then the hash is looked up on every request; revoked or expired tokens are refused. A token is valid while its end time is later than now, by the clock of the app. Missing, wrong, revoked and expired tokens all get the same **401** answer, which never says which case it was; the error and the log do not say it either. The check returns only the id of the token |
+| Last use | `mcp_access.service.record_access_token_use`: written at most once a minute, never set back, and never for a revoked token (DATA_MODEL §3.11) |
+| Token management | Only admins (role + 2FA) create and revoke tokens (PRD AD-14); every create and revoke is written to the admin audit log in the same transaction, without the token, its hash and its first 8 characters; a suspected leak is handled by revoking the token |
 | Rate limits | Per token: 30 requests per minute and 1,000 per day; failed token checks: 10 per 15 minutes per IP address (§11) |
 | No browser access | Requests to `/mcp` with an `Origin` header are refused with 403, and `/mcp` has no CORS permission. This also protects against DNS rebinding attacks on MCP endpoints **(verify against the current MCP specification)** |
 | HTTPS only | Like every other endpoint (§5.1) |
@@ -580,3 +583,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-26 | 0.58 | §5.3: what a trigger allows when a new key rewrites a header version (T-404, MEMORY D-334) |
 | 2026-12-26 | 0.59 | §5.3: text and PDF of a locked reply document get a new key together, and the order of the steps (T-247, MEMORY D-336) |
 | 2026-12-26 | 0.60 | §9.1: the reply chat also sends the open questions, and a German letter with a wrong placeholder, a brace or a reference number is invalid output; §10a.1: `update_reply_preview` also changes the open questions (T-248, T-253, T-262, MEMORY D-337) |
+| 2026-12-27 | 0.61 | §9.1: placeholders are checked before the filling and not after it, the five sender values, missing data (T-263, MEMORY D-338); §10a.2: format check, moment of the end, last use, no prefix in the audit log (T-286, T-287, MEMORY D-229) |

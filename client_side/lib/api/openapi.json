@@ -1012,6 +1012,162 @@
         ]
       }
     },
+    "/api/v1/admin/mcp-access-tokens": {
+      "get": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "List Mcp Access Tokens",
+        "description": "List the MCP access tokens, the newest first (API_DESIGN §5.9).\n\nAccess: Admin. The list has the revoked and expired tokens too, and never\nthe full token. This view writes no audit entry (API_DESIGN §5).\n\nArgs:\n    admin_user: The admin account and its checked token; only the access\n        check needs it.\n    database_session: The session of the request.\n    pagination: The page that the admin wants.\n    clock: Tells \"now\" for `is_valid`.\n\nReturns:\n    One page of the access tokens.",
+        "operationId": "list_mcp_access_tokens",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "title": "Page"
+            }
+          },
+          {
+            "name": "page_size",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 100,
+              "minimum": 1,
+              "default": 20,
+              "title": "Page Size"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaginatedResponse_McpAccessTokenResponse_"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Create Mcp Access Token",
+        "description": "Create an MCP access token for a partner (API_DESIGN §5.9).\n\nAccess: Admin. Only this answer has the full token; nobody can read it again\nlater. The new token and its audit entry are saved in the same database\ntransaction (PRD AD-13).\n\nArgs:\n    create_request: The checked values. Without `expires_at` the token is\n        valid until it is revoked.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    clock: Tells \"now\" for the check of `expires_at`.\n\nReturns:\n    The new access token with the full token.",
+        "operationId": "create_mcp_access_token",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/McpAccessTokenCreateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpAccessTokenCreatedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/admin/mcp-access-tokens/{mcp_access_token_id}/revoke": {
+      "post": {
+        "tags": [
+          "admin"
+        ],
+        "summary": "Revoke Mcp Access Token",
+        "description": "Revoke an MCP access token (API_DESIGN §5.9).\n\nAccess: Admin. The token stops working at once, and a revoke is never taken\nback. An expired token can still be revoked. The change and its audit entry\nare saved in the same database transaction (PRD AD-13). An unknown id gives\n`404 not_found`, a token that is revoked already `409 invalid_state`.\n\nArgs:\n    mcp_access_token_id: The id of the access token.\n    admin_user: The admin account; its id goes into the audit entry.\n    database_session: The session of the request.\n    clock: Tells the time of the revoke.\n\nReturns:\n    The access token after the change, without the full token.",
+        "operationId": "revoke_mcp_access_token",
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "mcp_access_token_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Mcp Access Token Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpAccessTokenResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/downloads/{download_token}": {
       "get": {
         "tags": [
@@ -3154,6 +3310,190 @@
         "title": "LimitScope",
         "description": "What the monthly limit of a plan counts (PRD B-07)."
       },
+      "McpAccessTokenCreateRequest": {
+        "properties": {
+          "partner_name": {
+            "type": "string",
+            "maxLength": 100,
+            "minLength": 1,
+            "title": "Partner Name"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "partner_name"
+        ],
+        "title": "McpAccessTokenCreateRequest",
+        "description": "The body of `POST /admin/mcp-access-tokens` (API_DESIGN §5.9)."
+      },
+      "McpAccessTokenCreatedResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "partner_name": {
+            "type": "string",
+            "title": "Partner Name"
+          },
+          "token_prefix": {
+            "type": "string",
+            "title": "Token Prefix"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "is_valid": {
+            "type": "boolean",
+            "title": "Is Valid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          },
+          "token": {
+            "type": "string",
+            "title": "Token"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "partner_name",
+          "token_prefix",
+          "expires_at",
+          "revoked_at",
+          "last_used_at",
+          "is_valid",
+          "created_at",
+          "token"
+        ],
+        "title": "McpAccessTokenCreatedResponse",
+        "description": "The answer to a creation, the only one with the full token.\n\nA model of its own, so the list and the revoke cannot return the token by\nmistake (SECURITY §10a.2)."
+      },
+      "McpAccessTokenResponse": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "partner_name": {
+            "type": "string",
+            "title": "Partner Name"
+          },
+          "token_prefix": {
+            "type": "string",
+            "title": "Token Prefix"
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expires At"
+          },
+          "revoked_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revoked At"
+          },
+          "last_used_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Last Used At"
+          },
+          "is_valid": {
+            "type": "boolean",
+            "title": "Is Valid"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Created At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "partner_name",
+          "token_prefix",
+          "expires_at",
+          "revoked_at",
+          "last_used_at",
+          "is_valid",
+          "created_at"
+        ],
+        "title": "McpAccessTokenResponse",
+        "description": "One MCP access token in the admin view, never with the token itself."
+      },
       "NotificationSettingsChangeRequest": {
         "properties": {
           "reminder_email_enabled": {
@@ -3468,6 +3808,44 @@
           "total_pages"
         ],
         "title": "PaginatedResponse[LetterListItemResponse]"
+      },
+      "PaginatedResponse_McpAccessTokenResponse_": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/McpAccessTokenResponse"
+            },
+            "type": "array",
+            "title": "Items"
+          },
+          "page": {
+            "type": "integer",
+            "title": "Page"
+          },
+          "page_size": {
+            "type": "integer",
+            "title": "Page Size"
+          },
+          "total_items": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Items"
+          },
+          "total_pages": {
+            "type": "integer",
+            "minimum": 0.0,
+            "title": "Total Pages"
+          }
+        },
+        "type": "object",
+        "required": [
+          "items",
+          "page",
+          "page_size",
+          "total_items",
+          "total_pages"
+        ],
+        "title": "PaginatedResponse[McpAccessTokenResponse]"
       },
       "PasswordChangeRequest": {
         "properties": {

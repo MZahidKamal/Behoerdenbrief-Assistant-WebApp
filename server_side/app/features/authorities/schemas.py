@@ -20,7 +20,11 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from app.core.exceptions import FieldErrorCode
-from app.core.schema_validators import refuse_null_value
+from app.core.schema_validators import (
+    refuse_control_characters,
+    refuse_hidden_characters,
+    refuse_null_value,
+)
 
 # Field limits of API_DESIGN §1.12 (MEMORY D-175).
 DISPLAY_NAME_MAX_CHARACTERS = 100
@@ -71,16 +75,19 @@ DisplayName = Annotated[
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=DISPLAY_NAME_MAX_CHARACTERS
     ),
+    AfterValidator(refuse_hidden_characters),
 ]
 DescriptionText = Annotated[
     str,
     StringConstraints(strip_whitespace=True, max_length=DESCRIPTION_MAX_CHARACTERS),
+    AfterValidator(refuse_control_characters),
 ]
 AlternativeName = Annotated[
     str,
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=ALTERNATIVE_NAME_MAX_CHARACTERS
     ),
+    AfterValidator(refuse_hidden_characters),
 ]
 # The create and the change request share these two field types.
 OptionalDescription = Annotated[

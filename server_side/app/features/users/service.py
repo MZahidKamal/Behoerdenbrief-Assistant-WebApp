@@ -33,6 +33,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.date_and_time import Clock
 from app.core.email_rate_limit_identifier import build_email_identifier
 from app.core.encryption import EncryptionKeys, build_identity_hash
+from app.core.hidden_values_model import HiddenValuesModel
 from app.core.rate_limit import RateLimit, RateLimiter
 from app.core.security import (
     EMAIL_OTP_AUTHENTICATION_METHOD,
@@ -766,6 +767,58 @@ async def get_own_account(
     return _build_own_account(
         decrypted_user,
         is_read_only=await is_account_read_only(database_session, user_id, now),
+    )
+
+
+class LetterSender(HiddenValuesModel):
+    """The plain sender data of a German letter (SECURITY §9.1).
+
+    Only the values that the letter prints. The customer number is never one of
+    them (PRD A-05). A missing value is `None`; the filling of the letter refuses
+    it.
+    """
+
+    first_name: str | None
+    last_name: str | None
+    address_line: str | None
+    postal_code: str | None
+    city: str | None
+
+
+async def get_letter_sender(
+    database_session: AsyncSession,
+    user_id: UUID,
+    encryption_keys: EncryptionKeys,
+    *,
+    users_repository: OwnAccountRepository,
+) -> LetterSender:
+    """Read and decrypt the sender data of a German letter.
+
+    Args:
+        database_session: The session of the current job or request.
+        user_id: The id of the account that owns the letter.
+        encryption_keys: The keys; the version in each value picks the key.
+        users_repository: The read: the module `repository`.
+
+    Returns:
+        The five values, and nothing else of the account.
+
+    Raises:
+        RuntimeError: The row of the account is missing.
+        DecryptionFailedError: A stored value was changed or moved.
+    """
+    decrypted_user = require_account_value(
+        await users_repository.get_decrypted_user_by_id(
+            database_session, user_id, encryption_keys
+        ),
+        "database row",
+    )
+    return LetterSender(
+        first_name=decrypted_user.first_name,
+        last_name=decrypted_user.last_name,
+        address_line=decrypted_user.address_line,
+        postal_code=decrypted_user.postal_code,
+        city=decrypted_user.city,
     )
 
 

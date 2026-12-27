@@ -305,6 +305,8 @@ async def test_create_source_returns_422_for_field_of_other_type(
         ({"title": "   "}, None, "/title", "too_short"),
         ({"title": "A" * 301}, None, "/title", "too_long"),
         ({"title": "A\x00B"}, None, "/title", "invalid_format"),
+        ({"title": "A\nB"}, None, "/title", "invalid_format"),
+        ({"title": "A\u200bB"}, None, "/title", "invalid_format"),
         ({"source_url": "http://amt.example/"}, None, "/source_url", "invalid_format"),
         ({"source_url": "https://10.0.0.1/"}, None, "/source_url", "invalid_format"),
         ({"source_url": "https://a.de/\x00b"}, None, "/source_url", "invalid_format"),

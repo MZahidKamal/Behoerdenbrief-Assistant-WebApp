@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.13
+**Document Version:** 2.15
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -2799,6 +2799,7 @@ Total: 464 tasks.
   - Depends on: T-259
   - Read: RAG §7.6
   - Learn: The DIN 5008 business letter layout
+  - Note: The template gets a `FilledGermanLetter` (`features/replies/schemas.py`): the sender block prints `sender.full_name`, `sender.street_line` and `sender.city_line`, the line with place and date `sender.city_and_date`, the closing `sender.full_name`. No text of it is escaped, so the template must escape every value for HTML. Test it with a name that has `&` and `<` (T-263, MEMORY D-338)
 
 - [ ] **T-261** · PDF adapter
   - Part: backend
@@ -2815,13 +2816,13 @@ Total: 464 tasks.
   - Learn: Generating formal German with an LLM
   - Note: Done on 2026-12-26 with T-248 and T-253 (MEMORY D-337)
 
-- [ ] **T-263** · Placeholder filling
+- [x] **T-263** · Placeholder filling
   - Part: backend
-  - Done when: Allowed placeholders `{{SENDER_FULL_NAME}}`, `{{SENDER_ADDRESS}}` and `{{CITY_AND_DATE}}` filled from the decrypted profile; unknown placeholder blocks rendering; unit tests
+  - Done when: `fill_german_letter` fills `{{SENDER_FULL_NAME}}`, `{{SENDER_ADDRESS}}` and `{{CITY_AND_DATE}}` in subject, paragraphs and attachments from the five values of `users.service.get_letter_sender`; a wrong placeholder or a missing value stops it with an error without a text; a first or last paragraph that holds only the sender is removed; the result hides its values; unit tests
   - Depends on: T-262
   - Read: SECURITY §9.1; RAG §7.6
   - Learn: Keeping personal data away from the LLM
-  - Note: Before the filling, check subject, paragraphs and attachments again with `has_wrong_placeholder` (`features/replies/german_letter.py`), and fill only the names of `GermanLetterPlaceholder`, in one pass, so a value of the profile is never read as a placeholder. The checks of numbers, dates and amounts run before the filling, on the text without personal data. This task knows the name of the user, so it can also see when the model has written the name itself (MEMORY D-337)
+  - Note: Done on 2026-12-27 with T-286 and T-287 (MEMORY D-338)
 
 - [ ] **T-264** · Draft generation
   - Part: backend
@@ -2831,6 +2832,7 @@ Total: 464 tasks.
   - Learn: Replacing a draft safely
   - Note: Use `build_german_letter_request` and `read_german_letter_answer`. The preview and the letter text of the check are the same texts that the request has sent, also when the user changes the preview in between. A letter without a preview is refused before the call. The order is: checks, fill the placeholders (T-263), render the PDF (MEMORY D-337)
   - Note: Register the `BackgroundWorkKind` of the document generation (example: `GENERATION_WORK_KIND` in `test_reply_documents_table.py`). Text and PDF path change together in one `UPDATE`. A new PDF gets a new path, and the old file is deleted only after the commit. While a new generation runs or after it failed, the draft keeps its old text and PDF. Two first clicks at the same moment break the index `uq_reply_documents_draft`; the service turns this error into `409 invalid_state` (MEMORY D-336)
+  - Note: Call `users.service.get_letter_sender`, then `fill_german_letter(letter, sender=…, calendar_day=get_berlin_calendar_day(clock.now()))` (`features/replies/letter_filling.py`). It raises `LetterSenderDataMissingError` (a value of the profile is missing), `LetterPlaceholderWrongError` and `LlmAnswerInvalidError` with `missing_text`. This task decides which error code the user sees for each; best check the sender data before the call of the model, so that no tokens are used for nothing (T-263, MEMORY D-338)
 
 - [ ] **T-265** · Outdated draft and chat blocking
   - Part: backend
@@ -3058,19 +3060,21 @@ Total: 464 tasks.
   - Read: ARCHITECTURE §13.5; SECURITY §10a.2
   - Learn: Why remote MCP servers must defend against browsers
 
-- [ ] **T-286** · MCP access tokens: service
+- [x] **T-286** · MCP access tokens: service
   - Part: backend
-  - Done when: `features/mcp_access/service.py`: create a token (32 random bytes, URL-safe, returned once), store SHA-256 hash and 8-character prefix, validity check (not revoked, not expired), revoke, update last use; no delete; unit tests
+  - Done when: `features/mcp_access/service.py`: create a token (32 random bytes, URL-safe, returned once), store SHA-256 hash and 8-character prefix, check a token (form before hash and query, one error without a reason, only the id comes back), one function for the validity, list, revoke once, update last use at most once a minute; no delete; integration tests, also with two sessions
   - Depends on: T-144, T-112
   - Read: SECURITY §10a.2; DATA_MODEL §3.11, §5; RULES §6a
   - Learn: Creating, checking and revoking API tokens safely
+  - Note: Done on 2026-12-27 with T-263 and T-287 (MEMORY D-229)
 
-- [ ] **T-287** · Admin: MCP access token endpoints
+- [x] **T-287** · Admin: MCP access token endpoints
   - Part: backend
-  - Done when: `GET /admin/mcp-access-tokens`, `POST /admin/mcp-access-tokens` (token only in this response) and `POST …/{id}/revoke` (`invalid_state` when already revoked), with audit entries without the token; API tests
+  - Done when: `GET /admin/mcp-access-tokens` (paginated, newest first), `POST /admin/mcp-access-tokens` (token only in this response, with a response model of its own) and `POST …/{id}/revoke` (`invalid_state` when already revoked, also for two clicks at the same moment), with the limits of API_DESIGN §1.12 and audit entries without the token, its hash and its prefix; a failed audit entry changes nothing; API tests
   - Depends on: T-286, T-110, T-026
   - Read: API_DESIGN §5.9, §1.12; PRD AD-14
   - Learn: Showing a secret once and never again
+  - Note: Done on 2026-12-27 with T-263 and T-286 (MEMORY D-229)
 
 - [ ] **T-288** · MCP server with the public tools
   - Part: backend
@@ -3101,6 +3105,7 @@ Total: 464 tasks.
   - Depends on: T-290, T-286
   - Read: SECURITY §10a.2; API_DESIGN §6, §3; PRD MC-05
   - Learn: Authenticating machines instead of people
+  - Note: `mcp_access.service.check_access_token(session, text, clock=…)` returns the id of the token or raises `McpAccessTokenRefusedError`, without a reason. Then `record_access_token_use(session, id, clock=…)` saves the last use. Both need a session, and the caller commits (T-286, MEMORY D-229)
 
 - [ ] **T-292** · MCP: browser block and rate limits
   - Part: backend
@@ -3108,6 +3113,7 @@ Total: 464 tasks.
   - Depends on: T-291, T-080, T-285
   - Read: SECURITY §10a.2, §11; API_DESIGN §1.9, §6; ARCHITECTURE §11
   - Learn: Protecting an endpoint that costs money per call
+  - Note: `McpAccessTokenRefusedError` of the check (T-291) counts for the limit of failed checks per IP; the returned token id is the key of the limits per token (MEMORY D-229)
 
 - [ ] **T-293** · MCP tool-call log and query tokens
   - Part: backend
@@ -4041,3 +4047,5 @@ Total: 464 tasks.
 | 2026-12-26 | 2.11 | Notes in T-354 and T-416 (a chat message about danger to life, MEMORY D-337) |
 | 2026-12-27 | 2.12 | T-316, T-317 and T-318 done (one package, MEMORY D-228), each with a corrected "Done when"; T-281: scheduled reminders are deleted there; Notes in T-230 and T-281 (which functions to use, lock order), T-321 (due rows, open question about the moment of the status), T-338 (cascade, lock order) and T-340 (settings, not the rows) |
 | 2026-12-27 | 2.13 | Decided: T-321 sets `sent` after the provider has accepted the message, email and push separately; T-230 ends without a result when the account or the letter is gone (MEMORY D-228) |
+| 2026-12-27 | 2.14 | T-263, T-286 and T-287 done (one package, MEMORY D-338, D-229), each with a corrected "Done when"; Notes in T-260 (escape every value), T-264 (functions and error codes) and T-292 (functions of the token check) |
+| 2026-12-27 | 2.15 | The Note about the functions of the token check moved from T-292 to T-291, which calls them (MEMORY D-229) |

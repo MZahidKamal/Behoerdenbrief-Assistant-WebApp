@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.44
+**Document Version:** 0.45
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -877,11 +877,11 @@ Access tokens for external AI clients that use the MCP server over HTTP (PRD AD-
 | `token_prefix` | text | no | First 8 characters of the token, shown in the admin list to recognise it |
 | `expires_at` | timestamptz | yes | Optional end date set by admin; `NULL` = valid until revoked |
 | `revoked_at` | timestamptz | yes | Set when admin revokes the token |
-| `last_used_at` | timestamptz | yes | Last accepted MCP request |
+| `last_used_at` | timestamptz | yes | Last accepted MCP request, written at most once a minute: the real last use can be up to one minute later. Never set back, never written for a revoked token |
 | `created_by_admin_user_id` | uuid | no | → `users.id` (the admin) |
 | `created_at`, `updated_at` | timestamptz | no | |
 
-A token is valid when `revoked_at IS NULL` and (`expires_at IS NULL` or `expires_at > now()`).
+A token is valid when `revoked_at` is empty and `expires_at` is empty or later than now. "Now" comes from the clock of the app, not from the database: `mcp_access.service.is_token_valid` is the only place of this rule, for the check of a request and for the admin list (T-286, MEMORY D-229).
 
 CHECK constraints of `mcp_access_tokens` (T-144, MEMORY D-216):
 
@@ -1312,3 +1312,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-26 | 0.42 | `letter_header_versions`: the four checks and the two updates that the trigger allows (§3.5), one foreign key over letter and owner (§4), a rule (§5), the unique pair of `letters` (§7), rights (§8), the delete trigger and two functions (§9) (T-404, MEMORY D-334) |
 | 2026-12-26 | 0.43 | The three reply tables: `text_changed_at`, `message_sequence`, `generation_requested_at` never `NULL`, and their checks (§3.6, ERD text); rules (§5), indexes (§7), rights (§8), triggers and two functions (§9), result and `ready` in one `UPDATE` (§11) (T-245 – T-247, MEMORY D-336) |
 | 2026-12-27 | 0.44 | `reminders`: one foreign key over letter and owner (§3.7, §4), the wanted days, rescheduling deletes and adds instead of canceling, the lock order (§5), partial index (§7), rights (§8), the update trigger (§9), who sets the final states (§11) (T-316 – T-318, MEMORY D-228) |
+| 2026-12-27 | 0.45 | §3.11: `last_used_at` is written at most once a minute, and one function decides about the validity with the clock of the app (T-286, MEMORY D-229) |
