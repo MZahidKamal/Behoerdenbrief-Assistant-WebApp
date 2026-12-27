@@ -41,6 +41,7 @@ from app.features.billing.router import router as billing_router
 from app.features.downloads.router import router as downloads_router
 from app.features.knowledge.admin_router import router as knowledge_admin_router
 from app.features.letters.router import router as letters_router
+from app.features.mcp_access.admin_router import router as mcp_access_admin_router
 from app.features.users.router import router as users_router
 from app.integrations.authentication.supabase import SupabaseAuthenticationAdapter
 from app.integrations.leaked_passwords.have_i_been_pwned import (
@@ -266,6 +267,7 @@ def create_app() -> FastAPI:
     application.include_router(authorities_router, prefix="/api/v1")
     application.include_router(authorities_admin_router, prefix="/api/v1/admin")
     application.include_router(knowledge_admin_router, prefix="/api/v1/admin")
+    application.include_router(mcp_access_admin_router, prefix="/api/v1/admin")
     application.include_router(downloads_router, prefix="/api/v1")
     application.include_router(letters_router, prefix="/api/v1")
     application.include_router(billing_router, prefix="/api/v1")
