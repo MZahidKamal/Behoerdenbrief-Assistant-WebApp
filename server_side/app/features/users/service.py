@@ -6,7 +6,8 @@ Supabase Auth and then the `users` row with the same id.
 
 The service gets its repository as a parameter (RULES §4.1). The real caller
 passes the module `app.features.users.repository`, which matches the
-`UsersRepository` protocol; tests pass a fake.
+`UsersRepository` protocol; tests pass a fake. Only `lock_notification_settings`
+uses the module directly: a fake has no locks, so its tests need the database.
 
 The code check of the registration changes the status first and then asks
 Supabase Auth, in the request's one transaction (API_DESIGN §4.2).
@@ -36,11 +37,14 @@ from app.core.rate_limit import RateLimit, RateLimiter
 from app.core.security import (
     EMAIL_OTP_AUTHENTICATION_METHOD,
     RECENT_LOGIN_LIFETIME,
+    AccountDeletedError,
     InvalidTokenError,
     RecentLoginRequiredError,
     VerifiedAccessToken,
 )
+from app.features.users import repository
 from app.features.users.constants import (
+    DELETED_ACCOUNT_STATUSES,
     AccountStatus,
     PasswordChangeRefusalReason,
     PasswordResetSkipReason,
@@ -626,6 +630,44 @@ class NotificationSettings:
     reminder_email_enabled: bool
     reminder_push_enabled: bool
     reminder_days_before_deadline: tuple[int, ...]
+
+
+async def lock_notification_settings(
+    database_session: AsyncSession, user_id: UUID, *, is_shared: bool
+) -> NotificationSettings:
+    """Read the reminder settings of an account and keep them until the commit.
+
+    Lock order (MEMORY D-228): first the row of the user, then the letters by
+    their id, then the reminders. So a change of the reminder days and a change
+    of a deadline wait for each other, and both see the final values. Never call
+    this function after a change of a letter in the same transaction.
+
+    Args:
+        database_session: The session of the current request.
+        user_id: The id of the account.
+        is_shared: `True` for a change of a deadline: two letters of one user
+            can change together. `False` for a change of the settings.
+
+    Returns:
+        The current settings.
+
+    Raises:
+        InvalidTokenError: The account is gone since the check of the token.
+        AccountDeletedError: The account was deleted since then.
+    """
+    settings = await repository.get_locked_notification_settings(
+        database_session, user_id, is_shared=is_shared
+    )
+    if settings is None:
+        reason = "No account exists for the token user."
+        raise InvalidTokenError(reason)
+    if settings.account_status in DELETED_ACCOUNT_STATUSES:
+        raise AccountDeletedError
+    return NotificationSettings(
+        reminder_email_enabled=settings.reminder_email_enabled,
+        reminder_push_enabled=settings.reminder_push_enabled,
+        reminder_days_before_deadline=settings.reminder_days_before_deadline,
+    )
 
 
 @dataclass(frozen=True, kw_only=True)

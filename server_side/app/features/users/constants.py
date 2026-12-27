@@ -46,6 +46,9 @@ LAST_ACTIVITY_UPDATE_INTERVAL: Final = timedelta(days=1)
 # A person must be at least this old to register (PRD A-01, API_DESIGN §1.12).
 MINIMUM_AGE_IN_YEARS: Final = 18
 
+# These accounts get `403 account_deleted` (API_DESIGN §2.2).
+DELETED_ACCOUNT_STATUSES: Final = (AccountStatus.DELETED, AccountStatus.PURGED)
+
 
 class UsersErrorCode(StrEnum):
     """The error codes of the `users` feature (API_DESIGN §3.5, §4.2).

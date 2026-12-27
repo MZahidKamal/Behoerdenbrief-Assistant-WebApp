@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background_task_sender import BackgroundTaskSender
 from app.core.database import commit_and_run_after_commit_callbacks, run_after_commit
-from app.core.date_and_time import Clock
+from app.core.date_and_time import Clock, get_berlin_calendar_day
 from app.core.download_tokens import (
     FILE_NAME_ENDINGS,
     DownloadDisposition,
@@ -50,9 +50,11 @@ from app.features.letters.exceptions import (
 )
 from app.features.letters.models import Letter
 from app.features.letters.repository import NewLetterPage
+from app.features.notifications import service as notifications_service
 from app.features.replies import service as replies_service
 from app.features.replies.service import LatestReplyVersion
 from app.features.transactions import service as transactions_service
+from app.features.users import service as users_service
 from app.integrations.storage.base import (
     StorageAdapter,
     StorageAdapterError,
@@ -356,10 +358,12 @@ async def update_letter(
     letter_id: UUID,
     is_deadline_sent: bool,
     user_deadline: date | None,
+    clock: Clock,
 ) -> LetterDetails:
     """Change the deadline of the user in one letter (PRD E-07).
 
     The date of the AI is never changed. So the user can always go back to it.
+    The reminders follow the valid deadline in the same transaction (PRD N-03).
 
     Args:
         database_session: The session of the current request.
@@ -368,6 +372,7 @@ async def update_letter(
         is_deadline_sent: `False` when the request does not name the deadline.
             Then nothing changes, because `None` alone means "remove it".
         user_deadline: The new date, or `None` to remove it.
+        clock: Gives the current time.
 
     Returns:
         The letter after the change.
@@ -375,20 +380,37 @@ async def update_letter(
     Raises:
         LetterNotFoundError: This user has no letter with this id.
         InvalidLetterStateError: The letter is not ready.
+        InvalidTokenError: The account is gone since the check of the token.
+        AccountDeletedError: The account was deleted since then.
     """
-    is_refused = False
-    if is_deadline_sent:
-        is_refused = not await repository.set_user_deadline_of_ready_letter(
-            database_session,
-            letter_id=letter_id,
-            user_id=user_id,
-            user_deadline=user_deadline,
-        )
+    if not is_deadline_sent:
+        return await get_letter(database_session, user_id=user_id, letter_id=letter_id)
+
+    # The user comes before the letter in the lock order (MEMORY D-228). So the
+    # reminder days cannot change until the new deadline is saved.
+    settings = await users_service.lock_notification_settings(
+        database_session, user_id, is_shared=True
+    )
+    is_changed = await repository.set_user_deadline_of_ready_letter(
+        database_session,
+        letter_id=letter_id,
+        user_id=user_id,
+        user_deadline=user_deadline,
+    )
 
     # This read also finds out why the change was refused.
     letter = await get_letter(database_session, user_id=user_id, letter_id=letter_id)
-    if is_refused:
+    if not is_changed:
         raise InvalidLetterStateError(letter.processing_status)
+
+    # The time is read after the lock, because the wait can go past midnight.
+    await notifications_service.update_reminders(
+        database_session,
+        user_id=user_id,
+        deadlines={letter_id: letter.deadline.effective_deadline},
+        days_before_deadline=settings.reminder_days_before_deadline,
+        today=get_berlin_calendar_day(clock.now()),
+    )
     return letter
 
 
