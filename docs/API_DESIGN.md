@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.55
+**Document Version:** 0.56
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -171,8 +171,8 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | Authority `display_name` (admin) | 1–100 characters; saved trimmed (MEMORY D-175) |
 | Authority `description` (admin) | 0–1,000 characters; saved trimmed; an empty text is saved as `null` (MEMORY D-175) |
 | Authority `alternative_names` (admin) | At most 20 names, each 1–100 characters, no duplicates (case ignored); each name saved trimmed (MEMORY D-175) |
-| MCP access token `partner_name` (admin) | 1–100 characters |
-| MCP access token `expires_at` (admin) | Optional; in the future |
+| MCP access token `partner_name` (admin) | 1–100 characters after trimming; no control character, no line break and no invisible format sign (`invalid_format`). Only the two joiners of Bengali words are allowed, but not alone |
+| MCP access token `expires_at` (admin) | Optional; a text in ISO 8601 with a time and a time zone (anything else `invalid_format`), later than now and at most `2100-12-31T23:59:59Z` (`out_of_range`) |
 | Knowledge source `title` (admin) | 1–300 characters |
 | Knowledge source `text_content` (admin) | 1–200,000 characters |
 | Knowledge source `source_url` (admin) | `https://` only, at most 2,000 characters in the saved form (§5.3) |
@@ -1505,12 +1505,17 @@ MCP access token (admin view; the token itself is never returned again):
 | `POST /admin/mcp-access-tokens` | `{ "partner_name": "…", "expires_at": null }` | `201` McpAccessToken plus `"token": "<full token>"`, **only in this response** (SECURITY §10a.2) |
 | `POST /admin/mcp-access-tokens/{mcp_access_token_id}/revoke` | — | `200` McpAccessToken with `revoked_at` |
 
-- `is_valid` = not revoked and not expired (DATA_MODEL §3.11). Tokens are never deleted.
-- Create and revoke are written to the audit log (`target_table = mcp_access_tokens`) without the token.
+- `is_valid` = not revoked and not expired (DATA_MODEL §3.11). At exactly `expires_at` a token is no longer valid. The check of the MCP server uses the same function. Tokens are never deleted.
+- The list has the revoked and expired tokens too. With equal times the id decides the order. Reading it writes no audit entry.
+- Several tokens for one partner are allowed: a partner gets the new one before the old one is revoked.
+- An expired token can still be revoked. A revoke cannot be taken back.
+- Create and revoke are written to the audit log (`target_table = mcp_access_tokens`): create with `partner_name` and `expires_at`, revoke as an update of `revoked_at`; never the token, its hash or its prefix. When the entry fails, nothing is changed.
 
 | Status | `code` | When |
 |---|---|---|
-| 409 | `invalid_state` | Token already revoked |
+| 404 | `not_found` | No token has this id |
+| 409 | `invalid_state` | Token already revoked; also the second of two revokes at the same moment |
+| 422 | `validation_failed` | A value breaks a limit of §1.12, or an unknown field |
 
 ## 6. MCP Endpoint
 
@@ -1602,3 +1607,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-26 | 0.53 | §4.5: `latest_version_number` and `is_sent` of the history have real values, and `is_sent` belongs to the newest version; §4.6: `is_outdated` and `preview.updated_at` use `text_changed_at`, order of the chat messages (T-245 – T-247, MEMORY D-336) |
 | 2026-12-26 | 0.54 | §4.6: the preview token and the lock of a draft name the generation that the page has shown (`generation_requested_at`); another one gets `409 invalid_state` (T-266, T-267, MEMORY D-336) |
 | 2026-12-27 | 0.55 | §4.3: rules and field errors of the reminder settings, order of the days; §4.5: a new deadline reschedules the reminders in the same transaction, a new authority deletes the scheduled ones (T-316 – T-318, MEMORY D-228) |
+| 2026-12-27 | 0.56 | §1.12: signs of `partner_name`, form and latest value of `expires_at`; §5.9: order, several tokens, expired tokens, what the audit log holds, `404` and `422` (T-287, MEMORY D-229) |

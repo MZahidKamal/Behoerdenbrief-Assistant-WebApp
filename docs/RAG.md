@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.33
+**Document Version:** 0.34
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -466,6 +466,18 @@ The app's customer number is never printed (PRD A-05).
 
 When the model writes a salutation or a closing as well, the backend removes it, because the letter would have it twice. Only paragraphs without any other content are removed: a salutation at the start, and at the end a closing with or without a name (`features/replies/template_phrases.py`, MEMORY D-337).
 
+Directly before the rendering, `fill_german_letter` (`features/replies/letter_filling.py`, T-263, MEMORY D-338) fills the placeholders in the subject, the paragraphs and the attachments. The sender block, the line with the place and the date, and the name under the closing come from the same function (`build_letter_sender_texts`), so they never differ from the running text:
+
+| Text | Form |
+|---|---|
+| Full name | First name, one space, last name |
+| Address | "street and number, postal code city" on one line; the sender block prints the two parts on two lines |
+| Place and date | "city, DD.MM.YYYY", the calendar day in Berlin |
+
+After the filling, a paragraph at the very start or the very end is removed when it holds nothing but the name, the street line, the line with the postal code and the city, or the place and date, alone or together. Spaces, punctuation and capital letters do not matter. Then the rule for salutation and closing runs again, because a closing can stand above a removed address. A paragraph with any other word or number stays, and so does a paragraph between two others. When no paragraph is left, it is the same problem as a missing text (`missing_text`).
+
+Known limits: a closing and the address in one single paragraph stay, and so does another form of the date ("Berlin, den 3. Dezember"). A last paragraph that holds only the address is also removed below a sentence such as "Meine neue Adresse:"; the address then stands only in the sender block.
+
 ### 7.7 Letter images
 
 - Image pages are used as stored after the upload checks (SECURITY §8).
@@ -571,9 +583,9 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 - **Chat.** The answer is cut at 4,000 characters at the end of a word, and the rest must still be Bengali. The ids stay in the order in which the model got them, each once. With `letter` and `not_found` no id is kept.
 - **German letter, limits.** Subject 150 characters, all paragraphs together 8,000 characters and at most 40 paragraphs, at most 20 attachments with 200 characters each.
 - **German letter, all texts.** Subject, every paragraph and every attachment have the same checks, also a paragraph that is removed later. Invisible signs are removed first. Not allowed are: a sign of the Bengali script, a brace outside of the three exact placeholders, and a reference number of the header with at least 5 signs (spaces do not count).
-- **German letter, dates.** Every readable date (`printed_dates.py`) must stand in the preview or in the letter text: same day and month, and the same year when both have one. In the preview, and only there, a date can also have a Bengali month name (`features/replies/bengali_dates.py`): the 12 usual names and their common other spellings, with Bengali or Latin digits, with an ending such as "১৫ই" or "মের", and with the year behind it, before it ("২০২৭ সালের ৫ মে") or without a year. The day can also stand behind the month ("মে ৫"), and a range gives both days ("৫-৭ মে") when the first one is smaller.
+- **German letter, dates.** Every readable date (`printed_dates.py`) must stand in the preview or in the letter text: same day and month, and the same year when both have one. In the preview, and only there, a date can also have a Bengali month name (`features/replies/bengali_dates.py`): the 12 usual names and their common other spellings, with Bengali or Latin digits, with an ending such as "১৫ই" or "মের", and with the year behind it, before it ("২০২৭ সালের ৫ মে") or without a year. The day can also stand behind the month ("মে ৫"), and a range gives both days ("৫-৭ মে") when the first one is smaller. Behind the month, a number is no day when a unit, a percent sign or a time follows: "মে ৩০ দিনের মধ্যে" (within 30 days), "মে ৫-৭ সপ্তাহ", "মে ৩০%" and "মে ১০:৩০". Otherwise an invented date would count as known.
 - **German letter, amounts.** The number of every amount in euro (`450 €`, `450,00 Euro`, `1.234,56 EUR`, `€ 450`) must stand in the preview or in the letter text, there also without a currency. The values are compared, so 450 and 450,00 are equal. Bengali digits in a source count as digits. A number that nobody can read for sure counts as unknown.
-- **Known limits.** Not checked in the German letter: numbers in words, numbers without a currency, amounts in cent, the first number of "450 bis 500 €", and a reference number that is written with other signs or other capital letters. An invented amount passes when the same number stands anywhere in a source. Nobody checks that the letter says the same as the preview, that the name of the user is not in it (this step does not know the name), or that a preview has no gap such as "[...]": the evaluation measures this (T-354).
+- **Known limits.** Not checked in the German letter: numbers in words, numbers without a currency, amounts in cent, the first number of "450 bis 500 €", and a reference number that is written with other signs or other capital letters. An invented amount passes when the same number stands anywhere in a source. Nobody checks that the letter says the same as the preview, that the name of the user is not in it (this step does not know the name; the filling later removes only a paragraph that holds nothing else, §7.6), or that a preview has no gap such as "[...]": the evaluation measures this (T-354).
 
 Error codes of the answering steps: `letter_unreadable`, `authority_not_supported` (no supported authority recognised, not retryable), `invalid_llm_output`, `llm_unavailable` (primary and fallback failed). `transaction_limit_reached` after recognition is a limit check, not an LLM error (ARCHITECTURE §7.1).
 
@@ -748,3 +760,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.31 | §7.2: block `open_questions`; §7.3: inputs and largest answers of the reply steps, no letter text for a composed letter; §7.5: what the model writes and what our code adds; §7.6: a salutation or closing of the model is removed; §7.8: `update_reply_preview` also gets the complete list of open questions; §8.1: checks and exact rules of preview, reply chat and German letter; §8.3: a request to object is allowed when the user wants it; §11: their settings (T-248, T-253, T-262, MEMORY D-337) |
 | 2026-12-26 | 0.32 | §8.1: a date in the preview can have a Bengali month name; §8.3: no calculated date, the name and the address of the letter text are never copied, and the answer to danger to life (T-248, T-253, T-262, MEMORY D-337) |
 | 2026-12-27 | 0.33 | §8.1: a Bengali date can have the day behind the month, and a range gives both days (T-262, MEMORY D-337) |
+| 2026-12-27 | 0.34 | §7.6: how the placeholders are filled, and which paragraphs about the sender are removed (T-263, MEMORY D-338); §8.1: a number before a unit or a time is no day of a month |

@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.36
+**Document Version:** 1.37
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -300,7 +300,7 @@ The `knowledge/` feature additionally contains `embedding.py`, `retrieval.py` an
 
 The `letters/` feature has `letter_reading.py`: the request for the letter reading, the checks of its answer and the header for version 1, all pure functions without database and model call. `letter_text_comparison.py` finds a quote or a number in the text of a letter, and `printed_dates.py` finds the dates that it prints (MEMORY D-334). The next three steps have the same form, one module for each: `letter_translation.py`, `authority_recognition.py` and `letter_explanation.py` build the request and check the answer, also without database and model call. `answer_checks.py` holds what several steps need: dates, ids, the deadline, the Bengali check and the cutting of texts (MEMORY D-335). `explanation_block.py` writes the stored explanation as a block for the reply preview and the letter chat.
 
-The `replies/` feature has one module of the same form for each step: `reply_preview.py`, with the one function for the rules of every preview text, `reply_chat_answer.py` and `german_letter.py`. Two modules hold the strict checks of the German letter: `letter_facts.py` compares dates and euro amounts with their sources, and `template_phrases.py` removes a salutation and a closing. These modules use the pure functions of `letters/` and never reach a service, because `letters/service.py` calls `replies/service.py`; a test checks both directions (MEMORY D-337).
+The `replies/` feature has one module of the same form for each step: `reply_preview.py`, with the one function for the rules of every preview text, `reply_chat_answer.py` and `german_letter.py`. Two modules hold the strict checks of the German letter: `letter_facts.py` compares dates and euro amounts with their sources, and `template_phrases.py` removes a salutation and a closing. These modules use the pure functions of `letters/` and never reach a service, because `letters/service.py` calls `replies/service.py`; a test checks both directions (MEMORY D-337). One more pure module, `letter_filling.py`, fills the placeholders directly before the rendering. It takes the type `LetterSender` from `users/service.py`, which never reaches `replies/`, so no circle appears (T-263, MEMORY D-338).
 
 The `billing/` feature has `overview_service.py` for the page of the plan. It asks `transactions` for the usage, and `transactions` asks `billing/service.py` for the plan, so both in one module would be an import circle (MEMORY D-226).
 
@@ -1505,3 +1505,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-26 | 1.34 | §4.2: `letter_translation.py`, `authority_recognition.py`, `letter_explanation.py` and `answer_checks.py` of `letters/`; §11.1: the prompt version settings of these three steps (T-406, T-224, T-228, MEMORY D-335) |
 | 2026-12-26 | 1.35 | §4.2: `explanation_block.py` of `letters/` and the step modules of `replies/`; §11.1: the prompt version settings of the three reply steps and the limits of `REPLY_CHAT_HISTORY_MESSAGES` (T-248, T-253, T-262, MEMORY D-337) |
 | 2026-12-27 | 1.36 | §4.2: `users/notification_settings_service.py`, without an import circle to `letters`; §7.1: reminders change in the same transaction, scheduled ones are deleted; §7.5: the daily job works on the saved rows, also older ones (T-316 – T-318, MEMORY D-228) |
+| 2026-12-27 | 1.37 | §4.2: `letter_filling.py` of `replies/` and its import of `users/service.py` (T-263, MEMORY D-338) |

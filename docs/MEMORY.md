@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.34
+**Document Version:** 2.35
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -1113,6 +1113,21 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): final rows: the service alone; due rows that still fit: delete them; place of the settings: `users/service.py`, an import circle.
 - Details: DATA_MODEL §3.7, §4, §5, §7 to §9, §11; API_DESIGN §4.3, §4.5; ARCHITECTURE §4.2, §7.1, §7.5; `test_reminders_table.py`, `test_update_reminders.py`, `test_letter_reminders.py`, `test_me_notification_settings.py`, `test_reminder_locks.py`, `test_reminder_parallel_changes.py`; TASKS T-230, T-281, T-321, T-338, T-340; MEMORY D-222, D-226, D-334
 
+#### D-229 · 2026-12-27 · T-286, T-287: MCP access tokens, service and admin endpoints
+- Decision (reviewer), the token: `secrets.token_urlsafe(32)`. Only the SHA-256 hash and the first 8 characters are stored. The full token exists only in the return value of the creation and in the `201` answer, each with a type of its own that hides it in `repr`.
+- Decision (reviewer), the check: a text in a wrong form is refused before any hash and any query, then one query by the hash. Unknown, revoked and expired give one error without a reason, also not in the log. The check returns only the id, no partner name.
+- Decision (reviewer), validity: later than now by the clock of the app; at exactly the end time a token is no longer valid. One function (`is_token_valid`) decides for the check and for the list.
+- Decision (reviewer), last use: one `UPDATE`, at most once a minute, never back, never for a revoked token. 30 requests per minute would otherwise write the same row again and again.
+- Decision (reviewer): several tokens for one partner are allowed, because a partner gets the new one before the old one is revoked. An expired token can still be revoked.
+- Decision (reviewer), revoke: one `UPDATE` with "not revoked yet" in its condition, so of two clicks at the same moment one gets `409 invalid_state` and there is one audit entry.
+- Decision (reviewer), audit: create with `partner_name` and `expires_at`, revoke with `revoked_at`, never the token, the hash or the prefix, in the same transaction as the change.
+- Chosen in the work, `partner_name`: control characters, single surrogates, line separators and invisible format signs are refused. The two joiners of Bengali words are allowed, but not alone. The names of authorities have no such rule (only trimming and length); they were not changed.
+- Chosen in the work, `expires_at`: the text must have a "T" and a time zone, the seconds can be missing; the end time is saved and shown in UTC.
+- Known limit: the last use can be up to one minute old in the list.
+- Reason: Rules in the task prompt.
+- Alternatives (all not chosen): signs of `partner_name`: only the NUL character; or the same new rule for authorities in this package.
+- Details: SECURITY §10a.2; API_DESIGN §1.12, §5.9; DATA_MODEL §3.11; `test_mcp_access_service.py`, `test_mcp_access_token_locks.py`, `test_admin_mcp_access_tokens.py`; TASKS T-288, T-291, T-292; MEMORY D-216
+
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
 #### D-060 · 2026-11-19 · Models on Vertex AI in the EU
@@ -1490,6 +1505,21 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Reason: Decisions in the task prompt and the tests of the package. The German letter goes to an authority in the name of the user.
 - Alternatives (all not chosen): a chat tool with the preview text only; the basis changed by the code; a wrong value removed from the German letter; a too long preview cut; `used_placeholders` written by the model.
 - Details: RAG §7.2, §7.3, §7.5, §7.6, §7.8, §8.1, §8.3, §11; SECURITY §9.1, §10a.1; ARCHITECTURE §4.2, §11.1; TASKS T-248, T-250, T-253, T-254, T-256, T-257, T-262 – T-264, T-354, T-416, T-417, T-419; MEMORY D-075, D-250, D-254, D-255, D-335, D-336
+
+#### D-338 · 2026-12-27 · T-263: filling the placeholders of the German letter
+- Decision (reviewer): a pure module of its own (`letter_filling.py`) gets the checked letter, the plain sender data and the calendar day in Berlin, and returns the letter that the template prints.
+- Decision (reviewer), check: subject, paragraphs and attachments are checked again before the filling. A wrong placeholder stops the rendering with an error that names no text. No check after the filling, because a brace in a name is a sign of the name.
+- Decision (reviewer), filling: one pass with a function, so a backslash or a whole placeholder in a name is never read as a command.
+- Decision (reviewer), texts: "first name last name"; "street and number, postal code city"; "city, DD.MM.YYYY". The sender block, the line with place and date and the name under the closing come from the same function. The customer number is never there (PRD A-05).
+- Decision (reviewer), missing data: without one of the five values no letter is made. T-264 decides which error code the user sees.
+- Decision (reviewer), own sender lines of the model: a paragraph at the very start or end is removed when it holds only the name, the address, or place and date. A name inside a sentence stays. When no paragraph is left, it is a missing text.
+- Chosen in the work: the rule for salutation and closing runs again after this, because a closing above a removed address is not found before. A row of sender texts is compared position by position and not with a pattern, because a pattern could need very long for a repeated name.
+- Decision (reviewer), source: `users.service.get_letter_sender` returns only the five values. A test proves that no import circle appears.
+- Corrected in the same package: in the Bengali preview, a number before a unit, a percent sign or a time is no day of a month. "মে ৩০ দিনের মধ্যে" made 30 May a known date, so the check accepted this invented date.
+- Known limit: a closing and the address in one paragraph stay, and so does another form of the date. A last paragraph with only the address is removed also below "Meine neue Adresse:".
+- Reason: Rules in the task prompt. The template prints the sender already, and refusing the letter would only cost a new try.
+- Alternatives (all not chosen): a closing above a removed address: only a known limit.
+- Details: RAG §7.6, §8.1; SECURITY §9.1; ARCHITECTURE §4.2; `test_letter_filling.py`, `test_letter_sender.py`, `test_bengali_dates.py`; TASKS T-260, T-263, T-264; MEMORY D-250, D-337
 
 ### 2.5 API (D-080 – D-089)
 
@@ -2914,3 +2944,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.32 | D-337: Bengali month names in the preview, no calculated date, name and address of the letter text, danger to life with the source of the number (T-248, T-253, T-262) |
 | 2026-12-27 | 2.33 | D-228 (reminders, their days, the settings and the lock order, T-316 – T-318); D-337: two more forms of a Bengali date and a new measurement |
 | 2026-12-27 | 2.34 | D-228: when a reminder counts as sent (T-321), and a letter task of a deleted account (T-230) |
+| 2026-12-27 | 2.35 | D-229 (MCP access tokens: service and admin endpoints, T-286, T-287); D-338 (filling the placeholders of the German letter, T-263, and numbers before a unit in the preview) |
