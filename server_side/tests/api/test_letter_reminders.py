@@ -341,12 +341,15 @@ async def test_two_letters_of_one_user_can_change_together(
     # Act: another change of this user holds its lock and is not finished.
     async with create_session_factory(test_database_engine)() as session:
         await lock_notification_settings(session, user_id, is_shared=True)
-        response = await asyncio.wait_for(
+        request = asyncio.create_task(
             access_level_client.patch(
                 path, json={"user_deadline": "2026-12-24"}, headers=header
-            ),
-            timeout=10,
+            )
         )
+        await asyncio.wait({request}, timeout=5)
+        is_finished_before_the_other_change = request.done()
+    response = await request
 
     # Assert
+    assert is_finished_before_the_other_change
     assert response.status_code == 200

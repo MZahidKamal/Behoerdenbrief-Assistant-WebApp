@@ -226,7 +226,7 @@ async def test_settings_need_a_login(access_level_client: httpx.AsyncClient) -> 
 
 async def test_new_days_change_the_reminders_of_all_open_letters(
     access_level_application: FastAPI,
-    access_level_client: httpx.AsyncClient,
+    server_error_client: httpx.AsyncClient,
     test_database_engine: AsyncEngine,
     signing_key: ec.EllipticCurvePrivateKey,
     account_id: UUID,
@@ -287,7 +287,7 @@ async def test_new_days_change_the_reminders_of_all_open_letters(
     ]
 
     # Act
-    response = await access_level_client.patch(
+    response = await server_error_client.patch(
         SETTINGS_ROUTE_PATH,
         json={DAYS_FIELD: [2, 10]},
         headers=build_fresh_login_header(signing_key, account_id),
