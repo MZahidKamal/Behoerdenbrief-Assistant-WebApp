@@ -26,7 +26,11 @@ from pydantic import (
 from pydantic_core import PydanticCustomError
 
 from app.core.exceptions import FieldErrorCode
-from app.core.schema_validators import refuse_null_value, require_iso_date_text
+from app.core.schema_validators import (
+    refuse_hidden_characters_in_address,
+    refuse_null_value,
+    require_iso_date_text,
+)
 from app.features.users.constants import (
     MAX_REMINDER_DAYS_BEFORE_DEADLINE,
     MIN_REMINDER_DAYS_BEFORE_DEADLINE,
@@ -233,6 +237,7 @@ AddressLine = Annotated[
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=ADDRESS_LINE_MAX_CHARACTERS
     ),
+    AfterValidator(refuse_hidden_characters_in_address),
 ]
 # `[0-9]`, not `\d`: `\d` also matches digits of other scripts.
 PostalCode = Annotated[
@@ -243,6 +248,7 @@ City = Annotated[
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=CITY_MAX_CHARACTERS
     ),
+    AfterValidator(refuse_hidden_characters_in_address),
 ]
 
 

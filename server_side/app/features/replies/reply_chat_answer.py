@@ -28,6 +28,7 @@ from app.features.replies.constants import (
     REPLY_CHAT_TOOL_NAMES,
     ChatAnswerBasis,
 )
+from app.features.replies.reply_preview import build_open_question_blocks
 from app.features.replies.schemas import ReplyChatAnswer, ReplyChatAnswerResult
 from app.integrations.llm.answers import (
     LlmAnswerInvalidError,
@@ -104,12 +105,11 @@ def build_reply_chat_request(
     if history_message_limit < 1:
         raise ValueError("The history needs a limit of at least one message.")
 
-    question_lines = "\n".join(f"- {question}" for question in open_questions)
     data_blocks: list[DataBlock] = [
         *build_optional_text_blocks(DataBlockName.LETTER_TEXT, letter_text),
         *knowledge_blocks,
         *build_optional_text_blocks(DataBlockName.REPLY_PREVIEW, reply_preview),
-        *build_optional_text_blocks(DataBlockName.OPEN_QUESTIONS, question_lines),
+        *build_open_question_blocks(open_questions),
     ]
     if earlier_messages:
         data_blocks.append(

@@ -31,7 +31,7 @@ from app.features.replies.schemas import (
     GermanLetterResult,
     LetterSenderTexts,
 )
-from app.features.replies.template_phrases import remove_template_phrases
+from app.features.replies.template_phrases import is_closing, remove_template_phrases
 from app.features.users.service import LetterSender
 from app.integrations.llm.answers import LlmAnswerInvalidError, LlmAnswerProblem
 
@@ -143,8 +143,7 @@ def _remove_printed_paragraphs(
 def _remove_sender_paragraphs(
     paragraphs: Sequence[str], sender_texts: LetterSenderTexts
 ) -> tuple[str, ...]:
-    # The address is the street line and the city line together.
-    printed_texts = [
+    full_name, street_line, city_line, city_and_date = (
         _keep_letters_and_digits(text)
         for text in (
             sender_texts.full_name,
@@ -152,7 +151,11 @@ def _remove_sender_paragraphs(
             sender_texts.city_line,
             sender_texts.city_and_date,
         )
-    ]
+    )
+    # The address is the street line and the city line together.
+    texts_without_name = [street_line, city_line, city_and_date]
+    printed_texts = [full_name, *texts_without_name]
+
     start, end = 0, len(paragraphs)
     while start < end and _holds_only(paragraphs[start], printed_texts):
         start += 1
@@ -160,9 +163,28 @@ def _remove_sender_paragraphs(
         end -= 1
     # Below "Meine neue Adresse:" the address is the message of the letter. Then
     # all the sender paragraphs at the end stay.
-    if any(map(_ends_with_colon, paragraphs[max(start, end - 1) : -1])):
+    if any(map(_announces_next_paragraph, paragraphs[max(start, end - 1) : -1])):
+        return tuple(paragraphs[start:])
+
+    # An address belongs to a signature only with the name or below a closing.
+    # Alone below "Meine neue Adresse lautet" it is the message too.
+    is_signature = any(
+        not _holds_only(paragraph, texts_without_name) for paragraph in paragraphs[end:]
+    ) or (end > start and is_closing([paragraphs[end - 1]]))
+    if not is_signature:
+        # The place and the date are no address. The template prints them.
+        first_signature_line = end
         end = len(paragraphs)
+        while end > first_signature_line and _holds_only(
+            paragraphs[end - 1], [city_and_date]
+        ):
+            end -= 1
     return tuple(paragraphs[start:end])
+
+
+def _announces_next_paragraph(paragraph: str) -> bool:
+    # "Mit freundlichen Grüßen:" is only a closing.
+    return _ends_with_colon(paragraph) and not is_closing([paragraph])
 
 
 def _ends_with_colon(paragraph: str) -> bool:

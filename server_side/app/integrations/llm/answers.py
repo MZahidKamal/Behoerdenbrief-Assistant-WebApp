@@ -61,6 +61,8 @@ class LlmAnswerProblem(StrEnum):
     HAS_REFERENCE_NUMBER = "has_reference_number"
     INVENTED_DATE = "invented_date"
     INVENTED_AMOUNT = "invented_amount"
+    # The letter names or claims an enclosed document that the preview does not have.
+    INVENTED_ATTACHMENT = "invented_attachment"
 
 
 class LlmAnswerInvalidError(Exception):

@@ -125,6 +125,22 @@ async def test_patch_own_account_returns_422_when_address_is_partial(
         ({"city": "a" * 51}, ("/city", "too_long")),
         ({"city": "   "}, ("/city", "too_short")),
         ({"address_line": None}, ("/address_line", "invalid_format")),
+        # The German letter prints these values, each on one line.
+        ({"address_line": "Weg 1\nHaus 2"}, ("/address_line", "invalid_format")),
+        ({"address_line": "Weg\x001"}, ("/address_line", "invalid_format")),
+        ({"address_line": "Weg\t1"}, ("/address_line", "invalid_format")),
+        ({"address_line": "Weg\u200b 1"}, ("/address_line", "invalid_format")),
+        ({"address_line": "Weg\u200d 1"}, ("/address_line", "invalid_format")),
+        ({"address_line": "\u202eWeg 1"}, ("/address_line", "invalid_format")),
+        ({"address_line": "Weg\u2028 1"}, ("/address_line", "invalid_format")),
+        ({"address_line": "\u200b"}, ("/address_line", "invalid_format")),
+        ({"city": "Bonn\nBeuel"}, ("/city", "invalid_format")),
+        ({"city": "Bo\u00adnn"}, ("/city", "invalid_format")),
+        ({"city": "Bonn\u200c"}, ("/city", "invalid_format")),
+        ({"city": "\u2060"}, ("/city", "invalid_format")),
+        ({"postal_code": "603\u200b11"}, ("/postal_code", "invalid_format")),
+        ({"postal_code": "60311\u200b"}, ("/postal_code", "invalid_format")),
+        ({"postal_code": "60311\x00"}, ("/postal_code", "invalid_format")),
     ],
 )
 async def test_patch_own_account_returns_422_when_address_field_is_invalid(
@@ -161,6 +177,29 @@ async def test_patch_own_account_returns_422_when_address_field_is_invalid(
         ({"address_line": "a" * 100}, {"address_line": "a" * 100}),
         ({"city": "a" * 50}, {"city": "a" * 50}),
         ({"city": " Frankfurt am Main "}, {"city": "Frankfurt am Main"}),
+        # Real forms of streets and cities.
+        *(
+            ({"address_line": street}, {"address_line": street})
+            for street in (
+                "Große Straße 12 a",
+                "Karl-Marx-Allee 3/4",
+                "Straße des 17. Juni 135",
+                "Rue de l'Église 5",
+                "Am Alten Markt 7 (Hinterhaus, 2. OG)",
+                "C 4, 9–10",
+            )
+        ),
+        *(
+            ({"city": city}, {"city": city})
+            for city in (
+                "Köln",
+                "Garmisch-Partenkirchen",
+                "Frankfurt (Oder)",
+                "Halle/Saale",
+                "St. Goar",
+                "Bergen auf Rügen",
+            )
+        ),
     ],
 )
 async def test_patch_own_account_returns_200_when_address_field_is_valid(

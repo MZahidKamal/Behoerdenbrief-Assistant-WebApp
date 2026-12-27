@@ -80,7 +80,7 @@ from app.integrations.llm.base import (
 )
 from app.integrations.llm.client import build_llm_client
 from app.integrations.llm.prompt_building import build_tool_result_text
-from app.integrations.llm.prompt_files import PromptStep, load_prompt_file
+from app.integrations.llm.prompt_files import PromptFile, PromptStep, load_prompt_file
 from app.tool_registry import tool_registry
 
 MAX_CALLS: Final = 60
@@ -184,7 +184,15 @@ CHUNKS_WITH_QUESTIONS: Final = (
 class CallLog:
     """Counts calls and money, stops before the limits, and keeps the answers."""
 
-    def __init__(self, output_folder: Path) -> None:
+    def __init__(
+        self,
+        output_folder: Path,
+        *,
+        call_limit: int = MAX_CALLS,
+        cost_limit: float = MAX_COST_IN_EUR,
+    ) -> None:
+        self._call_limit = call_limit
+        self._cost_limit = cost_limit
         self._output_folder = output_folder
         self._state_file = output_folder / "budget.json"
         self._reserved_cost = 0.0
@@ -223,8 +231,8 @@ class CallLog:
         """
         spent_cost = self.cost + self._reserved_cost
         if (
-            self.call_count + possible_calls > MAX_CALLS
-            or spent_cost + highest_cost > MAX_COST_IN_EUR
+            self.call_count + possible_calls > self._call_limit
+            or spent_cost + highest_cost > self._cost_limit
         ):
             raise SystemExit(f"Not sent, limit of calls or cost: {name}.")
         self.call_count += possible_calls
@@ -290,10 +298,25 @@ class CallLog:
         self._state_file.write_text(json.dumps(state), encoding="utf-8")
 
 
+def load_active_prompt_file(settings: Settings, step: PromptStep) -> PromptFile:
+    """Load the prompt that the app uses for a step.
+
+    Args:
+        settings: The settings, which choose the version of each step.
+        step: The step.
+
+    Returns:
+        The prompt file of the active version.
+    """
+    version_number: int = getattr(settings, f"prompt_version_{step.value}")
+    return load_prompt_file(step, version_number)
+
+
 class SmokeTest:
     """Sends the letter through the steps of the app, one after the other."""
 
     def __init__(self, settings: Settings, call_log: CallLog) -> None:
+        self._settings = settings
         self._llm_client = build_llm_client(settings)
         self._embedding_model = build_embedding_model(settings)
         self._call_log = call_log
@@ -309,15 +332,6 @@ class SmokeTest:
         Returns:
             The answer, not checked yet.
         """
-        input_tokens = len(request.system_prompt) / 2 + sum(
-            len(part.text) if isinstance(part, LlmTextPart) else TOKENS_OF_A_PAGE
-            for message in request.messages
-            if isinstance(message, LlmUserMessage)
-            for part in message.parts
-        )
-
-        def read_cost(result: LlmResult) -> float:
-            return _calculate_cost(result.input_tokens, result.output_tokens)
 
         async def send() -> LlmResult:
             return (await self._llm_client.generate_answer(step, request)).llm_result
@@ -325,10 +339,7 @@ class SmokeTest:
         result = await self._call_log.run(
             name,
             send,
-            # 5,000 more for the schema and the tools.
-            highest_cost=_calculate_cost(
-                input_tokens + 5_000, request.max_output_tokens
-            ),
+            highest_cost=estimate_highest_cost(request),
             read_cost=read_cost,
         )
         counts_mark = "" if result.token_counts_complete else " (not complete)"
@@ -352,7 +363,7 @@ class SmokeTest:
         """
         name = f"letter reading, {len(pages)} pages"
         request = build_letter_reading_request(
-            pages, load_prompt_file(PromptStep.LETTER_READING, 1)
+            pages, load_active_prompt_file(self._settings, PromptStep.LETTER_READING)
         )
         result = read_letter_answer(
             await self.ask(name, PromptStep.LETTER_READING, request)
@@ -376,7 +387,7 @@ class SmokeTest:
         """
         name = "translation"
         request = build_letter_translation_request(
-            letter_text, load_prompt_file(PromptStep.TRANSLATION, 1)
+            letter_text, load_active_prompt_file(self._settings, PromptStep.TRANSLATION)
         )
         result = read_translation_answer(
             await self.ask(name, PromptStep.TRANSLATION, request), letter_text
@@ -401,7 +412,9 @@ class SmokeTest:
         """
         name = "explanation"
         request = build_letter_explanation_request(
-            letter.extracted_text, (), load_prompt_file(PromptStep.EXPLANATION, 1)
+            letter.extracted_text,
+            (),
+            load_active_prompt_file(self._settings, PromptStep.EXPLANATION),
         )
         result = read_explanation_answer(
             await self.ask(name, PromptStep.EXPLANATION, request),
@@ -438,7 +451,7 @@ class SmokeTest:
                 uncertainty_note=explanation.uncertainty_note,
             ),
             (),
-            load_prompt_file(PromptStep.REPLY_PREVIEW, 1),
+            load_active_prompt_file(self._settings, PromptStep.REPLY_PREVIEW),
         )
         preview = read_reply_preview_answer(
             await self.ask(name, PromptStep.REPLY_PREVIEW, request)
@@ -454,7 +467,10 @@ class SmokeTest:
             letter_text=letter.extracted_text,
             knowledge_blocks=(),
             reply_preview=preview.preview_text,
-            prompt_file=load_prompt_file(PromptStep.GERMAN_LETTER, 1),
+            open_questions=preview.open_questions,
+            prompt_file=load_active_prompt_file(
+                self._settings, PromptStep.GERMAN_LETTER
+            ),
         )
         german_letter = read_german_letter_answer(
             await self.ask(name, PromptStep.GERMAN_LETTER, request),
@@ -481,7 +497,7 @@ class SmokeTest:
             letter.extracted_text,
             letter.header.sender.address,
             tool_registry.get_step_tools(step).build_llm_tool_definitions(),
-            load_prompt_file(step, 1),
+            load_active_prompt_file(self._settings, step),
         )
         name = "authority recognition, round 1"
         first_result = await self.ask(name, step, request)
@@ -601,6 +617,59 @@ class SmokeTest:
         )
 
 
+def estimate_highest_cost(request: LlmRequest) -> float:
+    """Work out what one call can cost at most.
+
+    Args:
+        request: The request before it is sent.
+
+    Returns:
+        The cost in EUR when the answer is as long as it may be.
+    """
+    input_tokens = len(request.system_prompt) / 2 + sum(
+        len(part.text) if isinstance(part, LlmTextPart) else TOKENS_OF_A_PAGE
+        for message in request.messages
+        if isinstance(message, LlmUserMessage)
+        for part in message.parts
+    )
+    # 5,000 more for the schema and the tools.
+    return _calculate_cost(input_tokens + 5_000, request.max_output_tokens)
+
+
+def read_cost(result: LlmResult) -> float:
+    """Work out what a finished call has cost.
+
+    Args:
+        result: The answer with its token counts.
+
+    Returns:
+        The cost in EUR.
+    """
+    return _calculate_cost(result.input_tokens, result.output_tokens)
+
+
+def load_settings_for_real_models(timeout_seconds: int) -> Settings:
+    """Load the settings and choose the real provider, for this script only.
+
+    `.env` stays as it is.
+
+    Args:
+        timeout_seconds: The time limit of one call.
+
+    Returns:
+        The changed copy of the settings.
+    """
+    return load_settings(environment_file=None).model_copy(
+        update={
+            "llm_provider": "vertex_gemini",
+            "llm_model_vision": TEXT_MODEL,
+            "llm_model_text": TEXT_MODEL,
+            "llm_timeout_seconds": timeout_seconds,
+            "embedding_model": EMBEDDING_MODEL,
+        }
+    )
+
+
 def _calculate_cost(input_tokens: float, output_tokens: float) -> float:
     return (input_tokens * INPUT_PRICE + output_tokens * OUTPUT_PRICE) / 1e6
 
@@ -622,16 +691,7 @@ async def run_smoke_test(arguments: argparse.Namespace) -> None:
     Args:
         arguments: The arguments of the command line.
     """
-    # The script chooses the real provider itself; `.env` stays as it is.
-    settings = load_settings(environment_file=None).model_copy(
-        update={
-            "llm_provider": "vertex_gemini",
-            "llm_model_vision": TEXT_MODEL,
-            "llm_model_text": TEXT_MODEL,
-            "llm_timeout_seconds": arguments.timeout_seconds,
-            "embedding_model": EMBEDDING_MODEL,
-        }
-    )
+    settings = load_settings_for_real_models(arguments.timeout_seconds)
     configure_logging(settings)
     call_log = CallLog(arguments.output_folder)
     smoke_test = SmokeTest(settings, call_log)

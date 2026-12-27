@@ -152,7 +152,9 @@ async def test_client_sends_a_request_only_to_the_address_of_its_location(
     (request,) = transport.requests
     assert request.url.host == expected_host
     assert request.url.host in build_base_url(location)
-    assert f"/projects/{PROJECT_ID}/locations/{location}/" in request.url.path
+    assert request.url.path.startswith(
+        f"/v1/projects/{PROJECT_ID}/locations/{location}/"
+    )
     assert request.headers["authorization"] == f"Bearer {ACCESS_TOKEN}"
     assert "x-goog-api-key" not in request.headers
 

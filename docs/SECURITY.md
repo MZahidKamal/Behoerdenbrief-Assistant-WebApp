@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.62
+**Document Version:** 0.63
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -249,7 +249,7 @@ Rules of the malware scan (MEMORY D-214):
 | Authority recognition | Extracted letter text and sender address; through tools, the active authorities' names, other names, descriptions and source titles | User profile data, page images |
 | Explanation | Extracted letter text, retrieved public knowledge chunks | Name, date of birth and address from the profile |
 | Bengali preview, reply chat and letter chat | Explanation, letter text, current preview and its open questions (reply chat only), the last 10 messages of the same chat and the new message (RAG §7.3); through tools, public knowledge chunks of the letter's authority and details of the same letter | Other letters, cases and contacts of other letters, other users' data, profile data |
-| German letter | Bengali preview, letter text, retrieved public knowledge chunks (the LLM writes only subject and body; the template adds addresses and reference block, RAG §7.6) | The user's own name, address and reference numbers |
+| German letter | Bengali preview and its open questions, letter text, retrieved public knowledge chunks (the LLM writes only subject and body; the template adds addresses and reference block, RAG §7.6) | The user's own name, address and reference numbers |
 | Embeddings | Public knowledge chunks, search queries derived from the letter, search queries from tools (model or MCP client) | Profile data |
 | MCP server | Nothing is sent to a chat model; only the search query is embedded | Any user data (§10a) |
 
@@ -590,3 +590,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-26 | 0.60 | §9.1: the reply chat also sends the open questions, and a German letter with a wrong placeholder, a brace or a reference number is invalid output; §10a.1: `update_reply_preview` also changes the open questions (T-248, T-253, T-262, MEMORY D-337) |
 | 2026-12-27 | 0.61 | §9.1: placeholders are checked before the filling and not after it, the five sender values, missing data (T-263, MEMORY D-338); §10a.2: format check, moment of the end, last use, no prefix in the audit log (T-286, T-287, MEMORY D-229) |
 | 2026-12-27 | 0.62 | §9.2: only invented letters until K-123 is answered, and the EU locations of the models; §13: errors and log lines of Google Cloud (T-142, T-149, MEMORY D-339, D-340) |
+| 2026-12-27 | 0.63 | §9.1: the German letter also gets the open questions of the preview (T-465, MEMORY D-341) |

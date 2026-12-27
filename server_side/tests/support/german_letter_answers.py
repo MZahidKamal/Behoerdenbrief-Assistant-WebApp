@@ -58,6 +58,7 @@ async def read_german_letter(
         letter_text=letter_text,
         knowledge_blocks=[],
         reply_preview=reply_preview,
+        open_questions=[],
         prompt_file=load_prompt_file(PromptStep.GERMAN_LETTER, 1),
     )
     llm_result = await send_to_fake_model(

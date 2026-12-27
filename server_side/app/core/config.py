@@ -458,16 +458,17 @@ class Settings(BaseSettings):
     tool_search_results_limit: int = Field(default=4, ge=1, le=20)
     # `validate_default`: also the file of the default version must exist.
     prompt_version_letter_reading: int = Field(default=1, ge=1, validate_default=True)
-    prompt_version_translation: int = Field(default=1, ge=1, validate_default=True)
+    prompt_version_translation: int = Field(default=2, ge=1, validate_default=True)
     prompt_version_authority_recognition: int = Field(
         default=1, ge=1, validate_default=True
     )
-    prompt_version_explanation: int = Field(default=1, ge=1, validate_default=True)
-    prompt_version_reply_preview: int = Field(default=1, ge=1, validate_default=True)
+    prompt_version_explanation: int = Field(default=2, ge=1, validate_default=True)
+    prompt_version_reply_preview: int = Field(default=2, ge=1, validate_default=True)
+    # Version 2 exists, but no real call has tried it yet (T-254).
     prompt_version_reply_chat_answer: int = Field(
         default=1, ge=1, validate_default=True
     )
-    prompt_version_german_letter: int = Field(default=1, ge=1, validate_default=True)
+    prompt_version_german_letter: int = Field(default=2, ge=1, validate_default=True)
     # Every message of the history is paid again with each new question.
     reply_chat_history_messages: int = Field(default=10, ge=1, le=50)
 

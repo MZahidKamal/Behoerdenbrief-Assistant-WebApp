@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.37
+**Document Version:** 0.39
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -352,19 +352,21 @@ Prompt files live in `server_side/app/integrations/llm/prompts/`, one file per s
 | Step | File | Output schema (Pydantic, in the owning feature's `schemas.py`) |
 |---|---|---|
 | Letter reading | `letter_reading_v1.md` | `LetterReadingResult` (`letters`) |
-| Translation | `translation_v1.md` | `LetterTranslationResult` (`letters`) |
+| Translation | `translation_v1.md`, `translation_v2.md` (active) | `LetterTranslationResult` (`letters`) |
 | Authority recognition | `authority_recognition_v1.md` | `AuthorityRecognitionResult` (`letters`) |
-| Explanation | `explanation_v1.md` | `LetterExplanationResult` (`letters`) |
-| Reply preview | `reply_preview_v1.md` | `ReplyPreviewResult` (`replies`) |
-| Reply chat | `reply_chat_answer_v1.md` | `ReplyChatAnswerResult` (`replies`) |
+| Explanation | `explanation_v1.md`, `explanation_v2.md` (active) | `LetterExplanationResult` (`letters`) |
+| Reply preview | `reply_preview_v1.md`, `reply_preview_v2.md` (active) | `ReplyPreviewResult` (`replies`) |
+| Reply chat | `reply_chat_answer_v1.md` (active), `reply_chat_answer_v2.md` (not tried with a real model, T-254) | `ReplyChatAnswerResult` (`replies`) |
 | Letter chat | `explanation_chat_v1.md` | `ReplyChatAnswerResult` (`replies`) |
-| German letter | `german_letter_v1.md` | `GermanLetterResult` (`replies`) |
+| German letter | `german_letter_v1.md`, `german_letter_v2.md` (active) | `GermanLetterResult` (`replies`) |
 | MCP prompt (§7.10) | `mcp_explain_official_topic_v1.md` (version from `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`) | — (a prompt template returned to the MCP client) |
 
 - A changed prompt is a **new file** (`_v2`); old versions stay for comparison.
 - The active version per step is set in configuration (`PROMPT_VERSION_<STEP>`), and every LLM call stores it in `token_usages.prompt_version` in the form `explanation_v1` (DATA_MODEL §3.4). The setting of a step comes with the task that writes its first prompt file (MEMORY D-075).
 - `integrations/llm/prompt_files.py` loads a file by step and version number, once per process. A file that is missing, empty or not UTF-8, and a version below 1, is an error that names the file.
 - A new prompt version becomes active only after the evaluation (§9) passes.
+- **Exception until the launch** (T-465, MEMORY D-341): the evaluation does not exist yet and nobody uses the app. So a comparison with invented letters stood in for it for the four active `_v2` files: `scripts/compare_prompt_versions.py`, its letters in `scripts/prompt_comparison_letters/` and their lists of errors in `scripts/prompt_comparison_cases.py`. It costs money and refuses to run in CI. The evaluation (T-354) decides again before the launch.
+- Explanation, translation and reply preview share a small list of fixed Bengali words, decided by the developer: Beitrag of an insurance = প্রিমিয়াম (another Beitrag, for example of a club or the Rundfunkbeitrag, = ফি), Mahnung = তাগিদপত্র, Rate = কিস্তি and Ratenzahlung = কিস্তিতে পরিশোধ, Säumniszuschlag = বিলম্ব ফি, Pflegeversicherung = নার্সিং কেয়ার বীমা, Bescheinigung = প্রত্যয়নপত্র, Widerspruch = আপত্তি, Bekanntgabe = আনুষ্ঠানিকভাবে জানানো. A test keeps the three lists equal.
 
 ### 7.2 How a prompt is built
 
@@ -426,7 +428,7 @@ Data blocks (user message). Each tag stands on its own line, and the blocks come
 | Letter chat | `translation` (current, DATA_MODEL `letter_translations`), `explanation`, `letter_text`, `header` (the current header version), `chat_history` (last `REPLY_CHAT_HISTORY_MESSAGES` = **10** letter-chat messages before the new one; older messages are not sent), `user_message`; tools `search_official_sources`, `get_letter_details` (official sources and the same letter's details only); never other letters or profile data (MEMORY D-254, §7.5) |
 | Reply preview | `letter_text`, `explanation`, `knowledge` (none when the search was weak). One function writes the block `explanation` from the stored explanation, for this step and for the letter chat (`features/letters/explanation_block.py`) |
 | Reply chat | `letter_text`, `knowledge` (the explanation's chunks), `reply_preview` (current), `open_questions` (the current list), `chat_history` (last `REPLY_CHAT_HISTORY_MESSAGES` = **10** messages before the new one; older messages are not sent), `user_message`; tools `search_official_sources`, `get_letter_details`, `update_reply_preview`. An empty block is left out: a composed letter has no `letter_text` (MEMORY D-255) and starts without a `reply_preview` |
-| German letter | `letter_text` (not for a composed letter), `knowledge`, `reply_preview` |
+| German letter | `letter_text` (not for a composed letter), `knowledge`, `reply_preview`, `open_questions` (the current list; left out when there is none). What is still open is never in the letter (§8.3) |
 
 Generation settings: temperature **0.1** for letter reading, translation and authority recognition, **0.2** for explanation, preview and German letter, **0.4** for chat answers; JSON output mode where the model supports it.
 
@@ -492,7 +494,9 @@ Directly before the rendering, `fill_german_letter` (`features/replies/letter_fi
 | Address | "street and number, postal code city" on one line; the sender block prints the two parts on two lines |
 | Place and date | "city, DD.MM.YYYY", the calendar day in Berlin |
 
-After the filling, a paragraph at the very start or the very end is removed when it holds nothing but the name, the street line, the line with the postal code and the city, or the place and date, alone or together. Spaces, punctuation and capital letters do not matter. Then the rule for salutation and closing runs again, because a closing can stand above a removed address. A paragraph with any other word or number stays, and so does a paragraph between two others. At the end, such paragraphs also stay when a line announces them, so when the paragraph before one of them ends with a colon (spaces and invisible signs behind it do not count): below "Meine neue Adresse:" the address is the message of the letter. A closing between them ends this. When no paragraph is left, it is the same problem as a missing text (`missing_text`).
+After the filling, a paragraph at the very start or the very end is removed when it holds nothing but the name, the street line, the line with the postal code and the city, or the place and date, alone or together. Spaces, punctuation and capital letters do not matter. Then the rule for salutation and closing runs again, because a closing can stand above a removed address. A paragraph with any other word or number stays, and so does a paragraph between two others.
+
+At the end, an address is removed only from a signature: the name stands beside it, or a closing stands directly above it. An address alone can be the message of the letter ("Meine neue Adresse lautet", without a colon), so it stays; only a line with the place and the date below it goes away. Such paragraphs also stay when a line announces them, so when the paragraph before one of them ends with a colon (spaces and invisible signs behind it do not count), as in "Meine neue Adresse:". A closing between them ends this. A closing with a colon ("Mit freundlichen Grüßen:") is a closing and announces nothing. When no paragraph is left, it is the same problem as a missing text (`missing_text`).
 
 Known limits: a closing and the address in one single paragraph stay, and so does another form of the date ("Berlin, den 3. Dezember").
 
@@ -565,7 +569,7 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 | Recognised `authority_id` was in the `list_authorities` result, and the model called this tool | Otherwise invalid output (§7.9), without the call also for `null` |
 | Tool-calling loop stays within `LLM_MAX_TOOL_ROUNDS` | Final call without tools; still no answer → `invalid_llm_output` |
 | A preview text is visible, has at least 20 percent Bengali letters and at most 6,000 characters | Preview step: invalid output. `update_reply_preview`: error result `invalid_tool_input` to the model; the handler does not run and the preview is unchanged |
-| The German letter has no Bengali sign, only allowed placeholders, no reference number of the header, and no date and no euro amount without a source; nothing is empty or too long | Invalid output, never corrected and never cut (exact rules below). The rendering checks the placeholders again before it fills them (SECURITY §9.1) |
+| The German letter has no Bengali sign, only allowed placeholders, no reference number of the header, no date and no euro amount without a source, and no attachment that the preview does not have; nothing is empty or too long | Invalid output, never corrected and never cut (exact rules below). The rendering checks the placeholders again before it fills them (SECURITY §9.1) |
 | Each reference number of the header appears in `extracted_text` (spaces ignored) | Number dropped, user asked to check the letter |
 | Text length limits per field | Truncated with a log entry (no content logged) |
 
@@ -603,6 +607,8 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 - **German letter, all texts.** Subject, every paragraph and every attachment have the same checks, also a paragraph that is removed later. Invisible signs are removed first. Not allowed are: a sign of the Bengali script, a brace outside of the three exact placeholders, and a reference number of the header with at least 5 signs (spaces do not count).
 - **German letter, dates.** Every readable date (`printed_dates.py`) must stand in the preview or in the letter text: same day and month, and the same year when both have one. In the preview, and only there, a date can also have a Bengali month name (`features/replies/bengali_dates.py`): the 12 usual names and their common other spellings, with Bengali or Latin digits, with an ending such as "১৫ই" or "মের", and with the year behind it, before it ("২০২৭ সালের ৫ মে") or without a year. The day can also stand behind the month ("মে ৫"), and a range gives both days ("৫-৭ মে") when the first one is smaller. Behind the month, a number is no day when a unit, a percent sign or a time follows: "মে ৩০ দিনের মধ্যে" (within 30 days), "মে ৫-৭ সপ্তাহ", "মে ৩০%" and "মে ১০:৩০". Otherwise an invented date would count as known.
 - **German letter, amounts.** The number of every amount in euro (`450 €`, `450,00 Euro`, `1.234,56 EUR`, `€ 450`) must stand in the preview or in the letter text, there also without a currency. The values are compared, so 450 and 450,00 are equal. Bengali digits in a source count as digits. A number that nobody can read for sure counts as unknown.
+- **German letter, attachments** (`features/replies/attachment_claims.py`, MEMORY D-341). The letter never has more attachments than the section "সংযুক্তি" of the preview. When the preview has none ("নেই", an empty section or no section), the attachments must be empty, and neither the subject nor a paragraph may say that a paper comes with the letter ("anbei", "beigefügt", "in der Anlage", "füge ich bei", "hiermit sende ich ... den Nachweis"; in the subject also "Einreichung der Unterlagen"). Otherwise it is `invented_attachment`, invalid output. Allowed stay a sentence that repeats what the authority wants or has enclosed, a document that follows later, and a sentence with "nicht" or "kein". All words stand in one place, with tests for both sides. When a line of the preview can be counted in two ways, the higher number counts.
+- **Known limits of the attachments.** A sentence that sends one paper now and another one later counts as "later". A claim in other words ("Die Unterlagen finden Sie im Umschlag") is not found. With at least one attachment in the preview only the number is checked, not which document it is.
 - **Known limits.** Not checked in the German letter: numbers in words, numbers without a currency, amounts in cent, the first number of "450 bis 500 €", and a reference number that is written with other signs or other capital letters. An invented amount passes when the same number stands anywhere in a source. Nobody checks that the letter says the same as the preview, that the name of the user is not in it (this step does not know the name; the filling later removes only a paragraph that holds nothing else, §7.6), or that a preview has no gap such as "[...]": the evaluation measures this (T-354).
 
 Error codes of the answering steps: `letter_unreadable`, `authority_not_supported` (no supported authority recognised, not retryable), `invalid_llm_output`, `llm_unavailable` (primary and fallback failed). `transaction_limit_reached` after recognition is a limit check, not an LLM error (ARCHITECTURE §7.1).
@@ -625,8 +631,10 @@ The message is built by the app from three parts: a fixed Bengali text from `mes
 
 ### 8.3 Content limits
 
+- **Main rule of a reply** (MEMORY D-341): the preview and the German letter speak in the name of the user to an authority. So they state only what a source proves: what the letter of the authority says, as something that the letter says, and what the user has said. What the letter asks for is a question to the user, never something that the user has done, has, sends, signed or decided. A choice is one open question, never both ways with "or" and no sentence with "if". What is still open is not in the German letter, also not in its subject. The reply chat has the same rule: an answer of the user becomes a fact, everything else stays a question.
 - No legal advice: the AI explains what the letter and the official sources say and what the user can do; it never says what the user's legal chances are and never tells the user to take legal action.
 - When the letter names a way to object or to appeal (for example a Widerspruch) or its time limit, the `summary` of the explanation always says so, with the time limit in the words of the letter and where to send it, as information and never as advice; it is no entry in `required_actions`, and its date is not the `deadline` (MEMORY D-335).
+- Explanation: when the letter names a result that costs money or a right when the reader does nothing, the `summary` names it with its amount and date. A date or a time limit is always named, never only "before this date"; "immediately" stands there only when the letter says so. `reply_needed` is true only when every reader in this situation must answer or send something. For a bill that only has to be paid it is false, also when the letter offers payment in parts; the reason then names this way (MEMORY D-341).
 - Preview, reply chat and German letter: a request to object (Widerspruch) or to appeal is allowed when the user wants it, because the app writes what the user wants to say. The AI never proposes it, never judges the chances, and never adds a legal argument that comes neither from the user, the letter nor an official source (MEMORY D-337).
 - The disclaimer (PRD §10) is added by the app, not written by the AI.
 - Preview and reply chat: the AI does not know the date of today, so it never turns words such as "tomorrow" or "innerhalb eines Monats" into a date. The chat asks the user for the date or keeps it as an open question; the preview writes the words of the letter (MEMORY D-337).
@@ -682,6 +690,8 @@ The similarity threshold `RETRIEVAL_MIN_SIMILARITY` is calibrated on this set: t
 
 Before the first launch; after every change of model, prompt version, tool definitions, chunking, retrieval settings, authorities' other names or a large change of knowledge sources. A change is accepted only if no target gets worse. A new authority (e.g. AOK) gets 6 evaluation letters before it is activated.
 
+Until the evaluation exists, the comparison of §7.1 stands in for a changed prompt: ten invented letters in two groups. Group 1 is for the work on the prompt, group 2 only for the last comparison. When a prompt changes after the first run of group 2, group 2 needs new letters. The program counts dates, amounts, forbidden words, attachments and `reply_needed`; a person reads the answers too, because the program misses some faults and counts a few right sentences as wrong.
+
 ### 9.5 Automated tests (no real models)
 
 Run in CI with the fake LLM and fake embedding adapters (ARCHITECTURE §9). RAG-specific cases:
@@ -735,7 +745,7 @@ RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 
 The app starts without `LLM_PROVIDER`. With `vertex_gemini`, the first use of a model needs `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and the three `GOOGLE_CLOUD_…` settings; an error names only the missing variables. `LLM_TIMEOUT_SECONDS` (default 180, also for the embeddings), `EMBEDDING_MODEL` and `EMBEDDING_LOCATION` have a default (ARCHITECTURE §11, MEMORY D-340). The LLM client uses the vision model only for `letter_reading` and the text model for every other step; `mcp_explain_official_topic` makes no model call (T-152, MEMORY D-077).
 
-`PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER` and `PROMPT_VERSION_GERMAN_LETTER` are optional, the default is 1. The API, the worker and the commands do not start when the file of a version, such as `letter_reading_v<number>.md`, is missing; the message names the setting and the file (T-221, T-406, T-224, T-228, T-248, T-253, T-262, MEMORY D-334, D-335, D-337).
+`PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER` and `PROMPT_VERSION_GERMAN_LETTER` are optional. The default is 2 for the translation, the explanation, the reply preview and the German letter (T-465, MEMORY D-341), and 1 for the others. The API, the worker and the commands do not start when the file of a version, such as `letter_reading_v<number>.md`, is missing; the message names the setting and the file (T-221, T-406, T-224, T-228, T-248, T-253, T-262, MEMORY D-334, D-335, D-337).
 
 `REPLY_CHAT_HISTORY_MESSAGES` is optional, from 1 to 50, the default is 10 (T-253).
 
@@ -782,3 +792,5 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-27 | 0.35 | §7.6: paragraphs about the sender at the end stay when a line with a colon announces them (MEMORY D-338) |
 | 2026-12-27 | 0.36 | §2: the chosen models and their locations, the thinking of each step, the ends of an answer, the errors, facts of `gemini-embedding-001`; §4: example of the model name; §7.3, §7.7: measured tokens and times; §11: which settings are needed (T-142, T-149, T-150, MEMORY D-339, D-340) |
 | 2026-12-27 | 0.37 | §7.3, §11: the default of `LLM_TIMEOUT_SECONDS` is 180 (T-150, MEMORY D-340) |
+| 2026-12-27 | 0.38 | §7.1, §9.4, §11: version 2 of four prompts is active, the comparison that stood in for the evaluation, the fixed words; §7.3: the German letter gets the open questions; §7.6: an address at the end is removed only from a signature, a closing with a colon; §8.1: no attachment that the preview does not have; §8.3: main rule of a reply, rules of the explanation (T-465, MEMORY D-338, D-341) |
+| 2026-12-27 | 0.39 | §7.1: the fixed Bengali words, decided by the developer (MEMORY D-341) |

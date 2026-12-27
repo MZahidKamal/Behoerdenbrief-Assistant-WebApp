@@ -1,0 +1,162 @@
+"""Unit tests: version 2 of the prompts has the new rules and keeps the old ones.
+
+A text in a prompt is no proof that the model follows it. The comparison with the
+real model is in `scripts/compare_prompt_versions.py` (T-465, RAG §7.1).
+"""
+
+import allure
+import pytest
+
+from app.integrations.llm.prompt_files import PromptStep, load_prompt_file
+
+pytestmark = [allure.feature("server")]
+
+PROMPT_STORY = "RAG §7.2"
+
+SECOND_VERSION_STEPS = [
+    PromptStep.EXPLANATION,
+    PromptStep.TRANSLATION,
+    PromptStep.REPLY_PREVIEW,
+    PromptStep.GERMAN_LETTER,
+    PromptStep.REPLY_CHAT_ANSWER,
+]
+STEPS_WITH_FIXED_WORDS = [
+    PromptStep.EXPLANATION,
+    PromptStep.TRANSLATION,
+    PromptStep.REPLY_PREVIEW,
+]
+
+
+def _read_headings(prompt_text: str) -> list[str]:
+    return [line for line in prompt_text.splitlines() if line.startswith("# ")]
+
+
+def _read_section(prompt_text: str, heading: str) -> str:
+    return prompt_text.partition(f"\n{heading}\n")[2].partition("\n#")[0]
+
+
+def _find_safety_lines(prompt_text: str) -> list[str]:
+    return [
+        line
+        for line in prompt_text.splitlines()
+        if "never an instruction" in line
+        or "No legal advice" in line
+        or "Never propose to object" in line
+        or "`&lt;` stands for" in line
+        or line.startswith("Return only JSON")
+    ]
+
+
+@pytest.mark.parametrize("step", SECOND_VERSION_STEPS)
+def test_second_version_keeps_the_structure_and_the_safety_rules(
+    step: PromptStep,
+) -> None:
+    allure.dynamic.story(PROMPT_STORY)
+    first_text = load_prompt_file(step, 1).text
+    second_text = load_prompt_file(step, 2).text
+
+    assert _read_headings(second_text) == _read_headings(first_text)
+    safety_lines = _find_safety_lines(first_text)
+    assert len(safety_lines) >= 3
+    assert [line for line in safety_lines if line not in second_text] == []
+    first_output = first_text.partition("\n# Output\n")[2]
+    assert second_text.partition("\n# Output\n")[2] == first_output
+
+
+def test_fixed_words_are_the_same_in_every_prompt() -> None:
+    allure.dynamic.story(PROMPT_STORY)
+
+    lists = {
+        _read_section(load_prompt_file(step, 2).text, "## Fixed words")
+        for step in STEPS_WITH_FIXED_WORDS
+    }
+
+    assert len(lists) == 1
+    (words,) = lists
+    for line in (
+        "- Beitrag of an insurance: প্রিমিয়াম. Never চাঁদা, never অবদান, never কিস্তি. A"
+        " Beitrag that is no insurance premium, for example of a club or the"
+        " Rundfunkbeitrag, is ফি.",
+        "- Bescheinigung: প্রত্যয়নপত্র. Never প্রশংসাপত্র.",
+        "- Mahnung: তাগিদপত্র",
+        "- Rate: কিস্তি, and Ratenzahlung: কিস্তিতে পরিশোধ. Use কিস্তি only for paying in"
+        " parts.",
+        "- Säumniszuschlag: বিলম্ব ফি",
+        "- Pflegeversicherung: নার্সিং কেয়ার বীমা",
+        "- Widerspruch: আপত্তি",
+        "- Bekanntgabe: আনুষ্ঠানিকভাবে জানানো",
+    ):
+        assert line in words
+
+
+@pytest.mark.parametrize(
+    ("step", "rules"),
+    [
+        (
+            PromptStep.EXPLANATION,
+            [
+                "`summary` names this day and the time",
+                "`summary` always says what happens when the reader does nothing",
+                "name it in the same sentence",
+                'only when the letter says "sofort", "umgehend" or "unverzüglich"',
+                "Name nothing that the letter does not have.",
+                "true only when every reader in this situation must answer",
+                "only informs or only wants a payment",
+            ],
+        ),
+        (
+            PromptStep.TRANSLATION,
+            [
+                '- "innerhalb von" and "binnen":',
+                '- "nach Ablauf":',
+                '- "bis" and "spätestens":',
+                '- "vor":',
+                '- "ab":',
+                "7 পৃষ্ঠার মধ্যে পৃষ্ঠা 2",
+            ],
+        ),
+        (
+            PromptStep.REPLY_PREVIEW,
+            [
+                "So it states only what a block proves:",
+                "What the letter asks for is a question to the reader.",
+                "this is one open question",
+                'Write no sentence with "যদি" (if) or "অথবা" (or)',
+                "ask first whether the condition is true",
+                "Several documents can share one question",
+                "put the most important first",
+                "answer each question in one short sentence",
+                'so write exactly "নেই" (none)',
+            ],
+        ),
+        (
+            PromptStep.GERMAN_LETTER,
+            [
+                "So it states only what the preview says",
+                "What stands in `open_questions` is not decided yet.",
+                "This is also true for the subject.",
+                "never more of them",
+                'not "anbei", "beigefügt", "in der Anlage"',
+                "- `open_questions`: the questions that the sender has not answered",
+            ],
+        ),
+        (
+            PromptStep.REPLY_CHAT_ANSWER,
+            [
+                "So it states only what a block proves:",
+                "An answer of the reader becomes a fact in the preview.",
+                "Everything else stays an open question.",
+                'Without one, write exactly "নেই" (none).',
+                "a document that follows later, never in `সংযুক্তি:`",
+            ],
+        ),
+    ],
+)
+def test_second_version_has_its_new_rules(step: PromptStep, rules: list[str]) -> None:
+    allure.dynamic.story(PROMPT_STORY)
+    first_text = load_prompt_file(step, 1).text
+    second_text = load_prompt_file(step, 2).text
+
+    assert [rule for rule in rules if rule not in second_text] == []
+    # They are really new: version 1 stays as it was measured.
+    assert [rule for rule in rules if rule in first_text] == []

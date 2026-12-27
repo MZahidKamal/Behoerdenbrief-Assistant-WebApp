@@ -139,6 +139,30 @@ def refuse_hidden_characters(text: str) -> str:
     return text
 
 
+def refuse_hidden_characters_in_address(text: str) -> str:
+    """Refuse a line of a German address with any sign that nobody can see.
+
+    The German letter prints this line. A German address needs no joiner of a
+    Bengali word, so these two are refused too.
+
+    Args:
+        text: The trimmed line from the request.
+
+    Returns:
+        The same line.
+
+    Raises:
+        PydanticCustomError: `invalid_format`: the line has a hidden character,
+            or no visible one.
+    """
+    if not set(_BENGALI_JOINERS).isdisjoint(text):
+        raise PydanticCustomError(
+            FieldErrorCode.INVALID_FORMAT,
+            "The address must have only visible characters.",
+        )
+    return refuse_hidden_characters(text)
+
+
 def require_iso_moment_text(value: object) -> object:
     """Allow only a text with a date, a time and a time zone, or `null`.
 
