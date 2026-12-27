@@ -98,6 +98,9 @@ def test_date_needs_the_same_day_in_a_source(
         ("51 €", "4\u200b51 €", True),
         ("450 €", "450.1.2 €", True),
         ("450 €", "45" + "0" * 40 + " €", True),
+        # No amount has 31 characters, so it is refused even with the same source.
+        ("4" * 30 + " €", "4" * 30 + " €", False),
+        ("4" * 31 + " €", "4" * 31 + " €", True),
         # A date gives no amount.
         ("am 03.12.2026", "2.026 €", True),
         ("", "450 €", True),
@@ -136,6 +139,8 @@ def test_date_needs_the_same_day_in_a_source(
         "invisible_sign",
         "wrong_form",
         "very_long",
+        "longest_number",
+        "one_character_too_long",
         "year_of_a_date",
         "no_source",
         "no_amount",

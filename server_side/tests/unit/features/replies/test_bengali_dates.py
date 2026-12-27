@@ -9,6 +9,7 @@ from typing import Literal
 import allure
 import pytest
 
+from app.features.replies.bengali_dates import find_bengali_dates
 from app.integrations.llm.answers import LlmAnswerProblem
 from tests.support.german_letter_answers import read_german_letter
 from tests.support.reply_step_answers import find_answer_problem
@@ -96,6 +97,27 @@ async def test_every_bengali_month_name_is_a_source(
         ("১০৫ মে", "05.05.2027", INVENTED),
         ("৩১ জুন ২০২৭", "30.06.2027", INVENTED),
         ("মে ২০২৭", "05.05.2027", INVENTED),
+        # The month can stand first.
+        ("মে ৫", "05.05.2027", None),
+        ("মে ৫, ২০২৭", "05.05.2027", None),
+        ("মে ৫, ২০২৭", "05.05.2028", INVENTED),
+        ("মে ৫ ২০২৭", "05.05.2028", INVENTED),
+        ("মে ১৫ই ২০২৭", "15.05.2027", None),
+        ("২০২৭ সালের মে ৫", "05.05.2028", INVENTED),
+        ("গ্রামে ৫", "05.05.2027", INVENTED),
+        ("মে ৫ ইউরো", "05.05.2027", INVENTED),
+        ("মে ৫টি চিঠি", "05.05.2027", INVENTED),
+        ("৫ মে ১০টায়", "10.05.2027", INVENTED),
+        # Both days of a range count, but no day between them.
+        ("৫-৭ মে", "05.05.2027", None),
+        ("৫-৭ মে", "07.05.2027", None),
+        ("৫-৭ মে", "06.05.2027", INVENTED),
+        ("৫–৭ মে ২০২৭", "05.05.2028", INVENTED),
+        ("৫ই থেকে ৭ই মে ২০২৭", "05.05.2027", None),
+        ("মে ৫-৭, ২০২৭", "05.05.2027", None),
+        ("মে ৫-৭, ২০২৭", "07.05.2027", None),
+        # From 30 April to 2 May: 30 May is another day.
+        ("৩০-২ মে", "30.05.2027", INVENTED),
     ],
     ids=[
         "with_a_year",
@@ -121,6 +143,24 @@ async def test_every_bengali_month_name_is_a_source(
         "longer_number",
         "no_real_day",
         "no_day",
+        "month_first",
+        "month_first_with_a_year",
+        "month_first_other_year",
+        "month_first_year_without_a_comma",
+        "month_first_with_an_ending",
+        "year_and_month_first",
+        "month_inside_a_word",
+        "amount_after_the_month",
+        "count_after_the_month",
+        "time_is_no_day",
+        "range_first_day",
+        "range_last_day",
+        "range_day_between",
+        "range_other_year",
+        "range_with_a_word",
+        "month_first_range_first_day",
+        "month_first_range_last_day",
+        "range_over_two_months",
     ],
 )
 async def test_usual_forms_of_a_bengali_date_are_read(
@@ -129,6 +169,29 @@ async def test_usual_forms_of_a_bengali_date_are_read(
     allure.dynamic.story(CHECK_STORY)
 
     assert await _find_date_problem(preview, german_date) == expected_problem
+
+
+@pytest.mark.parametrize(
+    ("text", "expected_dates"),
+    [
+        ("", []),
+        ("30 জুন 2027", [(2027, 6, 30)]),
+        ("31 জুন 2027", []),
+        ("31 জুন", []),
+        ("29 ফেব্রুয়ারি", [(None, 2, 29)]),
+        ("29 ফেব্রুয়ারি 2027", []),
+        ("জুন 31", []),
+        ("29-31 জুন", [(None, 6, 29)]),
+        ("0-7 জুন", [(None, 6, 7)]),
+    ],
+)
+def test_day_that_does_not_exist_is_no_bengali_date(
+    text: str, expected_dates: list[tuple[int | None, int, int]]
+) -> None:
+    allure.dynamic.story(CHECK_STORY)
+
+    # The German check reads no such day either, so only this test sees the rule.
+    assert find_bengali_dates(unicodedata.normalize("NFC", text)) == expected_dates
 
 
 async def test_bengali_date_counts_only_in_the_preview() -> None:
