@@ -26,7 +26,11 @@ from app.core.public_web_address import (
     PublicWebAddressTooLongError,
     normalize_public_web_address,
 )
-from app.core.schema_validators import refuse_nul_character, refuse_null_value
+from app.core.schema_validators import (
+    refuse_hidden_characters,
+    refuse_nul_character,
+    refuse_null_value,
+)
 from app.features.knowledge.constants import (
     RECRAWL_INTERVAL_MAX_DAYS,
     RECRAWL_INTERVAL_MIN_DAYS,
@@ -70,7 +74,7 @@ SourceTitle = Annotated[
     StringConstraints(
         strip_whitespace=True, min_length=1, max_length=TITLE_MAX_CHARACTERS
     ),
-    AfterValidator(refuse_nul_character),
+    AfterValidator(refuse_hidden_characters),
 ]
 SourceText = Annotated[
     str,

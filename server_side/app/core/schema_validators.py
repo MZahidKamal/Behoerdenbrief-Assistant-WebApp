@@ -85,6 +85,31 @@ def refuse_nul_character(text: str) -> str:
     return text
 
 
+def refuse_control_characters(text: str) -> str:
+    """Refuse a longer text with control characters, but allow its lines.
+
+    Line breaks and tabs stay. Postgres cannot store the NUL character at all,
+    and the other control characters only disturb a list or a log line.
+
+    Args:
+        text: The text from the request.
+
+    Returns:
+        The same text.
+
+    Raises:
+        PydanticCustomError: `invalid_format`: the text has another control
+            character.
+    """
+    if any(
+        unicodedata.category(sign) == "Cc" and sign not in "\n\r\t" for sign in text
+    ):
+        raise PydanticCustomError(
+            FieldErrorCode.INVALID_FORMAT, "The text must not have control characters."
+        )
+    return text
+
+
 def refuse_hidden_characters(text: str) -> str:
     """Refuse a name with control characters or with signs that nobody can see.
 
