@@ -58,6 +58,44 @@ class GermanLetterResult(HiddenValuesModel):
     used_placeholders: tuple[GermanLetterPlaceholder, ...]
 
 
+class LetterSenderTexts(HiddenValuesModel):
+    """The texts about the sender, each on one line (SECURITY §9.1).
+
+    The template prints them, and the same texts replace the placeholders, so
+    the two can never differ. They are not escaped for HTML.
+
+    Attributes:
+        full_name: The first name, one space and the last name.
+        street_line: The street and the number.
+        city_line: The postal code, one space and the city.
+        address: Both lines of the address on one line, with a comma.
+        city_and_date: The place and the date, such as "Berlin, 03.12.2026".
+    """
+
+    full_name: str
+    street_line: str
+    city_line: str
+    address: str
+    city_and_date: str
+
+
+class FilledGermanLetter(HiddenValuesModel):
+    """The German letter with the data of the sender, ready for the template.
+
+    Attributes:
+        sender: The texts of the sender block, of the line with the place and the
+            date, and of the name under the closing.
+        subject: The subject on one line.
+        body_paragraphs: The paragraphs, each on one line; never empty.
+        attachments: The names of the attachments; empty when there are none.
+    """
+
+    sender: LetterSenderTexts
+    subject: str
+    body_paragraphs: tuple[str, ...]
+    attachments: tuple[str, ...]
+
+
 # The classes below are the form that the model must write. Their docstrings
 # and descriptions go to the model inside the JSON schema. A field without a
 # default value must be there: a forgotten list does not mean "none".
