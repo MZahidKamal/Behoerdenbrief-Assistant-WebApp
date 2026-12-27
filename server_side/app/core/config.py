@@ -289,8 +289,15 @@ class Settings(BaseSettings):
             Optional for now, like `llm_provider`.
         llm_model_text: The model for every other step. Optional for now,
             like `llm_provider`.
+        llm_fallback_provider: The provider that is asked when the first one
+            fails (RAG §8.1). Optional, but only together with the next two:
+            all three are set or none. Without them there is no fallback.
+            `fake` is refused in production.
+        llm_fallback_model_vision: The fallback model that reads the pages.
+        llm_fallback_model_text: The fallback model for every other step.
         llm_timeout_seconds: How long one model call may take. Optional, the
-            default is 180. Must be larger than 0.
+            default is 180. Must be larger than 0. All calls of one step
+            together may take twice as long.
         google_cloud_project: The id of the Google Cloud project that runs the
             AI models. Needed only with the provider `vertex_gemini`. It is no
             password, but it is kept like one, so no log line shows it.
@@ -425,6 +432,11 @@ class Settings(BaseSettings):
     llm_provider: Literal["vertex_gemini", "fake"] | None = None
     llm_model_vision: str | None = None
     llm_model_text: str | None = None
+    # The text model comes last, so its check can see the other two.
+    # `validate_default`: it can be missing beside a set value.
+    llm_fallback_provider: Literal["vertex_gemini", "fake"] | None = None
+    llm_fallback_model_vision: str | None = None
+    llm_fallback_model_text: str | None = Field(default=None, validate_default=True)
     # Reading 10 full pages took 36 seconds, and their translation is estimated
     # at 71 (MEMORY D-340). The embedding model uses the same limit.
     llm_timeout_seconds: int = Field(default=180, gt=0)
@@ -1134,7 +1146,41 @@ class Settings(BaseSettings):
             raise ValueError("must not be smaller than RETRIEVAL_TOP_K")
         return candidates
 
-    @field_validator("llm_provider")
+    @field_validator("llm_fallback_model_text")
+    @classmethod
+    def check_llm_fallback(
+        cls, text_model_name: str | None, information: ValidationInfo
+    ) -> str | None:
+        """Check that all three settings of the fallback are set, or none.
+
+        With a half set, nobody would see that the fallback never works until
+        the primary model fails.
+
+        Args:
+            text_model_name: The text model of the fallback, or `None`.
+            information: The fields that Pydantic has already checked. The
+                other two come before this field, so they are there when valid.
+
+        Returns:
+            The same model name.
+
+        Raises:
+            ValueError: One or two of the three are missing. The message names
+                only the variables.
+        """
+        other_names = ("llm_fallback_provider", "llm_fallback_model_vision")
+        # A wrong value is not there, and it has an error of its own.
+        if any(name not in information.data for name in other_names):
+            return text_model_name
+        values = (text_model_name, *(information.data[name] for name in other_names))
+        if 0 < values.count(None) < len(values):
+            raise ValueError(
+                "LLM_FALLBACK_PROVIDER, LLM_FALLBACK_MODEL_VISION and "
+                "LLM_FALLBACK_MODEL_TEXT must be set together or not at all"
+            )
+        return text_model_name
+
+    @field_validator("llm_provider", "llm_fallback_provider")
     @classmethod
     def check_llm_provider(
         cls, llm_provider: str | None, information: ValidationInfo

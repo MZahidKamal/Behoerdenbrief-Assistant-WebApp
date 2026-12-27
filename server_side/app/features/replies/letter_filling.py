@@ -37,11 +37,23 @@ from app.integrations.llm.answers import LlmAnswerInvalidError, LlmAnswerProblem
 
 _PLACEHOLDER: Final = re.compile("|".join(map(re.escape, GermanLetterPlaceholder)))
 
+# The salutation of the template ends with a comma, so the sentence goes on with a
+# small letter. Only words that are never a noun and never the polite form stand
+# here: "Sie", "Ihr", "Ihre" and "Ihnen" always keep their capital letter.
+_FIRST_WORD_TO_MAKE_SMALL: Final = re.compile(
+    "(?:Ich|Wir|Hiermit|Mit|In|Im|Am|Auf|Zu|Zum|Zur|Für|Nach|Wegen|Da|Wie|Darin"
+    # "In-vitro" is a longer word too.
+    r"|Leider|Vielen|Gerne|Bezugnehmend)(?![\w\-‐‑])"
+)
+
 
 def fill_german_letter(
     letter: GermanLetterResult, *, sender: LetterSender, calendar_day: date
 ) -> FilledGermanLetter:
     """Replace the placeholders of a checked letter.
+
+    Paragraphs that the template prints itself are removed. Then the first word
+    gets a small letter when it can, because the salutation ends with a comma.
 
     Args:
         letter: The checked letter with its placeholders.
@@ -72,11 +84,25 @@ def fill_german_letter(
     return FilledGermanLetter(
         sender=sender_texts,
         subject=_fill_placeholders(letter.subject, sender_texts),
-        body_paragraphs=body_paragraphs,
+        body_paragraphs=(
+            _make_first_word_small(body_paragraphs[0], sender_texts),
+            *body_paragraphs[1:],
+        ),
         attachments=tuple(
             _fill_placeholders(text, sender_texts) for text in letter.attachments
         ),
     )
+
+
+def _make_first_word_small(paragraph: str, sender_texts: LetterSenderTexts) -> str:
+    # A name or a street can begin like such a word: "Am Markt 5".
+    if paragraph.startswith(
+        (sender_texts.full_name, sender_texts.address, sender_texts.city_and_date)
+    ):
+        return paragraph
+    if _FIRST_WORD_TO_MAKE_SMALL.match(paragraph) is None:
+        return paragraph
+    return paragraph[0].lower() + paragraph[1:]
 
 
 def build_letter_sender_texts(

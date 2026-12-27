@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.39
+**Document Version:** 0.40
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -59,7 +59,7 @@ Each step is a separate prompt with a separate, validated JSON output. Steps 1�
 - The models were chosen after a measurement with real calls (MEMORY D-339); they are configuration, not code. Both locations are inside the EU, and the app refuses every other one.
 - **Thinking:** every step says how much the model thinks before it answers, `LOW` or `MEDIUM` (`LlmThinkingEffort`). All steps use `LOW` now. The evaluation (§9) decides about `MEDIUM`. The provider translates the value.
 - Both providers run under one Google Cloud account and DPA; they must meet SECURITY §9.2.
-- Fallback rule (ARCHITECTURE §8): primary call fails, times out (`LLM_TIMEOUT_SECONDS`) or returns invalid output → one retry → fallback model → step `failed`. Every call records provider, model, prompt version, tool round and tokens in `token_usages`.
+- Fallback rule: primary model, at most one second try on it, then one try on the fallback, never more than three calls. What leads to what stands in §8.1. The fallback is optional; without its settings there are only the tries on the primary model (T-153, MEMORY D-342). Every call records provider, model, prompt version, tool round and tokens in `token_usages`.
 - **Tool calling:** both the primary and the fallback model must support tool (function) calling on Vertex AI. Proven for the primary model, also together with a JSON schema; not proven for the fallback. Gemini puts a signature on its call, and it must come back unchanged with the result (`LlmToolCall.provider_signature`). The loop continues on the fallback model when the primary fails in the middle of a step (ARCHITECTURE §7.11).
 
 **How an answer of Gemini ends** (`integrations/llm/providers/vertex_gemini.py`)
@@ -75,7 +75,7 @@ Each step is a separate prompt with a separate, validated JSON output. Steps 1�
 
 The output tokens include the hidden thinking, because we pay for it. When the provider leaves out a count, or its total does not fit, the result says so (`token_counts_complete`).
 
-**Errors:** 408, 429, 5xx, a time limit, a broken connection and an answer that is no JSON are temporary. Every other status, such as 400, 401, 403 and 404, is a refused request. The package of Google makes exactly one try and follows no redirect; the retry belongs to our client (T-153). No error and no log line holds a text of the provider (SECURITY §13).
+**Errors:** 408, 429, 5xx, a time limit, a broken connection and an answer that is no JSON are temporary. Every other status, such as 400, 401, 403 and 404, is a refused request. The package of Google makes exactly one try and follows no redirect; the second try and the fallback belong to our client (§8.1). No error and no log line holds a text of the provider (SECURITY §13).
 
 **Embedding model facts**
 
@@ -498,6 +498,8 @@ After the filling, a paragraph at the very start or the very end is removed when
 
 At the end, an address is removed only from a signature: the name stands beside it, or a closing stands directly above it. An address alone can be the message of the letter ("Meine neue Adresse lautet", without a colon), so it stays; only a line with the place and the date below it goes away. Such paragraphs also stay when a line announces them, so when the paragraph before one of them ends with a colon (spaces and invisible signs behind it do not count), as in "Meine neue Adresse:". A closing between them ends this. A closing with a colon ("Mit freundlichen Grüßen:") is a closing and announces nothing. When no paragraph is left, it is the same problem as a missing text (`missing_text`).
 
+Last of all, the first word of the first paragraph gets a small letter, because the salutation ends with a comma: "ich" and not "Ich". Only words of a fixed list are changed (`_FIRST_WORD_TO_MAKE_SMALL`), which are never a noun, and only as a whole word: "In" but not "Inge". "Sie", "Ihr", "Ihre" and "Ihnen" always keep their capital letter, and so does a name, a street or a city of the sender at the start. A word outside of the list stays as the model wrote it (MEMORY D-342).
+
 Known limits: a closing and the address in one single paragraph stay, and so does another form of the date ("Berlin, den 3. Dezember").
 
 ### 7.7 Letter images
@@ -535,7 +537,7 @@ Runs in `process_letter` right after letter reading, as its own model call with 
 | Active authority, `confidence_level = high` | `letters.recognised_authority_id` and `authority_id` set; per-authority limit checked; retrieval and explanation follow |
 | Active authority, `confidence_level = low` | Same, and `letters.authority_recognition_confidence = low`; the explanation shows a short note at the top asking the user to check the authority (PRD E-09) |
 | `null` | Letter `failed` with `authority_not_supported`, not retryable, transaction `failed` (PRD E-10); if the AI was wrong, the user picks the authority (API_DESIGN §4.5) and retrieval and explanation run with it |
-| An id that was not in the `list_authorities` result, or invalid output | Treated as invalid output: one retry, then fallback model, then `invalid_llm_output` |
+| An id that was not in the `list_authorities` result, or invalid output | Treated as invalid output (§8.1): second try, then fallback model, then `invalid_llm_output` |
 
 When the user changes or picks the authority (PRD E-09, E-10), recognition is not run again; retrieval and explanation run with the chosen authority.
 
@@ -554,17 +556,33 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 
 ### 8.1 Checks by the backend (after every LLM call)
 
+**What follows a failed call** (`integrations/llm/client.py`, T-153, MEMORY D-342). One step makes at most three calls: primary, second try on the primary, fallback.
+
+| What happened | Second try on the primary | Then |
+|---|---|---|
+| Temporary error: 408, 429, 5xx, connection | Yes, after a pause of 1 to 2 seconds | Fallback |
+| Time limit reached | No, it would cost the same time again | Fallback |
+| Request refused by the provider (wrong key, unknown model, invalid request) | No; one `ERROR` line without a text of the provider, because our settings are probably wrong | Fallback |
+| Answer refused by the model, or cut at the output limit | No, the same model would do it again | Fallback |
+| Any other invalid output, also one that the check of the step finds | Yes, without a pause | Fallback |
+| Error in our own code, or a cancelled task | No | No; the error goes through at once |
+
+- **Time:** all calls of a step together, with the checks, have twice `LLM_TIMEOUT_SECONDS`. A call gets the smaller of its own limit and what is left, and after the first call none starts with less than 30 seconds left. A good answer that is already paid is never thrown away because its check was slow.
+- **Final error:** `invalid_llm_output` when the last call gave an answer that we cannot use, otherwise `llm_unavailable`. Only `llm_unavailable` after at least one temporary error or time limit starts the background task again.
+- **Cost:** the result and the final error hold every call that was started, with its provider, model, fallback mark and token counts. A call without counts is marked as incomplete, never as free.
+- **Tools:** an answer with allowed tool calls is a good answer and is returned without the check. A signature goes back only to the provider and the model that made it.
+
 | Check | Action when it fails |
 |---|---|
-| The answer is complete (not ended by the output limit or a refusal) and valid JSON with the fields and types of the schema | One retry, then fallback model, then step `failed` (`invalid_llm_output`). Only this makes a letter reading invalid; one wrong value inside a good form is dropped (below) |
+| The answer is complete (not ended by the output limit or a refusal) and valid JSON with the fields and types of the schema | The table above, at the end step `failed` (`invalid_llm_output`). Only this makes a letter reading invalid; one wrong value inside a good form is dropped (below) |
 | Every `used_knowledge_ids` entry was in the prompt, in the chat also in a search result of this run | Unknown ids removed. Explanation: if the model named ids and none remains → confidence `low`. Chat: with `official_sources` or `both` and no known id → invalid output (MEMORY D-336) |
 | `answer_basis` of a chat answer is one of the four values | Invalid output; no value is a careful choice, so it is never replaced |
 | The due date of an action is printed in the letter and not before the letter date | Due date becomes `null` and is counted; the action stays |
-| At least 20 percent of the letters of the translation (without marked numbers) and of the summary are Bengali | Invalid output: one retry, then fallback model, then `invalid_llm_output` |
+| At least 20 percent of the letters of the translation (without marked numbers) and of the summary are Bengali | Invalid output: second try, then fallback model, then `invalid_llm_output` |
 | The deadline's German quote appears in the extracted letter text | Deadline dropped, confidence `low`, user asked to check the letter |
 | Deadline is a real date, not before the letter date | Same as above; a deadline already in the past is shown with the calm text of UI_DESIGN §9.3 (`DeadlineBadge`), not with a warning |
 | `extracted_text` is empty | Letter `failed` with `letter_unreadable`; the user is asked to upload better photos |
-| Every translation `reference_value` appears in `extracted_text` (spaces ignored) | It is an invented number: invalid output, one retry, then fallback model, then `invalid_llm_output` (PRD E-13) |
+| Every translation `reference_value` appears in `extracted_text` (spaces ignored) | It is an invented number: invalid output, second try, then fallback model, then `invalid_llm_output` (PRD E-13) |
 | A translation `reference_value` equals its segment `text` (spaces ignored) | Only the mark goes away: the text stays, `reference_value` becomes `null` (MEMORY D-335) |
 | Recognised `authority_id` was in the `list_authorities` result, and the model called this tool | Otherwise invalid output (§7.9), without the call also for `null` |
 | Tool-calling loop stays within `LLM_MAX_TOOL_ROUNDS` | Final call without tools; still no answer → `invalid_llm_output` |
@@ -608,6 +626,7 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 - **German letter, dates.** Every readable date (`printed_dates.py`) must stand in the preview or in the letter text: same day and month, and the same year when both have one. In the preview, and only there, a date can also have a Bengali month name (`features/replies/bengali_dates.py`): the 12 usual names and their common other spellings, with Bengali or Latin digits, with an ending such as "১৫ই" or "মের", and with the year behind it, before it ("২০২৭ সালের ৫ মে") or without a year. The day can also stand behind the month ("মে ৫"), and a range gives both days ("৫-৭ মে") when the first one is smaller. Behind the month, a number is no day when a unit, a percent sign or a time follows: "মে ৩০ দিনের মধ্যে" (within 30 days), "মে ৫-৭ সপ্তাহ", "মে ৩০%" and "মে ১০:৩০". Otherwise an invented date would count as known.
 - **German letter, amounts.** The number of every amount in euro (`450 €`, `450,00 Euro`, `1.234,56 EUR`, `€ 450`) must stand in the preview or in the letter text, there also without a currency. The values are compared, so 450 and 450,00 are equal. Bengali digits in a source count as digits. A number that nobody can read for sure counts as unknown.
 - **German letter, attachments** (`features/replies/attachment_claims.py`, MEMORY D-341). The letter never has more attachments than the section "সংযুক্তি" of the preview. When the preview has none ("নেই", an empty section or no section), the attachments must be empty, and neither the subject nor a paragraph may say that a paper comes with the letter ("anbei", "beigefügt", "in der Anlage", "füge ich bei", "hiermit sende ich ... den Nachweis"; in the subject also "Einreichung der Unterlagen"). Otherwise it is `invented_attachment`, invalid output. Allowed stay a sentence that repeats what the authority wants or has enclosed, a document that follows later, and a sentence with "nicht" or "kein". All words stand in one place, with tests for both sides. When a line of the preview can be counted in two ways, the higher number counts.
+- **Attachments, end of a sentence.** Each sentence is checked alone, so "later" in one sentence does not cover the next one. A sentence ends after a word of at least three letters or after a short word of a fixed list, such as "zu", "ab" and "an" (`SENTENCE_END_AFTER_WORD`), but not after "z. B.", "Nr." or the day of a date (MEMORY D-342).
 - **Known limits of the attachments.** A sentence that sends one paper now and another one later counts as "later". A claim in other words ("Die Unterlagen finden Sie im Umschlag") is not found. With at least one attachment in the preview only the number is checked, not which document it is.
 - **Known limits.** Not checked in the German letter: numbers in words, numbers without a currency, amounts in cent, the first number of "450 bis 500 €", and a reference number that is written with other signs or other capital letters. An invented amount passes when the same number stands anywhere in a source. Nobody checks that the letter says the same as the preview, that the name of the user is not in it (this step does not know the name; the filling later removes only a paragraph that holds nothing else, §7.6), or that a preview has no gap such as "[...]": the evaluation measures this (T-354).
 
@@ -741,9 +760,9 @@ Explanations already given to users are not regenerated after knowledge changes;
 
 RAG-specific settings (names only; all are listed in ARCHITECTURE §11):
 
-`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_FALLBACK_LOCATION`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `EMBEDDING_LOCATION`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
+`GOOGLE_CLOUD_PROJECT`, `GOOGLE_CLOUD_LOCATION`, `GOOGLE_CLOUD_CREDENTIALS_JSON`, `LLM_PROVIDER`, `LLM_MODEL_VISION`, `LLM_MODEL_TEXT`, `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_LOCATION`, `LLM_FALLBACK_MODEL_VISION`, `LLM_FALLBACK_MODEL_TEXT`, `LLM_TIMEOUT_SECONDS`, `EMBEDDING_MODEL`, `EMBEDDING_LOCATION`, `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS`, `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RETRIEVAL_MIN_SIMILARITY`, `RRF_K`, `REPLY_CHAT_HISTORY_MESSAGES`, `REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, `LLM_MAX_TOOL_ROUNDS`, `TOOL_SEARCH_RESULTS_LIMIT`, `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC`.
 
-The app starts without `LLM_PROVIDER`. With `vertex_gemini`, the first use of a model needs `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and the three `GOOGLE_CLOUD_…` settings; an error names only the missing variables. `LLM_TIMEOUT_SECONDS` (default 180, also for the embeddings), `EMBEDDING_MODEL` and `EMBEDDING_LOCATION` have a default (ARCHITECTURE §11, MEMORY D-340). The LLM client uses the vision model only for `letter_reading` and the text model for every other step; `mcp_explain_official_topic` makes no model call (T-152, MEMORY D-077).
+The app starts without `LLM_PROVIDER`. With `vertex_gemini`, the first use of a model needs `LLM_MODEL_VISION`, `LLM_MODEL_TEXT` and the three `GOOGLE_CLOUD_…` settings; an error names only the missing variables. The fallback is optional: `LLM_FALLBACK_PROVIDER`, `LLM_FALLBACK_MODEL_VISION` and `LLM_FALLBACK_MODEL_TEXT` are all set or none, and the app does not start with a half set (T-153, MEMORY D-342); `LLM_FALLBACK_LOCATION` comes with T-151. `LLM_TIMEOUT_SECONDS` (default 180, also for the embeddings), `EMBEDDING_MODEL` and `EMBEDDING_LOCATION` have a default (ARCHITECTURE §11, MEMORY D-340). The LLM client uses the vision model only for `letter_reading` and the text model for every other step; `mcp_explain_official_topic` makes no model call (T-152, MEMORY D-077).
 
 `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER` and `PROMPT_VERSION_GERMAN_LETTER` are optional. The default is 2 for the translation, the explanation, the reply preview and the German letter (T-465, MEMORY D-341), and 1 for the others. The API, the worker and the commands do not start when the file of a version, such as `letter_reading_v<number>.md`, is missing; the message names the setting and the file (T-221, T-406, T-224, T-228, T-248, T-253, T-262, MEMORY D-334, D-335, D-337).
 
@@ -794,3 +813,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-27 | 0.37 | §7.3, §11: the default of `LLM_TIMEOUT_SECONDS` is 180 (T-150, MEMORY D-340) |
 | 2026-12-27 | 0.38 | §7.1, §9.4, §11: version 2 of four prompts is active, the comparison that stood in for the evaluation, the fixed words; §7.3: the German letter gets the open questions; §7.6: an address at the end is removed only from a signature, a closing with a colon; §8.1: no attachment that the preview does not have; §8.3: main rule of a reply, rules of the explanation (T-465, MEMORY D-338, D-341) |
 | 2026-12-27 | 0.39 | §7.1: the fixed Bengali words, decided by the developer (MEMORY D-341) |
+| 2026-12-27 | 0.40 | §8.1: what follows a failed call, the time for all calls, the final errors and the cost list; §2, §7.9, §11: the same rule and the settings of the fallback; §7.6: small first word after the salutation; §8.1: the end of a sentence in the check of the attachments (T-153, MEMORY D-342) |

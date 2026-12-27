@@ -518,6 +518,63 @@ async def test_provider_never_returns_a_tool_call_that_must_not_run(
     assert result.tool_calls == ()
 
 
+async def test_two_rounds_with_several_calls_keep_ids_and_signatures() -> None:
+    allure.dynamic.story(TOOL_STORY)
+
+    # Arrange: the model gives no ids. The signatures hold every byte, also those
+    # that the two forms of base64 write in another way.
+    signatures = [bytes(range(256)), b"\xfb\xff\xfe second"]
+    rounds = [
+        _build_answer(
+            {
+                "functionCall": {"name": "one", "args": {"round": number}},
+                "thoughtSignature": base64.b64encode(signature).decode(),
+            },
+            {"functionCall": {"name": "two"}},
+        )
+        for number, signature in enumerate(signatures)
+    ]
+    transport = FakeTransport([*rounds, _build_answer({"text": "Fertig."})])
+    provider = _create_provider(create_fake_client(transport))
+    request = create_tool_request()
+
+    # Act: each result goes back with the calls that the provider gave us.
+    call_ids: list[str] = []
+    for _ in signatures:
+        result = await provider.generate_answer(request, MODEL_NAME)
+        call_ids += [call.call_id for call in result.tool_calls]
+        request = dataclasses.replace(
+            request,
+            messages=(
+                *request.messages,
+                LlmAssistantMessage(text=result.text, tool_calls=result.tool_calls),
+                LlmToolResultsMessage(
+                    tool_results=tuple(
+                        create_tool_result(call.call_id, tool_name=call.tool_name)
+                        for call in result.tool_calls
+                    )
+                ),
+            ),
+        )
+    final_result = await provider.generate_answer(request, MODEL_NAME)
+
+    # Assert
+    assert final_result.text == "Fertig."
+    assert len(call_ids) == 4
+    assert len(set(call_ids)) == 4
+    contents = transport.read_sent_body(2)["contents"]
+    assert isinstance(contents, list)
+    sent_calls = [part for content in contents[1::2] for part in content["parts"]]
+    sent_results = [part for content in contents[2::2] for part in content["parts"]]
+    assert [part["functionCall"]["id"] for part in sent_calls] == call_ids
+    assert [part["functionResponse"]["id"] for part in sent_results] == call_ids
+    assert [
+        base64.urlsafe_b64decode(part["thoughtSignature"])
+        for part in sent_calls
+        if "thoughtSignature" in part
+    ] == signatures
+
+
 # The tokens.
 
 

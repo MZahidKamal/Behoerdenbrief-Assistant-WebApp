@@ -18,10 +18,11 @@ from app.integrations.llm.base import (
     LlmRequestRefusedError,
     LlmResult,
 )
+from app.integrations.llm.call_results import LlmStepUnavailableError
 from app.integrations.llm.client import (
     MODEL_PURPOSE_BY_PROMPT_STEP,
     LlmClient,
-    LlmClientResult,
+    LlmModels,
     build_llm_client,
 )
 from app.integrations.llm.prompt_files import PromptStep
@@ -67,10 +68,13 @@ class _SlowProvider:
 
 def _create_client(provider: LlmProvider, *, timeout_seconds: float = 60) -> LlmClient:
     return LlmClient(
-        provider=provider,
-        provider_name="example_provider",
-        vision_model_name=VISION_MODEL_NAME,
-        text_model_name=TEXT_MODEL_NAME,
+        primary=LlmModels(
+            provider=provider,
+            provider_name="example_provider",
+            vision_model_name=VISION_MODEL_NAME,
+            text_model_name=TEXT_MODEL_NAME,
+        ),
+        fallback=None,
         timeout_seconds=timeout_seconds,
     )
 
@@ -82,6 +86,9 @@ def _build_settings(**changed_values: object) -> Settings:
         "llm_provider": "fake",
         "llm_model_vision": VISION_MODEL_NAME,
         "llm_model_text": TEXT_MODEL_NAME,
+        "llm_fallback_provider": None,
+        "llm_fallback_model_vision": None,
+        "llm_fallback_model_text": None,
         "llm_timeout_seconds": 60,
         "google_cloud_project": None,
         "google_cloud_location": None,
@@ -117,31 +124,56 @@ async def test_client_sends_request_to_the_model_of_the_step(
 ) -> None:
     allure.dynamic.story(MODEL_CHOICE_STORY)
 
-    # Arrange
-    provider = FakeLlmProvider([LLM_RESULT])
+    # Arrange: the first model refuses, so the fallback gets the same request.
+    primary_provider = FakeLlmProvider([LlmRequestRefusedError("Refused."), LLM_RESULT])
+    fallback_provider = FakeLlmProvider([LLM_RESULT])
+    client = LlmClient(
+        primary=LlmModels(
+            provider=primary_provider,
+            provider_name="example_provider",
+            vision_model_name=VISION_MODEL_NAME,
+            text_model_name=TEXT_MODEL_NAME,
+        ),
+        fallback=LlmModels(
+            provider=fallback_provider,
+            provider_name="fallback_provider",
+            vision_model_name=f"fallback-{VISION_MODEL_NAME}",
+            text_model_name=f"fallback-{TEXT_MODEL_NAME}",
+        ),
+        timeout_seconds=60,
+    )
     request = create_tool_request()
 
     # Act
-    client_result = await _create_client(provider).generate_answer(prompt_step, request)
-
-    # Assert: the result names who answered, for `token_usages`.
-    assert provider.received_requests == [request]
-    assert provider.received_model_names == [expected_model_name]
-    assert client_result == LlmClientResult(
-        llm_result=LLM_RESULT,
-        provider_name="example_provider",
-        model_name=expected_model_name,
+    client_result = await client.generate_answer(
+        prompt_step, request, lambda llm_result: llm_result.text
     )
+    single_result = await client.send_single_request(prompt_step, request)
+
+    # Assert: the result names who was asked, for `token_usages`.
+    assert client_result.answer == INVENTED_TEXT
+    assert [(call.provider_name, call.model_name) for call in client_result.calls] == [
+        ("example_provider", expected_model_name),
+        ("fallback_provider", f"fallback-{expected_model_name}"),
+    ]
+    assert fallback_provider.received_requests == [request]
+    assert fallback_provider.received_model_names == [f"fallback-{expected_model_name}"]
+    # The single call goes only to the first model.
+    assert single_result == LLM_RESULT
+    assert primary_provider.received_requests == [request, request]
+    assert primary_provider.received_model_names == [expected_model_name] * 2
 
 
 async def test_client_refuses_the_step_that_makes_no_model_call() -> None:
     allure.dynamic.story("RAG §7.10")
     provider = FakeLlmProvider([LLM_RESULT])
+    client = _create_client(provider)
+    step = PromptStep.MCP_EXPLAIN_OFFICIAL_TOPIC
 
     with pytest.raises(ValueError, match="mcp_explain_official_topic makes no model"):
-        await _create_client(provider).generate_answer(
-            PromptStep.MCP_EXPLAIN_OFFICIAL_TOPIC, create_tool_request()
-        )
+        await client.send_single_request(step, create_tool_request())
+    with pytest.raises(ValueError, match="mcp_explain_official_topic makes no model"):
+        await client.generate_answer(step, create_tool_request(), lambda _: "")
 
     assert provider.received_requests == []
 
@@ -151,7 +183,7 @@ async def test_client_raises_unavailable_error_when_the_call_takes_too_long() ->
     client = _create_client(_SlowProvider(), timeout_seconds=0.01)
 
     with pytest.raises(LlmProviderUnavailableError, match="time limit"):
-        await client.generate_answer(PromptStep.TRANSLATION, create_tool_request())
+        await client.send_single_request(PromptStep.TRANSLATION, create_tool_request())
 
 
 async def test_client_passes_on_a_cancellation_from_outside() -> None:
@@ -160,7 +192,7 @@ async def test_client_passes_on_a_cancellation_from_outside() -> None:
     # Arrange: the call is running and is far away from its time limit.
     provider = _SlowProvider()
     running_call = asyncio.create_task(
-        _create_client(provider).generate_answer(
+        _create_client(provider).send_single_request(
             PromptStep.TRANSLATION, create_tool_request()
         )
     )
@@ -189,7 +221,7 @@ async def test_client_passes_on_errors_of_the_provider_unchanged(
     client = _create_client(FakeLlmProvider([provider_error]))
 
     with pytest.raises(LlmProviderError) as raised:
-        await client.generate_answer(PromptStep.TRANSLATION, create_tool_request())
+        await client.send_single_request(PromptStep.TRANSLATION, create_tool_request())
 
     assert raised.value is provider_error
 
@@ -198,14 +230,14 @@ async def test_printed_client_and_result_show_no_content() -> None:
     allure.dynamic.story(PRIVACY_STORY)
     client = _create_client(FakeLlmProvider([LLM_RESULT]))
 
-    client_result = await client.generate_answer(
+    client_result = await client.send_single_request(
         PromptStep.TRANSLATION, create_tool_request()
     )
 
     printed_objects = repr((client, client_result))
     assert INVENTED_TEXT not in printed_objects
     # The harmless values stay visible, so an error is still easy to find.
-    assert f"model_name='{TEXT_MODEL_NAME}'" in printed_objects
+    assert "input_tokens=12" in printed_objects
 
 
 async def test_error_text_of_the_time_limit_shows_no_content() -> None:
@@ -213,7 +245,7 @@ async def test_error_text_of_the_time_limit_shows_no_content() -> None:
     client = _create_client(_SlowProvider(), timeout_seconds=0.01)
 
     with pytest.raises(LlmProviderUnavailableError) as raised:
-        await client.generate_answer(PromptStep.TRANSLATION, create_tool_request())
+        await client.send_single_request(PromptStep.TRANSLATION, create_tool_request())
 
     # The whole text is fixed, so nothing of a request can be in it.
     assert str(raised.value) == "The LLM call was longer than its time limit."
@@ -228,27 +260,54 @@ async def test_build_llm_client_uses_the_time_limit_of_the_settings(
     client = build_llm_client(_build_settings(llm_timeout_seconds=0.01))
 
     with pytest.raises(LlmProviderUnavailableError, match="time limit"):
-        await client.generate_answer(PromptStep.TRANSLATION, create_tool_request())
+        await client.send_single_request(PromptStep.TRANSLATION, create_tool_request())
 
 
 async def test_build_llm_client_uses_both_model_names_of_the_settings(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     allure.dynamic.story(SETTINGS_STORY)
-    provider = FakeLlmProvider([LLM_RESULT, LLM_RESULT])
+    refusal = LlmRequestRefusedError("The provider refused the request.")
+    provider = FakeLlmProvider([refusal, LLM_RESULT, refusal, LLM_RESULT])
+    monkeypatch.setattr(client_module, "FakeLlmProvider", lambda: provider)
+
+    client = build_llm_client(
+        _build_settings(
+            llm_fallback_provider="fake",
+            llm_fallback_model_vision="fallback-vision",
+            llm_fallback_model_text="fallback-text",
+        )
+    )
+    for prompt_step in (PromptStep.LETTER_READING, PromptStep.EXPLANATION):
+        client_result = await client.generate_answer(
+            prompt_step, create_tool_request(), lambda llm_result: llm_result.text
+        )
+        assert [call.provider_name for call in client_result.calls] == ["fake", "fake"]
+        assert [call.used_fallback for call in client_result.calls] == [False, True]
+
+    assert provider.received_model_names == [
+        VISION_MODEL_NAME,
+        "fallback-vision",
+        TEXT_MODEL_NAME,
+        "fallback-text",
+    ]
+
+
+async def test_build_llm_client_has_no_fallback_without_its_settings(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(SETTINGS_STORY)
+    provider = FakeLlmProvider([LlmRequestRefusedError("Refused."), LLM_RESULT])
     monkeypatch.setattr(client_module, "FakeLlmProvider", lambda: provider)
 
     client = build_llm_client(_build_settings())
-    letter_result = await client.generate_answer(
-        PromptStep.LETTER_READING, create_tool_request()
-    )
-    text_result = await client.generate_answer(
-        PromptStep.EXPLANATION, create_tool_request()
-    )
+    with pytest.raises(LlmStepUnavailableError) as raised:
+        await client.generate_answer(
+            PromptStep.EXPLANATION, create_tool_request(), lambda _: ""
+        )
 
-    assert letter_result.provider_name == "fake"
-    assert letter_result.model_name == VISION_MODEL_NAME
-    assert text_result.model_name == TEXT_MODEL_NAME
+    assert len(raised.value.calls) == 1
+    assert provider.received_model_names == [TEXT_MODEL_NAME]
 
 
 @pytest.mark.parametrize(
@@ -315,7 +374,7 @@ async def test_build_llm_client_uses_the_location_of_the_text_models(
 
     # Act
     with pytest.raises(LlmProviderUnavailableError):
-        await client.generate_answer(PromptStep.TRANSLATION, create_tool_request())
+        await client.send_single_request(PromptStep.TRANSLATION, create_tool_request())
 
     # Assert
     assert used_accesses == [build_access("eu")]

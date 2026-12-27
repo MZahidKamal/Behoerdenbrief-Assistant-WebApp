@@ -90,7 +90,7 @@ def test_filled_letter_has_the_same_sender_texts_everywhere() -> None:
         },
         "subject": f"Umzug von {NAME}",
         "body_paragraphs": (
-            f"Ich, {NAME}, wohne hier: {ADDRESS}. {NAME}{CITY_AND_DATE}",
+            f"ich, {NAME}, wohne hier: {ADDRESS}. {NAME}{CITY_AND_DATE}",
         ),
         "attachments": ("Mietvertrag", f"Erklärung, {CITY_AND_DATE}"),
     }
@@ -133,6 +133,84 @@ def test_letter_without_placeholders_stays_as_it_is() -> None:
 
 
 @pytest.mark.parametrize(
+    ("paragraph", "expected_paragraph"),
+    [
+        ("Ich bitte um Raten.", "ich bitte um Raten."),
+        ("In Ihrem Schreiben steht es.", "in Ihrem Schreiben steht es."),
+        ("Hiermit widerspreche ich.", "hiermit widerspreche ich."),
+        ("Für Ihre Hilfe danke ich.", "für Ihre Hilfe danke ich."),
+        ("Leider, so ist es.", "leider, so ist es."),
+        # The start of a longer word is no word.
+        ("Inge Beispiel ist meine Mutter.", None),
+        ("Mitglied bin ich seit 2020.", None),
+        ("In-vitro-Kosten habe ich keine.", None),
+        ("Zu-Fuß-Wege sind kurz.", None),
+        # The polite form always has a capital letter.
+        ("Sie haben mir geschrieben.", None),
+        ("Ihr Schreiben habe ich gelesen.", None),
+        ("Ihre Fragen beantworte ich.", None),
+        ("Ihnen danke ich.", None),
+        # A noun, a word outside of the list, and capital letters on purpose.
+        ("Unterlagen habe ich keine.", None),
+        ("Bitte prüfen Sie es.", None),
+        ("ICH bitte um Raten.", None),
+    ],
+)
+def test_first_word_after_the_salutation_is_small_when_it_can_be(
+    paragraph: str, expected_paragraph: str | None
+) -> None:
+    allure.dynamic.story(TEMPLATE_STORY)
+
+    filled = _fill([paragraph])
+
+    assert filled.body_paragraphs == (expected_paragraph or paragraph,)
+
+
+@pytest.mark.parametrize(
+    "removed_paragraphs",
+    [
+        [],
+        ["Sehr geehrte Damen und Herren,"],
+        [NAME_SIGN, ADDRESS_SIGN, "Sehr geehrte Damen und Herren,"],
+    ],
+    ids=["nothing", "salutation", "sender_and_salutation"],
+)
+def test_only_the_first_printed_paragraph_gets_a_small_word(
+    removed_paragraphs: list[str],
+) -> None:
+    allure.dynamic.story(TEMPLATE_STORY)
+
+    filled = _fill(
+        [*removed_paragraphs, "Ich bitte um Raten.", "Ich danke Ihnen."],
+        subject="In eigener Sache",
+        attachments=["Mit Datum"],
+    )
+
+    assert filled.body_paragraphs == ("ich bitte um Raten.", "Ich danke Ihnen.")
+    assert filled.subject == "In eigener Sache"
+    assert filled.attachments == ("Mit Datum",)
+
+
+@pytest.mark.parametrize(
+    ("sender_values", "sign", "expected_start"),
+    [
+        ({"first_name": "In"}, NAME_SIGN, "In Beispiel"),
+        ({"address_line": "Am Markt 5"}, ADDRESS_SIGN, "Am Markt 5, 10115 Berlin"),
+        ({"city": "Zu Beispiel"}, DATE_SIGN, "Zu Beispiel, 03.12.2026"),
+    ],
+    ids=["name", "street", "city"],
+)
+def test_sender_at_the_start_keeps_its_capital_letter(
+    sender_values: dict[str, str], sign: str, expected_start: str
+) -> None:
+    allure.dynamic.story(TEMPLATE_STORY)
+
+    filled = _fill([f"{sign} ist richtig."], sender=_build_sender(**sender_values))
+
+    assert filled.body_paragraphs == (f"{expected_start} ist richtig.",)
+
+
+@pytest.mark.parametrize(
     "name",
     [
         "\\",
@@ -168,7 +246,7 @@ def test_signs_in_a_name_are_never_read_as_a_command(name: str) -> None:
 
     filled = _fill([f"Ich bin {NAME_SIGN}."], sender=_build_sender(first_name=name))
 
-    assert filled.body_paragraphs == (f"Ich bin {name} Beispiel.",)
+    assert filled.body_paragraphs == (f"ich bin {name} Beispiel.",)
     assert filled.sender.full_name == f"{name} Beispiel"
 
 
@@ -348,7 +426,7 @@ def test_other_line_with_a_colon_below_a_closing_stays() -> None:
 @pytest.mark.parametrize(
     "paragraph",
     [
-        f"Ich heiße {NAME_SIGN}.",
+        f"Der Name ist {NAME_SIGN}.",
         f"Name: {NAME_SIGN}",
         f"{ADDRESS_SIGN} ist meine Adresse.",
         "Erika",

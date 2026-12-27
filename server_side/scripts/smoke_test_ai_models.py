@@ -334,7 +334,8 @@ class SmokeTest:
         """
 
         async def send() -> LlmResult:
-            return (await self._llm_client.generate_answer(step, request)).llm_result
+            # One call and no second try: the money is reserved for one.
+            return await self._llm_client.send_single_request(step, request)
 
         result = await self._call_log.run(
             name,
