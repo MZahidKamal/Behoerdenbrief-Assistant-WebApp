@@ -86,6 +86,15 @@ def _build_vector(**changes: float) -> tuple[float, ...]:
     return (*changes.values(), *[0.5] * (768 - len(changes)))
 
 
+def _assert_vectors_belong_to(
+    vectors: Sequence[Sequence[float]], texts: Sequence[str]
+) -> None:
+    # Our code normalizes the vectors, so the last digit can differ.
+    assert len(vectors) == len(texts)
+    for vector, text in zip(vectors, texts, strict=True):
+        assert vector == pytest.approx(build_fake_vector(text))
+
+
 # What the model gets.
 
 
@@ -106,7 +115,7 @@ async def test_embed_chunks_sends_header_content_and_title() -> None:
     assert [text.text for text in request.texts] == texts
     assert [text.title for text in request.texts] == [SOURCE_TITLE] * 2
     assert provider.received_model_names == [MODEL_NAME]
-    assert result.vectors == tuple(build_fake_vector(text) for text in texts)
+    _assert_vectors_belong_to(result.vectors, texts)
     # The number of the provider, not our estimate.
     assert result.input_tokens == sum(map(count_fake_tokens, request.texts))
 
@@ -124,7 +133,7 @@ async def test_embed_queries_sends_queries_without_a_title() -> None:
     assert [(text.text, text.title) for text in request.texts] == [
         (query, None) for query in queries
     ]
-    assert result.vectors == tuple(build_fake_vector(query) for query in queries)
+    _assert_vectors_belong_to(result.vectors, queries)
     assert result.input_tokens == 12
 
 
@@ -230,9 +239,8 @@ async def test_embed_chunks_keeps_the_order_over_several_batches() -> None:
         1,
     ]
     header = "Amt für Hilfe · Merkblatt Hilfe · Fristen"
-    assert result.vectors == tuple(
-        build_fake_vector(f"{header}\nRegel {number} gilt.") for number in range(501)
-    )
+    texts = [f"{header}\nRegel {number} gilt." for number in range(501)]
+    _assert_vectors_belong_to(result.vectors, texts)
 
 
 @pytest.mark.parametrize(("last_length", "batch_sizes"), [(4000, [10]), (4001, [9, 1])])
@@ -295,6 +303,23 @@ def test_batches_leave_room_for_german_texts() -> None:
 
 
 # The answer.
+
+
+@pytest.mark.parametrize("scale", [0.59, 1.0, 250.0])
+async def test_embedding_gives_every_vector_the_length_1(scale: float) -> None:
+    allure.dynamic.story(EMBEDDING_STORY)
+
+    # The real model gives 768 numbers with a length of about 0.59.
+    direction = build_fake_vector("Kindergeld")
+    answer = EmbeddingResult(
+        vectors=(tuple(value * scale for value in direction),), input_tokens=5
+    )
+
+    result = await embed_queries(FakeEmbeddingProvider([answer]), MODEL_NAME, ["Eins"])
+
+    # Only the length changes, never the direction.
+    assert math.hypot(*result.vectors[0]) == pytest.approx(1)
+    assert result.vectors[0] == pytest.approx(direction)
 
 
 @pytest.mark.parametrize(
@@ -360,7 +385,7 @@ async def test_embedding_tries_again_once_after_a_temporary_error(
 
     result = await embed_queries(provider, MODEL_NAME, ["Eins"])
 
-    assert result.vectors == (build_fake_vector("Eins"),)
+    _assert_vectors_belong_to(result.vectors, ["Eins"])
     first_request, second_request = provider.received_requests
     assert first_request == second_request
     assert pauses == [RETRY_PAUSE_SECONDS]

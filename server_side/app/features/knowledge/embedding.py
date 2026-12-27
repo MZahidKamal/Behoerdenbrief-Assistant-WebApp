@@ -63,7 +63,7 @@ class EmbeddedTexts:
     """The checked vectors of all texts.
 
     Attributes:
-        vectors: One vector for each text, in the same order.
+        vectors: One vector of length 1 for each text, in the same order.
         input_tokens: The tokens of all requests, as the provider counted them.
     """
 
@@ -188,7 +188,7 @@ async def _embed(
         # number is wrong itself, so it never makes the sum smaller.
         used_tokens.input_tokens += max(result.input_tokens, 0)
         _check_answer(request, result)
-        vectors += result.vectors
+        vectors += [_normalize(vector) for vector in result.vectors]
     return EmbeddedTexts(
         vectors=tuple(vectors),
         input_tokens=used_tokens.input_tokens - tokens_before,
@@ -258,6 +258,14 @@ def _check_answer(request: EmbeddingRequest, result: EmbeddingResult) -> None:
         or not all(_is_usable(vector) for vector in result.vectors)
     ):
         raise EmbeddingAnswerInvalidError("The embeddings do not fit the request.")
+
+
+def _normalize(vector: Sequence[float]) -> tuple[float, ...]:
+    # The model gives 768 of its 3,072 numbers, and these are shorter than 1
+    # together. Only the direction has a meaning, so every vector gets the
+    # length 1. The check before has refused a vector of zeros.
+    length = math.hypot(*vector)
+    return tuple(value / length for value in vector)
 
 
 def _is_usable(vector: Sequence[float]) -> bool:
