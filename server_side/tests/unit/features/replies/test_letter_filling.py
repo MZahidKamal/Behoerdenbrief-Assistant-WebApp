@@ -296,6 +296,65 @@ def test_sender_paragraph_between_two_sentences_stays() -> None:
     assert paragraphs == ("Meine Adresse:", ADDRESS, "Danke.")
 
 
+@pytest.mark.parametrize(
+    "paragraphs",
+    [
+        ["Guter Text.", "Meine neue Adresse:", ADDRESS],
+        ["Guter Text.", "Meine neue Adresse:", "Musterstraße 1", "10115 Berlin"],
+        ["Guter Text.", "Der Vertrag läuft auf:", NAME],
+        ["Meine neue Adresse:", ADDRESS],
+        ["Meine neue Adresse: ", ADDRESS],
+        ["Meine neue Adresse:\u200b\u00a0\u2060", ADDRESS],
+        # A sender line can announce the next one too.
+        ["Guter Text.", f"{NAME}:", ADDRESS],
+    ],
+    ids=[
+        "one_paragraph",
+        "several_paragraphs",
+        "name",
+        "only_the_line_with_the_colon",
+        "space_behind",
+        "invisible_signs_behind",
+        "sender_line_with_a_colon",
+    ],
+)
+def test_sender_below_a_line_with_a_colon_stays(paragraphs: list[str]) -> None:
+    allure.dynamic.story(TEMPLATE_STORY)
+
+    assert _fill(paragraphs).body_paragraphs == tuple(paragraphs)
+
+
+@pytest.mark.parametrize(
+    ("paragraphs", "expected_paragraphs"),
+    [
+        (
+            ["Neue Adresse:", ADDRESS, "Mit freundlichen Grüßen", NAME, ADDRESS],
+            ("Neue Adresse:", ADDRESS),
+        ),
+        (["Es fehlt noch:", "Mit freundlichen Grüßen", NAME], ("Es fehlt noch:",)),
+        (
+            ["Es fehlt noch:", "Ein Vertrag.", ADDRESS],
+            ("Es fehlt noch:", "Ein Vertrag."),
+        ),
+        (["Um 10:30 Uhr komme ich.", ADDRESS], ("Um 10:30 Uhr komme ich.",)),
+        ([f"{NAME}:", ADDRESS, "Guter Text."], ("Guter Text.",)),
+    ],
+    ids=[
+        "address_then_closing",
+        "closing_directly_below",
+        "sentence_between",
+        "colon_inside",
+        "at_the_start",
+    ],
+)
+def test_colon_that_announces_nothing_keeps_no_sender(
+    paragraphs: list[str], expected_paragraphs: tuple[str, ...]
+) -> None:
+    allure.dynamic.story(TEMPLATE_STORY)
+
+    assert _fill(paragraphs).body_paragraphs == expected_paragraphs
+
+
 def test_greetings_next_to_a_removed_sender_block_are_removed_too() -> None:
     allure.dynamic.story(TEMPLATE_STORY)
 
@@ -350,14 +409,22 @@ def test_random_letters_are_filled_like_in_a_simple_model() -> None:
             kinds = random_numbers.choice(
                 [sender_pieces, [*sender_pieces, *words], words]
             )
-            rows.append(random_numbers.choices(kinds, k=random_numbers.randint(1, 4)))
+            row = random_numbers.choices(kinds, k=random_numbers.randint(1, 4))
+            if random_numbers.random() < 0.2:
+                row.append(":")
+            rows.append(row)
 
         # The simple model: cut the rows that hold only pieces of the sender.
         kept = list(rows)
-        while kept and all(piece in sender_pieces for piece in kept[0]):
+        while kept and set(kept[0]) <= {*sender_pieces, ":"}:
             kept.pop(0)
-        while kept and all(piece in sender_pieces for piece in kept[-1]):
-            kept.pop()
+        last_rows: list[list[str]] = []
+        while kept and set(kept[-1]) <= {*sender_pieces, ":"}:
+            last_rows.insert(0, kept.pop())
+        # The row before each of the last rows can announce them.
+        is_announced = any(row[-1] == ":" for row in [*kept[-1:], *last_rows[:-1]])
+        if last_rows and is_announced:
+            kept += last_rows
         expected = tuple(
             " ".join(values.get(piece, piece) for piece in row) for row in kept
         )
@@ -374,10 +441,11 @@ def test_random_letters_are_filled_like_in_a_simple_model() -> None:
         outcomes["sender row inside"] += any(
             all(piece in sender_pieces for piece in row) for row in kept
         )
+        outcomes["announced"] += bool(last_rows) and is_announced
 
     # Each rare case really occurs.
     assert min(outcomes[name] for name in ("nothing left", "cut")) >= 50
-    assert outcomes["sender row inside"] >= 50
+    assert min(outcomes[name] for name in ("sender row inside", "announced")) >= 50
 
 
 def test_long_paragraph_of_a_repeated_name_is_read_quickly() -> None:

@@ -158,7 +158,19 @@ def _remove_sender_paragraphs(
         start += 1
     while start < end and _holds_only(paragraphs[end - 1], printed_texts):
         end -= 1
+    # Below "Meine neue Adresse:" the address is the message of the letter. Then
+    # all the sender paragraphs at the end stay.
+    if any(map(_ends_with_colon, paragraphs[max(start, end - 1) : -1])):
+        end = len(paragraphs)
     return tuple(paragraphs[start:end])
+
+
+def _ends_with_colon(paragraph: str) -> bool:
+    # Spaces (Z) and invisible signs (C) behind the colon do not count.
+    visible_signs = [
+        sign for sign in paragraph if unicodedata.category(sign)[0] not in "CZ"
+    ]
+    return visible_signs[-1:] == [":"]
 
 
 def _keep_letters_and_digits(text: str) -> str:
