@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.35
+**Document Version:** 2.36
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -416,7 +416,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (not chosen): two settings for the two statuses; a restart counter per row; a list where each feature registers its kind; the advisory lock inside the `WHERE`.
 - Details: RULES §4.4; ARCHITECTURE §4.1, §7.9; DATA_MODEL §5, §11; TASKS T-389; MEMORY D-057, D-272, D-273
 
-### 2.3 Data and Security (D-040 – D-059, D-170 – D-229)
+### 2.3 Data and Security (D-040 – D-059, D-170 – D-229, D-370 – D-389)
 
 #### D-040 · 2026-11-19 · Application-level encryption
 - Decision: Letter content, personal data and stored files are encrypted with AES-256-GCM in the application (key versions, rotation); repositories encrypt and decrypt; admin queries never read encrypted columns.
@@ -1121,12 +1121,15 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer): several tokens for one partner are allowed, because a partner gets the new one before the old one is revoked. An expired token can still be revoked.
 - Decision (reviewer), revoke: one `UPDATE` with "not revoked yet" in its condition, so of two clicks at the same moment one gets `409 invalid_state` and there is one audit entry.
 - Decision (reviewer), audit: create with `partner_name` and `expires_at`, revoke with `revoked_at`, never the token, the hash or the prefix, in the same transaction as the change.
-- Chosen in the work, `partner_name`: control characters, single surrogates, line separators and invisible format signs are refused. The two joiners of Bengali words are allowed, but not alone. The names of authorities have no such rule (only trimming and length); they were not changed.
+- Chosen in the work, `partner_name`: control characters, single surrogates, line separators and invisible format signs are refused. The two joiners of Bengali words are allowed, but not alone.
+- Decision (reviewer), other admin texts: the same rule (`refuse_hidden_characters`) counts for the name and the other names of an authority. Its description refuses control characters, but keeps line breaks and tabs (`refuse_control_characters`). The title of a knowledge source uses the name rule too, because it fitted without any other change.
+- Not changed, `text_content` of a knowledge source: it refuses only the NUL character. A text copied from a PDF can have a form feed, and nobody could find it in 200,000 characters.
+- Decision (reviewer): T-291 calls the check of the token, so the Note about the functions stands there.
 - Chosen in the work, `expires_at`: the text must have a "T" and a time zone, the seconds can be missing; the end time is saved and shown in UTC.
 - Known limit: the last use can be up to one minute old in the list.
 - Reason: Rules in the task prompt.
-- Alternatives (all not chosen): signs of `partner_name`: only the NUL character; or the same new rule for authorities in this package.
-- Details: SECURITY §10a.2; API_DESIGN §1.12, §5.9; DATA_MODEL §3.11; `test_mcp_access_service.py`, `test_mcp_access_token_locks.py`, `test_admin_mcp_access_tokens.py`; TASKS T-288, T-291, T-292; MEMORY D-216
+- Alternatives (all not chosen): signs of `partner_name`: only the NUL character refused; names of authorities: left as they were.
+- Details: SECURITY §10a.2; API_DESIGN §1.12, §5.9; DATA_MODEL §3.11; `test_mcp_access_service.py`, `test_mcp_access_token_locks.py`, `test_admin_mcp_access_tokens.py`, `test_admin_authority_texts.py`; TASKS T-288, T-291, T-292; MEMORY D-216
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -1513,10 +1516,11 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), texts: "first name last name"; "street and number, postal code city"; "city, DD.MM.YYYY". The sender block, the line with place and date and the name under the closing come from the same function. The customer number is never there (PRD A-05).
 - Decision (reviewer), missing data: without one of the five values no letter is made. T-264 decides which error code the user sees.
 - Decision (reviewer), own sender lines of the model: a paragraph at the very start or end is removed when it holds only the name, the address, or place and date. A name inside a sentence stays. When no paragraph is left, it is a missing text.
+- Decision (reviewer), announced sender lines: at the end, sender paragraphs stay when the paragraph before one of them ends with a colon, also with spaces or invisible signs behind it. Below "Meine neue Adresse:" the address is the message of the letter. A closing between them ends this. At the start nothing changes.
 - Chosen in the work: the rule for salutation and closing runs again after this, because a closing above a removed address is not found before. A row of sender texts is compared position by position and not with a pattern, because a pattern could need very long for a repeated name.
 - Decision (reviewer), source: `users.service.get_letter_sender` returns only the five values. A test proves that no import circle appears.
 - Corrected in the same package: in the Bengali preview, a number before a unit, a percent sign or a time is no day of a month. "মে ৩০ দিনের মধ্যে" made 30 May a known date, so the check accepted this invented date.
-- Known limit: a closing and the address in one paragraph stay, and so does another form of the date. A last paragraph with only the address is removed also below "Meine neue Adresse:".
+- Known limit: a closing and the address in one paragraph stay, and so does another form of the date. The reviewer accepted both.
 - Reason: Rules in the task prompt. The template prints the sender already, and refusing the letter would only cost a new try.
 - Alternatives (all not chosen): a closing above a removed address: only a known limit.
 - Details: RAG §7.6, §8.1; SECURITY §9.1; ARCHITECTURE §4.2; `test_letter_filling.py`, `test_letter_sender.py`, `test_bengali_dates.py`; TASKS T-260, T-263, T-264; MEMORY D-250, D-337
@@ -2945,3 +2949,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-27 | 2.33 | D-228 (reminders, their days, the settings and the lock order, T-316 – T-318); D-337: two more forms of a Bengali date and a new measurement |
 | 2026-12-27 | 2.34 | D-228: when a reminder counts as sent (T-321), and a letter task of a deleted account (T-230) |
 | 2026-12-27 | 2.35 | D-229 (MCP access tokens: service and admin endpoints, T-286, T-287); D-338 (filling the placeholders of the German letter, T-263, and numbers before a unit in the preview) |
+| 2026-12-27 | 2.36 | D-338: announced sender lines at the end of a letter stay; D-229: signs of the texts of an authority and of the title of a knowledge source; §2.3: new numbers D-370 – D-389 for data and security |

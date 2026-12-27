@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.34
+**Document Version:** 0.35
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -474,9 +474,9 @@ Directly before the rendering, `fill_german_letter` (`features/replies/letter_fi
 | Address | "street and number, postal code city" on one line; the sender block prints the two parts on two lines |
 | Place and date | "city, DD.MM.YYYY", the calendar day in Berlin |
 
-After the filling, a paragraph at the very start or the very end is removed when it holds nothing but the name, the street line, the line with the postal code and the city, or the place and date, alone or together. Spaces, punctuation and capital letters do not matter. Then the rule for salutation and closing runs again, because a closing can stand above a removed address. A paragraph with any other word or number stays, and so does a paragraph between two others. When no paragraph is left, it is the same problem as a missing text (`missing_text`).
+After the filling, a paragraph at the very start or the very end is removed when it holds nothing but the name, the street line, the line with the postal code and the city, or the place and date, alone or together. Spaces, punctuation and capital letters do not matter. Then the rule for salutation and closing runs again, because a closing can stand above a removed address. A paragraph with any other word or number stays, and so does a paragraph between two others. At the end, such paragraphs also stay when a line announces them, so when the paragraph before one of them ends with a colon (spaces and invisible signs behind it do not count): below "Meine neue Adresse:" the address is the message of the letter. A closing between them ends this. When no paragraph is left, it is the same problem as a missing text (`missing_text`).
 
-Known limits: a closing and the address in one single paragraph stay, and so does another form of the date ("Berlin, den 3. Dezember"). A last paragraph that holds only the address is also removed below a sentence such as "Meine neue Adresse:"; the address then stands only in the sender block.
+Known limits: a closing and the address in one single paragraph stay, and so does another form of the date ("Berlin, den 3. Dezember").
 
 ### 7.7 Letter images
 
@@ -761,3 +761,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-26 | 0.32 | §8.1: a date in the preview can have a Bengali month name; §8.3: no calculated date, the name and the address of the letter text are never copied, and the answer to danger to life (T-248, T-253, T-262, MEMORY D-337) |
 | 2026-12-27 | 0.33 | §8.1: a Bengali date can have the day behind the month, and a range gives both days (T-262, MEMORY D-337) |
 | 2026-12-27 | 0.34 | §7.6: how the placeholders are filled, and which paragraphs about the sender are removed (T-263, MEMORY D-338); §8.1: a number before a unit or a time is no day of a month |
+| 2026-12-27 | 0.35 | §7.6: paragraphs about the sender at the end stay when a line with a colon announces them (MEMORY D-338) |

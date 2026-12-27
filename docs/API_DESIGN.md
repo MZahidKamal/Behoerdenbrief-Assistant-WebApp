@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.56
+**Document Version:** 0.57
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -168,13 +168,13 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 | `device_description` | 0–200 characters |
 | `email` | Checked with `email-validator` (`validate_email`, `check_deliverability=False`, `allow_smtputf8=False`), at most 254 characters, stored in lowercase by the service (MEMORY D-189) |
 | `password` | At least 12 characters (field error `password_too_short`; SECURITY §4.1); at most 72 bytes in UTF-8 (`too_long`; MEMORY D-189) |
-| Authority `display_name` (admin) | 1–100 characters; saved trimmed (MEMORY D-175) |
-| Authority `description` (admin) | 0–1,000 characters; saved trimmed; an empty text is saved as `null` (MEMORY D-175) |
-| Authority `alternative_names` (admin) | At most 20 names, each 1–100 characters, no duplicates (case ignored); each name saved trimmed (MEMORY D-175) |
+| Authority `display_name` (admin) | 1–100 characters; saved trimmed (MEMORY D-175); the same signs as in `partner_name` (MEMORY D-229) |
+| Authority `description` (admin) | 0–1,000 characters; saved trimmed; an empty text is saved as `null` (MEMORY D-175). Line breaks and tabs are allowed, no other control character (`invalid_format`, MEMORY D-229) |
+| Authority `alternative_names` (admin) | At most 20 names, each 1–100 characters, no duplicates (case ignored); each name saved trimmed (MEMORY D-175); the same signs as in `partner_name` (MEMORY D-229) |
 | MCP access token `partner_name` (admin) | 1–100 characters after trimming; no control character, no line break and no invisible format sign (`invalid_format`). Only the two joiners of Bengali words are allowed, but not alone |
 | MCP access token `expires_at` (admin) | Optional; a text in ISO 8601 with a time and a time zone (anything else `invalid_format`), later than now and at most `2100-12-31T23:59:59Z` (`out_of_range`) |
-| Knowledge source `title` (admin) | 1–300 characters |
-| Knowledge source `text_content` (admin) | 1–200,000 characters |
+| Knowledge source `title` (admin) | 1–300 characters; the same signs as in `partner_name` (MEMORY D-229) |
+| Knowledge source `text_content` (admin) | 1–200,000 characters; no NUL character (`invalid_format`) |
 | Knowledge source `source_url` (admin) | `https://` only, at most 2,000 characters in the saved form (§5.3) |
 | Setting `recrawl_interval_days` (admin) | Whole number, 1–365 |
 | Plan `display_name` (admin) | 1–100 characters |
@@ -1608,3 +1608,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-26 | 0.54 | §4.6: the preview token and the lock of a draft name the generation that the page has shown (`generation_requested_at`); another one gets `409 invalid_state` (T-266, T-267, MEMORY D-336) |
 | 2026-12-27 | 0.55 | §4.3: rules and field errors of the reminder settings, order of the days; §4.5: a new deadline reschedules the reminders in the same transaction, a new authority deletes the scheduled ones (T-316 – T-318, MEMORY D-228) |
 | 2026-12-27 | 0.56 | §1.12: signs of `partner_name`, form and latest value of `expires_at`; §5.9: order, several tokens, expired tokens, what the audit log holds, `404` and `422` (T-287, MEMORY D-229) |
+| 2026-12-27 | 0.57 | §1.12: signs of the texts of an authority and of the title and the text of a knowledge source (MEMORY D-229) |

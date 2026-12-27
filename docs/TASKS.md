@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.14
+**Document Version:** 2.15
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -3105,6 +3105,7 @@ Total: 464 tasks.
   - Depends on: T-290, T-286
   - Read: SECURITY §10a.2; API_DESIGN §6, §3; PRD MC-05
   - Learn: Authenticating machines instead of people
+  - Note: `mcp_access.service.check_access_token(session, text, clock=…)` returns the id of the token or raises `McpAccessTokenRefusedError`, without a reason. Then `record_access_token_use(session, id, clock=…)` saves the last use. Both need a session, and the caller commits (T-286, MEMORY D-229)
 
 - [ ] **T-292** · MCP: browser block and rate limits
   - Part: backend
@@ -3112,7 +3113,7 @@ Total: 464 tasks.
   - Depends on: T-291, T-080, T-285
   - Read: SECURITY §10a.2, §11; API_DESIGN §1.9, §6; ARCHITECTURE §11
   - Learn: Protecting an endpoint that costs money per call
-  - Note: The check itself (T-291) calls `mcp_access.service.check_access_token(session, text, clock=…)`: it returns the id of the token or raises `McpAccessTokenRefusedError`, without a reason. This error counts for the limit of failed checks per IP; the id is the key of the limits per token. Then `record_access_token_use(session, id, clock=…)` saves the last use. Both need a session, and the caller commits (T-286, MEMORY D-229)
+  - Note: `McpAccessTokenRefusedError` of the check (T-291) counts for the limit of failed checks per IP; the returned token id is the key of the limits per token (MEMORY D-229)
 
 - [ ] **T-293** · MCP tool-call log and query tokens
   - Part: backend
@@ -4047,3 +4048,4 @@ Total: 464 tasks.
 | 2026-12-27 | 2.12 | T-316, T-317 and T-318 done (one package, MEMORY D-228), each with a corrected "Done when"; T-281: scheduled reminders are deleted there; Notes in T-230 and T-281 (which functions to use, lock order), T-321 (due rows, open question about the moment of the status), T-338 (cascade, lock order) and T-340 (settings, not the rows) |
 | 2026-12-27 | 2.13 | Decided: T-321 sets `sent` after the provider has accepted the message, email and push separately; T-230 ends without a result when the account or the letter is gone (MEMORY D-228) |
 | 2026-12-27 | 2.14 | T-263, T-286 and T-287 done (one package, MEMORY D-338, D-229), each with a corrected "Done when"; Notes in T-260 (escape every value), T-264 (functions and error codes) and T-292 (functions of the token check) |
+| 2026-12-27 | 2.15 | The Note about the functions of the token check moved from T-292 to T-291, which calls them (MEMORY D-229) |
