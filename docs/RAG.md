@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.38
+**Document Version:** 0.39
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -366,7 +366,7 @@ Prompt files live in `server_side/app/integrations/llm/prompts/`, one file per s
 - `integrations/llm/prompt_files.py` loads a file by step and version number, once per process. A file that is missing, empty or not UTF-8, and a version below 1, is an error that names the file.
 - A new prompt version becomes active only after the evaluation (§9) passes.
 - **Exception until the launch** (T-465, MEMORY D-341): the evaluation does not exist yet and nobody uses the app. So a comparison with invented letters stood in for it for the four active `_v2` files: `scripts/compare_prompt_versions.py`, its letters in `scripts/prompt_comparison_letters/` and their lists of errors in `scripts/prompt_comparison_cases.py`. It costs money and refuses to run in CI. The evaluation (T-354) decides again before the launch.
-- Explanation, translation and reply preview share a small list of fixed Bengali words (Beitrag, Mahnung, Rate and Ratenzahlung, Säumniszuschlag, Pflegeversicherung, Widerspruch, Bekanntgabe). A test keeps the three lists equal.
+- Explanation, translation and reply preview share a small list of fixed Bengali words, decided by the developer: Beitrag of an insurance = প্রিমিয়াম (another Beitrag, for example of a club or the Rundfunkbeitrag, = ফি), Mahnung = তাগিদপত্র, Rate = কিস্তি and Ratenzahlung = কিস্তিতে পরিশোধ, Säumniszuschlag = বিলম্ব ফি, Pflegeversicherung = নার্সিং কেয়ার বীমা, Bescheinigung = প্রত্যয়নপত্র, Widerspruch = আপত্তি, Bekanntgabe = আনুষ্ঠানিকভাবে জানানো. A test keeps the three lists equal.
 
 ### 7.2 How a prompt is built
 
@@ -793,3 +793,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-27 | 0.36 | §2: the chosen models and their locations, the thinking of each step, the ends of an answer, the errors, facts of `gemini-embedding-001`; §4: example of the model name; §7.3, §7.7: measured tokens and times; §11: which settings are needed (T-142, T-149, T-150, MEMORY D-339, D-340) |
 | 2026-12-27 | 0.37 | §7.3, §11: the default of `LLM_TIMEOUT_SECONDS` is 180 (T-150, MEMORY D-340) |
 | 2026-12-27 | 0.38 | §7.1, §9.4, §11: version 2 of four prompts is active, the comparison that stood in for the evaluation, the fixed words; §7.3: the German letter gets the open questions; §7.6: an address at the end is removed only from a signature, a closing with a colon; §8.1: no attachment that the preview does not have; §8.3: main rule of a reply, rules of the explanation (T-465, MEMORY D-338, D-341) |
+| 2026-12-27 | 0.39 | §7.1: the fixed Bengali words, decided by the developer (MEMORY D-341) |

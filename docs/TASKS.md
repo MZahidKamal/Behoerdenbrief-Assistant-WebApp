@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.18
+**Document Version:** 2.19
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -2732,7 +2732,8 @@ Total: 465 tasks.
   - Learn: Chaining background tasks
   - Note: Register the `BackgroundWorkKind` of `reply_previews` (example: `PREVIEW_WORK_KIND` in `test_reply_previews_table.py`). The service function saves text, open questions, `text_changed_at` and the status `ready` in one `UPDATE`; the checks refuse a text before `ready`. No open question is an encrypted empty list, not `NULL`. `text_changed_at` is set only when the content changes, never with a new key (MEMORY D-336)
   - Note: Use `build_explanation_block`, `build_reply_preview_request` and `read_reply_preview_answer`. The deadline of the block is the one of the user, else the one of the AI. A letter without a letter text has no such step (MEMORY D-337)
-  - Note: The real model claimed things that the user had not said, for example that papers are attached and a form is signed (MEMORY D-340). Version 2 of the prompt had no such claim in 35 previews, so this part of K-124 is closed (T-465, MEMORY D-341). The preview of a refusal has no open question; decide here whether such a letter needs a preview without the wish of the user (K-124)
+  - Note: The real model claimed things that the user had not said, for example that papers are attached and a form is signed (MEMORY D-340). Version 2 of the prompt had no such claim in 35 previews, so this part of K-124 is closed (T-465, MEMORY D-341).
+  - Note: When `reply_needed` is false, for example for a refusal, the app does not offer a preview by itself: `process_letter` enqueues no preview, and the user starts it with his own wish (`POST /letters/{letter_id}/reply/preview`, SCREENS S-12 "Prepare a reply anyway"). Without a wish the German letter only repeats the refusal (MEMORY D-341, K-124). The endpoint has no field for the wish; it comes through the reply chat (T-254), unless a decision changes this
 
 - [ ] **T-251** · `GET /letters/{letter_id}/reply`
   - Part: backend
@@ -4078,3 +4079,4 @@ Total: 465 tasks.
 | 2026-12-27 | 2.16 | T-141, T-142, T-149 and T-150 done (one package, MEMORY D-339, D-340), the last three with a corrected "Done when"; Notes in T-151 and T-153 (no proven fallback yet), T-161 (mostly built), T-330 (cost of a letter), T-373 (four answers before real letters, MEMORY K-123) and T-408 (measured numbers) |
 | 2026-12-27 | 2.17 | T-150: the time limit of a model call is 180 seconds; Notes in T-153 and T-219 (the limits around it, MEMORY D-340) and in T-250 and T-264 (not live before MEMORY K-124 is closed) |
 | 2026-12-27 | 2.18 | New task T-465 in M09 (version 2 of the prompts, tested with the real model), done (MEMORY D-341); Notes in T-250 and T-264 (closed parts of K-124, a letter with open questions), T-254 (version 2 of the reply chat is not tried), T-274 (open questions are visible before the letter) and T-354 (decides again before the launch); 465 tasks |
+| 2026-12-27 | 2.19 | Note in T-250: no preview by itself when no reply is needed, the user starts it (MEMORY D-341) |
