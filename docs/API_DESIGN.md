@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.57
+**Document Version:** 0.58
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -154,9 +154,9 @@ Validated by the request schemas; a violation returns `422 validation_failed` wi
 |---|---|
 | `first_name`, `last_name` | 1–50 characters; only Latin letters, the space, the hyphens `-` `‐` `‑` `–`, the apostrophes `'` `’` `ʼ` and the period `.`, with at least one Latin letter (`invalid_format`; MEMORY D-189) |
 | `date_of_birth` | ISO text `YYYY-MM-DD` only (`invalid_format`); in the past; the person is at least **18 years** old on today's date in Berlin (field error `minimum_age_not_met`; MEMORY D-189) |
-| `address_line` | 1–100 characters |
+| `address_line` | 1–100 characters; no control character, no line break and no invisible sign, also not the two joiners of Bengali words (`invalid_format`; MEMORY D-338): the German letter prints the address |
 | `postal_code` | Exactly 5 digits `0`–`9` (German postal code) |
-| `city` | 1–50 characters |
+| `city` | 1–50 characters; the same signs as in `address_line` |
 | Header: `department`, `officer_name` | 1–100 characters |
 | Header: `phone` | 1–30 characters |
 | Header: `email` | 3–254 characters, an email address |
@@ -1609,3 +1609,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-27 | 0.55 | §4.3: rules and field errors of the reminder settings, order of the days; §4.5: a new deadline reschedules the reminders in the same transaction, a new authority deletes the scheduled ones (T-316 – T-318, MEMORY D-228) |
 | 2026-12-27 | 0.56 | §1.12: signs of `partner_name`, form and latest value of `expires_at`; §5.9: order, several tokens, expired tokens, what the audit log holds, `404` and `422` (T-287, MEMORY D-229) |
 | 2026-12-27 | 0.57 | §1.12: signs of the texts of an authority and of the title and the text of a knowledge source (MEMORY D-229) |
+| 2026-12-27 | 0.58 | §1.12: `address_line` and `city` refuse invisible signs (T-465, MEMORY D-338) |

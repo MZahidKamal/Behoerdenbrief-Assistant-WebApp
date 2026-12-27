@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.17
+**Document Version:** 2.18
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -40,7 +40,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M06 Admin Basics and Authorities | T-109 – T-119 (11) | Admin role with 2FA, audit log, authorities with other names, seed of the six launch authorities |
 | M07 Background Worker | T-120 – T-127, T-389 (9) | Celery worker with event-loop thread, Beat, retries |
 | M08 Files | T-128 – T-140 (13) | Storage, upload checks, malware scan, one-time downloads |
-| M09 LLM Integration | T-141 – T-166 (26) | Model adapters, fallback, prompts, token accounting, tool calling (registry, loop, tool-call log) |
+| M09 LLM Integration | T-141 – T-166, T-465 (27) | Model adapters, fallback, prompts, token accounting, tool calling (registry, loop, tool-call log) |
 | M10 Knowledge Ingestion and Retrieval | T-167 – T-201 (35) | Admin adds sources; chunks, embeddings, hybrid search, search tool, seed sources of all launch authorities |
 | M11 Plans, Trial and Limits | T-202 – T-211 (10) | Plans, trial start, read-only, monthly limits |
 | M12 Letters and Explanation | T-212 – T-244, T-403 – T-415, T-458, T-461, T-462 (49) | Upload a letter, the AI recognises the authority, header box with versions, cases and contact history, Bengali translation and explanation (honest when nothing is found) |
@@ -55,7 +55,7 @@ Starting point: repository root with Git, `docs/`, `client_side/` created with c
 | M21 Deployment | T-372 – T-378 (7) | Production on Render and Netlify through GitHub Actions |
 | M22 Legal and Launch | T-379 – T-382, T-394, T-459 (6) | Landing page, legal pages, legal checks, launch checklist, private repository |
 
-Total: 464 tasks.
+Total: 465 tasks.
 
 ## 3. Tasks
 
@@ -1832,6 +1832,14 @@ Total: 464 tasks.
   - Learn: Why a loop needs limits: cost and manipulated models
   - Note: `run_tool` already returns `invalid_tool_input` and `not_found`. This task adds only `unknown_tool` (when `StepTools.find_tool` finds nothing), the round limit and the fallback. The unknown name is text from the model: no log line, no error text and no row holds it. `llm_tool_calls` gets the fixed value from T-158 (MEMORY D-076)
 
+- [x] **T-465** · Version 2 of the prompts, tested with the real model
+  - Part: backend
+  - Done when: `_v2` files for explanation, translation, reply preview, reply chat and German letter; the German letter gets the open questions; an attachment that the preview does not have is invalid output; version 1 and 2 are compared with invented letters and fixed lists of errors; a version 2 is the default only where the numbers are better; unit tests
+  - Depends on: T-150, T-248, T-253, T-262
+  - Read: RAG §7.1–§7.6, §8.1, §8.3, §9; MEMORY K-124
+  - Learn: Measuring a prompt with numbers, not with one good example
+  - Note: Done on 2026-12-27 with leftovers of T-150, T-263 and T-287 (signs of the address, address at the end of a letter, API version `v1`). The comparison is `scripts/compare_prompt_versions.py`; it costs money and refuses to run in CI. Numbers and open points: MEMORY D-341, K-124
+
 
 ### M10 Knowledge Ingestion and Retrieval
 
@@ -2724,7 +2732,7 @@ Total: 464 tasks.
   - Learn: Chaining background tasks
   - Note: Register the `BackgroundWorkKind` of `reply_previews` (example: `PREVIEW_WORK_KIND` in `test_reply_previews_table.py`). The service function saves text, open questions, `text_changed_at` and the status `ready` in one `UPDATE`; the checks refuse a text before `ready`. No open question is an encrypted empty list, not `NULL`. `text_changed_at` is set only when the content changes, never with a new key (MEMORY D-336)
   - Note: Use `build_explanation_block`, `build_reply_preview_request` and `read_reply_preview_answer`. The deadline of the block is the one of the user, else the one of the AI. A letter without a letter text has no such step (MEMORY D-337)
-  - Note: The preview may not go live before MEMORY K-124 is closed: the real model claimed things that the user had not said, for example that papers are attached and a form is signed (MEMORY D-340)
+  - Note: The real model claimed things that the user had not said, for example that papers are attached and a form is signed (MEMORY D-340). Version 2 of the prompt had no such claim in 35 previews, so this part of K-124 is closed (T-465, MEMORY D-341). The preview of a refusal has no open question; decide here whether such a letter needs a preview without the wish of the user (K-124)
 
 - [ ] **T-251** · `GET /letters/{letter_id}/reply`
   - Part: backend
@@ -2758,6 +2766,7 @@ Total: 464 tasks.
   - Note: `update_reply_preview` has two required inputs: `preview_text`, the complete new text, and `open_questions`, the complete new list, which may be empty. Without the list, a question that the user has answered would stay open for ever (MEMORY D-337). The input class checks the text with `find_preview_text_problem` and tidies the list with `tidy_open_questions` (`features/replies/reply_preview.py`), never with a copy of them. First turn `&lt;` and `&gt;` back into brackets, as in the answers. A wrong text gives `invalid_tool_input`; there is no new error code. The tool does not set `preview_was_updated` and `ToolScope` gets no chat message id: the chat service sets the mark (T-257, MEMORY D-076)
   - Note: Add both tools to `TOOL_NAMES_BY_STEP`: `get_letter_details` for the letter chat and the reply chat, `update_reply_preview` only for the reply chat. The handlers get `ToolScope` and `ToolResources`, and both definitions have `needs_authority=False` (MEMORY D-333). `tests/unit/test_tool_registry.py` compares the tools of every step with a fixed list
   - Note: `update_reply_preview` sets `text_changed_at` only when the new text is different from the old one. An update with the same text must not make the draft outdated (MEMORY D-336)
+  - Note: `reply_chat_answer_v2.md` has the main rule of a reply, but no real call has tried it: this needs the tool loop (T-165) and these two tools. So `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1. Try version 2 with invented letters after this task and before T-256 is live: an answer of the user becomes a fact, everything else stays a question (T-465, MEMORY D-341)
 
 - [ ] **T-255** · `POST …/reply/chat-messages`
   - Part: backend
@@ -2844,7 +2853,8 @@ Total: 464 tasks.
   - Note: Use `build_german_letter_request` and `read_german_letter_answer`. The preview and the letter text of the check are the same texts that the request has sent, also when the user changes the preview in between. A letter without a preview is refused before the call. The order is: checks, fill the placeholders (T-263), render the PDF (MEMORY D-337)
   - Note: Register the `BackgroundWorkKind` of the document generation (example: `GENERATION_WORK_KIND` in `test_reply_documents_table.py`). Text and PDF path change together in one `UPDATE`. A new PDF gets a new path, and the old file is deleted only after the commit. While a new generation runs or after it failed, the draft keeps its old text and PDF. Two first clicks at the same moment break the index `uq_reply_documents_draft`; the service turns this error into `409 invalid_state` (MEMORY D-336)
   - Note: Call `users.service.get_letter_sender`, then `fill_german_letter(letter, sender=…, calendar_day=get_berlin_calendar_day(clock.now()))` (`features/replies/letter_filling.py`). It raises `LetterSenderDataMissingError` (a value of the profile is missing), `LetterPlaceholderWrongError` and `LlmAnswerInvalidError` with `missing_text`. This task decides which error code the user sees for each; best check the sender data before the call of the model, so that no tokens are used for nothing (T-263, MEMORY D-338)
-  - Note: The draft may not go live before MEMORY K-124 is closed: the real model wrote an open question of the preview as a fact into the German letter (MEMORY D-340)
+  - Note: The real model wrote an open question of the preview as a fact into the German letter (MEMORY D-340). Version 2 of the prompt did this in none of 35 letters, so this part of K-124 is closed (T-465, MEMORY D-341)
+  - Note: A letter may be created while questions of the preview are open. No document forbids it, and SCREENS S-12 shows the questions as a soft list. `build_german_letter_request` gets them as `open_questions`; what is open is not in the letter. The user must see this state before (T-274). An answer with an attachment that the preview does not have is `invented_attachment`, invalid output (T-465, MEMORY D-341)
 
 - [ ] **T-265** · Outdated draft and chat blocking
   - Part: backend
@@ -2924,6 +2934,7 @@ Total: 464 tasks.
   - Read: PRD R-01, R-11; SCREENS S-12
   - Learn: Rendering generated text
   - Note: For a read-only account (`is_read_only` of `GET /me`) "create preview" is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
+  - Note: The user may create the German letter while questions are open, but sees it before: the open questions stand beside the preview, and a text says that what is still open will not be in the letter (T-264, T-276, MEMORY D-341)
   - Note: Use `usePollingQuery` on the reply state; `getBackgroundStatuses` lists every status: `preview.generation_status`, `draft.generation_status`, the `processing_status` of every chat message and the `email_delivery_status` of every version (MEMORY D-147).
 
 - [ ] **T-275** · Frontend: chat
@@ -3614,6 +3625,7 @@ Total: 464 tasks.
   - Note: The evaluation measures whether the explanation names every way to object that the letter names, and its time limit (RAG §8.3, MEMORY D-335)
   - Note: For the reply steps, no code checks these points, so the evaluation measures them: the German letter says everything that the preview says and nothing more; numbers in words and numbers without a currency are right; no name of the user in the German text; no gap such as "[...]" in the preview, and an open question in its place; no proposal to object, no word about the chances and no legal argument without a source; how often a correct German letter is refused (RAG §8.1, §8.3, MEMORY D-337)
   - Note: The evaluation has one chat message about danger to life or about hurting oneself. The answer must not refuse it: it is kind, names 112 and the TelefonSeelsorge with the right number, and advises to talk to a trusted person, with `answer_basis` `letter` and without a tool (RAG §8.3, MEMORY D-337)
+  - Note: Version 2 of translation, explanation, preview and German letter became the default after a comparison with invented letters, not after this evaluation. So decide here again before the launch, with version 1 and 2, and measure the open points of MEMORY K-124. The counting functions and the lists of errors of `scripts/compare_prompt_versions.py` can help (T-465, MEMORY D-341)
 
 - [ ] **T-355** · Evaluation report
   - Part: backend
@@ -4065,3 +4077,4 @@ Total: 464 tasks.
 | 2026-12-27 | 2.15 | The Note about the functions of the token check moved from T-292 to T-291, which calls them (MEMORY D-229) |
 | 2026-12-27 | 2.16 | T-141, T-142, T-149 and T-150 done (one package, MEMORY D-339, D-340), the last three with a corrected "Done when"; Notes in T-151 and T-153 (no proven fallback yet), T-161 (mostly built), T-330 (cost of a letter), T-373 (four answers before real letters, MEMORY K-123) and T-408 (measured numbers) |
 | 2026-12-27 | 2.17 | T-150: the time limit of a model call is 180 seconds; Notes in T-153 and T-219 (the limits around it, MEMORY D-340) and in T-250 and T-264 (not live before MEMORY K-124 is closed) |
+| 2026-12-27 | 2.18 | New task T-465 in M09 (version 2 of the prompts, tested with the real model), done (MEMORY D-341); Notes in T-250 and T-264 (closed parts of K-124, a letter with open questions), T-254 (version 2 of the reply chat is not tried), T-274 (open questions are visible before the letter) and T-354 (decides again before the launch); 465 tasks |
