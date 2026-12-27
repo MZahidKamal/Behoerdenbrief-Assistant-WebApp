@@ -326,8 +326,39 @@ async def _complete_transaction(resources: ToolResources, transaction_id: UUID) 
     )
 
 
+async def _read_status(session: AsyncSession) -> str | None:
+    return await session.scalar(select(Transaction.transaction_status))
+
+
+async def test_tool_cannot_write_with_the_session_of_the_loop(
+    test_database_session: AsyncSession,
+) -> None:
+    allure.dynamic.story("SECURITY §10a.1")
+    transaction_id = await _save_transaction(test_database_session)
+    session_factory = get_session_factory(test_database_session)
+
+    async with session_factory() as loop_session:
+
+        async def look_up_topic(
+            tool_input: LookUpTopicToolInput, scope: ToolScope, resources: ToolResources
+        ) -> DummyToolOutput:
+            await _complete_transaction(resources, transaction_id)
+            return DummyToolOutput(text="Invented rule")
+
+        tool = replace(create_look_up_topic_tool(), handler=look_up_topic)
+        with pytest.raises(DBAPIError, match="read-only transaction"):
+            await run_loop(
+                create_loop_client(ScriptedModel([ask_for_tools(), give_answer()])),
+                StepTools(tools=(tool,)),
+                _create_recorder(test_database_session, transaction_id),
+                resources=create_resources(database_session=loop_session),
+            )
+
+    assert await _read_status(test_database_session) == "started"
+
+
 @pytest.mark.parametrize("has_error_code", [False, True], ids=["success", "not_found"])
-async def test_write_of_a_tool_is_committed_only_after_a_success(
+async def test_tool_reads_in_a_transaction_that_ends_with_it(
     test_database_session: AsyncSession, has_error_code: bool
 ) -> None:
     allure.dynamic.story(LOOP_STORY)
@@ -341,7 +372,7 @@ async def test_write_of_a_tool_is_committed_only_after_a_success(
         async def look_up_topic(
             tool_input: LookUpTopicToolInput, scope: ToolScope, resources: ToolResources
         ) -> DummyToolOutput | Literal[ToolErrorCode.NOT_FOUND]:
-            await _complete_transaction(resources, transaction_id)
+            assert await _read_status(resources.database_session) == "started"
             if has_error_code:
                 return ToolErrorCode.NOT_FOUND
             return DummyToolOutput(text="Invented rule")
@@ -362,11 +393,13 @@ async def test_write_of_a_tool_is_committed_only_after_a_success(
                 database_session=loop_session, session_factory=session_factory
             ),
         )
-        # A caller that fails after the loop loses nothing of the tool.
-        await loop_session.rollback()
+        # The caller saves its answer with the same session after the loop.
+        await _complete_transaction(
+            create_resources(database_session=loop_session), transaction_id
+        )
+        await loop_session.commit()
 
-    status = await test_database_session.scalar(select(Transaction.transaction_status))
-    assert status == ("started" if has_error_code else "completed")
+    assert await _read_status(test_database_session) == "completed"
     assert open_transactions == [False, False]
     assert await count_rows(test_database_session, TokenUsage) == 2
     assert await count_rows(test_database_session, LlmToolCall) == 1

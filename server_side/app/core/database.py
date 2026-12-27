@@ -6,14 +6,23 @@ opens its first connection only when code uses it.
 """
 
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from datetime import timedelta
 from enum import StrEnum
 
 import asyncpg  # type: ignore[import-untyped]  # the package has no types
 from pydantic import SecretStr
-from sqlalchemy import URL, MetaData, func, make_url, select
+from sqlalchemy import (
+    URL,
+    Connection,
+    MetaData,
+    event,
+    func,
+    make_url,
+    select,
+    text,
+)
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -21,7 +30,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
-from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.orm import DeclarativeBase, Session, SessionTransaction
 
 from app.core.exceptions import TemporaryError
 
@@ -182,6 +191,33 @@ async def open_own_transaction(
             select(func.set_config("lock_timeout", f"{milliseconds}ms", True))
         )
         yield session
+
+
+@contextmanager
+def allow_only_reading(session: AsyncSession) -> Iterator[None]:
+    """Make every transaction that this session starts in the block read-only.
+
+    A write then fails in Postgres itself. The block starts no transaction: a
+    session that nobody uses holds no connection.
+
+    Args:
+        session: A session without an open transaction. After the block, its
+            next transaction can write again.
+
+    Yields:
+        Nothing.
+    """
+
+    def make_read_only(
+        _session: Session, _transaction: SessionTransaction, connection: Connection
+    ) -> None:
+        connection.execute(text("SET TRANSACTION READ ONLY"))
+
+    event.listen(session.sync_session, "after_begin", make_read_only)
+    try:
+        yield
+    finally:
+        event.remove(session.sync_session, "after_begin", make_read_only)
 
 
 class DatabaseUnavailableError(TemporaryError):

@@ -227,8 +227,14 @@ def _expect(
 
 def _build_step(outcome: Outcome, call_number: int) -> ModelStep:
     if outcome == Outcome.TOOLS:
-        # Every call has the same id, as a careless model could do it.
-        return ask_for_tools(*[create_tool_call()] * _count_asked_tools(call_number))
+        # Every call has the same id, as a careless model could do it. The inputs
+        # differ, because a repeated call does not run again.
+        return ask_for_tools(
+            *[
+                create_tool_call(tool_input={"topic": f"topic {call_number}-{number}"})
+                for number in range(_count_asked_tools(call_number))
+            ]
+        )
     if outcome == Outcome.BUSY:
         return _busy()
     if outcome == Outcome.REFUSED:
@@ -359,11 +365,23 @@ def test_random_sequences_of_a_long_loop_follow_the_rules() -> None:
 
 def test_loop_makes_nine_model_calls_and_25_tool_runs_at_most() -> None:
     allure.dynamic.story(COST_STORY)
-    five_calls = [create_tool_call(f"call-{number}") for number in range(5)]
+    five_different_calls = [
+        ask_for_tools(
+            *[
+                create_tool_call(tool_input={"topic": f"topic {round_number}-{number}"})
+                for number in range(5)
+            ]
+        )
+        for round_number in range(1, 6)
+    ]
     model = ScriptedModel(
         [
-            *[_busy(), ask_for_tools(*five_calls)] * 3,
-            *[ask_for_tools(*five_calls)] * 2,
+            _busy(),
+            five_different_calls[0],
+            _busy(),
+            five_different_calls[1],
+            _busy(),
+            *five_different_calls[2:],
             give_answer(),
         ]
     )
@@ -625,13 +643,14 @@ def test_every_step_is_saved_before_the_next_one() -> None:
         )
     )
 
+    # The tool only reads, so its transaction ends with a rollback, also after a
+    # success. Its callback for a commit never runs.
     assert events == [
         ("model", MAIN_MODEL),
         ("model", MAIN_MODEL),
         ("model_saved", 1, 2),
         ("tool_ran",),
-        ("commit",),
-        ("callback",),
+        ("rollback",),
         ("tool_saved", "look_up_topic"),
         ("model", MAIN_MODEL),
         ("model_saved", 2, 1),
@@ -993,10 +1012,228 @@ def test_same_call_again_and_again_ends_after_the_last_round() -> None:
 
     assert error.code == "invalid_llm_output"
     assert [row[0] for row in recorder.model_calls] == [1, 2, 3, 4, 5, 6, 6]
-    assert [row[1] for row in recorder.tool_calls] == [1, 2, 3, 4, 5]
+    # The tool runs once. The rounds are still counted and paid.
+    assert [row[1] for row in recorder.tool_calls] == [1]
     assert [request.tool_calls_allowed for request in model.requests] == (
         [True] * 5 + [False] * 2
     )
+
+
+# The same call twice.
+
+
+def _ask_topics(*topics: str) -> ModelStep:
+    return ask_for_tools(
+        *[
+            create_tool_call(f"call-{number}", tool_input={"topic": topic})
+            for number, topic in enumerate(topics)
+        ]
+    )
+
+
+def _create_echo_tool(
+    received_topics: list[str], *, not_found_count: int = 0
+) -> ToolDefinition[LookUpTopicToolInput]:
+    # It gives its own input back. The first runs can end with `not_found`.
+    async def look_up_topic(
+        tool_input: LookUpTopicToolInput, scope: ToolScope, resources: ToolResources
+    ) -> ToolOutput | Literal[ToolErrorCode.NOT_FOUND]:
+        received_topics.append(tool_input.topic)
+        if len(received_topics) <= not_found_count:
+            return ToolErrorCode.NOT_FOUND
+        return DummyToolOutput(text=tool_input.topic)
+
+    return dataclasses.replace(_build_slow_tool(), handler=look_up_topic)
+
+
+def _read_topics(result: ToolLoopResult[str]) -> list[str]:
+    return [
+        tool_run.output.text
+        for tool_run in result.tool_runs
+        if isinstance(tool_run.output, DummyToolOutput)
+    ]
+
+
+def test_repeated_call_does_not_run_again(caplog: pytest.LogCaptureFixture) -> None:
+    allure.dynamic.story(COST_STORY)
+    received_topics: list[str] = []
+    # Once in the same answer and once in the next one.
+    model = ScriptedModel(
+        [
+            _ask_topics(SECRET_MARKER, SECRET_MARKER),
+            _ask_topics(SECRET_MARKER),
+            give_answer(),
+        ]
+    )
+    recorder = RecorderInMemory()
+
+    with caplog.at_level(logging.DEBUG, logger="app"):
+        run_in_virtual_time(
+            run_loop(
+                create_loop_client(model),
+                StepTools(tools=(_create_echo_tool(received_topics),)),
+                recorder,
+            )
+        )
+
+    assert received_topics == [SECRET_MARKER]
+    assert len(recorder.tool_calls) == 1
+    # The model gets the text only once, and the short result is no error.
+    messages = [request.messages[-1] for request in model.requests[1:]]
+    tool_results = [
+        tool_result
+        for message in messages
+        if isinstance(message, LlmToolResultsMessage)
+        for tool_result in message.tool_results
+    ]
+    assert [tool_result.is_error for tool_result in tool_results] == [False] * 3
+    assert [
+        '"already_answered": true' in tool_result.content
+        for tool_result in tool_results
+    ] == [False, True, True]
+    assert [SECRET_MARKER in tool_result.content for tool_result in tool_results] == [
+        True,
+        False,
+        False,
+    ]
+    # Each one leaves a line with the tool and the round, never with the input.
+    assert [
+        (vars(record).get("tool_name"), vars(record).get("tool_round_number"))
+        for record in caplog.records
+    ] == [("look_up_topic", 1), ("look_up_topic", 2)]
+    assert SECRET_MARKER not in str([vars(record) for record in caplog.records])
+
+
+def test_repeated_call_after_an_error_runs_again() -> None:
+    allure.dynamic.story(LOOP_STORY)
+    received_topics: list[str] = []
+    model = ScriptedModel([_ask_topics("a"), _ask_topics("a"), give_answer()])
+    recorder = RecorderInMemory()
+
+    result = run_in_virtual_time(
+        run_loop(
+            create_loop_client(model),
+            StepTools(tools=(_create_echo_tool(received_topics, not_found_count=1),)),
+            recorder,
+        )
+    )
+
+    assert received_topics == ["a", "a"]
+    assert [row[2] for row in recorder.tool_calls] == [ToolErrorCode.NOT_FOUND, None]
+    assert _read_topics(result) == ["a"]
+
+
+def test_repeated_call_is_the_newest_result_again() -> None:
+    allure.dynamic.story(LOOP_STORY)
+    received_topics: list[str] = []
+    model = ScriptedModel([_ask_topics("a", "b"), _ask_topics("a"), give_answer()])
+
+    result = run_in_virtual_time(
+        run_loop(
+            create_loop_client(model),
+            StepTools(tools=(_create_echo_tool(received_topics),)),
+            RecorderInMemory(),
+        )
+    )
+
+    # The model believes that "a" counts now. A caller that takes the last
+    # output, such as the chat with a new preview, must see the same.
+    assert received_topics == ["a", "b"]
+    assert _read_topics(result) == ["a", "b", "a"]
+
+
+def test_repeated_call_takes_one_of_the_five_places() -> None:
+    allure.dynamic.story(COST_STORY)
+    received_topics: list[str] = []
+    model = ScriptedModel([_ask_topics("a", "a", "a", "a", "a", "b"), give_answer()])
+
+    run_in_virtual_time(
+        run_loop(
+            create_loop_client(model),
+            StepTools(tools=(_create_echo_tool(received_topics),)),
+            RecorderInMemory(),
+        )
+    )
+
+    assert received_topics == ["a"]
+    assert "invalid_tool_input" in _read_contents(model.requests[1])[-1]
+
+
+# The limit for the text of all results.
+
+
+def _build_output_with_result_length(character_count: int) -> DummyToolOutput:
+    # The JSON and the marks of the block count too.
+    empty_result = ToolRunResult(output=DummyToolOutput(text=""), error_code=None)
+    empty_length = len(empty_result.build_text_for_model())
+    return DummyToolOutput(text="x" * (character_count - empty_length))
+
+
+@pytest.mark.parametrize(
+    ("result_lengths", "may_use_tools"),
+    [
+        pytest.param([59_999], True, id="one below"),
+        pytest.param([60_000], False, id="reached"),
+        pytest.param([30_000, 29_999], True, id="sum below"),
+        pytest.param([30_000, 30_000], False, id="sum reached"),
+        pytest.param([59_999, 20_000], False, id="far above"),
+    ],
+)
+def test_long_tool_results_make_the_next_round_the_last_one(
+    result_lengths: list[int], may_use_tools: bool
+) -> None:
+    allure.dynamic.story(COST_STORY)
+
+    # Arrange: one tool call in each round, each with an own input.
+    waiting_outputs = [
+        _build_output_with_result_length(length) for length in result_lengths
+    ]
+
+    async def look_up_topic(
+        tool_input: LookUpTopicToolInput, scope: ToolScope, resources: ToolResources
+    ) -> ToolOutput:
+        return waiting_outputs.pop(0)
+
+    tool = dataclasses.replace(_build_slow_tool(), handler=look_up_topic)
+    steps = [_ask_topics(f"topic {number}") for number in range(len(result_lengths))]
+    model = ScriptedModel([*steps, give_answer()])
+
+    # Act
+    result = run_in_virtual_time(
+        run_loop(
+            create_loop_client(model), StepTools(tools=(tool,)), RecorderInMemory()
+        )
+    )
+
+    # Assert: only the request after the last result can lose the tools, and no
+    # result is cut.
+    assert result.answer == "Invented answer"
+    assert [request.tool_calls_allowed for request in model.requests] == [
+        *[True] * len(result_lengths),
+        may_use_tools,
+    ]
+    assert [
+        len(_read_contents(request)[0]) for request in model.requests[1:]
+    ] == result_lengths
+
+
+def test_results_of_one_answer_are_all_complete_above_the_limit() -> None:
+    allure.dynamic.story(COST_STORY)
+    output = _build_output_with_result_length(25_000)
+    model = ScriptedModel([_ask_topics("a", "b", "c", "d", "e"), give_answer()])
+
+    run_in_virtual_time(
+        run_loop(
+            create_loop_client(model),
+            StepTools(tools=(create_look_up_topic_tool(output=output),)),
+            RecorderInMemory(),
+        )
+    )
+
+    # The limit looks at finished rounds, so this one is over it.
+    contents = _read_contents(model.requests[1])
+    assert [len(content) for content in contents] == [25_000] * 5
+    assert model.requests[1].tool_calls_allowed is False
 
 
 def test_tool_result_that_asks_for_another_tool_stays_data() -> None:

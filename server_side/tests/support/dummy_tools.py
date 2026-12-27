@@ -12,6 +12,7 @@ from uuid import UUID
 from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from app.core.encryption import EncryptionKeys
 from app.core.search_rules import SearchRules
 from app.integrations.embeddings.fake import FakeEmbeddingProvider
 from app.integrations.embeddings.model import EmbeddingModel
@@ -26,6 +27,7 @@ from app.integrations.llm.tools import (
     ToolScope,
     TransactionTokenPayer,
 )
+from tests.support.encrypted_account_rows import TEST_ENCRYPTION_KEYS
 from tests.support.fixed_clock import FixedClock
 
 INVENTED_USER_ID = UUID("0b8f6a52-3c1d-4e7f-9a2b-5d6c7e8f9a0b")
@@ -89,6 +91,7 @@ def create_resources(
     session_factory: async_sessionmaker[AsyncSession] | None = None,
     build_embedding_model: Callable[[], EmbeddingModel] | None = None,
     search_results_limit: int = 4,
+    encryption_keys: EncryptionKeys | None = TEST_ENCRYPTION_KEYS,
 ) -> ToolResources:
     """Create the resources of a tool, with a fake for everything.
 
@@ -99,6 +102,7 @@ def create_resources(
             database.
         build_embedding_model: Builds the model; `None` for the plain fake.
         search_results_limit: How many chunks a search gives at most.
+        encryption_keys: The keys for the texts of a letter; `None` for MCP.
 
     Returns:
         The resources. Their clock always tells `TOOL_TIME`.
@@ -119,6 +123,7 @@ def create_resources(
             candidates_per_method=20, rrf_k=60, min_similarity=0.5
         ),
         search_results_limit=search_results_limit,
+        encryption_keys=encryption_keys,
     )
 
 
