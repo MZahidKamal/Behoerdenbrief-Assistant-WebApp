@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.43
+**Document Version:** 0.44
 **Status:** Draft
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -722,12 +722,14 @@ Two triggers protect a locked or sent document, and the update that locks a draf
 | Column | Type | Null | Description |
 |---|---|---|---|
 | `id` | uuid | no | Primary key |
-| `letter_id` | uuid | no | → `letters.id` |
-| `user_id` | uuid | no | → `users.id` |
-| `remind_on` | date | no | Day the reminder is sent |
+| `letter_id` | uuid | no | With `user_id` → `letters (id, user_id)`, so the owner is always the owner of the letter (MEMORY D-228) |
+| `user_id` | uuid | no | The owner of the letter; no own foreign key to `users` |
+| `remind_on` | date | no | Day the reminder is sent, a calendar day in Germany |
 | `reminder_status` | text | no | `scheduled`, `sent`, `canceled` |
-| `sent_at` | timestamptz | yes | |
+| `sent_at` | timestamptz | yes | Set exactly when `reminder_status` is `sent` |
 | `created_at`, `updated_at` | timestamptz | no | |
+
+A `sent` or `canceled` row is final: a trigger refuses every change (§9). Only `send_due_reminders` (T-321) sets these two values.
 
 (`push_subscriptions`: see §3.1, owned by this feature.)
 
@@ -964,8 +966,7 @@ Insert-only history of a case (PRD C-02). Both tables have:
 | `reply_previews.letter_id` | `letters.id` | 1 : 0..1 | `CASCADE` |
 | `letter_chat_messages.letter_id` | `letters.id` | n : 1 | `CASCADE` |
 | `reply_documents.letter_id` | `letters.id` | n : 1 | `CASCADE` |
-| `reminders.letter_id` | `letters.id` | n : 1 | `CASCADE` |
-| `reminders.user_id` | `users.id` | n : 1 | `CASCADE` |
+| `reminders` (`letter_id`, `user_id`) | `letters` (`id`, `user_id`) | n : 1 | `CASCADE`. One foreign key over both columns, as for `letter_header_versions`. It has no own foreign key to `users` (MEMORY D-228) |
 | `plan_prices.plan_id` | `plans.id` | n : 1 | `RESTRICT` |
 | `subscriptions.user_id` | `users.id` | n : 1 | `RESTRICT` |
 | `subscriptions.plan_id` | `plans.id` | n : 1 | `RESTRICT` |
@@ -1032,10 +1033,13 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | At most one waiting or running answer per letter and chat, also with two clicks at the same moment (R-02, E-14) | Partial unique index on `letter_chat_messages(letter_id, chat_kind)`; the service turns its error into `409 invalid_state` |
 | The history shows the highest version number of a letter, and whether exactly this version is sent (H-01) | `replies.service.get_latest_versions`, one query for the whole page |
 | The German letter is never edited directly; a new generation replaces the draft (R-05) | No API to edit German text; `replies.service` |
-| Effective deadline = `user_deadline` if set, otherwise `extracted_deadline`; changing it reschedules reminders (E-07) | `letters.service` → `notifications.service` |
-| Changing the reminder days in the settings cancels the scheduled reminders of all open deadlines and creates new ones (N-03) | `users.service` → `notifications.service` |
+| Effective deadline = `user_deadline` if set, otherwise `extracted_deadline`; changing it reschedules reminders in the same transaction (E-07) | `letters.service` → `notifications.service` |
+| Wanted reminder days: the effective deadline minus each day of the setting, only days after today in Berlin. Without a deadline, or with a deadline today or in the past, there is none (N-02) | `notifications.service.get_wanted_reminder_days` (T-317) |
+| Rescheduling adds the missing days and **deletes** scheduled reminders that no longer fit; it never cancels them. A sent or canceled reminder stays and blocks its day. A scheduled reminder for today or earlier stays while it still fits, because the daily job has not taken it yet (N-03, MEMORY D-228) | `notifications.service.update_reminders` |
+| Changing the reminder days in the settings reschedules the reminders of all letters with a deadline after today, in the same transaction and with a fixed number of statements (N-03). The switches for email and push change no reminder | `users.notification_settings_service` → `letters.service` → `notifications.service` |
+| New days and a new deadline at the same moment give the right reminders. Lock order: the row of the user, then the letters by `id`, then the reminders | `users.service.lock_notification_settings` (MEMORY D-228) |
 | Reminders for deadlines in the past are canceled | `send_due_reminders` |
-| Reminders are unique per letter and day; sent only once | Unique index `(letter_id, remind_on)`; `reminder_status` |
+| Reminders are unique per letter and day; sent only once | Unique index `(letter_id, remind_on)`; `reminder_status`; a trigger refuses every change of a sent or canceled row (§9) |
 | Deleting a letter is permanent; the transaction keeps its tokens and dates (H-04) | Relationships §4; `delete_letter_files` |
 | A confirmed header version (PRD C-01, C-02) updates the cases in one transaction: the `case_reference_numbers` and `case_contact_versions` rows of the same letter are deleted, the `letter_cases` links of the letter are rebuilt, new rows are inserted from the version, and cases without a link from an uploaded letter are deleted (their composed-letter links go with them by `CASCADE`). Composed letters never change cases and never keep a case alive | `cases.service` |
 | Current values of a case: rows ordered by `source_letter_date` descending, then the `confirmed_at` of their header version; the first contact row and the first number row of each kind are current, the others are history. A later correction of an old letter keeps the place given by its letter date | `cases.service` |
@@ -1096,7 +1100,7 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `transactions` | `authority_id` | Foreign key index; the `RESTRICT` check when an authority is deleted |
 | `token_usages` | `transaction_id`; `knowledge_source_id`; `mcp_access_token_id`; `(operation_type, created_at)` | Token totals; ingestion cost; MCP cost per token; admin statistics |
 | `admin_audit_logs` | `(admin_user_id, created_at)`; `(target_table, target_id)` | Audit review |
-| `letters` | `(user_id, created_at)`; `recognised_authority_id`; `authority_id`; unique `(user_id, upload_key)` where `upload_key` is set; `(id, user_id)` (unique) | History; recognition statistics; one letter for one key of an upload; target of the pair key of `letter_header_versions` (§4) |
+| `letters` | `(user_id, created_at)`; `recognised_authority_id`; `authority_id`; unique `(user_id, upload_key)` where `upload_key` is set; `(id, user_id)` (unique) | History; recognition statistics; one letter for one key of an upload; target of the pair keys of `letter_header_versions` and `reminders` (§4) |
 | `llm_tool_calls` | `transaction_id`; `(mcp_access_token_id, created_at)`; `(tool_name, created_at)`; `created_at` | Debugging per transaction; MCP usage per token; statistics; retention job |
 | `mcp_access_tokens` | `token_hash` (unique) | Token check on every MCP request |
 | `mcp_access_tokens` | `created_by_admin_user_id` | Foreign key index |
@@ -1105,7 +1109,7 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `reply_previews` | `letter_id` (unique) | One preview per letter, also the foreign key index |
 | `letter_chat_messages` | `(letter_id, message_sequence)`; `message_sequence` (unique); `(letter_id, chat_kind)` partial where `queued` or `processing` (unique) | Chat display in order; chat limit count (both chats count together, MEMORY D-254); one open answer per chat |
 | `reply_documents` | `(letter_id)` partial where draft (unique); `(letter_id, version_number)` (unique); `pdf_storage_path` (unique) | Draft and version rules; newest version in the history; a file belongs to one document |
-| `reminders` | `(remind_on, reminder_status)`; `(letter_id, remind_on)` (unique) | Daily reminder job; no duplicates |
+| `reminders` | `remind_on` partial where scheduled; `(letter_id, remind_on)` (unique) | Daily reminder job; no duplicates, also the foreign key index |
 | `subscriptions` | `(subscription_status, current_period_end)` for trial jobs; `(user_id, subscription_status)`; `user_id` partial where `is_trial` (unique); `stripe_subscription_id` (unique); `(plan_id, plan_price_id)`; `(id, user_id)` (unique) | Read-only check; one trial; webhooks; foreign key index for plan and price; target of the pair key of `invoices` (§4) |
 | `plans` | `plan_type` partial where `plan_type = 'trial' AND is_active` (unique); `stripe_product_id` (unique) | One active trial plan; one plan per Stripe product |
 | `plan_prices` | `(plan_id)` partial where `is_current` (unique); `stripe_price_id` (unique); `stripe_sync_status` partial where `pending`; `plan_id`; `(id, plan_id)` (unique) | Current price; Stripe sync job; foreign key index, also for old prices; target of the pair key of `subscriptions` (§4) |
@@ -1131,6 +1135,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `knowledge_sources`, `knowledge_chunks`, `application_settings` (T-167 – T-169) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-218) |
 | `letters`, `letter_pages`, `letter_explanations`, `letter_translations` (T-212 – T-214, T-407) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-222) |
 | `reply_previews`, `letter_chat_messages`, `reply_documents` (T-245 – T-247) | Rights on the tables and on `letter_chat_messages_message_sequence_seq` are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_locked_document_change()` and `reject_locked_document_delete()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-336) |
+| `reminders` (T-316) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; the trigger uses the shared function `reject_update()`, so there is no new function; RLS is enabled, not forced (MEMORY D-228) |
 | `plans`, `plan_prices`, `subscriptions`, `invoices`, `stripe_events` (T-202, T-203) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-223) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
@@ -1155,7 +1160,7 @@ Storage bucket access rules: SECURITY.md.
 | First migration | Enables `pgvector` in the schema `extensions` (created if missing, as in the TestDB), creates the shared trigger function `set_updated_at()` and removes the default rights that the role `postgres` gives `anon`, `authenticated` and `service_role` on new tables, sequences and functions in `public` (T-038, MEMORY D-058). `gen_random_uuid()` is built into Postgres 17, so `pgcrypto` is not needed. The other shared objects (the number sequences, `reject_delete()` and `reject_locked_document_change()`) are created by the first table task that needs them, together with its test. The downgrade never drops the schema `extensions`, because Supabase keeps other extensions there, and never gives the default rights back, because that would open new tables again (MEMORY D-058) |
 | Triggers per table | The migration that creates a table also attaches its triggers (`set_updated_at`, and `reject_delete` for tables whose rows are never deleted, §5); on `users` the trigger is `set_updated_at_on_users`, on `authorities` it is `set_updated_at_on_authorities`, on `reactivation_codes` it is `set_updated_at_on_reactivation_codes`, on `user_authority_cases` it is `set_updated_at_on_user_authority_cases`, on `letter_header_versions` they are `reject_header_version_change_on_letter_header_versions` (`BEFORE UPDATE`) and `reject_header_version_delete_on_letter_header_versions` (`BEFORE DELETE`; MEMORY D-334), on `admin_audit_logs` they are `reject_delete_before_retention_period_on_admin_audit_logs` (`BEFORE DELETE`) and `reject_update_on_admin_audit_logs` (`BEFORE UPDATE`), on `transactions` they are `set_updated_at_on_transactions` and `reject_delete_on_transactions` (`BEFORE DELETE`), on `mcp_access_tokens` they are `set_updated_at_on_mcp_access_tokens` and `reject_delete_on_mcp_access_tokens`, on `token_usages` it is `reject_delete_on_token_usages`, on `llm_tool_calls` they are `reject_delete_before_retention_period_on_llm_tool_calls` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_llm_tool_calls` (`BEFORE UPDATE`), on `knowledge_sources` it is `set_updated_at_on_knowledge_sources`, on `knowledge_chunks` it is `reject_update_on_knowledge_chunks` (`BEFORE UPDATE`), on `application_settings` it is `set_updated_at_on_application_settings`, on `letters` it is `set_updated_at_on_letters`, on `plans`, `subscriptions` and `invoices` they are `set_updated_at_on_<table>`, `reject_delete_on_<table>` and `reject_update_on_<table>` (`BEFORE UPDATE OF plan_type`, `OF user_id, is_trial` and `OF user_id, subscription_id`), on `plan_prices` they are `reject_update_on_plan_prices` (`BEFORE UPDATE OF plan_id, price_amount_cents, currency`) and `reject_delete_on_plan_prices`, on `stripe_events` they are `reject_delete_before_retention_period_on_stripe_events` (`BEFORE DELETE`, `'1 year'`) and `reject_update_on_stripe_events` (MEMORY D-223). On `reply_previews` and `letter_chat_messages` it is `set_updated_at_on_<table>`, on `reply_documents` they are `set_updated_at_on_reply_documents`, `reject_locked_document_change_on_reply_documents` (`BEFORE UPDATE`) and `reject_locked_document_delete_on_reply_documents` (`BEFORE DELETE`; MEMORY D-336). `letter_pages`, `letter_explanations` and `letter_translations` have no trigger (MEMORY D-222) |
 | Foreign key to a later table | `add_knowledge_sources_table` (T-167) also adds the foreign key of `token_usages.knowledge_source_id`. Its downgrade removes this key and then sets the column to `NULL`, because the sources are gone and an old id would stop the next upgrade (MEMORY D-218). `add_letters_table` (T-212) does the same for `transactions.letter_id` (MEMORY D-222) |
-| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). The billing tables use all three functions, and their downgrades keep them (MEMORY D-223). `reject_delete()` does not fire on `TRUNCATE`, which only the test cleanup uses. `public.reject_header_version_change()` and `public.reject_header_version_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_letter_header_versions_table` (T-404) and dropped by its downgrade (MEMORY D-334). `public.reject_locked_document_change()` and `public.reject_locked_document_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_reply_documents_table` (T-247) and dropped by its downgrade (MEMORY D-336) |
+| Helper functions | `public.text_array_values_are_trimmed_with_length_between(text[], integer, integer)` (`IMMUTABLE`, `search_path = ''`) is created by `add_authorities_table` (T-074) for the CHECK on `alternative_names` and dropped by its downgrade (MEMORY D-175); `public.reject_delete_before_retention_period()` (the retention period as `TG_ARGV[0]`) and `public.reject_update()` (both `search_path = ''`) are created by `add_admin_audit_logs_table` (T-111) for the delete and update triggers on `admin_audit_logs` and dropped by its downgrade (MEMORY D-205); `llm_tool_calls` uses both too, and its downgrade keeps them (T-157, MEMORY D-217); `public.reject_delete()` (`search_path = ''`, SQLSTATE `P0001`, "<table> rows are never deleted") is created by `add_transactions_table` (T-143), used by `transactions`, `mcp_access_tokens` and `token_usages`, and dropped by the downgrade of `add_transactions_table` (MEMORY D-216). The billing tables use all three functions, and their downgrades keep them (MEMORY D-223). `reject_delete()` does not fire on `TRUNCATE`, which only the test cleanup uses. `public.reject_header_version_change()` and `public.reject_header_version_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_letter_header_versions_table` (T-404) and dropped by its downgrade (MEMORY D-334). `public.reject_locked_document_change()` and `public.reject_locked_document_delete()` (both `search_path = ''`, SQLSTATE `P0001`) are created by `add_reply_documents_table` (T-247) and dropped by its downgrade (MEMORY D-336). `reminders` uses `reject_update()` for a row whose old status is not `scheduled`, and its downgrade keeps the function (T-316, MEMORY D-228) |
 
 ## 10. ORM Models
 
@@ -1211,7 +1216,7 @@ Only these transitions are allowed; services reject all others.
 | `transactions.transaction_status` | `started → completed` (no way back); `started → failed` (letter failed with a retryable error, or its files could not be stored and the upload removed the letter); `failed → started` (retry, or authority changed by the user). A letter that the user deletes changes nothing here, also during its upload: the status stays, only `letter_id` becomes `NULL`, and it keeps counting for the month, or deleting would be a way around the limit (decision of the reviewer, 2026-12-25, T-216) |
 | `subscriptions.subscription_status` | Trial: `trialing → expired`. Paid, following Stripe events: a paid subscription is a new row and starts as `active`; `active → past_due → active`; `active → canceled`; `past_due → canceled` |
 | `plan_prices.stripe_sync_status` | `pending → synced`; `pending → failed → pending` |
-| `reminders.reminder_status` | `scheduled → sent`; `scheduled → canceled` |
+| `reminders.reminder_status` | `scheduled → sent`; `scheduled → canceled`, both only by the daily job (T-321); `sent` and `canceled` are final. New days or a new deadline delete scheduled rows and add new ones (§5) |
 | `invoices.invoice_status` | Follows Stripe: `draft → open → paid`; `open → uncollectible → paid`; `open → void`; `uncollectible → void`. A draft never becomes `void`: Stripe can only delete it (MEMORY D-223) |
 
 **Background work: start count and lock** (RULES §4.4, MEMORY D-273)
@@ -1306,3 +1311,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-26 | 0.41 | `knowledge_sources`: `embedding_model` and `documents_kept_since` with two rules (§3.3, ERD), two rules in §5; audit entry of "re-index" (§3.10); §12: the job for stuck work starts the seeded sources (T-187 – T-190, MEMORY D-331) |
 | 2026-12-26 | 0.42 | `letter_header_versions`: the four checks and the two updates that the trigger allows (§3.5), one foreign key over letter and owner (§4), a rule (§5), the unique pair of `letters` (§7), rights (§8), the delete trigger and two functions (§9) (T-404, MEMORY D-334) |
 | 2026-12-26 | 0.43 | The three reply tables: `text_changed_at`, `message_sequence`, `generation_requested_at` never `NULL`, and their checks (§3.6, ERD text); rules (§5), indexes (§7), rights (§8), triggers and two functions (§9), result and `ready` in one `UPDATE` (§11) (T-245 – T-247, MEMORY D-336) |
+| 2026-12-27 | 0.44 | `reminders`: one foreign key over letter and owner (§3.7, §4), the wanted days, rescheduling deletes and adds instead of canceling, the lock order (§5), partial index (§7), rights (§8), the update trigger (§9), who sets the final states (§11) (T-316 – T-318, MEMORY D-228) |

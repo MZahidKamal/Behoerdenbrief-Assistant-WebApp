@@ -1,9 +1,9 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.32
+**Document Version:** 2.33
 **Status:** Draft
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-27
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
 > The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES, UI_DESIGN, SCREENS). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
@@ -1095,6 +1095,23 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives: none, the prompt had no open question.
 - Details: API_DESIGN §1.9, §4.5; DATA_MODEL §3.5, §5, §7; ARCHITECTURE §7.1; SECURITY §8, §12; SCREENS S-10; `test_letter_upload_keys.py`, `test_letter_upload_key_model.py`, `upload-sending.spec.ts`; TASKS T-219, T-234, T-461; MEMORY D-224, D-225, D-226, D-329, K-113, K-115
 
+#### D-228 · 2026-12-27 · T-316, T-317, T-318: reminders, their days and the settings
+- Decision (reviewer), table: the pair (`letter_id`, `user_id`) refers to `letters (id, user_id)` with `CASCADE`, so the owner cannot be wrong. `sent_at` is set exactly when the status is `sent`. One row for a letter and a day. The index of the daily job holds only scheduled rows.
+- Chosen in the work, `sent` and `canceled` are final: a trigger with the shared function `reject_update()` refuses every change. It costs one line, and a mistake in a later job would send a second message to the user. A delete is not refused, because the cascade of a letter must work; only the service protects against it.
+- Decision (reviewer), wanted days: deadline minus each day of the setting, only days after today in Berlin, by the Clock. A reminder for today could stay scheduled for ever, because the daily job of today may already have run.
+- Decision (reviewer), rescheduling: missing days are added, scheduled rows that no longer fit are deleted, all others stay untouched. A sent or canceled row blocks its day. Canceled is only for the daily job: canceled rows of a changed deadline would block the day when the user goes back to the old date, and every change would leave more rows.
+- Chosen in the work: a scheduled row for today or earlier stays while it still fits. Without this, the same date sent again before the daily job would delete the reminder of today.
+- Decision (reviewer): deadline or days and the reminders change in one transaction. The switches for email and push change no row; the daily job looks at them. A read-only account keeps and changes its reminders (PRD B-09).
+- Decision (reviewer), settings: days from the largest to the smallest, so equal settings look equal. New days change all letters with a deadline after today, also letters that are not ready, with sets and not letter by letter. Measured with 1,000 letters on the TestDB: 7 statements for the whole request, 0.7 to 0.8 seconds for 60 days (60,000 rows added), 0.2 to 0.3 seconds back to one day.
+- Chosen in the work, lock order: **row of the user, then letters by `id`, then reminders.** A new deadline takes `FOR SHARE` on the user, so two letters of one user change together, then the `UPDATE` of the letter. The settings take `FOR NO KEY UPDATE` on the user and `FOR KEY SHARE` on the letters, so no letter disappears in between.
+- Compared with the lock order: the day of the last login, the change of the own data, registration and identity hash, the upload, the deletion of a letter, the claim of background work and the job for stuck work. None locks a letter first and the user afterwards, so no deadlock was found. A new place that locks both must follow the order.
+- Chosen in the work, deleted in between: a letter gives 404, a missing account 401, an account set to deleted 403 `account_deleted` as everywhere (API_DESIGN §2.2). Nothing is left behind.
+- Known limit: when the user changes the deadline or the days away and back on the same day, the reminder of today does not come back.
+- Known limit: new days during a second analysis (T-281) can add rows for the old deadline again. The end of the analysis (T-230) brings the right state.
+- Reason: Rules in the task prompt.
+- Alternatives (all not chosen): final rows: the service alone; due rows that still fit: delete them; place of the settings: `users/service.py`, an import circle.
+- Details: DATA_MODEL §3.7, §4, §5, §7 to §9, §11; API_DESIGN §4.3, §4.5; ARCHITECTURE §4.2, §7.1, §7.5; `test_reminders_table.py`, `test_update_reminders.py`, `test_letter_reminders.py`, `test_me_notification_settings.py`, `test_reminder_locks.py`, `test_reminder_parallel_changes.py`; TASKS T-230, T-281, T-321, T-338, T-340; MEMORY D-222, D-226, D-334
+
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
 #### D-060 · 2026-11-19 · Models on Vertex AI in the EU
@@ -1456,7 +1473,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), chat basis: an unknown basis is invalid output, because no value is a careful choice. `official_sources` or `both` needs a known id (D-336); `letter` and `not_found` keep none.
 - Decision (reviewer), German letter: the user may not be able to read it, so one wrong value refuses the whole letter. Not allowed are a Bengali sign, any other brace than the three placeholders, a reference number of the header with at least 5 signs, a date or a euro amount that stands neither in the preview nor in the letter text, and an empty or too long text. The checks run before the placeholders are filled, and our code finds the used ones.
 - Decision (reviewer), template: a paragraph that is only a salutation or only a closing is removed, because the template prints both. The log has only the count.
-- Decision (reviewer), month names: a correct date must not be refused, because then the draft of the user can fail again and again. So a date in the preview, and only there, can have a Bengali month name (`features/replies/bengali_dates.py`). `printed_dates.py` and the checks of the letter reading do not change, and the prompt still asks for `DD.MM.YYYY`.
+- Decision (reviewer), month names: a correct date must not be refused, because then the draft of the user can fail again and again. So a date in the preview, and only there, can have a Bengali month name (`features/replies/bengali_dates.py`). `printed_dates.py` and the checks of the letter reading do not change, and the prompt still asks for `DD.MM.YYYY`. Since 2026-12-27 it also reads the day after the month ("মে ৫") and both days of a range ("৫-৭ মে").
 - Decision (reviewer), today: the model does not know the date of today, so the preview and the chat never turn words such as "tomorrow" or "innerhalb eines Monats" into a date.
 - Decision (reviewer), name and address: the letter text can show them. The German letter never copies them and uses the placeholder, only when the sentence needs it.
 - Decision (reviewer), danger to life: a chat message about it is never refused. The answer is kind and comes first, names 112 and the TelefonSeelsorge, and advises to talk to a trusted person; basis `letter`, no tool. This is the only exception to "nothing from your own knowledge". Source of the free number 0800 1110111: https://www.telefonseelsorge.de/, read on 2026-12-26; the page also names 0800 1110222 and 116 123.
@@ -1465,7 +1482,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Built, comparison: values are compared, not texts, so "৪৫০ ইউরো", 450 and 450,00 EUR are equal. A source is read generously and the German letter strictly: a wrong refusal costs a second try, a wrong amount harms the user. A paragraph that is removed later is checked too.
 - Built, empty preview: a composed letter starts without a preview (T-419), so the chat leaves out this block, and its prompt says what this means. The German letter without a preview is a mistake in our code.
 - Tested: 1,500 random German letters and 500 random chat answers gave the same result as a simple model in plain Python; each rare case occurred at least 20 times. 34 of 34 mutations were caught, two of them for the Bengali month names.
-- Measured on 2026-12-26, worst answers found: preview 0.11 seconds, chat 0.03, German letter 0.46 with a letter of 60,000 characters (developer computer).
+- Measured on 2026-12-26, worst answers found: preview 0.11 seconds, chat 0.03, German letter 0.46 with a letter of 60,000 characters (developer computer). Measured again on 2026-12-27 with the new month forms: 0.07 seconds is the worst of 961 pairs of hostile texts; the text behind the 0.46 was not saved and could not be found again. The reader of the Bengali dates needs double time for double text.
 - Known limit, German letter: numbers in words, numbers without a currency, amounts in cent, the first number of a range, and a reference number with other signs or other capital letters are not checked. An invented amount passes when the same number stands anywhere in a source.
 - Known limit, meaning: no code checks that the letter says the same as the preview, that a preview has no gap such as "[...]", or that the name of the user is not in the German text. The evaluation measures this (T-354); T-263 knows the name.
 - Not proven before T-150 and T-151: both providers accept the JSON schemas, the output tokens and the quality of the prompts.
@@ -2894,3 +2911,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-26 | 2.30 | D-336 (the three reply tables, what may change in a locked version, and the reply values of the history, T-245 – T-247) |
 | 2026-12-26 | 2.31 | D-337 (prompts and answer checks of the reply preview, the reply chat and the German letter, T-248, T-253, T-262); D-336: the lock names the generation that the page has shown, and two known limits stand on two lines |
 | 2026-12-26 | 2.32 | D-337: Bengali month names in the preview, no calculated date, name and address of the letter text, danger to life with the source of the number (T-248, T-253, T-262) |
+| 2026-12-27 | 2.33 | D-228 (reminders, their days, the settings and the lock order, T-316 – T-318); D-337: two more forms of a Bengali date and a new measurement |
