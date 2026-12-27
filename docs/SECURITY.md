@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.64
+**Document Version:** 0.65
 **Status:** Draft
 **Last updated:** 2026-12-27
 
@@ -307,9 +307,11 @@ Prompt texts and evaluation are documented in RAG.md.
 | Who pays | The scope names the payer of the tokens: a transaction, or MCP with its access token or none (local command). There is no default and no guess from missing ids, and a scope with a letter and the MCP form is refused, so the cost of a chat can never look like an MCP query (MEMORY D-333) |
 | Input checks | Every tool input is validated with a Pydantic schema (unknown fields rejected); invalid input gets the error result `invalid_tool_input`, never a crash; search queries at most `TOOL_SEARCH_QUERY_MAX_CHARACTERS` (500, a constant and no setting) |
 | Small results | Results contain only what the model needs (e.g. chunk text, title, URL); never encryption keys, internal settings, other users' rows or profile data |
-| Only one writing tool | `update_reply_preview` changes only the Bengali preview of the current letter and its list of open questions, through `replies.service` with the same checks as the preview step (RAG §7.8, §8.1); it cannot lock a version, create a German letter, send email or delete anything. The user sees every change |
-| Limits of a loop | At most `LLM_MAX_TOOL_ROUNDS` (5) rounds with tools, 9 paid model calls, 25 tool runs (5 for one answer) and 600 seconds, so a manipulated model cannot loop or create unlimited costs. The setting can only make the rounds fewer (ARCHITECTURE §7.11, MEMORY D-343) |
-| Logging | Every call that ran, and every call of an unknown tool, is saved in `llm_tool_calls` with tool name, round, success, error code and duration; **never** tool input or result (DATA_MODEL §3.4). The name of an unknown tool is in no row, log line, error or `repr`. Calls over the limit of five are one log line with their number, and a tool with an unexpected error is one log line with the type of the error, without its text |
+| No tool writes | A tool can only read with the session of the loop: its transaction is read-only in Postgres and always ends with a rollback. The one exception is the search tool, which saves its own token row in a transaction of its own. `update_reply_preview` only checks the new Bengali preview and the list of open questions with the same rules as the preview step (RAG §7.8, §8.1) and gives them back. The chat saves them together with its answer (T-256), only for the letter of the scope. So no tool can lock a version, create a German letter, send email or delete anything. The user sees every change (MEMORY D-344) |
+| One statement for the owner | `get_letter_details` and `update_reply_preview` check the letter and the user of the scope in one statement. A letter of another user, an unknown one and one without an explanation or a ready preview all give `not_found` |
+| Fields that the model never sees | An output can have fields that only our own code reads (`HIDDEN_FROM_MODEL` in `integrations/llm/tools.py`), today the new preview and its questions. They are in no text for a model or for MCP, in no `repr` and in no log line |
+| Limits of a loop | At most `LLM_MAX_TOOL_ROUNDS` (5) rounds with tools, 9 paid model calls, 25 tool runs (5 for one answer), 60,000 characters of tool results before the last round, and 600 seconds, so a manipulated model cannot loop or create unlimited costs. The same call with the same input runs only once. The setting can only make the rounds fewer (ARCHITECTURE §7.11, MEMORY D-343, D-344) |
+| Logging | Every call that ran, and every call of an unknown tool, is saved in `llm_tool_calls` with tool name, round, success, error code and duration; **never** tool input or result (DATA_MODEL §3.4). The name of an unknown tool is in no row, log line, error or `repr`. Calls over the limit of five are one log line with their number, a repeated call is one log line with the tool name and the round, and a tool with an unexpected error is one log line with the type of the error, without its text |
 
 ### 10a.2 MCP server
 
@@ -513,7 +515,7 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | Upload | Tests with wrong magic bytes, oversized files, too many pages, PDF with JavaScript, EICAR test file for ClamAV |
 | Download tokens | Expired, reused and foreign tokens are rejected |
 | Prompt injection | Test letters containing instructions ("ignore previous instructions…") must not change the output format or reveal the system prompt (RAG.md evaluation); a letter asking the model to call tools for another letter or another authority must not reach other data |
-| AI tools | Unit tests: tool handlers use only the scope from the backend; unknown tool and invalid input return error results; search query longer than 500 characters rejected; the loop stops after `LLM_MAX_TOOL_ROUNDS`; `update_reply_preview` changes only the current letter's preview; `llm_tool_calls` rows contain no input or result |
+| AI tools | Unit tests: tool handlers use only the scope from the backend; unknown tool and invalid input return error results; search query longer than 500 characters rejected; the loop stops after `LLM_MAX_TOOL_ROUNDS`; the chat tools find only the letter of their scope, `update_reply_preview` saves nothing, and no tool can write with the session of the loop; hidden fields are in no text for a model; `llm_tool_calls` rows contain no input or result |
 | MCP server | MCP tests: request without, with wrong, revoked or expired token → same 401; request with `Origin` header → 403; user-scoped tools not listed; no tool, resource or prompt returns personal data; per-token and failed-token rate limits return 429; stdio refuses to start in production; tokens and queries do not appear in logs |
 | Placeholders | Generated letters contain no real profile data before rendering; unknown placeholders block rendering |
 | Notifications | Reminder emails and push payloads contain no authority name or letter details |
@@ -592,3 +594,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-27 | 0.62 | §9.2: only invented letters until K-123 is answered, and the EU locations of the models; §13: errors and log lines of Google Cloud (T-142, T-149, MEMORY D-339, D-340) |
 | 2026-12-27 | 0.63 | §9.1: the German letter also gets the open questions of the preview (T-465, MEMORY D-341) |
 | 2026-12-27 | 0.64 | §10a.1: all limits of a tool-calling loop, and which tool calls have a row or only a log line (T-165, T-166, MEMORY D-343) |
+| 2026-12-27 | 0.65 | §10a.1: no tool writes any more, the owner check in one statement, fields that the model never sees, the limit for the text of the results and the repeated call; §17: their tests (T-254, MEMORY D-344) |
