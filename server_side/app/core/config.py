@@ -290,7 +290,7 @@ class Settings(BaseSettings):
         llm_model_text: The model for every other step. Optional for now,
             like `llm_provider`.
         llm_timeout_seconds: How long one model call may take. Optional, the
-            default is 60. Must be larger than 0.
+            default is 180. Must be larger than 0.
         google_cloud_project: The id of the Google Cloud project that runs the
             AI models. Needed only with the provider `vertex_gemini`. It is no
             password, but it is kept like one, so no log line shows it.
@@ -425,7 +425,9 @@ class Settings(BaseSettings):
     llm_provider: Literal["vertex_gemini", "fake"] | None = None
     llm_model_vision: str | None = None
     llm_model_text: str | None = None
-    llm_timeout_seconds: int = Field(default=60, gt=0)
+    # Reading 10 full pages took 36 seconds, and their translation is estimated
+    # at 71 (MEMORY D-340). The embedding model uses the same limit.
+    llm_timeout_seconds: int = Field(default=180, gt=0)
     # Only the provider `vertex_gemini` needs them, but a wrong value stops the
     # start always. `SecretStr` shows `**********` when printed.
     google_cloud_project: SecretStr | None = None

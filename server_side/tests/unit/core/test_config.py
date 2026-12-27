@@ -2086,7 +2086,7 @@ def test_load_settings_needs_no_llm_settings(monkeypatch: pytest.MonkeyPatch) ->
     assert settings.llm_provider is None
     assert settings.llm_model_vision is None
     assert settings.llm_model_text is None
-    assert settings.llm_timeout_seconds == 60
+    assert settings.llm_timeout_seconds == 180
     # These two have a default, so no environment file must change (MEMORY D-339).
     assert settings.embedding_model == "gemini-embedding-001"
     assert settings.embedding_location == "europe-west4"
