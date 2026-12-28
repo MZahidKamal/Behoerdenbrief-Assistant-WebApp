@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.49
+**Document Version:** 1.50
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -957,7 +957,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 | Backend API | pytest + httpx | Every endpoint: success, validation errors, auth, permissions | Every push and PR |
 | Celery task | pytest (eager mode) | Tasks run synchronously: status transitions, retries, failure handling | Every push and PR |
 | Frontend unit / component | Vitest + RTL | Components, hooks, form validation | Every push and PR |
-| E2E | Playwright | Screens in a real browser with mocked services (MEMORY D-158); later full user and admin flows on the stack (T-358) | Every push and PR (`frontend-e2e` job, 3 shards); full stack: push to `main`, before deploy |
+| E2E | Playwright | Screens in a real browser with mocked services (MEMORY D-158); later full user and admin flows on the stack (T-358) | Every push and PR (`frontend-e2e` job, 4 shards); full stack: push to `main`, before deploy |
 | Visual regression | Playwright screenshots | Built pages, the Design System states they show and focus states against PNG baselines, light and dark, English and Bengali (RULES §10.4, MEMORY D-309) | Every push and PR (`visual` job) |
 | MCP | pytest + MCP client from the SDK | Tools, resource and prompt over HTTP and stdio; token checks; no personal data | Every push and PR |
 | LLM / RAG evaluation | Separate script | Accuracy and authority recognition on real anonymised letters of all launch authorities | No (run manually) |
@@ -1031,7 +1031,8 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 
 - No real LLM, email, push, Stripe or crawling calls in backend automated tests.
 - Test data uses invented names and addresses; never real letters.
-- Allure results of each CI run stored as an artifact (RULES §10.3).
+- Allure results of each CI run stored as artifacts, one per shard (RULES §10.3).
+- **Shards:** the CI runs these tests in three parts at the same time (§13.3). `pytest --shard 2/3` collects all tests and keeps the files of one part (`tests/support/suite_shards.py`); without the option every test runs. A test file is never divided. Each shard calculates the same split from the collected tests: a test that uses the TestDB or the test Redis counts more than another one, and the heaviest file goes first to the lightest shard. No list of times is stored. `scripts/check_test_shards.py` compares the result files of all shards and fails when a test is missing, ran twice or did not pass (MEMORY D-163). Locally, shards run one after the other, because they share one TestDB.
 - Coverage target and naming conventions: RULES.md.
 
 ### 9.3 Frontend
@@ -1333,26 +1334,41 @@ Workflow files in `.github/workflows/`. Branch strategy and pull request rules: 
 
 ```
 ci.yml — on every pull request to main and every push to main:
-  backend job (runs in server_side/):
-    reserve the local Supabase ports 54320–54329 on the runner (MEMORY K-93)
-    → uv sync --locked
+  every checkout step has its own limit of 3 minutes
+  backend-checks job (runs in server_side/, in parallel with the other jobs; 10 minutes;
+      no database, no Redis):
+    uv sync --locked
     → pip-audit on all packages of uv.lock (fails on any known vulnerability)
     → ruff check → ruff format --check → mypy
     → check the task progress view (docs/TASK.md fits docs/TASKS.md, RULES §11.4)
-    → supabase db start (pinned Supabase CLI) → create TestDB
-    → Redis service container (same image version as docker-compose.yml);
-      TEST_REDIS_URL names its database 15
-    → pytest: all tests in one run (unit, API, Celery tasks, integration; migrations applied first), coverage ≥ 80 %
-    → Allure results uploaded as artifact (also when tests fail; kept 14 days)
+  backend-tests job (runs in server_side/, 3 shards at the same time, 15 minutes each;
+      a failed shard does not stop the others, MEMORY D-163):
+    reserve the local Supabase ports 54320–54329 on the runner (MEMORY K-93)
+    → uv sync --locked
+    → supabase db start (pinned Supabase CLI) → create TestDB; each shard has its own
+    → Redis service container (same image version as docker-compose.yml), one per
+      shard; TEST_REDIS_URL names its database 15
+    → pytest --shard <n>/<total>: the test files of this shard (§9.2), migrations
+      applied first, no coverage limit here
+    → Allure results uploaded, one artifact per shard (allure-results-<n>; also when
+      tests fail; kept 14 days)
+    → list of the tests and coverage file uploaded (backend-shard-<n>)
+  backend job (after backend-checks and backend-tests, always; 5 minutes):
+    fail unless both ended with exactly `success` (MEMORY D-163)
+    → download the lists and coverage files of all shards
+    → check_test_shards.py: fail unless every collected test ran in exactly one shard;
+      prints the number of all tests
+    → combine the coverage of all shards, fail below 80 %
   frontend-checks job (runs in client_side/, in parallel with the other jobs; 10 minutes):
     npm ci → npm audit --audit-level=high → eslint → next typegen → tsc --noEmit
     → vitest with coverage ≥ 70 % → next build (no NEXT_PUBLIC_* values needed)
     → uv sync --locked (server_side/) → regenerate API types from OpenAPI
     → fail if openapi.json or schema.d.ts changed
-  frontend-e2e job (runs in client_side/, 3 shards at the same time, 10 minutes each;
-      default number of workers, no retries; a failed shard does not stop the others, MEMORY D-325):
+  frontend-e2e job (runs in client_side/, 4 shards at the same time, 15 minutes each;
+      default number of workers, no retries; a failed shard does not stop the others,
+      MEMORY D-325, D-163):
     npm ci → install the Chromium headless shell (cached)
-    → Playwright E2E, one third of the tests (own build with invented public values)
+    → Playwright E2E, one quarter of the tests (own build with invented public values)
     → report and results uploaded on failure, one artifact per shard, 7 days
   frontend job (after frontend-checks and frontend-e2e, always; 5 minutes; no checkout):
     fail unless both ended with exactly `success` (MEMORY D-325)
@@ -1395,10 +1411,12 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 
 **Rules**
 
-- A pull request into `main` can be merged only when the jobs `backend`, `frontend` and `docker` of `ci.yml` are green and the branch is up to date with `main` (branch ruleset `main`, MEMORY D-154). `frontend` stands for `frontend-checks` and `frontend-e2e`: it always runs and is green only if both succeeded (MEMORY D-325). `visual` is not a required check.
+- A pull request into `main` can be merged only when the jobs `backend`, `frontend` and `docker` of `ci.yml` are green and the branch is up to date with `main` (branch ruleset `main`, MEMORY D-154). `frontend` stands for `frontend-checks` and `frontend-e2e`: it always runs and is green only if both succeeded (MEMORY D-325). `backend` stands for `backend-checks` and `backend-tests` in the same way, and it also proves that no test was lost and that the coverage is reached (MEMORY D-163). `visual` is not a required check.
+- The number of shards stands only in the `matrix` of `ci.yml`; the commands take the total from `strategy.job-total`.
 - Nothing is deployed if any check, E2E test or migration fails.
 - Because migrations run before the new code starts, every migration must be **backward-compatible** with the currently running version (add first, remove in a later release).
 - Allure and Playwright reports are kept as workflow artifacts.
+- One Allure report of all backend shards (PowerShell, with the GitHub and Allure command-line tools): `gh run download <run id> --pattern "allure-results-*" --dir allure-shards`, then `allure serve (Get-ChildItem allure-shards -Directory).FullName`. Allure takes several folders at once, so nothing is merged by hand. The report shows fewer results than pytest, with and without shards (MEMORY K-103).
 - The Redis image version in `docker-compose.yml` and in `ci.yml` (`services.redis.image`) is the same. Dependabot changes only the compose file, so a Redis update changes both files in one pull request (MEMORY D-180).
 
 ### 13.4 Health and operations
@@ -1583,3 +1601,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-28 | 1.47 | §3.2: Playwright image v1.66.1; §12.2: client image `node:26.15.1-trixie-slim` (MEMORY D-162) |
 | 2026-12-28 | 1.48 | §7.11: only `update_reply_preview` runs again when the model repeats a call (T-256, MEMORY D-348) |
 | 2026-12-28 | 1.49 | §11.1: the default prompt version of the reply chat is 2 (T-256, MEMORY D-348) |
+| 2026-12-28 | 1.50 | §9.1, §9.2, §13.3: the backend tests run in three shards with a proof that none is lost, the E2E tests in four; time limits; one Allure report of all shards (MEMORY D-163) |

@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.44
+**Document Version:** 0.45
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -361,7 +361,7 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 
 | Area | Minimum line coverage | Tool | Effect |
 |---|---|---|---|
-| Backend (`server_side/app`) | **80 %** | pytest-cov | CI fails below |
+| Backend (`server_side/app`) | **80 %** | pytest-cov | CI fails below; it counts all test shards together, in the job `backend` (MEMORY D-163) |
 | Frontend (`client_side`, without generated files) | **70 %** | Vitest coverage (V8) | CI fails below |
 
 ### 10.2 Rules
@@ -384,7 +384,7 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 | Parameters | A value that cannot be written as UTF-8 (half of a surrogate pair) stands inside the test, never in `parametrize`, because the report cannot store it; `tests/conftest.py` stops the run before the first test |
 | Steps | Longer tests (tasks, E2E) mark their main steps as Allure steps |
 | Attachments | Only test data that contains no personal data; Playwright adds a screenshot on failure |
-| CI | Allure results of each run are uploaded as a workflow artifact (ARCHITECTURE §13) |
+| CI | Allure results of each run are uploaded as workflow artifacts, one per test shard; how to make one report of all: ARCHITECTURE §13.3 |
 
 ### 10.4 Visual regression
 
@@ -418,7 +418,7 @@ The depth of the tests follows the risk of the task (MEMORY D-320):
 ### 11.1 Branches
 
 - `main` is always deployable and protected: changes only through pull requests with green CI. GitHub enforces this with the branch ruleset `main`: required checks `backend`, `frontend` and `docker` (GitHub Actions), branch up to date with `main`, squash merge only, no force push, no deletion, no bypass (MEMORY D-154).
-- If a job in `ci.yml` is renamed, removed or added, the developer changes the required checks of the ruleset before that pull request is merged; otherwise the old name waits forever and blocks every merge (MEMORY D-154). Exception: a job that `frontend` needs (`needs` and its result check in `ci.yml`) is covered by the required check `frontend` and needs no change of the ruleset; a new frontend job is added in both places (MEMORY D-325). `visual` is not a required check.
+- If a job in `ci.yml` is renamed, removed or added, the developer changes the required checks of the ruleset before that pull request is merged; otherwise the old name waits forever and blocks every merge (MEMORY D-154). Exception: a job that `backend` or `frontend` needs (`needs` and its result check in `ci.yml`) is covered by this required check and needs no change of the ruleset; a new backend or frontend job is added in both places (MEMORY D-163, D-325). `visual` is not a required check.
 - One short-lived branch per task or package: **`<type>/<task id>-<short-description>`**, e.g. `feat/T-012-letter-upload` (task ids from TASKS.md). A package names all its task ids, e.g. `feat/T-454-T-451-footer-and-aurora`.
 - The assistant does all Git and GitHub work: creates the branch, commits, pushes, opens the pull request, squash-merges it after the developer's review, checks the merge on GitHub, updates `main` and deletes the branch. **Which of these steps the developer approves by name: §1.2** (MEMORY D-115, D-320).
 - Exception: Dependabot opens its own branches (`dependabot/…`) and pull requests; their titles follow §11.2 through the prefixes in `.github/dependabot.yml`. They are reviewed and squash-merged like any other pull request, only with green CI. If a Docker update changes Python, Node.js or uv, the same version in `ci.yml` is changed in the same pull request (MEMORY D-153).
@@ -491,3 +491,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-26 | 0.42 | §6: the temperature of a step is a named constant and no setting (T-221, MEMORY D-334) |
 | 2026-12-27 | 0.43 | §6: the recorder of the tool-calling loop is the second exception, and every token row says whether its counts are complete (T-165, T-166, MEMORY D-343) |
 | 2026-12-28 | 0.44 | §10.4: Playwright image v1.66.1 (MEMORY D-162) |
+| 2026-12-28 | 0.45 | §10.1, §10.3: coverage and Allure results of the backend test shards; §11.1: `backend` covers the jobs that it needs, like `frontend` (MEMORY D-163) |

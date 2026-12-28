@@ -118,6 +118,9 @@ from tests.support.report_parameters import (  # noqa: E402
 )
 from tests.support.worker_runtime import empty_test_database  # noqa: E402
 
+# Adds the option `--shard`, with which the CI divides the tests (MEMORY D-163).
+pytest_plugins = ["tests.support.suite_shards"]
+
 # The name from T-033 and ARCHITECTURE §9.2.
 TEST_DATABASE_NAME = "behoerdenbrief_assistant_webapp_testdb"
 
