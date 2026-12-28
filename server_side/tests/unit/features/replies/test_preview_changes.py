@@ -7,6 +7,7 @@ The model names the exact old text, so every other sentence must stay word for w
 import random
 import re
 import unicodedata
+from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -22,7 +23,12 @@ from app.features.replies.preview_change_forms import (
     PreviewChangeList,
     UpdateReplyPreviewToolInput,
 )
-from app.features.replies.preview_changes import ChangedPreview, apply_preview_changes
+from app.features.replies.preview_changes import (
+    ChangedPreview,
+    PreviewDifference,
+    apply_preview_changes,
+    compare_previews,
+)
 
 pytestmark = [allure.feature("replies")]
 
@@ -832,11 +838,7 @@ def _split_simply(text: str) -> list[str]:
     return [part.strip() for part in re.findall(r"[^।?!]+[।?!]", text)]
 
 
-@pytest.mark.parametrize("seed", range(RANDOM_CASE_COUNT))
-def test_random_changes_touch_only_what_they_name(seed: int) -> None:
-    allure.dynamic.story(CHANGE_STORY)
-    case = _build_random_case(seed)
-
+def _apply_random_case(case: RandomCase) -> ChangedPreview:
     result = change_preview(
         case.stored,
         case.questions,
@@ -851,6 +853,16 @@ def test_random_changes_touch_only_what_they_name(seed: int) -> None:
     )
 
     assert isinstance(result, ChangedPreview), result
+    return result
+
+
+@pytest.mark.parametrize("seed", range(RANDOM_CASE_COUNT))
+def test_random_changes_touch_only_what_they_name(seed: int) -> None:
+    allure.dynamic.story(CHANGE_STORY)
+    case = _build_random_case(seed)
+
+    result = _apply_random_case(case)
+
     purpose_text, content_text, attachment_text = re.split(
         r"\n(?=বিষয়বস্তু:|সংযুক্তি:)", result.preview_text
     )
@@ -871,6 +883,80 @@ def test_random_changes_touch_only_what_they_name(seed: int) -> None:
         *(question for question in case.questions if question not in case.answered),
         "নতুন প্রশ্ন?",
     )
+
+
+@pytest.mark.parametrize("seed", range(RANDOM_CASE_COUNT))
+def test_random_difference_leads_from_the_old_to_the_new_preview(seed: int) -> None:
+    allure.dynamic.story("RAG §7.1")
+    case = _build_random_case(seed)
+    result = _apply_random_case(case)
+
+    difference = compare_previews(
+        ChangedPreview(preview_text=case.stored, open_questions=case.questions), result
+    )
+
+    # The old sentences without the removed ones and with the new ones.
+    old_sentences = Counter([*case.purpose, *case.content])
+    old_sentences.subtract(difference.removed_sentences)
+    old_sentences.update(difference.new_sentences)
+    new_text = result.preview_text.partition("\nসংযুক্তি:")[0]
+    assert +old_sentences == Counter(
+        sentence
+        for section in new_text.split("\nবিষয়বস্তু:")
+        for sentence in _split_simply(section)
+    )
+    assert min(old_sentences.values()) >= 0
+    # And nothing more than that: no unchanged sentence is listed.
+    assert list(difference.removed_sentences) == [
+        text for text in case.content if text in case.replaced + case.removed
+    ]
+    assert list(difference.new_sentences) == [
+        *(f"বদল {text}" for text in case.content if text in case.replaced),
+        *case.added,
+    ]
+    assert list(difference.new_attachments) == case.added_papers
+    assert sorted(difference.removed_attachments) == sorted(case.removed_papers)
+    assert difference.new_questions == ("নতুন প্রশ্ন?",)
+
+
+def _compare_texts(old_text: str, new_text: str) -> PreviewDifference:
+    return compare_previews(
+        ChangedPreview(preview_text=old_text, open_questions=()),
+        ChangedPreview(preview_text=new_text, open_questions=()),
+    )
+
+
+def test_same_preview_has_no_difference() -> None:
+    allure.dynamic.story("RAG §7.1")
+
+    for preview_text in ("", PREVIEW):
+        difference = _compare_texts(preview_text, preview_text)
+        assert not any(vars(difference).values())
+
+
+def test_moved_sentence_is_removed_and_new() -> None:
+    allure.dynamic.story("RAG §7.1")
+
+    difference = _compare_texts("বিষয়বস্তু: ক। খ। গ।", "বিষয়বস্তু: খ। গ। ক।")
+
+    assert difference.new_sentences == ("ক।",)
+    assert difference.removed_sentences == ("ক।",)
+
+
+def test_word_for_no_attachment_is_never_a_difference() -> None:
+    allure.dynamic.story("RAG §7.1")
+    without_papers = "বিষয়বস্তু: ক।\nসংযুক্তি: নেই"
+    with_paper = "বিষয়বস্তু: ক।\nসংযুক্তি:\n- Mietvertrag"
+
+    added = _compare_texts(without_papers, with_paper)
+    removed = _compare_texts(with_paper, without_papers)
+
+    assert (added.new_attachments, added.removed_attachments) == (("Mietvertrag",), ())
+    assert (removed.new_attachments, removed.removed_attachments) == (
+        (),
+        ("Mietvertrag",),
+    )
+    assert added.new_sentences + removed.new_sentences == ()
 
 
 def test_random_changes_have_every_rare_case() -> None:

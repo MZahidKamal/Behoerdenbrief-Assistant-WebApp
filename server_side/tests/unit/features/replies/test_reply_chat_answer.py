@@ -174,6 +174,57 @@ async def test_too_long_chat_answer_is_cut_at_a_word_end(
     assert vars(record).get("kept_length") == 59
 
 
+@pytest.mark.parametrize("has_new_preview", [False, True])
+@pytest.mark.parametrize(
+    "answer_text",
+    ["", "Nur Deutsch", "সাধারণত ডাকযোগে কাগজ পাঠানো যায়।", "ফি 1.112,00 €।"],
+    ids=["empty", "german", "invented_rule", "longer_number"],
+)
+async def test_nothing_found_always_gives_our_own_text(
+    answer_text: str, has_new_preview: bool
+) -> None:
+    allure.dynamic.story(CHECK_STORY)
+
+    result = await read_reply_chat_answer(
+        answer_text=answer_text,
+        answer_basis="not_found",
+        has_new_preview=has_new_preview,
+    )
+
+    assert result.answer_text == (
+        "এই প্রশ্নের উত্তর আপনার চিঠিতে বা আমাদের সরকারি তথ্যে পাওয়া যায়নি। "
+        "নিশ্চিত হতে সরাসরি কর্তৃপক্ষের কাছে জিজ্ঞেস করুন।"
+    )
+
+
+async def test_help_in_danger_to_life_is_never_hidden_by_a_wrong_basis() -> None:
+    allure.dynamic.story("RAG §7.4")
+    help_text = "এখনই ১১২ নম্বরে ফোন করুন।"
+
+    result = await read_reply_chat_answer(
+        answer_text=help_text, answer_basis="not_found"
+    )
+
+    assert result.answer_text == help_text
+
+
+@pytest.mark.parametrize("answer_text", ["", " \n\u200d"], ids=["empty", "invisible"])
+async def test_text_can_only_be_empty_beside_a_new_preview(answer_text: str) -> None:
+    allure.dynamic.story(CHECK_STORY)
+
+    with_change = await read_reply_chat_answer(
+        answer_text=answer_text, has_new_preview=True
+    )
+    problem = await find_answer_problem(read_reply_chat_answer(answer_text=answer_text))
+    german_problem = await find_answer_problem(
+        read_reply_chat_answer(answer_text="Nur Deutsch", has_new_preview=True)
+    )
+
+    assert with_change.answer_text == ""
+    assert problem == LlmAnswerProblem.MISSING_TEXT
+    assert german_problem == LlmAnswerProblem.NOT_BENGALI
+
+
 @pytest.mark.parametrize(
     ("basis_text", "expected_basis"),
     [
@@ -292,7 +343,9 @@ def test_random_bases_and_ids_give_the_same_as_a_simple_model() -> None:
 
         actual: object
         try:
-            actual = check_chat_answer(answer, known_ids).used_knowledge_ids
+            actual = check_chat_answer(
+                answer, known_ids, has_new_preview=False
+            ).used_knowledge_ids
         except LlmAnswerInvalidError as error:
             actual = error.problem
         assert actual == expected, f"round {round_number}"

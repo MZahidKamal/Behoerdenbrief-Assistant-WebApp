@@ -243,7 +243,9 @@ class ReplyChatAnswerResult(HiddenValuesModel):
     """The checked answer of a chat. Both chats of a letter use it.
 
     Attributes:
-        answer_text: The answer in Bengali.
+        answer_text: The answer in Bengali, without the list of what has changed.
+            Only together with a new preview, it can be empty. The user gets the text
+            of `build_complete_answer_text`, never this one alone.
         answer_basis: What the answer is based on.
         used_knowledge_ids: The chunks behind the answer. Filled exactly when
             the basis is `official_sources` or `both`.

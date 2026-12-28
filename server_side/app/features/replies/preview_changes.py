@@ -17,6 +17,7 @@ import re
 import unicodedata
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
+from difflib import SequenceMatcher
 from typing import Final
 
 from app.features.letters.answer_checks import collapse_spaces, has_visible_text
@@ -72,6 +73,20 @@ class ChangedPreview:
 
     preview_text: str
     open_questions: tuple[str, ...]
+
+
+@dataclass(frozen=True, kw_only=True, repr=False)
+class PreviewDifference:
+    """What a reader of the preview finds as new or gone.
+
+    A replaced sentence is in both lists: with its new and with its old text.
+    """
+
+    new_sentences: tuple[str, ...]
+    removed_sentences: tuple[str, ...]
+    new_attachments: tuple[str, ...]
+    removed_attachments: tuple[str, ...]
+    new_questions: tuple[str, ...]
 
 
 @dataclass(kw_only=True, repr=False)
@@ -139,6 +154,71 @@ def apply_preview_changes(
             RefusedPreviewChange(change_list=None, position=None, reason=whole_problem),
         )
     return ChangedPreview(preview_text=new_text, open_questions=questions)
+
+
+def compare_previews(old: ChangedPreview, new: ChangedPreview) -> PreviewDifference:
+    """Find what really differs between two versions of a preview.
+
+    The calls of the model do not matter: a sentence that was sent again unchanged, or
+    changed twice, appears correctly.
+
+    Args:
+        old: The version that the model got.
+        new: The version after all accepted calls.
+
+    Returns:
+        Each text word for word, without the word for "no attachment". A sentence that
+        stands at another place now is removed and new. A question that is gone is not
+        listed: only an answer of the user takes it away.
+    """
+    old_lines = _read_lines(old.preview_text)
+    new_lines = _read_lines(new.preview_text)
+    new_sentences, removed_sentences = _compare_texts(
+        _list_sentences(old_lines), _list_sentences(new_lines)
+    )
+    new_attachments, removed_attachments = _compare_texts(
+        _list_attachments(old_lines), _list_attachments(new_lines)
+    )
+    old_question_keys = {_make_key(question) for question in old.open_questions}
+    return PreviewDifference(
+        new_sentences=new_sentences,
+        removed_sentences=removed_sentences,
+        new_attachments=new_attachments,
+        removed_attachments=removed_attachments,
+        new_questions=tuple(
+            question
+            for question in new.open_questions
+            if _make_key(question) not in old_question_keys
+        ),
+    )
+
+
+def _list_sentences(lines: Iterable[_Line]) -> list[_Sentence]:
+    return [
+        sentence
+        for line in lines
+        if line.section != PreviewSection.ATTACHMENTS
+        for sentence in line.sentences
+    ]
+
+
+def _compare_texts(
+    old: Sequence[_Sentence], new: Sequence[_Sentence]
+) -> tuple[tuple[str, ...], tuple[str, ...]]:
+    # First the new texts, then the removed ones.
+    matcher = SequenceMatcher(
+        None,
+        [_make_key(item.text) for item in old],
+        [_make_key(item.text) for item in new],
+        autojunk=False,
+    )
+    new_texts: list[str] = []
+    removed_texts: list[str] = []
+    for kind, old_start, old_end, new_start, new_end in matcher.get_opcodes():
+        if kind != "equal":
+            removed_texts += [item.text for item in old[old_start:old_end]]
+            new_texts += [item.text for item in new[new_start:new_end]]
+    return tuple(new_texts), tuple(removed_texts)
 
 
 # --- reading ---

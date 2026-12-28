@@ -164,10 +164,13 @@ class ToolLoopResult[AnswerType]:
     Attributes:
         answer: The checked answer.
         tool_runs: Every tool that gave a result, in the order of the runs.
+        failed_tool_names: Our own name of every tool of the step that the model
+            called without getting a result, for example with a wrong input.
     """
 
     answer: AnswerType = field(repr=False)
     tool_runs: tuple[SuccessfulToolRun, ...]
+    failed_tool_names: frozenset[str]
 
 
 async def run_tool_calling_loop[AnswerType](
@@ -284,6 +287,7 @@ async def run_tool_calling_loop[AnswerType](
             return ToolLoopResult(
                 answer=cast(AnswerType, client_result.answer),
                 tool_runs=successful_runs,
+                failed_tool_names=frozenset(tool_runner.failed_tool_names),
             )
 
         # Every call before the last one has failed.
@@ -368,6 +372,7 @@ class _ToolRunner:
     runs_by_call: dict[tuple[str, str], SuccessfulToolRun] = field(
         default_factory=dict, repr=False
     )
+    failed_tool_names: set[str] = field(default_factory=set)
     result_characters: int = 0
 
     async def run_tools(
@@ -393,6 +398,13 @@ class _ToolRunner:
             run_results += [
                 ToolRunResult(output=None, error_code=ToolErrorCode.INVALID_TOOL_INPUT)
             ] * refused_count
+            refused_tools = (
+                self.step_tools.find_tool(tool_call.tool_name)
+                for tool_call in tool_calls[MAX_TOOL_RUNS_PER_ANSWER:]
+            )
+            self.failed_tool_names |= {
+                tool.name for tool in refused_tools if tool is not None
+            }
 
         tool_results = tuple(
             LlmToolResult(
@@ -448,6 +460,8 @@ class _ToolRunner:
             error_code=run_result.error_code,
             duration_milliseconds=_count_milliseconds(start_time),
         )
+        if tool is not None and run_result.output is None:
+            self.failed_tool_names.add(tool.name)
         if tool is not None and run_result.output is not None:
             successful_run = SuccessfulToolRun(
                 tool_name=tool.name, output=run_result.output

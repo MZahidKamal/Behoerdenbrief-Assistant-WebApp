@@ -329,16 +329,17 @@ def _answer(
     basis: str = "letter",
     used_ids: Sequence[UUID] = (),
     *,
+    answer_text: str = ANSWER_TEXT,
     while_working: WhileWorking | None = None,
 ) -> ModelStep:
-    answer_text = json.dumps(
+    complete_answer = json.dumps(
         {
-            "answer_text": ANSWER_TEXT,
+            "answer_text": answer_text,
             "answer_basis": basis,
             "used_knowledge_ids": [str(chunk_id) for chunk_id in used_ids],
         }
     )
-    return replace(give_answer(answer_text), while_working=while_working)
+    return replace(give_answer(complete_answer), while_working=while_working)
 
 
 def _search(call_id: str = "search") -> ModelStep:
@@ -472,6 +473,11 @@ def test_answer_not_found_is_saved_without_a_source(
     answer = chat_case.read_answer()
     assert (answer.processing_status, answer.answer_basis) == ("ready", "not_found")
     assert answer.source_references == []
+    # Our own text is stored, not the text of the model.
+    assert read_message_text(answer) == (
+        "এই প্রশ্নের উত্তর আপনার চিঠিতে বা আমাদের সরকারি তথ্যে পাওয়া যায়নি। "
+        "নিশ্চিত হতে সরাসরি কর্তৃপক্ষের কাছে জিজ্ঞেস করুন।"
+    )
 
 
 def test_answer_saves_the_changes_of_two_calls_together(
@@ -500,6 +506,13 @@ def test_answer_saves_the_changes_of_two_calls_together(
     # Assert
     answer = chat_case.read_answer()
     assert (answer.processing_status, answer.preview_was_updated) == ("ready", True)
+    # One list for both calls. The answered question is not in it.
+    assert read_message_text(answer) == (
+        f"{ANSWER_TEXT}\n\n"
+        "আপনার উত্তরে যা বদলেছে:\n"
+        f"নতুন লেখা:\n- {INCOME_SENTENCE}\n- সংযুক্তি: Lohnabrechnung\n"
+        f"বাদ দেওয়া লেখা:\n- {PAPER_SENTENCE}"
+    )
     preview_text, open_questions, changed_at = chat_case.read_preview()
     assert preview_text == NEW_PREVIEW_TEXT.replace(
         "সংযুক্তি: নেই", "সংযুক্তি:\n- Lohnabrechnung"
@@ -551,8 +564,55 @@ def test_answer_saves_what_all_accepted_calls_have_changed(
     assert chat_case.read_preview()[0] == PREVIEW_TEXT.replace(
         PAPER_SENTENCE, " ".join(expected_sentences or [PAPER_SENTENCE])
     )
+    # The stored text tells the same as the stored preview.
+    expected_part = "আপনার উত্তরে কিছু বদলানো হয়নি।"
+    if expected_sentences:
+        new_lines = "".join(f"- {sentence}\n" for sentence in expected_sentences)
+        expected_part = (
+            f"আপনার উত্তরে যা বদলেছে:\nনতুন লেখা:\n{new_lines}"
+            f"বাদ দেওয়া লেখা:\n- {PAPER_SENTENCE}"
+        )
+    assert read_message_text(answer) == f"{ANSWER_TEXT}\n\n{expected_part}"
     # Every call runs and is recorded, also the repeated one.
     assert len(chat_case.read_tool_rows()) == len(changes)
+
+
+def test_empty_text_of_the_model_is_saved_only_beside_a_change(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(ANSWER_STORY)
+
+    # Act: the first empty answer has no change, so the model is asked again.
+    model = _run_task(
+        chat_case,
+        monkeypatch,
+        [_answer(answer_text=""), _change_preview(), _answer(answer_text="")],
+    )
+
+    # Assert: the reader sees only our own list.
+    answer = chat_case.read_answer()
+    assert (answer.processing_status, answer.preview_was_updated) == ("ready", True)
+    assert read_message_text(answer) == (
+        "আপনার উত্তরে যা বদলেছে:\n"
+        f"নতুন লেখা:\n- {INCOME_SENTENCE}\n"
+        f"বাদ দেওয়া লেখা:\n- {PAPER_SENTENCE}"
+    )
+    assert len(model.requests) == 3
+
+
+def test_call_with_a_wrong_form_tells_that_nothing_has_changed(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(PREVIEW_STORY)
+
+    _run_task(
+        chat_case, monkeypatch, [_change_preview({"unknown_field": ["x"]}), _answer()]
+    )
+
+    answer = chat_case.read_answer()
+    assert (answer.processing_status, answer.preview_was_updated) == ("ready", False)
+    assert read_message_text(answer) == f"{ANSWER_TEXT}\n\nআপনার উত্তরে কিছু বদলানো হয়নি।"
+    assert chat_case.read_preview()[0] == PREVIEW_TEXT
 
 
 def test_tool_gets_only_the_preview_of_the_letter_of_this_answer(

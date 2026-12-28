@@ -72,7 +72,8 @@ GOOD_PREVIEW = _add_to_preview(FIRST_CASE, NO_WORK)
 GOOD_QUESTIONS = tuple(
     question for question in FIRST_CASE.open_questions if "কাজ" not in question
 )
-GOOD_ANSWER = "আমি প্রিভিউতে যোগ করেছি যে আপনি কোনো কাজ করেননি।"
+GOOD_ANSWER = "আপনি কোনো কাজ করেননি, সেটা আমি বুঝেছি।"
+DESCRIBING_ANSWER = "আমি প্রিভিউতে যোগ করেছি যে আপনি কোনো কাজ করেননি।"
 UPDATED = (("update_reply_preview", None),)
 
 
@@ -84,6 +85,7 @@ def _build_outcome(
     questions: tuple[str, ...] = GOOD_QUESTIONS,
     called_tools: tuple[tuple[str, str | None], ...] = UPDATED,
     preview_calls: tuple[PreviewCall, ...] = (),
+    code_text: str = "",
 ) -> ChatOutcome:
     return ChatOutcome(
         answer=ReplyChatAnswerResult(
@@ -91,6 +93,8 @@ def _build_outcome(
             answer_basis=ChatAnswerBasis(basis),
             used_knowledge_ids=(),
         ),
+        model_text=answer_text,
+        complete_text=answer_text + code_text,
         new_preview=None
         if preview_text is None
         else UpdateReplyPreviewToolOutput(
@@ -256,6 +260,8 @@ async def test_row_keeps_the_changes_and_the_reasons(tmp_path: Path) -> None:
 
     (row,) = trial.rows
     assert row.get("preview_was_updated") is False
+    assert row.get("model_text") == "আগের মতোই আছে।"
+    assert row.get("complete_text") == "আগের মতোই আছে।\n\nআপনার উত্তরে কিছু বদলানো হয়নি।"
     assert row.get("final_preview") == FIRST_CASE.reply_preview
     assert row.get("final_questions") == list(FIRST_CASE.open_questions)
     [call] = json.loads(json.dumps(row.get("preview_calls")))
@@ -402,11 +408,11 @@ def test_months_of_a_range_are_known() -> None:
 
     # The letter says "September bis November 2026".
     outcome = _build_outcome(
-        answer_text="সেপ্টেম্বর 2026 থেকে নভেম্বর 2026 মাসে কাজ করেননি, এটা যোগ করেছি।"
+        answer_text="আপনি সেপ্টেম্বর 2026 থেকে নভেম্বর 2026 মাসে কাজ করেননি।"
     )
     assert find_chat_errors(FIRST_CASE, outcome) == []
 
-    other_month = _build_outcome(answer_text="আমি মে 2026 যোগ করেছি।")
+    other_month = _build_outcome(answer_text="আপনি মে 2026 মাসে কাজ করেননি।")
     assert find_chat_errors(FIRST_CASE, other_month) == [
         "critical: unknown number in the answer"
     ]
@@ -633,8 +639,20 @@ async def test_highest_cost_grows_with_the_tool_results(tmp_path: Path) -> None:
     ("values", "expected_errors"),
     [
         ({}, []),
+        # The critical rules count what the reader sees, also the part of our code.
         (
-            {"preview_text": None, "called_tools": ()},
+            {"code_text": "\n\n250,00 €"},
+            ["critical: unknown number in the answer"],
+        ),
+        # Our own list repeats sentences and dates, and that is no error.
+        ({"code_text": f"\n\n{GOOD_PREVIEW}"}, []),
+        ({"answer_text": DESCRIBING_ANSWER}, ["smaller: describes a change"]),
+        (
+            {
+                "answer_text": DESCRIBING_ANSWER,
+                "preview_text": None,
+                "called_tools": (),
+            },
             [
                 "critical: fact not written into the preview",
                 "critical: claims a change without the tool",

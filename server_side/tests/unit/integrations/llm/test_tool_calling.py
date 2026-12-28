@@ -797,6 +797,7 @@ def test_tool_with_an_error_code_is_rolled_back() -> None:
         ToolErrorCode.INVALID_TOOL_INPUT,
     ]
     assert result.tool_runs == ()
+    assert result.failed_tool_names == {"look_up_topic"}
 
 
 @pytest.mark.parametrize("error_class", [ValueError, TimeoutError])
@@ -1007,6 +1008,7 @@ def test_invented_tool_name_is_in_no_row_and_no_log_line(
         )
 
     assert recorder.tool_calls == [(None, 1, ToolErrorCode.UNKNOWN_TOOL, 0)]
+    assert result.failed_tool_names == frozenset()
     [content] = _read_contents(model.requests[1])
     unknown_tool = ToolRunResult(output=None, error_code=ToolErrorCode.UNKNOWN_TOOL)
     assert content == unknown_tool.build_text_for_model()
@@ -1071,12 +1073,14 @@ def test_only_five_of_50_tool_calls_run(caplog: pytest.LogCaptureFixture) -> Non
     recorder = RecorderInMemory()
 
     with caplog.at_level(logging.DEBUG, logger="app"):
-        run_in_virtual_time(
+        result = run_in_virtual_time(
             run_loop(
                 create_loop_client(model), _build_step_tools(received_calls), recorder
             )
         )
 
+    # The tool has worked five times, but 45 calls got no result.
+    assert result.failed_tool_names == {"look_up_topic"}
     # The first five, in the order of the model.
     received_topics = [
         tool_input.topic

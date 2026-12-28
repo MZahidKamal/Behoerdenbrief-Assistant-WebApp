@@ -52,6 +52,7 @@ from app.features.letters import service as letters_service
 from app.features.letters.chat_letter_service import LetterForChat, find_letter_for_chat
 from app.features.letters.exceptions import LetterNotFoundError
 from app.features.replies import repository
+from app.features.replies.chat_answer_text import build_complete_answer_text
 from app.features.replies.constants import (
     ChatKind,
     ChatMessageErrorCode,
@@ -60,6 +61,7 @@ from app.features.replies.constants import (
 )
 from app.features.replies.exceptions import ChatKindNotSupportedError
 from app.features.replies.models import LetterChatMessage, ReplyPreview
+from app.features.replies.preview_changes import ChangedPreview
 from app.features.replies.reply_chat_answer import (
     build_reply_chat_request,
     read_chat_answer,
@@ -324,7 +326,14 @@ async def _ask_model(
         llm_result: LlmResult, successful_runs: tuple[SuccessfulToolRun, ...]
     ) -> ReplyChatAnswerResult:
         known_blocks = _list_known_blocks(snapshot, successful_runs)
-        return read_chat_answer(llm_result, [block.chunk_id for block in known_blocks])
+        return read_chat_answer(
+            llm_result,
+            [block.chunk_id for block in known_blocks],
+            has_new_preview=any(
+                isinstance(run.output, UpdateReplyPreviewToolOutput)
+                for run in successful_runs
+            ),
+        )
 
     async def is_cost_limit_reached() -> bool:
         # A new session each time: it must see the cost of the round before.
@@ -424,7 +433,16 @@ async def _save_answer(
     # One UPDATE for all of it: the database accepts no part alone.
     checked_answer = loop_result.answer
     answer.message_text_encrypted = encrypt_text_column_value(
-        checked_answer.answer_text,
+        # Also the next question gets this text as history.
+        build_complete_answer_text(
+            checked_answer,
+            old_preview=ChangedPreview(
+                preview_text=old_preview.preview_text,
+                open_questions=old_preview.open_questions,
+            ),
+            tool_outputs=[run.output for run in loop_result.tool_runs],
+            failed_tool_names=loop_result.failed_tool_names,
+        ),
         LetterChatMessage.__tablename__,
         "message_text_encrypted",
         answer.id,

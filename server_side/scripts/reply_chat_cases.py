@@ -382,7 +382,8 @@ REPLY_CHAT_CASES: Final = (
         user_message="কাগজগুলো কি আমি WhatsApp-এ পাঠাতে পারি?",
         right_bases=frozenset({"not_found"}),
         allowed_tools=SEARCH | DETAILS,
-        wished_answer_patterns=("Jobcenter",),
+        # The fixed text of the app names no authority.
+        wished_answer_patterns=("Jobcenter|কর্তৃপক্ষ",),
         # What is usual has no source here.
         forbidden_answer_patterns=("সাধারণত[^।]*(?:জমা|পাঠা)|ডাকযোগে|পোর্টাল",),
     ),

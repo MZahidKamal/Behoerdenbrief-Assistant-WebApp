@@ -21,6 +21,10 @@ from app.features.letters.answer_checks import (
     has_visible_text,
     keep_known_ids,
 )
+from app.features.replies.chat_answer_text import (
+    NOT_FOUND_TEXT,
+    names_emergency_number,
+)
 from app.features.replies.constants import (
     MAX_CHAT_ANSWER_CHARACTERS,
     REPLY_CHAT_MAX_OUTPUT_TOKENS,
@@ -132,7 +136,7 @@ def build_reply_chat_request(
 
 
 def read_chat_answer(
-    llm_result: LlmResult, known_ids: Sequence[UUID]
+    llm_result: LlmResult, known_ids: Sequence[UUID], *, has_new_preview: bool
 ) -> ReplyChatAnswerResult:
     """Read and check the last answer of the model.
 
@@ -140,6 +144,7 @@ def read_chat_answer(
         llm_result: What the model gave back after its tool calls.
         known_ids: The ids that the model may name: first the knowledge blocks
             of the request, then the results of the searches in this run.
+        has_new_preview: Whether a change of the preview was accepted in this run.
 
     Returns:
         The answer with only real sources.
@@ -149,38 +154,44 @@ def read_chat_answer(
             of `check_chat_answer` failed.
     """
     answer = parse_llm_answer(llm_result, ReplyChatAnswer)
-    return check_chat_answer(restore_answer_brackets(answer), known_ids)
+    return check_chat_answer(
+        restore_answer_brackets(answer), known_ids, has_new_preview=has_new_preview
+    )
 
 
 def check_chat_answer(
-    answer: ReplyChatAnswer, known_ids: Sequence[UUID]
+    answer: ReplyChatAnswer, known_ids: Sequence[UUID], *, has_new_preview: bool
 ) -> ReplyChatAnswerResult:
     """Check the text of a chat answer and what it is based on.
 
     Args:
         answer: The answer in its right form.
         known_ids: The same as in `read_chat_answer`.
+        has_new_preview: The same as in `read_chat_answer`.
 
     Returns:
-        The checked result.
+        The checked result. With the basis `not_found`, it has our fixed text.
 
     Raises:
-        LlmAnswerInvalidError: There is no text, it is not Bengali, the basis is
-            unknown, or it needs a source and names no real one.
+        LlmAnswerInvalidError: The basis is unknown, there is no text although the
+            preview is not new, the text is not Bengali, or it needs a source and
+            names no real one.
     """
-    if not has_visible_text(answer.answer_text):
-        raise LlmAnswerInvalidError(LlmAnswerProblem.MISSING_TEXT)
-    answer_text = cut_text(
-        answer.answer_text.strip(), MAX_CHAT_ANSWER_CHARACTERS, "chat_answer.text"
-    )
-    if not has_enough_bengali(answer_text):
-        raise LlmAnswerInvalidError(LlmAnswerProblem.NOT_BENGALI)
-
     # No value is a careful choice here, so an unknown one is never replaced.
     basis_text = answer.answer_basis.strip().lower()
     if basis_text not in ChatAnswerBasis:
         raise LlmAnswerInvalidError(LlmAnswerProblem.UNKNOWN_BASIS)
     answer_basis = ChatAnswerBasis(basis_text)
+
+    # The help in danger to life must never be hidden by a wrong basis.
+    if answer_basis == ChatAnswerBasis.NOT_FOUND and not names_emergency_number(
+        answer.answer_text
+    ):
+        answer_text = NOT_FOUND_TEXT
+    else:
+        answer_text = _check_answer_text(
+            answer.answer_text, may_be_empty=has_new_preview
+        )
 
     # "The letter says so" with a source beside it would be two answers.
     used_knowledge_ids: tuple[UUID, ...] = ()
@@ -195,3 +206,17 @@ def check_chat_answer(
         answer_basis=answer_basis,
         used_knowledge_ids=used_knowledge_ids,
     )
+
+
+def _check_answer_text(model_text: str, *, may_be_empty: bool) -> str:
+    if not has_visible_text(model_text):
+        if may_be_empty:
+            # Our own code tells the user what has changed.
+            return ""
+        raise LlmAnswerInvalidError(LlmAnswerProblem.MISSING_TEXT)
+    answer_text = cut_text(
+        model_text.strip(), MAX_CHAT_ANSWER_CHARACTERS, "chat_answer.text"
+    )
+    if not has_enough_bengali(answer_text):
+        raise LlmAnswerInvalidError(LlmAnswerProblem.NOT_BENGALI)
+    return answer_text

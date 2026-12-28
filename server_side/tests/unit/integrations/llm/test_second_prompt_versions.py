@@ -64,8 +64,18 @@ def test_second_version_keeps_the_structure_and_the_safety_rules(
     safety_lines = _find_safety_lines(first_text)
     assert len(safety_lines) >= 3
     assert [line for line in safety_lines if line not in second_text] == []
-    first_output = first_text.partition("\n# Output\n")[2]
-    assert second_text.partition("\n# Output\n")[2] == first_output
+    first_output, second_output = (
+        text.partition("\n# Output\n")[2].splitlines()
+        for text in (first_text, second_text)
+    )
+    changed_lines = [line for line in first_output if line not in second_output]
+    if step == PromptStep.REPLY_CHAT_ANSWER:
+        # In version 2 our own code tells what has changed (T-256).
+        (changed_line,) = changed_lines
+        assert changed_line.startswith("- `answer_text`:")
+    else:
+        assert changed_lines == []
+    assert len(second_output) == len(first_output)
 
 
 def test_fixed_words_are_the_same_in_every_prompt() -> None:
@@ -165,7 +175,8 @@ def test_fixed_words_are_the_same_in_every_prompt() -> None:
                 '"until", "about" and "at least" are different things',
                 '"because" only when the reader has said so',
                 "never name this word in a list of changes",
-                "do not say what is usual in Germany",
+                "The app writes the text for this case",
+                "The app itself tells the reader what has changed",
                 "write nothing about local rules or other offices",
                 "promise nothing: not that a talk is confidential",
                 "Never call one when the new message is about danger to life",
@@ -174,7 +185,8 @@ def test_fixed_words_are_the_same_in_every_prompt() -> None:
                 "write the old value into `removed_values`",
                 "the new sentence has lost the `missing_values`",
                 "correct it and call the tool once more",
-                "only when no call of this answer gave `updated` true",
+                "Never describe a change of the preview in `answer_text`",
+                "it is empty only with `not_found`",
                 "`already_answered` true means",
             ],
         ),

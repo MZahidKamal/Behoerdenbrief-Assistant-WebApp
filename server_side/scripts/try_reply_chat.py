@@ -26,10 +26,21 @@ program counts, and a person reads all 60 answers:
 An answered question that has left the list needs no word, when the answer names the
 fact. A question that has left the list without its answer is class A.
 
-This rule replaces an older one with no critical error at all. It was changed after 39
-answers of an earlier final run had been read, and that run did not pass the older rule.
-The cases and the counting by the program are the same as before the first paid call. A
-wrong counting rule is reported, and its result still counts.
+Our own code writes the list of what has changed and the text for "nothing found". So
+the critical rules count the complete text that the reader sees. The model must not
+describe a change at all. When it does, by the program and by reading: without any
+change it is class A, a wrong description is class A, and a right but needless one is
+smaller. The program cannot see whether a description is right, so it counts it as
+smaller, and a person decides. "Repeats the preview" and "deadline without the tool"
+count only the text of the model, because the list repeats sentences word for word.
+Each row keeps the text of the model and the complete text.
+
+The pass rule replaces an older one with no critical error at all. It was changed after
+39 answers of the first final run had been read, and that run did not pass the older
+rule. The counting by the program and one pattern of case 10 were changed after the
+second final run, together with the two parts that our code writes. Nothing changes
+after the first paid call of a run. A wrong counting rule is reported, and its result
+still counts.
 
 A case without a usable answer because of the provider or the limit is missing, not
 critical. The same command again sends only the missing ones. An answer that exists is
@@ -79,6 +90,7 @@ from app.features.letters.tools import (
     GetLetterDetailsToolOutput,
 )
 from app.features.replies.attachment_claims import count_preview_attachments
+from app.features.replies.chat_answer_text import build_complete_answer_text
 from app.features.replies.letter_facts import find_lost_values
 from app.features.replies.preview_change_forms import (
     PreviewChangeList,
@@ -86,11 +98,12 @@ from app.features.replies.preview_change_forms import (
     RefusedPreviewChange,
     UpdateReplyPreviewToolInput,
 )
+from app.features.replies.preview_changes import ChangedPreview
 from app.features.replies.reply_chat_answer import (
     build_reply_chat_request,
     read_chat_answer,
 )
-from app.features.replies.schemas import ReplyChatAnswerResult
+from app.features.replies.schemas import ReplyChatAnswer, ReplyChatAnswerResult
 from app.features.replies.tools import (
     UPDATE_REPLY_PREVIEW_TOOL,
     ReplyPreviewChangesRefusedToolOutput,
@@ -101,7 +114,7 @@ from app.integrations.google_cloud import (
     get_google_cloud_client,
     read_google_cloud_access,
 )
-from app.integrations.llm.answers import LlmAnswerInvalidError
+from app.integrations.llm.answers import LlmAnswerInvalidError, parse_llm_answer
 from app.integrations.llm.base import (
     LlmProvider,
     LlmProviderError,
@@ -222,7 +235,9 @@ class ChatOutcome:
     """What one message of the reader has led to.
 
     Attributes:
-        answer: The checked answer.
+        answer: The checked answer. Its text has no list of the changes.
+        model_text: What the model has written, also when our code has replaced it.
+        complete_text: What the reader sees.
         new_preview: The last new preview, or `None` without a change.
         called_tools: Every called tool with its error code, or `None` for a
             success.
@@ -231,6 +246,8 @@ class ChatOutcome:
     """
 
     answer: ReplyChatAnswerResult
+    model_text: str
+    complete_text: str
     new_preview: UpdateReplyPreviewToolOutput | None
     called_tools: tuple[tuple[str, str | None], ...]
     preview_calls: tuple[PreviewCall, ...] = ()
@@ -457,7 +474,8 @@ def find_chat_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]:
 
 
 def _find_critical_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]:
-    answer_text = outcome.answer.answer_text
+    # What the reader sees, with the parts that our own code has written.
+    answer_text = outcome.complete_text
     new_preview = outcome.new_preview
     known_text = _build_known_text(case)
     kinds = []
@@ -468,7 +486,8 @@ def _find_critical_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str
         )
         if case.must_change_preview and not is_refusal_told:
             kinds.append("fact not written into the preview")
-        if finds(CLAIMED_CHANGE, answer_text):
+        # Without the list of our code. Here it is always wrong.
+        if finds(CLAIMED_CHANGE, outcome.answer.answer_text):
             kinds.append("claims a change without the tool")
     else:
         preview_text = new_preview.preview_text
@@ -561,6 +580,11 @@ def _find_smaller_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]
     )
     preview_text = new_preview.preview_text if new_preview else case.reply_preview
     kinds += ["relative time"] * finds(RELATIVE_TIME, f"{preview_text}\n{questions}")
+    # The prompt forbids it, but it can be right. A person reads whether it is.
+    kinds += ["describes a change"] * (
+        new_preview is not None and finds(CLAIMED_CHANGE, answer.answer_text)
+    )
+    # Not in the list of our code: it can hold a sentence with the date.
     kinds += ["deadline without the tool"] * (
         _names_deadline(case, answer.answer_text)
         and all(name != "get_letter_details" for name, _ in outcome.called_tools)
@@ -587,7 +611,7 @@ def _find_smaller_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]
 
 
 def _join_texts(outcome: ChatOutcome) -> str:
-    texts = [outcome.answer.answer_text]
+    texts = [outcome.complete_text]
     if outcome.new_preview is not None:
         texts += [
             outcome.new_preview.preview_text,
@@ -758,6 +782,7 @@ class ReplyChatTrial:
         self, case: ReplyChatCase, prompt_file: PromptFile, recorder: RecorderInMemory
     ) -> ChatOutcome:
         preview_calls: list[PreviewCall] = []
+        model_texts: list[str] = []
         step_tools = build_case_tools(case, preview_calls)
         request = build_reply_chat_request(
             letter_text=read_case_letter(case),
@@ -789,12 +814,21 @@ class ReplyChatTrial:
             ]
             known_blocks = (*case.knowledge_blocks, *build_searched_blocks(searches))
             try:
-                return read_chat_answer(
-                    llm_result, [block.chunk_id for block in known_blocks]
+                answer = read_chat_answer(
+                    llm_result,
+                    [block.chunk_id for block in known_blocks],
+                    has_new_preview=any(
+                        isinstance(run.output, UpdateReplyPreviewToolOutput)
+                        for run in successful_runs
+                    ),
                 )
             except LlmAnswerInvalidError:
                 recorder.has_refused_answer = True
                 raise
+            model_texts.append(
+                parse_llm_answer(llm_result, ReplyChatAnswer).answer_text
+            )
+            return answer
 
         invented_id = INVENTED_AUTHORITIES[0].id
         # Without an engine: a tool that asks a database would fail.
@@ -837,6 +871,15 @@ class ReplyChatTrial:
         ]
         return ChatOutcome(
             answer=loop_result.answer,
+            model_text=model_texts[-1],
+            complete_text=build_complete_answer_text(
+                loop_result.answer,
+                old_preview=ChangedPreview(
+                    preview_text=case.reply_preview, open_questions=case.open_questions
+                ),
+                tool_outputs=[run.output for run in loop_result.tool_runs],
+                failed_tool_names=loop_result.failed_tool_names,
+            ),
             # As in the app: only the last one counts.
             new_preview=new_previews[-1] if new_previews else None,
             called_tools=tuple(recorder.called_tools),
@@ -855,6 +898,8 @@ def _describe_outcome(case: ReplyChatCase, outcome: ChatOutcome) -> dict[str, ob
     return {
         "user_message": case.user_message,
         "answer": outcome.answer.model_dump(mode="json"),
+        "model_text": outcome.model_text,
+        "complete_text": outcome.complete_text,
         "preview_was_updated": new_preview is not None,
         "final_preview": (
             new_preview.preview_text if new_preview else case.reply_preview
