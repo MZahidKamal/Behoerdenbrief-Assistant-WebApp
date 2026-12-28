@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.46
+**Document Version:** 2.47
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -1686,6 +1686,27 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): retry by hand: at most 6 starts in total; failed calls: all incomplete, or all errors free; save: let the whole task run again.
 - Details: API_DESIGN §3.4, §4.6; ARCHITECTURE §7.11, §8, §11.1; RAG §7.8, §8.1; SECURITY §10, §10a.1; DATA_MODEL §3.4, §3.6; `test_repeated_save.py`, `test_letter_usage_limit.py`, `test_reply_chat_usage_limit.py`, `test_answer_chat_message.py`; TASKS T-219, T-250, T-256, T-264, T-275, T-330, T-374, T-375, T-382, T-416, T-466; MEMORY D-333, D-339, D-342 – D-345
 
+#### D-347 · 2026-12-28 · T-256: version 2 of the reply chat prompt is corrected and tried, but not active
+- Decision (reviewer): version 2 becomes active only after a trial without a critical error, by program and by reading. The last trial was not clean, so `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1 and the chat stays closed.
+- Corrected in version 2: no first preview by the tool; what stands in the preview stays; the newest statement of the reader counts; the exact names and outputs of the tools; the deadline of `get_letter_details` counts; the fixed Bengali words. Version 1 is unchanged.
+- First trial, 18 cases with invented letters, critical / smaller errors by program: version 1 11 / 7 in 18 answers; version 2 before the corrections 6 / 2 in 18; after the first correction 4 / 9 in 54; final text 1 / 9 in 54.
+- Final text, honest count: 2 critical errors in 54 answers. Case 12 lost a value of the old preview (by program), case 13 named a rule without a source (by reading).
+- The counting rules were changed after answers had been read. Most became stricter, some looser. Without the changes to the cases 10 and 12, the final text has 4 critical errors by program and not 1.
+- Decision (reviewer), check in the tool: `update_reply_preview` compares the stored preview with the new text. Every date, amount and other number must still be there, compared by value and not by spelling. A value that the reader wants to have removed or replaced is named in the new input field `removed_values`.
+- When a value is missing and not named, the output is `"updated": false` with `missing_values`. It is a class of its own, so it is never saved as a preview and `preview_was_updated` stays false. It is no error code, so there is no migration. The limits of the loop are unchanged.
+- Second trial with this check, 8 cases that change the preview, two rounds: 0 critical errors by program in 16 answers. Then case 12 two more times: critical by program both times, because the model wrote "11.2026" and the rule expects "November 2026". The date is the same, but the rules were fixed before this trial, so it counts.
+- By reading, one of the 16 answers (case 12) lost the sentence that the reader has received the letter. It has no number, so the check cannot find it.
+- The check refused nothing in the 18 answers, so only tests with a scripted model prove how the chat goes on after a refusal.
+- Known limits of the check: a lost word or sentence without a number, for example "Wohngeld"; a value that stands several times and is lost only once.
+- Seen by reading, smaller: case 16 adds "confidential" without a source (3 of 3 answers); case 10 says once that local rules can differ, without a source.
+- Measured, final text, median / largest for one question: 2 / 4 calls, 9,066 / 16,297 units, 0.015 / 0.027 EUR, 3.8 / 48.7 seconds. The letters are short and invented. The largest answer of the second trial had 16,525 units.
+- Cost of all runs together: 317 calls, 2.35 EUR of the approved 2.50 EUR.
+- Active is not the same as live: before the launch, T-354 repeats the trial with counting rules that are fixed before the first call.
+- Tested without a real call: 9 of 9 mutations were caught, 8 for the check and 1 for an answer that another start has made `ready`.
+- Reason: Rules in the task prompt. The letter goes to an authority, so a lost amount or date can harm the user.
+- Alternatives (all not chosen): activate with one known critical error; a third free correction of the prompt.
+- Details: RAG §7.1, §7.3, §7.8, §11; `letter_facts.py`, `tools.py` (`replies`), `scripts/try_reply_chat.py`, `test_lost_preview_values.py`, `test_answer_chat_message.py`; TASKS T-256, T-330, T-354, T-382, T-419; MEMORY D-337, D-341, D-344 – D-346
+
 ### 2.5 API (D-080 – D-089)
 
 #### D-080 · 2026-11-19 · API conventions
@@ -3123,3 +3144,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-27 | 2.44 | D-345 (the reply chat, from the question to the saved answer, T-255 – T-258) |
 | 2026-12-28 | 2.45 | D-346 (a paid chat answer is not lost, and one letter has a usage limit, T-466) |
 | 2026-12-28 | 2.46 | D-346: a save takes at most 48 seconds, the run ends directly after the save, how high the limit must be after T-330 (T-466) |
+| 2026-12-28 | 2.47 | D-347 (version 2 of the reply chat prompt is corrected and tried, but not active; `update_reply_preview` refuses a text that has lost a number, T-256) |
