@@ -57,10 +57,13 @@ class WorkStopReason(StrEnum):
     OTHER_RUN = "other_run"
     # The content of the row changed while the work ran, so its result is old.
     CONTENT_CHANGED = "content_changed"
+    # The service has saved and committed its result itself, in a session of
+    # its own. The session of the work is not needed any more.
+    RESULT_SAVED = "result_saved"
 
 
 class BackgroundWorkStoppedError(Exception):
-    """This run has nothing to do or to save, and that is no problem.
+    """This run has nothing more to do or to save, and that is no problem.
 
     It rolls the step back. The task then ends without an error.
 

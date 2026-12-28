@@ -286,7 +286,7 @@ def _end_failed_work(
 
 
 def _log_stopped_work(reason: WorkStopReason, log_fields: dict[str, object]) -> None:
-    logger.info(
-        "A background task had nothing to do or to save",
-        extra={**log_fields, "reason": reason},
-    )
+    message = "A background task had nothing to do or to save"
+    if reason == WorkStopReason.RESULT_SAVED:
+        message = "A background task has saved its result"
+    logger.info(message, extra={**log_fields, "reason": reason})

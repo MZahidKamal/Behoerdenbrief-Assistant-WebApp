@@ -35,7 +35,7 @@ from app.worker.background_tasks import create_background_task
 from app.worker.celery_app import celery_app
 from app.worker.task_base import get_worker_session_factory
 
-# For reading before the loop, and for every try to save after it, at most 44
+# For reading before the loop, and for every try to save after it, at most 48
 # seconds (`MAX_SAVE_SECONDS`). The loop ends by itself before, so its last error
 # is saved as the right code.
 CHAT_ANSWER_RESERVE_SECONDS: Final = 60

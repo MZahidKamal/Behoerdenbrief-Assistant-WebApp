@@ -20,7 +20,6 @@ has changed is never overwritten. No log line and no error holds a text
 """
 
 import asyncio
-import contextlib
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -170,8 +169,9 @@ async def answer_chat_message(
         tools: With what the answer is written.
 
     Raises:
-        BackgroundWorkStoppedError: The answer is gone or belongs to another
-            run. Also when this function has ended the answer as failed itself.
+        BackgroundWorkStoppedError: Always when an answer was saved or ended as
+            failed here, because nothing is left to do for the session of the
+            work. Also when the answer is gone or belongs to another run.
         ChatKindNotSupportedError: Nothing answers this chat yet.
         LlmStepFailedError: The model gave no usable answer.
         SaveFailedError: The answer is paid, but no try to save it worked.
@@ -207,15 +207,22 @@ async def answer_chat_message(
             await _save_failure(save_session, answer, error_code, database_session)
         return error_code
 
-    error_code = await save_in_own_transaction(tools.session_factory, save)
-    if error_code is not None:
-        logger.info(
-            "A chat answer ended without a text",
-            extra={"chat_message_id": str(chat_message_id), "error_code": error_code},
-        )
-        # No second run by itself: it would only cost money again. The user sees
-        # the code and decides.
-        raise BackgroundWorkStoppedError(WorkStopReason.WORK_ENDED)
+    try:
+        error_code = await save_in_own_transaction(tools.session_factory, save)
+    finally:
+        # Only after the last try to save. From here on, nothing needs this session,
+        # and a query on its dead connection would wait until the time limit.
+        await _release_work_session(database_session, chat_message_id)
+
+    if error_code is None:
+        raise BackgroundWorkStoppedError(WorkStopReason.RESULT_SAVED)
+    logger.info(
+        "A chat answer ended without a text",
+        extra={"chat_message_id": str(chat_message_id), "error_code": error_code},
+    )
+    # No second run by itself: it would only cost money again. The user sees the
+    # code and decides.
+    raise BackgroundWorkStoppedError(WorkStopReason.WORK_ENDED)
 
 
 async def _read_snapshot(
@@ -445,9 +452,12 @@ async def _lock_letter_and_answer(
         raise BackgroundWorkStoppedError(WorkStopReason.ROW_DELETED)
     # The job for stuck work can have ended this run and started another one. Or
     # an earlier try has saved the answer, and only its confirmation was lost.
+    is_same_start = answer.work_start_count == snapshot.work_start_count
+    if answer.processing_status == ChatMessageStatus.READY and is_same_start:
+        raise BackgroundWorkStoppedError(WorkStopReason.RESULT_SAVED)
     if answer.processing_status != ChatMessageStatus.PROCESSING:
         raise BackgroundWorkStoppedError(WorkStopReason.WORK_ENDED)
-    if answer.work_start_count != snapshot.work_start_count:
+    if not is_same_start:
         raise BackgroundWorkStoppedError(WorkStopReason.OTHER_RUN)
     return answer
 
@@ -490,7 +500,23 @@ async def _save_failure(
 
     # From the commit on, the user can ask for a new try. Its task would find the
     # lock of this run and stop, so the lock goes first. Until the commit, our
-    # lock on the row keeps every other run away. A dead connection holds no lock.
-    with contextlib.suppress(Exception):
+    # lock on the row keeps every other run away.
+    await _release_work_session(work_session, answer.id)
+
+
+async def _release_work_session(
+    work_session: AsyncSession, chat_message_id: UUID
+) -> None:
+    # It frees the advisory lock. A second call changes nothing. A problem here
+    # never changes what is saved, so it is only a warning.
+    try:
         async with asyncio.timeout(WORK_ROLLBACK_SECONDS):
             await work_session.rollback()
+    except Exception as error:
+        logger.warning(
+            "The session of a chat answer could not be released",
+            extra={
+                "chat_message_id": str(chat_message_id),
+                "error_type": type(error).__name__,
+            },
+        )

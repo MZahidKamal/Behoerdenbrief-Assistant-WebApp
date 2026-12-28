@@ -7,10 +7,14 @@ a step of the script can change the database, as another user or job would do.
 import asyncio
 import json
 import logging
+import threading
+import time
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from uuid import UUID, uuid4
 
 import allure
@@ -26,6 +30,7 @@ from app.core.background_work import (
     MAXIMUM_WORK_STARTS,
     BackgroundWorkStoppedError,
     WorkStopReason,
+    do_background_work,
 )
 from app.core.config import get_settings
 from app.core.database import (
@@ -47,6 +52,7 @@ from app.features.letters.models import Letter
 from app.features.replies import chat_answer_service
 from app.features.replies import tasks as replies_tasks
 from app.features.replies.chat_answer_service import ChatAnswerTools
+from app.features.replies.chat_question_service import retry_reply_chat_answer
 from app.features.replies.constants import ChatKind, ChatMessageStatus, ChatSenderRole
 from app.features.replies.models import LetterChatMessage, ReplyPreview
 from app.features.transactions.models import LlmToolCall, TokenUsage, Transaction
@@ -60,6 +66,8 @@ from app.integrations.llm.base import (
     LlmTextPart,
     LlmUserMessage,
 )
+from app.worker import background_tasks
+from app.worker.task_base import run_async
 from tests.factories.transactions import build_token_usage
 from tests.support.authenticated_requests import save_user
 from tests.support.encrypted_account_rows import TEST_ENCRYPTION_KEYS
@@ -71,9 +79,11 @@ from tests.support.encrypted_reply_rows import (
 from tests.support.knowledge_search import build_arrow_provider, save_searchable_source
 from tests.support.letter_requests import save_ready_letter
 from tests.support.llm_tool_messages import create_tool_call
+from tests.support.recorded_task_sender import RecordedTaskSender
 from tests.support.reply_chat_requests import (
     OPEN_QUESTION,
     PREVIEW_TEXT,
+    TEST_LETTER_USAGE_LIMIT,
     list_chat_rows,
     read_message_text,
     save_answer_without_text,
@@ -104,6 +114,8 @@ NEW_PREVIEW_TEXT = "উদ্দেশ্য: সময় বাড়ানো
 OTHER_PREVIEW_TEXT = "উদ্দেশ্য: সময় বাড়ানো\nবিষয়বস্তু: আমার আয় ৫০০ ইউরো।\nসংযুক্তি: নেই"
 OLD_CHANGE_TIME = datetime(2026, 11, 3, 9, 0, tzinfo=UTC)
 PROMPT_VERSION = "reply_chat_answer_v1"
+# Far more than a good end needs, also on a slow computer.
+HANGING_WORK_SECONDS = 20
 
 type WhileWorking = Callable[[], Awaitable[None]]
 
@@ -1199,7 +1211,7 @@ def test_commit_without_a_confirmation_ends_quietly(
     assert answer.work_start_count == 1
     assert len(model.requests) == len(steps)
     reasons = [vars(record).get("reason") for record in _get_app_records(caplog)]
-    assert reasons == [None, "work_ended"]
+    assert reasons == [None, "result_saved" if change is None else "work_ended"]
 
 
 def test_late_error_never_makes_a_ready_answer_failed(
@@ -1291,6 +1303,184 @@ def test_failed_end_frees_the_work_before_the_user_can_try_again(
     # quick retry would stop, and the user would wait for the job for stuck work.
     assert work_locks == [1, 0]
     assert chat_case.read_answer().error_code == "preview_changed"
+
+
+def _keep_work_sessions(monkeypatch: pytest.MonkeyPatch) -> list[AsyncSession]:
+    work_sessions: list[AsyncSession] = []
+
+    async def keep_session(session: AsyncSession, **options: Any) -> None:
+        work_sessions.append(session)
+        await do_background_work(session, **options)
+
+    def run_with_short_limit(
+        service_function: Any, *, timeout_seconds: float
+    ) -> object:
+        # Work that hangs ends after a few seconds here, not after 660 seconds.
+        short_limit = min(timeout_seconds, HANGING_WORK_SECONDS)
+        result: object = run_async(service_function, timeout_seconds=short_limit)
+        return result
+
+    monkeypatch.setattr(background_tasks, "do_background_work", keep_session)
+    monkeypatch.setattr(background_tasks, "run_async", run_with_short_limit)
+    return work_sessions
+
+
+def test_silent_connection_after_the_save_does_not_hold_the_task(
+    chat_case: _ChatCase,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    work_sessions = _keep_work_sessions(monkeypatch)
+    statuses_at_the_end: list[str] = []
+
+    async def read_status(session: AsyncSession) -> None:
+        answer = await session.get_one(LetterChatMessage, chat_case.answer_id)
+        statuses_at_the_end.append(answer.processing_status)
+
+    async def save_and_lose_the_work_connection(*arguments: Any) -> object:
+        result: object = await save_in_own_transaction(*arguments)
+        await use_own_session(chat_case.database_url, read_status)
+        # From now on the driver never sees an answer of the database, and no
+        # error tells it.
+        [work_session] = work_sessions
+        raw_connection = await (await work_session.connection()).get_raw_connection()
+        driver_connection: Any = raw_connection.driver_connection
+        driver_connection._transport.pause_reading()
+        return result
+
+    monkeypatch.setattr(
+        chat_answer_service,
+        "save_in_own_transaction",
+        save_and_lose_the_work_connection,
+    )
+
+    # Act
+    start_time = time.monotonic()
+    with caplog.at_level(logging.INFO, logger="app"):
+        model = _run_task(chat_case, monkeypatch, [_answer()])
+    seconds = time.monotonic() - start_time
+
+    # Assert: the user has the answer, and the log says so.
+    assert statuses_at_the_end == ["ready"]
+    _assert_saved_and_paid_once(chat_case, model)
+    assert seconds < HANGING_WORK_SECONDS
+    records = _get_app_records(caplog)
+    assert [(record.levelname, record.getMessage()) for record in records] == [
+        ("WARNING", "The session of a chat answer could not be released"),
+        ("INFO", "A background task has saved its result"),
+    ]
+    assert vars(records[0]).get("error_type") == "TimeoutError"
+    assert vars(records[1]).get("reason") == "result_saved"
+
+
+def test_work_is_released_only_after_the_answer_is_saved(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    release = chat_answer_service._release_work_session
+    statuses: list[str] = []
+
+    async def read_status(session: AsyncSession) -> None:
+        answer = await session.get_one(LetterChatMessage, chat_case.answer_id)
+        statuses.append(answer.processing_status)
+
+    async def look_and_release(work_session: AsyncSession, answer_id: UUID) -> None:
+        # Another connection sees only what is committed.
+        await use_own_session(chat_case.database_url, read_status)
+        await release(work_session, answer_id)
+
+    monkeypatch.setattr(chat_answer_service, "_release_work_session", look_and_release)
+
+    model = _run_task(chat_case, monkeypatch, [_answer()])
+
+    assert statuses == ["ready"]
+    _assert_saved_and_paid_once(chat_case, model)
+
+
+def test_quick_retry_runs_while_the_failed_run_still_ends(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    second_run_asks_model = threading.Event()
+    first_run_has_ended = threading.Event()
+    save_calls: list[str] = []
+    second_runs: list[Future[object]] = []
+    waits: list[bool] = []
+
+    async def retry_as_user(session: AsyncSession) -> None:
+        letter = await session.get_one(Letter, chat_case.letter_id)
+        await retry_reply_chat_answer(
+            session,
+            user_id=letter.user_id,
+            letter_id=letter.id,
+            chat_message_id=chat_case.answer_id,
+            letter_usage_limit=TEST_LETTER_USAGE_LIMIT,
+            task_sender=RecordedTaskSender(),
+        )
+
+    def run_second_task() -> object:
+        return replies_tasks.answer_waiting_chat_message.apply(
+            args=(str(chat_case.answer_id),), throw=False
+        ).state
+
+    async def save_and_retry_at_once(*arguments: Any) -> object:
+        result: object = await save_in_own_transaction(*arguments)
+        save_calls.append("saved")
+        if len(save_calls) == 1:
+            # The first run has committed its failed end, but it has not ended.
+            await use_own_session(chat_case.database_url, retry_as_user)
+            second_runs.append(executor.submit(run_second_task))
+            waits.append(
+                await asyncio.to_thread(
+                    second_run_asks_model.wait, HANGING_WORK_SECONDS
+                )
+            )
+        return result
+
+    async def wait_for_the_end_of_the_first_run() -> None:
+        second_run_asks_model.set()
+        waits.append(
+            await asyncio.to_thread(first_run_has_ended.wait, HANGING_WORK_SECONDS)
+        )
+
+    monkeypatch.setattr(
+        chat_answer_service, "save_in_own_transaction", save_and_retry_at_once
+    )
+    change_elsewhere = _change_the_preview_elsewhere(chat_case, "text")
+
+    # Act
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        model = _run_task(
+            chat_case,
+            monkeypatch,
+            [
+                _change_preview(NEW_PREVIEW_TEXT),
+                _answer(while_working=change_elsewhere),
+                _answer(while_working=wait_for_the_end_of_the_first_run),
+            ],
+        )
+        # The first run is over now, and the second one is still at work.
+        answer_after_first_run = chat_case.read_answer()
+        first_run_has_ended.set()
+        [second_run] = second_runs
+        second_state = second_run.result(timeout=HANGING_WORK_SECONDS)
+
+    # Assert
+    assert waits == [True, True]
+    assert (
+        answer_after_first_run.processing_status,
+        answer_after_first_run.error_code,
+        answer_after_first_run.work_start_count,
+    ) == ("processing", None, 1)
+    assert second_state == states.SUCCESS
+    assert model.unused_step_count == 0
+    answer = chat_case.read_answer()
+    assert (answer.processing_status, answer.error_code) == ("ready", None)
+    assert read_message_text(answer) == ANSWER_TEXT
+    assert answer.work_start_count == 1
+    # The change of the user stays, and the failed run has written nothing.
+    assert chat_case.read_preview()[0] == OTHER_PREVIEW_TEXT
 
 
 # --- The usage limit of the letter ---

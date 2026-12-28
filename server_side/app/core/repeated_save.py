@@ -27,13 +27,16 @@ SAVE_PAUSES_SECONDS: Final = (1.0, 3.0, 8.0)
 # How long one statement waits for a lock, for example of a request.
 SAVE_LOCK_TIMEOUT: Final = timedelta(seconds=2)
 # One try with its connection and its commit. A dead connection can hang without
-# any error, so the lock timeout alone is not enough.
-SAVE_TRY_SECONDS: Final = 8.0
-# The longest time of a whole save. A task needs at least this much time after
-# its paid work.
-MAX_SAVE_SECONDS: Final = SAVE_TRY_SECONDS * (len(SAVE_PAUSES_SECONDS) + 1) + sum(
-    SAVE_PAUSES_SECONDS
-)
+# any error, so the lock timeout alone is not enough. Three locks fit into it.
+SAVE_TRY_SECONDS: Final = 7.0
+# After the limit of a try, SQLAlchemy closes the hanging connection. For asyncpg
+# it waits so long at most.
+CONNECTION_CLOSE_SECONDS: Final = 2.0
+# The longest time of a whole save, when every try hangs. A task needs at least
+# this much time after its paid work.
+MAX_SAVE_SECONDS: Final = (SAVE_TRY_SECONDS + CONNECTION_CLOSE_SECONDS) * (
+    len(SAVE_PAUSES_SECONDS) + 1
+) + sum(SAVE_PAUSES_SECONDS)
 
 # The first two signs of a Postgres error: connection lost (08), too many
 # connections or no memory (53), the server stops or starts (57P).

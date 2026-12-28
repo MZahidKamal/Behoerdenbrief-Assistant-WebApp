@@ -159,10 +159,12 @@ def test_save_ends_inside_the_reserve_when_every_try_hangs(
     with caplog.at_level(logging.INFO, logger="app"):
         end_time = run_in_virtual_time(save_and_read_time())
 
-    # Eight seconds for each try, with pauses of one, three and eight seconds.
+    # Seven seconds for each try, with pauses of one, three and eight seconds. The
+    # limit also counts two seconds for each connection that must be closed.
     first_time = tries.start_times[0]
-    assert [time - first_time for time in tries.start_times] == [0, 9, 20, 36]
-    assert end_time - first_time == MAX_SAVE_SECONDS == 44
+    assert [time - first_time for time in tries.start_times] == [0, 8, 18, 33]
+    assert end_time - first_time == 40
+    assert MAX_SAVE_SECONDS == 40 + 4 * 2
     # Ten seconds and more stay for reading before the loop and for the end.
     assert MAX_SAVE_SECONDS + 10 <= CHAT_ANSWER_RESERVE_SECONDS
 

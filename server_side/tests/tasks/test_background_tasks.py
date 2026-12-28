@@ -17,6 +17,7 @@ from pydantic import SecretStr
 from sqlalchemy import Integer, func, select, update
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncSession
 
+from app.core.background_work import BackgroundWorkStoppedError, WorkStopReason
 from app.core.database import DatabaseUnavailableError, run_after_commit
 from app.core.exceptions import AppException, TemporaryError
 from app.worker import background_tasks
@@ -510,6 +511,35 @@ def test_background_task_ends_quietly_when_row_is_deleted_during_work(
     [record] = _get_app_records(caplog)
     assert record.levelname == "INFO"
     assert vars(record).get("reason") == "row_deleted"
+
+
+@pytest.mark.parametrize("reason", list(WorkStopReason))
+def test_background_task_says_whether_its_result_was_saved(
+    reason: WorkStopReason,
+    example_work_database: SecretStr,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(LOG_STORY)
+    work_id = add_example_work(example_work_database)
+
+    async def stop(session: AsyncSession, work_id: UUID) -> None:
+        raise BackgroundWorkStoppedError(reason)
+
+    with (
+        caplog.at_level(logging.INFO, logger="app"),
+        register_example_task(celery_app, stop) as task,
+    ):
+        state = _run_task(task, work_id)
+
+    assert state == states.SUCCESS
+    [record] = _get_app_records(caplog)
+    assert (record.levelname, record.getMessage()) == (
+        "INFO",
+        "A background task has saved its result"
+        if reason == WorkStopReason.RESULT_SAVED
+        else "A background task had nothing to do or to save",
+    )
+    assert vars(record).get("reason") == reason
 
 
 def test_background_task_logs_retry_and_failure_without_error_text(
