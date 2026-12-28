@@ -988,6 +988,8 @@ export interface paths {
          *
          *     `user_messages_used` counts the questions of both chats of the letter.
          *     `user_message_limit` is `null` for a read-only account.
+         *     `is_usage_limit_reached` is `true` when the letter has used all the AI work
+         *     that it may use. Then a question and a retry are refused.
          *
          *     Args:
          *         letter_id: The letter.
@@ -995,6 +997,7 @@ export interface paths {
          *         database_session: The session of the request.
          *         session_factory: Opens the transaction that reads.
          *         clock: Gives the time for the limit of the plan.
+         *         letter_usage_limit: How much AI work one letter may use.
          *         encryption_keys: The keys for the texts.
          *
          *     Returns:
@@ -1036,6 +1039,7 @@ export interface paths {
          *         plan_user: The user who asks, with a current plan.
          *         database_session: The session of the request.
          *         clock: Gives the time for the limit of the plan.
+         *         letter_usage_limit: How much AI work one letter may use.
          *         encryption_keys: The keys for the texts.
          *         task_sender: Starts the background work after the commit.
          *
@@ -1064,7 +1068,8 @@ export interface paths {
          *
          *     Access: Plan user, with the chat rate limit. Only the last message of the
          *     chat can be tried again, and only when it is a `failed` answer. A retry is
-         *     no new question: it is not counted, and it is possible at the limit.
+         *     no new question: it is not counted, and it is possible at the limit of the
+         *     plan. It is refused when the letter has used all its AI work.
          *
          *     Args:
          *         letter_id: The letter.
@@ -1072,6 +1077,7 @@ export interface paths {
          *         plan_user: The user who asks, with a current plan.
          *         database_session: The session of the request.
          *         clock: Gives the time for the limit of the plan.
+         *         letter_usage_limit: How much AI work one letter may use.
          *         encryption_keys: The keys for the texts.
          *         task_sender: Starts the background work after the commit.
          *
@@ -1361,7 +1367,7 @@ export interface components {
          * @description Why the work on a chat answer failed (API_DESIGN §3.4).
          * @enum {string}
          */
-        ChatMessageErrorCode: "invalid_llm_output" | "llm_unavailable" | "preview_changed" | "internal_error";
+        ChatMessageErrorCode: "invalid_llm_output" | "llm_unavailable" | "preview_changed" | "letter_usage_limit_reached" | "internal_error";
         /**
          * ChatMessageStatus
          * @description The state of the work on a chat answer (DATA_MODEL §11).
@@ -2303,6 +2309,9 @@ export interface components {
          *             letter. They count together.
          *         user_message_limit: The limit of the plan, or `None` for a read-only
          *             account, which has no plan now.
+         *         is_usage_limit_reached: Whether this letter has used all the AI work
+         *             that it may use. Then no question and no retry is possible any more.
+         *             The preview and the German letter still work.
          *         messages: The messages of the reply chat, the oldest first.
          */
         ReplyChatResponse: {
@@ -2310,6 +2319,8 @@ export interface components {
             user_messages_used: number;
             /** User Message Limit */
             user_message_limit: number | null;
+            /** Is Usage Limit Reached */
+            is_usage_limit_reached: boolean;
             /** Messages */
             messages: components["schemas"]["ReplyChatMessageResponse"][];
         };
@@ -3934,7 +3945,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReplyStateResponse"];
                 };
             };
-            /** @description The letter has all questions of the plan (`chat_message_limit_reached`), or the account is read-only. */
+            /** @description The letter has all questions of the plan (`chat_message_limit_reached`), it has used all its AI work (`letter_usage_limit_reached`), or the account is read-only. */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4032,7 +4043,7 @@ export interface operations {
                     "application/json": components["schemas"]["ReplyStateResponse"];
                 };
             };
-            /** @description The account is read-only. */
+            /** @description The letter has used all its AI work (`letter_usage_limit_reached`), or the account is read-only. */
             403: {
                 headers: {
                     [name: string]: unknown;

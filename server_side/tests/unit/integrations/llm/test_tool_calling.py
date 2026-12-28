@@ -92,6 +92,7 @@ LOOP_STORY = "ARCHITECTURE §7.11"
 TIME_LIMIT_STORY = "ARCHITECTURE §8"
 COST_STORY = "RULES §6"
 SECURITY_STORY = "SECURITY §10a"
+COST_LIMIT_STORY = "MEMORY D-346 (usage limit)"
 
 WHOLE_TIME_LIMIT = 600.0
 
@@ -455,6 +456,107 @@ def test_only_the_fallback_is_asked_when_the_limits_say_so() -> None:
 
     with pytest.raises(ValueError, match="no fallback model"):
         ask(ScriptedModel([]), has_fallback=False)
+
+
+# The cost limit of the caller.
+
+
+class _CostLimit:
+    """Gives one prepared answer for each question of the loop."""
+
+    def __init__(self, *answers: bool | Exception | float) -> None:
+        self.answers = list(answers)
+        self.asked_count = 0
+
+    async def is_reached(self) -> bool:
+        """Give the next answer, raise the next error or wait."""
+        self.asked_count += 1
+        answer = self.answers.pop(0)
+        if isinstance(answer, Exception):
+            raise answer
+        if isinstance(answer, bool):
+            return answer
+        await asyncio.sleep(answer)
+        return False
+
+
+def _run_with_cost_limit(model: ScriptedModel, cost_limit: _CostLimit) -> list[bool]:
+    # Whether the model could ask for tools, for each call.
+    result = run_in_virtual_time(
+        run_loop(
+            create_loop_client(model),
+            _build_step_tools(),
+            RecorderInMemory(),
+            is_cost_limit_reached=cost_limit.is_reached,
+        )
+    )
+    assert result.answer == "Invented answer"
+    return [request.tool_calls_allowed for request in model.requests]
+
+
+@pytest.mark.parametrize("free_rounds", [0, 1, 3])
+def test_reached_cost_limit_makes_the_next_round_the_last_one(
+    free_rounds: int,
+) -> None:
+    allure.dynamic.story(COST_LIMIT_STORY)
+    model = ScriptedModel([ask_for_tools()] * (free_rounds + 1) + [give_answer()])
+    cost_limit = _CostLimit(*[False] * free_rounds, True)
+
+    may_use_tools = _run_with_cost_limit(model, cost_limit)
+
+    assert may_use_tools == [True] * (free_rounds + 1) + [False]
+    assert cost_limit.asked_count == free_rounds + 1
+
+
+def test_cost_limit_is_asked_only_before_a_further_round_with_tools() -> None:
+    allure.dynamic.story(COST_LIMIT_STORY)
+    model = ScriptedModel([ask_for_tools()] * 5 + [give_answer()])
+    cost_limit = _CostLimit(*[False] * 4)
+
+    may_use_tools = _run_with_cost_limit(model, cost_limit)
+
+    # Not before round 1, and not before round 6, which never has tools.
+    assert may_use_tools == [True] * 5 + [False]
+    assert cost_limit.asked_count == 4
+
+
+@pytest.mark.parametrize(
+    ("answer", "error_type"),
+    [(RuntimeError(f"broken {SECRET_MARKER}"), "RuntimeError"), (6.0, "TimeoutError")],
+)
+def test_cost_limit_that_cannot_be_checked_counts_as_reached(
+    answer: Exception | float, error_type: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    allure.dynamic.story(COST_LIMIT_STORY)
+    model = ScriptedModel([ask_for_tools(), give_answer()])
+
+    with caplog.at_level(logging.WARNING, logger="app"):
+        may_use_tools = _run_with_cost_limit(model, _CostLimit(answer))
+
+    # The paid work is not lost, and nothing more is paid without a check.
+    assert may_use_tools == [True, False]
+    [record] = caplog.records
+    assert record.levelname == "WARNING"
+    assert vars(record).get("error_type") == error_type
+    assert vars(record).get("tool_round_number") == 2
+    assert SECRET_MARKER not in str(vars(record))
+    if error_type == "TimeoutError":
+        # The model does not wait longer than the time of the check.
+        assert model.start_times[1] - model.start_times[0] == 5.0
+
+
+def test_five_model_calls_at_most_after_the_last_check_of_the_costs() -> None:
+    allure.dynamic.story(COST_LIMIT_STORY)
+    # The caller has checked the costs before round 1. The largest excess in
+    # ARCHITECTURE §7.11 is calculated with this number of calls.
+    model = ScriptedModel(
+        [_busy(), _busy(), ask_for_tools(), _busy(), give_answer(), give_answer()]
+    )
+
+    may_use_tools = _run_with_cost_limit(model, _CostLimit(True))
+
+    assert may_use_tools == [True] * 3 + [False] * 2
+    assert len(model.requests) == 2 + FORGIVEN_FAILED_CALLS == 5
 
 
 # The time limit of the whole loop.

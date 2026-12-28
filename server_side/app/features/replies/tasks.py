@@ -15,6 +15,7 @@ from app.core.background_work import BackgroundWorkKind
 from app.core.config import Settings, get_settings
 from app.core.date_and_time import SystemClock
 from app.core.encryption import EncryptionKeys
+from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.search_rules import SearchRules
 from app.features.replies.chat_answer_service import (
     ChatAnswerTools,
@@ -34,8 +35,9 @@ from app.worker.background_tasks import create_background_task
 from app.worker.celery_app import celery_app
 from app.worker.task_base import get_worker_session_factory
 
-# For reading before the loop, and for the locks and the saving after it. The
-# loop ends by itself before, so its last error is saved as the right code.
+# For reading before the loop, and for every try to save after it, at most 48
+# seconds (`MAX_SAVE_SECONDS`). The loop ends by itself before, so its last error
+# is saved as the right code.
 CHAT_ANSWER_RESERVE_SECONDS: Final = 60
 CHAT_ANSWER_TIMEOUT_SECONDS: Final = (
     int(TOOL_LOOP_TIME_LIMIT_SECONDS) + CHAT_ANSWER_RESERVE_SECONDS
@@ -77,6 +79,7 @@ def build_chat_answer_tools(settings: Settings) -> ChatAnswerTools:
         search_results_limit=settings.tool_search_results_limit,
         history_message_limit=settings.reply_chat_history_messages,
         max_tool_rounds=settings.llm_max_tool_rounds,
+        letter_usage_limit=LetterUsageLimit.from_settings(settings),
         encryption_keys=EncryptionKeys.from_settings(settings),
         clock=SystemClock(),
     )

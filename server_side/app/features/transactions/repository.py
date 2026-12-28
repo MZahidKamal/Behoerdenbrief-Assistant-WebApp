@@ -10,10 +10,11 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import func, select, update
+from sqlalchemy import BigInteger, Select, case, cast, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.date_and_time import UtcTimeRange
+from app.core.letter_usage_limit import OUTPUT_TOKEN_UNITS
 from app.features.transactions.constants import (
     COUNTED_TRANSACTION_KINDS,
     COUNTED_TRANSACTION_STATUSES,
@@ -103,6 +104,77 @@ async def add_token_usage(
     database_session.add(token_usage)
     await database_session.flush()
     return token_usage
+
+
+async def sum_usage_units_of_transaction(
+    database_session: AsyncSession,
+    transaction_id: UUID,
+    assumed_units_per_unclear_call: int,
+) -> int:
+    """Add up the AI work of one transaction, all steps and both chats.
+
+    Args:
+        database_session: The session to read with.
+        transaction_id: The transaction of the letter.
+        assumed_units_per_unclear_call: What a model call without complete
+            counts has used at least.
+
+    Returns:
+        The units (`core/letter_usage_limit.py`), 0 without any call.
+    """
+    result = await database_session.execute(
+        _select_usage_units(assumed_units_per_unclear_call).where(
+            TokenUsage.transaction_id == transaction_id
+        )
+    )
+    # Postgres adds up large numbers as `numeric`, which arrives as a `Decimal`.
+    return int(result.scalar_one())
+
+
+async def sum_usage_units_of_letter(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    letter_id: UUID,
+    assumed_units_per_unclear_call: int,
+) -> int:
+    """Add up the AI work of one letter of a user, with one query.
+
+    Args:
+        database_session: The session to read with.
+        user_id: The user who must own the letter.
+        letter_id: The letter.
+        assumed_units_per_unclear_call: What a model call without complete
+            counts has used at least.
+
+    Returns:
+        The units; 0 also for a letter without a transaction.
+    """
+    result = await database_session.execute(
+        _select_usage_units(assumed_units_per_unclear_call)
+        .join(Transaction, Transaction.id == TokenUsage.transaction_id)
+        .where(Transaction.letter_id == letter_id, Transaction.user_id == user_id)
+    )
+    return int(result.scalar_one())
+
+
+def _select_usage_units(assumed_units_per_unclear_call: int) -> Select[int]:
+    # The only place with this rule. `BigInteger`: five times a large count does
+    # not fit into the type of the column.
+    real_units = (
+        cast(TokenUsage.input_tokens, BigInteger)
+        + cast(TokenUsage.output_tokens, BigInteger) * OUTPUT_TOKEN_UNITS
+    )
+    # One search is tiny, so its row never counts with the assumed value.
+    counts_as_it_is = or_(
+        TokenUsage.token_counts_complete,
+        TokenUsage.operation_type == TokenUsageOperationType.RETRIEVAL_QUERY,
+    )
+    row_units = case(
+        (counts_as_it_is, real_units),
+        else_=func.greatest(real_units, assumed_units_per_unclear_call),
+    )
+    return select(func.coalesce(func.sum(row_units), 0)).select_from(TokenUsage)
 
 
 @dataclass(frozen=True, kw_only=True)

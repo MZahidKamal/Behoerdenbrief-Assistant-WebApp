@@ -2152,7 +2152,7 @@
           "replies"
         ],
         "summary": "Get Reply State",
-        "description": "Show the preview, the chat, the draft and the versions (API_DESIGN §4.6).\n\nAccess: User, also with a read-only account. The frontend asks again while\nanything is `queued` or `processing`. All parts of one answer are from the\nsame moment. For a letter that is not ready, the answer is empty. A letter\nof another user, a deleted letter and an unknown id give the same\n`404 not_found`.\n\n`user_messages_used` counts the questions of both chats of the letter.\n`user_message_limit` is `null` for a read-only account.\n\nArgs:\n    letter_id: The letter.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    session_factory: Opens the transaction that reads.\n    clock: Gives the time for the limit of the plan.\n    encryption_keys: The keys for the texts.\n\nReturns:\n    The state of the reply.",
+        "description": "Show the preview, the chat, the draft and the versions (API_DESIGN §4.6).\n\nAccess: User, also with a read-only account. The frontend asks again while\nanything is `queued` or `processing`. All parts of one answer are from the\nsame moment. For a letter that is not ready, the answer is empty. A letter\nof another user, a deleted letter and an unknown id give the same\n`404 not_found`.\n\n`user_messages_used` counts the questions of both chats of the letter.\n`user_message_limit` is `null` for a read-only account.\n`is_usage_limit_reached` is `true` when the letter has used all the AI work\nthat it may use. Then a question and a retry are refused.\n\nArgs:\n    letter_id: The letter.\n    current_user: The user who asks.\n    database_session: The session of the request.\n    session_factory: Opens the transaction that reads.\n    clock: Gives the time for the limit of the plan.\n    letter_usage_limit: How much AI work one letter may use.\n    encryption_keys: The keys for the texts.\n\nReturns:\n    The state of the reply.",
         "operationId": "get_reply_state",
         "security": [
           {
@@ -2247,7 +2247,7 @@
           "replies"
         ],
         "summary": "Send Reply Chat Message",
-        "description": "Send a question to the reply chat (API_DESIGN §4.6).\n\nAccess: Plan user, with the chat rate limit. The question is saved with an\nempty answer that is `queued`; the background work writes it. Ask for the\nreply state until the answer is `ready` or `failed`.\n\nHidden characters and the spaces around the text are removed first. Then the\ntext must have 1 to 1,000 characters. The questions of both chats of a\nletter count together. A refused question is not saved and not counted.\n\nArgs:\n    letter_id: The letter.\n    request_body: The question.\n    plan_user: The user who asks, with a current plan.\n    database_session: The session of the request.\n    clock: Gives the time for the limit of the plan.\n    encryption_keys: The keys for the texts.\n    task_sender: Starts the background work after the commit.\n\nReturns:\n    The state of the reply with the new question and its waiting answer.",
+        "description": "Send a question to the reply chat (API_DESIGN §4.6).\n\nAccess: Plan user, with the chat rate limit. The question is saved with an\nempty answer that is `queued`; the background work writes it. Ask for the\nreply state until the answer is `ready` or `failed`.\n\nHidden characters and the spaces around the text are removed first. Then the\ntext must have 1 to 1,000 characters. The questions of both chats of a\nletter count together. A refused question is not saved and not counted.\n\nArgs:\n    letter_id: The letter.\n    request_body: The question.\n    plan_user: The user who asks, with a current plan.\n    database_session: The session of the request.\n    clock: Gives the time for the limit of the plan.\n    letter_usage_limit: How much AI work one letter may use.\n    encryption_keys: The keys for the texts.\n    task_sender: Starts the background work after the commit.\n\nReturns:\n    The state of the reply with the new question and its waiting answer.",
         "operationId": "send_reply_chat_message",
         "security": [
           {
@@ -2288,7 +2288,7 @@
             }
           },
           "403": {
-            "description": "The letter has all questions of the plan (`chat_message_limit_reached`), or the account is read-only.",
+            "description": "The letter has all questions of the plan (`chat_message_limit_reached`), it has used all its AI work (`letter_usage_limit_reached`), or the account is read-only.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -2444,7 +2444,7 @@
           "replies"
         ],
         "summary": "Retry Reply Chat Message",
-        "description": "Try a failed answer of the reply chat again (API_DESIGN §4.6).\n\nAccess: Plan user, with the chat rate limit. Only the last message of the\nchat can be tried again, and only when it is a `failed` answer. A retry is\nno new question: it is not counted, and it is possible at the limit.\n\nArgs:\n    letter_id: The letter.\n    chat_message_id: The failed answer.\n    plan_user: The user who asks, with a current plan.\n    database_session: The session of the request.\n    clock: Gives the time for the limit of the plan.\n    encryption_keys: The keys for the texts.\n    task_sender: Starts the background work after the commit.\n\nReturns:\n    The state of the reply; the answer is `queued` again.",
+        "description": "Try a failed answer of the reply chat again (API_DESIGN §4.6).\n\nAccess: Plan user, with the chat rate limit. Only the last message of the\nchat can be tried again, and only when it is a `failed` answer. A retry is\nno new question: it is not counted, and it is possible at the limit of the\nplan. It is refused when the letter has used all its AI work.\n\nArgs:\n    letter_id: The letter.\n    chat_message_id: The failed answer.\n    plan_user: The user who asks, with a current plan.\n    database_session: The session of the request.\n    clock: Gives the time for the limit of the plan.\n    letter_usage_limit: How much AI work one letter may use.\n    encryption_keys: The keys for the texts.\n    task_sender: Starts the background work after the commit.\n\nReturns:\n    The state of the reply; the answer is `queued` again.",
         "operationId": "retry_reply_chat_message",
         "security": [
           {
@@ -2485,7 +2485,7 @@
             }
           },
           "403": {
-            "description": "The account is read-only.",
+            "description": "The letter has used all its AI work (`letter_usage_limit_reached`), or the account is read-only.",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -3032,6 +3032,7 @@
           "invalid_llm_output",
           "llm_unavailable",
           "preview_changed",
+          "letter_usage_limit_reached",
           "internal_error"
         ],
         "title": "ChatMessageErrorCode",
@@ -4737,6 +4738,10 @@
             ],
             "title": "User Message Limit"
           },
+          "is_usage_limit_reached": {
+            "type": "boolean",
+            "title": "Is Usage Limit Reached"
+          },
           "messages": {
             "items": {
               "$ref": "#/components/schemas/ReplyChatMessageResponse"
@@ -4749,10 +4754,11 @@
         "required": [
           "user_messages_used",
           "user_message_limit",
+          "is_usage_limit_reached",
           "messages"
         ],
         "title": "ReplyChatResponse",
-        "description": "The reply chat of a letter.\n\nAttributes:\n    user_messages_used: The questions of the user in both chats of the\n        letter. They count together.\n    user_message_limit: The limit of the plan, or `None` for a read-only\n        account, which has no plan now.\n    messages: The messages of the reply chat, the oldest first."
+        "description": "The reply chat of a letter.\n\nAttributes:\n    user_messages_used: The questions of the user in both chats of the\n        letter. They count together.\n    user_message_limit: The limit of the plan, or `None` for a read-only\n        account, which has no plan now.\n    is_usage_limit_reached: Whether this letter has used all the AI work\n        that it may use. Then no question and no retry is possible any more.\n        The preview and the German letter still work.\n    messages: The messages of the reply chat, the oldest first."
       },
       "ReplyDocumentErrorCode": {
         "type": "string",

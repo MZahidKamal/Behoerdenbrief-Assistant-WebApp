@@ -1,9 +1,9 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.23
+**Document Version:** 2.25
 **Status:** Draft
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-28
 
 > This document answers **what to do now and what is still open**: the complete build plan from an empty `server_side/` to launch, in small tasks with one idea each.
 > Each task names the documents to read; the rules themselves are not repeated here. How to work on a task (including the explanations before and after): RULES §1, §1.1a · Branches, commits, pull requests: RULES §11 · Decisions and open checks: MEMORY.md
@@ -2391,6 +2391,7 @@ Total: 466 tasks.
   - Note: A model call that the time limit of the task cancels counts as possibly paid. Our code cannot show whether Google stops the work and the bill then. One test with a local server proves here that the connection is really closed when the task is cancelled (`app/worker/task_base.py`, `vertex_gemini.py`, `httpcore`)
   - Note: The shared background work changes only the status and the error code, so `processing_step` stays after the end. This task clears the step at the end of the work, and the API shows it only while the status is `processing`. No CHECK enforces this (MEMORY D-222)
   - Note: This task chooses the time limit of `process_letter`. The model calls alone need up to 1,680 seconds at the worst: reading, translation and explanation with 360 seconds each, all tries together, and the loop of the recognition with 600 seconds (T-153, T-166, MEMORY D-342, D-343), and 361 more for the vectors of the search. The scan comes on top. Allowed are at most 1,800 seconds (`MAXIMUM_TIMEOUT_SECONDS`), and Redis gives a message out again after 3,600 (`VISIBILITY_TIMEOUT_SECONDS`). Saving finished steps in between would solve it too. Normal is much less: all calls for 10 half-full pages took 112 seconds together, with the preview and the German letter (MEMORY D-340)
+  - Note: `save_in_own_transaction` (`core/repeated_save.py`) can save a paid result here too: a short transaction of its own, and only the save is tried again, for up to 48 seconds. After it, the service releases the session of the work and ends the run with `WorkStopReason.RESULT_SAVED`. It needs a transaction of the work that holds no lock on a row, and a save that checks the status and `work_start_count` itself (MEMORY D-346)
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -2744,6 +2745,7 @@ Total: 466 tasks.
   - Note: Use `build_explanation_block`, `build_reply_preview_request` and `read_reply_preview_answer`. The deadline of the block is the one of the user, else the one of the AI. A letter without a letter text has no such step (MEMORY D-337)
   - Note: The real model claimed things that the user had not said, for example that papers are attached and a form is signed (MEMORY D-340). Version 2 of the prompt had no such claim in 35 previews, so this part of K-124 is closed (T-465, MEMORY D-341).
   - Note: When `reply_needed` is false, for example for a refusal, the app does not offer a preview by itself: `process_letter` enqueues no preview, and the user starts it with his own wish (`POST /letters/{letter_id}/reply/preview`, SCREENS S-12 "Prepare a reply anyway"). Without a wish the German letter only repeats the refusal (MEMORY D-341, K-124). The endpoint has no field for the wish; it comes through the reply chat (T-254), unless a decision changes this
+  - Note: The preview never asks for the usage limit of the letter. Its calls count, but a letter at the limit still gets its preview (T-466, MEMORY D-346)
 
 - [x] **T-251** · `GET /letters/{letter_id}/reply`
   - Part: backend
@@ -2807,7 +2809,8 @@ Total: 466 tasks.
   - Note: The largest last request is about 274,000 tokens with the default settings (RAG §7.8), of which the history of 10 messages is at most 25,000. Check it again when this task fixes what the request holds, and correct RAG §7.8 when a part is different. The time and the cost of such a request are not measured (MEMORY D-344)
   - Note: `reply_chat_answer_v2.md` has the main rule of a reply, but no real call has tried it. So `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1. The loop and both tools exist now. Try version 2 with invented letters before this task is live: an answer of the user becomes a fact, everything else stays a question (T-465, MEMORY D-341)
   - Note: Done on 2026-12-27 with T-255, T-257 and T-258. The open point is decided: the transaction of the work stays open while the loop runs, because it holds only the advisory lock. The loop has a session of its own, and the task module gives the session factory to the service function (`get_worker_session_factory`). The new preview is saved only when id, text and questions are still those that the model got; otherwise the answer fails with `preview_changed` (MEMORY D-345)
-  - Note: Not live yet. `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1 in this package, and version 1 does not have the main rule of a reply. The next package corrects version 2, tries it with the real model and sets the setting to 2. Until then no user may use the chat (MEMORY D-345)
+  - Note: Not live yet. `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1 in this package, and version 1 does not have the main rule of a reply. A later package corrects version 2, tries it with the real model and sets the setting to 2. Until then no user may use the chat (MEMORY D-345)
+  - Note: The chat may go live only after three points. The safe saving of a paid answer and the usage limit of a letter are done (T-466). Only the corrected version 2 of the prompt is still missing (MEMORY D-346)
 
 - [x] **T-257** · Chat answers: basis, sources and preview flag
   - Part: backend
@@ -2879,6 +2882,7 @@ Total: 466 tasks.
   - Note: The real model wrote an open question of the preview as a fact into the German letter (MEMORY D-340). Version 2 of the prompt did this in none of 35 letters, so this part of K-124 is closed (T-465, MEMORY D-341)
   - Note: A letter may be created while questions of the preview are open. No document forbids it, and SCREENS S-12 shows the questions as a soft list. `build_german_letter_request` gets them as `open_questions`; what is open is not in the letter. The user must see this state before (T-274). An answer with an attachment that the preview does not have is `invented_attachment`, invalid output (T-465, MEMORY D-341)
   - Note: Lock the letter first with `lock_ready_letter`, then read the states and start the draft. The chat refuses a question while the draft is `queued` or `processing`, and this endpoint refuses a draft while a chat answer is open (API_DESIGN §4.6); only the common lock makes both safe for two requests at the same moment (MEMORY D-345)
+  - Note: The German letter never asks for the usage limit of the letter. Its calls count, but a letter at the limit still gets its German letter (T-466, MEMORY D-346)
 
 - [ ] **T-265** · Outdated draft and chat blocking
   - Part: backend
@@ -2970,6 +2974,7 @@ Total: 466 tasks.
   - Note: For a read-only account (`is_read_only` of `GET /me`) sending and retrying a message are disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: Both endpoints answer `202` with the whole reply state: put it into the cache with `setQueryData`. Show "try again" only at the newest message, and only when it has failed. A failed answer has an `error_code`; `preview_changed` needs a new text in both languages (the preview was changed in between, please try again). `409 invalid_state` has the reason in `detail`, only in English and for developers: load the reply again (API_DESIGN §4.6, MEMORY D-345)
   - Note: The largest length of a message is 1,000 characters after the cleaning; the number is in the API types (`maxLength`). A text with only invisible signs is `too_short` (MEMORY D-345)
+  - Note: `letter_usage_limit_reached` needs a new text in both languages: the chat of this letter is closed, the preview and the German letter still work. The code comes as a `403` of both endpoints and as `error_code` of a failed answer. When `chat.is_usage_limit_reached` is true, the chat box and "try again" are disabled with this text. Never show a number of tokens or money; the API gives none (T-466, MEMORY D-346)
 
 - [ ] **T-276** · Frontend: generate and preview the German letter
   - Part: frontend
@@ -3049,6 +3054,7 @@ Total: 466 tasks.
   - Note: No task of its own: this task only adds the letter chat, with its `chat_kind` and its service function, to the one chat task of T-256, because both chats use `letter_chat_messages.processing_status` (RULES §4.4, MEMORY D-274).
   - Note: A message that is empty after the cleaning of hidden characters is refused with a normal validation error, before a model call and before it is counted, with the same cleaning function as in T-255 (MEMORY D-075)
   - Note: Take the same lock, `lock_ready_letter`, before counting and saving; only so both chats together never go over the limit. Reuse `clean_question_text`, `save_messages_with_open_answer` and `count_user_messages`. In `answer_chat_message` (`replies/chat_answer_service.py`), a row of this chat fails with `internal_error` until this task adds its branch (MEMORY D-345)
+  - Note: The same usage limit and the same functions as in the reply chat: `is_usage_limit_reached` as the last check of a question and of a retry, before the first model call in the worker, and as `is_cost_limit_reached` of the loop; `is_usage_limit_of_letter_reached` for the state. Save the answer with `save_in_own_transaction`. Both chats can work at the same time, so the largest excess of ARCHITECTURE §7.11 can then be reached by each of them (T-466, MEMORY D-346)
 
 - [ ] **T-417** · Reply uses the current header
   - Part: backend
@@ -3095,15 +3101,16 @@ Total: 466 tasks.
   - Read: PRD C-04; SCREENS S-09, S-12b
   - Learn: Starting a flow from saved data
 
-- [ ] **T-466** · Largest number of tokens for one letter
+- [x] **T-466** · Usage limit for one letter
   - Part: backend
-  - Done when: The tokens of a letter (all steps and both chats, read from `token_usages`) have a largest number, a setting. It is checked before each answer, also before a retry, and between the rounds of the tool-calling loop: when it is reached, the next round is the last one, without tools. A row with incomplete counts is included with an assumed value, a second setting. At the limit only the chats close, with an own error code and a field in the reply state; the preview and the German letter stay usable. Tests: exactly at the limit, incomplete rows, both chats, two requests at the same moment
+  - Done when: The AI work of a letter (all steps and both chats, read from `token_usages`) has a limit in units (input tokens + 5 × output tokens), a setting. It is checked before each answer, also before a retry, and between the rounds of the tool-calling loop: when it is reached, the next round is the last one, without tools. A model call with incomplete counts is included with at least an assumed value, a second setting; a search only with its real tokens. At the limit only the chats close, with an own error code and a field in the reply state; the preview and the German letter stay usable. Tests: exactly at the limit, incomplete rows, both chats, two requests at the same moment
   - Depends on: T-256
   - Read: API_DESIGN §4.6; RAG §7.8; ARCHITECTURE §7.11; MEMORY D-345, K-123
   - Learn: A cost limit that does not take the result away from the user
   - Note: Before the launch. Without it, one question can make 36 paid model calls (54 after crashes of the worker), and every retry by hand starts again (MEMORY D-345)
-  - Note: Proposal for the code: `403 letter_usage_limit_reached`. Text for the user: "The chat of this letter has reached its limit. You can still use the preview and create the German letter." The page never shows tokens or money. A refused question is not saved and not counted, and the reply state closes the chat before the user writes
-  - Note: Set the number from the measured cost of T-330. In theory the chat of one letter could cost about 45 EUR today, a normal letter about 0.19 to 0.33 EUR. Input and output tokens and the two models have different prices, so a sum of tokens is only a rough limit for money
+  - Note: Proposal for the text of the user (T-275): "The chat of this letter has reached its limit. You can still use the preview and create the German letter." The page never shows tokens or money. A refused question is not saved and not counted, and the reply state closes the chat before the user writes
+  - Note: Both numbers are estimates until the measured cost of T-330. Without the limit, the chat of one letter could cost about 45 EUR in theory, a normal letter about 0.19 to 0.33 EUR. The two models have different prices, so the unit is only a rough limit for money
+  - Note: Done on 2026-12-28, together with the safe saving of a chat answer. The code is `letter_usage_limit_reached`, the field `chat.is_usage_limit_reached`. The letter chat does not exist yet, so the tests prove that every row of the transaction counts; T-416 uses the same functions. The largest excess is in ARCHITECTURE §7.11 (MEMORY D-346)
 
 
 ### M14 MCP Server
@@ -3476,6 +3483,8 @@ Total: 466 tasks.
   - Learn: Versioned prices
   - Note: One letter with 3 pages costs about 0.20 to 0.35 USD for the models (an estimate, its assumptions are in MEMORY D-339). Compare the limits and the price of each plan with it before the launch
   - Note: Before the prices are set, measure the real cost with about 20 invented letters, with chat, preview and German letter. This needs its own approval, because it makes paid calls. With the estimate, 15 letters of a plan for 4.99 EUR can cost up to 15 × 0.33 = 4.95 EUR, so nothing would be left (T-466)
+  - Note: Measure with the same letters what one letter and one chat question use in units (input tokens + 5 × output tokens), and how often a call has no complete counts. Both defaults of the usage limit, 1,500,000 and 50,000 units, are estimates until then (MEMORY D-346)
+  - Note: With the measured values, the usage limit must be so high that a normal letter with all questions of the plan, each with one tool call, stays below it. Today the plan allows 20 questions, and the estimate gives only about 19 (MEMORY D-346)
   - Note: The spend cap of the Google project is 8 EUR per month today. The developer raises it before the launch, or all AI steps stop when it is reached. Open: whether the use of the fallback model on Vertex AI counts for this cap (MEMORY K-123)
   - Note: A trial plan never gets a price. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
@@ -3823,6 +3832,8 @@ Total: 466 tasks.
   - Read: ARCHITECTURE §11, §13; SECURITY §13
   - Learn: Separating environments
   - Note: Check that new tables in `public` get no Data API rights (MEMORY D-058): the setting for new tables in Integrations > Data API is off, and `pg_default_acl` gives `anon`, `authenticated` and `service_role` no rights in `public`. Supabase turned this off for all projects on 2026-10-30, so it should already be off **(verify)**
+  - Note: Choose the kind of connection: the direct connection or the Session pooler. The app needs session features (advisory locks, `SET`), and the server and the two worker processes together can need 23 connections or more. Compare this with the limit of the plan (MEMORY D-346)
+  - Note: Read the idle timeouts of the real database with `SHOW`: `idle_in_transaction_session_timeout`, `idle_session_timeout`, `statement_timeout`. The transaction of the work is idle while a model works, for up to 600 seconds. When it is cut, a chat answer is not lost, but other work starts again and pays again (MEMORY D-346)
 
 - [ ] **T-375** **[Developer]** · Production Render services
   - Part: other
@@ -3832,6 +3843,8 @@ Total: 466 tasks.
   - Learn: Platform-as-a-service hosting
   - Note: Create a new production encryption key for `ENCRYPTION_KEYS` (with `ENCRYPTION_KEY_CURRENT_VERSION`) and set it only in Render. It must never be the same as a local or test key (MEMORY D-121). Keep a backup outside Render, for example in a password manager (SECURITY §13).
   - Note: Create a new production `IDENTITY_HASH_KEY` and set it only in Render. It must never be the same as a local or test key, or as an encryption key. Back it up in a password manager before the first registration: it is permanent, and a lost key lets purged people get a second trial (MEMORY D-124).
+  - Note: Set fixed pool sizes for the server and for each worker process before the launch, so that all of them together stay below the connection limit chosen in T-374. A chat answer needs 4 connections of its worker process at the same moment (MEMORY D-346)
+  - Note: Render can reset outgoing connections ([documentation](https://render.com/docs/outbound-connection-resets)). A chat answer is saved in a new connection for this reason; check it once in production with a long answer (MEMORY D-346)
 
 - [ ] **T-376** **[Developer]** · Production Netlify site
   - Part: other
@@ -3893,6 +3906,7 @@ Total: 466 tasks.
   - Depends on: T-378, T-381, T-356, T-371, T-459, T-461, T-464, T-466
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
+  - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346). Check that a normal letter with all questions of the plan, each with one tool call, stays below the limit
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4128,3 +4142,5 @@ Total: 466 tasks.
 | 2026-12-27 | 2.21 | T-165 and T-166 done (one package, MEMORY D-343); Notes in T-219 (paid calls after a cancel, fewer paid calls, closed connection, new worst time), T-254 (commit after each tool), T-256 (session for the loop, how to call it), T-325 and T-326 (incomplete token counts) |
 | 2026-12-27 | 2.22 | T-251 and T-254 done (one package, MEMORY D-344), T-251 with corrected "Depends on", T-254 with a corrected "Done when"; T-377: the workers stop before the migrations, `lock_timeout`; Notes in T-255 (name of the cleaning function), T-256 (saves the preview, keys, largest request, version 2 of the prompt) and T-419 (first preview of a composed letter) |
 | 2026-12-27 | 2.23 | T-255, T-256, T-257 and T-258 done (one package, MEMORY D-345), T-256 with the task name `answer_chat_message`; new task T-466 (largest number of tokens for one letter, before the launch), linked in the launch checklist T-382; Notes in T-249 (same function for the chunks), T-252, T-264, T-281 and T-416 (same lock of the letter), T-256 (not live before version 2 of the prompt), T-275 (error code, retry, length) and T-330 (measured cost, spend cap); 466 tasks |
+| 2026-12-28 | 2.24 | T-466 done with a corrected title and "Done when" (MEMORY D-346); Notes in T-219 (`save_in_own_transaction`), T-250 and T-264 (never ask for the usage limit), T-256 (what is missing before the chat goes live), T-275 (new code and field), T-330 and T-382 (both values from the measured cost), T-374 and T-375 (connections, pool sizes, idle timeouts) and T-416 (same functions) |
+| 2026-12-28 | 2.25 | Notes in T-219 (a save takes at most 48 seconds, how the run ends after it), T-330 and T-382 (the usage limit must fit all questions of the plan) (MEMORY D-346) |

@@ -1,9 +1,9 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.48
+**Document Version:** 0.49
 **Status:** Draft
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-28
 
 > This document answers **what is stored in the database and how**.
 > Product rules: PRD.md · Flows, layers and configuration: ARCHITECTURE.md · Encryption method, keys and GDPR: SECURITY.md · Chunking and embedding model: RAG.md
@@ -461,7 +461,7 @@ One row per LLM or embedding call. The indexing of a source is one row for the w
 | `tool_round_number` | smallint | yes | Round of the tool-calling loop for this model call (1, 2, …, at most `LLM_MAX_TOOL_ROUNDS` + 1: the last round has no tools). A failed call and its second try are two rows with the same round; `NULL` for steps without tools and for the search of a tool (ARCHITECTURE §7.11) |
 | `input_tokens` | integer | no | |
 | `output_tokens` | integer | no | `0` for an embedding call |
-| `token_counts_complete` | boolean | no | `false` when a count is missing, for example after a time limit: the two counts are then too low or 0, and nobody knows the real cost. No default, so every writer must say it; the rows from before the column have `true`. Every sum of tokens must also show whether one of its rows has `false` (MEMORY D-343) |
+| `token_counts_complete` | boolean | no | `false` when a count is missing, for example after a time limit: the two counts are then too low or 0, and nobody knows the real cost. No default, so every writer must say it; the rows from before the column have `true`. Every sum of tokens must also show whether one of its rows has `false` (MEMORY D-343). A failed call that the provider surely does not charge has 0 tokens and `true`, because 0 is then the real number. The usage limit of a letter counts a row with `false` with at least an assumed value, except a search (ARCHITECTURE §7.11, MEMORY D-346) |
 | `created_at` | timestamptz | no | |
 
 CHECK constraints of `token_usages` (T-145, MEMORY D-216):
@@ -679,7 +679,7 @@ Checks: `error_code` is set exactly when the status is `failed`. The text and th
 
 Checks:
 - A user message is `ready` with start count 0. It has a text, and no basis, no error, no source and no changed preview.
-- An answer has its text and its basis exactly when it is `ready`, and an `error_code` (`invalid_llm_output`, `llm_unavailable`, `preview_changed`, `internal_error`) exactly when it is `failed`. Before `ready` it has no source and no changed preview. So the service saves the whole answer and the status `ready` in one `UPDATE`.
+- An answer has its text and its basis exactly when it is `ready`, and an `error_code` (`invalid_llm_output`, `llm_unavailable`, `preview_changed`, `letter_usage_limit_reached`, `internal_error`) exactly when it is `failed`. Before `ready` it has no source and no changed preview. So the service saves the whole answer and the status `ready` in one `UPDATE`.
 - `source_references` is a JSON array. `official_sources` and `both` need at least one source.
 
 #### `reply_documents`
@@ -1317,3 +1317,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-27 | 0.46 | §3.3, §6: the embedding model is `gemini-embedding-001`, still with 768 numbers, normalized by our code (T-142, T-149, MEMORY D-339) |
 | 2026-12-27 | 0.47 | `token_usages.token_counts_complete` (§3.4, ERD); the round numbers of the tool-calling loop, which tool calls have no row (§3.4), its own short transactions (§5) (T-165, T-166, MEMORY D-343) |
 | 2026-12-27 | 0.48 | `letter_chat_messages`: new error code `preview_changed` (§3.6); a downgrade of its migration turns this code into `internal_error`; the chat limit under the lock of the letter (§5) (T-255, T-256, MEMORY D-345) |
+| 2026-12-28 | 0.49 | `letter_chat_messages`: new error code `letter_usage_limit_reached` (§3.6); a downgrade of its migration turns this code into `internal_error`; `token_usages`: a surely free failed call has complete counts (§3.4) (T-466, MEMORY D-346) |

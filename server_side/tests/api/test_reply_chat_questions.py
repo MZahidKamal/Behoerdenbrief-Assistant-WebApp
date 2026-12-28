@@ -60,6 +60,7 @@ from tests.support.reply_chat_requests import (
     REASON_GERMAN_LETTER,
     REASON_OPEN_ANSWER,
     REASON_PREVIEW,
+    TEST_LETTER_USAGE_LIMIT,
     assert_invalid_state,
     list_chat_rows,
     read_message_text,
@@ -359,6 +360,7 @@ async def test_question_is_refused_when_the_plan_ends_after_the_login_check(
                 letter_id=letter_id,
                 question_text=QUESTION_TEXT,
                 now=NOW,
+                letter_usage_limit=TEST_LETTER_USAGE_LIMIT,
                 encryption_keys=TEST_ENCRYPTION_KEYS,
                 task_sender=task_sender,
             )
@@ -651,6 +653,7 @@ async def test_second_question_waits_and_then_sees_the_first(
             letter_id=letter_id,
             question_text="Erste Frage",
             now=NOW,
+            letter_usage_limit=TEST_LETTER_USAGE_LIMIT,
             encryption_keys=TEST_ENCRYPTION_KEYS,
             task_sender=RecordedTaskSender(),
         )

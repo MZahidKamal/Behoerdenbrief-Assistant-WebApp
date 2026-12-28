@@ -9,6 +9,8 @@ number has a fixed limit (ARCHITECTURE §7.11, MEMORY D-343):
 - Five tool runs for one answer of the model, one after the other.
 - 60,000 characters of tool results. After that, the model must answer.
 - Ten minutes for everything.
+- A cost limit of the caller, when it has one. It is asked before every further
+  round with tools. When it is reached, the model must answer (MEMORY D-346).
 
 The same call does not run twice: after a run with an output, the model only
 hears that it already has the result.
@@ -30,7 +32,7 @@ import asyncio
 import contextlib
 import json
 import logging
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field, replace
 from typing import Final, Literal, Protocol, cast
 from uuid import uuid4
@@ -82,6 +84,12 @@ MAX_TOOL_RESULT_CHARACTERS: Final = 60_000
 TOOL_LOOP_TIME_LIMIT_SECONDS: Final = 600.0
 # With less time, the model must answer now: a short answer is better than none.
 MIN_SECONDS_FOR_A_ROUND_WITH_TOOLS: Final = 60.0
+# A slow database must not use up the time of the answer.
+COST_LIMIT_CHECK_SECONDS: Final = 5.0
+
+# Tells whether the cost limit of the caller is reached. An integration knows no
+# limit and no prices, so the caller gives this function.
+type CostLimitCheck = Callable[[], Awaitable[bool]]
 
 logger = logging.getLogger(__name__)
 
@@ -172,6 +180,7 @@ async def run_tool_calling_loop[AnswerType](
     resources: ToolResources,
     recorder: ToolLoopRecorder,
     max_tool_rounds: int,
+    is_cost_limit_reached: CostLimitCheck | None,
 ) -> ToolLoopResult[AnswerType]:
     """Let the model work with its tools until it gives the final answer.
 
@@ -191,6 +200,9 @@ async def run_tool_calling_loop[AnswerType](
         recorder: Saves every model call and every tool call. Nobody saves
             them a second time: a final error comes without its saved calls.
         max_tool_rounds: The setting `LLM_MAX_TOOL_ROUNDS`.
+        is_cost_limit_reached: Asked before every round with tools after the
+            first one; `None` for a step without a cost limit. The first round
+            is the business of the caller, because it can still start nothing.
 
     Returns:
         The checked answer and the successful tool runs.
@@ -232,12 +244,20 @@ async def run_tool_calling_loop[AnswerType](
     # accepts only an answer.
     while True:
         round_number += 1
+        # Only when a round with tools is still possible: the last round comes
+        # in every case, so its answer would change nothing.
+        must_save_costs = (
+            is_cost_limit_reached is not None
+            and 1 < round_number <= max_tool_rounds
+            and await _ask_cost_limit(is_cost_limit_reached, round_number)
+        )
         seconds_left = end_time - clock()
         _require_time_for_a_call(seconds_left)
         request = replace(
             request,
             tool_calls_allowed=(
                 round_number <= max_tool_rounds
+                and not must_save_costs
                 and seconds_left >= MIN_SECONDS_FOR_A_ROUND_WITH_TOOLS
                 and tool_runner.result_characters < MAX_TOOL_RESULT_CHARACTERS
             ),
@@ -279,6 +299,25 @@ async def run_tool_calling_loop[AnswerType](
                 LlmToolResultsMessage(tool_results=tool_results),
             ),
         )
+
+
+async def _ask_cost_limit(
+    is_cost_limit_reached: CostLimitCheck, round_number: int
+) -> bool:
+    try:
+        async with asyncio.timeout(COST_LIMIT_CHECK_SECONDS):
+            return await is_cost_limit_reached()
+    except Exception as error:
+        # The rounds before are paid. So a short answer now is better than an
+        # error, and better than more costs that nobody checks.
+        logger.warning(
+            "The cost limit could not be checked, so the model must answer now",
+            extra={
+                "tool_round_number": round_number,
+                "error_type": type(error).__name__,
+            },
+        )
+        return True
 
 
 async def _ask_model[AnswerType](

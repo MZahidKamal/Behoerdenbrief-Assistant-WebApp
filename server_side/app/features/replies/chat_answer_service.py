@@ -2,21 +2,28 @@
 
 Only the worker uses this module. One answer has three parts:
 
-1. Read everything in one short snapshot.
+1. Read everything in one short snapshot, also whether the letter may still cost
+   something.
 2. Let the model work, for up to ten minutes. The loop has a session of its own,
    and nobody holds a row lock. Its cost is saved at once.
 3. Lock the letter, the answer and the preview, check that nothing has changed,
-   and save everything together.
+   and save everything together. This is a short transaction of its own, and only
+   this part is tried again (MEMORY D-346).
 
-So a failed loop changes nothing except the cost, and a preview that somebody
-else has changed is never overwritten. No log line and no error holds a text
+The transaction of the work holds only its advisory lock and never a lock on a
+row. So the save never waits for it, and a dead connection of the work loses no
+paid answer.
+
+A failed loop changes nothing except the cost, and a preview that somebody else
+has changed is never overwritten. No log line and no error holds a text
 (SECURITY §15).
 """
 
+import asyncio
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import cast
+from typing import Final, cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -31,6 +38,8 @@ from app.core.encryption import (
     encrypt_json_column_value,
     encrypt_text_column_value,
 )
+from app.core.letter_usage_limit import LetterUsageLimit
+from app.core.repeated_save import save_in_own_transaction
 from app.core.search_rules import SearchRules
 from app.features.knowledge.knowledge_block_service import (
     build_searched_blocks,
@@ -80,6 +89,9 @@ from app.integrations.llm.tools import (
     TransactionTokenPayer,
 )
 
+# A dead connection can hang, and the save has only a few seconds.
+WORK_ROLLBACK_SECONDS: Final = 2.0
+
 logger = logging.getLogger(__name__)
 
 
@@ -99,6 +111,7 @@ class ChatAnswerTools:
         search_results_limit: How many chunks one search gives.
         history_message_limit: How many earlier messages the model reads.
         max_tool_rounds: How many rounds with tools the loop has.
+        letter_usage_limit: How much AI work the letter may use.
         encryption_keys: The keys for the texts.
         clock: Tells the current time.
     """
@@ -112,6 +125,7 @@ class ChatAnswerTools:
     search_results_limit: int
     history_message_limit: int
     max_tool_rounds: int
+    letter_usage_limit: LetterUsageLimit
     encryption_keys: EncryptionKeys
     clock: Clock
 
@@ -129,6 +143,7 @@ class _ChatSnapshot:
     letter_id: UUID
     letter: LetterForChat
     transaction_id: UUID
+    is_usage_limit_reached: bool
     # The start of the work that this run belongs to.
     work_start_count: int
     question_text: str
@@ -147,15 +162,19 @@ async def answer_chat_message(
     function chooses the work (MEMORY D-274).
 
     Args:
-        database_session: The session of the background work. The caller
-            commits. It holds no row lock while the model works.
+        database_session: The session of the background work. It only holds the
+            lock of the work. The answer is saved and committed in a session of
+            its own.
         chat_message_id: The waiting answer.
         tools: With what the answer is written.
 
     Raises:
-        BackgroundWorkStoppedError: The answer is gone or belongs to another run.
+        BackgroundWorkStoppedError: Always when an answer was saved or ended as
+            failed here, because nothing is left to do for the session of the
+            work. Also when the answer is gone or belongs to another run.
         ChatKindNotSupportedError: Nothing answers this chat yet.
         LlmStepFailedError: The model gave no usable answer.
+        SaveFailedError: The answer is paid, but no try to save it worked.
     """
     async with open_read_only_snapshot(tools.session_factory) as session:
         answer = await repository.find_chat_message(session, chat_message_id)
@@ -165,23 +184,45 @@ async def answer_chat_message(
             raise ChatKindNotSupportedError
         snapshot = await _read_snapshot(session, answer, tools)
 
-    # Without the preview, the model cannot answer. This costs nothing.
-    if snapshot.preview is None:
-        locked_answer = await _lock_letter_and_answer(
-            database_session, chat_message_id, snapshot
-        )
-        await _refuse_answer_of_changed_preview(database_session, locked_answer)
-        return
+    old_preview = snapshot.preview
+    loop_result: ToolLoopResult[ReplyChatAnswerResult] | None = None
+    # Without the preview, the model cannot answer. At the limit, it must not.
+    # Both cost nothing.
+    if old_preview is not None and not snapshot.is_usage_limit_reached:
+        loop_result = await _ask_model(snapshot, old_preview, tools)
 
-    loop_result = await _ask_model(snapshot, snapshot.preview, tools)
-    await _save_answer(
-        database_session,
-        chat_message_id,
-        snapshot,
-        snapshot.preview,
-        loop_result,
-        tools,
+    async def save(save_session: AsyncSession) -> ChatMessageErrorCode | None:
+        answer = await _lock_letter_and_answer(save_session, chat_message_id, snapshot)
+        if old_preview is None:
+            error_code: ChatMessageErrorCode | None = (
+                ChatMessageErrorCode.PREVIEW_CHANGED
+            )
+        elif loop_result is None:
+            error_code = ChatMessageErrorCode.LETTER_USAGE_LIMIT_REACHED
+        else:
+            error_code = await _save_answer(
+                save_session, answer, snapshot, old_preview, loop_result, tools
+            )
+        if error_code is not None:
+            await _save_failure(save_session, answer, error_code, database_session)
+        return error_code
+
+    try:
+        error_code = await save_in_own_transaction(tools.session_factory, save)
+    finally:
+        # Only after the last try to save. From here on, nothing needs this session,
+        # and a query on its dead connection would wait until the time limit.
+        await _release_work_session(database_session, chat_message_id)
+
+    if error_code is None:
+        raise BackgroundWorkStoppedError(WorkStopReason.RESULT_SAVED)
+    logger.info(
+        "A chat answer ended without a text",
+        extra={"chat_message_id": str(chat_message_id), "error_code": error_code},
     )
+    # No second run by itself: it would only cost money again. The user sees the
+    # code and decides.
+    raise BackgroundWorkStoppedError(WorkStopReason.WORK_ENDED)
 
 
 async def _read_snapshot(
@@ -199,11 +240,15 @@ async def _read_snapshot(
         session, answer, tools.history_message_limit + 1
     )
     preview = await repository.find_preview_of_letter(session, answer.letter_id)
+    transaction_id = await transactions_service.get_transaction_id_of_letter(
+        session, answer.letter_id
+    )
     return _ChatSnapshot(
         letter_id=answer.letter_id,
         letter=letter,
-        transaction_id=await transactions_service.get_transaction_id_of_letter(
-            session, answer.letter_id
+        transaction_id=transaction_id,
+        is_usage_limit_reached=await transactions_service.is_usage_limit_reached(
+            session, transaction_id, tools.letter_usage_limit
         ),
         work_start_count=answer.work_start_count,
         question_text=_decrypt_message(question, encryption_keys),
@@ -280,6 +325,13 @@ async def _ask_model(
         known_blocks = _list_known_blocks(snapshot, successful_runs)
         return read_chat_answer(llm_result, [block.chunk_id for block in known_blocks])
 
+    async def is_cost_limit_reached() -> bool:
+        # A new session each time: it must see the cost of the round before.
+        async with tools.session_factory() as session:
+            return await transactions_service.is_usage_limit_reached(
+                session, snapshot.transaction_id, tools.letter_usage_limit
+            )
+
     # The session of the work is already in a transaction, so the loop needs
     # its own one. The tools only read with it.
     async with tools.session_factory() as loop_session:
@@ -313,6 +365,7 @@ async def _ask_model(
                 prompt_version=tools.prompt_file.prompt_version,
             ),
             max_tool_rounds=tools.max_tool_rounds,
+            is_cost_limit_reached=is_cost_limit_reached,
         )
 
 
@@ -329,15 +382,15 @@ def _list_known_blocks(
 
 
 async def _save_answer(
-    database_session: AsyncSession,
-    chat_message_id: UUID,
+    save_session: AsyncSession,
+    answer: LetterChatMessage,
     snapshot: _ChatSnapshot,
     old_preview: _PreviewContent,
     loop_result: ToolLoopResult[ReplyChatAnswerResult],
     tools: ChatAnswerTools,
-) -> None:
+) -> ChatMessageErrorCode | None:
+    # The letter and the answer are locked. A code means that nothing is saved.
     encryption_keys = tools.encryption_keys
-    answer = await _lock_letter_and_answer(database_session, chat_message_id, snapshot)
 
     # Each new preview is complete, so only the last one counts.
     new_previews = [
@@ -349,15 +402,14 @@ async def _save_answer(
         # The model has worked with the old preview. When it is not the same any
         # more, the new one would delete the change of somebody else.
         preview = await repository.lock_preview_of_letter(
-            database_session, snapshot.letter_id
+            save_session, snapshot.letter_id
         )
         # Compared after the decryption: a new key changes only the bytes.
         if (
             preview is None
             or _read_ready_preview(preview, encryption_keys) != old_preview
         ):
-            await _refuse_answer_of_changed_preview(database_session, answer)
-            return
+            return ChatMessageErrorCode.PREVIEW_CHANGED
         _set_new_preview(preview, old_preview, new_previews[-1], tools)
 
     # One UPDATE for all of it: the database accepts no part alone.
@@ -376,17 +428,18 @@ async def _save_answer(
     )
     answer.preview_was_updated = bool(new_previews)
     answer.processing_status = ChatMessageStatus.READY
-    await database_session.flush()
+    await save_session.flush()
+    return None
 
 
 async def _lock_letter_and_answer(
-    database_session: AsyncSession, chat_message_id: UUID, snapshot: _ChatSnapshot
+    save_session: AsyncSession, chat_message_id: UUID, snapshot: _ChatSnapshot
 ) -> LetterChatMessage:
     # The letter comes first, as in every request that changes the reply. So
     # nobody waits for us while we wait for them.
     try:
         await letters_service.lock_ready_letter(
-            database_session,
+            save_session,
             user_id=snapshot.letter.user_id,
             letter_id=snapshot.letter_id,
         )
@@ -394,13 +447,17 @@ async def _lock_letter_and_answer(
         raise BackgroundWorkStoppedError(WorkStopReason.ROW_DELETED) from error
 
     # Another authority deletes the chat, but not the letter (PRD E-09).
-    answer = await repository.lock_chat_message(database_session, chat_message_id)
+    answer = await repository.lock_chat_message(save_session, chat_message_id)
     if answer is None:
         raise BackgroundWorkStoppedError(WorkStopReason.ROW_DELETED)
-    # The job for stuck work can have ended this run and started another one.
+    # The job for stuck work can have ended this run and started another one. Or
+    # an earlier try has saved the answer, and only its confirmation was lost.
+    is_same_start = answer.work_start_count == snapshot.work_start_count
+    if answer.processing_status == ChatMessageStatus.READY and is_same_start:
+        raise BackgroundWorkStoppedError(WorkStopReason.RESULT_SAVED)
     if answer.processing_status != ChatMessageStatus.PROCESSING:
         raise BackgroundWorkStoppedError(WorkStopReason.WORK_ENDED)
-    if answer.work_start_count != snapshot.work_start_count:
+    if not is_same_start:
         raise BackgroundWorkStoppedError(WorkStopReason.OTHER_RUN)
     return answer
 
@@ -431,15 +488,35 @@ def _set_new_preview(
         preview.text_changed_at = tools.clock.now()
 
 
-async def _refuse_answer_of_changed_preview(
-    database_session: AsyncSession, answer: LetterChatMessage
+async def _save_failure(
+    save_session: AsyncSession,
+    answer: LetterChatMessage,
+    error_code: ChatMessageErrorCode,
+    work_session: AsyncSession,
 ) -> None:
-    # No error is raised: a second run by itself would only cost money again. The
-    # user sees the code and decides.
     answer.processing_status = ChatMessageStatus.FAILED
-    answer.error_code = ChatMessageErrorCode.PREVIEW_CHANGED
-    await database_session.flush()
-    logger.info(
-        "A chat answer was not saved, because the preview has changed",
-        extra={"chat_message_id": str(answer.id)},
-    )
+    answer.error_code = error_code
+    await save_session.flush()
+
+    # From the commit on, the user can ask for a new try. Its task would find the
+    # lock of this run and stop, so the lock goes first. Until the commit, our
+    # lock on the row keeps every other run away.
+    await _release_work_session(work_session, answer.id)
+
+
+async def _release_work_session(
+    work_session: AsyncSession, chat_message_id: UUID
+) -> None:
+    # It frees the advisory lock. A second call changes nothing. A problem here
+    # never changes what is saved, so it is only a warning.
+    try:
+        async with asyncio.timeout(WORK_ROLLBACK_SECONDS):
+            await work_session.rollback()
+    except Exception as error:
+        logger.warning(
+            "The session of a chat answer could not be released",
+            extra={
+                "chat_message_id": str(chat_message_id),
+                "error_type": type(error).__name__,
+            },
+        )

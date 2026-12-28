@@ -48,6 +48,7 @@ from tests.support.reply_chat_requests import (
     PREVIEW_TEXT,
     REASON_NOT_FAILED,
     REASON_OPEN_ANSWER,
+    TEST_LETTER_USAGE_LIMIT,
     assert_invalid_state,
     list_chat_rows,
     retry_answer,
@@ -427,6 +428,7 @@ async def test_question_and_retry_at_the_same_moment_start_one_answer(
                 letter_id=letter_id,
                 question_text="Erste Frage",
                 now=NOW,
+                letter_usage_limit=TEST_LETTER_USAGE_LIMIT,
                 encryption_keys=TEST_ENCRYPTION_KEYS,
                 task_sender=RecordedTaskSender(),
             )
@@ -436,6 +438,7 @@ async def test_question_and_retry_at_the_same_moment_start_one_answer(
                 user_id=user_id,
                 letter_id=letter_id,
                 chat_message_id=answer_id,
+                letter_usage_limit=TEST_LETTER_USAGE_LIMIT,
                 task_sender=RecordedTaskSender(),
             )
 

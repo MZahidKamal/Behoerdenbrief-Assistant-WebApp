@@ -27,6 +27,7 @@ from app.core.date_and_time import (
     get_berlin_calendar_month,
     get_utc_range_of_berlin_month,
 )
+from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.security import AccountReadOnlyError
 from app.features.billing import service as billing_service
 from app.features.billing.constants import LimitScope
@@ -260,6 +261,62 @@ async def get_transaction_id_of_letter(
     if transaction_id is None:
         raise RuntimeError("The letter has no transaction.")
     return transaction_id
+
+
+async def is_usage_limit_reached(
+    database_session: AsyncSession,
+    transaction_id: UUID,
+    letter_usage_limit: LetterUsageLimit,
+) -> bool:
+    """Tell whether the AI work of a letter has reached its limit.
+
+    Both chats ask before they start a paid answer. The preview and the German
+    letter never ask, so the user always gets a result (MEMORY D-346).
+
+    Args:
+        database_session: The session to read with.
+        transaction_id: The transaction of the letter.
+        letter_usage_limit: The limit.
+
+    Returns:
+        True exactly at the limit and above it.
+    """
+    used_units = await repository.sum_usage_units_of_transaction(
+        database_session,
+        transaction_id,
+        letter_usage_limit.assumed_units_per_unclear_call,
+    )
+    return used_units >= letter_usage_limit.max_units
+
+
+async def is_usage_limit_of_letter_reached(
+    database_session: AsyncSession,
+    *,
+    user_id: UUID,
+    letter_id: UUID,
+    letter_usage_limit: LetterUsageLimit,
+) -> bool:
+    """Tell the same for the page of a letter, with one query.
+
+    Args:
+        database_session: The session to read with.
+        user_id: The user who must own the letter.
+        letter_id: The letter.
+        letter_usage_limit: The limit.
+
+    Returns:
+        False also for a letter without a transaction. The page only shows the
+        state; a question to such a letter is refused as an error of our data.
+    """
+    used_units = await repository.sum_usage_units_of_letter(
+        database_session,
+        user_id=user_id,
+        letter_id=letter_id,
+        assumed_units_per_unclear_call=(
+            letter_usage_limit.assumed_units_per_unclear_call
+        ),
+    )
+    return used_units >= letter_usage_limit.max_units
 
 
 async def get_monthly_usage(

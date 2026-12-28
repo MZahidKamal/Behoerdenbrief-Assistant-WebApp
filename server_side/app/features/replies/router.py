@@ -21,9 +21,11 @@ from app.core.dependencies import (
     get_clock,
     get_database_session_factory,
     get_encryption_keys,
+    get_letter_usage_limit,
 )
 from app.core.encryption import EncryptionKeys
 from app.core.exceptions import describe_problem_answer
+from app.core.letter_usage_limit import LetterUsageLimit
 from app.features.replies import chat_question_service, reply_state_service
 from app.features.replies.schemas import (
     ReplyChatMessageCreateRequest,
@@ -46,6 +48,7 @@ async def get_reply_state(
         async_sessionmaker[AsyncSession], Depends(get_database_session_factory)
     ],
     clock: Annotated[Clock, Depends(get_clock)],
+    letter_usage_limit: Annotated[LetterUsageLimit, Depends(get_letter_usage_limit)],
     encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
 ) -> ReplyStateResponse:
     """Show the preview, the chat, the draft and the versions (API_DESIGN §4.6).
@@ -58,6 +61,8 @@ async def get_reply_state(
 
     `user_messages_used` counts the questions of both chats of the letter.
     `user_message_limit` is `null` for a read-only account.
+    `is_usage_limit_reached` is `true` when the letter has used all the AI work
+    that it may use. Then a question and a retry are refused.
 
     Args:
         letter_id: The letter.
@@ -65,6 +70,7 @@ async def get_reply_state(
         database_session: The session of the request.
         session_factory: Opens the transaction that reads.
         clock: Gives the time for the limit of the plan.
+        letter_usage_limit: How much AI work one letter may use.
         encryption_keys: The keys for the texts.
 
     Returns:
@@ -78,6 +84,7 @@ async def get_reply_state(
         user_id=current_user.user.id,
         letter_id=letter_id,
         now=clock.now(),
+        letter_usage_limit=letter_usage_limit,
         encryption_keys=encryption_keys,
     )
 
@@ -90,7 +97,8 @@ async def get_reply_state(
     responses={
         403: describe_problem_answer(
             "The letter has all questions of the plan "
-            "(`chat_message_limit_reached`), or the account is read-only."
+            "(`chat_message_limit_reached`), it has used all its AI work "
+            "(`letter_usage_limit_reached`), or the account is read-only."
         ),
         404: describe_problem_answer("The user has no letter with this id."),
         409: describe_problem_answer(
@@ -105,6 +113,7 @@ async def send_reply_chat_message(
     plan_user: PlanUser,
     database_session: DatabaseSession,
     clock: Annotated[Clock, Depends(get_clock)],
+    letter_usage_limit: Annotated[LetterUsageLimit, Depends(get_letter_usage_limit)],
     encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
     task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
 ) -> ReplyStateResponse:
@@ -124,6 +133,7 @@ async def send_reply_chat_message(
         plan_user: The user who asks, with a current plan.
         database_session: The session of the request.
         clock: Gives the time for the limit of the plan.
+        letter_usage_limit: How much AI work one letter may use.
         encryption_keys: The keys for the texts.
         task_sender: Starts the background work after the commit.
 
@@ -138,6 +148,7 @@ async def send_reply_chat_message(
         letter_id=letter_id,
         question_text=request_body.message_text,
         now=now,
+        letter_usage_limit=letter_usage_limit,
         encryption_keys=encryption_keys,
         task_sender=task_sender,
     )
@@ -146,6 +157,7 @@ async def send_reply_chat_message(
         user_id=user_id,
         letter_id=letter_id,
         now=now,
+        letter_usage_limit=letter_usage_limit,
         encryption_keys=encryption_keys,
     )
 
@@ -156,7 +168,10 @@ async def send_reply_chat_message(
     operation_id="retry_reply_chat_message",
     dependencies=[ChatRateLimit],
     responses={
-        403: describe_problem_answer("The account is read-only."),
+        403: describe_problem_answer(
+            "The letter has used all its AI work (`letter_usage_limit_reached`), or "
+            "the account is read-only."
+        ),
         404: describe_problem_answer(
             "The user has no such message in the reply chat of this letter."
         ),
@@ -172,6 +187,7 @@ async def retry_reply_chat_message(
     plan_user: PlanUser,
     database_session: DatabaseSession,
     clock: Annotated[Clock, Depends(get_clock)],
+    letter_usage_limit: Annotated[LetterUsageLimit, Depends(get_letter_usage_limit)],
     encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
     task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
 ) -> ReplyStateResponse:
@@ -179,7 +195,8 @@ async def retry_reply_chat_message(
 
     Access: Plan user, with the chat rate limit. Only the last message of the
     chat can be tried again, and only when it is a `failed` answer. A retry is
-    no new question: it is not counted, and it is possible at the limit.
+    no new question: it is not counted, and it is possible at the limit of the
+    plan. It is refused when the letter has used all its AI work.
 
     Args:
         letter_id: The letter.
@@ -187,6 +204,7 @@ async def retry_reply_chat_message(
         plan_user: The user who asks, with a current plan.
         database_session: The session of the request.
         clock: Gives the time for the limit of the plan.
+        letter_usage_limit: How much AI work one letter may use.
         encryption_keys: The keys for the texts.
         task_sender: Starts the background work after the commit.
 
@@ -199,6 +217,7 @@ async def retry_reply_chat_message(
         user_id=user_id,
         letter_id=letter_id,
         chat_message_id=chat_message_id,
+        letter_usage_limit=letter_usage_limit,
         task_sender=task_sender,
     )
     return await reply_state_service.get_reply_state_after_change(
@@ -206,5 +225,6 @@ async def retry_reply_chat_message(
         user_id=user_id,
         letter_id=letter_id,
         now=clock.now(),
+        letter_usage_limit=letter_usage_limit,
         encryption_keys=encryption_keys,
     )

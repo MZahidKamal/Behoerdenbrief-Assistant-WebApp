@@ -22,6 +22,7 @@ from app.integrations.llm.call_results import LlmCallUsage
 from app.integrations.llm.client import LlmClient, LlmModels
 from app.integrations.llm.prompt_files import PromptStep
 from app.integrations.llm.tool_calling import (
+    CostLimitCheck,
     SuccessfulToolRun,
     ToolLoopRecorder,
     ToolLoopResult,
@@ -276,6 +277,7 @@ async def run_loop(
     resources: ToolResources | None = None,
     request: LlmRequest | None = None,
     max_tool_rounds: int = 5,
+    is_cost_limit_reached: CostLimitCheck | None = None,
 ) -> ToolLoopResult[str]:
     """Run the loop of an invented chat answer.
 
@@ -288,6 +290,7 @@ async def run_loop(
         resources: With what they work; `None` for fakes.
         request: The first request; `None` for an invented one.
         max_tool_rounds: The rounds with tools.
+        is_cost_limit_reached: Tells whether the money is used up.
 
     Returns:
         The result of the loop.
@@ -302,4 +305,5 @@ async def run_loop(
         resources=resources or create_resources(),
         recorder=recorder,
         max_tool_rounds=max_tool_rounds,
+        is_cost_limit_reached=is_cost_limit_reached,
     )

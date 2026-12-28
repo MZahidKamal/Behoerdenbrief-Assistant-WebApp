@@ -18,6 +18,7 @@ from app.core.encryption import (
     decrypt_json_column_value,
     decrypt_text_column_value,
 )
+from app.core.letter_usage_limit import LetterUsageLimit
 from app.features.billing import service as billing_service
 from app.features.knowledge.source_reference_service import (
     UsedSource,
@@ -37,6 +38,7 @@ from app.features.replies.schemas import (
     ReplyVersionResponse,
     UsedSourceResponse,
 )
+from app.features.transactions import service as transactions_service
 
 
 async def get_reply_state(
@@ -45,6 +47,7 @@ async def get_reply_state(
     user_id: UUID,
     letter_id: UUID,
     now: datetime,
+    letter_usage_limit: LetterUsageLimit,
     encryption_keys: EncryptionKeys,
 ) -> ReplyStateResponse:
     """Read the preview, the chat, the draft and the versions of one letter.
@@ -60,6 +63,7 @@ async def get_reply_state(
         user_id: The user who asks.
         letter_id: The letter.
         now: The current time, for the limit of the plan.
+        letter_usage_limit: How much AI work the letter may use.
         encryption_keys: The keys for the texts.
 
     Returns:
@@ -72,7 +76,11 @@ async def get_reply_state(
     """
     async with open_read_only_snapshot(session_factory) as session:
         reply_rows = await _read_reply_rows(
-            session, user_id=user_id, letter_id=letter_id, now=now
+            session,
+            user_id=user_id,
+            letter_id=letter_id,
+            now=now,
+            letter_usage_limit=letter_usage_limit,
         )
     # The connection is free again, and only the memory is needed from here.
     return _build_state(reply_rows, encryption_keys)
@@ -84,6 +92,7 @@ async def get_reply_state_after_change(
     user_id: UUID,
     letter_id: UUID,
     now: datetime,
+    letter_usage_limit: LetterUsageLimit,
     encryption_keys: EncryptionKeys,
 ) -> ReplyStateResponse:
     """Read the state in the transaction that has just changed it.
@@ -97,6 +106,7 @@ async def get_reply_state_after_change(
         user_id: The user who asks.
         letter_id: The letter.
         now: The current time, for the limit of the plan.
+        letter_usage_limit: How much AI work the letter may use.
         encryption_keys: The keys for the texts.
 
     Returns:
@@ -107,7 +117,11 @@ async def get_reply_state_after_change(
         DecryptionFailedError: One stored text cannot be read.
     """
     reply_rows = await _read_reply_rows(
-        database_session, user_id=user_id, letter_id=letter_id, now=now
+        database_session,
+        user_id=user_id,
+        letter_id=letter_id,
+        now=now,
+        letter_usage_limit=letter_usage_limit,
     )
     return _build_state(reply_rows, encryption_keys)
 
@@ -117,6 +131,7 @@ async def get_reply_state_after_change(
 class _ReplyRows:
     user_message_limit: int | None
     user_messages_used: int
+    is_usage_limit_reached: bool
     preview: ReplyPreview | None
     messages: list[LetterChatMessage]
     # The sources of each message, in the order of the messages.
@@ -125,7 +140,12 @@ class _ReplyRows:
 
 
 async def _read_reply_rows(
-    session: AsyncSession, *, user_id: UUID, letter_id: UUID, now: datetime
+    session: AsyncSession,
+    *,
+    user_id: UUID,
+    letter_id: UUID,
+    now: datetime,
+    letter_usage_limit: LetterUsageLimit,
 ) -> _ReplyRows:
     is_letter_ready = await letters_service.is_letter_ready(
         session, user_id=user_id, letter_id=letter_id
@@ -149,6 +169,14 @@ async def _read_reply_rows(
             None if subscription is None else subscription.chat_message_limit_per_letter
         ),
         user_messages_used=user_messages_used,
+        is_usage_limit_reached=(
+            await transactions_service.is_usage_limit_of_letter_reached(
+                session,
+                user_id=user_id,
+                letter_id=letter_id,
+                letter_usage_limit=letter_usage_limit,
+            )
+        ),
         preview=preview,
         messages=messages,
         used_sources=used_sources,
@@ -173,6 +201,7 @@ def _build_state(
         chat=ReplyChatResponse(
             user_messages_used=reply_rows.user_messages_used,
             user_message_limit=reply_rows.user_message_limit,
+            is_usage_limit_reached=reply_rows.is_usage_limit_reached,
             messages=[
                 _build_message(message, sources, encryption_keys)
                 for message, sources in zip(

@@ -72,6 +72,7 @@ class RepliesErrorCode(StrEnum):
     """Error codes of the API answers of this feature (API_DESIGN §3.3)."""
 
     CHAT_MESSAGE_LIMIT_REACHED = "chat_message_limit_reached"
+    LETTER_USAGE_LIMIT_REACHED = "letter_usage_limit_reached"
 
 
 class ChatMessageErrorCode(StrEnum):
@@ -81,6 +82,8 @@ class ChatMessageErrorCode(StrEnum):
     LLM_UNAVAILABLE = "llm_unavailable"
     # The answer has a new preview, but the old one is not the same any more.
     PREVIEW_CHANGED = "preview_changed"
+    # The letter has used its AI work while this answer was waiting.
+    LETTER_USAGE_LIMIT_REACHED = "letter_usage_limit_reached"
     INTERNAL_ERROR = "internal_error"
 
 

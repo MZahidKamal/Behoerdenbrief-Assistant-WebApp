@@ -1,9 +1,9 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.44
+**Document Version:** 2.46
 **Status:** Draft
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-28
 
 > This document answers **which decisions were made and why**, which checks are still open, and what was learned.
 > The **rules themselves** live in the other documents (PRD, ARCHITECTURE, DATA_MODEL, SECURITY, RAG, API_DESIGN, RULES, UI_DESIGN, SCREENS). An entry here gives only the decision in one line, the reason, the rejected alternatives, and where the details are. If an entry and a document disagree, the document wins and the entry is corrected (with approval).
@@ -1665,6 +1665,27 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): save step: lock only the preview; answer of the request: commit in the route and a new snapshot; `preview_changed`: an exception with this code; length: an environment setting; task: one name for each chat.
 - Details: API_DESIGN §3.4, §4.6; ARCHITECTURE §4.2, §7.2, §7.11; RAG §6.2, §7.8; SECURITY §10, §11; DATA_MODEL §3.6, §5; `test_reply_chat_questions.py`, `test_reply_chat_retries.py`, `test_answer_chat_message.py`; TASKS T-249, T-252, T-255 – T-258, T-264, T-275, T-281, T-416, T-466; MEMORY D-274, D-333, D-336, D-343, D-344
 
+#### D-346 · 2026-12-28 · T-466: a paid chat answer is not lost, and one letter has a usage limit
+- Decision (reviewer), save: the answer is saved in a new short transaction with a lock timeout, with the same order of locks and the same checks as in D-345. After a temporary problem only the save runs again, never the model. The pattern is ready for T-219.
+- Decision (reviewer), unit: input tokens + 5 × output tokens over all rows of the transaction of the letter. Limit 1,500,000 units; a model call with incomplete counts has at least 50,000; a search only its real tokens. Both numbers are estimates until T-330.
+- Decision (reviewer), checks: reached means used units >= limit. It is asked in the request (question and retry), in the worker before the first call, and between the rounds. A check that fails between the rounds counts as reached. The preview and the German letter never ask. The API shows one yes or no, no tokens and no money.
+- Decision (reviewer), retry by hand: `work_start_count` still goes back to 0, because one outage could use up a total number of starts without a fault of the user. The usage limit stops endless tries.
+- Decision (reviewer), before the reply chat goes live: this decision and the corrected version 2 of its prompt are both needed. The prompt is still open (T-256).
+- Decision (reviewer), production: fixed pool sizes, the kind of connection and the idle timeouts are chosen and checked in T-374 and T-375.
+- Checked, free errors: Google writes "You're charged only for requests that return a 200 response code" ([prices](https://cloud.google.com/vertex-ai/generative-ai/pricing)). So a 4xx or 5xx answer has 0 tokens and complete counts, and an outage closes no chat.
+- Chosen in the work, unclear errors: 408, 499 and 504 stay incomplete, because the same page names a charge for long answers that end in a timeout. So do our own time limit, a cut connection and an error of the sign-in.
+- Chosen in the work, tries: four, with pauses of 1, 3 and 8 seconds, 2 seconds for a lock, 7 for a whole try and up to 2 to close a hanging connection, so at most 48 of the 60 seconds.
+- Decision (reviewer), end of a run: after the save, the service releases the session of the work and ends the run, for a good answer only after the commit. A problem while releasing is only a warning. The reason `result_saved` gives its own log line. Before, a saved answer with a dead connection could end in the log as "failed finally".
+- Decision (reviewer), size of the limit: with the measured values of T-330, the limit must be so high that a normal letter with all questions of the plan, each with one tool call, stays below it. Today the plan allows 20 questions, and the estimate gives only about 19.
+- Chosen in the work, failed end: before `failed` is committed, the transaction of the work is rolled back. Otherwise a quick retry of the user finds the advisory lock of the old run, stops, and waits for the job for stuck work.
+- Chosen in the work, order: a missing preview is named before the limit, and the limit is the last check of a request. A failed end writes one INFO line with its code.
+- Largest excess over the limit: 5 calls × 354,000 = about 1,770,000 units. Under the limit fit about 19 to 45 normal questions, an estimate (ARCHITECTURE §7.11).
+- Known limits: an answer can still be paid twice when the worker process dies before the save, or when also the failed end cannot be saved. A call without counts can have cost more than the assumed value. A dead connection without a signal can keep the old lock, and several of them can use up the four tries (ARCHITECTURE §7.11).
+- Tested: the TestDB with a cut connection, a silent connection, a held lock, a lost confirmation and a retry while the failed run still ends, and a scripted model; 37 of 37 mutations were caught. No real model was called.
+- Reason: Rules in the task prompt. Render can reset outgoing connections ([documentation](https://render.com/docs/outbound-connection-resets)), and a paid answer was then lost and paid again.
+- Alternatives (all not chosen): retry by hand: at most 6 starts in total; failed calls: all incomplete, or all errors free; save: let the whole task run again.
+- Details: API_DESIGN §3.4, §4.6; ARCHITECTURE §7.11, §8, §11.1; RAG §7.8, §8.1; SECURITY §10, §10a.1; DATA_MODEL §3.4, §3.6; `test_repeated_save.py`, `test_letter_usage_limit.py`, `test_reply_chat_usage_limit.py`, `test_answer_chat_message.py`; TASKS T-219, T-250, T-256, T-264, T-275, T-330, T-374, T-375, T-382, T-416, T-466; MEMORY D-333, D-339, D-342 – D-345
+
 ### 2.5 API (D-080 – D-089)
 
 #### D-080 · 2026-11-19 · API conventions
@@ -3100,3 +3121,5 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-27 | 2.42 | D-343 (tool-calling loop, its limits, its cost list and the mark for unknown token counts, T-165, T-166) |
 | 2026-12-27 | 2.43 | D-344 (reply state, the two chat tools and stricter rules of the loop, T-251, T-254); K-117: the exported page is behind the drawing |
 | 2026-12-27 | 2.44 | D-345 (the reply chat, from the question to the saved answer, T-255 – T-258) |
+| 2026-12-28 | 2.45 | D-346 (a paid chat answer is not lost, and one letter has a usage limit, T-466) |
+| 2026-12-28 | 2.46 | D-346: a save takes at most 48 seconds, the run ends directly after the save, how high the limit must be after T-330 (T-466) |

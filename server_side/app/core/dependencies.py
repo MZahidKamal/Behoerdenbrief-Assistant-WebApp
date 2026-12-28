@@ -24,6 +24,7 @@ from app.core.database import (
 from app.core.date_and_time import Clock
 from app.core.download_tokens import DownloadTokenStore
 from app.core.encryption import EncryptionKeys
+from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
 from app.core.security import (
@@ -336,6 +337,24 @@ def get_encryption_keys(request: Request) -> EncryptionKeys:
     if not isinstance(encryption_keys, EncryptionKeys):
         raise RuntimeError("the app has no encryption keys")
     return encryption_keys
+
+
+def get_letter_usage_limit(request: Request) -> LetterUsageLimit:
+    """Return the usage limit of a letter that `create_app` stored in the app state.
+
+    Args:
+        request: The current request; it knows its app.
+
+    Returns:
+        The limit (MEMORY D-346).
+
+    Raises:
+        RuntimeError: The app was not built with `create_app`.
+    """
+    letter_usage_limit = getattr(request.app.state, "letter_usage_limit", None)
+    if not isinstance(letter_usage_limit, LetterUsageLimit):
+        raise RuntimeError("the app has no usage limit for letters")
+    return letter_usage_limit
 
 
 def get_rate_limiter(request: Request) -> RateLimiter:

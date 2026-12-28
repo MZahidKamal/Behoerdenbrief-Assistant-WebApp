@@ -71,9 +71,15 @@ PRIVACY_STORY = "SECURITY §15"
 
 PREVIEW_TEXT = "উদ্দেশ্য: সময় বাড়ানো\nবিষয়বস্তু: আমি কাগজ পরে পাঠাব।\nসংযুক্তি: নেই"
 OPEN_QUESTION = "আপনার মাসিক আয় কত?"
+EMPTY_CHAT: dict[str, object] = {
+    "user_messages_used": 0,
+    "user_message_limit": 9,
+    "is_usage_limit_reached": False,
+    "messages": [],
+}
 EMPTY_STATE: dict[str, object] = {
     "preview": None,
-    "chat": {"user_messages_used": 0, "user_message_limit": 9, "messages": []},
+    "chat": EMPTY_CHAT,
     "draft": None,
     "versions": [],
 }
@@ -186,6 +192,7 @@ async def test_reply_state_shows_exactly_the_planned_fields(
         "chat": {
             "user_messages_used": 2,
             "user_message_limit": 9,
+            "is_usage_limit_reached": False,
             "messages": [
                 {
                     "id": str(question_id),
@@ -301,7 +308,7 @@ async def test_reply_state_is_empty_while_the_letter_is_not_ready(
     # Assert
     assert response.status_code == 200
     assert response.json() == EMPTY_STATE | {
-        "chat": {"user_messages_used": 1, "user_message_limit": 9, "messages": []}
+        "chat": EMPTY_CHAT | {"user_messages_used": 1}
     }
 
 
@@ -599,11 +606,11 @@ async def test_reply_state_needs_the_same_queries_for_more_rows(
     with record_sql_statements(engine, "SELECT") as statements_for_five:
         response = await _get_reply(server_error_client, letter_id, header)
 
-    # Assert: the login check asks for the account and its 2FA. The other seven
+    # Assert: the login check asks for the account and its 2FA. The other eight
     # are the letter, the plan, the used messages, the preview, the messages,
-    # the documents and the chunks.
+    # the documents, the chunks and the used AI work.
     assert len(response.json().get("versions")) == 5
-    assert len(statements_for_one) == 2 + 7
+    assert len(statements_for_one) == 2 + 8
     assert len(statements_for_five) == len(statements_for_one)
 
 

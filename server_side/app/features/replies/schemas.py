@@ -159,11 +159,15 @@ class ReplyChatResponse(HiddenValuesModel):
             letter. They count together.
         user_message_limit: The limit of the plan, or `None` for a read-only
             account, which has no plan now.
+        is_usage_limit_reached: Whether this letter has used all the AI work
+            that it may use. Then no question and no retry is possible any more.
+            The preview and the German letter still work.
         messages: The messages of the reply chat, the oldest first.
     """
 
     user_messages_used: int
     user_message_limit: int | None
+    is_usage_limit_reached: bool
     messages: list[ReplyChatMessageResponse]
 
 
