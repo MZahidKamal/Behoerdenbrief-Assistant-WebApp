@@ -17,6 +17,11 @@ updates:
     # usually found and removed first. Security updates never wait.
     cooldown:
       default-days: 7
+    ignore:
+      # Only this version: it accepts upload forms that we refuse. Later
+      # versions are offered, and the upload tests decide (MEMORY D-162).
+      - dependency-name: python-multipart
+        versions: ["==0.0.37"]
     # One pull request for all minor and patch updates.
     # Each major update gets its own pull request.
     groups:
