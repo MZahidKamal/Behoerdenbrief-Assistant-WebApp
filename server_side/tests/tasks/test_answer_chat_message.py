@@ -13,7 +13,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
@@ -50,9 +50,10 @@ from app.core.repeated_save import save_in_own_transaction
 from app.core.reply_preview_holder import ReplyPreviewHolder
 from app.features.letters.chat_letter_service import LetterForChat, find_letter_for_chat
 from app.features.letters.models import Letter
-from app.features.replies import chat_answer_service
+from app.features.replies import chat_answer_service, repository
 from app.features.replies import tasks as replies_tasks
 from app.features.replies.chat_answer_service import ChatAnswerTools
+from app.features.replies.chat_answer_text import build_complete_answer_text
 from app.features.replies.chat_question_service import retry_reply_chat_answer
 from app.features.replies.constants import ChatKind, ChatMessageStatus, ChatSenderRole
 from app.features.replies.models import LetterChatMessage, ReplyPreview
@@ -104,6 +105,7 @@ pytestmark = [allure.feature("replies")]
 ANSWER_STORY = "ARCHITECTURE §7.2"
 PREVIEW_STORY = "MEMORY D-344"
 LOST_VALUE_STORY = "MEMORY D-347"
+NEW_VALUE_STORY = "MEMORY D-348"
 PRIVACY_STORY = "SECURITY §15"
 SAVE_STORY = "MEMORY D-346 (save)"
 USAGE_STORY = "MEMORY D-346 (usage limit)"
@@ -651,6 +653,15 @@ def test_tool_gets_only_the_preview_of_the_letter_of_this_answer(
     # Assert: one holder, with this letter, and the other previews are untouched.
     assert [holder.letter_id for holder in holders] == [chat_case.letter_id]
     assert holders[0].preview_text == NEW_PREVIEW_TEXT
+    # All that the model got, without the other chat and without a tool result.
+    assert holders[0].source_texts == (
+        LETTER_TEXT,
+        "Amtliche Quelle",
+        "Gegebener Text",
+        EARLIER_QUESTION,
+        EARLIER_ANSWER,
+        QUESTION,
+    )
 
     async def read_texts(session: AsyncSession) -> dict[UUID, str | None]:
         return {
@@ -814,6 +825,70 @@ def test_refused_preview_again_and_again_ends_with_the_last_round(
     answer = chat_case.read_answer()
     assert (answer.processing_status, answer.preview_was_updated) == ("ready", False)
     assert chat_case.read_preview()[0] == OTHER_PREVIEW_TEXT
+
+
+def test_deadline_that_only_a_tool_has_given_never_gets_into_the_preview(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(NEW_VALUE_STORY)
+
+    # Arrange: the user has corrected the deadline, but not in this chat.
+    async def correct_deadline(session: AsyncSession) -> None:
+        letter = await session.get_one(Letter, chat_case.letter_id)
+        letter.user_deadline = date(2027, 1, 29)
+
+    asyncio.run(use_own_session(chat_case.database_url, correct_deadline))
+
+    # Act
+    model = _run_task(
+        chat_case,
+        monkeypatch,
+        [
+            ask_for_tools(
+                create_tool_call(
+                    "details", tool_name="get_letter_details", tool_input={}
+                )
+            ),
+            _change_preview(_replace(PAPER_SENTENCE, "আমি 29.01.2027 তারিখে পাঠাব।")),
+            _answer(),
+        ],
+    )
+
+    # Assert: the model has read the date, but nobody has named it.
+    assert "2027-01-29" in _read_tool_result(model, 1)
+    tool_result = _read_tool_result(model, 2)
+    assert '"value_not_named"' in tool_result
+    assert '"unnamed_values": ["29.01.2027"]' in tool_result
+    assert chat_case.read_answer().preview_was_updated is False
+    assert chat_case.read_preview()[0] == PREVIEW_TEXT
+
+
+def test_complete_text_is_built_before_the_answer_is_locked(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    steps: list[tuple[str, int]] = []
+    lock_answer = repository.lock_chat_message
+
+    def build_recorded_text(*args: Any, **values: Any) -> str:
+        steps.append(("text", threading.get_ident()))
+        return build_complete_answer_text(*args, **values)
+
+    async def lock_recorded_answer(*args: Any) -> LetterChatMessage | None:
+        steps.append(("lock", threading.get_ident()))
+        return await lock_answer(*args)
+
+    monkeypatch.setattr(
+        chat_answer_service, "build_complete_answer_text", build_recorded_text
+    )
+    monkeypatch.setattr(repository, "lock_chat_message", lock_recorded_answer)
+
+    _run_task(chat_case, monkeypatch, [_change_preview(), _answer()])
+
+    assert [name for name, _ in steps] == ["text", "lock"]
+    # Two threads: the event loop goes on while the text is built.
+    assert len({thread_id for _, thread_id in steps}) == 2
+    assert chat_case.read_answer().processing_status == "ready"
 
 
 # --- The preview changes while the model works ---

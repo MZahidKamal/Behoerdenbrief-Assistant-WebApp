@@ -62,7 +62,10 @@ PREVIEW_WITH_A_AND_B = PREVIEW_WITH_A.replace("সংযুক্তি: নে�
 
 def create_holder() -> ReplyPreviewHolder:
     return ReplyPreviewHolder(
-        letter_id=INVENTED_LETTER_ID, preview_text=PREVIEW, open_questions=(QUESTION,)
+        letter_id=INVENTED_LETTER_ID,
+        preview_text=PREVIEW,
+        open_questions=(QUESTION,),
+        source_texts=("Frist: 15.01.2027", "ami 75 euro dite parbo"),
     )
 
 
@@ -114,11 +117,53 @@ async def test_refused_call_leaves_the_holder_and_names_each_reason() -> None:
     assert result.build_text_for_model() == (
         '<tool_result>\n{"updated": false, "refused_changes": ['
         '{"change_list": "replaced_sentences", "position": 1, '
-        '"reason": "values_missing", "missing_values": ["60,00"]}, '
+        '"reason": "values_missing", "missing_values": ["60,00"], '
+        '"unnamed_values": []}, '
         '{"change_list": "removed_sentences", "position": 1, '
-        '"reason": "old_text_not_found", "missing_values": []}]}\n</tool_result>'
+        '"reason": "old_text_not_found", "missing_values": [], '
+        '"unnamed_values": []}]}\n</tool_result>'
     )
     assert (holder.preview_text, holder.open_questions) == (PREVIEW, (QUESTION,))
+
+
+async def test_value_that_nobody_has_named_is_refused_with_the_value() -> None:
+    allure.dynamic.story(TOOL_STORY)
+    holder = create_holder()
+
+    # To name a value as removed does not allow a new one.
+    result = await run_preview_tool(
+        holder,
+        {
+            "replaced_sentences": [
+                {"old_sentence": PAY, "new_sentence": "আমি মাসে 80,00 € দেব।"}
+            ],
+            "removed_values": ["60,00", "80,00"],
+        },
+    )
+
+    assert result.build_text_for_model() == (
+        '<tool_result>\n{"updated": false, "refused_changes": ['
+        '{"change_list": "replaced_sentences", "position": 1, '
+        '"reason": "value_not_named", "missing_values": [], '
+        '"unnamed_values": ["80,00"]}]}\n</tool_result>'
+    )
+    assert holder.preview_text == PREVIEW
+
+
+async def test_value_of_the_new_message_reaches_the_preview() -> None:
+    allure.dynamic.story(TOOL_STORY)
+    holder = create_holder()
+    new_sentence = "আমি মাসে 75,00 € দেব।"
+
+    await run_preview_tool(
+        holder,
+        {
+            "replaced_sentences": [{"old_sentence": PAY, "new_sentence": new_sentence}],
+            "removed_values": ["60,00"],
+        },
+    )
+
+    assert holder.preview_text == PREVIEW.replace(PAY, new_sentence)
 
 
 async def test_letter_without_a_finished_preview_gives_not_found() -> None:
@@ -194,6 +239,9 @@ async def test_no_text_stands_in_repr_or_in_a_log_line(
 
     with caplog.at_level(logging.DEBUG, logger="app"):
         refused = await run_preview_tool(holder, {"replaced_sentences": [pair]})
+        unnamed = await run_preview_tool(
+            holder, {"added_sentences": ["আমি 80,00 € পাই।"]}
+        )
         accepted = await run_preview_tool(holder, CHANGE_A)
 
     tool_input = UpdateReplyPreviewToolInput.model_validate(
@@ -208,6 +256,8 @@ async def test_no_text_stands_in_repr_or_in_a_log_line(
             refused,
             refused.output,
             getattr(refused.output, "refused_changes", None),
+            unnamed,
+            getattr(unnamed.output, "refused_changes", None),
             accepted,
             accepted.output,
             holder,
@@ -215,7 +265,7 @@ async def test_no_text_stands_in_repr_or_in_a_log_line(
         )
     )
     assert "ReplacedSentence" in printed
-    for text in ("আমি", "60,00", "উদ্দেশ্য"):
+    for text in ("আমি", "60,00", "উদ্দেশ্য", "80,00", "Frist", "euro"):
         assert text not in printed
 
 

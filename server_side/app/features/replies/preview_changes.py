@@ -26,6 +26,11 @@ from app.features.replies.constants import (
     MAX_OPEN_QUESTIONS,
 )
 from app.features.replies.letter_facts import find_lost_values
+from app.features.replies.named_values import (
+    NamedValues,
+    find_unnamed_values,
+    read_named_values,
+)
 from app.features.replies.preview_change_forms import (
     PreviewChangeList,
     PreviewChangeReason,
@@ -116,6 +121,8 @@ def apply_preview_changes(
     preview_text: str,
     open_questions: Sequence[str],
     changes: UpdateReplyPreviewToolInput,
+    *,
+    source_texts: Iterable[str],
 ) -> ChangedPreview | tuple[RefusedPreviewChange, ...]:
     """Apply all changes, or none of them.
 
@@ -123,22 +130,30 @@ def apply_preview_changes(
         preview_text: The current text.
         open_questions: The current questions.
         changes: The checked input of the tool.
+        source_texts: What the model got beside the preview and its questions. A new
+            text can only have a date or a number that stands in one of all these
+            texts.
 
     Returns:
         The new version. Or every change that is wrong, with its reason.
     """
+    named_values = read_named_values((preview_text, *open_questions, *source_texts))
     lines = _read_lines(preview_text)
     problems = [
-        *_change_sentences(lines, changes),
+        *_change_sentences(lines, changes, named_values),
         *_remove_attachments(lines, changes.removed_attachments),
     ]
-    questions, question_problems = _change_questions(open_questions, changes)
+    questions, question_problems = _change_questions(
+        open_questions, changes, named_values
+    )
     # A moved text still stands there when its removal was wrong. "Already there" would
     # then tell the model not to send it again.
     are_removals_right = all(
         problem.reason == PreviewChangeReason.ALREADY_THERE for problem in problems
     )
-    problems += _add_texts(lines, changes, checks_existing=are_removals_right)
+    problems += _add_texts(
+        lines, changes, named_values, checks_existing=are_removals_right
+    )
     problems += question_problems
     if problems:
         return tuple(problems)
@@ -336,7 +351,9 @@ class _SentenceIndex:
 
 
 def _change_sentences(
-    lines: list[_Line], changes: UpdateReplyPreviewToolInput
+    lines: list[_Line],
+    changes: UpdateReplyPreviewToolInput,
+    named_values: NamedValues,
 ) -> list[RefusedPreviewChange]:
     index = _SentenceIndex(lines)
     problems: list[RefusedPreviewChange] = []
@@ -361,8 +378,17 @@ def _change_sentences(
             missing_values = find_lost_values(
                 old_text, new_sentence, changes.removed_values
             )
+            unnamed_values = find_unnamed_values(new_sentence, named_values)
             if _make_key(old_text) == _make_key(new_sentence):
                 reason = PreviewChangeReason.ALREADY_THERE
+            elif unnamed_values:
+                # First: "values missing" would tell the model to give up the old value.
+                problems.append(
+                    _refuse_unnamed(
+                        PreviewChangeList.REPLACED_SENTENCES, position, unnamed_values
+                    )
+                )
+                continue
             elif missing_values:
                 reason = PreviewChangeReason.VALUES_MISSING
             else:
@@ -515,7 +541,11 @@ def _has_colon(heading: str) -> bool:
 
 
 def _add_texts(
-    lines: list[_Line], changes: UpdateReplyPreviewToolInput, *, checks_existing: bool
+    lines: list[_Line],
+    changes: UpdateReplyPreviewToolInput,
+    named_values: NamedValues,
+    *,
+    checks_existing: bool,
 ) -> list[RefusedPreviewChange]:
     problems: list[RefusedPreviewChange] = []
     index = _SentenceIndex(lines)
@@ -530,6 +560,13 @@ def _add_texts(
             reason = PreviewChangeReason.ALREADY_THERE
         if reason is None:
             new_sentences[key] = sentence
+            unnamed_values = find_unnamed_values(sentence, named_values)
+            if unnamed_values:
+                problems.append(
+                    _refuse_unnamed(
+                        PreviewChangeList.ADDED_SENTENCES, position, unnamed_values
+                    )
+                )
         else:
             problems.append(
                 _refuse(PreviewChangeList.ADDED_SENTENCES, position, reason)
@@ -551,6 +588,13 @@ def _add_texts(
             reason = PreviewChangeReason.ALREADY_THERE
         if reason is None:
             new_attachments[key] = attachment
+            unnamed_values = find_unnamed_values(attachment, named_values)
+            if unnamed_values:
+                problems.append(
+                    _refuse_unnamed(
+                        PreviewChangeList.ADDED_ATTACHMENTS, position, unnamed_values
+                    )
+                )
         else:
             problems.append(
                 _refuse(PreviewChangeList.ADDED_ATTACHMENTS, position, reason)
@@ -612,7 +656,9 @@ def _write_added_sentences(lines: list[_Line], new_sentences: Sequence[str]) -> 
 
 
 def _change_questions(
-    open_questions: Sequence[str], changes: UpdateReplyPreviewToolInput
+    open_questions: Sequence[str],
+    changes: UpdateReplyPreviewToolInput,
+    named_values: NamedValues,
 ) -> tuple[tuple[str, ...], list[RefusedPreviewChange]]:
     problems: list[RefusedPreviewChange] = []
     old_keys = [_make_key(question) for question in open_questions]
@@ -650,6 +696,13 @@ def _change_questions(
                 _refuse(PreviewChangeList.NEW_QUESTIONS, position, new_reason)
             )
             continue
+        unnamed_values = find_unnamed_values(question, named_values)
+        if unnamed_values:
+            problems.append(
+                _refuse_unnamed(
+                    PreviewChangeList.NEW_QUESTIONS, position, unnamed_values
+                )
+            )
         known_keys.add(key)
         questions.append(question)
     return tuple(questions), problems
@@ -698,4 +751,15 @@ def _refuse(
 ) -> RefusedPreviewChange:
     return RefusedPreviewChange(
         change_list=change_list, position=position, reason=reason
+    )
+
+
+def _refuse_unnamed(
+    change_list: PreviewChangeList, position: int, unnamed_values: tuple[str, ...]
+) -> RefusedPreviewChange:
+    return RefusedPreviewChange(
+        change_list=change_list,
+        position=position,
+        reason=PreviewChangeReason.VALUE_NOT_NAMED,
+        unnamed_values=unnamed_values,
     )

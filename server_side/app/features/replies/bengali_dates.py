@@ -99,7 +99,7 @@ _FOREIGN_MONTH_BY_NAME: Final = {
     for month, names in enumerate(_FOREIGN_MONTH_NAMES, start=1)
     for name in names
 }
-_ANY_MONTH_BY_NAME: Final = _MONTH_BY_NAME | _FOREIGN_MONTH_BY_NAME
+MONTH_BY_NAME: Final = _MONTH_BY_NAME | _FOREIGN_MONTH_BY_NAME
 
 
 def _build_month_name_pattern(group_name: str) -> str:
@@ -180,7 +180,7 @@ def cut_out_months_with_year(prepared_text: str) -> tuple[str, list[MonthWithYea
 
     def cut_out(match: re.Match[str]) -> str:
         name = match["name_first"] or match["name_last"]
-        month = _ANY_MONTH_BY_NAME[name] if name else int(match["month_number"])
+        month = MONTH_BY_NAME[name] if name else int(match["month_number"])
         year = match["year_last"] or match["year_first"] or match["year_of_number"]
         found_months.append((int(year), month))
         return CUT_OUT_SIGN

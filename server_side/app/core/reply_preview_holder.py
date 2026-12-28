@@ -22,8 +22,12 @@ class ReplyPreviewHolder:
         letter_id: The letter of the preview. The tool compares it with its scope.
         preview_text: The text with all changes that were accepted so far.
         open_questions: The questions with the same changes.
+        source_texts: What the model got beside them before its first tool call: the
+            letter, the messages and the official sources. A new date or number must
+            stand in one of these texts. The output of a tool is never one of them.
     """
 
     letter_id: UUID
     preview_text: str
     open_questions: tuple[str, ...]
+    source_texts: tuple[str, ...]

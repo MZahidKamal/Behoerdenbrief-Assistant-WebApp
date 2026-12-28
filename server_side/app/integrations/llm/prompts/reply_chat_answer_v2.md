@@ -130,6 +130,7 @@ In the blocks, `&lt;` stands for the sign < and `&gt;` stands for the sign >.
   - `empty_text`: leave this entry out.
   - `not_one_line` and `has_section_name`: write one line without a name of a section.
   - `question_too_long`: write a shorter question.
+  - `value_not_named`: the `unnamed_values` stand in none of the blocks of this request. Write the value as the reader wrote it, or ask the reader. A value that only a tool has given does not count.
   - `values_missing`: the new sentence has lost the `missing_values`. Put them back. Write one into `removed_values` only when the reader wants it removed or replaced.
   - `nothing_changed`: the preview was like this before. Do not call again.
   - `section_would_be_empty`: `উদ্দেশ্য:` and `বিষয়বস্তু:` need at least one sentence each. Replace the last one, do not remove it.

@@ -72,7 +72,10 @@ async def update_reply_preview(
     if holder is None:
         return ToolErrorCode.NOT_FOUND
     result = apply_preview_changes(
-        holder.preview_text, holder.open_questions, tool_input
+        holder.preview_text,
+        holder.open_questions,
+        tool_input,
+        source_texts=holder.source_texts,
     )
     if not isinstance(result, ChangedPreview):
         return ReplyPreviewChangesRefusedToolOutput(refused_changes=result)
@@ -91,9 +94,11 @@ UPDATE_REPLY_PREVIEW_TOOL: Final = ToolDefinition(
         "Change the preview of the reply. Use it when the user wants to change what "
         "the reply says, or answers an open question. Send only the changes, never "
         "the whole preview: everything that you do not name stays as it is. Copy each "
-        "old text exactly and completely. Without this tool, nothing changes. With "
-        "'updated' true, all changes of the call count, and the next call works on "
-        "the new version. With 'updated' false, no change of the call counts: "
+        "old text exactly and completely. A new text can only have a date, an amount "
+        "or another number that stands in the blocks of the request, never one that "
+        "only a tool has given. Without this tool, nothing changes. With 'updated' "
+        "true, all changes of the call count, and the next call works on the new "
+        "version. With 'updated' false, no change of the call counts: "
         "'refused_changes' names the list, the position in it and the reason of each "
         "wrong one."
     ),

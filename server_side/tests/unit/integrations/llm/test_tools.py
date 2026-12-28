@@ -335,7 +335,10 @@ def test_resources_have_no_default_values() -> None:
 def test_holder_of_another_letter_is_an_error_of_our_own_code() -> None:
     allure.dynamic.story(SCOPE_STORY)
     holder = ReplyPreviewHolder(
-        letter_id=INVENTED_LETTER_ID, preview_text=INVENTED_TEXT, open_questions=()
+        letter_id=INVENTED_LETTER_ID,
+        preview_text=INVENTED_TEXT,
+        open_questions=(),
+        source_texts=(INVENTED_TEXT,),
     )
     resources = create_resources(reply_preview_holder=holder)
 

@@ -29,6 +29,7 @@ class PreviewChangeReason(StrEnum):
     NOT_ONE_LINE = "not_one_line"
     HAS_SECTION_NAME = "has_section_name"
     QUESTION_TOO_LONG = "question_too_long"
+    VALUE_NOT_NAMED = "value_not_named"
     VALUES_MISSING = "values_missing"
     # The whole call:
     NOTHING_CHANGED = "nothing_changed"
@@ -142,9 +143,11 @@ class RefusedPreviewChange(ToolOutput):
         position: The place in this list, counted from 1; `None` for the whole call.
         reason: Why it is wrong.
         missing_values: The dates and numbers that a replaced sentence has lost.
+        unnamed_values: The dates and numbers of a new text that stand in no source.
     """
 
     change_list: PreviewChangeList | None
     position: int | None
     reason: PreviewChangeReason
     missing_values: tuple[str, ...] = ()
+    unnamed_values: tuple[str, ...] = ()

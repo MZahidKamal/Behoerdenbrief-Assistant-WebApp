@@ -272,6 +272,7 @@ async def test_row_keeps_the_changes_and_the_reasons(tmp_path: Path) -> None:
             "position": 1,
             "reason": "old_text_not_found",
             "missing_values": [],
+            "unnamed_values": [],
         }
     ]
     assert call["is_refused_by_script"] is False
@@ -569,6 +570,7 @@ async def test_same_command_again_sends_only_the_missing_case(
         label="final",
         version=2,
         rounds=1,
+        max_cost=0.8,
         cases=["01", "02"],
         timeout_seconds=180,
         parallel_cases=1,
@@ -605,6 +607,11 @@ async def test_same_command_again_sends_only_the_missing_case(
     arguments.label = "other"
     _, output = await run(*[free_failure] * 3)
     assert "Stopped after 3 failed calls in a row" in output
+
+    # The lower limit of the command line counts for the whole folder.
+    arguments.label, arguments.max_cost = "cheap", 0.0001
+    request_count, _ = await run(_answer(), _answer())
+    assert request_count == 0
 
 
 async def test_budget_counts_all_runs_of_one_folder(tmp_path: Path) -> None:

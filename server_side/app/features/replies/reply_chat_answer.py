@@ -62,6 +62,38 @@ from app.integrations.llm.prompt_building import (
 from app.integrations.llm.prompt_files import PromptFile
 
 
+def list_source_texts(
+    *,
+    letter_text: str | None,
+    knowledge_blocks: Sequence[KnowledgeBlock],
+    earlier_messages: Sequence[ChatMessage],
+    user_message: str,
+    history_message_limit: int,
+) -> tuple[str, ...]:
+    """List the texts from which a date or a number may come into the preview.
+
+    These are the texts of the first request without the preview and its questions,
+    because those two change with every accepted call. The output of a tool is no
+    source (MEMORY D-348).
+
+    Args:
+        letter_text: The stored text of all pages, or `None` for a composed letter.
+        knowledge_blocks: The chunks of the explanation.
+        earlier_messages: The messages before the new one, the oldest first.
+        user_message: The new message.
+        history_message_limit: How many of the earlier messages the model reads.
+
+    Returns:
+        Only texts that the model really gets.
+    """
+    return (
+        *([] if letter_text is None else [letter_text]),
+        *(text for block in knowledge_blocks for text in (block.title, block.text)),
+        *(message.text for message in earlier_messages[-history_message_limit:]),
+        user_message,
+    )
+
+
 def build_reply_chat_request(
     *,
     letter_text: str | None,

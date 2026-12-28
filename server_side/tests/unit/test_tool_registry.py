@@ -202,6 +202,7 @@ def test_chat_tools_show_the_model_only_these_values() -> None:
             "RefusedPreviewChange.position",
             "RefusedPreviewChange.reason",
             "RefusedPreviewChange.missing_values",
+            "RefusedPreviewChange.unnamed_values",
         },
     }
 

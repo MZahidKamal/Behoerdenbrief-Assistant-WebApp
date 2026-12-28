@@ -101,6 +101,7 @@ from app.features.replies.preview_change_forms import (
 from app.features.replies.preview_changes import ChangedPreview
 from app.features.replies.reply_chat_answer import (
     build_reply_chat_request,
+    list_source_texts,
     read_chat_answer,
 )
 from app.features.replies.schemas import ReplyChatAnswer, ReplyChatAnswerResult
@@ -784,22 +785,22 @@ class ReplyChatTrial:
         preview_calls: list[PreviewCall] = []
         model_texts: list[str] = []
         step_tools = build_case_tools(case, preview_calls)
+        earlier_messages = [
+            ChatMessage(
+                role=ChatMessageRole.ASSISTANT if number % 2 else ChatMessageRole.USER,
+                text=text,
+            )
+            for number, text in enumerate(case.earlier_messages)
+        ]
+        history_message_limit = self._settings.reply_chat_history_messages
         request = build_reply_chat_request(
             letter_text=read_case_letter(case),
             knowledge_blocks=case.knowledge_blocks,
             reply_preview=case.reply_preview,
             open_questions=case.open_questions,
-            earlier_messages=[
-                ChatMessage(
-                    role=ChatMessageRole.ASSISTANT
-                    if number % 2
-                    else ChatMessageRole.USER,
-                    text=text,
-                )
-                for number, text in enumerate(case.earlier_messages)
-            ],
+            earlier_messages=earlier_messages,
             user_message=case.user_message,
-            history_message_limit=self._settings.reply_chat_history_messages,
+            history_message_limit=history_message_limit,
             tools=step_tools.build_llm_tool_definitions(),
             prompt_file=prompt_file,
         )
@@ -858,6 +859,13 @@ class ReplyChatTrial:
                         letter_id=invented_id,
                         preview_text=case.reply_preview,
                         open_questions=case.open_questions,
+                        source_texts=list_source_texts(
+                            letter_text=read_case_letter(case),
+                            knowledge_blocks=case.knowledge_blocks,
+                            earlier_messages=earlier_messages,
+                            user_message=case.user_message,
+                            history_message_limit=history_message_limit,
+                        ),
                     ),
                 ),
                 recorder=recorder,
@@ -1119,7 +1127,7 @@ async def run_trial(arguments: argparse.Namespace) -> None:
     call_log = CallLog(
         arguments.output_folder,
         call_limit=CHAT_MAX_CALLS,
-        cost_limit=CHAT_MAX_COST_IN_EUR,
+        cost_limit=min(arguments.max_cost, CHAT_MAX_COST_IN_EUR),
     )
     trial = ReplyChatTrial(
         settings,
@@ -1180,6 +1188,12 @@ def main() -> None:
     parser.add_argument("--label", required=True, help="Names this round of runs.")
     parser.add_argument("--version", type=int, required=True)
     parser.add_argument("--rounds", type=int, default=1)
+    parser.add_argument(
+        "--max-cost",
+        type=float,
+        default=CHAT_MAX_COST_IN_EUR,
+        help="In EUR, for the whole output folder. It can only make the limit lower.",
+    )
     parser.add_argument("--cases", nargs="*", default=[], help="For example: 01 16")
     # The same limit as in the app.
     parser.add_argument("--timeout-seconds", type=int, default=180)

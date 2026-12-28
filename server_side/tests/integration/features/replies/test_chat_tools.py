@@ -346,6 +346,7 @@ async def test_loop_gives_the_last_preview_to_the_chat(
                         letter_id=letter_id,
                         preview_text=OLD_PREVIEW,
                         open_questions=(),
+                        source_texts=(),
                     ),
                 ),
             )

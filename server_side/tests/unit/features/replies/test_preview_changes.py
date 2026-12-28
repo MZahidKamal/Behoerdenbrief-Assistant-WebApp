@@ -57,9 +57,14 @@ def change_preview(
     open_questions: tuple[str, ...] = QUESTIONS,
     **changes: Any,
 ) -> ChangedPreview | list[tuple[str | None, int | None, str]]:
-    """Give the new version, or list, position and reason of each refusal."""
+    """Give the new version, or list, position and reason of each refusal.
+
+    The user has named every value here. `test_named_values.py` checks the others.
+    """
     tool_input = UpdateReplyPreviewToolInput.model_validate(changes)
-    result = apply_preview_changes(preview_text, open_questions, tool_input)
+    result = apply_preview_changes(
+        preview_text, open_questions, tool_input, source_texts=[str(changes)]
+    )
     if isinstance(result, ChangedPreview):
         return result
     return [
@@ -364,7 +369,9 @@ def test_replaced_sentence_must_keep_its_values() -> None:
         }
     )
 
-    result = apply_preview_changes(PREVIEW, QUESTIONS, tool_input)
+    result = apply_preview_changes(
+        PREVIEW, QUESTIONS, tool_input, source_texts=["Ich zahle 75 Euro."]
+    )
 
     assert not isinstance(result, ChangedPreview)
     assert [
