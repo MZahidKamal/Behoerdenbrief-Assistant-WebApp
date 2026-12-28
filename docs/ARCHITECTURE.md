@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.46
+**Document Version:** 1.47
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -135,7 +135,7 @@ One Git repository at the root. The AI coding assistant's configuration and `.mc
 | Lint | ESLint 10 with the Next.js configuration (`eslint-config-next`); exact versions, and TypeScript stays on 5.x (MEMORY D-155) | Already set up by create-next-app |
 | Unit / component tests | Vitest + React Testing Library (with `@testing-library/dom`), `jsdom`, `@vitejs/plugin-react`, `@vitest/coverage-v8` | Fast, modern test runner with coverage (RULES §10) |
 | E2E tests | Playwright (`@playwright/test`), `@axe-core/playwright`, `allure-playwright` (T-359) | Real browser tests in Chromium with phone, tablet and desktop widths and axe checks; services mocked with `page.route` (MEMORY D-158) |
-| Visual regression tests | Playwright `toHaveScreenshot`; the browser runs in the official image `mcr.microsoft.com/playwright:v1.66.0`, pinned by digest (T-450) | Screenshots of the built pages compared with PNG baselines; the same Linux browser locally and in CI, so the pixels match (RULES §10.4, MEMORY D-309) |
+| Visual regression tests | Playwright `toHaveScreenshot`; the browser runs in the official image `mcr.microsoft.com/playwright:v1.66.1`, pinned by digest (T-450) | Screenshots of the built pages compared with PNG baselines; the same Linux browser locally and in CI, so the pixels match (RULES §10.4, MEMORY D-309) |
 | Error monitoring | Sentry (`@sentry/react`, browser only) | Browser errors in the same place as backend errors; off while `NEXT_PUBLIC_SENTRY_DSN` is empty (MEMORY D-302) |
 
 ### 3.3 Platform
@@ -1239,7 +1239,7 @@ Git, Docker Desktop, Node.js, uv, the Supabase CLI (installed with Scoop, MEMORY
 
 **`client_side/Dockerfile`** (local development only; Netlify builds the frontend itself)
 
-- Node 26 LTS slim base image (`node:26.15.0-trixie-slim`, MEMORY D-107); only `package.json` and `package-lock.json` are copied, then `npm ci`; the code comes from the Compose mount; runs as the image's non-root user `node`; `npm run dev` on port 3000; no secrets in the image (MEMORY D-126).
+- Node 26 LTS slim base image (`node:26.15.1-trixie-slim`, MEMORY D-107); only `package.json` and `package-lock.json` are copied, then `npm ci`; the code comes from the Compose mount; runs as the image's non-root user `node`; `npm run dev` on port 3000; no secrets in the image (MEMORY D-126).
 
 **`.dockerignore`** in both folders excludes `.venv`, `node_modules`, `.next`, `.env*`, `.idea`, test reports and Git data.
 
@@ -1580,3 +1580,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-27 | 1.44 | §7.2, §7.11: the way of a chat answer, its locks, its time and its connections; §4.2: `knowledge_block_service.py`, `chat_letter_service.py`, `chat_question_service.py`, `chat_answer_service.py`; one task `answer_chat_message` for both chats; §11.1: the largest length of a message is no setting (T-255 – T-258, MEMORY D-345) |
 | 2026-12-28 | 1.45 | §7.11: a chat answer is saved in its own transaction with a few tries, the usage limit of a letter with its checks and its largest excess; §8: which failed calls are free; §11.1: two optional settings; §4.1: `repeated_save.py`, `letter_usage_limit.py` (T-466, MEMORY D-346) |
 | 2026-12-28 | 1.46 | §7.11: a save takes at most 48 seconds, the run ends directly after the save, two known limits of dead connections (T-466, MEMORY D-346) |
+| 2026-12-28 | 1.47 | §3.2: Playwright image v1.66.1; §12.2: client image `node:26.15.1-trixie-slim` (MEMORY D-162) |
