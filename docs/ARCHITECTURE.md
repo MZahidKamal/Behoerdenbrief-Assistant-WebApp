@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.45
+**Document Version:** 1.46
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -873,11 +873,13 @@ Celery task takes the step's tools (StepTools) from tool_registry and passes the
 
 **Saving a paid result** (`core/repeated_save.py`, MEMORY D-346). After a temporary problem only the save runs again, never the model:
 
-- Four tries with pauses of 1, 3 and 8 seconds. Each try has a new transaction, waits at most 2 seconds for a lock and has 8 seconds in all. So a save takes at most 44 of the 60 seconds.
+- Four tries with pauses of 1, 3 and 8 seconds. Each try has a new transaction, waits at most 2 seconds for a lock and has 7 seconds in all, also to open its connection. Closing a hanging connection can take 2 seconds more. So a save takes at most 48 of the 60 seconds (4 × 9 + 12).
 - Temporary are a lost or refused connection, no free connection, a time limit, a stopping server, a deadlock and a lock that was not free in time. Every other error goes through at once.
 - When a commit worked but its confirmation was lost, the next try finds the end of the first one and stops.
 - When no try works, the answer ends as `failed` with `internal_error`. The task does not start again by itself, because it would pay again. When also this cannot be saved, the row stays open and the job for stuck work (§7.9) starts it again. In this case, and when the worker process dies before the save, an answer can still be paid twice.
 - An answer that ends as `failed` in the save step first frees the advisory lock of its run. Otherwise a quick retry of the user would find the lock and stop.
+- After the save, the service rolls back the session of the work (it waits 2 seconds, and closing a hanging connection can take 2 more) and ends the run. For a good answer this comes only after the commit. So no later query waits on a dead connection until the 660 seconds are over. A problem here is only a warning. A saved answer ends with the reason `result_saved` and the log line "A background task has saved its result".
+- Known limits: when the connection of the work is dead without a signal, Postgres can keep its advisory lock for some time. A quick retry then finds the lock and waits for the job for stuck work (§7.9). And each try to save can get another dead connection from the pool, so several of them can use up all four tries.
 
 **Usage limit of one letter** (T-466, MEMORY D-346). It protects against one letter that costs without end:
 
@@ -1577,3 +1579,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-27 | 1.43 | §7.11: limit for the text of the tool results, the same call runs once, a tool can only read with the session of the loop; §4.2: `reply_state_service.py`, `ownership_service.py`, `explanation_facts_service.py`, `source_reference_service.py` and two `tools.py` files; §13.3: the workers stop before the migrations (T-251, T-254, T-377, MEMORY D-344) |
 | 2026-12-27 | 1.44 | §7.2, §7.11: the way of a chat answer, its locks, its time and its connections; §4.2: `knowledge_block_service.py`, `chat_letter_service.py`, `chat_question_service.py`, `chat_answer_service.py`; one task `answer_chat_message` for both chats; §11.1: the largest length of a message is no setting (T-255 – T-258, MEMORY D-345) |
 | 2026-12-28 | 1.45 | §7.11: a chat answer is saved in its own transaction with a few tries, the usage limit of a letter with its checks and its largest excess; §8: which failed calls are free; §11.1: two optional settings; §4.1: `repeated_save.py`, `letter_usage_limit.py` (T-466, MEMORY D-346) |
+| 2026-12-28 | 1.46 | §7.11: a save takes at most 48 seconds, the run ends directly after the save, two known limits of dead connections (T-466, MEMORY D-346) |

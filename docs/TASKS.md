@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.24
+**Document Version:** 2.25
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -2391,7 +2391,7 @@ Total: 466 tasks.
   - Note: A model call that the time limit of the task cancels counts as possibly paid. Our code cannot show whether Google stops the work and the bill then. One test with a local server proves here that the connection is really closed when the task is cancelled (`app/worker/task_base.py`, `vertex_gemini.py`, `httpcore`)
   - Note: The shared background work changes only the status and the error code, so `processing_step` stays after the end. This task clears the step at the end of the work, and the API shows it only while the status is `processing`. No CHECK enforces this (MEMORY D-222)
   - Note: This task chooses the time limit of `process_letter`. The model calls alone need up to 1,680 seconds at the worst: reading, translation and explanation with 360 seconds each, all tries together, and the loop of the recognition with 600 seconds (T-153, T-166, MEMORY D-342, D-343), and 361 more for the vectors of the search. The scan comes on top. Allowed are at most 1,800 seconds (`MAXIMUM_TIMEOUT_SECONDS`), and Redis gives a message out again after 3,600 (`VISIBILITY_TIMEOUT_SECONDS`). Saving finished steps in between would solve it too. Normal is much less: all calls for 10 half-full pages took 112 seconds together, with the preview and the German letter (MEMORY D-340)
-  - Note: `save_in_own_transaction` (`core/repeated_save.py`) can save a paid result here too: a short transaction of its own, and only the save is tried again, for up to 44 seconds. It needs a transaction of the work that holds no lock on a row, and a save that checks the status and `work_start_count` itself (MEMORY D-346)
+  - Note: `save_in_own_transaction` (`core/repeated_save.py`) can save a paid result here too: a short transaction of its own, and only the save is tried again, for up to 48 seconds. After it, the service releases the session of the work and ends the run with `WorkStopReason.RESULT_SAVED`. It needs a transaction of the work that holds no lock on a row, and a save that checks the status and `work_start_count` itself (MEMORY D-346)
 
 - [ ] **T-220** · PDF pages to images
   - Part: backend
@@ -3484,6 +3484,7 @@ Total: 466 tasks.
   - Note: One letter with 3 pages costs about 0.20 to 0.35 USD for the models (an estimate, its assumptions are in MEMORY D-339). Compare the limits and the price of each plan with it before the launch
   - Note: Before the prices are set, measure the real cost with about 20 invented letters, with chat, preview and German letter. This needs its own approval, because it makes paid calls. With the estimate, 15 letters of a plan for 4.99 EUR can cost up to 15 × 0.33 = 4.95 EUR, so nothing would be left (T-466)
   - Note: Measure with the same letters what one letter and one chat question use in units (input tokens + 5 × output tokens), and how often a call has no complete counts. Both defaults of the usage limit, 1,500,000 and 50,000 units, are estimates until then (MEMORY D-346)
+  - Note: With the measured values, the usage limit must be so high that a normal letter with all questions of the plan, each with one tool call, stays below it. Today the plan allows 20 questions, and the estimate gives only about 19 (MEMORY D-346)
   - Note: The spend cap of the Google project is 8 EUR per month today. The developer raises it before the launch, or all AI steps stop when it is reached. Open: whether the use of the fallback model on Vertex AI counts for this cap (MEMORY K-123)
   - Note: A trial plan never gets a price. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
@@ -3905,7 +3906,7 @@ Total: 466 tasks.
   - Depends on: T-378, T-381, T-356, T-371, T-459, T-461, T-464, T-466
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
-  - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346)
+  - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346). Check that a normal letter with all questions of the plan, each with one tool call, stays below the limit
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4142,3 +4143,4 @@ Total: 466 tasks.
 | 2026-12-27 | 2.22 | T-251 and T-254 done (one package, MEMORY D-344), T-251 with corrected "Depends on", T-254 with a corrected "Done when"; T-377: the workers stop before the migrations, `lock_timeout`; Notes in T-255 (name of the cleaning function), T-256 (saves the preview, keys, largest request, version 2 of the prompt) and T-419 (first preview of a composed letter) |
 | 2026-12-27 | 2.23 | T-255, T-256, T-257 and T-258 done (one package, MEMORY D-345), T-256 with the task name `answer_chat_message`; new task T-466 (largest number of tokens for one letter, before the launch), linked in the launch checklist T-382; Notes in T-249 (same function for the chunks), T-252, T-264, T-281 and T-416 (same lock of the letter), T-256 (not live before version 2 of the prompt), T-275 (error code, retry, length) and T-330 (measured cost, spend cap); 466 tasks |
 | 2026-12-28 | 2.24 | T-466 done with a corrected title and "Done when" (MEMORY D-346); Notes in T-219 (`save_in_own_transaction`), T-250 and T-264 (never ask for the usage limit), T-256 (what is missing before the chat goes live), T-275 (new code and field), T-330 and T-382 (both values from the measured cost), T-374 and T-375 (connections, pool sizes, idle timeouts) and T-416 (same functions) |
+| 2026-12-28 | 2.25 | Notes in T-219 (a save takes at most 48 seconds, how the run ends after it), T-330 and T-382 (the usage limit must fit all questions of the plan) (MEMORY D-346) |
