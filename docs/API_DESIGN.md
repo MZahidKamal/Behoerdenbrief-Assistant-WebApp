@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.61
+**Document Version:** 0.62
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -51,13 +51,15 @@
 | Date only | ISO 8601 date | `"effective_deadline": "2026-12-03"` |
 | Date range query | `from` and `to` as dates, both inclusive, interpreted in Europe/Berlin | `?from=2026-11-01&to=2026-11-30` |
 
+Rules of a date range (`core/list_period.py`): both days are optional; without one of them the list is open on that side. Each day counts from midnight to midnight in Berlin, so it has 23 or 25 hours when the clock changes. A row without the counted time is only in a list without a range. `to` before `from` is `422 validation_failed` with `out_of_range` at `/query/to`; a day before 2000-01-01 or after 2100-12-31 is `out_of_range`, and any other form than `YYYY-MM-DD` is `invalid_format`, both at the wrong parameter.
+
 The frontend shows dates as `DD.MM.YYYY` and times in Europe/Berlin. Calendar months for limits are Europe/Berlin months (DATA_MODEL §1).
 
 ### 1.5 Methods and success codes
 
 | Method | Use | Success |
 |---|---|---|
-| `GET` | Read; never changes data (one exception: `last_login_at`, §2.5) | `200` |
+| `GET` | Read; never changes data (two exceptions: `last_login_at`, §2.5, and the audit entry of the admin views, §5.7) | `200` |
 | `POST` (create) | Create a resource | `201` with the created resource |
 | `POST` (async work) | Start background work (upload, generation, chat answer, export, re-index) | `202` with the resource in status `queued` |
 | `POST` (action) | Synchronous action | `200` with the changed resource |
@@ -1197,7 +1199,7 @@ Access: User. Paginated. Item:
 }
 ```
 
-`invoice_number` and `issued_at` can be `null`, but only for a `draft`; `paid_at` is set exactly for a `paid` invoice; both links can be `null` (DATA_MODEL §3.8). The invoice PDF is opened from Stripe's link (PRD B-06).
+`invoice_number` and `issued_at` can be `null`, but only for a `draft`; `paid_at` is set exactly for a `paid` invoice; both links can be `null` (DATA_MODEL §3.8). The invoice PDF is opened from Stripe's link (PRD B-06). The list has every status, also for a read-only account: drafts first, then the newest invoice.
 
 #### `POST /api/v1/billing/webhook` — Stripe events
 
@@ -1411,10 +1413,13 @@ Changed limits apply from the next limit check; they do not change past transact
   "transaction_status": "completed",
   "input_tokens": 18450,
   "output_tokens": 3120,
+  "token_counts_complete": true,
   "started_at": "…",
   "completed_at": "…"
 }
 ```
+
+The period counts `started_at` (§1.4); the newest transaction is first. The tokens are the sum of all model calls of the transaction. `token_counts_complete` is `false` as soon as the count of one call is missing; then the real numbers are higher (MEMORY D-343). A transaction without a model call has `0`, `0` and `true`. The answer never names the user or the letter, so this view is not logged. An unknown `authority_id` gives an empty list.
 
 `GET /admin/statistics?from=&to=` (default: first day of the current month to today) → `200`:
 
@@ -1439,7 +1444,7 @@ AI cost is shown as tokens; turning tokens into euros is not part of the API.
 
 ### 5.7 Users and billing overview
 
-`GET /admin/users?search=&page=&page_size=` → paginated. `search` matches customer number or email (exact or prefix). Item:
+`GET /admin/users?search=&page=&page_size=` → paginated, the newest account first. `search` finds a customer number or an email address by its beginning, so also the whole value; it does not search in names, because they are encrypted. The text is trimmed and has 2 to 254 characters; large and small letters are the same, and `%`, `_` and `\` are normal characters. An empty text is no search. The access log shows the text only as `***` (SECURITY §15). Item:
 
 ```json
 {
@@ -1456,7 +1461,11 @@ AI cost is shown as tokens; turning tokens into euros is not part of the API.
 }
 ```
 
-`download_count` = number of locked reply versions (download or email). Purged accounts show `null` for email and names.
+- `subscription_status`: one subscription of the user, in this order: (1) the usable one, by the rule of DATA_MODEL §5 (`trialing` or `active`); (2) the one with a failed payment (`past_due`); (3) the one that ends last (`canceled` or `expired`). With equal end times the greatest id decides. `null` only when the user never had a subscription. A trial whose time is over is shown as `expired`, also when the daily job has not changed its stored status yet. With `past_due`, `canceled` and `expired` the account is read-only: the user can still log in and read.
+- `transaction_count`: all transactions of the user, also failed ones. It is not the number of the monthly limit.
+- `download_count`: the locked reply versions (download or email) of letters that still exist. A deleted letter takes its versions with it, so the number goes down, and it is `0` when all letters of the user are deleted.
+- A purged account shows `null` for email and names. A deleted account still shows them until it is purged (SECURITY §2).
+- Every successful answer writes one audit entry `view` with the table `users`, also for an empty page and for each further page. The entry has no search text and no id of a shown user. When it cannot be saved, the answer is an error without data.
 
 `GET /admin/invoices?invoice_status=&from=&to=&page=&page_size=` → paginated:
 
@@ -1473,7 +1482,7 @@ AI cost is shown as tokens; turning tokens into euros is not part of the API.
 }
 ```
 
-`invoice_number` and `issued_at` can be `null`, but only for a `draft`. `payment_method_type` is `visa`, `mastercard`, `paypal`, `sepa_debit`, `other` or `null` (DATA_MODEL §3.8).
+`invoice_number` and `issued_at` can be `null`, but only for a `draft`. `payment_method_type` comes from the subscription of the invoice and is `visa`, `mastercard`, `paypal`, `sepa_debit`, `other` or `null` (DATA_MODEL §3.8). The period counts `issued_at`, so a draft without this date is not in a list with a period; without a period the drafts come first, then the newest invoice. The answer never has an id or a link of Stripe. Every successful answer writes one audit entry `view` with the table `invoices`, by the same rules as for the users.
 
 ### 5.8 Audit log
 
@@ -1491,7 +1500,7 @@ AI cost is shown as tokens; turning tokens into euros is not part of the API.
 }
 ```
 
-Reading the audit log is not itself logged.
+All filters together must fit an entry. The period counts `created_at`; the newest entry is first. `action_type` is `create`, `update`, `delete` or `view`. `target_table` has at most 63 characters; an unknown table or admin gives an empty list. `target_id` and `change_details` are `null` for a `view` of a list. Reading the audit log is not itself logged.
 
 ### 5.9 MCP access tokens
 
@@ -1624,3 +1633,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-27 | 0.59 | §4.6: what `user_messages_used` counts, `user_message_limit` is `null` for a read-only account, only the messages of the reply chat (T-251, MEMORY D-344) |
 | 2026-12-27 | 0.60 | §4.6: `error_code` of a chat answer, order of the checks of a question, how its length is counted, which answer can be tried again and its `404`; §3.4: new code `preview_changed`; the task is `answer_chat_message` (T-255 – T-258, MEMORY D-345) |
 | 2026-12-28 | 0.61 | §3.4, §4.6: usage limit of a letter: `letter_usage_limit_reached` for a question, a retry and a failed answer, new field `chat.is_usage_limit_reached` (T-466, MEMORY D-346) |
+| 2026-12-28 | 0.62 | §1.4: rules of `from` and `to`; §1.5: the audit entry of the admin views; §4.8, §5.6 – §5.8: order, search, `token_counts_complete`, `null` values, counts and audit entries of the five lists (T-306, T-325, T-327, T-328, T-331, MEMORY D-370) |

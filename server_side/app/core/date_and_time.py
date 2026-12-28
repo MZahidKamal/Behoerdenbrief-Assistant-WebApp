@@ -123,6 +123,22 @@ class UtcTimeRange:
         return self.start <= convert_to_utc(moment) < self.end
 
 
+@dataclass(frozen=True)
+class UtcPeriod:
+    """A half-open period in UTC that can be open on each side.
+
+    A list filter uses it: without a first day or a last day, there is no
+    border on that side.
+
+    Attributes:
+        start: The first moment in the period (UTC), or `None` for no border.
+        end: The first moment after the period (UTC), or `None` for no border.
+    """
+
+    start: datetime | None
+    end: datetime | None
+
+
 def convert_to_utc(moment: datetime) -> datetime:
     """Check that a datetime has a time zone, and return it in UTC.
 
@@ -203,8 +219,41 @@ def get_utc_range_of_berlin_month(month: CalendarMonth) -> UtcTimeRange:
         next_month = CalendarMonth(year=month.year, month=month.month + 1)
 
     return UtcTimeRange(
-        start=_get_utc_start_of_berlin_month(month),
-        end=_get_utc_start_of_berlin_month(next_month),
+        start=_get_utc_start_of_berlin_day(date(month.year, month.month, 1)),
+        end=_get_utc_start_of_berlin_day(date(next_month.year, next_month.month, 1)),
+    )
+
+
+def get_utc_period_of_berlin_days(
+    first_day: date | None, last_day: date | None
+) -> UtcPeriod:
+    """Find the UTC period of a range of Europe/Berlin calendar days.
+
+    Both days belong to the range. The end is midnight in Berlin after the last
+    day, so a day with 23 or 25 hours is right too.
+
+    Example: only 2026-07-15 is 2026-07-14 22:00 UTC to 2026-07-15 22:00 UTC.
+
+    Args:
+        first_day: The first Berlin day, or `None` for no border.
+        last_day: The last Berlin day, or `None` for no border.
+
+    Returns:
+        The period in UTC.
+
+    Raises:
+        ValueError: The last day is before the first day.
+    """
+    if first_day is not None and last_day is not None and last_day < first_day:
+        raise ValueError("The last day must not be before the first day.")
+
+    return UtcPeriod(
+        start=None if first_day is None else _get_utc_start_of_berlin_day(first_day),
+        end=(
+            None
+            if last_day is None
+            else _get_utc_start_of_berlin_day(last_day + timedelta(days=1))
+        ),
     )
 
 
@@ -213,10 +262,8 @@ def _is_utc(moment: datetime) -> bool:
     return moment.tzinfo is not None and moment.utcoffset() == timedelta(0)
 
 
-def _get_utc_start_of_berlin_month(month: CalendarMonth) -> datetime:
-    # Midnight on the first day in Berlin. Berlin changes the clock at
-    # 02:00 or 03:00, never at midnight, so this time always exists once.
-    berlin_midnight = datetime.combine(
-        date(month.year, month.month, 1), time(), tzinfo=BERLIN_TIME_ZONE
-    )
+def _get_utc_start_of_berlin_day(day: date) -> datetime:
+    # Midnight in Berlin. Berlin changes the clock at 02:00 or 03:00, never at
+    # midnight, so this time always exists once.
+    berlin_midnight = datetime.combine(day, time(), tzinfo=BERLIN_TIME_ZONE)
     return berlin_midnight.astimezone(UTC)

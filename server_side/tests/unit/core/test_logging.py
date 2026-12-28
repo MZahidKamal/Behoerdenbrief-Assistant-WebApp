@@ -591,6 +591,43 @@ def test_access_log_masking_filter_hides_the_upload_key(
     assert expected_query in record.getMessage()
 
 
+@pytest.mark.parametrize(
+    ("query", "expected_query"),
+    [
+        ("search=anna@example.test", "search=***"),
+        ("search=anna%40example.test", "search=***"),
+        ("page=2&search=anna&page_size=5", "page=2&search=***&page_size=5"),
+        ("search=anna&search=anna%40example.test", "search=***&search=***"),
+        # A second `=` belongs to the value.
+        ("search=a=anna&page=1", "search=***&page=1"),
+        # The route decodes the name too, so this is the same parameter.
+        ("sear%63h=anna", "sear%63h=***"),
+        ("upload%5Fkey=anna", "upload%5Fkey=***"),
+        # The route ignores this name, but a person can still type an email.
+        ("Search=anna", "Search=***"),
+        ("search=", "search=***"),
+        ("search", "search"),
+        ("research=1&searches=2", "research=1&searches=2"),
+    ],
+)
+def test_access_log_masking_filter_hides_only_the_values_of_a_search(
+    query: str, expected_query: str
+) -> None:
+    allure.dynamic.story("SECURITY §15")
+
+    # Arrange
+    record = _make_access_log_record(f"/api/v1/admin/users?{query}")
+
+    # Act
+    AccessLogMaskingFilter().filter(record)
+
+    # Assert
+    assert "anna" not in record.getMessage()
+    assert f'"GET /api/v1/admin/users?{expected_query} HTTP/1.1"' in (
+        record.getMessage()
+    )
+
+
 def test_access_log_masking_filter_keeps_path_without_a_secret() -> None:
     # Arrange
     record = _make_access_log_record("/health")

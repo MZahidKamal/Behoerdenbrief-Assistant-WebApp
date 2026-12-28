@@ -10,6 +10,7 @@ from pydantic import BaseModel
 
 from app.features.billing.constants import (
     Currency,
+    InvoiceStatus,
     LimitScope,
     PaymentMethodType,
     SubscriptionStatus,
@@ -127,3 +128,30 @@ class SubscriptionOverviewResponse(BaseModel):
     subscription: SubscriptionResponse | None
     usage: UsageResponse | None
     chat_message_limit_per_letter: int | None
+
+
+class InvoiceResponse(BaseModel):
+    """One invoice of the user.
+
+    Attributes:
+        id: The invoice.
+        invoice_number: The number on the invoice; `null` for a draft.
+        amount_cents: The amount in cents.
+        currency: The currency of the amount.
+        invoice_status: The state of the invoice.
+        invoice_pdf_url: The link to the PDF; `null` for a draft.
+        hosted_invoice_url: The link to the page of the invoice; `null` for a
+            draft.
+        issued_at: When the invoice was issued; `null` for a draft.
+        paid_at: When it was paid; `null` when it is not paid.
+    """
+
+    id: UUID
+    invoice_number: str | None
+    amount_cents: int
+    currency: Currency
+    invoice_status: InvoiceStatus
+    invoice_pdf_url: str | None
+    hosted_invoice_url: str | None
+    issued_at: datetime | None
+    paid_at: datetime | None

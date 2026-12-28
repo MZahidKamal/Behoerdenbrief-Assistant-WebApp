@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.68
+**Document Version:** 0.70
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -40,7 +40,7 @@
 | Who | Letter content and personal data | Operational and billing data | Configuration (authorities, sources, plans, settings) |
 |---|---|---|---|
 | **User** | Own data only (read, create, delete, export) | Own transactions, plan, invoices | Active authorities (read) |
-| **Admin** (role + 2FA) | **Never**; only customer number, email, name in the user overview | Read-only overviews; every view is audit-logged | Create, update, delete; audit-logged |
+| **Admin** (role + 2FA) | **Never**; only customer number, email, name in the user overview | Read-only overviews. Every admin view of personal data or of invoices writes an audit entry in the same transaction; today these are the lists of users and of invoices. Two lists write none: transactions, because they show only number, authority, status, times and token counts, without a user; and the audit log, because it shows only the actions of admins with the customer number of the admin | Create, update, delete; audit-logged |
 | **Backend API and worker** | Decrypt only for the owning user's request or the owning user's background task | Read/write | Read/write |
 | **Developer** (production) | No routine access; database and storage contain only encrypted content; production secrets only in hosting settings | Through admin panel or monitoring | Through admin panel and seed file |
 | **MCP client** (valid MCP access token) | **Never** | None | Public official information only: active authorities, their sources and knowledge chunks (§10a) |
@@ -434,7 +434,7 @@ The general limits fail open, so an outage of Redis does not stop the whole API.
 
 | Rule | Detail |
 |---|---|
-| Content | Logs contain ids, status, error codes, durations and token counts; **never** letter content, chat, tool input or tool results, MCP search queries, names, addresses, dates of birth, reference numbers, phone numbers, email addresses, tokens or keys; the token part of `/api/v1/downloads/{download_token}` is replaced by `***` in access logs and in `instance` of every error answer (after `429` the token still works) |
+| Content | Logs contain ids, status, error codes, durations and token counts; **never** letter content, chat, tool input or tool results, MCP search queries, names, addresses, dates of birth, reference numbers, phone numbers, email addresses, tokens or keys; the token part of `/api/v1/downloads/{download_token}` is replaced by `***` in access logs and in `instance` of every error answer (after `429` the token still works). The search text of `GET /admin/users` can be an email address: access logs show the value of `search` as `***`, also when the name of the parameter is encoded or comes twice, and also for a refused request. No error answer and no audit entry repeats it. Backend error reports must leave out the query of the URL (MEMORY D-370) |
 | Tool-call log | `llm_tool_calls`: tool name, round, success, error code, duration (§10a); kept **1 year**, then deleted by `purge_old_tool_calls` |
 | Sentry | `send_default_pii` off; a scrubbing hook removes request bodies, headers and user fields; only the user id is attached. Browser (`@sentry/react`, MEMORY D-302): off while `NEXT_PUBLIC_SENTRY_DSN` is empty; `dataCollection` collects no user info, cookies, headers, bodies or query strings; `beforeSend` keeps only the request method and the URL without query and fragment, and only `user.id` (the account id from `GET /me`, cleared on logout and on a user change); `beforeBreadcrumb` drops console breadcrumbs and removes query and fragment from breadcrumb URLs; no session pings, no tracing, no Replay or feedback. Sentry project settings: Prevent Storing of IP Addresses, Require Data Scrubber and Default Scrubbers on, and the Advanced Data Scrubbing rule [Remove] [Anything] from [$user.geo.**], because Sentry derives the place from the IP address otherwise |
 | Retention | Application logs and Sentry events: **30 days** |
@@ -600,3 +600,5 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-27 | 0.66 | §10: the chat limit under the lock of the letter, no answer without a transaction; §10a.1: a changed preview is never overwritten; §11: a retry counts for the chat limit of requests (T-255 – T-258, MEMORY D-345) |
 | 2026-12-28 | 0.67 | §10, §10a.1: the usage limit of one letter and its three checks (T-466, MEMORY D-346) |
 | 2026-12-28 | 0.68 | §10a.1: `update_reply_preview` gets the preview from the caller in a holder with the letter id, reads nothing itself and may run again (T-256, MEMORY D-348) |
+| 2026-12-28 | 0.69 | §15: the search text of an admin is masked in the access log (T-327, MEMORY D-370) |
+| 2026-12-28 | 0.70 | §3: which admin views write an audit entry, and why two lists write none (T-325, T-327, T-328, T-331, MEMORY D-370) |

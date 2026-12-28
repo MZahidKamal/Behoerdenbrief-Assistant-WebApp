@@ -47,6 +47,7 @@ from tests.support.access_tokens import (
     build_public_key_entry,
     create_test_signing_key,
 )
+from tests.support.admin_lists import AdminListTest, save_listed_admin
 from tests.support.authenticated_requests import (
     ACTIVE_USER_ROUTE_PATH,
     ADMIN_USER_ROUTE_PATH,
@@ -57,6 +58,7 @@ from tests.support.authenticated_requests import (
     TEST_JSON_WEB_KEY_SET_URL,
 )
 from tests.support.database_cleanup import empty_application_tables
+from tests.support.encrypted_account_rows import TEST_ENCRYPTION_KEYS
 from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
 )
@@ -338,3 +340,32 @@ async def server_error_client(
         base_url="http://test",
     ) as client:
         yield client
+
+
+@pytest.fixture
+async def admin_list_test(
+    access_level_application: FastAPI,
+    server_error_client: httpx.AsyncClient,
+    test_database_engine: AsyncEngine,
+    signing_key: ec.EllipticCurvePrivateKey,
+) -> AdminListTest:
+    """Give a logged-in admin for the lists of the admin panel.
+
+    Args:
+        access_level_application: The app under test. It gets the keys that
+            encrypt the names of the test accounts.
+        server_error_client: Talks to the app in memory.
+        test_database_engine: The engine for the TestDB, with empty tables.
+        signing_key: Signs the access token.
+
+    Returns:
+        The admin with everything that a test needs to ask for a list.
+    """
+    access_level_application.state.encryption_keys = TEST_ENCRYPTION_KEYS
+    admin_user_id, header = await save_listed_admin(test_database_engine, signing_key)
+    return AdminListTest(
+        engine=test_database_engine,
+        client=server_error_client,
+        admin_user_id=admin_user_id,
+        header=header,
+    )

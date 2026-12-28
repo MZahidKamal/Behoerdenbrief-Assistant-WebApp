@@ -1,7 +1,7 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.45
+**Document Version:** 0.46
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -226,7 +226,7 @@ Layer responsibilities and the cross-feature rule: **ARCHITECTURE §5**. In addi
 | Dependency injection | Service functions receive their repositories and integrations as parameters; FastAPI dependencies in the feature's `dependencies.py` provide the real ones, tests pass fakes; app-wide dependencies come from `core/dependencies.py` (MEMORY D-189); a repository module is passed directly (MEMORY D-186) |
 | Schemas | Pydantic schemas only in `schemas.py`; routers never return ORM models |
 | Repositories | Only SQLAlchemy 2 style (`select()`, `insert()`); raw SQL only inside a repository and only with bound parameters |
-| Encryption | Repositories encrypt on write and decrypt on read with `core/encryption.py`; services work with plain values; admin queries never select encrypted columns (DATA_MODEL §5) |
+| Encryption | Repositories encrypt on write and decrypt on read with `core/encryption.py`; services work with plain values; admin queries never select encrypted columns (DATA_MODEL §5). The only exception is the first and last name in the users list, and that view is logged (SECURITY §3). Letter text, analysis, replies and chat are never read there. A further exception needs a decision in MEMORY |
 | Configuration | Read only through `core/config.py` settings; never `os.environ` elsewhere; no hard-coded limits (all values in ARCHITECTURE §11 come from settings or the database) |
 | Constants | Status values, error codes and enums only in the feature's `constants.py`, matching DATA_MODEL and API_DESIGN §3.4 |
 
@@ -492,3 +492,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-27 | 0.43 | §6: the recorder of the tool-calling loop is the second exception, and every token row says whether its counts are complete (T-165, T-166, MEMORY D-343) |
 | 2026-12-28 | 0.44 | §10.4: Playwright image v1.66.1 (MEMORY D-162) |
 | 2026-12-28 | 0.45 | §10.1, §10.3: coverage and Allure results of the backend test shards; §11.1: `backend` covers the jobs that it needs, like `frontend` (MEMORY D-163) |
+| 2026-12-28 | 0.46 | §4.1: the names in the users list are the only encrypted columns in an admin query (T-327, MEMORY D-370) |

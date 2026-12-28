@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.31
+**Document Version:** 2.32
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -3284,7 +3284,7 @@ Total: 466 tasks.
   - Read: API_DESIGN §4.8
   - Learn: Self-service subscription management
 
-- [ ] **T-306** · `GET /billing/invoices`
+- [x] **T-306** · `GET /billing/invoices`
   - Part: backend
   - Done when: Own invoices, paginated; API tests
   - Depends on: T-203, T-026, T-076
@@ -3343,6 +3343,7 @@ Total: 466 tasks.
   - Depends on: T-312, T-305, T-306
   - Read: PRD B-05–B-06; SCREENS S-15
   - Learn: Linking to hosted pages
+  - Note: The invoice list also has drafts, and they come first. A draft has no number, no date and often no link, so the row must work without them (MEMORY D-370)
 
 
 ### M16 Notifications
@@ -3434,7 +3435,7 @@ Total: 466 tasks.
 
 ### M17 Admin Overviews
 
-- [ ] **T-325** · `GET /admin/transactions`
+- [x] **T-325** · `GET /admin/transactions`
   - Part: backend
   - Done when: Filters, pagination, tokens per transaction; no content; API tests
   - Depends on: T-145, T-110, T-026
@@ -3448,9 +3449,10 @@ Total: 466 tasks.
   - Depends on: T-325, T-157, T-281
   - Read: API_DESIGN §5.6; PRD AD-07
   - Learn: Aggregation queries
-  - Note: Every sum of tokens also gives the number of rows with `token_counts_complete = false`, as in T-325 (MEMORY D-343)
+  - Note: Every sum of tokens also gives the number of rows with `token_counts_complete = false` (MEMORY D-343). T-325 shows only a yes or no for one transaction
+  - Note: Use `get_list_period` and `build_period_conditions` of `core/list_period.py` for `from` and `to`. The default period (first day of the month to today) is not in there yet. The route goes into `admin/admin_router.py`, and the test of all admin routes finds it by itself (MEMORY D-370)
 
-- [ ] **T-327** · `GET /admin/users`
+- [x] **T-327** · `GET /admin/users`
   - Part: backend
   - Done when: Search by customer number or email; audit entry per view; no encrypted columns except names; API tests
   - Depends on: T-112, T-083
@@ -3465,7 +3467,7 @@ Total: 466 tasks.
   - Learn: Manual review path for a blocked registration
   - Open question: A real new person whose name and date of birth match another account (for example a common name with a 01.01 birth date) stays blocked, and the docs give no help path. Decide a help path (for example a contact address in the 409 message and a manual check) in this task.
 
-- [ ] **T-328** · `GET /admin/invoices`
+- [x] **T-328** · `GET /admin/invoices`
   - Part: backend
   - Done when: Filters, pagination, payment method type only; audit entry per view; API tests
   - Depends on: T-112, T-203
@@ -3495,7 +3497,7 @@ Total: 466 tasks.
   - Note: The spend cap of the Google project is 8 EUR per month today. The developer raises it before the launch, or all AI steps stop when it is reached. Open: whether the use of the fallback model on Vertex AI counts for this cap (MEMORY K-123)
   - Note: A trial plan never gets a price. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
-- [ ] **T-331** · `GET /admin/audit-logs`
+- [x] **T-331** · `GET /admin/audit-logs`
   - Part: backend
   - Done when: Filters and pagination; read only; API tests
   - Depends on: T-112, T-026
@@ -3508,6 +3510,7 @@ Total: 466 tasks.
   - Depends on: T-118, T-326
   - Read: PRD AD-06–AD-07; SCREENS S-20
   - Learn: Data tables
+  - Note: When `token_counts_complete` is `false`, show the tokens as "at least", because the real numbers are higher. Send `from` and `to` as `YYYY-MM-DD` and leave an empty field out: an empty value is `422` (MEMORY D-370)
 
 - [ ] **T-333** · Frontend: admin users and invoices
   - Part: frontend
@@ -3515,6 +3518,9 @@ Total: 466 tasks.
   - Depends on: T-118, T-327, T-328
   - Read: PRD AD-08–AD-09; SCREENS S-21, S-22
   - Learn: Search UIs
+  - Note: Every request writes an audit entry, also for each page. So search with a button or the Enter key and not at each letter, and switch off the automatic reload when the window gets the focus (MEMORY D-370)
+  - Note: The search text can be an email address. Keep it out of the address of the page, because the host of the frontend and the browser history would store it (SECURITY §15)
+  - Note: `subscription_status` has all five values; `null` means that the user never had a subscription. With `past_due`, `canceled` and `expired` the account is read-only: the user can still log in and read, so do not call it "no access". Email and names are `null` for a purged account. An invoice that is a draft has no number and no date (MEMORY D-370)
 
 - [ ] **T-334** · Frontend: admin audit log
   - Part: frontend
@@ -3522,6 +3528,7 @@ Total: 466 tasks.
   - Depends on: T-118, T-331
   - Read: PRD AD-13; SCREENS S-24
   - Learn: Read-only views
+  - Note: The filter for an admin needs the `user_id`, but an entry shows only the customer number. The page can find the id with `GET /admin/users?search=`, and that writes one audit entry (MEMORY D-370)
 
 - [ ] **T-335** · Frontend: admin plans
   - Part: frontend
@@ -3794,6 +3801,7 @@ Total: 466 tasks.
   - Depends on: T-018, T-120
   - Read: SECURITY §15
   - Learn: Error monitoring with privacy
+  - Note: Remove the query of the URL from every event and breadcrumb, also `query_string`. The search text of `GET /admin/users` can be an email address. The filter for the access log does not work for Sentry (MEMORY D-370)
 
 - [x] **T-369** · Sentry for the frontend
   - Part: frontend
@@ -4163,3 +4171,4 @@ Total: 466 tasks.
 | 2026-12-28 | 2.29 | Note in T-354 (a value that only the assistant has named, with its case for the evaluation) (MEMORY D-348) |
 | 2026-12-28 | 2.30 | Note in T-063 (the `backend` job has 25 minutes) (MEMORY D-128) |
 | 2026-12-28 | 2.31 | Notes in T-063 (three shards with 15 minutes each) and T-359 (one Allure artifact per backend shard, one report of all) (MEMORY D-163) |
+| 2026-12-28 | 2.32 | T-306, T-325, T-327, T-328 and T-331 done (one package, MEMORY D-370); Notes in T-313 (drafts), T-326 (period, incomplete tokens), T-332 (tokens as "at least"), T-333 (no search at each letter, search text not in the page address, `null` values), T-334 (id of an admin) and T-368 (no query in error reports) |

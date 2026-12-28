@@ -34,6 +34,7 @@ from app.core.security import (
 )
 from app.core.security_headers import SecurityHeadersMiddleware
 from app.core.upload_places import UploadPlaces
+from app.features.admin.admin_router import router as admin_router
 from app.features.authorities.admin_router import (
     router as authorities_admin_router,
 )
@@ -277,6 +278,7 @@ def create_app() -> FastAPI:
     application.include_router(authorities_admin_router, prefix="/api/v1/admin")
     application.include_router(knowledge_admin_router, prefix="/api/v1/admin")
     application.include_router(mcp_access_admin_router, prefix="/api/v1/admin")
+    application.include_router(admin_router, prefix="/api/v1/admin")
     application.include_router(downloads_router, prefix="/api/v1")
     application.include_router(letters_router, prefix="/api/v1")
     application.include_router(replies_router, prefix="/api/v1")

@@ -11,6 +11,7 @@ from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.features.letters.ownership_service import select_letters_of_users
 from app.features.replies import repository
 from app.features.replies.constants import DocumentStatus
 
@@ -54,3 +55,23 @@ async def get_latest_versions(
         )
         for letter_id, (version_number, document_status) in latest_versions.items()
     }
+
+
+async def get_locked_version_counts(
+    database_session: AsyncSession, user_ids: Collection[UUID]
+) -> dict[UUID, int]:
+    """Count the locked reply versions of several users, with one query for all.
+
+    A download or an email locks a version (PRD AD-08). The versions go with
+    their letter, so the number has only versions of letters that still exist.
+
+    Args:
+        database_session: The session of the current request.
+        user_ids: The accounts.
+
+    Returns:
+        The number by user id. A user without a locked version is missing.
+    """
+    return await repository.count_locked_versions_by_user(
+        database_session, select_letters_of_users(user_ids)
+    )

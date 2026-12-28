@@ -22,6 +22,7 @@ import re
 import sys
 from contextvars import ContextVar
 from datetime import UTC, datetime
+from urllib.parse import unquote_plus
 from uuid import uuid4
 
 import asyncpg  # type: ignore[import-untyped]  # the package has no types
@@ -63,8 +64,10 @@ GOOGLE_LOGGER_NAMES = ("google", "google_genai")
 # a request, and the project id is a part of it.
 GOOGLE_HTTP_LOGGER_NAMES = ("httpx2", "httpcore2", "urllib3")
 
-# The key of a letter upload in the query of `GET /letters` (SECURITY §12).
-UPLOAD_KEY_QUERY_PATTERN = re.compile(r"([?&]upload_key=)[^&\s]*")
+# Query parameters whose values no access line may show: the key of a letter
+# upload in `GET /letters` (SECURITY §12), and the search text of an admin in
+# `GET /admin/users`, which can be an email address (SECURITY §15).
+MASKED_QUERY_PARAMETERS = frozenset({"upload_key", "search"})
 
 # The id of the request that is running now, or None outside a request.
 # A context variable is like a global variable, but each request has its own
@@ -342,7 +345,7 @@ class AccessLogMaskingFilter(logging.Filter):
     """Replace the secret parts of Uvicorn's access lines with `***`."""
 
     def filter(self, record: logging.LogRecord) -> bool:
-        """Hide the token of a download path and the key of a letter upload.
+        """Hide the token of a download path and the secret query values.
 
         Args:
             record: The log record from Python's logging module.
@@ -355,12 +358,24 @@ class AccessLogMaskingFilter(logging.Filter):
         # even if Uvicorn changes the order of the values (SECURITY §15).
         if record.name == "uvicorn.access" and isinstance(record.args, tuple):
             record.args = tuple(
-                UPLOAD_KEY_QUERY_PATTERN.sub(r"\g<1>***", mask_download_token(value))
+                _mask_query_values(mask_download_token(value))
                 if isinstance(value, str)
                 else value
                 for value in record.args
             )
         return True
+
+
+def _mask_query_values(path_with_query: str) -> str:
+    path, question_mark, query = path_with_query.partition("?")
+    parts = []
+    for part in query.split("&"):
+        name, equals_sign, _ = part.partition("=")
+        # The route decodes the name before it reads it, so `sear%63h` is
+        # `search` there. The filter must see the same name.
+        is_secret = unquote_plus(name).lower() in MASKED_QUERY_PARAMETERS
+        parts.append(f"{name}=***" if equals_sign and is_secret else part)
+    return path + question_mark + "&".join(parts)
 
 
 def configure_logging(settings: Settings) -> None:
