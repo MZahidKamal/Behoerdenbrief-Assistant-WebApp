@@ -28,6 +28,12 @@ from tests.support.authenticated_requests import (
     build_bearer_header,
     save_user_and_sign_admin_token,
 )
+from tests.support.form_requests import (
+    FORM_CONTENT_TYPE,
+    build_form,
+    build_form_part,
+    build_strangely_framed_forms,
+)
 from tests.support.knowledge_requests import (
     PDF_UPLOADS_ROUTE_PATH,
     read_source,
@@ -613,6 +619,12 @@ async def test_create_pdf_source_returns_422_for_half_of_a_surrogate_pair(
             b"--grenze\r\nContent-Disposition: form-data\r\n\r\nx\r\n--grenze--\r\n",
             id="part-without-a-name",
         ),
+        *[
+            pytest.param(FORM_CONTENT_TYPE, body, id=name)
+            for name, body in build_strangely_framed_forms(
+                build_form(build_form_part(NEW_PDF, field_name="file"))
+            ).items()
+        ],
     ],
 )
 async def test_pdf_route_returns_400_for_a_broken_form(

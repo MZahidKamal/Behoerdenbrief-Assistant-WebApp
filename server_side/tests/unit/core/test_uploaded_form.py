@@ -23,6 +23,7 @@ from tests.support.form_requests import (
     FORM_END,
     build_form,
     build_form_part,
+    build_strangely_framed_forms,
 )
 
 pytestmark = [allure.feature("server")]
@@ -218,6 +219,12 @@ GOOD_PART = build_form_part(b"good")
         pytest.param(
             FORM_CONTENT_TYPE, GOOD_PART + b"--grenze", id="cut-off-in-the-end"
         ),
+        *[
+            pytest.param(FORM_CONTENT_TYPE, body, id=name)
+            for name, body in build_strangely_framed_forms(
+                build_form(GOOD_PART)
+            ).items()
+        ],
     ],
 )
 async def test_read_uploaded_files_refuses_a_broken_or_cut_off_form(

@@ -36,3 +36,26 @@ def build_form(*parts: bytes) -> bytes:
         The body of the request.
     """
     return b"".join(parts) + FORM_END
+
+
+def build_strangely_framed_forms(form: bytes) -> dict[str, bytes]:
+    """Put bytes around the parts of a good form that no browser sends.
+
+    Another version of the form parser may forgive them. Then these forms show
+    that a body is accepted that was refused before.
+
+    Args:
+        form: A complete form from `build_form`.
+
+    Returns:
+        Each broken form under the name of its test case.
+    """
+    first_line = f"--{FORM_BOUNDARY}\r\n".encode()
+    long_header = b"X-Long: " + b"a" * 100_000 + b"\r\n"
+    return {
+        "text-before-the-form": b"Hallo\r\n" + form,
+        "spaces-after-the-first-boundary": form.replace(
+            first_line, first_line[:-2] + b"  \r\n", 1
+        ),
+        "very-long-part-header": form.replace(first_line, first_line + long_header, 1),
+    }
