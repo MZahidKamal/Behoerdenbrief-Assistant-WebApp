@@ -40,6 +40,7 @@ from app.core.encryption import (
 )
 from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.repeated_save import save_in_own_transaction
+from app.core.reply_preview_holder import ReplyPreviewHolder
 from app.core.search_rules import SearchRules
 from app.features.knowledge.knowledge_block_service import (
     build_searched_blocks,
@@ -357,6 +358,13 @@ async def _ask_model(
                 search_rules=tools.search_rules,
                 search_results_limit=tools.search_results_limit,
                 encryption_keys=tools.encryption_keys,
+                # New for each answer, and exactly what the model has got. So the
+                # tool never starts from a text that somebody else has changed.
+                reply_preview_holder=ReplyPreviewHolder(
+                    letter_id=snapshot.letter_id,
+                    preview_text=preview.preview_text,
+                    open_questions=preview.open_questions,
+                ),
             ),
             recorder=TransactionToolLoopRecorder(
                 session_factory=tools.session_factory,
@@ -392,7 +400,8 @@ async def _save_answer(
     # The letter and the answer are locked. A code means that nothing is saved.
     encryption_keys = tools.encryption_keys
 
-    # Each new preview is complete, so only the last one counts.
+    # The last one has the changes of every accepted call before it. A refused call
+    # has another class.
     new_previews = [
         run.output
         for run in loop_result.tool_runs

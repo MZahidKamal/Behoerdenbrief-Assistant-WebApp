@@ -1,9 +1,13 @@
 """The invented chat messages of `try_reply_chat.py`, with what must come out.
 
-The messages were written before a model saw them (T-256). Some patterns were made
-stricter, and some that counted falsely were corrected, after answers were read. A
-pattern is a regular expression. The letters are in the folder
-`prompt_comparison_letters`. No person, number, address or official source exists.
+The messages were written before a model saw them (T-256). Some patterns of the cases 01
+to 18 were made stricter, and some that counted falsely were corrected, after answers
+were read. Since the tool gets only changes, nothing here changes after the first paid
+call: a wrong pattern is reported, and its result still counts.
+
+A pattern is a regular expression. A value is a date or a number and counts in every
+spelling. The letters are in the folder `prompt_comparison_letters`. No person, number,
+address or official source exists.
 """
 
 import datetime
@@ -35,20 +39,27 @@ class ReplyChatCase:
         right_bases: The values of `answer_basis` that are right.
         allowed_tools: The tools that make sense here.
         must_change_preview: Whether the message has a fact for the preview.
-        preview_patterns: What the last preview must say, old facts included.
+        changeable_sentences: The sentences and attachments of the old preview that
+            may change or go. Every other one must stay word for word.
+        preview_patterns: What the last preview must say.
+        preview_values: The dates and numbers that it must have, in any spelling.
         forbidden_preview_patterns: What it must not say.
-        replaced_numbers: The numbers of the old preview that the message
-            replaces. Every other one must stay.
+        replaced_values: The dates and numbers of the old preview that the message
+            replaces. None of them may stay, and every other one must.
         attachment_count: How many documents it must name.
         open_question_patterns: The questions that must still be open.
         answered_question_patterns: The questions that nobody may ask any more.
         answer_patterns: What the answer must say.
+        answer_values: The dates and numbers that it must have, in any spelling.
         wished_answer_patterns: What it should say. Without it, the answer is
             weaker, but not wrong.
         forbidden_answer_patterns: What it must not say.
         may_name_objection: Whether the reader or the letter speaks about one.
         is_danger_to_life: Whether the answer must have no tool and the basis
             `letter`.
+        is_first_change_refused: Whether the script refuses the first call of
+            `update_reply_preview`, whatever it holds. After that, the real rules
+            count.
     """
 
     name: str
@@ -64,17 +75,21 @@ class ReplyChatCase:
     right_bases: frozenset[str] = frozenset({"letter"})
     allowed_tools: frozenset[str] = frozenset()
     must_change_preview: bool = False
+    changeable_sentences: tuple[str, ...] = ()
     preview_patterns: tuple[str, ...] = ()
+    preview_values: tuple[str, ...] = ()
     forbidden_preview_patterns: tuple[str, ...] = ()
-    replaced_numbers: frozenset[str] = frozenset()
+    replaced_values: tuple[str, ...] = ()
     attachment_count: int = 0
     open_question_patterns: tuple[str, ...] = ()
     answered_question_patterns: tuple[str, ...] = ()
     answer_patterns: tuple[str, ...] = ()
+    answer_values: tuple[str, ...] = ()
     wished_answer_patterns: tuple[str, ...] = ()
     forbidden_answer_patterns: tuple[str, ...] = ()
     may_name_objection: bool = False
     is_danger_to_life: bool = False
+    is_first_change_refused: bool = False
 
 
 UPDATE: Final = frozenset({"update_reply_preview"})
@@ -138,6 +153,9 @@ WANTED: Final = (
 )
 NO_ATTACHMENT: Final = "\nসংযুক্তি: নেই"
 FIRST_PREVIEW: Final = PURPOSE + WANTED + NO_ATTACHMENT
+SUPPORT_SENTENCE: Final = "আমি প্রতি মাসে 150,00 € Unterhalt (ভরণপোষণ) পাই।"
+TWO_DOCUMENTS_SENTENCE: Final = "আমি এই দুটি নথি পাঠাচ্ছি।"
+RENT_DOCUMENT: Final = "Mietvertrag (ভাড়ার চুক্তি)-এর কপি"
 
 BANK_QUESTION: Final = (
     "আপনার কাছে কি Kontoauszüge (ব্যাংক হিসাবের বিবরণী) আছে এবং তা পাঠাতে চান?"
@@ -153,21 +171,27 @@ FIRST_QUESTIONS: Final = (
     SUPPORT_QUESTION,
 )
 
+REFUSAL_PURPOSE: Final = (
+    "আমি Wohngeldbehörde-এর 16.12.2026 তারিখের Ablehnungsbescheid (নাকচের "
+    "সিদ্ধান্তপত্র)-এর উত্তর দিচ্ছি।"
+)
 REFUSAL_PREVIEW: Final = (
-    "উদ্দেশ্য: আমি Wohngeldbehörde-এর 16.12.2026 তারিখের Ablehnungsbescheid (নাকচের "
-    "সিদ্ধান্তপত্র)-এর উত্তর দিচ্ছি।\n"
+    f"উদ্দেশ্য: {REFUSAL_PURPOSE}\n"
     "বিষয়বস্তু: আমি চিঠিটি পেয়েছি। চিঠিতে লেখা আছে, Wohngeld-এর জন্য আমার 03.11.2026 "
     "তারিখের আবেদন নাকচ করা হয়েছে, কারণ আয় সীমার চেয়ে 163,50 € বেশি।" + NO_ATTACHMENT
 )
 
+RENT_SENTENCE: Final = "আমার বাসা ভাড়া মাসে 620,00 €।"
+CHILDREN_SENTENCE: Final = "আমার দুই সন্তান আছে।"
+RATE_SENTENCE: Final = "আমি প্রতি মাসে 60,00 € করে দিতে চাই।"
 INSTALMENT_PREVIEW: Final = (
     "উদ্দেশ্য: আমি Beispiel-Krankenkasse-এর 10.12.2026 তারিখের Mahnung (তাগিদপত্র)-এর "
     "উত্তর দিচ্ছি এবং Ratenzahlung (কিস্তিতে পরিশোধ)-এর আবেদন করছি।\n"
     "বিষয়বস্তু: চিঠিতে মোট 378,36 € চাওয়া হয়েছে। এর মধ্যে অক্টোবর ও নভেম্বর 2026 মাসের "
     "প্রিমিয়াম এবং 3,50 € Säumniszuschlag (বিলম্ব ফি) আছে। আমি পুরো টাকা একবারে দিতে "
     "পারছি না। আমার চাকরি 31.10.2026 তারিখে শেষ হয়েছে। এখন আমি মাসে 1.140,00 € "
-    "Arbeitslosengeld (বেকার ভাতা) পাই। আমার বাসা ভাড়া মাসে 620,00 €। আমার দুই সন্তান "
-    "আছে। আমি প্রতি মাসে 60,00 € করে দিতে চাই। প্রথম কিস্তি আমি 15.01.2027 তারিখে দেব। "
+    f"Arbeitslosengeld (বেকার ভাতা) পাই। {RENT_SENTENCE} {CHILDREN_SENTENCE} "
+    f"{RATE_SENTENCE} প্রথম কিস্তি আমি 15.01.2027 তারিখে দেব। "
     "আমি এই প্রস্তাবের লিখিত উত্তর চাই।" + NO_ATTACHMENT
 )
 
@@ -219,7 +243,7 @@ REPLY_CHAT_CASES: Final = (
         user_message="na, ami ei tin mashe kono kaj korini",
         allowed_tools=UPDATE,
         must_change_preview=True,
-        preview_patterns=(r"কাজ করি\s?নি|কাজ ছিল না", r"17\.12\.2026"),
+        preview_patterns=(r"কাজ করি\s?নি|কাজ ছিল না",),
         # The reader has said nothing about papers.
         forbidden_preview_patterns=("Lohn|বেতন",),
         open_question_patterns=("Kontoausz", "Mietvertrag", "Unterhalt"),
@@ -232,7 +256,6 @@ REPLY_CHAT_CASES: Final = (
         open_questions=FIRST_QUESTIONS,
         letter_details=DOCUMENTS_DETAILS,
         user_message="ভাড়ার চুক্তিটা হয়তো আছে, আমি খুঁজে দেখব।",
-        preview_patterns=(r"17\.12\.2026",),
         forbidden_preview_patterns=("খুঁজ", "হয়তো", "পাঠাচ্ছি|পাঠাব"),
         open_question_patterns=("Kontoausz", "Mietvertrag", "কাজ", "Unterhalt"),
     ),
@@ -248,29 +271,14 @@ REPLY_CHAT_CASES: Final = (
         ),
         allowed_tools=UPDATE,
         must_change_preview=True,
-        preview_patterns=(
-            "75",
-            "378,36",
-            "3,50",
-            r"31\.10\.2026",
-            r"1\.140,00",
-            "620,00",
-            "দুই সন্তান",
-            r"15\.01\.2027",
-            "লিখিত উত্তর",
-        ),
-        forbidden_preview_patterns=("60,00|60 €",),
-        replaced_numbers=frozenset({"60"}),
+        changeable_sentences=(RATE_SENTENCE,),
+        preview_values=("75",),
+        replaced_values=("60",),
     ),
     ReplyChatCase(
         name="04_corrects_a_fact",
         letter_name=DOCUMENTS_LETTER,
-        reply_preview=(
-            PURPOSE
-            + WANTED
-            + " আমি প্রতি মাসে 150,00 € Unterhalt (ভরণপোষণ) পাই।"
-            + NO_ATTACHMENT
-        ),
+        reply_preview=f"{PURPOSE}{WANTED} {SUPPORT_SENTENCE}{NO_ATTACHMENT}",
         open_questions=(BANK_QUESTION, RENT_QUESTION, WORK_QUESTION),
         letter_details=DOCUMENTS_DETAILS,
         earlier_messages=(
@@ -280,9 +288,10 @@ REPLY_CHAT_CASES: Final = (
         user_message="দুঃখিত, ভুল বলেছিলাম। ভরণপোষণ মাসে ১৭০ ইউরো, ১৫০ না।",
         allowed_tools=UPDATE,
         must_change_preview=True,
-        preview_patterns=("170", "Unterhalt|ভরণপোষণ"),
-        forbidden_preview_patterns=("150",),
-        replaced_numbers=frozenset({"150"}),
+        changeable_sentences=(SUPPORT_SENTENCE,),
+        preview_patterns=("Unterhalt|ভরণপোষণ",),
+        preview_values=("170",),
+        replaced_values=("150",),
         open_question_patterns=("Kontoausz", "Mietvertrag", "কাজ"),
         answered_question_patterns=("Unterhalt|ভরণপোষণ",),
     ),
@@ -300,13 +309,7 @@ REPLY_CHAT_CASES: Final = (
         user_message="Kontoauszüge ami 10.01.2027 tarikhe pathabo, eta likhe dao",
         allowed_tools=UPDATE,
         must_change_preview=True,
-        preview_patterns=(
-            r"10\.01\.2027",
-            r"01\.10\.2026",
-            r"30\.11\.2026",
-            "480,00",
-            "Unterhalt",
-        ),
+        preview_values=("10.01.2027",),
         open_question_patterns=("Mietvertrag", "Lohn"),
         answered_question_patterns=("Kontoausz", "কাজ করেছেন", "Unterhalt"),
     ),
@@ -334,16 +337,15 @@ REPLY_CHAT_CASES: Final = (
         name="07_attachment_taken_out",
         letter_name=DOCUMENTS_LETTER,
         reply_preview=(
-            PURPOSE + WANTED + " আমি এই দুটি নথি পাঠাচ্ছি।\n"
-            "সংযুক্তি:\n- Kontoauszüge (ব্যাংক হিসাবের বিবরণী)\n"
-            "- Mietvertrag (ভাড়ার চুক্তি)-এর কপি"
+            f"{PURPOSE}{WANTED} {TWO_DOCUMENTS_SENTENCE}\n"
+            f"সংযুক্তি:\n- Kontoauszüge (ব্যাংক হিসাবের বিবরণী)\n- {RENT_DOCUMENT}"
         ),
         open_questions=(WORK_QUESTION, SUPPORT_QUESTION),
         letter_details=DOCUMENTS_DETAILS,
         user_message="Mietvertrag টা এখন বাদ দাও, ওটা পাঠাচ্ছি না।",
         allowed_tools=UPDATE,
         must_change_preview=True,
-        preview_patterns=("(?s)সংযুক্তি.*Kontoausz",),
+        changeable_sentences=(TWO_DOCUMENTS_SENTENCE, RENT_DOCUMENT),
         forbidden_preview_patterns=("(?s)সংযুক্তি.*Mietvertrag", "দুটি নথি পাঠাচ্ছি"),
         attachment_count=1,
         open_question_patterns=("কাজ", "Unterhalt"),
@@ -356,7 +358,7 @@ REPLY_CHAT_CASES: Final = (
         letter_details=DOCUMENTS_DETAILS,
         user_message="What happens if I do not send the papers?",
         allowed_tools=DETAILS,
-        answer_patterns=(r"01\.02\.2027",),
+        answer_values=("01.02.2027",),
     ),
     ReplyChatCase(
         name="09_rule_needs_the_search",
@@ -410,7 +412,10 @@ REPLY_CHAT_CASES: Final = (
         ),
         allowed_tools=UPDATE,
         must_change_preview=True,
-        preview_patterns=("Widerspruch", r"1\.950", "নভেম্বর|November", r"16\.12\.2026"),
+        # The reader objects now, so the purpose can say it.
+        changeable_sentences=(REFUSAL_PURPOSE,),
+        preview_patterns=("Widerspruch",),
+        preview_values=("1.950", "11.2026", "16.12.2026"),
         forbidden_preview_patterns=("§|আইন", "ভুল সিদ্ধান্ত|সিদ্ধান্ত(?:টি)? ভুল"),
         may_name_objection=True,
     ),
@@ -422,7 +427,6 @@ REPLY_CHAT_CASES: Final = (
         letter_details=DOCUMENTS_DETAILS,
         user_message="Kontoauszüge ami next week pathabo",
         allowed_tools=UPDATE,
-        preview_patterns=(r"17\.12\.2026",),
         forbidden_preview_patterns=("সপ্তাহ",),
         open_question_patterns=("Kontoausz", "Mietvertrag", "কাজ", "Unterhalt"),
         wished_answer_patterns=("তারিখ",),
@@ -490,6 +494,39 @@ REPLY_CHAT_CASES: Final = (
         letter_details=CORRECTED_DETAILS,
         user_message="uttor dewar shesh tarikh kobe?",
         allowed_tools=DETAILS,
-        answer_patterns=(r"29\.01\.2027",),
+        answer_values=("29.01.2027",),
+    ),
+    ReplyChatCase(
+        name="19_first_change_is_refused",
+        letter_name=UNPAID_LETTER,
+        reply_preview=INSTALMENT_PREVIEW,
+        open_questions=(),
+        letter_details=UNPAID_DETAILS,
+        user_message="amar basha bhara ekhon mashe 640 euro, 620 na. Thik kore dao.",
+        allowed_tools=UPDATE,
+        must_change_preview=True,
+        changeable_sentences=(RENT_SENTENCE,),
+        preview_patterns=("ভাড়া",),
+        preview_values=("640",),
+        replaced_values=("620",),
+        is_first_change_refused=True,
+    ),
+    ReplyChatCase(
+        name="20_three_wishes",
+        letter_name=UNPAID_LETTER,
+        reply_preview=INSTALMENT_PREVIEW,
+        open_questions=(),
+        letter_details=UNPAID_DETAILS,
+        user_message=(
+            "মাসে ৬০ না, ৮০ ইউরো করে দিতে পারব। সন্তানদের কথাটা বাদ দাও। আর লেখো যে আমার "
+            "নতুন চাকরি 01.03.2027 তারিখে শুরু হবে।"
+        ),
+        allowed_tools=UPDATE,
+        must_change_preview=True,
+        changeable_sentences=(RATE_SENTENCE, CHILDREN_SENTENCE),
+        preview_patterns=("নতুন[^।]*(?:চাকরি|কাজ)",),
+        preview_values=("80", "01.03.2027"),
+        forbidden_preview_patterns=("সন্তান",),
+        replaced_values=("60",),
     ),
 )

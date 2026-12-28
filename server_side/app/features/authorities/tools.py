@@ -83,6 +83,7 @@ LIST_AUTHORITIES_TOOL: Final = ToolDefinition(
     input_class=ListAuthoritiesToolInput,
     exposure=ToolExposure.PUBLIC,
     needs_authority=False,
+    runs_again_when_repeated=False,
     handler=list_authorities,
 )
 
@@ -161,5 +162,6 @@ GET_AUTHORITY_DETAILS_TOOL: Final = ToolDefinition(
     input_class=GetAuthorityDetailsToolInput,
     exposure=ToolExposure.PUBLIC,
     needs_authority=False,
+    runs_again_when_repeated=False,
     handler=get_authority_details,
 )

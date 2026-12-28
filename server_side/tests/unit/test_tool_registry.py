@@ -196,10 +196,72 @@ def test_chat_tools_show_the_model_only_these_values() -> None:
         },
         "update_reply_preview": {
             "UpdateReplyPreviewToolOutput.updated",
-            "ReplyPreviewValuesMissingToolOutput.updated",
-            "ReplyPreviewValuesMissingToolOutput.missing_values",
+            "ReplyPreviewChangesRefusedToolOutput.updated",
+            "ReplyPreviewChangesRefusedToolOutput.refused_changes",
+            "RefusedPreviewChange.change_list",
+            "RefusedPreviewChange.position",
+            "RefusedPreviewChange.reason",
+            "RefusedPreviewChange.missing_values",
         },
     }
+
+
+def test_only_the_preview_tool_runs_again_when_repeated() -> None:
+    allure.dynamic.story(REGISTRY_STORY)
+
+    # Another tool gives the same result again, so a second run only costs money.
+    assert {
+        tool.name: tool.runs_again_when_repeated for tool in collect_tools(TOOL_MODULES)
+    } == {
+        "list_authorities": False,
+        "get_authority_details": False,
+        "search_official_sources": False,
+        "get_letter_details": False,
+        "update_reply_preview": True,
+    }
+
+
+def _find_schema_names(json_value: object) -> set[str]:
+    if isinstance(json_value, dict):
+        inner = [_find_schema_names(value) for value in json_value.values()]
+        return set(json_value).union(*inner)
+    if isinstance(json_value, list | tuple):
+        return set().union(*(_find_schema_names(value) for value in json_value))
+    return set()
+
+
+def test_every_input_schema_for_the_provider_is_simple() -> None:
+    allure.dynamic.story("RAG §7.8")
+
+    for step in PromptStep:
+        step_tools = tool_registry.get_step_tools(step)
+        definitions = step_tools.build_llm_tool_definitions()
+        for tool, definition in zip(step_tools.tools, definitions, strict=True):
+            schema = definition.input_json_schema
+            assert _find_schema_names(schema).isdisjoint({"$ref", "$defs", "default"})
+            # Every other tool asks for exactly the fields that it really needs.
+            if tool.name != "update_reply_preview":
+                own_schema = tool.input_class.model_json_schema()
+                assert schema.get("required") == own_schema.get("required")
+
+
+def test_preview_tool_asks_the_model_for_every_list() -> None:
+    allure.dynamic.story("RAG §7.8")
+    step_tools = tool_registry.get_step_tools(PromptStep.REPLY_CHAT_ANSWER)
+    tool = step_tools.find_tool("update_reply_preview")
+    assert tool is not None
+    schemas = {
+        definition.name: definition.input_json_schema
+        for definition in step_tools.build_llm_tool_definitions()
+    }
+
+    schema: Any = schemas["update_reply_preview"]
+
+    assert schema["required"] == list(tool.input_class.model_fields)
+    inner_schema = schema["properties"]["replaced_sentences"]["items"]
+    assert inner_schema["required"] == ["old_sentence", "new_sentence"]
+    assert schema["additionalProperties"] is False
+    assert inner_schema["additionalProperties"] is False
 
 
 def test_real_registry_gives_mcp_exactly_the_three_public_tools() -> None:

@@ -13,7 +13,8 @@ number has a fixed limit (ARCHITECTURE §7.11, MEMORY D-343):
   round with tools. When it is reached, the model must answer (MEMORY D-346).
 
 The same call does not run twice: after a run with an output, the model only
-hears that it already has the result.
+hears that it already has the result. A tool whose result depends on its earlier
+calls has a mark, and only such a tool runs again.
 
 An integration imports no feature. So the caller gives a recorder that saves
 every model call and every tool call at once: a later error or a rollback of the
@@ -452,7 +453,8 @@ class _ToolRunner:
                 tool_name=tool.name, output=run_result.output
             )
             self.successful_runs.append(successful_run)
-            self.runs_by_call[call_key] = successful_run
+            if not tool.runs_again_when_repeated:
+                self.runs_by_call[call_key] = successful_run
         return run_result
 
     async def _run_known_tool(

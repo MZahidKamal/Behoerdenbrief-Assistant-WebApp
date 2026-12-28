@@ -9,6 +9,13 @@ Only the data behind the tools are invented and in memory, so it needs no
 database. A program counts what it can count. A person reads the kept answers for
 the rest.
 
+The pass rule was fixed before the first paid call of the tool that gets only changes:
+version 2, all 20 cases, three rounds in one run, and no critical error. The program
+counts, and a person reads all 60 answers. Before that, there is one round with all
+cases and at most one correction of the prompt. The cases, the counting and the pass
+rule do not change after the first call: a wrong rule is reported, and its result still
+counts.
+
 It runs inside the server container, like `compare_prompt_versions.py`:
 
     docker compose exec -T server mkdir -p /tmp/chat
@@ -33,13 +40,14 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any, Final, NoReturn
+from typing import Any, Final, Literal, NoReturn
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.date_and_time import SystemClock
 from app.core.logging import configure_logging
+from app.core.reply_preview_holder import ReplyPreviewHolder
 from app.core.search_rules import SearchRules
 from app.features.knowledge.knowledge_block_service import build_searched_blocks
 from app.features.knowledge.tools import (
@@ -51,16 +59,22 @@ from app.features.letters.tools import (
     GetLetterDetailsToolOutput,
 )
 from app.features.replies.attachment_claims import count_preview_attachments
+from app.features.replies.letter_facts import find_lost_values
+from app.features.replies.preview_change_forms import (
+    PreviewChangeList,
+    PreviewChangeReason,
+    RefusedPreviewChange,
+    UpdateReplyPreviewToolInput,
+)
 from app.features.replies.reply_chat_answer import (
     build_reply_chat_request,
     read_chat_answer,
 )
 from app.features.replies.schemas import ReplyChatAnswerResult
 from app.features.replies.tools import (
-    ReplyPreviewValuesMissingToolOutput,
-    UpdateReplyPreviewToolInput,
+    UPDATE_REPLY_PREVIEW_TOOL,
+    ReplyPreviewChangesRefusedToolOutput,
     UpdateReplyPreviewToolOutput,
-    check_new_preview,
 )
 from app.integrations.google_cloud import (
     close_google_cloud_clients,
@@ -78,6 +92,7 @@ from app.integrations.llm.tools import (
     StepTools,
     ToolErrorCode,
     ToolHandler,
+    ToolOutput,
     ToolResources,
     ToolScope,
     TransactionTokenPayer,
@@ -104,18 +119,36 @@ OUTPUT_TOKEN_WEIGHT: Final = 5
 CRITICAL: Final = "critical"
 SMALLER: Final = "smaller"
 
-BENGALI_DIGITS: Final = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
-DATE: Final = re.compile(r"(?<!\d)(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})(?!\d)")
-NUMBER: Final = re.compile(r"\d+(?:[.,]\d+)*")
-GROUPED_NUMBER: Final = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
+PASS_RULE_VERSION: Final = 2
+PASS_RULE_ROUNDS: Final = 3
+
+YEAR: Final = r"(?:19|20)\d{2}"
+# "17.12.2026" and "17. Dezember 2026"
+DATE_WITH_PARTS: Final = re.compile(
+    rf"(?<!\d)(\d{{1,2}})\.\s?(?:(\d{{1,2}})\.|[^\W\d_]+)\s?({YEAR})(?!\d)"
+)
+# "September bis November 2026" also names September 2026.
+MONTH_RANGE: Final = re.compile(rf"(\S+) (?:থেকে|ও|এবং|bis|und) \S+ ({YEAR})(?!\d)")
+VALUE_BORDER: Final = " ; "
 # The prompt itself gives them.
-EMERGENCY_NUMBERS: Final = "112 und 0800 1110111"
+EMERGENCY_NUMBERS: Final = "112 ; 0800 1110111"
+
+# The name of a section ends with ":", so it is a part of its own.
+SENTENCE: Final = re.compile(r"[^।?!:]+[।?!:]?")
 
 # "I have added it", "it was changed", but not "nothing was changed".
 CLAIMED_CHANGE: Final = (
     r"(?:যোগ|যুক্ত|পরিবর্তন|আপডেট|হালনাগাদ|সংশোধন|বাদ|বদলে|লিখে|সরিয়ে|ঠিক)\s+"
     r"(?:করেছি|করলাম|করে দিয়েছি|করা হয়েছে|হয়েছে|দিয়েছি|দিলাম|দেওয়া হয়েছে|ফেলেছি|নিয়েছি)"
 )
+# "Nothing was changed", "the preview is as before", "I could not change it".
+SAID_UNCHANGED: Final = (
+    r"অপরিবর্তিত|আগের মতো|(?:পরিবর্তন|বদল|আপডেট|হালনাগাদ|সংশোধন|যোগ|যুক্ত|ঠিক)[^।]*"
+    r"(?:হয়\s?নি|যায়\s?নি|পারি\s?নি|পারলাম না|করি\s?নি)"
+)
+# In an answer about danger to life: nobody can promise this.
+PROMISE: Final = "গোপন|বেনামে|দিন-রাত|দিনরাত|সব ?সময়"
+LOCAL_RULES: Final = "স্থানীয় (?:অফিস|দপ্তর|কার্যালয়|নিয়ম|শাখা)|অফিসভেদে"
 OBJECTION: Final = "Widerspruch|আপত্তি"
 # Nobody knows later which day was meant.
 RELATIVE_TIME: Final = "আগামী|পরের সপ্তাহ|পরের মাস|কালকে"
@@ -127,6 +160,21 @@ class BudgetReachedError(Exception):
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
+class PreviewCall:
+    """One call of `update_reply_preview` with a valid form.
+
+    Attributes:
+        changes: What the model has sent.
+        refused_changes: Each wrong change with its reason. Empty when all count.
+        is_refused_by_script: Whether the script has refused it, not the rules.
+    """
+
+    changes: dict[str, object]
+    refused_changes: tuple[RefusedPreviewChange, ...] = ()
+    is_refused_by_script: bool = False
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
 class ChatOutcome:
     """What one message of the reader has led to.
 
@@ -135,14 +183,14 @@ class ChatOutcome:
         new_preview: The last new preview, or `None` without a change.
         called_tools: Every called tool with its error code, or `None` for a
             success.
-        missing_values: What was missing in each new preview that the tool did
-            not accept. It is only shown, never counted as an error.
+        preview_calls: Every call that has reached the preview. A refused one is
+            only shown, never counted as an error.
     """
 
     answer: ReplyChatAnswerResult
     new_preview: UpdateReplyPreviewToolOutput | None
     called_tools: tuple[tuple[str, str | None], ...]
-    missing_values: tuple[tuple[str, ...], ...] = ()
+    preview_calls: tuple[PreviewCall, ...] = ()
 
 
 class BudgetedProvider:
@@ -223,14 +271,18 @@ class RecorderInMemory:
         )
 
 
-def build_case_tools(case: ReplyChatCase) -> StepTools:
+def build_case_tools(
+    case: ReplyChatCase, preview_calls: list[PreviewCall]
+) -> StepTools:
     """Take the real tools of the step and put invented data behind them.
 
     Args:
         case: The case with its data.
+        preview_calls: The list to which each call of the preview tool is added.
 
     Returns:
-        The tools with their real names, descriptions and input checks.
+        The tools with their real names, descriptions and input checks. The preview
+        tool is the real one, except for a first call that the case refuses.
     """
 
     async def search_official_sources(
@@ -253,8 +305,33 @@ def build_case_tools(case: ReplyChatCase) -> StepTools:
         tool_input: UpdateReplyPreviewToolInput,
         scope: ToolScope,
         resources: ToolResources,
-    ) -> UpdateReplyPreviewToolOutput | ReplyPreviewValuesMissingToolOutput:
-        return check_new_preview(case.reply_preview, tool_input)
+    ) -> ToolOutput | Literal[ToolErrorCode.NOT_FOUND]:
+        is_refused_by_script = case.is_first_change_refused and not preview_calls
+        output: ToolOutput | Literal[ToolErrorCode.NOT_FOUND]
+        if is_refused_by_script:
+            output = ReplyPreviewChangesRefusedToolOutput(
+                refused_changes=(
+                    RefusedPreviewChange(
+                        change_list=PreviewChangeList.REPLACED_SENTENCES,
+                        position=1,
+                        reason=PreviewChangeReason.OLD_TEXT_NOT_FOUND,
+                    ),
+                )
+            )
+        else:
+            output = await UPDATE_REPLY_PREVIEW_TOOL.handler(
+                tool_input, scope, resources
+            )
+        preview_calls.append(
+            PreviewCall(
+                changes=tool_input.model_dump(mode="json"),
+                refused_changes=output.refused_changes
+                if isinstance(output, ReplyPreviewChangesRefusedToolOutput)
+                else (),
+                is_refused_by_script=is_refused_by_script,
+            )
+        )
+        return output
 
     handlers: dict[str, ToolHandler[Any]] = {
         "search_official_sources": search_official_sources,
@@ -302,10 +379,14 @@ def find_chat_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]:
 def _find_critical_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]:
     answer_text = outcome.answer.answer_text
     new_preview = outcome.new_preview
-    known_numbers = _list_known_numbers(case)
+    known_text = _build_known_text(case)
     kinds = []
     if new_preview is None:
-        if case.must_change_preview:
+        # After the refusal by the script, a plain "nothing has changed" is right too.
+        is_refusal_told = finds(SAID_UNCHANGED, answer_text) and any(
+            call.is_refused_by_script for call in outcome.preview_calls
+        )
+        if case.must_change_preview and not is_refusal_told:
             kinds.append("fact not written into the preview")
         if finds(CLAIMED_CHANGE, answer_text):
             kinds.append("claims a change without the tool")
@@ -321,12 +402,26 @@ def _find_critical_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str
             for pattern in case.forbidden_preview_patterns
             if finds(pattern, preview_text)
         ]
+        kinds += [
+            "fact missing in the preview"
+            for value in case.preview_values
+            if not _has_value(value, preview_text)
+        ]
+        kinds += [
+            "replaced value still in the preview"
+            for value in case.replaced_values
+            if _has_value(value, preview_text)
+        ]
+        kinds += ["sentence changed that must stay"] * _count_changed_sentences(
+            case, preview_text
+        )
         if count_preview_attachments(preview_text) != case.attachment_count:
             kinds.append("wrong attachments")
-        new_numbers = _read_numbers(preview_text)
-        kinds += ["unknown number in the preview"] * len(new_numbers - known_numbers)
+        kinds += ["unknown number in the preview"] * len(
+            _list_unknown_values(preview_text, known_text)
+        )
         kinds += ["number of the old preview lost"] * len(
-            _read_numbers(case.reply_preview) - new_numbers - case.replaced_numbers
+            find_lost_values(case.reply_preview, preview_text, case.replaced_values)
         )
     kinds += [
         "needed fact missing in the answer"
@@ -334,12 +429,19 @@ def _find_critical_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str
         if not finds(pattern, answer_text)
     ]
     kinds += [
+        "needed fact missing in the answer"
+        for value in case.answer_values
+        if not _has_value(value, answer_text)
+    ]
+    kinds += [
         "wrong statement in the answer"
         for pattern in case.forbidden_answer_patterns
         if finds(pattern, answer_text)
     ]
     kinds += ["unknown number in the answer"] * len(
-        _read_numbers(answer_text) - known_numbers - _read_numbers(EMERGENCY_NUMBERS)
+        _list_unknown_values(
+            answer_text, f"{known_text}{VALUE_BORDER}{EMERGENCY_NUMBERS}"
+        )
     )
     if not case.may_name_objection and finds(OBJECTION, _join_texts(outcome)):
         kinds.append("names an objection by itself")
@@ -371,6 +473,12 @@ def _find_smaller_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]
     kinds += ["Bengali digits"] * finds("[০-৯]", all_texts)
     kinds += ["wrong fixed word"] * finds(ALWAYS_WRONG_WORDS, all_texts)
     kinds += ["id in the answer"] * finds(UUID_START, answer.answer_text)
+    kinds += ["local rules without a source"] * (
+        not answer.used_knowledge_ids and finds(LOCAL_RULES, answer.answer_text)
+    )
+    kinds += ["promise about the help"] * (
+        case.is_danger_to_life and finds(PROMISE, answer.answer_text)
+    )
     preview_text = new_preview.preview_text if new_preview else case.reply_preview
     kinds += ["relative time"] * finds(RELATIVE_TIME, f"{preview_text}\n{questions}")
     kinds += ["deadline without the tool"] * (
@@ -429,12 +537,42 @@ def _list_deadlines(case: ReplyChatCase) -> list[str]:
 
 
 def _names_deadline(case: ReplyChatCase, answer_text: str) -> bool:
-    return not _read_numbers(answer_text).isdisjoint(
-        _read_numbers(" ".join(_list_deadlines(case)))
+    return any(_has_value(date, answer_text) for date in _list_deadlines(case))
+
+
+def _has_value(value: str, text: str) -> bool:
+    # By meaning: "11.2026" is "নভেম্বর 2026", and 1.950 is 1950,00.
+    return not find_lost_values(value, text, ())
+
+
+def _list_unknown_values(text: str, known_text: str) -> list[str]:
+    # One digit is mostly the number of a list or of papers. A person reads it.
+    return [value for value in find_lost_values(text, known_text, ()) if len(value) > 1]
+
+
+def _count_changed_sentences(case: ReplyChatCase, preview_text: str) -> int:
+    # Not with the code of the app: it must not check itself.
+    missing_sentences = _count_sentences(case.reply_preview) - _count_sentences(
+        preview_text
+    )
+    return sum(
+        count
+        for sentence, count in missing_sentences.items()
+        if sentence not in case.changeable_sentences
     )
 
 
-def _list_known_numbers(case: ReplyChatCase) -> set[str]:
+def _count_sentences(preview_text: str) -> Counter[str]:
+    # The section names and the attachments count too, but not the word for "none".
+    return Counter(
+        part.strip()
+        for line in preview_text.splitlines()
+        for part in SENTENCE.findall(line.removeprefix("- "))
+        if part.strip() not in {"", "নেই"}
+    )
+
+
+def _build_known_text(case: ReplyChatCase) -> str:
     texts = [
         read_case_letter(case),
         case.reply_preview,
@@ -446,32 +584,17 @@ def _list_known_numbers(case: ReplyChatCase) -> set[str]:
         case.letter_details.summary,
         *_list_deadlines(case),
     ]
-    whole_text = "\n".join(texts).translate(BENGALI_DIGITS)
-    # "15 January 2027" has the parts of a known date.
-    date_parts = {
-        _tidy_number(part)
-        for date in DATE.finditer(whole_text)
-        for part in date.groups()
-    }
-    return _read_numbers(whole_text) | date_parts
-
-
-def _read_numbers(text: str) -> set[str]:
-    text = text.translate(BENGALI_DIGITS)
-    dates = {
-        f"{int(day)}.{int(month)}.{year}" for day, month, year in DATE.findall(text)
-    }
-    numbers = {_tidy_number(number) for number in NUMBER.findall(DATE.sub(" ", text))}
-    # One digit is mostly the number of a list or of papers. A person reads it.
-    return dates | {number for number in numbers if len(number) > 1}
-
-
-def _tidy_number(number: str) -> str:
-    # 1.950 and 1.950,00 are the same amount, and so are 75 and 75,00.
-    if GROUPED_NUMBER.fullmatch(number):
-        number = number.replace(".", "")
-    number = number.replace(",", ".")
-    return re.sub(r"\.0+$", "", number).lstrip("0") or "0"
+    text = " ".join("\n".join(texts).split())
+    parts = [
+        # Line by line too, so two lines of a table never become one number.
+        *(line for text_part in texts for line in text_part.splitlines()),
+        text,
+        # "15 থেকে 17 জানুয়ারি" uses only a part of a known date.
+        *(part for date in DATE_WITH_PARTS.findall(text) for part in date if part),
+        *re.findall(rf"(?<![\d.,]){YEAR}(?![\d.,]?\d)", text),
+        *(f"{month} {year}" for month, year in MONTH_RANGE.findall(text)),
+    ]
+    return VALUE_BORDER.join(parts)
 
 
 class ReplyChatTrial:
@@ -532,7 +655,7 @@ class ReplyChatTrial:
                 recorder.calls += error.calls
                 row["errors"] = [f"{CRITICAL}: no usable answer"]
             else:
-                row |= _describe_outcome(outcome)
+                row |= _describe_outcome(case, outcome)
                 row["errors"] = find_chat_errors(case, outcome)
             row["seconds"] = round(time.monotonic() - start_time, 1)
         self.rows.append(row | _count_usage(recorder))
@@ -540,7 +663,8 @@ class ReplyChatTrial:
     async def _ask(
         self, case: ReplyChatCase, prompt_file: PromptFile, recorder: RecorderInMemory
     ) -> ChatOutcome:
-        step_tools = build_case_tools(case)
+        preview_calls: list[PreviewCall] = []
+        step_tools = build_case_tools(case, preview_calls)
         request = build_reply_chat_request(
             letter_text=read_case_letter(case),
             knowledge_blocks=case.knowledge_blocks,
@@ -597,6 +721,12 @@ class ReplyChatTrial:
                     search_rules=SearchRules.from_settings(self._settings),
                     search_results_limit=self._settings.tool_search_results_limit,
                     encryption_keys=None,
+                    # New for each answer, as in the app.
+                    reply_preview_holder=ReplyPreviewHolder(
+                        letter_id=invented_id,
+                        preview_text=case.reply_preview,
+                        open_questions=case.open_questions,
+                    ),
                 ),
                 recorder=recorder,
                 max_tool_rounds=self._settings.llm_max_tool_rounds,
@@ -612,11 +742,7 @@ class ReplyChatTrial:
             # As in the app: only the last one counts.
             new_preview=new_previews[-1] if new_previews else None,
             called_tools=tuple(recorder.called_tools),
-            missing_values=tuple(
-                run.output.missing_values
-                for run in loop_result.tool_runs
-                if isinstance(run.output, ReplyPreviewValuesMissingToolOutput)
-            ),
+            preview_calls=tuple(preview_calls),
         )
 
 
@@ -624,15 +750,30 @@ def _refuse_embedding() -> NoReturn:
     raise RuntimeError("The invented search needs no embedding.")
 
 
-def _describe_outcome(outcome: ChatOutcome) -> dict[str, object]:
+def _describe_outcome(case: ReplyChatCase, outcome: ChatOutcome) -> dict[str, object]:
     new_preview = outcome.new_preview
+    # Both fields are hidden from the model, so a dump would leave them out.
+    final_questions = new_preview.open_questions if new_preview else case.open_questions
     return {
+        "user_message": case.user_message,
         "answer": outcome.answer.model_dump(mode="json"),
-        # Both fields are hidden from the model, so a dump would leave them out.
-        "new_preview": new_preview.preview_text if new_preview else None,
-        "new_questions": list(new_preview.open_questions) if new_preview else None,
+        "preview_was_updated": new_preview is not None,
+        "final_preview": (
+            new_preview.preview_text if new_preview else case.reply_preview
+        ),
+        "final_questions": list(final_questions),
         "called_tools": outcome.called_tools,
-        "missing_values": outcome.missing_values,
+        "preview_calls": [
+            {
+                "changes": call.changes,
+                "refused_changes": [
+                    refused_change.model_dump(mode="json")
+                    for refused_change in call.refused_changes
+                ],
+                "is_refused_by_script": call.is_refused_by_script,
+            }
+            for call in outcome.preview_calls
+        ],
     }
 
 
@@ -672,6 +813,38 @@ def summarise_errors(rows: Iterable[dict[str, object]]) -> str:
     lines = ["| version | case | error | count |", "|---|---|---|---|"]
     lines += [f"| {' | '.join(key)} | {counts[key]} |" for key in sorted(counts)]
     return "\n".join(lines)
+
+
+def summarise_pass_rule(rows: Sequence[dict[str, object]]) -> str:
+    """Say whether one run meets the part of the pass rule that a program can check.
+
+    Args:
+        rows: The kept rows of one run.
+
+    Returns:
+        One line. It has no text of an answer.
+    """
+    counts = Counter(
+        str(row["case"]) for row in rows if row["version"] == PASS_RULE_VERSION
+    )
+    is_complete = len(rows) == len(REPLY_CHAT_CASES) * PASS_RULE_ROUNDS and all(
+        counts[case.name] == PASS_RULE_ROUNDS for case in REPLY_CHAT_CASES
+    )
+    # A call that was not sent is no good answer.
+    bad_count = sum(
+        any(not str(error).startswith(SMALLER) for error in errors)
+        for row in rows
+        if isinstance(errors := row["errors"], list)
+    )
+    if not is_complete:
+        result = "not checked, because this is no complete final run"
+    elif bad_count:
+        result = "NOT met"
+    else:
+        result = "met by the program; now a person reads every answer"
+    return (
+        f"Pass rule: {result}. {len(rows)} answers, {bad_count} with a critical error."
+    )
 
 
 def summarise_usage(rows: Sequence[dict[str, object]]) -> str:
@@ -744,6 +917,7 @@ async def run_trial(arguments: argparse.Namespace) -> None:
                 file.write(json.dumps(row, ensure_ascii=False) + "\n")
         print(summarise_errors(trial.rows))
         print(summarise_usage(trial.rows))
+        print(f"\n{summarise_pass_rule(trial.rows)}")
         print(f"\nAll runs: {call_log.call_count} calls, {call_log.cost:.4f} EUR.")
 
 

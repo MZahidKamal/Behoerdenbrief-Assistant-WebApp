@@ -47,6 +47,7 @@ from app.core.encryption import (
 )
 from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.repeated_save import save_in_own_transaction
+from app.core.reply_preview_holder import ReplyPreviewHolder
 from app.features.letters.chat_letter_service import LetterForChat, find_letter_for_chat
 from app.features.letters.models import Letter
 from app.features.replies import chat_answer_service
@@ -112,8 +113,11 @@ EARLIER_QUESTION = "Alte Frage"
 EARLIER_ANSWER = "পুরোনো উত্তর"
 QUESTION = "Neue Frage mit 450 Euro"
 ANSWER_TEXT = "ধন্যবাদ, আমি আপনার আয়ের তথ্যটি দেখেছি।"
-NEW_PREVIEW_TEXT = "উদ্দেশ্য: সময় বাড়ানো\nবিষয়বস্তু: আমার আয় ৪৫০ ইউরো।\nসংযুক্তি: নেই"
-OTHER_PREVIEW_TEXT = "উদ্দেশ্য: সময় বাড়ানো\nবিষয়বস্তু: আমার আয় ৫০০ ইউরো।\nসংযুক্তি: নেই"
+PAPER_SENTENCE = "আমি কাগজ পরে পাঠাব।"
+INCOME_SENTENCE = "আমার আয় ৪৫০ ইউরো।"
+OTHER_INCOME_SENTENCE = "আমার আয় ৫০০ ইউরো।"
+NEW_PREVIEW_TEXT = PREVIEW_TEXT.replace(PAPER_SENTENCE, INCOME_SENTENCE)
+OTHER_PREVIEW_TEXT = PREVIEW_TEXT.replace(PAPER_SENTENCE, OTHER_INCOME_SENTENCE)
 OLD_CHANGE_TIME = datetime(2026, 11, 3, 9, 0, tzinfo=UTC)
 PROMPT_VERSION = "reply_chat_answer_v1"
 # Far more than a good end needs, also on a slow computer.
@@ -347,22 +351,20 @@ def _search(call_id: str = "search") -> ModelStep:
     )
 
 
+def _replace(old_sentence: str, new_sentence: str) -> dict[str, object]:
+    pair = {"old_sentence": old_sentence, "new_sentence": new_sentence}
+    return {"replaced_sentences": [pair]}
+
+
 def _change_preview(
-    preview_text: str,
-    open_questions: Sequence[str] = (),
-    call_id: str = "preview",
-    *,
-    removed_values: Sequence[str] = (),
+    changes: dict[str, object] | None = None, call_id: str = "preview"
 ) -> ModelStep:
+    # Without changes: the one that makes `NEW_PREVIEW_TEXT` of `PREVIEW_TEXT`.
     return ask_for_tools(
         create_tool_call(
             call_id,
             tool_name="update_reply_preview",
-            tool_input={
-                "preview_text": preview_text,
-                "open_questions": list(open_questions),
-                "removed_values": list(removed_values),
-            },
+            tool_input=changes or _replace(PAPER_SENTENCE, INCOME_SENTENCE),
         )
     )
 
@@ -472,7 +474,7 @@ def test_answer_not_found_is_saved_without_a_source(
     assert answer.source_references == []
 
 
-def test_answer_saves_only_the_last_of_two_new_previews(
+def test_answer_saves_the_changes_of_two_calls_together(
     chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     allure.dynamic.story(PREVIEW_STORY)
@@ -483,8 +485,14 @@ def test_answer_saves_only_the_last_of_two_new_previews(
         chat_case,
         monkeypatch,
         [
-            _change_preview(OTHER_PREVIEW_TEXT, ["Alte Liste?"], "first"),
-            _change_preview(NEW_PREVIEW_TEXT, [], "second"),
+            _change_preview(call_id="first"),
+            _change_preview(
+                {
+                    "added_attachments": ["Lohnabrechnung"],
+                    "answered_questions": [OPEN_QUESTION],
+                },
+                "second",
+            ),
             _answer(),
         ],
     )
@@ -493,7 +501,10 @@ def test_answer_saves_only_the_last_of_two_new_previews(
     answer = chat_case.read_answer()
     assert (answer.processing_status, answer.preview_was_updated) == ("ready", True)
     preview_text, open_questions, changed_at = chat_case.read_preview()
-    assert (preview_text, open_questions) == (NEW_PREVIEW_TEXT, [])
+    assert preview_text == NEW_PREVIEW_TEXT.replace(
+        "সংযুক্তি: নেই", "সংযুক্তি:\n- Lohnabrechnung"
+    )
+    assert open_questions == []
     assert changed_at is not None
     assert changed_at >= started_at
     assert chat_case.read_tool_rows() == [
@@ -502,19 +513,123 @@ def test_answer_saves_only_the_last_of_two_new_previews(
     ]
 
 
+ADDED_SENTENCE = "আমি কাজ করি।"
+ADDITION: dict[str, object] = {"added_sentences": [ADDED_SENTENCE]}
+WRONG_CHANGE = _replace("আমি আসব।", "আমি যাব।")
+
+
+@pytest.mark.parametrize(
+    ("changes", "expected_sentences"),
+    [
+        # The repeated call must not bring back the text without the addition.
+        pytest.param(
+            [None, ADDITION, None], [INCOME_SENTENCE, ADDED_SENTENCE], id="a-b-a"
+        ),
+        pytest.param([None, None], [INCOME_SENTENCE], id="a-a"),
+        pytest.param([None, WRONG_CHANGE], [INCOME_SENTENCE], id="a-refused"),
+        pytest.param([WRONG_CHANGE, None], [INCOME_SENTENCE], id="refused-a"),
+        pytest.param([WRONG_CHANGE, WRONG_CHANGE], None, id="only-refused"),
+    ],
+)
+def test_answer_saves_what_all_accepted_calls_have_changed(
+    changes: list[dict[str, object] | None],
+    expected_sentences: list[str] | None,
+    chat_case: _ChatCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(PREVIEW_STORY)
+    calls = [
+        _change_preview(change, f"call-{number}")
+        for number, change in enumerate(changes)
+    ]
+
+    _run_task(chat_case, monkeypatch, [*calls, _answer()])
+
+    answer = chat_case.read_answer()
+    assert answer.processing_status == "ready"
+    assert answer.preview_was_updated is (expected_sentences is not None)
+    assert chat_case.read_preview()[0] == PREVIEW_TEXT.replace(
+        PAPER_SENTENCE, " ".join(expected_sentences or [PAPER_SENTENCE])
+    )
+    # Every call runs and is recorded, also the repeated one.
+    assert len(chat_case.read_tool_rows()) == len(changes)
+
+
+def test_tool_gets_only_the_preview_of_the_letter_of_this_answer(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story("SECURITY §10a.1")
+
+    # Arrange: the same user and another user have a letter with a preview too.
+    async def save_other_previews(engine: AsyncEngine) -> list[UUID]:
+        async with create_session_factory(engine)() as session:
+            letter = await session.get_one(Letter, chat_case.letter_id)
+            own_user_id = letter.user_id
+        other_user_id = await save_user(engine, AccountStatus.ACTIVE)
+        letter_ids = [uuid4(), uuid4()]
+        for user_id, letter_id in zip(
+            (own_user_id, other_user_id), letter_ids, strict=True
+        ):
+            await save_ready_letter(engine, user_id, id=letter_id)
+            await save_ready_preview(engine, letter_id, OTHER_PREVIEW_TEXT)
+        return letter_ids
+
+    other_letter_ids = chat_case.run(save_other_previews)
+    holders: list[ReplyPreviewHolder] = []
+
+    def create_recorded_holder(**values: Any) -> ReplyPreviewHolder:
+        holders.append(ReplyPreviewHolder(**values))
+        return holders[-1]
+
+    monkeypatch.setattr(
+        chat_answer_service, "ReplyPreviewHolder", create_recorded_holder
+    )
+
+    # Act
+    _run_task(chat_case, monkeypatch, [_change_preview(), _answer()])
+
+    # Assert: one holder, with this letter, and the other previews are untouched.
+    assert [holder.letter_id for holder in holders] == [chat_case.letter_id]
+    assert holders[0].preview_text == NEW_PREVIEW_TEXT
+
+    async def read_texts(session: AsyncSession) -> dict[UUID, str | None]:
+        return {
+            row.letter_id: decrypt_text_column_value(
+                row.bengali_preview_encrypted,
+                "reply_previews",
+                "bengali_preview_encrypted",
+                row.id,
+                TEST_ENCRYPTION_KEYS,
+            )
+            for row in await session.scalars(select(ReplyPreview))
+        }
+
+    texts = asyncio.run(use_own_session(chat_case.database_url, read_texts))
+    assert texts == {
+        chat_case.letter_id: NEW_PREVIEW_TEXT,
+        **dict.fromkeys(other_letter_ids, OTHER_PREVIEW_TEXT),
+    }
+
+
 def test_new_questions_with_the_same_text_keep_the_time_of_the_text(
     chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     allure.dynamic.story("MEMORY D-336")
 
-    _run_task(chat_case, monkeypatch, [_change_preview(PREVIEW_TEXT), _answer()])
+    _run_task(
+        chat_case,
+        monkeypatch,
+        [_change_preview({"answered_questions": [OPEN_QUESTION]}), _answer()],
+    )
 
     # A new time would make the German letter look outdated.
     assert chat_case.read_answer().preview_was_updated is True
     assert chat_case.read_preview() == (PREVIEW_TEXT, [], OLD_CHANGE_TIME)
 
 
-# --- A new preview that has lost a value ---
+# --- A changed sentence that has lost a value ---
+
+LOSING_CHANGE = _replace(OTHER_INCOME_SENTENCE, INCOME_SENTENCE)
 
 
 def _store_preview_with_500_euro(case: _ChatCase) -> None:
@@ -547,7 +662,7 @@ def test_preview_that_lost_a_value_is_never_saved(
         model = _run_task(
             chat_case,
             monkeypatch,
-            [_change_preview(NEW_PREVIEW_TEXT, removed_values=["70"]), _answer()],
+            [_change_preview(LOSING_CHANGE | {"removed_values": ["70"]}), _answer()],
         )
 
     # Assert: the answer is saved, and the preview is the old one.
@@ -558,7 +673,9 @@ def test_preview_that_lost_a_value_is_never_saved(
         [OPEN_QUESTION],
         OLD_CHANGE_TIME,
     )
-    assert '"updated": false, "missing_values": ["500"]' in _read_tool_result(model, 1)
+    tool_result = _read_tool_result(model, 1)
+    assert '"updated": false' in tool_result
+    assert '"reason": "values_missing", "missing_values": ["500"]' in tool_result
     # The check has worked, so the tool row is no error.
     assert chat_case.read_tool_rows() == [
         ("update_reply_preview", "chat_answer", 1, True)
@@ -573,14 +690,14 @@ def test_preview_that_lost_a_value_is_never_saved(
 
 
 @pytest.mark.parametrize(
-    ("second_text", "removed_values"),
+    ("second_sentence", "removed_values"),
     [
-        pytest.param(NEW_PREVIEW_TEXT, ["500 ইউরো"], id="named-as-removed"),
-        pytest.param(f"{NEW_PREVIEW_TEXT} (আগে 500,00 €)", [], id="put-back"),
+        pytest.param(INCOME_SENTENCE, ["500 ইউরো"], id="named-as-removed"),
+        pytest.param("আয় ৪৫০ ইউরো, আগে 500,00 €।", [], id="put-back"),
     ],
 )
 def test_corrected_call_after_a_lost_value_is_saved(
-    second_text: str,
+    second_sentence: str,
     removed_values: list[str],
     chat_case: _ChatCase,
     monkeypatch: pytest.MonkeyPatch,
@@ -592,9 +709,11 @@ def test_corrected_call_after_a_lost_value_is_saved(
         chat_case,
         monkeypatch,
         [
-            _change_preview(NEW_PREVIEW_TEXT, call_id="first"),
+            _change_preview(LOSING_CHANGE, "first"),
             _change_preview(
-                second_text, call_id="second", removed_values=removed_values
+                _replace(OTHER_INCOME_SENTENCE, second_sentence)
+                | {"removed_values": removed_values},
+                "second",
             ),
             _answer(),
         ],
@@ -603,7 +722,9 @@ def test_corrected_call_after_a_lost_value_is_saved(
     assert '"updated": false' in _read_tool_result(model, 1)
     assert '"updated": true' in _read_tool_result(model, 2)
     assert chat_case.read_answer().preview_was_updated is True
-    assert chat_case.read_preview()[0] == second_text
+    assert chat_case.read_preview()[0] == OTHER_PREVIEW_TEXT.replace(
+        OTHER_INCOME_SENTENCE, second_sentence
+    )
 
 
 def test_refused_preview_again_and_again_ends_with_the_last_round(
@@ -617,21 +738,19 @@ def test_refused_preview_again_and_again_ends_with_the_last_round(
         chat_case,
         monkeypatch,
         [
-            *(
-                _change_preview(NEW_PREVIEW_TEXT, call_id=f"call-{number}")
-                for number in range(5)
-            ),
+            *(_change_preview(LOSING_CHANGE, f"call-{number}") for number in range(5)),
             _answer(),
         ],
     )
 
-    # Assert: the same call runs only once, and a repeated one is no new preview.
+    # Assert: each call runs, gets the reason again and changes nothing.
     assert [request.tool_calls_allowed for request in model.requests] == [
         *([True] * 5),
         False,
     ]
-    assert '"already_answered": true' in _read_tool_result(model, 2)
-    assert len(chat_case.read_tool_rows()) == 1
+    for request_number in range(1, 6):
+        assert '"values_missing"' in _read_tool_result(model, request_number)
+    assert len(chat_case.read_tool_rows()) == 5
     answer = chat_case.read_answer()
     assert (answer.processing_status, answer.preview_was_updated) == ("ready", False)
     assert chat_case.read_preview()[0] == OTHER_PREVIEW_TEXT
@@ -723,7 +842,7 @@ def test_changed_preview_is_never_overwritten(
             chat_case,
             monkeypatch,
             [
-                _change_preview(NEW_PREVIEW_TEXT),
+                _change_preview(),
                 _answer(while_working=change_elsewhere),
             ],
         )
@@ -753,6 +872,33 @@ def test_changed_preview_is_never_overwritten(
     assert codes.count("preview_changed") == 1
 
 
+def test_preview_of_a_letter_of_another_user_is_never_saved(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story("SECURITY §10a.1")
+
+    async def give_letter_to_another_user() -> None:
+        engine = create_database_engine(chat_case.database_url)
+        try:
+            other_user_id = await save_user(engine, AccountStatus.ACTIVE)
+            async with create_session_factory(engine).begin() as session:
+                await session.execute(update(Letter).values(user_id=other_user_id))
+        finally:
+            await engine.dispose()
+
+    model = _run_task(
+        chat_case,
+        monkeypatch,
+        [_change_preview(), _answer(while_working=give_letter_to_another_user)],
+    )
+
+    assert model.unused_step_count == 0
+    assert chat_case.read_preview() == (PREVIEW_TEXT, [OPEN_QUESTION], OLD_CHANGE_TIME)
+    answer = chat_case.read_answer()
+    assert answer.message_text_encrypted is None
+    assert answer.preview_was_updated is False
+
+
 def test_new_key_of_the_preview_is_no_change(
     chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -762,7 +908,7 @@ def test_new_key_of_the_preview_is_no_change(
     _run_task(
         chat_case,
         monkeypatch,
-        [_change_preview(NEW_PREVIEW_TEXT), _answer(while_working=change_elsewhere)],
+        [_change_preview(), _answer(while_working=change_elsewhere)],
     )
 
     assert chat_case.read_answer().processing_status == "ready"
@@ -828,7 +974,7 @@ def test_deleted_letter_or_chat_ends_the_work_quietly_and_keeps_its_cost(
             chat_case,
             monkeypatch,
             [
-                _change_preview(NEW_PREVIEW_TEXT),
+                _change_preview(),
                 _answer(while_working=delete_elsewhere),
             ],
         )
@@ -926,7 +1072,7 @@ def test_run_that_lost_its_answer_saves_nothing(
             chat_case,
             monkeypatch,
             [
-                _change_preview(NEW_PREVIEW_TEXT),
+                _change_preview(),
                 _answer(while_working=change_elsewhere),
             ],
         )
@@ -1018,7 +1164,7 @@ def test_nothing_is_locked_and_the_cost_is_saved_while_the_model_works(
     _run_task(
         chat_case,
         monkeypatch,
-        [_change_preview(NEW_PREVIEW_TEXT), _answer(while_working=look)],
+        [_change_preview(), _answer(while_working=look)],
     )
 
     # Assert: the transaction of the work is open, and the first call is saved.
@@ -1042,7 +1188,7 @@ def test_unusable_answers_end_as_invalid_llm_output(
     model = _run_task(
         chat_case,
         monkeypatch,
-        [_change_preview(NEW_PREVIEW_TEXT), wrong_answer, wrong_answer, wrong_answer],
+        [_change_preview(), wrong_answer, wrong_answer, wrong_answer],
     )
 
     # Assert: it is not tried again by itself, and only the cost is saved.
@@ -1099,8 +1245,24 @@ def test_task_has_more_time_than_its_loop() -> None:
     assert task.time_limit > 660
 
 
+@pytest.mark.parametrize(
+    ("second_changes", "expected_preview"),
+    [
+        pytest.param([], PREVIEW_TEXT, id="no-change"),
+        pytest.param(
+            [ADDITION],
+            PREVIEW_TEXT.replace(PAPER_SENTENCE, f"{PAPER_SENTENCE} {ADDED_SENTENCE}"),
+            id="other-change",
+        ),
+        # In an old holder, this sentence would not be there any more.
+        pytest.param([None], NEW_PREVIEW_TEXT, id="same-change"),
+    ],
+)
 def test_whole_loop_runs_again_after_a_temporary_error(
-    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+    second_changes: list[dict[str, object] | None],
+    expected_preview: str,
+    chat_case: _ChatCase,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     allure.dynamic.story("MEMORY D-342")
 
@@ -1109,19 +1271,21 @@ def test_whole_loop_runs_again_after_a_temporary_error(
 
     monkeypatch.setattr("app.integrations.llm.client.asyncio.sleep", do_not_wait)
     busy = ModelStep(ending=LlmProviderUnavailableError("Invented outage"))
+    second_steps = [_change_preview(change) for change in second_changes]
 
     # Act: both models are busy in the second round. The next run starts from
-    # the old preview.
+    # the old preview, so the change of the first run is gone.
     model = _run_task(
         chat_case,
         monkeypatch,
-        [_change_preview(NEW_PREVIEW_TEXT), busy, busy, busy, _answer()],
+        [_change_preview(), busy, busy, busy, *second_steps, _answer()],
     )
 
     # Assert
     answer = chat_case.read_answer()
-    assert (answer.processing_status, answer.preview_was_updated) == ("ready", False)
-    assert chat_case.read_preview()[0] == PREVIEW_TEXT
+    assert answer.processing_status == "ready"
+    assert answer.preview_was_updated is bool(second_changes)
+    assert chat_case.read_preview()[0] == expected_preview
     assert model.unused_step_count == 0
 
 
@@ -1336,7 +1500,7 @@ def test_commit_without_a_confirmation_ends_quietly(
         # The same for an answer that ends as failed.
         change_elsewhere = _change_the_preview_elsewhere(chat_case, change)
         steps = [
-            _change_preview(NEW_PREVIEW_TEXT),
+            _change_preview(),
             _answer(while_working=change_elsewhere),
         ]
 
@@ -1437,7 +1601,7 @@ def test_failed_end_frees_the_work_before_the_user_can_try_again(
     _run_task(
         chat_case,
         monkeypatch,
-        [_change_preview(NEW_PREVIEW_TEXT), _answer(while_working=change_elsewhere)],
+        [_change_preview(), _answer(while_working=change_elsewhere)],
     )
 
     # The second look is still before the commit. With the lock, the task of a
@@ -1596,7 +1760,7 @@ def test_quick_retry_runs_while_the_failed_run_still_ends(
             chat_case,
             monkeypatch,
             [
-                _change_preview(NEW_PREVIEW_TEXT),
+                _change_preview(),
                 _answer(while_working=change_elsewhere),
                 _answer(while_working=wait_for_the_end_of_the_first_run),
             ],
@@ -1695,7 +1859,7 @@ def test_usage_limit_between_two_rounds_takes_the_tools_away(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     allure.dynamic.story(USAGE_STORY)
-    first_round = _change_preview(NEW_PREVIEW_TEXT)
+    first_round = _change_preview()
     assert isinstance(first_round.ending, LlmResult)
     first_round_units = (
         first_round.ending.input_tokens + 5 * first_round.ending.output_tokens
@@ -1790,7 +1954,7 @@ def test_no_text_reaches_a_log_line_an_error_or_a_repr(
         _run_task(
             chat_case,
             monkeypatch,
-            [_search(), _change_preview(NEW_PREVIEW_TEXT), _answer()],
+            [_search(), _change_preview(), _answer()],
         )
 
     # Assert: the rollback took everything back except the cost.

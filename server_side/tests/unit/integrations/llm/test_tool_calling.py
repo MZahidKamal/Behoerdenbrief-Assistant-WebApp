@@ -129,6 +129,7 @@ def _build_slow_tool(
         input_class=LookUpTopicToolInput,
         exposure=ToolExposure.PUBLIC,
         needs_authority=False,
+        runs_again_when_repeated=False,
         handler=look_up_topic,
     )
 
@@ -1228,6 +1229,7 @@ def test_repeated_call_is_found_when_its_keys_have_another_order() -> None:
         input_class=LookUpPlaceToolInput,
         exposure=ToolExposure.PUBLIC,
         needs_authority=False,
+        runs_again_when_repeated=False,
         handler=look_up_place,
     )
     inputs = [{"topic": "a", "place": "b"}, {"place": "b", "topic": "a"}]
@@ -1284,10 +1286,37 @@ def test_repeated_call_is_the_newest_result_again() -> None:
         )
     )
 
-    # The model believes that "a" counts now. A caller that takes the last
-    # output, such as the chat with a new preview, must see the same.
+    # The model believes that "a" counts now. A caller that takes the last output
+    # must see the same.
     assert received_topics == ["a", "b"]
     assert _read_topics(result) == ["a", "b", "a"]
+
+
+def test_marked_tool_runs_again_and_is_recorded_each_time() -> None:
+    allure.dynamic.story(LOOP_STORY)
+    received_calls: list[ReceivedCall] = []
+    tool = create_look_up_topic_tool(
+        received_calls=received_calls, runs_again_when_repeated=True
+    )
+    # Six equal calls in one answer: the limit of five still counts.
+    model = ScriptedModel(
+        [_ask_topics("a", "a", "a", "a", "a", "a"), _ask_topics("a"), give_answer()]
+    )
+    recorder = RecorderInMemory()
+
+    result = run_in_virtual_time(
+        run_loop(create_loop_client(model), StepTools(tools=(tool,)), recorder)
+    )
+
+    assert len(received_calls) == 6
+    assert [row[:3] for row in recorder.tool_calls] == [
+        *[("look_up_topic", 1, None)] * 5,
+        ("look_up_topic", 2, None),
+    ]
+    assert len(result.tool_runs) == 6
+    contents = _read_contents(model.requests[1])
+    assert "invalid_tool_input" in contents[-1]
+    assert not any("already_answered" in content for content in contents)
 
 
 def test_repeated_call_takes_one_of_the_five_places() -> None:
