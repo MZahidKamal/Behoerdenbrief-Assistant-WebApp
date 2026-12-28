@@ -34,4 +34,4 @@ chmod +x "$browser_file"
 echo "Browser wrapped with --disable-partial-raster: $browser_file"
 
 # The version must match the image and @playwright/test in package.json.
-exec npx -y playwright@1.66.0 run-server --port 3200 --host 127.0.0.1
+exec npx -y playwright@1.66.1 run-server --port 3200 --host 127.0.0.1
