@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.28
+**Document Version:** 2.29
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -3688,6 +3688,7 @@ Total: 466 tasks.
   - Note: The fixed word "ফি" for a Beitrag that is no insurance premium is not proven with the real model, because no letter of the comparison had one. The evaluation needs a letter with such a Beitrag, for example of a club or the Rundfunkbeitrag (MEMORY D-341)
   - Note: **Blocks the launch (MEMORY K-126):** version 2 of the reply chat prompt is active, but three final runs did not pass. The reply chat must not go live before this task has passed. Decide before the first call how many errors of which kind are allowed in how many answers, with more answers than 60, because 60 cannot prove a rare error away (MEMORY D-348)
   - Note: Known points of the reply chat for this evaluation: case 10 names a wrong basis (`letter`) for a statement that the letter does not have; class B errors, such as "by" a day in place of "on" a day; 11 of the 16 reasons of a refused change that the real model has never met, first of all how it goes on after `value_not_named`; needless and empty tool calls (8 of 60 answers), up to 6 calls for one answer; the largest answer had 36,301 units (MEMORY D-348)
+  - Note: A value that only the assistant has named counts as named from the next question on, so that the reader can say "yes, write that"; the evaluation needs a case for it, with the corrected deadline in the first answer and an unrelated wish in the second question (MEMORY D-348)
   - Note: Before the launch, repeat the trial of the reply chat (`scripts/try_reply_chat.py`, 20 cases) with the counting rules that stand in the script; its pass rule is only for "active". Do not change a rule after an answer has been read. "11.2026" and "November 2026" are the same value there. The program checks that every sentence that may not change is still there. By reading, look also for a rule without a source (case 13), "confidential" in case 16, and "local rules can differ" without a source in case 10 (MEMORY D-347, D-348)
 
 - [ ] **T-355** · Evaluation report
@@ -4158,3 +4159,4 @@ Total: 466 tasks.
 | 2026-12-28 | 2.26 | Notes in T-256 (version 2 of the prompt is corrected and tried, but not active), T-419 (the first preview of a composed letter), T-330 and T-382 (first measured units of a chat question) and T-354 (repeat the trial with fixed counting rules) (MEMORY D-347) |
 | 2026-12-28 | 2.27 | Notes in T-354 (the trial with 20 cases and its fixed rules) and T-419 (the tool with an empty preview is decided there) (MEMORY D-348) |
 | 2026-12-28 | 2.28 | Notes in T-256 (nothing is left there), T-354 and T-382 (the reply chat must not go live before T-354 has passed, known points of the trial), T-275 (line breaks, list and double question) and T-330 (later measured units) (MEMORY D-348, K-126) |
+| 2026-12-28 | 2.29 | Note in T-354 (a value that only the assistant has named, with its case for the evaluation) (MEMORY D-348) |
