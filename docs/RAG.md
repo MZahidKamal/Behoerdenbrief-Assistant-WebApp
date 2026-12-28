@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.43
+**Document Version:** 0.44
 **Status:** Draft
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-28
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -531,7 +531,9 @@ The format of a tool lives in `integrations/llm/tools.py`: name (snake_case, at 
 
 The loop runs the tools of one answer one after the other, in the order of the model, and at most 5 of them; each further one gets `invalid_tool_input` without a run. An unexpected error of a tool ends the loop and never goes to the model (MEMORY D-343). The same tool with the same input does not run again after a run that gave an output: the model gets `{"already_answered": true, "note": …}`.
 
-**What the reply chat saves** (MEMORY D-345). Answer, basis, sources, the last new preview and the final status are saved together after the loop. The new preview is saved only when the stored one is still the one that the model got: the same row, `ready`, with the same text and the same questions, compared after the decryption. Otherwise the answer ends as `failed` with `preview_changed`, and there is no new run by itself. An answer without a new preview is saved in every case. The sources of an answer keep the order in which the model got them: first the given chunks, then the found ones.
+**What the reply chat saves** (MEMORY D-345). Answer, basis, sources, the last new preview and the final status are saved together after the loop. The new preview is saved only when the stored one is still the one that the model got: the same row, `ready`, with the same text and the same questions, compared after the decryption. Otherwise the answer ends as `failed` with `preview_changed`, and there is no new run by itself. An answer without a new preview is saved in every case. The sources of an answer keep the order in which the model got them: first the given chunks, then the found ones. When only the save has a short problem, only the save is tried again, never the model (ARCHITECTURE §7.11, MEMORY D-346).
+
+**Usage limit of a letter** (MEMORY D-346). When the AI work of the letter reaches its limit between two rounds, the next round is the last one, without tools, so the user still gets an answer. At the limit no new chat answer starts; the preview and the German letter still work (ARCHITECTURE §7.11).
 
 **Size of the tool results** (MEMORY D-344). When all results of a loop together have 60,000 characters or more (`MAX_TOOL_RESULT_CHARACTERS`), the next round is the last one, without tools. No result is cut. So the largest sum is 59,999 characters plus one full round. Calculated from the output classes with every text at its limit:
 
@@ -595,7 +597,7 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 
 - **Time:** all calls of a step together, with the checks, have twice `LLM_TIMEOUT_SECONDS`. A call gets the smaller of its own limit and what is left, and after the first call none starts with less than 30 seconds left. A good answer that is already paid is never thrown away because its check was slow.
 - **Final error:** `invalid_llm_output` when the last call gave an answer that we cannot use, otherwise `llm_unavailable`. Only `llm_unavailable` after at least one temporary error or time limit starts the background task again.
-- **Cost:** the result and the final error hold every call that was started, with its provider, model, fallback mark and token counts. A call without counts is marked as incomplete, never as free.
+- **Cost:** the result and the final error hold every call that was started, with its provider, model, fallback mark and token counts. A call without counts is marked as incomplete, never as free. The one exception is an error answer that the provider surely does not charge: it has 0 tokens and complete counts (ARCHITECTURE §8, MEMORY D-346).
 - **Tools:** an answer with allowed tool calls is a good answer and is returned without the check. A signature goes back only to the provider and the model that made it.
 - **Tool-calling loop** (`integrations/llm/tool_calling.py`, T-165, T-166, MEMORY D-343): each round follows the table above, with three more limits. At most 3 failed calls are forgiven in all rounds together. After the fallback has answered a round, every later round asks only the fallback, with at most one second try. All rounds and tools share 600 seconds. All numbers: ARCHITECTURE §7.11.
 
@@ -844,3 +846,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-27 | 0.41 | §7.8, §8.1: how many tools of one answer run, the shared failures, the fallback and the time of a tool-calling loop; §6.3: an embedding call without a count has a row that says so (T-165, T-166, MEMORY D-343) |
 | 2026-12-27 | 0.42 | §7.8: what the two chat tools give, the preview tool saves nothing, the same call runs once, the largest sum of the tool results and the largest last request; §9.5: their tests (T-254, MEMORY D-344) |
 | 2026-12-27 | 0.43 | §6.2: the chat leaves out a missing chunk; §7.8: what the reply chat saves, and when a new preview is refused; §8.3, §11: the largest length of a message is a constant and counts after the cleaning (T-255 – T-257, MEMORY D-345) |
+| 2026-12-28 | 0.44 | §7.8: only the save is tried again, and what the usage limit of a letter does; §8.1: a surely free error is no incomplete call (T-466, MEMORY D-346) |

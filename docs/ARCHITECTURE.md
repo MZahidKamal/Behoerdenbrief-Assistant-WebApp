@@ -1,9 +1,9 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.44
+**Document Version:** 1.45
 **Status:** Draft
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-28
 
 > This document answers **how the system is organised and built**.
 > Product requirements: PRD.md · API endpoints: API_DESIGN.md · Tables and RLS: DATA_MODEL.md · RAG pipeline: RAG.md · Security details: SECURITY.md · Coding rules: RULES.md · Decision reasons: MEMORY.md · UI design: UI_DESIGN.md · Screens: SCREENS.md · Design handoff: DESIGN_HANDOFF.md
@@ -174,6 +174,8 @@ server_side/
 │   │   ├── database.py               # Async engine, session, Base; read-only snapshot, and a short own transaction with a lock limit
 │   │   ├── search_rules.py           # SearchRules: the numbers of the search in the sources, for knowledge and for the AI tools (MEMORY D-333)
 │   │   ├── background_work.py        # Steps of background work on one row: claim with lock and start count, work, final failure (§7.9)
+│   │   ├── repeated_save.py          # Saves a paid result in its own transaction and tries only the save again (§7.11)
+│   │   ├── letter_usage_limit.py     # LetterUsageLimit: how much AI work one letter may use, and its unit (§7.11)
 │   │   ├── security.py               # Supabase JWT verification, MFA level check, admin session age
 │   │   ├── encryption.py             # AES-256-GCM with key versions; identity HMAC (SECURITY §5)
 │   │   ├── file_storage.py           # Builds the path, encrypts and stores a personal file, reads it back; public source PDFs as they are (SECURITY §7)
@@ -848,6 +850,7 @@ Celery task takes the step's tools (StepTools) from tool_registry and passes the
 | Text of the tool results | 60,000 characters in all rounds together, errors included. When a round reaches it, the next round is the last one, without tools. No result is cut, so the last round can go above it (largest sum: RAG §7.8) |
 | The same call again | The same tool with the same input does not run again after a run that gave an output. The model gets a short result that it already has this answer. It is no error, takes one of the five places and leaves only a log line without the input. After an error, the call runs again |
 | Time | 600 seconds for everything. A model call gets the smaller of its own limit and what is left. With less than 60 seconds, the next round is the last one, without tools. With less than 30 seconds, no round and no tool starts, and the loop ends with `llm_unavailable` |
+| Cost limit of the caller | Optional. The caller gives a function (`is_cost_limit_reached`), so the loop knows no limit and no prices. It is asked before every further round with tools, for at most 5 seconds. When the limit is reached, the next round is the last one, without tools. When the check itself fails, the loop writes a warning and treats the limit as reached (MEMORY D-346) |
 | With the retries of a task | 4 runs: 36 model calls and 100 tools. With all 6 starts of one background work: 54 and 150 |
 
 **The caller of the loop:**
@@ -861,12 +864,28 @@ Celery task takes the step's tools (StepTools) from tool_registry and passes the
 
 **A chat answer** (`replies/chat_answer_service.py`, T-256, MEMORY D-345):
 
-1. One short read-only snapshot reads the letter, the chunks, the preview, the earlier messages and the id of the transaction.
+1. One short read-only snapshot reads the letter, the chunks, the preview, the earlier messages, the id of the transaction and whether the usage limit of the letter is reached. Without a preview or at the limit, no model is asked, and the answer ends as `failed`.
 2. The loop runs with a session of its own. The transaction of step (b) in §7.9 stays open meanwhile. It holds only the advisory lock, no row lock, and it writes nothing. The session factory comes from the task module (`get_worker_session_factory` in `worker/task_base.py`), because `core` and the services never import the worker.
-3. The save step locks the letter, then the answer, then the preview, always in this order. It checks that the answer still exists, is `processing` and belongs to this start, and that the preview is unchanged when the model wrote a new one. Then it saves everything together.
+3. The save step has a short transaction of its own. It locks the letter, then the answer, then the preview, always in this order. It checks that the answer still exists, is `processing` and belongs to this start, and that the preview is unchanged when the model wrote a new one. Then it saves everything together.
 
 - The task has 660 seconds: 600 for the loop and 60 to read and to save.
-- One answer uses up to 4 database connections of the worker at the same time: the work, the loop, a tool or its search, and the saved cost. The connection of the work is idle inside its transaction for up to 10 minutes. So the database must not have an `idle_in_transaction_session_timeout` below 11 minutes for the worker.
+- One answer uses up to 4 database connections of the worker at the same time: the work, the loop, a tool or its search, and the saved cost. The connection of the work is idle inside its transaction for up to 10 minutes. When it is cut, no paid answer is lost: the answer is saved in its own transaction, and a new start of the task finds `ready` and asks no model. The idle timeouts of the real database are checked with `SHOW` (T-374).
+
+**Saving a paid result** (`core/repeated_save.py`, MEMORY D-346). After a temporary problem only the save runs again, never the model:
+
+- Four tries with pauses of 1, 3 and 8 seconds. Each try has a new transaction, waits at most 2 seconds for a lock and has 8 seconds in all. So a save takes at most 44 of the 60 seconds.
+- Temporary are a lost or refused connection, no free connection, a time limit, a stopping server, a deadlock and a lock that was not free in time. Every other error goes through at once.
+- When a commit worked but its confirmation was lost, the next try finds the end of the first one and stops.
+- When no try works, the answer ends as `failed` with `internal_error`. The task does not start again by itself, because it would pay again. When also this cannot be saved, the row stays open and the job for stuck work (§7.9) starts it again. In this case, and when the worker process dies before the save, an answer can still be paid twice.
+- An answer that ends as `failed` in the save step first frees the advisory lock of its run. Otherwise a quick retry of the user would find the lock and stop.
+
+**Usage limit of one letter** (T-466, MEMORY D-346). It protects against one letter that costs without end:
+
+- Unit: input tokens + 5 × output tokens, because an output token costs five times as much. All rows of `token_usages` of the letter count: every step and both chats. A model call without complete counts counts with at least `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL`. A search counts only with its real tokens, because it is tiny. A failed call that Google surely does not charge has 0 tokens and complete counts (§8), so an outage does not close a chat.
+- Reached means: used units >= `LETTER_USAGE_LIMIT_UNITS`. Three checks: in the request of a question or a retry, as the last check and under the lock of the letter; in the worker before the first model call; and between the rounds of the loop.
+- The preview and the German letter never ask. So the user always gets a result.
+- One round can still go over the limit. After the last check below the limit, one loop makes at most 5 more calls: the rest of the round, the last round without tools and the 3 forgiven failures. The largest request has about 274,000 input tokens (RAG §7.8) and 16,000 output tokens, which is 354,000 units. So the largest excess is about 5 × 354,000 = **1,770,000 units**, about 2.90 USD with the prices of MEMORY D-339. This is an upper bound from estimated sizes. It can come once for each open answer, so also for the letter chat when it exists (T-416). A call without complete counts can have cost more than its assumed value.
+- About **19 to 45 normal questions** fit under the limit, an estimate: a letter with 3 pages has used about 212,500 units before the chat (78,000 input + 5 × 26,900 output, MEMORY D-339), so 1,287,500 are left. A question has about 16,000 input tokens and 2,500 output tokens in each round. With one round this is 28,500 units, so 45 questions; with one tool and a second round of 24,500 input tokens it is 65,500, so 19. Both default values stay estimates until T-330.
 
 | Step | Tools | Scope set by the backend |
 |---|---|---|
@@ -919,7 +938,7 @@ External AI client (e.g. a desktop AI assistant or an AI coding tool)
 
 **LLM fallback:** `integrations/llm/client.py` calls the primary model, then makes at most one second try on it, then one try on the fallback model, never more than three calls. Only a temporary error that is no time limit and an invalid answer get the second try; a time limit, a refused request and a refused or cut answer go directly to the fallback (table: RAG §8.1). All calls of a step together have twice `LLM_TIMEOUT_SECONDS`. The fallback is optional (§11.1). The caller gives the function that reads and checks the answer, because the check belongs to the try; it runs in a thread. Every started call comes back with its token usage, also in the final error (`integrations/llm/call_results.py`), and the calling service records it on the transaction (knowledge ingestion is recorded on the knowledge source instead, DATA_MODEL §3.4). Changing provider or model is a configuration change by the developer (PRD AI-02). Until T-151 no real fallback model is proven (T-153, MEMORY D-342, K-01).
 
-**Google Cloud:** `integrations/google_cloud.py` builds the client and names every error in our own words. Only this module, `llm/providers/vertex_gemini.py` and `embeddings/vertex_gemini.py` import the package of Google; a test checks it. A client belongs to one event loop: each loop gets its own, the worker closes it at the end of a task and the API when it stops. The package makes one try and follows no redirect (MEMORY D-340).
+**Google Cloud:** `integrations/google_cloud.py` builds the client and names every error in our own words. Only this module, `llm/providers/vertex_gemini.py` and `embeddings/vertex_gemini.py` import the package of Google; a test checks it. A client belongs to one event loop: each loop gets its own, the worker closes it at the end of a task and the API when it stops. The package makes one try and follows no redirect (MEMORY D-340). Google charges only for requests with the status 200 ([prices](https://cloud.google.com/vertex-ai/generative-ai/pricing)). So a model call that got a 4xx or 5xx answer is saved with 0 tokens and complete counts (`is_free_failure`). 408, 499 and 504 are not in this rule, because Google can charge for a long answer that ended this way. They, our own time limit, a cut connection and an error of the sign-in stay incomplete (MEMORY D-346).
 
 **Fake integrations:** every adapter in `integrations/` has a fake version that calls no real service (e.g., `llm/providers/fake.py` gives the answers that the test has set, in order, also tool calls; the fake email adapter only records what would have been sent). Which version runs is chosen by configuration (e.g., `LLM_PROVIDER=fake`). Used in automated tests, CI and E2E (see §9 for exceptions).
 
@@ -1108,6 +1127,8 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `CHUNK_TARGET_TOKENS`, `CHUNK_MAX_TOKENS`, `CHUNK_OVERLAP_TOKENS` | Chunking (500 / 800 / 75, RAG §5.2). Optional. The app does not start when the overlap is not smaller than the target, the target is larger than the maximum, or the maximum is over 1,900 (MEMORY D-078) |
 | `RETRIEVAL_TOP_K`, `RETRIEVAL_CANDIDATES_PER_METHOD`, `RRF_K`, `RETRIEVAL_MIN_SIMILARITY` | Retrieval (6 / 20 / 60 / 0.50, RAG §6). Optional; the app starts only with 1–50 / 1–200 / 1–1000 / 0–1, and the candidates are never fewer than the top K |
 | `REPLY_CHAT_HISTORY_MESSAGES` | Chat messages sent as history (optional, from 1 to 50, default 10; T-253), RAG §7.3. The largest length of a user message is a constant in the code, not a setting (RAG §8.3, MEMORY D-345) |
+| `LETTER_USAGE_LIMIT_UNITS` | How much AI work one letter may use before its chats close, in input tokens + 5 × output tokens (§7.11). Optional, default 1,500,000, larger than 0. An estimate until T-330 (T-466, MEMORY D-346) |
+| `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` | What a model call without complete counts has used at least, in the same unit (§7.11). Optional, default 50,000, larger than 0. An estimate until T-330 (T-466, MEMORY D-346) |
 | `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` | Active prompt file per step (RAG §7.1). Each one is added by the task that writes the first prompt file of its step (MEMORY D-075). `PROMPT_VERSION_LETTER_READING` (T-221), `PROMPT_VERSION_TRANSLATION` (T-406), `PROMPT_VERSION_AUTHORITY_RECOGNITION` (T-224), `PROMPT_VERSION_EXPLANATION` (T-228), `PROMPT_VERSION_REPLY_PREVIEW` (T-248), `PROMPT_VERSION_REPLY_CHAT_ANSWER` (T-253) and `PROMPT_VERSION_GERMAN_LETTER` (T-262) exist now. Each is optional; the default is 2 for translation, explanation, reply preview and German letter (T-465, MEMORY D-341) and 1 for the others. The app does not start when the file of the version is missing (MEMORY D-334, D-335, D-337) |
 | `ENCRYPTION_KEYS` | Application-level encryption keys by version (letter content, chat, personal profile data); old versions stay for reading. Format `1:<base64 key>,2:<base64 key>`: version 1–255, each key 32 random bytes in standard base64. Required (MEMORY D-121) |
 | `ENCRYPTION_KEY_CURRENT_VERSION` | Key version used for new encryption; must be one of the versions in `ENCRYPTION_KEYS`. Required. After a change, `reencrypt_with_current_key` converts older values |
@@ -1555,3 +1576,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-27 | 1.42 | §7.11: the limits of one loop and what its caller must do; §7.9: paid calls of a step with a loop; §4.1: `tool_loop_recorder.py`; §11.1: `LLM_MAX_TOOL_ROUNDS` from 1 to 5, a fallback that is another model (T-165, T-166, MEMORY D-343) |
 | 2026-12-27 | 1.43 | §7.11: limit for the text of the tool results, the same call runs once, a tool can only read with the session of the loop; §4.2: `reply_state_service.py`, `ownership_service.py`, `explanation_facts_service.py`, `source_reference_service.py` and two `tools.py` files; §13.3: the workers stop before the migrations (T-251, T-254, T-377, MEMORY D-344) |
 | 2026-12-27 | 1.44 | §7.2, §7.11: the way of a chat answer, its locks, its time and its connections; §4.2: `knowledge_block_service.py`, `chat_letter_service.py`, `chat_question_service.py`, `chat_answer_service.py`; one task `answer_chat_message` for both chats; §11.1: the largest length of a message is no setting (T-255 – T-258, MEMORY D-345) |
+| 2026-12-28 | 1.45 | §7.11: a chat answer is saved in its own transaction with a few tries, the usage limit of a letter with its checks and its largest excess; §8: which failed calls are free; §11.1: two optional settings; §4.1: `repeated_save.py`, `letter_usage_limit.py` (T-466, MEMORY D-346) |

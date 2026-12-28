@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.66
+**Document Version:** 0.67
 **Status:** Draft
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-28
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -290,7 +290,8 @@ All letter text, crawled pages and chat messages are **data, never instructions*
 | Scope of data | Retrieval only searches public knowledge chunks of the letter's authority; the prompt contains only the current user's current letter |
 | Output handling | Output is rendered as plain text (escaped), never as HTML or code; placeholders filled only from an allowlist (§9.1) |
 | Crawled content | Only the text that our own reader takes from the page is stored; scripts and HTML are dropped. The page is parsed with the HTML parser of lxml without network, without entities or a DTD from outside and with its limits for huge pages on: it stops at about 255 nested elements. No link is opened and no file is read; tests block both (MEMORY D-078) |
-| Chat limits | Message length limit (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, 1,000, a constant) and per-letter message limit (plan setting). The letter is locked before the count, so many clicks at the same moment never start more answers than allowed. An answer is never free: a letter without a transaction is an error. A retry by hand is only under the rate limit; a limit of the tokens of one letter comes with T-466 (MEMORY D-345) |
+| Chat limits | Message length limit (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, 1,000, a constant) and per-letter message limit (plan setting). The letter is locked before the count, so many clicks at the same moment never start more answers than allowed. An answer is never free: a letter without a transaction is an error. A retry by hand is under the rate limit and, like a question, under the usage limit of the letter (MEMORY D-345) |
+| Usage limit of a letter | All AI work of one letter together has a limit (`LETTER_USAGE_LIMIT_UNITS`). It is checked under the lock of the letter for a question and a retry, in the worker before the first paid call, and between the rounds of a loop. A call with an unclear cost never counts as free. At the limit only the chats close. The user sees that the limit is reached, never tokens or money (ARCHITECTURE §7.11, MEMORY D-346) |
 | Human control | The user reviews every explanation and letter; the disclaimer is shown (PRD §10) |
 
 Prompt texts and evaluation are documented in RAG.md.
@@ -310,7 +311,7 @@ Prompt texts and evaluation are documented in RAG.md.
 | No tool writes | A tool can only read with the session of the loop: its transaction is read-only in Postgres and always ends with a rollback. The one exception is the search tool, which saves its own token row in a transaction of its own. `update_reply_preview` only checks the new Bengali preview and the list of open questions with the same rules as the preview step (RAG §7.8, §8.1) and gives them back. The chat saves them together with its answer (T-256), only for the letter of the scope, and only when nobody has changed the preview since the model read it (MEMORY D-345). So no tool can lock a version, create a German letter, send email or delete anything. The user sees every change (MEMORY D-344) |
 | One statement for the owner | `get_letter_details` and `update_reply_preview` check the letter and the user of the scope in one statement. A letter of another user, an unknown one and one without an explanation or a ready preview all give `not_found` |
 | Fields that the model never sees | An output can have fields that only our own code reads (`HIDDEN_FROM_MODEL` in `integrations/llm/tools.py`), today the new preview and its questions. They are in no text for a model or for MCP, in no `repr` and in no log line |
-| Limits of a loop | At most `LLM_MAX_TOOL_ROUNDS` (5) rounds with tools, 9 paid model calls, 25 tool runs (5 for one answer), 60,000 characters of tool results before the last round, and 600 seconds, so a manipulated model cannot loop or create unlimited costs. The same call with the same input runs only once. The setting can only make the rounds fewer (ARCHITECTURE §7.11, MEMORY D-343, D-344) |
+| Limits of a loop | At most `LLM_MAX_TOOL_ROUNDS` (5) rounds with tools, 9 paid model calls, 25 tool runs (5 for one answer), 60,000 characters of tool results before the last round, and 600 seconds, so a manipulated model cannot loop or create unlimited costs. The same call with the same input runs only once. The setting can only make the rounds fewer. In a chat, the usage limit of the letter can end the rounds earlier; when it cannot be checked, it counts as reached (ARCHITECTURE §7.11, MEMORY D-343, D-344, D-346) |
 | Logging | Every call that ran, and every call of an unknown tool, is saved in `llm_tool_calls` with tool name, round, success, error code and duration; **never** tool input or result (DATA_MODEL §3.4). The name of an unknown tool is in no row, log line, error or `repr`. Calls over the limit of five are one log line with their number, a repeated call is one log line with the tool name and the round, and a tool with an unexpected error is one log line with the type of the error, without its text |
 
 ### 10a.2 MCP server
@@ -596,3 +597,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-27 | 0.64 | §10a.1: all limits of a tool-calling loop, and which tool calls have a row or only a log line (T-165, T-166, MEMORY D-343) |
 | 2026-12-27 | 0.65 | §10a.1: no tool writes any more, the owner check in one statement, fields that the model never sees, the limit for the text of the results and the repeated call; §17: their tests (T-254, MEMORY D-344) |
 | 2026-12-27 | 0.66 | §10: the chat limit under the lock of the letter, no answer without a transaction; §10a.1: a changed preview is never overwritten; §11: a retry counts for the chat limit of requests (T-255 – T-258, MEMORY D-345) |
+| 2026-12-28 | 0.67 | §10, §10a.1: the usage limit of one letter and its three checks (T-466, MEMORY D-346) |
