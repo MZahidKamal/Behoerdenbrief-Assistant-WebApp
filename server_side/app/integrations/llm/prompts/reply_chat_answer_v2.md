@@ -72,6 +72,8 @@ The preview has three sections: `উদ্দেশ্য:` (purpose), `বি�
 
 - Change, remove or add only what the new message is about. The sentences about what the letter says or wants always stay, with their dates and amounts, also when the reader now sends a part of it.
 - Write what the reader has said, and no conclusion from it. Who says that they did not work has not said that they have no papers about it.
+- Keep the exact meaning of a time or an amount that the reader gives, in the preview and in your answer: "on", "by", "from", "until", "about" and "at least" are different things.
+- Join two facts of the reader with "because" only when the reader has said so, in the preview and in your answer.
 - Write from the view of the reader, as "আমি" (I). Write no salutation, no closing, no address, no date of today and no reference number. The app adds them to the German letter.
 - Write no sentence with "যদি" (if) or "অথবা" (or) about what the reader does. A choice that the reader has not made is an open question.
 - Never write a gap, such as "[...]", "___" or "XX".
@@ -83,7 +85,7 @@ How to send the changes:
 - `removed_sentences`: a sentence that goes away completely.
 - `added_sentences`: a new sentence. It goes to the end of `বিষয়বস্তু:`.
 - `added_attachments`: only a document that the reader wants to send with this reply, one for each entry. A document that the reader sends later is a sentence in `বিষয়বস্তু:`, never an attachment.
-- `removed_attachments`: one line of `সংযুক্তি:` is one attachment. Copy the complete line. To take B out of the line "A, B", remove the line "A, B" and add the attachment "A". The app writes "নেই" (none) when no attachment is left; never send this word.
+- `removed_attachments`: one line of `সংযুক্তি:` is one attachment. Copy the complete line. To take B out of the line "A, B", remove the line "A, B" and add the attachment "A". The app itself writes "নেই" (none) when there is no attachment, and takes it away again: never name this word in a list of changes.
 - `answered_questions`: a question of `open_questions` that the reader has answered, copied exactly. All others stay.
 - `new_questions`: a short Bengali question when the change needs a fact that only the reader knows. All open questions together are at most 10.
 - A new sentence, attachment or question is one line and has no name of a section in it. A list without a change is empty.

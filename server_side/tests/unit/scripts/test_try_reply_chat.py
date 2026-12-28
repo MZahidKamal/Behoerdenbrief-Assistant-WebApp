@@ -3,6 +3,7 @@
 No test makes a real call. All texts are invented.
 """
 
+import argparse
 import json
 import re
 import sys
@@ -17,6 +18,8 @@ from app.features.replies.constants import ChatAnswerBasis
 from app.features.replies.letter_facts import find_lost_values
 from app.features.replies.schemas import ReplyChatAnswerResult
 from app.features.replies.tools import UpdateReplyPreviewToolOutput
+from app.integrations.llm import client
+from app.integrations.llm.base import LlmProviderUnavailableError
 from app.integrations.llm.prompt_files import PromptStep
 from app.integrations.llm.tools import ToolErrorCode
 from app.tool_registry import tool_registry
@@ -35,7 +38,9 @@ from scripts.try_reply_chat import (
     PreviewCall,
     ReplyChatTrial,
     build_case_tools,
+    collect_rows,
     find_chat_errors,
+    list_open_runs,
     read_case_letter,
     summarise_errors,
     summarise_pass_rule,
@@ -416,8 +421,184 @@ async def test_trial_stops_before_the_budget(tmp_path: Path) -> None:
 
     assert model.requests == []
     (row,) = trial.rows
-    assert row.get("errors") == ["not sent: limit"]
+    assert row.get("errors") == ["missing: not sent, limit"]
     assert row.get("calls") == 0
+
+
+@pytest.fixture
+def _no_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(client, "RETRY_PAUSE_SECONDS", (0.0, 0.0))
+
+
+def _fail(*, is_free: bool = False) -> ModelStep:
+    return ModelStep(ending=LlmProviderUnavailableError(is_free=is_free))
+
+
+def _read_booked_cost(output_folder: Path) -> float:
+    state = json.loads((output_folder / "budget.json").read_text(encoding="utf-8"))
+    return float(state["cost"])
+
+
+@pytest.mark.usefixtures("_no_pause")
+@pytest.mark.parametrize(("is_free", "paid_calls"), [(True, 0), (False, 2)])
+async def test_failed_call_is_free_only_when_that_is_sure(
+    is_free: bool, paid_calls: int, tmp_path: Path
+) -> None:
+    allure.dynamic.story("RAG §11")
+    model = ScriptedModel([_fail(is_free=is_free)] * 2)
+
+    row = await _create_trial(model, tmp_path).run_case(FIRST_CASE, 2, "test-1")
+
+    assert row.get("errors") == ["missing: the provider gave no answer"]
+    highest_cost = estimate_highest_cost(model.requests[0])
+    assert _read_booked_cost(tmp_path) == pytest.approx(paid_calls * highest_cost)
+
+
+async def test_call_over_the_time_limit_costs_the_highest_price(
+    tmp_path: Path,
+) -> None:
+    allure.dynamic.story("RAG §11")
+    model = ScriptedModel([ModelStep(ending=None)])
+    call_log = CallLog(tmp_path, call_limit=10, cost_limit=1.0)
+    settings = Settings.model_construct(llm_timeout_seconds=0)
+    trial = ReplyChatTrial(settings, model, call_log, parallel_cases=1)
+
+    row = await trial.run_case(FIRST_CASE, 2, "test-1")
+
+    assert row.get("errors") == ["missing: the provider gave no answer"]
+    highest_cost = estimate_highest_cost(model.requests[0])
+    assert _read_booked_cost(tmp_path) == pytest.approx(highest_cost)
+
+
+@pytest.mark.usefixtures("_no_pause")
+async def test_three_failed_calls_in_a_row_stop_the_trial(tmp_path: Path) -> None:
+    allure.dynamic.story("RAG §11")
+    # A call that works in between starts the count again.
+    model = ScriptedModel([_fail(), _fail(), _answer(), *[_fail()] * 3])
+    trial = _create_trial(model, tmp_path)
+
+    await trial.run_case(CASES["02"], 2, "test-1")
+    await trial.run_case(CASES["03"], 2, "test-1")
+    assert trial.provider.is_stopped is False
+    rows = [
+        await trial.run_case(CASES[number], 2, "test-1")
+        for number in ("04", "05", "06")
+    ]
+
+    assert trial.provider.is_stopped is True
+    assert len(model.requests) == 6
+    assert [row.get("errors") for row in rows] == [
+        ["missing: the provider gave no answer"],
+        ["missing: not sent, provider is down"],
+        ["missing: not sent, provider is down"],
+    ]
+
+
+@pytest.mark.usefixtures("_no_pause")
+@pytest.mark.parametrize("last_step", [give_answer("no JSON"), _fail()])
+async def test_answer_refused_by_our_checks_is_never_missing(
+    last_step: ModelStep, tmp_path: Path
+) -> None:
+    allure.dynamic.story(TRIAL_STORY)
+    model = ScriptedModel([give_answer("no JSON"), last_step])
+
+    row = await _create_trial(model, tmp_path).run_case(FIRST_CASE, 2, "test-1")
+
+    assert len(model.requests) == 2
+    assert row.get("errors") == ["critical: no usable answer"]
+
+
+def test_only_missing_cases_are_sent_again() -> None:
+    allure.dynamic.story(TRIAL_STORY)
+    cases = REPLY_CHAT_CASES[:2]
+    first_name, second_name = (case.name for case in cases)
+
+    def build_row(
+        case_name: str, run_name: str, *errors: str, version: int = 2
+    ) -> dict[str, object]:
+        return {
+            "case": case_name,
+            "run": run_name,
+            "version": version,
+            "errors": list(errors),
+        }
+
+    def list_open_names(rows: list[dict[str, object]]) -> list[tuple[str, str]]:
+        open_runs = list_open_runs(cases, rows, label="final", rounds=2)
+        return [(case.name, run_name) for case, run_name in open_runs]
+
+    assert collect_rows([], label="final", version=2) == []
+    assert len(list_open_names([])) == 4
+
+    critical_row = build_row(first_name, "final-1", "critical: no usable answer")
+    late_answer = build_row(second_name, "final-1")
+    missing_row = build_row(first_name, "final-2", "missing: not sent, limit")
+    rows = collect_rows(
+        [
+            critical_row,
+            build_row(second_name, "final-1", "missing: not sent, limit"),
+            missing_row,
+            late_answer,
+            # The first answer counts, also when a better one comes later.
+            build_row(first_name, "final-1"),
+            build_row(second_name, "final-2", version=1),
+            build_row(second_name, "first-2"),
+        ],
+        label="final",
+        version=2,
+    )
+
+    assert rows == [critical_row, late_answer, missing_row]
+    assert list_open_names(rows) == [(first_name, "final-2"), (second_name, "final-2")]
+
+
+@pytest.mark.usefixtures("_no_pause")
+async def test_same_command_again_sends_only_the_missing_case(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    allure.dynamic.story(TRIAL_STORY)
+    settings = Settings.model_construct(llm_timeout_seconds=180)
+    arguments = argparse.Namespace(
+        output_folder=tmp_path,
+        label="final",
+        version=2,
+        rounds=1,
+        cases=["01", "02"],
+        timeout_seconds=180,
+        parallel_cases=1,
+    )
+    monkeypatch.setattr(
+        try_reply_chat, "load_settings_for_real_models", lambda _seconds: settings
+    )
+    monkeypatch.setattr(try_reply_chat, "configure_logging", lambda _settings: None)
+    monkeypatch.setattr(
+        try_reply_chat, "read_google_cloud_access", lambda _settings, _location: None
+    )
+
+    async def run(*steps: ModelStep) -> tuple[int, str]:
+        model = ScriptedModel(steps)
+        monkeypatch.setattr(
+            try_reply_chat, "VertexGeminiLlmProvider", lambda **_values: model
+        )
+        await try_reply_chat.run_trial(arguments)
+        return len(model.requests), capsys.readouterr().out
+
+    # A sign that ends a line for `splitlines`, but not in the file.
+    free_failure = _fail(is_free=True)
+    outputs = [
+        await run(_answer("এক\u2028দুই।"), *[free_failure] * 2),
+        await run(_answer()),
+        await run(),
+    ]
+
+    assert [request_count for request_count, _ in outputs] == [3, 1, 0]
+    assert "1 of 60 answers" in outputs[0][1]
+    assert "2 of 60 answers" in outputs[2][1]
+    assert "Stopped after" not in outputs[0][1]
+
+    arguments.label = "other"
+    _, output = await run(*[free_failure] * 3)
+    assert "Stopped after 3 failed calls in a row" in output
 
 
 async def test_budget_counts_all_runs_of_one_folder(tmp_path: Path) -> None:
@@ -655,11 +836,12 @@ def test_pass_rule_needs_three_rounds_without_a_critical_error() -> None:
     allure.dynamic.story(TRIAL_STORY)
     rows = _build_final_rows()
     assert "met by the program" in summarise_pass_rule(rows)
-    assert "60 answers, 0 with a critical error" in summarise_pass_rule(rows)
+    assert "60 of 60 answers, 0 with a critical error" in summarise_pass_rule(rows)
 
-    for bad_error in ("critical: no usable answer", "not sent: limit"):
-        bad_rows = [{**rows[0], "errors": [bad_error]}, *rows[1:]]
-        assert "NOT met" in summarise_pass_rule(bad_rows)
+    bad_rows = [{**rows[0], "errors": ["critical: no usable answer"]}, *rows[1:]]
+    assert "NOT met. 60 of 60 answers, 1 with" in summarise_pass_rule(bad_rows)
+    missing_rows = [{**rows[0], "errors": ["missing: not sent, limit"]}, *rows[1:]]
+    assert "answers are missing. 59 of 60" in summarise_pass_rule(missing_rows)
 
     other_version = [{**row, "version": 1} for row in rows]
     # A case twice in place of another one is no complete run.

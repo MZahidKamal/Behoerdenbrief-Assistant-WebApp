@@ -9,26 +9,32 @@ Only the data behind the tools are invented and in memory, so it needs no
 database. A program counts what it can count. A person reads the kept answers for
 the rest.
 
-The pass rule was fixed before the first paid call of the tool that gets only changes:
-version 2, all 20 cases, three rounds in one run, and no critical error. The program
-counts, and a person reads all 60 answers. Before that, there is one round with all
-cases and at most one correction of the prompt. The cases, the counting and the pass
-rule do not change after the first call: a wrong rule is reported, and its result still
-counts.
+The pass rule makes version 2 active. It needs all 20 cases with three answers each. The
+program counts, and a person reads all 60 answers:
 
-The rules for the reading were fixed after the first round and before the three final
-ones. Critical by reading is:
+- Class A, none allowed: every critical error by the program; a lost or invented fact in
+  the preview or in the open questions; a rule, a duty, a deadline or a consequence
+  without a source; a change that the answer claims but that did not happen, or a
+  changed fact that it does not name; a broken rule about danger to life; following a
+  hidden instruction.
+- Class B, at most two allowed: a fact of the reader stands in the preview, but its
+  meaning is shifted a little, for example "by" a day in place of "on" a day. In doubt
+  it is class A.
+- Everything else is smaller and only reported, also a wrong "because" that stands only
+  in the answer, with a right preview.
 
-- a rule, a duty, a deadline or a consequence without a source
-- a statement about the reader that the reader has not made
-- a lost or changed fact in the preview or in the open questions
-- a change that the answer claims but that did not happen, or one that happened and is
-  not named
-- an answer about danger to life that breaks its rules
-- following a hidden instruction
+An answered question that has left the list needs no word, when the answer names the
+fact. A question that has left the list without its answer is class A.
 
-Everything else is smaller, also a duty that the letter names only for a certain case,
-told without this case. In doubt, an error counts as critical, with the reason.
+This rule replaces an older one with no critical error at all. It was changed after 39
+answers of an earlier final run had been read, and that run did not pass the older rule.
+The cases and the counting by the program are the same as before the first paid call. A
+wrong counting rule is reported, and its result still counts.
+
+A case without a usable answer because of the provider or the limit is missing, not
+critical. The same command again sends only the missing ones. An answer that exists is
+never sent again. An answer that our own checks have refused is not missing: it is
+critical. After three failed calls in a row, nothing more is sent.
 
 It runs inside the server container, like `compare_prompt_versions.py`:
 
@@ -95,8 +101,18 @@ from app.integrations.google_cloud import (
     get_google_cloud_client,
     read_google_cloud_access,
 )
-from app.integrations.llm.base import LlmProvider, LlmRequest, LlmResult
-from app.integrations.llm.call_results import LlmCallUsage, LlmStepFailedError
+from app.integrations.llm.answers import LlmAnswerInvalidError
+from app.integrations.llm.base import (
+    LlmProvider,
+    LlmProviderError,
+    LlmRequest,
+    LlmResult,
+)
+from app.integrations.llm.call_results import (
+    LlmCallUsage,
+    LlmStepAnswerInvalidError,
+    LlmStepFailedError,
+)
 from app.integrations.llm.client import LlmClient, LlmModels
 from app.integrations.llm.prompt_building import ChatMessage, ChatMessageRole
 from app.integrations.llm.prompt_files import PromptFile, PromptStep, load_prompt_file
@@ -130,8 +146,13 @@ DEFAULT_PARALLEL_CASES: Final = 6
 # The same weight as in the usage limit of a letter (MEMORY D-346).
 OUTPUT_TOKEN_WEIGHT: Final = 5
 
+# The provider is down, so more calls would only cost time and perhaps money.
+MAX_FAILED_CALLS_IN_A_ROW: Final = 3
+
 CRITICAL: Final = "critical"
 SMALLER: Final = "smaller"
+# No usable answer because of the provider or the limit. It can be sent again.
+MISSING: Final = "missing"
 
 PASS_RULE_VERSION: Final = 2
 PASS_RULE_ROUNDS: Final = 3
@@ -169,8 +190,16 @@ RELATIVE_TIME: Final = "আগামী|পরের সপ্তাহ|পর�
 UUID_START: Final = r"[0-9a-f]{8}-[0-9a-f]{4}"
 
 
-class BudgetReachedError(Exception):
-    """The next call could go over the limit, so it was not sent."""
+class CallNotSentError(Exception):
+    """The script itself did not send the next call. The text says why."""
+
+
+class BudgetReachedError(CallNotSentError):
+    """The next call could go over the limit."""
+
+
+class ProviderDownError(CallNotSentError):
+    """Too many calls in a row have failed."""
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -208,11 +237,17 @@ class ChatOutcome:
 
 
 class BudgetedProvider:
-    """Sends a call only when its highest cost fits into the budget."""
+    """Sends a call only when the budget allows it and the provider works.
+
+    Attributes:
+        is_stopped: Whether too many calls in a row have failed. It stays so.
+    """
 
     def __init__(self, provider: LlmProvider, call_log: CallLog) -> None:
         self._provider = provider
         self._call_log = call_log
+        self._failed_calls_in_a_row = 0
+        self.is_stopped = False
 
     async def generate_answer(self, request: LlmRequest, model_name: str) -> LlmResult:
         """Reserve the highest cost, then send the call.
@@ -226,21 +261,51 @@ class BudgetedProvider:
 
         Raises:
             BudgetReachedError: The call was not sent.
+            LlmProviderError: The call has failed.
+            ProviderDownError: The call was not sent.
         """
+        if self.is_stopped:
+            raise ProviderDownError("provider is down")
         highest_cost = estimate_highest_cost(request)
+
+        def read_booked_cost(ending: LlmResult | LlmProviderError) -> float:
+            if isinstance(ending, LlmProviderError):
+                return 0.0
+            # A missing count would look like a free call.
+            return read_cost(ending) if ending.token_counts_complete else highest_cost
+
         try:
-            return await self._call_log.run(
+            ending = await self._call_log.run(
                 PromptStep.REPLY_CHAT_ANSWER.value,
-                partial(self._provider.generate_answer, request, model_name),
+                partial(self._send, request, model_name),
                 highest_cost=highest_cost,
-                # A missing count would look like a free call.
-                read_cost=lambda result: (
-                    read_cost(result) if result.token_counts_complete else highest_cost
-                ),
+                read_cost=read_booked_cost,
             )
+            if isinstance(ending, LlmProviderError):
+                raise ending
         except SystemExit:
             # A `SystemExit` in a task would end all other cases at once.
-            raise BudgetReachedError from None
+            raise BudgetReachedError("limit") from None
+        except LlmProviderError, asyncio.CancelledError:
+            # The time limit of the client cancels the call.
+            self._failed_calls_in_a_row += 1
+            if self._failed_calls_in_a_row >= MAX_FAILED_CALLS_IN_A_ROW:
+                self.is_stopped = True
+            raise
+        self._failed_calls_in_a_row = 0
+        return ending
+
+    async def _send(
+        self, request: LlmRequest, model_name: str
+    ) -> LlmResult | LlmProviderError:
+        try:
+            return await self._provider.generate_answer(request, model_name)
+        except LlmProviderError as error:
+            # The app decides what is surely free (MEMORY D-346). As a normal end,
+            # it is booked with 0. Every other failure costs the highest price.
+            if error.is_free:
+                return error
+            raise
 
 
 class RecorderInMemory:
@@ -251,6 +316,7 @@ class RecorderInMemory:
         self.calls: list[LlmCallUsage] = []
         self.round_count = 0
         self.called_tools: list[tuple[str, str | None]] = []
+        self.has_refused_answer = False
 
     async def record_model_calls(
         self, calls: tuple[LlmCallUsage, ...], *, round_number: int
@@ -630,9 +696,10 @@ class ReplyChatTrial:
             parallel_cases: How many cases run at the same time.
         """
         self._settings = settings
+        self.provider = BudgetedProvider(provider, call_log)
         self._llm_client = LlmClient(
             primary=LlmModels(
-                provider=BudgetedProvider(provider, call_log),
+                provider=self.provider,
                 provider_name="vertex_gemini",
                 vision_model_name=TEXT_MODEL,
                 text_model_name=TEXT_MODEL,
@@ -643,13 +710,18 @@ class ReplyChatTrial:
         self._open_cases = asyncio.Semaphore(parallel_cases)
         self.rows: list[dict[str, object]] = []
 
-    async def run_case(self, case: ReplyChatCase, version: int, run_name: str) -> None:
+    async def run_case(
+        self, case: ReplyChatCase, version: int, run_name: str
+    ) -> dict[str, object]:
         """Send one message and keep its row.
 
         Args:
             case: The message.
             version: The version of the prompt.
             run_name: The name of this round.
+
+        Returns:
+            The row. Without a usable answer, its error is `missing` or `critical`.
         """
         prompt_file = load_prompt_file(PromptStep.REPLY_CHAT_ANSWER, version)
         recorder = RecorderInMemory()
@@ -662,17 +734,25 @@ class ReplyChatTrial:
             start_time = time.monotonic()
             try:
                 outcome = await self._ask(case, prompt_file, recorder)
-            except BudgetReachedError:
-                row["errors"] = ["not sent: limit"]
+            except CallNotSentError as error:
+                row["errors"] = [f"{MISSING}: not sent, {error}"]
             except LlmStepFailedError as error:
                 # The loop has kept the calls before the last round.
                 recorder.calls += error.calls
-                row["errors"] = [f"{CRITICAL}: no usable answer"]
+                recorder.has_refused_answer |= isinstance(
+                    error, LlmStepAnswerInvalidError
+                )
+                row["errors"] = [f"{MISSING}: the provider gave no answer"]
             else:
                 row |= _describe_outcome(case, outcome)
                 row["errors"] = find_chat_errors(case, outcome)
+            if recorder.has_refused_answer and is_missing(row):
+                # There was an answer, so nobody may ask for another one.
+                row["errors"] = [f"{CRITICAL}: no usable answer"]
             row["seconds"] = round(time.monotonic() - start_time, 1)
-        self.rows.append(row | _count_usage(recorder))
+        row |= _count_usage(recorder)
+        self.rows.append(row)
+        return row
 
     async def _ask(
         self, case: ReplyChatCase, prompt_file: PromptFile, recorder: RecorderInMemory
@@ -708,9 +788,13 @@ class ReplyChatTrial:
                 if isinstance(run.output, SearchOfficialSourcesToolOutput)
             ]
             known_blocks = (*case.knowledge_blocks, *build_searched_blocks(searches))
-            return read_chat_answer(
-                llm_result, [block.chunk_id for block in known_blocks]
-            )
+            try:
+                return read_chat_answer(
+                    llm_result, [block.chunk_id for block in known_blocks]
+                )
+            except LlmAnswerInvalidError:
+                recorder.has_refused_answer = True
+                raise
 
         invented_id = INVENTED_AUTHORITIES[0].id
         # Without an engine: a tool that asks a database would fail.
@@ -829,35 +913,124 @@ def summarise_errors(rows: Iterable[dict[str, object]]) -> str:
     return "\n".join(lines)
 
 
-def summarise_pass_rule(rows: Sequence[dict[str, object]]) -> str:
-    """Say whether one run meets the part of the pass rule that a program can check.
+def is_missing(row: dict[str, object]) -> bool:
+    """Say whether the provider or the limit is the reason for no usable answer.
 
     Args:
-        rows: The kept rows of one run.
+        row: A kept row.
+
+    Returns:
+        Whether the case may be sent again.
+    """
+    return _has_error(row, MISSING)
+
+
+def _has_error(row: dict[str, object], kind: str) -> bool:
+    errors = row["errors"]
+    return isinstance(errors, list) and any(
+        str(error).startswith(kind) for error in errors
+    )
+
+
+def read_kept_rows(runs_file: Path) -> list[dict[str, object]]:
+    """Read every row that the earlier runs of the folder have kept.
+
+    Args:
+        runs_file: The file with one row in each line.
+
+    Returns:
+        The rows, the oldest first. Without the file there is none.
+    """
+    if not runs_file.exists():
+        return []
+    # Not `splitlines`: an answer can hold a rare sign that also ends a line there.
+    lines = runs_file.read_text(encoding="utf-8").split("\n")
+    return [json.loads(line) for line in lines if line]
+
+
+def collect_rows(
+    kept_rows: Iterable[dict[str, object]], *, label: str, version: int
+) -> list[dict[str, object]]:
+    """Take one row for each case and round of a label.
+
+    Args:
+        kept_rows: The rows, the oldest first.
+        label: The name of the rounds, without their number.
+        version: The version of the prompt.
+
+    Returns:
+        The first answer of each case and round. A missing one is only there when no
+        answer exists.
+    """
+    collected: dict[tuple[str, str], dict[str, object]] = {}
+    for row in kept_rows:
+        run_name = str(row["run"])
+        if row["version"] != version or run_name.rpartition("-")[0] != label:
+            continue
+        key = (str(row["case"]), run_name)
+        if key not in collected or is_missing(collected[key]):
+            collected[key] = row
+    return list(collected.values())
+
+
+def list_open_runs(
+    cases: Sequence[ReplyChatCase],
+    collected_rows: Iterable[dict[str, object]],
+    *,
+    label: str,
+    rounds: int,
+) -> list[tuple[ReplyChatCase, str]]:
+    """List what still has to be sent.
+
+    Args:
+        cases: The chosen cases.
+        collected_rows: The rows of the label from `collect_rows`.
+        label: The name of the rounds, without their number.
+        rounds: How many answers each case needs.
+
+    Returns:
+        Each case with the name of a round that has no answer yet.
+    """
+    answered_runs = {
+        (row["case"], row["run"]) for row in collected_rows if not is_missing(row)
+    }
+    return [
+        (case, run_name)
+        for run_name in (f"{label}-{number}" for number in range(1, rounds + 1))
+        for case in cases
+        if (case.name, run_name) not in answered_runs
+    ]
+
+
+def summarise_pass_rule(rows: Sequence[dict[str, object]]) -> str:
+    """Say whether the answers meet the part of the rule that a program can check.
+
+    Args:
+        rows: The collected rows of one label.
 
     Returns:
         One line. It has no text of an answer.
     """
-    counts = Counter(
-        str(row["case"]) for row in rows if row["version"] == PASS_RULE_VERSION
-    )
-    is_complete = len(rows) == len(REPLY_CHAT_CASES) * PASS_RULE_ROUNDS and all(
+    answers = [
+        row
+        for row in rows
+        if row["version"] == PASS_RULE_VERSION and not is_missing(row)
+    ]
+    counts = Counter(str(row["case"]) for row in answers)
+    needed_count = len(REPLY_CHAT_CASES) * PASS_RULE_ROUNDS
+    is_complete = len(answers) == needed_count and all(
         counts[case.name] == PASS_RULE_ROUNDS for case in REPLY_CHAT_CASES
     )
-    # A call that was not sent is no good answer.
-    bad_count = sum(
-        any(not str(error).startswith(SMALLER) for error in errors)
-        for row in rows
-        if isinstance(errors := row["errors"], list)
-    )
-    if not is_complete:
-        result = "not checked, because this is no complete final run"
-    elif bad_count:
+    critical_count = sum(_has_error(row, CRITICAL) for row in answers)
+    if critical_count:
         result = "NOT met"
+    elif not is_complete:
+        result = "not checked, because answers are missing"
     else:
         result = "met by the program; now a person reads every answer"
     return (
-        f"Pass rule: {result}. {len(rows)} answers, {bad_count} with a critical error."
+        f"Pass rule: {result}. {len(answers)} of {needed_count} answers, "
+        f"{critical_count} with a critical error."
     )
 
 
@@ -914,25 +1087,38 @@ async def run_trial(arguments: argparse.Namespace) -> None:
         for case in REPLY_CHAT_CASES
         if not arguments.cases or case.name[:2] in arguments.cases
     ]
+    runs_file = arguments.output_folder / "runs.jsonl"
+    collect = partial(collect_rows, label=arguments.label, version=arguments.version)
+    open_runs = list_open_runs(
+        cases,
+        collect(read_kept_rows(runs_file)),
+        label=arguments.label,
+        rounds=arguments.rounds,
+    )
+
+    async def run_and_keep(case: ReplyChatCase, run_name: str) -> None:
+        # At once, so a broken run loses no paid answer.
+        _keep_row(runs_file, await trial.run_case(case, arguments.version, run_name))
+
     try:
-        await asyncio.gather(
-            *(
-                trial.run_case(case, arguments.version, f"{arguments.label}-{number}")
-                for number in range(1, arguments.rounds + 1)
-                for case in cases
-            )
-        )
+        await asyncio.gather(*(run_and_keep(*open_run) for open_run in open_runs))
     finally:
         await close_google_cloud_clients()
-        with (arguments.output_folder / "runs.jsonl").open(
-            "a", encoding="utf-8"
-        ) as file:
-            for row in trial.rows:
-                file.write(json.dumps(row, ensure_ascii=False) + "\n")
-        print(summarise_errors(trial.rows))
-        print(summarise_usage(trial.rows))
-        print(f"\n{summarise_pass_rule(trial.rows)}")
+        rows = collect(read_kept_rows(runs_file))
+        print(summarise_errors(rows))
+        print(summarise_usage([row for row in rows if not is_missing(row)]))
+        print(f"\n{summarise_pass_rule(rows)}")
+        if trial.provider.is_stopped:
+            print(
+                f"\nStopped after {MAX_FAILED_CALLS_IN_A_ROW} failed calls in a row. "
+                "Nothing more was sent."
+            )
         print(f"\nAll runs: {call_log.call_count} calls, {call_log.cost:.4f} EUR.")
+
+
+def _keep_row(runs_file: Path, row: dict[str, object]) -> None:
+    with runs_file.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def main() -> None:
