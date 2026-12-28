@@ -345,7 +345,8 @@ async def test_new_preview_goes_to_our_code_and_is_not_saved(
 
     # Act
     with (
-        record_sql_statements(engine, "UPDATE") as update_statements,
+        # With the space: a SELECT also names the column `updated_at`.
+        record_sql_statements(engine, "UPDATE ") as update_statements,
         caplog.at_level(logging.DEBUG, logger="app"),
     ):
         result = await _run(

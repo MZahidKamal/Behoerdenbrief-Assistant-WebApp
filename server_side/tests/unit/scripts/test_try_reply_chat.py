@@ -193,6 +193,21 @@ async def test_case_runs_through_the_loop_of_the_app(tmp_path: Path) -> None:
     assert row.get("incomplete_calls") == 0
 
 
+async def test_case_uses_the_check_for_lost_values(tmp_path: Path) -> None:
+    allure.dynamic.story("MEMORY D-347")
+    model = ScriptedModel(
+        [_ask_for_update("আমি কোনো কাজ করিনি।"), _answer("প্রিভিউ আগের মতোই আছে।")]
+    )
+    trial = _create_trial(model, tmp_path)
+
+    await trial.run_case(FIRST_CASE, 2, "test-1")
+
+    # The refused text is no new preview, and its lost dates stand in the row.
+    (row,) = trial.rows
+    assert row.get("new_preview") is None
+    assert row.get("missing_values") == (("17.12.2026", "15.01.2027", "2026"),)
+
+
 async def test_trial_stops_before_the_budget(tmp_path: Path) -> None:
     allure.dynamic.story("RAG §11")
     model = ScriptedModel([_answer()])

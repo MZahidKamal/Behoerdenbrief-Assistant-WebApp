@@ -57,8 +57,10 @@ from app.features.replies.reply_chat_answer import (
 )
 from app.features.replies.schemas import ReplyChatAnswerResult
 from app.features.replies.tools import (
+    ReplyPreviewValuesMissingToolOutput,
     UpdateReplyPreviewToolInput,
     UpdateReplyPreviewToolOutput,
+    check_new_preview,
 )
 from app.integrations.google_cloud import (
     close_google_cloud_clients,
@@ -133,11 +135,14 @@ class ChatOutcome:
         new_preview: The last new preview, or `None` without a change.
         called_tools: Every called tool with its error code, or `None` for a
             success.
+        missing_values: What was missing in each new preview that the tool did
+            not accept. It is only shown, never counted as an error.
     """
 
     answer: ReplyChatAnswerResult
     new_preview: UpdateReplyPreviewToolOutput | None
     called_tools: tuple[tuple[str, str | None], ...]
+    missing_values: tuple[tuple[str, ...], ...] = ()
 
 
 class BudgetedProvider:
@@ -248,11 +253,8 @@ def build_case_tools(case: ReplyChatCase) -> StepTools:
         tool_input: UpdateReplyPreviewToolInput,
         scope: ToolScope,
         resources: ToolResources,
-    ) -> UpdateReplyPreviewToolOutput:
-        return UpdateReplyPreviewToolOutput(
-            preview_text=tool_input.preview_text,
-            open_questions=tool_input.open_questions,
-        )
+    ) -> UpdateReplyPreviewToolOutput | ReplyPreviewValuesMissingToolOutput:
+        return check_new_preview(case.reply_preview, tool_input)
 
     handlers: dict[str, ToolHandler[Any]] = {
         "search_official_sources": search_official_sources,
@@ -610,6 +612,11 @@ class ReplyChatTrial:
             # As in the app: only the last one counts.
             new_preview=new_previews[-1] if new_previews else None,
             called_tools=tuple(recorder.called_tools),
+            missing_values=tuple(
+                run.output.missing_values
+                for run in loop_result.tool_runs
+                if isinstance(run.output, ReplyPreviewValuesMissingToolOutput)
+            ),
         )
 
 
@@ -625,6 +632,7 @@ def _describe_outcome(outcome: ChatOutcome) -> dict[str, object]:
         "new_preview": new_preview.preview_text if new_preview else None,
         "new_questions": list(new_preview.open_questions) if new_preview else None,
         "called_tools": outcome.called_tools,
+        "missing_values": outcome.missing_values,
     }
 
 

@@ -13,11 +13,12 @@ from app.features.replies.constants import (
     MAX_OPEN_QUESTIONS,
     MAX_REPLY_PREVIEW_CHARACTERS,
 )
+from app.features.replies.letter_facts import find_lost_values
 from app.features.replies.reply_preview import (
     find_preview_text_problem,
     tidy_open_questions,
 )
-from app.features.replies.reply_state_service import is_preview_ready
+from app.features.replies.reply_state_service import read_ready_preview_text
 from app.integrations.llm.answers import clean_model_text
 from app.integrations.llm.prompt_building import restore_angle_brackets
 from app.integrations.llm.tools import (
@@ -47,6 +48,15 @@ class UpdateReplyPreviewToolInput(ToolInput):
             "The complete list of questions in Bengali that are still open, at most "
             f"{MAX_OPEN_QUESTIONS}. An empty list when nothing is open."
         )
+    )
+    # With a default: when the model leaves it out, the check names the values.
+    removed_values: tuple[str, ...] = Field(
+        default=(),
+        description=(
+            "Only the dates, amounts and other numbers of the current preview that "
+            "the user wants to have removed or replaced, for example the old amount "
+            "when the user corrects it. An empty list when there is none."
+        ),
     )
 
     @field_validator("preview_text")
@@ -92,27 +102,70 @@ class UpdateReplyPreviewToolOutput(ToolOutput):
     open_questions: Annotated[tuple[str, ...], HIDDEN_FROM_MODEL]
 
 
+class ReplyPreviewValuesMissingToolOutput(ToolOutput):
+    """The new preview was not accepted, because values of the old one are lost.
+
+    A class of its own: the chat saves only an `UpdateReplyPreviewToolOutput`, so
+    it can never save this result.
+    """
+
+    updated: Literal[False] = False
+    missing_values: tuple[str, ...]
+
+
 async def update_reply_preview(
     tool_input: UpdateReplyPreviewToolInput,
     scope: ToolScope,
     resources: ToolResources,
-) -> UpdateReplyPreviewToolOutput | Literal[ToolErrorCode.NOT_FOUND]:
+) -> (
+    UpdateReplyPreviewToolOutput
+    | ReplyPreviewValuesMissingToolOutput
+    | Literal[ToolErrorCode.NOT_FOUND]
+):
     """Accept a new preview for the letter in the scope. Nothing is saved.
 
     Args:
         tool_input: The checked text and questions.
         scope: The user and the letter.
-        resources: The session.
+        resources: The session and the encryption keys.
 
     Returns:
-        The text and the questions for the chat, or `NOT_FOUND` when the letter
-        has no ready preview.
+        The text and the questions for the chat, the values that are missing, or
+        `NOT_FOUND` when the letter has no ready preview.
     """
     user_id, letter_id = scope.require_user_and_letter_ids()
-    if not await is_preview_ready(
-        resources.database_session, user_id=user_id, letter_id=letter_id
-    ):
+    old_preview = await read_ready_preview_text(
+        resources.database_session,
+        user_id=user_id,
+        letter_id=letter_id,
+        encryption_keys=resources.require_encryption_keys(),
+    )
+    if old_preview is None:
         return ToolErrorCode.NOT_FOUND
+    return check_new_preview(old_preview, tool_input)
+
+
+def check_new_preview(
+    old_preview: str, tool_input: UpdateReplyPreviewToolInput
+) -> UpdateReplyPreviewToolOutput | ReplyPreviewValuesMissingToolOutput:
+    """Accept a new preview only when it has lost no date and no number.
+
+    A model that writes the whole text again can drop a sentence that the user did
+    not want to change. The user would hardly see it (MEMORY D-347).
+
+    Args:
+        old_preview: The stored text.
+        tool_input: The checked new text and the values that the user wants to
+            have removed.
+
+    Returns:
+        The new version, or the values that are missing in it.
+    """
+    missing_values = find_lost_values(
+        old_preview, tool_input.preview_text, tool_input.removed_values
+    )
+    if missing_values:
+        return ReplyPreviewValuesMissingToolOutput(missing_values=missing_values)
     return UpdateReplyPreviewToolOutput(
         preview_text=tool_input.preview_text, open_questions=tool_input.open_questions
     )
@@ -130,8 +183,10 @@ UPDATE_REPLY_PREVIEW_TOOL: Final = ToolDefinition(
         "wants to change what the reply says, or answers an open question. Always "
         "send the complete new text in Bengali and the complete list of questions "
         "that are still open. Without this tool, nothing changes. With 'updated' "
-        "true, the new version counts. After 'invalid_tool_input', the text was "
-        "empty, too long or not in Bengali, and the old version still counts."
+        "true, the new version counts. With 'updated' false, the old version still "
+        "counts: the new text has lost the 'missing_values' of the old one. After "
+        "'invalid_tool_input', the text was empty, too long or not in Bengali, and "
+        "the old version still counts."
     ),
     input_class=UpdateReplyPreviewToolInput,
     exposure=ToolExposure.USER_SCOPED,

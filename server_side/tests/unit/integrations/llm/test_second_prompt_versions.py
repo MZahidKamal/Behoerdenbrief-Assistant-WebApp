@@ -24,6 +24,7 @@ STEPS_WITH_FIXED_WORDS = [
     PromptStep.EXPLANATION,
     PromptStep.TRANSLATION,
     PromptStep.REPLY_PREVIEW,
+    PromptStep.REPLY_CHAT_ANSWER,
 ]
 
 
@@ -148,6 +149,19 @@ def test_fixed_words_are_the_same_in_every_prompt() -> None:
                 "Everything else stays an open question.",
                 'Without one, write exactly "নেই" (none).',
                 "a document that follows later, never in `সংযুক্তি:`",
+                "only the newest statement counts",
+                "It stays, and you do not ask for it again",
+                "copy its sentences word for word",
+                "no conclusion from it",
+                "neither in the preview nor in an open question",
+                "do not say what is usual in Germany",
+                "Never call one when the new message is about danger to life",
+                "so its `deadline` counts and not another date in `letter_text`",
+                "Only the result `updated` true means that the preview has changed.",
+                "write the old value into `removed_values`",
+                "your text has lost the `missing_values`",
+                "correct it and call the tool once more",
+                "`already_answered` true means",
             ],
         ),
     ],
