@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.51
+**Document Version:** 2.52
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -2006,7 +2006,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Details: ARCHITECTURE §13.3; TASKS T-062
 
 #### D-128 · 2026-12-03 · CI backend tests
-- Decision: The `backend` job in `ci.yml` (timeout 15 minutes) installs Supabase CLI 3.4.0, the version in the README, with `supabase/setup-cli` v3.2.0 (`689adcfb80d947100a1eab127289b97d1fb07b13`). It starts only the database with `supabase db start` from the repository root and creates the TestDB with the README `docker exec … psql` command. All backend tests run in one pytest run with `--cov=app --cov-fail-under=80 --alluredir=allure-results`. `TEST_DATABASE_URL` is a plain `env` value on the test step only (`postgres:postgres@127.0.0.1:54322`, the public local default); all other settings are the dummy values from `tests/conftest.py`. `actions/upload-artifact` v7.0.2 (`cf430e030ddbb5b0abf93d22962f4752f3646cd9`) uploads `server_side/allure-results` with `if: always()`, `if-no-files-found: warn` and 14 days retention. The tests stay in the same job as lint and types.
+- Decision: The `backend` job in `ci.yml` (timeout 25 minutes since 2026-12-28, until the tests run in parallel jobs; 15 minutes before) installs Supabase CLI 3.4.0, the version in the README, with `supabase/setup-cli` v3.2.0 (`689adcfb80d947100a1eab127289b97d1fb07b13`). It starts only the database with `supabase db start` from the repository root and creates the TestDB with the README `docker exec … psql` command. All backend tests run in one pytest run with `--cov=app --cov-fail-under=80 --alluredir=allure-results`. `TEST_DATABASE_URL` is a plain `env` value on the test step only (`postgres:postgres@127.0.0.1:54322`, the public local default); all other settings are the dummy values from `tests/conftest.py`. `actions/upload-artifact` v7.0.2 (`cf430e030ddbb5b0abf93d22962f4752f3646cd9`) uploads `server_side/allure-results` with `if: always()`, `if-no-files-found: warn` and 14 days retention. The tests stay in the same job as lint and types.
 - Reason: The same CLI version and database image as on the developer's computer give the same results. The tests need only Postgres, pgvector and the Supabase roles; the database start took 38–63 s in CI. The README command keeps one way to create the TestDB. One run lets coverage count all tests. The URL holds no secret, and setting it only on the test step keeps it away from other steps. Results help most after a failure, so they are always uploaded; `warn` keeps a missing folder after an earlier failure from hiding the real error. One job matches ARCHITECTURE §13.3 and does not repeat checkout and setup. Failure proof on the throwaway PR #73: a failing test and coverage below 80 % (39.68 %) each turned the test step red.
 - Alternatives: Supabase CLI 3.5.0 (not now: CI and the README stay on the same version, K-42); `supabase start` (rejected: also starts Auth, Storage and other services that the tests do not use); `psql` on the runner (rejected: a second way next to the README); two pytest runs with `--cov-append` (rejected: the gate would have to run only on the last run, which is easy to get wrong); `TEST_DATABASE_URL` as a GitHub secret (rejected: it is not secret, D-116); a separate `backend-tests` job (rejected: repeats checkout and setup, and adds one more required check in T-069); upload only on success or `if-no-files-found: error` (rejected, see reason).
 - Details: ARCHITECTURE §9.2, §13.3; RULES §10.1, §10.3; TASKS T-063
@@ -3195,3 +3195,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-28 | 2.49 | D-348 (the reply chat sends only changes of the preview and our code applies them; pending until the trial, T-256) |
 | 2026-12-28 | 2.50 | D-348: the accepted choices of the build, still pending (T-256) |
 | 2026-12-28 | 2.51 | D-348: version 2 of the reply chat prompt is active without a passed trial, with the numbers of all runs; a value that nobody has named is refused; new open check K-126 blocks the launch of the reply chat until T-354 has passed (T-256) |
+| 2026-12-28 | 2.52 | D-128: the `backend` job of the CI has 25 minutes, because 9,675 tests need 12:18 minutes and the job reached its 15 minutes |

@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.29
+**Document Version:** 2.30
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -860,7 +860,7 @@ Total: 466 tasks.
   - Depends on: T-062, T-040
   - Read: ARCHITECTURE §13; RULES §10
   - Learn: Secrets, artifacts and test reports in CI
-  - Note: Job `backend` in `ci.yml`, timeout 15 minutes: `supabase/setup-cli` v3.2.0 pinned to its commit SHA with Supabase CLI 3.4.0 (as in the README); `supabase db start` from the repository root (38–63 s in CI); TestDB created with the README `docker exec … psql` command; one pytest run with `--cov=app --cov-fail-under=80 --alluredir=allure-results`, `TEST_DATABASE_URL` (public local default, not a secret) only on that step; `actions/upload-artifact` v7.0.2 pinned to its commit SHA, `if: always()`, kept 14 days. Failure proof on the throwaway PR #73 (closed without merging), both changes made in the GitHub web editor: a failing test turned the test step red (run #6, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47028150981; the Allure results were still uploaded), and running only one test file turned it red on the coverage gate alone (run #8, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47029760061; 39.68 %) (MEMORY D-128).
+  - Note: Job `backend` in `ci.yml`, timeout 15 minutes (25 since 2026-12-28): `supabase/setup-cli` v3.2.0 pinned to its commit SHA with Supabase CLI 3.4.0 (as in the README); `supabase db start` from the repository root (38–63 s in CI); TestDB created with the README `docker exec … psql` command; one pytest run with `--cov=app --cov-fail-under=80 --alluredir=allure-results`, `TEST_DATABASE_URL` (public local default, not a secret) only on that step; `actions/upload-artifact` v7.0.2 pinned to its commit SHA, `if: always()`, kept 14 days. Failure proof on the throwaway PR #73 (closed without merging), both changes made in the GitHub web editor: a failing test turned the test step red (run #6, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47028150981; the Allure results were still uploaded), and running only one test file turned it red on the coverage gate alone (run #8, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47029760061; 39.68 %) (MEMORY D-128).
 
 - [x] **T-064** · CI: Python dependency audit
   - Part: other
@@ -4160,3 +4160,4 @@ Total: 466 tasks.
 | 2026-12-28 | 2.27 | Notes in T-354 (the trial with 20 cases and its fixed rules) and T-419 (the tool with an empty preview is decided there) (MEMORY D-348) |
 | 2026-12-28 | 2.28 | Notes in T-256 (nothing is left there), T-354 and T-382 (the reply chat must not go live before T-354 has passed, known points of the trial), T-275 (line breaks, list and double question) and T-330 (later measured units) (MEMORY D-348, K-126) |
 | 2026-12-28 | 2.29 | Note in T-354 (a value that only the assistant has named, with its case for the evaluation) (MEMORY D-348) |
+| 2026-12-28 | 2.30 | Note in T-063 (the `backend` job has 25 minutes) (MEMORY D-128) |
