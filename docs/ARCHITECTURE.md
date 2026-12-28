@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.48
+**Document Version:** 1.49
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -1131,7 +1131,7 @@ Only variable **names** are listed. Values live in `.env` files locally (never c
 | `REPLY_CHAT_HISTORY_MESSAGES` | Chat messages sent as history (optional, from 1 to 50, default 10; T-253), RAG §7.3. The largest length of a user message is a constant in the code, not a setting (RAG §8.3, MEMORY D-345) |
 | `LETTER_USAGE_LIMIT_UNITS` | How much AI work one letter may use before its chats close, in input tokens + 5 × output tokens (§7.11). Optional, default 1,500,000, larger than 0. An estimate until T-330 (T-466, MEMORY D-346) |
 | `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` | What a model call without complete counts has used at least, in the same unit (§7.11). Optional, default 50,000, larger than 0. An estimate until T-330 (T-466, MEMORY D-346) |
-| `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` | Active prompt file per step (RAG §7.1). Each one is added by the task that writes the first prompt file of its step (MEMORY D-075). `PROMPT_VERSION_LETTER_READING` (T-221), `PROMPT_VERSION_TRANSLATION` (T-406), `PROMPT_VERSION_AUTHORITY_RECOGNITION` (T-224), `PROMPT_VERSION_EXPLANATION` (T-228), `PROMPT_VERSION_REPLY_PREVIEW` (T-248), `PROMPT_VERSION_REPLY_CHAT_ANSWER` (T-253) and `PROMPT_VERSION_GERMAN_LETTER` (T-262) exist now. Each is optional; the default is 2 for translation, explanation, reply preview and German letter (T-465, MEMORY D-341) and 1 for the others. The app does not start when the file of the version is missing (MEMORY D-334, D-335, D-337) |
+| `PROMPT_VERSION_LETTER_READING`, `PROMPT_VERSION_TRANSLATION`, `PROMPT_VERSION_AUTHORITY_RECOGNITION`, `PROMPT_VERSION_EXPLANATION`, `PROMPT_VERSION_EXPLANATION_CHAT`, `PROMPT_VERSION_REPLY_PREVIEW`, `PROMPT_VERSION_REPLY_CHAT_ANSWER`, `PROMPT_VERSION_GERMAN_LETTER`, `PROMPT_VERSION_MCP_EXPLAIN_OFFICIAL_TOPIC` | Active prompt file per step (RAG §7.1). Each one is added by the task that writes the first prompt file of its step (MEMORY D-075). `PROMPT_VERSION_LETTER_READING` (T-221), `PROMPT_VERSION_TRANSLATION` (T-406), `PROMPT_VERSION_AUTHORITY_RECOGNITION` (T-224), `PROMPT_VERSION_EXPLANATION` (T-228), `PROMPT_VERSION_REPLY_PREVIEW` (T-248), `PROMPT_VERSION_REPLY_CHAT_ANSWER` (T-253) and `PROMPT_VERSION_GERMAN_LETTER` (T-262) exist now. Each is optional; the default is 2 for translation, explanation, reply preview and German letter (T-465, MEMORY D-341), also 2 for the reply chat, which must not go live before T-354 has passed (MEMORY D-348), and 1 for the others. The app does not start when the file of the version is missing (MEMORY D-334, D-335, D-337) |
 | `ENCRYPTION_KEYS` | Application-level encryption keys by version (letter content, chat, personal profile data); old versions stay for reading. Format `1:<base64 key>,2:<base64 key>`: version 1–255, each key 32 random bytes in standard base64. Required (MEMORY D-121) |
 | `ENCRYPTION_KEY_CURRENT_VERSION` | Key version used for new encryption; must be one of the versions in `ENCRYPTION_KEYS`. Required. After a change, `reencrypt_with_current_key` converts older values |
 | `IDENTITY_HASH_KEY` | Secret key for the HMAC identity hash used by the duplicate check (DATA_MODEL.md). One key of 32 random bytes in standard base64, no versions; must not be equal to any key in `ENCRYPTION_KEYS`. Required. Permanent: replaced only if it leaked (SECURITY §5.4, MEMORY D-124) |
@@ -1582,3 +1582,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-28 | 1.46 | §7.11: a save takes at most 48 seconds, the run ends directly after the save, two known limits of dead connections (T-466, MEMORY D-346) |
 | 2026-12-28 | 1.47 | §3.2: Playwright image v1.66.1; §12.2: client image `node:26.15.1-trixie-slim` (MEMORY D-162) |
 | 2026-12-28 | 1.48 | §7.11: only `update_reply_preview` runs again when the model repeats a call (T-256, MEMORY D-348) |
+| 2026-12-28 | 1.49 | §11.1: the default prompt version of the reply chat is 2 (T-256, MEMORY D-348) |
