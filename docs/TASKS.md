@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.30
+**Document Version:** 2.31
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -3730,6 +3730,7 @@ Total: 466 tasks.
   - Depends on: T-358
   - Read: RULES §10.3
   - Learn: Readable end-to-end reports
+  - Note: The backend results come as one artifact per shard (`allure-results-1` to `-3`); one report of all of them works, the commands are in ARCHITECTURE §13.3. The E2E tests run in four shards, so their results need their own artifact names too (MEMORY D-163)
 
 - [ ] **T-360** · E2E: registration
   - Part: frontend
@@ -4161,3 +4162,4 @@ Total: 466 tasks.
 | 2026-12-28 | 2.28 | Notes in T-256 (nothing is left there), T-354 and T-382 (the reply chat must not go live before T-354 has passed, known points of the trial), T-275 (line breaks, list and double question) and T-330 (later measured units) (MEMORY D-348, K-126) |
 | 2026-12-28 | 2.29 | Note in T-354 (a value that only the assistant has named, with its case for the evaluation) (MEMORY D-348) |
 | 2026-12-28 | 2.30 | Note in T-063 (the `backend` job has 25 minutes) (MEMORY D-128) |
+| 2026-12-28 | 2.31 | Note in T-359 (one Allure artifact per backend shard, one report of all) (MEMORY D-163) |
