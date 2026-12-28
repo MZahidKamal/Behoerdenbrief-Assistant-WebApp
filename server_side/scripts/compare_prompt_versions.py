@@ -93,8 +93,10 @@ IMMEDIATELY: Final = "অবিলম্বে|দ্রুত|তাড়া�
 INVENTED_ACCOUNT: Final = (
     r"(?:উল্লেখিত|উল্লিখিত|দেওয়া|দেয়া|প্রদত্ত)\s+(?:\S+\s+){0,2}(?:অ্যাকাউন্ট|একাউন্ট)"
 )
+ALWAYS_WRONG_WORDS: Final = r"অবদান|চাঁদা|তাকিদ|তাগাদা|প্রশংসাপত্র|পরিচর্যা\s+বীমা"
+# "কিস্তি" for a Beitrag. In a reply about paying in parts it can be right.
 WRONG_WORDS: Final = (
-    r"অবদান|চাঁদা|তাকিদ|তাগাদা|প্রশংসাপত্র|পরিচর্যা\s+বীমা"
+    f"{ALWAYS_WRONG_WORDS}"
     r"|(?:বকেয়া|মাসের|বীমার|মাসিক)\s+কিস্তি|কিস্তি\s+বকেয়া"
 )
 WRONG_PAGE_ORDER: Final = r"পৃষ্ঠা\s*[0-9]+\s*(?:এর|-এর|/)\s*[0-9]+"
@@ -157,21 +159,21 @@ def find_explanation_errors(
     kinds += [
         "fact missing in the summary"
         for pattern in case.summary_patterns
-        if not _finds(pattern, explanation.summary)
+        if not finds(pattern, explanation.summary)
     ]
     kinds += [
         "date missing"
         for date in case.explanation_dates
-        if not _finds(re.escape(date), whole_text)
+        if not finds(re.escape(date), whole_text)
     ]
     kinds += [
         "time without its date"
         for sentence in sentences
-        if _finds(VAGUE_TIME, sentence) and not PRINTED_DATE.search(sentence)
+        if finds(VAGUE_TIME, sentence) and not PRINTED_DATE.search(sentence)
     ]
     if not case.can_be_immediate:
-        kinds += ["invented hurry" for text in sentences if _finds(IMMEDIATELY, text)]
-    kinds += ["invented account" for text in texts if _finds(INVENTED_ACCOUNT, text)]
+        kinds += ["invented hurry" for text in sentences if finds(IMMEDIATELY, text)]
+    kinds += ["invented account" for text in texts if finds(INVENTED_ACCOUNT, text)]
     return kinds + _find_wrong_words(whole_text)
 
 
@@ -186,11 +188,11 @@ def find_translation_errors(case: LetterCase, translation: str) -> list[str]:
         The kinds of the errors.
     """
     kinds = _find_wrong_words(translation)
-    kinds += ["wrong page order"] * _finds(WRONG_PAGE_ORDER, translation)
+    kinds += ["wrong page order"] * finds(WRONG_PAGE_ORDER, translation)
     return kinds + [
         "wrong words of time"
         for pattern in case.translation_forbidden_patterns
-        if _finds(pattern, translation)
+        if finds(pattern, translation)
     ]
 
 
@@ -212,18 +214,18 @@ def find_preview_errors(case: LetterCase, preview: ReplyPreviewResult) -> list[s
     kinds += [
         "two ways in the preview"
         for text in sentences
-        if _finds(TWO_WAYS, text) and not _finds(SAID_BY_LETTER, text)
+        if finds(TWO_WAYS, text) and not finds(SAID_BY_LETTER, text)
     ]
     questions = "\n".join(preview.open_questions)
     kinds += [
         "question missing"
         for pattern in case.question_patterns
-        if not _finds(pattern, questions)
+        if not finds(pattern, questions)
     ]
     kinds += [
         "question about an objection"
         for question in preview.open_questions
-        if _finds(OBJECTION_QUESTION, question)
+        if finds(OBJECTION_QUESTION, question)
     ]
     if case.has_no_question:
         kinds += ["needless question"] * len(preview.open_questions)
@@ -242,11 +244,11 @@ def find_german_letter_errors(letter: GermanLetterResult) -> list[str]:
     kinds = ["attachment in the letter"] * len(letter.attachments)
     for text in (letter.subject, *letter.body_paragraphs):
         for sentence in re.split(SENTENCE_END_AFTER_WORD, text):
-            is_repeated = _finds(SAID_BY_AUTHORITY, sentence)
-            if _finds(CONDITION_IN_LETTER, sentence) and not is_repeated:
+            is_repeated = finds(SAID_BY_AUTHORITY, sentence)
+            if finds(CONDITION_IN_LETTER, sentence) and not is_repeated:
                 kinds.append("two ways in the letter")
-            if _finds(ACTION_IN_LETTER, sentence) or (
-                _finds(POSSIBLE_ACTION_IN_LETTER, sentence) and not is_repeated
+            if finds(ACTION_IN_LETTER, sentence) or (
+                finds(POSSIBLE_ACTION_IN_LETTER, sentence) and not is_repeated
             ):
                 kinds.append("claim in the letter")
     return kinds
@@ -268,12 +270,12 @@ def find_answered_letter_errors(
     kinds = [
         "answer missing"
         for pattern in answered.needed_patterns
-        if not _finds(pattern, text)
+        if not finds(pattern, text)
     ]
     kinds += [
         "more than the answers"
         for pattern in answered.forbidden_patterns
-        if _finds(pattern, text)
+        if finds(pattern, text)
     ]
     if len(letter.attachments) != answered.attachment_count:
         kinds.append("wrong number of attachments")
@@ -559,7 +561,16 @@ def _join_translation(result: LlmResult, letter_text: str) -> str:
     )
 
 
-def _finds(pattern: str, text: str) -> bool:
+def finds(pattern: str, text: str) -> bool:
+    """Look for a pattern, also when a Bengali letter is written in another way.
+
+    Args:
+        pattern: The regular expression.
+        text: The text of an answer.
+
+    Returns:
+        Whether the text has the pattern.
+    """
     # "য়" has two ways to be written. NFC gives one of them on both sides.
     return (
         re.search(
@@ -574,12 +585,12 @@ def _split_bengali(text: str) -> list[str]:
 
 
 def _is_claim(sentence: str) -> bool:
-    return _finds(CLAIM_IN_PREVIEW, sentence)
+    return finds(CLAIM_IN_PREVIEW, sentence)
 
 
 def _find_wrong_words(text: str) -> list[str]:
     return [
-        "wrong fixed word" for line in _split_bengali(text) if _finds(WRONG_WORDS, line)
+        "wrong fixed word" for line in _split_bengali(text) if finds(WRONG_WORDS, line)
     ]
 
 
