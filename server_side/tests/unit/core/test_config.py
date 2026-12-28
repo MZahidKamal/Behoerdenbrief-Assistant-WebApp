@@ -2035,14 +2035,15 @@ def test_prompt_versions_have_their_measured_defaults(
 
     settings = load_settings(environment_file=None).model_dump()
 
-    # Version 2 only where the comparison of T-465 has proven it.
+    # Version 2 where the comparison of T-465 has proven it. The reply chat has it
+    # because version 1 does not fit the preview tool (MEMORY D-348).
     assert {name: settings.get(name.lower()) for name in PROMPT_VERSION_SETTINGS} == {
         "PROMPT_VERSION_LETTER_READING": 1,
         "PROMPT_VERSION_TRANSLATION": 2,
         "PROMPT_VERSION_AUTHORITY_RECOGNITION": 1,
         "PROMPT_VERSION_EXPLANATION": 2,
         "PROMPT_VERSION_REPLY_PREVIEW": 2,
-        "PROMPT_VERSION_REPLY_CHAT_ANSWER": 1,
+        "PROMPT_VERSION_REPLY_CHAT_ANSWER": 2,
         "PROMPT_VERSION_GERMAN_LETTER": 2,
     }
 

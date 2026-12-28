@@ -488,9 +488,10 @@ class Settings(BaseSettings):
     )
     prompt_version_explanation: int = Field(default=2, ge=1, validate_default=True)
     prompt_version_reply_preview: int = Field(default=2, ge=1, validate_default=True)
-    # Version 2 exists, but no real call has tried it yet (T-254).
+    # Version 1 does not fit the preview tool. Version 2 has not passed its trial, so
+    # the reply chat must not go live before T-354 has passed (MEMORY D-348).
     prompt_version_reply_chat_answer: int = Field(
-        default=1, ge=1, validate_default=True
+        default=2, ge=1, validate_default=True
     )
     prompt_version_german_letter: int = Field(default=2, ge=1, validate_default=True)
     # Every message of the history is paid again with each new question.

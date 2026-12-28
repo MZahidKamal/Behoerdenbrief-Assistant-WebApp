@@ -121,7 +121,7 @@ OTHER_INCOME_SENTENCE = "আমার আয় ৫০০ ইউরো।"
 NEW_PREVIEW_TEXT = PREVIEW_TEXT.replace(PAPER_SENTENCE, INCOME_SENTENCE)
 OTHER_PREVIEW_TEXT = PREVIEW_TEXT.replace(PAPER_SENTENCE, OTHER_INCOME_SENTENCE)
 OLD_CHANGE_TIME = datetime(2026, 11, 3, 9, 0, tzinfo=UTC)
-PROMPT_VERSION = "reply_chat_answer_v1"
+PROMPT_VERSION = "reply_chat_answer_v2"
 # Far more than a good end needs, also on a slow computer.
 HANGING_WORK_SECONDS = 20
 
