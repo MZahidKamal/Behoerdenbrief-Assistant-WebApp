@@ -71,6 +71,7 @@ from app.integrations.llm.base import (
     LlmAssistantMessage,
     LlmImagePart,
     LlmImageType,
+    LlmMessage,
     LlmRequest,
     LlmResult,
     LlmTextPart,
@@ -628,13 +629,25 @@ def estimate_highest_cost(request: LlmRequest) -> float:
         The cost in EUR when the answer is as long as it may be.
     """
     input_tokens = len(request.system_prompt) / 2 + sum(
-        len(part.text) if isinstance(part, LlmTextPart) else TOKENS_OF_A_PAGE
-        for message in request.messages
-        if isinstance(message, LlmUserMessage)
-        for part in message.parts
+        map(_count_highest_tokens, request.messages)
     )
     # 5,000 more for the schema and the tools.
     return _calculate_cost(input_tokens + 5_000, request.max_output_tokens)
+
+
+def _count_highest_tokens(message: LlmMessage) -> int:
+    # One token for each character is the most that Bengali needs.
+    if isinstance(message, LlmUserMessage):
+        return sum(
+            len(part.text) if isinstance(part, LlmTextPart) else TOKENS_OF_A_PAGE
+            for part in message.parts
+        )
+    if isinstance(message, LlmToolResultsMessage):
+        return sum(len(result.content) for result in message.tool_results)
+    return len(message.text) + sum(
+        len(json.dumps(dict(call.tool_input), ensure_ascii=False))
+        for call in message.tool_calls
+    )
 
 
 def read_cost(result: LlmResult) -> float:

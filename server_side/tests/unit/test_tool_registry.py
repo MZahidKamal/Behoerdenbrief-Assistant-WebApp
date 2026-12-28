@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from types import ModuleType
-from typing import get_args, get_type_hints
+from typing import Any, get_args, get_type_hints
 
 import allure
 import pytest
@@ -181,7 +181,8 @@ def test_chat_tools_show_the_model_only_these_values() -> None:
         if (tool := chat_tools.find_tool(tool_name)) is not None
     }
 
-    # No open questions, no quote and no id. The new preview is hidden.
+    # No open questions, no quote and no id. The new preview is hidden. The
+    # missing values are from the old preview, which the model has already.
     assert output_fields == {
         "get_letter_details": {
             "GetLetterDetailsToolOutput.summary",
@@ -193,7 +194,11 @@ def test_chat_tools_show_the_model_only_these_values() -> None:
             "LetterRequiredAction.needed_documents",
             "LetterRequiredAction.due_date",
         },
-        "update_reply_preview": {"UpdateReplyPreviewToolOutput.updated"},
+        "update_reply_preview": {
+            "UpdateReplyPreviewToolOutput.updated",
+            "ReplyPreviewValuesMissingToolOutput.updated",
+            "ReplyPreviewValuesMissingToolOutput.missing_values",
+        },
     }
 
 
@@ -210,16 +215,15 @@ def test_real_registry_gives_mcp_exactly_the_three_public_tools() -> None:
 
 
 def _collect_output_fields(tool: AnyToolDefinition) -> set[str]:
-    # The return type of the handler, without the code `NOT_FOUND`.
+    # Every output class of the handler, without the code `NOT_FOUND`.
     return_type = get_type_hints(tool.handler)["return"]
-    [output_class] = [
-        option
-        for option in (get_args(return_type) or (return_type,))
-        if isinstance(option, type) and issubclass(option, ToolOutput)
-    ]
-    # The JSON schema also has every inner model.
-    json_schema = output_class.model_json_schema(mode="serialization")
-    model_schemas = {output_class.__name__: json_schema} | json_schema.get("$defs", {})
+    model_schemas: dict[str, dict[str, Any]] = {}
+    for option in get_args(return_type) or (return_type,):
+        if isinstance(option, type) and issubclass(option, ToolOutput):
+            # The JSON schema also has every inner model.
+            json_schema = option.model_json_schema(mode="serialization")
+            model_schemas |= {option.__name__: json_schema}
+            model_schemas |= json_schema.get("$defs", {})
     return {
         f"{model_name}.{field_name}"
         for model_name, model_schema in model_schemas.items()

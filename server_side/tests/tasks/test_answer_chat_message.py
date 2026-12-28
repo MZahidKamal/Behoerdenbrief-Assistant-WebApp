@@ -64,6 +64,7 @@ from app.integrations.llm.base import (
     LlmRequestRefusedError,
     LlmResult,
     LlmTextPart,
+    LlmToolResultsMessage,
     LlmUserMessage,
 )
 from app.worker import background_tasks
@@ -101,6 +102,7 @@ pytestmark = [allure.feature("replies")]
 
 ANSWER_STORY = "ARCHITECTURE §7.2"
 PREVIEW_STORY = "MEMORY D-344"
+LOST_VALUE_STORY = "MEMORY D-347"
 PRIVACY_STORY = "SECURITY §15"
 SAVE_STORY = "MEMORY D-346 (save)"
 USAGE_STORY = "MEMORY D-346 (usage limit)"
@@ -346,7 +348,11 @@ def _search(call_id: str = "search") -> ModelStep:
 
 
 def _change_preview(
-    preview_text: str, open_questions: Sequence[str] = (), call_id: str = "preview"
+    preview_text: str,
+    open_questions: Sequence[str] = (),
+    call_id: str = "preview",
+    *,
+    removed_values: Sequence[str] = (),
 ) -> ModelStep:
     return ask_for_tools(
         create_tool_call(
@@ -355,6 +361,7 @@ def _change_preview(
             tool_input={
                 "preview_text": preview_text,
                 "open_questions": list(open_questions),
+                "removed_values": list(removed_values),
             },
         )
     )
@@ -505,6 +512,129 @@ def test_new_questions_with_the_same_text_keep_the_time_of_the_text(
     # A new time would make the German letter look outdated.
     assert chat_case.read_answer().preview_was_updated is True
     assert chat_case.read_preview() == (PREVIEW_TEXT, [], OLD_CHANGE_TIME)
+
+
+# --- A new preview that has lost a value ---
+
+
+def _store_preview_with_500_euro(case: _ChatCase) -> None:
+    async def write(session: AsyncSession) -> None:
+        await _write_preview(
+            session, case.preview_id, OTHER_PREVIEW_TEXT, [OPEN_QUESTION]
+        )
+
+    asyncio.run(use_own_session(case.database_url, write))
+
+
+def _read_tool_result(model: ScriptedModel, request_number: int) -> str:
+    message = model.requests[request_number].messages[-1]
+    assert isinstance(message, LlmToolResultsMessage)
+    [tool_result] = message.tool_results
+    assert tool_result.is_error is False
+    return tool_result.content
+
+
+def test_preview_that_lost_a_value_is_never_saved(
+    chat_case: _ChatCase,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(LOST_VALUE_STORY)
+    _store_preview_with_500_euro(chat_case)
+
+    # Act: 500 is not there any more, and the model does not say so.
+    with caplog.at_level(logging.DEBUG, logger="app"):
+        model = _run_task(
+            chat_case,
+            monkeypatch,
+            [_change_preview(NEW_PREVIEW_TEXT, removed_values=["70"]), _answer()],
+        )
+
+    # Assert: the answer is saved, and the preview is the old one.
+    answer = chat_case.read_answer()
+    assert (answer.processing_status, answer.preview_was_updated) == ("ready", False)
+    assert chat_case.read_preview() == (
+        OTHER_PREVIEW_TEXT,
+        [OPEN_QUESTION],
+        OLD_CHANGE_TIME,
+    )
+    assert '"updated": false, "missing_values": ["500"]' in _read_tool_result(model, 1)
+    # The check has worked, so the tool row is no error.
+    assert chat_case.read_tool_rows() == [
+        ("update_reply_preview", "chat_answer", 1, True)
+    ]
+
+    # Assert: no value stands in any log line.
+    log_text = str([vars(record) for record in _get_app_records(caplog)])
+    assert log_text != "[]"
+    assert "missing_values" not in log_text
+    assert '"500"' not in log_text
+    assert "ইউরো" not in log_text
+
+
+@pytest.mark.parametrize(
+    ("second_text", "removed_values"),
+    [
+        pytest.param(NEW_PREVIEW_TEXT, ["500 ইউরো"], id="named-as-removed"),
+        pytest.param(f"{NEW_PREVIEW_TEXT} (আগে 500,00 €)", [], id="put-back"),
+    ],
+)
+def test_corrected_call_after_a_lost_value_is_saved(
+    second_text: str,
+    removed_values: list[str],
+    chat_case: _ChatCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(LOST_VALUE_STORY)
+    _store_preview_with_500_euro(chat_case)
+
+    model = _run_task(
+        chat_case,
+        monkeypatch,
+        [
+            _change_preview(NEW_PREVIEW_TEXT, call_id="first"),
+            _change_preview(
+                second_text, call_id="second", removed_values=removed_values
+            ),
+            _answer(),
+        ],
+    )
+
+    assert '"updated": false' in _read_tool_result(model, 1)
+    assert '"updated": true' in _read_tool_result(model, 2)
+    assert chat_case.read_answer().preview_was_updated is True
+    assert chat_case.read_preview()[0] == second_text
+
+
+def test_refused_preview_again_and_again_ends_with_the_last_round(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(LOST_VALUE_STORY)
+    _store_preview_with_500_euro(chat_case)
+
+    # Act: five rounds with tools, then the round without them.
+    model = _run_task(
+        chat_case,
+        monkeypatch,
+        [
+            *(
+                _change_preview(NEW_PREVIEW_TEXT, call_id=f"call-{number}")
+                for number in range(5)
+            ),
+            _answer(),
+        ],
+    )
+
+    # Assert: the same call runs only once, and a repeated one is no new preview.
+    assert [request.tool_calls_allowed for request in model.requests] == [
+        *([True] * 5),
+        False,
+    ]
+    assert '"already_answered": true' in _read_tool_result(model, 2)
+    assert len(chat_case.read_tool_rows()) == 1
+    answer = chat_case.read_answer()
+    assert (answer.processing_status, answer.preview_was_updated) == ("ready", False)
+    assert chat_case.read_preview()[0] == OTHER_PREVIEW_TEXT
 
 
 # --- The preview changes while the model works ---
@@ -758,6 +888,17 @@ def test_unknown_letter_gives_nothing_for_the_chat(chat_case: _ChatCase) -> None
             "work_ended",
             id="ended-by-somebody-else",
         ),
+        # The answer of another start. It is not the result of this run.
+        pytest.param(
+            {
+                "processing_status": "ready",
+                "work_start_count": 2,
+                "message_text_encrypted": b"text of the other start",
+                "answer_basis": "letter",
+            },
+            "work_ended",
+            id="answered-by-another-start",
+        ),
     ],
 )
 def test_run_that_lost_its_answer_saves_nothing(
@@ -792,7 +933,7 @@ def test_run_that_lost_its_answer_saves_nothing(
 
     # Assert: neither the answer nor the preview is saved.
     answer = chat_case.read_answer()
-    assert answer.message_text_encrypted is None
+    assert answer.message_text_encrypted == changed_values.get("message_text_encrypted")
     assert answer.processing_status == changed_values.get(
         "processing_status", "processing"
     )
