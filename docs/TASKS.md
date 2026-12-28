@@ -3512,6 +3512,7 @@ Total: 466 tasks.
   - Learn: Data tables
   - Note: When `token_counts_complete` is `false`, show the tokens as "at least", because the real numbers are higher. Send `from` and `to` as `YYYY-MM-DD` and leave an empty field out: an empty value is `422` (MEMORY D-370)
   - Note: Use `AdminFilterForm` with its two period fields, `useAdminList` and `AdminListFrame` of `features/admin` (MEMORY D-353)
+  - Note: This page adds a link to the admin rail. Check that every link can still be reached in a low window: `test_admin_rail_stays_reachable_in_a_low_window` (400 px high) checks it only after scrolling (DESIGN_HANDOFF §6, S-16)
 
 - [x] **T-333** · Frontend: admin users and invoices
   - Part: frontend
@@ -4173,4 +4174,4 @@ Total: 466 tasks.
 | 2026-12-28 | 2.30 | Note in T-063 (the `backend` job has 25 minutes) (MEMORY D-128) |
 | 2026-12-28 | 2.31 | Notes in T-063 (three shards with 15 minutes each) and T-359 (one Allure artifact per backend shard, one report of all) (MEMORY D-163) |
 | 2026-12-28 | 2.32 | T-306, T-325, T-327, T-328 and T-331 done (one package, MEMORY D-370); Notes in T-313 (drafts), T-326 (period, incomplete tokens), T-332 (tokens as "at least"), T-333 (no search at each letter, search text not in the page address, `null` values), T-334 (id of an admin) and T-368 (no query in error reports) |
-| 2026-12-28 | 2.33 | T-333 and T-334 done (one package, MEMORY D-353); Note of T-334 (an entry has the id of its admin); Note in T-332 (the period fields exist) |
+| 2026-12-28 | 2.33 | T-333 and T-334 done (one package, MEMORY D-353); Note of T-334 (an entry has the id of its admin); Notes in T-332 (the period fields exist; its link in the admin rail in a low window) |
