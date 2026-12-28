@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.49
+**Document Version:** 2.50
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -1719,6 +1719,7 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - `find_lost_values` (D-347) now compares only a replaced sentence with its new one, and by meaning: one date in two spellings, and "নভেম্বর 2026" and "11.2026", are the same.
 - The provider schema of every tool has no reference and no default. Compared before and after: for the other tools only `title` is gone; no field became required, and the three public schemas are unchanged.
 - Prompt version 2 is corrected in place, because it was never active: the new input, what to do after each reason, no promise like "confidential" when there is danger to life, no statement about local rules without a source.
+- Accepted by the reviewer, pending like the rest: the provider schema asks for every list, and our own check takes a missing one as empty. An old sentence without its end sign is found, and the new sentence gets "।" when the old one had an end sign. Equal lines of attachments count as one. A question that is too long is refused. The unused `read_ready_preview_text` is removed. In the trial, a false promise and a local rule without a source are smaller errors, a call with a wrong form keeps only its error code, and a row without a usable answer has no calls.
 - Pass rule of the trial, fixed before the first paid call: version 2, 20 cases, three rounds, 0 critical errors by program and by reading all 60 answers. Before it one round with all cases and at most one correction of the prompt. Limit 2.50 EUR for all runs. A counting rule that turns out to be wrong is reported, and its result still counts.
 - Tested without a real call: 25 of 25 mutations were caught, and random previews with random changes stay the same outside the named sentences.
 - Reason: Rules in the task prompt. In the trials of D-347 the model lost a value and a sentence when it wrote the whole preview again.
@@ -3177,3 +3178,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-28 | 2.47 | D-347 (version 2 of the reply chat prompt is corrected and tried, but not active; `update_reply_preview` refuses a text that has lost a number, T-256) |
 | 2026-12-28 | 2.48 | D-162 (Dependabot updates #268, #269 and #270 in one pull request; `python-multipart` 0.0.36 in place of 0.0.37; a test compares every place of the Node.js and the Playwright version); K-125 (E2E tests of the waiting logout have too little time) |
 | 2026-12-28 | 2.49 | D-348 (the reply chat sends only changes of the preview and our code applies them; pending until the trial, T-256) |
+| 2026-12-28 | 2.50 | D-348: the accepted choices of the build, still pending (T-256) |
