@@ -7,13 +7,13 @@
  * cards needs no sideways scroll on a phone (DESIGN_HANDOFF §5).
  */
 import { useTranslations } from "next-intl";
-import type { ReactNode } from "react";
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import type { AdminAuthority } from "@/features/admin/authority-types";
+import { AdminListDetail } from "@/features/admin/components/AdminListDetail";
 import type { ReindexState } from "@/features/admin/hooks/useKnowledgeSourceActions";
 import { useReindexErrorText } from "@/features/admin/hooks/useKnowledgeSourceFormErrors";
 import {
@@ -30,26 +30,6 @@ import {
 import { getSearchUse } from "@/features/admin/knowledge-source-search-use";
 import type { KnowledgeSource } from "@/features/admin/knowledge-source-types";
 import { formatTimeStampAsGermanDate } from "@/lib/german-date";
-import { cn } from "@/lib/class-name-merge";
-
-/** One label with its value in a source card. */
-function SourceDetail({
-  label,
-  isWide = false,
-  children,
-}: {
-  label: string;
-  /** True for a long value that takes the whole width of the card. */
-  isWide?: boolean;
-  children: ReactNode;
-}) {
-  return (
-    <div className={cn("min-w-0", isWide && "md:col-span-2")}>
-      <dt className="text-small text-muted-foreground">{label}</dt>
-      <dd className="text-body wrap-anywhere text-foreground">{children}</dd>
-    </div>
-  );
-}
 
 /**
  * Quiet lines about text that the search does not have: PDF pages without text
@@ -182,7 +162,7 @@ export function KnowledgeSourceList({
                 </h2>
 
                 <dl className="grid min-w-0 grid-cols-1 gap-3 md:grid-cols-2">
-                  <SourceDetail label={translateSources("authorityLabel")}>
+                  <AdminListDetail label={translateSources("authorityLabel")}>
                     {/* An authority that was added after the authority list
                         was loaded has no name here yet. */}
                     {authorityName === undefined ? (
@@ -190,52 +170,52 @@ export function KnowledgeSourceList({
                     ) : (
                       <span lang="de">{authorityName}</span>
                     )}
-                  </SourceDetail>
-                  <SourceDetail label={translateSources("typeLabel")}>
+                  </AdminListDetail>
+                  <AdminListDetail label={translateSources("typeLabel")}>
                     {translateSources(typeMessageKeys[source.source_type])}
-                  </SourceDetail>
-                  <SourceDetail label={translateSources("statusLabel")}>
+                  </AdminListDetail>
+                  <AdminListDetail label={translateSources("statusLabel")}>
                     <Badge variant={statusBadgeVariants[source.indexing_status]}>
                       {translateSources(
                         statusMessageKeys[source.indexing_status],
                       )}
                     </Badge>
-                  </SourceDetail>
-                  <SourceDetail label={translateSources("chunksLabel")}>
+                  </AdminListDetail>
+                  <AdminListDetail label={translateSources("chunksLabel")}>
                     {source.chunk_count}
-                  </SourceDetail>
+                  </AdminListDetail>
                   {source.error_code !== null && (
-                    <SourceDetail label={translateSources("errorLabel")} isWide>
+                    <AdminListDetail label={translateSources("errorLabel")} isWide>
                       {/* The shared text of this code is about the upload of a
                           letter, but a source can also be a web page. */}
                       {source.error_code === "malware_detected"
                         ? translateSources("malwareDetectedText")
                         : translateErrors(source.error_code)}
-                    </SourceDetail>
+                    </AdminListDetail>
                   )}
-                  <SourceDetail label={translateSources("lastIndexedLabel")}>
+                  <AdminListDetail label={translateSources("lastIndexedLabel")}>
                     {formatDate(
                       source.last_indexed_at,
                       translateSources("notIndexedYet"),
                     )}
-                  </SourceDetail>
+                  </AdminListDetail>
                   {source.source_type === "url" && (
-                    <SourceDetail label={translateSources("nextCrawlLabel")}>
+                    <AdminListDetail label={translateSources("nextCrawlLabel")}>
                       {formatDate(
                         source.next_crawl_at,
                         translateSources("noNextCrawl"),
                       )}
-                    </SourceDetail>
+                    </AdminListDetail>
                   )}
                   {/* Text, not a link: the page of an address can change, so
                       nobody opens it from here by mistake. */}
                   {source.source_url !== null && (
-                    <SourceDetail
+                    <AdminListDetail
                       label={translateSources("addressLabel")}
                       isWide
                     >
                       {source.source_url}
-                    </SourceDetail>
+                    </AdminListDetail>
                   )}
                 </dl>
                 <SourceSearchNote source={source} currentTime={receivedAt} />

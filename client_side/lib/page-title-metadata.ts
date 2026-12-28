@@ -8,8 +8,11 @@ import { getTranslations } from "next-intl/server";
 
 /** The message groups whose `title` is the title of a page. */
 export type PageTitleMessageGroup =
+  | "adminAuditLog"
   | "adminAuthorities"
+  | "adminBilling"
   | "adminKnowledgeSources"
+  | "adminUsers"
   | "completeProfile"
   | "dashboard"
   | "letterHistory"

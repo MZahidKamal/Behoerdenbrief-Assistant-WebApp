@@ -4,7 +4,7 @@
  * real servers, because the proof is the request that arrived, not the one
  * that the browser started.
  */
-import type { Page } from "@playwright/test";
+import type { Page, Request } from "@playwright/test";
 
 import bengaliMessages from "@/messages/bn.json";
 import englishMessages from "@/messages/en.json";
@@ -24,6 +24,7 @@ import {
   type LocalServer,
   type RealServers,
 } from "@/tests/e2e/support/real-servers";
+import { buildAdminListPage, buildAdminUser } from "@/tests/support/admin-lists";
 import { buildSubscriptionOverview } from "@/tests/support/subscription-overview";
 
 const logoutPath = "/auth/v1/logout";
@@ -45,6 +46,20 @@ function collectLoginPageLoads(page: Page): string[] {
     }
   });
   return loginPageLoads;
+}
+
+/**
+ * Wait until the app asks for the login page. This is the end of its own 3
+ * seconds; the time that the login page needs to load comes after it and has
+ * its own limit (MEMORY K-125). Call it before the click on "Log out".
+ */
+function waitForLoginPageRequest(page: Page): Promise<Request> {
+  return page.waitForRequest(
+    (request) =>
+      request.isNavigationRequest() &&
+      new URL(request.url()).pathname === "/login",
+    { timeout: 5000 },
+  );
 }
 
 /** Set the answers for a logged-in user on the home and profile page. */
@@ -226,19 +241,25 @@ test("test_silent_auth_server_opens_the_login_page_after_three_seconds", async (
   const logoutButton = await openPageWithLogoutButton(page, "/dashboard");
   servers.auth.silentPath = logoutPath;
 
+  // The 3 seconds of the app: from the click to the request of the page.
   const clickedAt = Date.now();
+  const loginPageRequest = waitForLoginPageRequest(page);
   await logoutButton.click();
-  await page.waitForURL("/login", { waitUntil: "commit" });
+  await loginPageRequest;
   const waitedTime = Date.now() - clickedAt;
-
   expect(waitedTime).toBeGreaterThan(2900);
-  expect(waitedTime).toBeLessThan(6000);
+  expect(waitedTime).toBeLessThan(5000);
+
+  // The login page itself, with its own time to load.
+  await expect(page).toHaveURL("/login");
+  await expect(page.getByLabel(englishMessages.login.emailLabel)).toBeVisible();
 });
 
 for (const [area, path, locale] of [
   ["user", "/profile", "en"],
   ["user", "/profile", "bn"],
   ["admin", "/admin/authorities", "en"],
+  ["admin_users", "/admin/users", "en"],
 ] as const) {
   test(`test_no_${area}_content_shows_while_the_logout_waits_in_${locale}`, async ({
     page,
@@ -246,6 +267,10 @@ for (const [area, path, locale] of [
   }) => {
     const messages = locale === "en" ? englishMessages : bengaliMessages;
     answerForAdmin(servers, { status: 200, body: { items: [] } });
+    servers.api.answers["GET /api/v1/admin/users"] = {
+      status: 200,
+      body: buildAdminListPage([buildAdminUser(1)]),
+    };
     await setLocaleCookie(page, locale);
     await startLoggedIn(page, {
       assuranceLevel: "aal2",
@@ -262,8 +287,12 @@ for (const [area, path, locale] of [
     } else {
       await expect(page.locator("[data-slot='admin-page']")).toBeVisible();
     }
+    if (area === "admin_users") {
+      await expect(main).toContainText("person1@example.test");
+    }
     servers.auth.silentPath = logoutPath;
 
+    const loginPageRequest = waitForLoginPageRequest(page);
     await page.getByRole("button", { name: messages.logout.button }).click();
 
     // The text stands alone in the page until the login page loads.
@@ -272,6 +301,9 @@ for (const [area, path, locale] of [
     });
     await expect(contentBefore).toHaveCount(0);
     expect(new URL(page.url()).pathname).toBe(path);
+
+    // The 3 seconds of the app first, then the loading of the login page.
+    await loginPageRequest;
     await expect(page).toHaveURL("/login");
   });
 }

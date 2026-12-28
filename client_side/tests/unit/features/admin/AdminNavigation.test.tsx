@@ -73,12 +73,29 @@ describe("AdminNavigation", () => {
     // Act
     renderAdminNavigation("/admin/authorities");
 
-    // Assert: the two page links and the back link, nothing else.
+    // Assert: the five page links and the back link, nothing else.
     expect(getLink(adminNavigationTexts.authoritiesLink).getAttribute("href")).toBe(
       "/admin/authorities",
     );
-    expect(screen.getAllByRole("link")).toHaveLength(3);
+    expect(screen.getAllByRole("link")).toHaveLength(6);
   });
+
+  it.each([
+    ["/admin/users", adminNavigationTexts.usersLink],
+    ["/admin/billing", adminNavigationTexts.billingLink],
+    ["/admin/audit-log", adminNavigationTexts.auditLogLink],
+  ])(
+    "test_render_admin_navigation_links_to_%s_and_marks_it",
+    (path, linkText) => {
+      // Act
+      renderAdminNavigation(path);
+
+      // Assert
+      const link = getLink(linkText);
+      expect(link.getAttribute("href")).toBe(path);
+      expect(link.getAttribute("aria-current")).toBe("page");
+    },
+  );
 
   it("test_render_admin_navigation_links_to_sources_page_and_marks_it", () => {
     // Act

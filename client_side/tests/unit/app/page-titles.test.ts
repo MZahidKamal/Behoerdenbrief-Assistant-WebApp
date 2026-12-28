@@ -16,8 +16,11 @@ import { generateMetadata as generateLettersMetadata } from "@/app/(user)/letter
 import { generateMetadata as generateProfileMetadata } from "@/app/(user)/profile/page";
 import { generateMetadata as generateSubscriptionMetadata } from "@/app/(user)/subscription/page";
 import { generateMetadata as generateUploadMetadata } from "@/app/(user)/upload/page";
+import { generateMetadata as generateAuditLogMetadata } from "@/app/admin/audit-log/page";
 import { generateMetadata as generateAuthoritiesMetadata } from "@/app/admin/authorities/page";
+import { generateMetadata as generateBillingMetadata } from "@/app/admin/billing/page";
 import { generateMetadata as generateSourcesMetadata } from "@/app/admin/sources/page";
+import { generateMetadata as generateUsersMetadata } from "@/app/admin/users/page";
 import type { SupportedLocale } from "@/i18n/locale-settings";
 import type { PageTitleMessageGroup } from "@/lib/page-title-metadata";
 import bengaliMessages from "@/messages/bn.json";
@@ -59,6 +62,9 @@ describe("generateMetadata of the pages", () => {
     ["letterUpload", generateUploadMetadata],
     ["adminAuthorities", generateAuthoritiesMetadata],
     ["adminKnowledgeSources", generateSourcesMetadata],
+    ["adminUsers", generateUsersMetadata],
+    ["adminBilling", generateBillingMetadata],
+    ["adminAuditLog", generateAuditLogMetadata],
   ] as const)(
     "test_generate_metadata_returns_title_of_%s_in_both_languages",
     async (messageGroup, generateMetadata) => {

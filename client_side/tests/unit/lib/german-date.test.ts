@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import {
   formatIsoDateAsGermanDate,
   formatTimeStampAsGermanDate,
+  formatTimeStampAsGermanDateAndTime,
 } from "@/lib/german-date";
 
 describe("formatIsoDateAsGermanDate", () => {
@@ -26,5 +27,16 @@ describe("formatTimeStampAsGermanDate", () => {
     ["2026-07-18T22:00:00Z", "19.07.2026"],
   ])("test_time_stamp_%s_is_the_berlin_day_%s", (timeStamp, germanDate) => {
     expect(formatTimeStampAsGermanDate(timeStamp)).toBe(germanDate);
+  });
+});
+
+describe("formatTimeStampAsGermanDateAndTime", () => {
+  it.each([
+    ["2026-12-18T08:05:07Z", "18.12.2026, 09:05:07"],
+    // Midnight in Berlin is 00, not 24, and already the next day.
+    ["2026-12-18T23:00:00Z", "19.12.2026, 00:00:00"],
+    ["2026-07-18T12:30:59Z", "18.07.2026, 14:30:59"],
+  ])("test_time_stamp_%s_is_the_berlin_time_%s", (timeStamp, germanTime) => {
+    expect(formatTimeStampAsGermanDateAndTime(timeStamp)).toBe(germanTime);
   });
 });

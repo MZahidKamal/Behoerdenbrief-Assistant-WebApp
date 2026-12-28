@@ -157,6 +157,7 @@ class AdminAuditLogResponse(BaseModel):
 
     Attributes:
         id: The entry.
+        admin_user_id: The admin who acted, as the filter of the list needs it.
         admin_customer_number: The number of the admin who acted.
         action_type: What the admin did.
         target_table: The changed or viewed table.
@@ -167,6 +168,7 @@ class AdminAuditLogResponse(BaseModel):
     """
 
     id: UUID
+    admin_user_id: UUID
     admin_customer_number: str
     action_type: AdminAuditActionType
     target_table: str

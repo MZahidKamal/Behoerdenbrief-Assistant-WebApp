@@ -1347,6 +1347,7 @@ export interface components {
          *
          *     Attributes:
          *         id: The entry.
+         *         admin_user_id: The admin who acted, as the filter of the list needs it.
          *         admin_customer_number: The number of the admin who acted.
          *         action_type: What the admin did.
          *         target_table: The changed or viewed table.
@@ -1361,6 +1362,11 @@ export interface components {
              * Format: uuid
              */
             id: string;
+            /**
+             * Admin User Id
+             * Format: uuid
+             */
+            admin_user_id: string;
             /** Admin Customer Number */
             admin_customer_number: string;
             action_type: components["schemas"]["AdminAuditActionType"];

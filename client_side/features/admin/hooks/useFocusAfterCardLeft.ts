@@ -2,17 +2,16 @@
 
 import { useEffect, useRef, type FocusEvent } from "react";
 
-import { knowledgeSourcesTitleId } from "@/features/admin/hooks/useKnowledgeSourceForms";
-
 /**
  * Move the focus to the page title when a new list took away the card that
  * had it, for example because its status no longer fits the filter. Without
  * this the focus would be lost. A focus that is still somewhere never moves.
  *
  * @param shownList - The shown list; a new value means a new list.
+ * @param pageTitleId - The id of the page title, which can take the focus.
  * @returns The handlers for the element around the list.
  */
-export function useFocusAfterCardLeft(shownList: unknown) {
+export function useFocusAfterCardLeft(shownList: unknown, pageTitleId: string) {
   const focusedElementRef = useRef<Element | null>(null);
 
   useEffect(() => {
@@ -22,9 +21,9 @@ export function useFocusAfterCardLeft(shownList: unknown) {
       !focusedElement.isConnected &&
       document.activeElement === document.body
     ) {
-      document.getElementById(knowledgeSourcesTitleId)?.focus();
+      document.getElementById(pageTitleId)?.focus();
     }
-  }, [shownList]);
+  }, [shownList, pageTitleId]);
 
   return {
     onFocus: (event: FocusEvent) => {

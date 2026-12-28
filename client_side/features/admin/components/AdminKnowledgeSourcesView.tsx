@@ -93,7 +93,10 @@ export function AdminKnowledgeSourcesView() {
   const pageCount = Math.max(sourcePage?.total_pages ?? 1, 1);
   const isFiltered =
     filters.authorityId !== null || filters.indexingStatus !== null;
-  const focusHandlers = useFocusAfterCardLeft(sourcePage);
+  const focusHandlers = useFocusAfterCardLeft(
+    sourcePage,
+    knowledgeSourcesTitleId,
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-6" {...focusHandlers}>

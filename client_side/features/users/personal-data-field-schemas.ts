@@ -6,6 +6,7 @@
  */
 import { z } from "zod";
 
+import { readGermanDate } from "@/lib/german-date-input";
 import {
   countCharacters,
   createTrimmedTextSchema,
@@ -22,9 +23,6 @@ export const MAXIMUM_ADDRESS_LINE_CHARACTERS = 100;
 
 /** Most characters of the city. */
 export const MAXIMUM_CITY_CHARACTERS = 50;
-
-// A date of birth as the user types it: DD.MM.YYYY with ASCII digits.
-const germanDatePattern = /^([0-9]{2})\.([0-9]{2})\.([0-9]{4})$/;
 
 // A German postal code: exactly 5 ASCII digits, like the server.
 const germanPostalCodePattern = /^[0-9]{5}$/;
@@ -47,8 +45,12 @@ const allowedNameSigns = new Set([
 const latinScriptCharacterPattern = /^\p{Script=Latin}$/u;
 const letterCharacterPattern = /^\p{Letter}$/u;
 
-// Days of each month in a year that is not a leap year.
-const daysInMonths = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+// The field error code of a typed date that is no day.
+const dateReadingErrorCodes = {
+  empty: "required",
+  invalidFormat: "invalid_format",
+  invalidDate: "invalid_date",
+} as const;
 
 /** Check that one character is a letter of the Latin script. */
 function isLatinLetter(character: string): boolean {
@@ -70,21 +72,6 @@ function isAllowedName(name: string): boolean {
       (character) => isLatinLetter(character) || allowedNameSigns.has(character),
     ) && nameCharacters.some(isLatinLetter)
   );
-}
-
-/** Check that a year is a leap year in the Gregorian calendar. */
-function isLeapYear(year: number): boolean {
-  return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
-}
-
-/** Check that a day exists, for example not 31.02. or year 0000. */
-function isExistingDate(year: number, month: number, day: number): boolean {
-  if (year < 1 || month < 1 || month > 12 || day < 1) {
-    return false;
-  }
-  const lastDayOfMonth =
-    month === 2 && isLeapYear(year) ? 29 : daysInMonths[month - 1];
-  return day <= lastDayOfMonth;
 }
 
 /**
@@ -134,29 +121,18 @@ export function createDateOfBirthSchema(todayInBerlin: string) {
     .string()
     .trim()
     .transform((dateText, context) => {
-      const dateMatch = germanDatePattern.exec(dateText);
-      if (dateText.length === 0 || dateMatch === null) {
+      const dateReading = readGermanDate(dateText);
+      if (dateReading.kind !== "date") {
         context.issues.push({
           code: "custom",
-          message: dateText.length === 0 ? "required" : "invalid_format",
-          input: dateText,
-        });
-        return z.NEVER;
-      }
-
-      const [, dayText, monthText, yearText] = dateMatch;
-      if (!isExistingDate(Number(yearText), Number(monthText), Number(dayText))) {
-        context.issues.push({
-          code: "custom",
-          message: "invalid_date",
+          message: dateReadingErrorCodes[dateReading.kind],
           input: dateText,
         });
         return z.NEVER;
       }
 
       // ISO texts of the same length sort like the dates they show.
-      const isoDateOfBirth = `${yearText}-${monthText}-${dayText}`;
-      if (isoDateOfBirth > latestAllowedDateOfBirth) {
+      if (dateReading.isoDate > latestAllowedDateOfBirth) {
         context.issues.push({
           code: "custom",
           message: "minimum_age_not_met",
@@ -164,7 +140,7 @@ export function createDateOfBirthSchema(todayInBerlin: string) {
         });
         return z.NEVER;
       }
-      return isoDateOfBirth;
+      return dateReading.isoDate;
     });
 }
 

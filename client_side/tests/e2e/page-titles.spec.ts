@@ -34,6 +34,9 @@ function getTitlesByPath(
     "/upload": messages.letterUpload.title,
     "/admin/authorities": messages.adminAuthorities.title,
     "/admin/sources": messages.adminKnowledgeSources.title,
+    "/admin/users": messages.adminUsers.title,
+    "/admin/billing": messages.adminBilling.title,
+    "/admin/audit-log": messages.adminAuditLog.title,
   };
 }
 

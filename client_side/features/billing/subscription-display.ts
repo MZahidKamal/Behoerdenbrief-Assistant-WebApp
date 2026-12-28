@@ -71,12 +71,13 @@ export type UsageNumbers = {
  * Give the badge of a subscription. A canceled plan stays `active` until its
  * period ends, so it gets its own text.
  *
- * @param subscription - The subscription of the API.
+ * @param subscription - The subscription of the API. The admin users list
+ *   knows only the status, so it gives null as the time of the cancellation.
  * @returns The look and the text key; a neutral text for a status that this
  *   version of the app does not know.
  */
 export function getSubscriptionStatusDisplay(
-  subscription: Subscription,
+  subscription: Pick<Subscription, "subscription_status" | "canceled_at">,
 ): SubscriptionStatusDisplay {
   switch (subscription.subscription_status) {
     case "trialing":
