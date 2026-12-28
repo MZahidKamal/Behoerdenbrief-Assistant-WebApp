@@ -778,6 +778,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/transactions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Transactions
+         * @description List the transactions of all users, the newest first (API_DESIGN §5.6).
+         *
+         *     Access: Admin. `from` and `to` are days in Berlin and count `started_at`. An
+         *     unknown authority gives an empty list. The answer has no user and no letter,
+         *     so this view writes no audit entry.
+         *
+         *     Args:
+         *         admin_user: The admin account; only the access check needs it.
+         *         database_session: The session of the request.
+         *         period: The days that the admin wants.
+         *         pagination: The page that the admin wants.
+         *         authority_id: Only transactions of this authority.
+         *
+         *     Returns:
+         *         One page of the transactions.
+         */
+        get: operations["list_transactions"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Users
+         * @description List the accounts, the newest first, and log the view (API_DESIGN §5.7).
+         *
+         *     Access: Admin. `search` finds a customer number or an email address by its
+         *     beginning, with 2 to 254 characters. Large and small letters are the same,
+         *     and an empty text is no search. Every page writes one audit entry without
+         *     the search text.
+         *
+         *     Args:
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *         pagination: The page that the admin wants.
+         *         clock: Decides whether a trial has ended.
+         *         encryption_keys: The keys that decrypt the names.
+         *         search: The beginning of a customer number or an email address.
+         *
+         *     Returns:
+         *         One page of the accounts.
+         */
+        get: operations["list_users"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List All Invoices
+         * @description List the invoices of all users and log the view (API_DESIGN §5.7).
+         *
+         *     Access: Admin. Drafts come first, then the newest invoice. `from` and `to`
+         *     are days in Berlin and count `issued_at`, so a draft without this date is
+         *     not in a list with a period. Every page writes one audit entry.
+         *
+         *     Args:
+         *         admin_user: The admin account; its id goes into the audit entry.
+         *         database_session: The session of the request.
+         *         period: The days that the admin wants.
+         *         pagination: The page that the admin wants.
+         *         invoice_status: Only invoices in this status.
+         *
+         *     Returns:
+         *         One page of the invoices.
+         */
+        get: operations["list_all_invoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/audit-logs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Audit Logs
+         * @description List the actions of all admins, the newest first (API_DESIGN §5.8).
+         *
+         *     Access: Admin. All filters together must fit an entry. `from` and `to` are
+         *     days in Berlin and count `created_at`. An unknown admin or table gives an
+         *     empty list. Reading the audit log writes no entry.
+         *
+         *     Args:
+         *         admin_user: The admin account; only the access check needs it.
+         *         database_session: The session of the request.
+         *         period: The days that the admin wants.
+         *         pagination: The page that the admin wants.
+         *         admin_user_id: Only actions of this admin.
+         *         target_table: Only actions on this table, at most 63 characters.
+         *         action_type: Only actions of this type.
+         *
+         *     Returns:
+         *         One page of the entries.
+         */
+        get: operations["list_audit_logs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/downloads/{download_token}": {
         parameters: {
             query?: never;
@@ -1153,6 +1293,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/billing/invoices": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Invoices
+         * @description Show the invoices of the user, the newest first (API_DESIGN §4.8).
+         *
+         *     Access: User, also with an incomplete profile or a read-only account. The
+         *     list has every status. A draft has no number and no date yet and comes
+         *     first.
+         *
+         *     Args:
+         *         current_user: The user who asks. Only invoices of this user are read.
+         *         database_session: The session of the request.
+         *         pagination: The page that the user wants.
+         *
+         *     Returns:
+         *         One page of the invoices.
+         */
+        get: operations["list_invoices"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1163,6 +1335,49 @@ export interface components {
          * @enum {string}
          */
         AccountStatus: "registered" | "verified" | "active" | "deleted" | "purged";
+        /**
+         * AdminAuditActionType
+         * @description What an admin did, as written to `admin_audit_logs` (DATA_MODEL §3.10).
+         * @enum {string}
+         */
+        AdminAuditActionType: "create" | "update" | "delete" | "view";
+        /**
+         * AdminAuditLogResponse
+         * @description One entry of the audit log.
+         *
+         *     Attributes:
+         *         id: The entry.
+         *         admin_customer_number: The number of the admin who acted.
+         *         action_type: What the admin did.
+         *         target_table: The changed or viewed table.
+         *         target_id: The changed or viewed row; `null` for the view of a list.
+         *         change_details: The changed fields with their old and new values;
+         *             `null` when nothing changed.
+         *         created_at: When it happened.
+         */
+        AdminAuditLogResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Admin Customer Number */
+            admin_customer_number: string;
+            action_type: components["schemas"]["AdminAuditActionType"];
+            /** Target Table */
+            target_table: string;
+            /** Target Id */
+            target_id: string | null;
+            /** Change Details */
+            change_details: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /**
          * AdminAuthorityListResponse
          * @description The body of `GET /api/v1/admin/authorities` (API_DESIGN §5.2).
@@ -1219,6 +1434,132 @@ export interface components {
              * Format: date-time
              */
             updated_at: string;
+        };
+        /**
+         * AdminInvoiceResponse
+         * @description One invoice of any user.
+         *
+         *     Attributes:
+         *         invoice_number: The number on the invoice; `null` for a draft.
+         *         customer_number: The number of the user.
+         *         amount_cents: The amount in cents.
+         *         currency: The currency of the amount.
+         *         invoice_status: The state of the invoice.
+         *         payment_method_type: Only the type, from the subscription of the
+         *             invoice; `null` when it is not known.
+         *         issued_at: When the invoice was issued; `null` for a draft.
+         *         paid_at: When it was paid; `null` when it is not paid.
+         */
+        AdminInvoiceResponse: {
+            /** Invoice Number */
+            invoice_number: string | null;
+            /** Customer Number */
+            customer_number: string;
+            /** Amount Cents */
+            amount_cents: number;
+            currency: components["schemas"]["Currency"];
+            invoice_status: components["schemas"]["InvoiceStatus"];
+            payment_method_type: components["schemas"]["PaymentMethodType"] | null;
+            /** Issued At */
+            issued_at: string | null;
+            /** Paid At */
+            paid_at: string | null;
+        };
+        /**
+         * AdminTransactionAuthorityResponse
+         * @description The authority of a transaction.
+         *
+         *     Attributes:
+         *         id: The authority id.
+         *         display_name: The name of the authority.
+         */
+        AdminTransactionAuthorityResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Display Name */
+            display_name: string;
+        };
+        /**
+         * AdminTransactionResponse
+         * @description One transaction, without its user and its letter.
+         *
+         *     Attributes:
+         *         transaction_number: The number that the user sees too.
+         *         authority: The authority; `null` when none is known.
+         *         transaction_status: The state of the transaction.
+         *         input_tokens: The tokens that the models read.
+         *         output_tokens: The tokens that the models wrote.
+         *         token_counts_complete: `false` when the count of a model call is
+         *             missing. Then the real numbers are higher.
+         *         started_at: When the work started.
+         *         completed_at: When it was completed; `null` before that.
+         */
+        AdminTransactionResponse: {
+            /** Transaction Number */
+            transaction_number: string;
+            authority: components["schemas"]["AdminTransactionAuthorityResponse"] | null;
+            transaction_status: components["schemas"]["TransactionStatus"];
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
+            /** Token Counts Complete */
+            token_counts_complete: boolean;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Completed At */
+            completed_at: string | null;
+        };
+        /**
+         * AdminUserResponse
+         * @description One account with its plan and its usage.
+         *
+         *     Attributes:
+         *         user_id: The account.
+         *         customer_number: The number that the user sees too.
+         *         email: The email address; `null` for a purged account.
+         *         first_name: The first name; `null` for a purged account.
+         *         last_name: The last name; `null` for a purged account.
+         *         account_status: The state of the account.
+         *         subscription_status: The status of the usable subscription, else of the
+         *             one with a failed payment, else of the one that ends last; `null`
+         *             only for a user who never had one. A trial that is over is
+         *             `expired`.
+         *         transaction_count: All transactions, in any status.
+         *         download_count: The locked reply versions of letters that still exist.
+         *         created_at: When the account was created.
+         */
+        AdminUserResponse: {
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+            /** Customer Number */
+            customer_number: string;
+            /** Email */
+            email: string | null;
+            /** First Name */
+            first_name: string | null;
+            /** Last Name */
+            last_name: string | null;
+            account_status: components["schemas"]["AccountStatus"];
+            subscription_status: components["schemas"]["SubscriptionStatus"] | null;
+            /** Transaction Count */
+            transaction_count: number;
+            /** Download Count */
+            download_count: number;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
         };
         /**
          * ApplicationSettingsResponse
@@ -1465,6 +1806,49 @@ export interface components {
          * @enum {string}
          */
         IndexingStatus: "pending" | "processing" | "indexed" | "failed";
+        /**
+         * InvoiceResponse
+         * @description One invoice of the user.
+         *
+         *     Attributes:
+         *         id: The invoice.
+         *         invoice_number: The number on the invoice; `null` for a draft.
+         *         amount_cents: The amount in cents.
+         *         currency: The currency of the amount.
+         *         invoice_status: The state of the invoice.
+         *         invoice_pdf_url: The link to the PDF; `null` for a draft.
+         *         hosted_invoice_url: The link to the page of the invoice; `null` for a
+         *             draft.
+         *         issued_at: When the invoice was issued; `null` for a draft.
+         *         paid_at: When it was paid; `null` when it is not paid.
+         */
+        InvoiceResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Invoice Number */
+            invoice_number: string | null;
+            /** Amount Cents */
+            amount_cents: number;
+            currency: components["schemas"]["Currency"];
+            invoice_status: components["schemas"]["InvoiceStatus"];
+            /** Invoice Pdf Url */
+            invoice_pdf_url: string | null;
+            /** Hosted Invoice Url */
+            hosted_invoice_url: string | null;
+            /** Issued At */
+            issued_at: string | null;
+            /** Paid At */
+            paid_at: string | null;
+        };
+        /**
+         * InvoiceStatus
+         * @description The state of an invoice, with the names of Stripe.
+         * @enum {string}
+         */
+        InvoiceStatus: "draft" | "open" | "paid" | "uncollectible" | "void";
         /**
          * KnowledgeSourceCreateRequest
          * @description The body of `POST /api/v1/admin/knowledge-sources` (API_DESIGN §5.3).
@@ -2050,6 +2434,71 @@ export interface components {
              */
             created_at: string;
         };
+        /** PaginatedResponse[AdminAuditLogResponse] */
+        PaginatedResponse_AdminAuditLogResponse_: {
+            /** Items */
+            items: components["schemas"]["AdminAuditLogResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Items */
+            total_items: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** PaginatedResponse[AdminInvoiceResponse] */
+        PaginatedResponse_AdminInvoiceResponse_: {
+            /** Items */
+            items: components["schemas"]["AdminInvoiceResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Items */
+            total_items: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** PaginatedResponse[AdminTransactionResponse] */
+        PaginatedResponse_AdminTransactionResponse_: {
+            /** Items */
+            items: components["schemas"]["AdminTransactionResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Items */
+            total_items: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** PaginatedResponse[AdminUserResponse] */
+        PaginatedResponse_AdminUserResponse_: {
+            /** Items */
+            items: components["schemas"]["AdminUserResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Items */
+            total_items: number;
+            /** Total Pages */
+            total_pages: number;
+        };
+        /** PaginatedResponse[InvoiceResponse] */
+        PaginatedResponse_InvoiceResponse_: {
+            /** Items */
+            items: components["schemas"]["InvoiceResponse"][];
+            /** Page */
+            page: number;
+            /** Page Size */
+            page_size: number;
+            /** Total Items */
+            total_items: number;
+            /** Total Pages */
+            total_pages: number;
+        };
         /** PaginatedResponse[KnowledgeSourceResponse] */
         PaginatedResponse_KnowledgeSourceResponse_: {
             /** Items */
@@ -2498,6 +2947,14 @@ export interface components {
          * @enum {string}
          */
         SubscriptionStatus: "trialing" | "active" | "past_due" | "canceled" | "expired";
+        /**
+         * TransactionStatus
+         * @description The state of a transaction (DATA_MODEL §3.4, §11).
+         *
+         *     A failed transaction does not count towards the monthly limit.
+         * @enum {string}
+         */
+        TransactionStatus: "started" | "completed" | "failed";
         /**
          * UsageResponse
          * @description The limit and the used letters of this month.
@@ -3389,6 +3846,146 @@ export interface operations {
             };
         };
     };
+    list_transactions: {
+        parameters: {
+            query?: {
+                authority_id?: string | null;
+                from?: string | null;
+                to?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_AdminTransactionResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users: {
+        parameters: {
+            query?: {
+                search?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_AdminUserResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_all_invoices: {
+        parameters: {
+            query?: {
+                invoice_status?: components["schemas"]["InvoiceStatus"] | null;
+                from?: string | null;
+                to?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_AdminInvoiceResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_audit_logs: {
+        parameters: {
+            query?: {
+                admin_user_id?: string | null;
+                target_table?: string | null;
+                action_type?: components["schemas"]["AdminAuditActionType"] | null;
+                from?: string | null;
+                to?: string | null;
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_AdminAuditLogResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     download_file: {
         parameters: {
             query?: never;
@@ -4156,6 +4753,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubscriptionOverviewResponse"];
+                };
+            };
+        };
+    };
+    list_invoices: {
+        parameters: {
+            query?: {
+                page?: number;
+                page_size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaginatedResponse_InvoiceResponse_"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

@@ -8,9 +8,10 @@ This module must never import another feature: `letters/service.py` calls
 `replies/service.py`, so an import from there would be a circle.
 """
 
+from collections.abc import Collection
 from uuid import UUID
 
-from sqlalchemy import ScalarSelect, select
+from sqlalchemy import ScalarSelect, Subquery, select
 
 from app.features.letters.models import Letter
 
@@ -30,4 +31,21 @@ def select_own_letter_id(letter_id: UUID, user_id: UUID) -> ScalarSelect[UUID]:
         select(Letter.id)
         .where(Letter.id == letter_id, Letter.user_id == user_id)
         .scalar_subquery()
+    )
+
+
+def select_letters_of_users(user_ids: Collection[UUID]) -> Subquery:
+    """Build the part of a query that gives the letters of several users.
+
+    Args:
+        user_ids: The accounts.
+
+    Returns:
+        A subquery with the columns `letter_id` and `user_id`, to count the
+        rows of another table for each user with one query.
+    """
+    return (
+        select(Letter.id.label("letter_id"), Letter.user_id)
+        .where(Letter.user_id.in_(user_ids))
+        .subquery()
     )

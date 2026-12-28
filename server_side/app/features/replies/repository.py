@@ -8,7 +8,7 @@ owner: a reply of another user is never even loaded (API_DESIGN §2.3).
 from collections.abc import Collection, Sequence
 from uuid import UUID
 
-from sqlalchemy import ScalarSelect, func, select
+from sqlalchemy import ScalarSelect, Subquery, func, select
 from sqlalchemy.dialects.postgresql import distinct_on
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -57,6 +57,30 @@ async def list_latest_versions(
         for letter_id, version_number, document_status in rows
         if version_number is not None
     }
+
+
+async def count_locked_versions_by_user(
+    database_session: AsyncSession, letters_of_users: Subquery
+) -> dict[UUID, int]:
+    """Count the locked reply versions of several users with one query.
+
+    Args:
+        database_session: The session to read with.
+        letters_of_users: The letters with their users, from
+            `letters/ownership_service.py`.
+
+    Returns:
+        The number by user id. A user without a locked version is missing.
+    """
+    letters = letters_of_users
+    rows = await database_session.execute(
+        select(letters.c.user_id, func.count())
+        .join(ReplyDocument, ReplyDocument.letter_id == letters.c.letter_id)
+        # Only a locked or sent version has a number, a draft has none.
+        .where(ReplyDocument.version_number.is_not(None))
+        .group_by(letters.c.user_id)
+    )
+    return {user_id: version_count for user_id, version_count in rows}
 
 
 async def find_reply_preview(

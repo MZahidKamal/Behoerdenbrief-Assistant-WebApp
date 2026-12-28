@@ -16,10 +16,12 @@ from app.core.date_and_time import (
     BERLIN_TIME_ZONE,
     CalendarMonth,
     SystemClock,
+    UtcPeriod,
     UtcTimeRange,
     convert_to_utc,
     get_berlin_calendar_day,
     get_berlin_calendar_month,
+    get_utc_period_of_berlin_days,
     get_utc_range_of_berlin_month,
 )
 from tests.support.fixed_clock import FixedClock
@@ -318,6 +320,64 @@ def test_get_utc_range_of_berlin_month_returns_utc_start_and_end_when_month_is_g
     assert time_range.start == expected_start
     assert time_range.end == expected_end
     assert time_range.end - time_range.start == timedelta(hours=expected_hours)
+
+
+@pytest.mark.parametrize(
+    ("first_day", "last_day", "expected_period"),
+    [
+        (None, None, UtcPeriod(start=None, end=None)),
+        # One summer day: Berlin is 2 hours before UTC.
+        (
+            date(2026, 7, 15),
+            date(2026, 7, 15),
+            UtcPeriod(
+                start=datetime(2026, 7, 14, 22, 0, tzinfo=UTC),
+                end=datetime(2026, 7, 15, 22, 0, tzinfo=UTC),
+            ),
+        ),
+        # The day with 23 hours and the day with 25 hours.
+        (
+            date(2026, 3, 29),
+            date(2026, 3, 29),
+            UtcPeriod(
+                start=datetime(2026, 3, 28, 23, 0, tzinfo=UTC),
+                end=datetime(2026, 3, 29, 22, 0, tzinfo=UTC),
+            ),
+        ),
+        (
+            date(2026, 10, 25),
+            date(2026, 10, 25),
+            UtcPeriod(
+                start=datetime(2026, 10, 24, 22, 0, tzinfo=UTC),
+                end=datetime(2026, 10, 25, 23, 0, tzinfo=UTC),
+            ),
+        ),
+        (
+            date(2026, 1, 1),
+            None,
+            UtcPeriod(start=datetime(2025, 12, 31, 23, 0, tzinfo=UTC), end=None),
+        ),
+        (
+            None,
+            date(2026, 12, 31),
+            UtcPeriod(start=None, end=datetime(2026, 12, 31, 23, 0, tzinfo=UTC)),
+        ),
+    ],
+    ids=["open", "summer", "23-hours", "25-hours", "only-first", "only-last"],
+)
+def test_get_utc_period_of_berlin_days_includes_both_days(
+    first_day: date | None, last_day: date | None, expected_period: UtcPeriod
+) -> None:
+    allure.dynamic.story("API_DESIGN §1.4")
+
+    assert get_utc_period_of_berlin_days(first_day, last_day) == expected_period
+
+
+def test_get_utc_period_of_berlin_days_raises_when_last_is_before_first() -> None:
+    allure.dynamic.story("API_DESIGN §1.4")
+
+    with pytest.raises(ValueError, match="must not be before"):
+        get_utc_period_of_berlin_days(date(2026, 5, 2), date(2026, 5, 1))
 
 
 def test_get_utc_range_of_berlin_month_includes_start_when_moment_is_at_start() -> None:

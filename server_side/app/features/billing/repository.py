@@ -1,5 +1,6 @@
 """Database queries of the `billing` feature (ARCHITECTURE §5)."""
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 from uuid import UUID
@@ -39,6 +40,17 @@ class SubscriptionWithPlan:
     transaction_limit: int
     limit_scope: str
     chat_message_limit_per_letter: int
+
+
+@dataclass(frozen=True, kw_only=True)
+class UserSubscription:
+    """Only the values that decide which subscription of a user counts."""
+
+    id: UUID
+    user_id: UUID
+    is_trial: bool
+    subscription_status: str
+    current_period_end: datetime
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -222,6 +234,30 @@ async def list_subscriptions_with_plan(
         .where(Subscription.user_id == user_id)
     )
     return [SubscriptionWithPlan(**row) for row in rows.mappings()]
+
+
+async def list_subscriptions_of_users(
+    database_session: AsyncSession, user_ids: Sequence[UUID]
+) -> list[UserSubscription]:
+    """Read all subscriptions of several users, in any status, with one query.
+
+    Args:
+        database_session: The session to read with.
+        user_ids: The accounts.
+
+    Returns:
+        The trial and the paid rows, in no fixed order.
+    """
+    rows = await database_session.execute(
+        select(
+            Subscription.id,
+            Subscription.user_id,
+            Subscription.is_trial,
+            Subscription.subscription_status,
+            Subscription.current_period_end,
+        ).where(Subscription.user_id.in_(user_ids))
+    )
+    return [UserSubscription(**row) for row in rows.mappings()]
 
 
 async def list_offered_plans(database_session: AsyncSession) -> list[OfferedPlan]:

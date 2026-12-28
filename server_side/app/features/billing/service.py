@@ -1,6 +1,7 @@
 """Plans, trials and subscriptions (ARCHITECTURE §7.6, §7.8)."""
 
 import logging
+from collections import defaultdict
 from collections.abc import Sequence
 from datetime import datetime, timedelta
 from uuid import UUID
@@ -11,7 +12,11 @@ from app.core.date_and_time import convert_to_utc
 from app.features.billing import repository
 from app.features.billing.constants import PlanType, SubscriptionStatus
 from app.features.billing.models import Plan
-from app.features.billing.repository import OfferedPlan, SubscriptionWithPlan
+from app.features.billing.repository import (
+    OfferedPlan,
+    SubscriptionWithPlan,
+    UserSubscription,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -107,19 +112,38 @@ async def get_current_subscription(
     subscriptions = await repository.list_subscriptions_with_plan(
         database_session, user_id
     )
-    return max(
-        (
-            subscription
-            for subscription in subscriptions
-            if _is_usable(subscription, now)
-        ),
-        key=lambda subscription: (
-            not subscription.is_trial,
-            subscription.current_period_end,
-            subscription.id,
-        ),
-        default=None,
-    )
+    return _choose_current_subscription(subscriptions, now)
+
+
+async def get_shown_subscription_statuses(
+    database_session: AsyncSession, user_ids: Sequence[UUID], now: datetime
+) -> dict[UUID, SubscriptionStatus | None]:
+    """Get the subscription status that an admin sees, for several users at once.
+
+    It needs one query for all users. The first match counts:
+
+    1. The usable subscription, by the rule of `get_current_subscription`.
+    2. The one whose payment failed, by the rule of `get_past_due_subscription`.
+    3. The one that ends last, then the one with the greatest id.
+
+    Args:
+        database_session: The session to read with.
+        user_ids: The accounts.
+        now: The current time, from the app clock.
+
+    Returns:
+        The status of each user; `None` for a user who never had a subscription.
+        A trial whose time is over is `expired`, also before the daily job.
+    """
+    subscriptions_by_user: dict[UUID, list[UserSubscription]] = defaultdict(list)
+    for subscription in await repository.list_subscriptions_of_users(
+        database_session, user_ids
+    ):
+        subscriptions_by_user[subscription.user_id].append(subscription)
+    return {
+        user_id: _choose_shown_status(subscriptions_by_user[user_id], now)
+        for user_id in user_ids
+    }
 
 
 async def is_account_read_only(
@@ -160,15 +184,7 @@ async def get_past_due_subscription(
     subscriptions = await repository.list_subscriptions_with_plan(
         database_session, user_id
     )
-    return max(
-        (
-            subscription
-            for subscription in subscriptions
-            if subscription.subscription_status == SubscriptionStatus.PAST_DUE
-        ),
-        key=lambda subscription: (subscription.current_period_end, subscription.id),
-        default=None,
-    )
+    return _choose_past_due_subscription(subscriptions)
 
 
 async def list_offered_plans(database_session: AsyncSession) -> list[OfferedPlan]:
@@ -199,7 +215,70 @@ async def expire_ended_trials(database_session: AsyncSession, now: datetime) -> 
     return await repository.expire_trials_that_ended(database_session, now)
 
 
-def _is_usable(subscription: SubscriptionWithPlan, now: datetime) -> bool:
+def _choose_current_subscription[
+    SubscriptionRow: (SubscriptionWithPlan, UserSubscription)
+](subscriptions: Sequence[SubscriptionRow], now: datetime) -> SubscriptionRow | None:
+    # The rule of `get_current_subscription`, for the rows of one user.
+    return max(
+        (
+            subscription
+            for subscription in subscriptions
+            if _is_usable(subscription, now)
+        ),
+        key=lambda subscription: (
+            not subscription.is_trial,
+            subscription.current_period_end,
+            subscription.id,
+        ),
+        default=None,
+    )
+
+
+def _choose_past_due_subscription[
+    SubscriptionRow: (SubscriptionWithPlan, UserSubscription)
+](subscriptions: Sequence[SubscriptionRow]) -> SubscriptionRow | None:
+    # The rule of `get_past_due_subscription`, for the rows of one user.
+    return _choose_last_ending_subscription(
+        [
+            subscription
+            for subscription in subscriptions
+            if subscription.subscription_status == SubscriptionStatus.PAST_DUE
+        ]
+    )
+
+
+def _choose_last_ending_subscription[
+    SubscriptionRow: (SubscriptionWithPlan, UserSubscription)
+](subscriptions: Sequence[SubscriptionRow]) -> SubscriptionRow | None:
+    return max(
+        subscriptions,
+        key=lambda subscription: (subscription.current_period_end, subscription.id),
+        default=None,
+    )
+
+
+def _choose_shown_status(
+    subscriptions: Sequence[UserSubscription], now: datetime
+) -> SubscriptionStatus | None:
+    # The rule of `get_shown_subscription_statuses`, for the rows of one user.
+    current_subscription = _choose_current_subscription(subscriptions, now)
+    if current_subscription is not None:
+        return SubscriptionStatus(current_subscription.subscription_status)
+
+    shown_subscription = _choose_past_due_subscription(
+        subscriptions
+    ) or _choose_last_ending_subscription(subscriptions)
+    if shown_subscription is None:
+        return None
+    # A trial that is not usable has ended: only the daily job is late.
+    if shown_subscription.subscription_status == SubscriptionStatus.TRIALING:
+        return SubscriptionStatus.EXPIRED
+    return SubscriptionStatus(shown_subscription.subscription_status)
+
+
+def _is_usable(
+    subscription: SubscriptionWithPlan | UserSubscription, now: datetime
+) -> bool:
     if subscription.is_trial:
         # The time counts, not only the status: the job that sets `expired`
         # runs once a day and can be late.

@@ -9,8 +9,14 @@ from fastapi import APIRouter, Depends
 
 from app.core.date_and_time import Clock
 from app.core.dependencies import CurrentUser, DatabaseSession, get_clock
-from app.features.billing import overview_service, service
+from app.core.pagination import (
+    PaginatedResponse,
+    PaginationParameters,
+    get_pagination_parameters,
+)
+from app.features.billing import invoice_service, overview_service, service
 from app.features.billing.schemas import (
+    InvoiceResponse,
     PlanListResponse,
     PlanResponse,
     SubscriptionOverviewResponse,
@@ -67,3 +73,36 @@ async def get_subscription(
         database_session, current_user.user.id, clock.now()
     )
     return SubscriptionOverviewResponse.model_validate(overview, from_attributes=True)
+
+
+@router.get("/invoices", operation_id="list_invoices")
+async def list_invoices(
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    pagination: Annotated[PaginationParameters, Depends(get_pagination_parameters)],
+) -> PaginatedResponse[InvoiceResponse]:
+    """Show the invoices of the user, the newest first (API_DESIGN §4.8).
+
+    Access: User, also with an incomplete profile or a read-only account. The
+    list has every status. A draft has no number and no date yet and comes
+    first.
+
+    Args:
+        current_user: The user who asks. Only invoices of this user are read.
+        database_session: The session of the request.
+        pagination: The page that the user wants.
+
+    Returns:
+        One page of the invoices.
+    """
+    invoices, total_items = await invoice_service.list_own_invoices(
+        database_session, current_user.user.id, pagination
+    )
+    return PaginatedResponse[InvoiceResponse].create(
+        items=[
+            InvoiceResponse.model_validate(invoice, from_attributes=True)
+            for invoice in invoices
+        ],
+        total_items=total_items,
+        pagination=pagination,
+    )
