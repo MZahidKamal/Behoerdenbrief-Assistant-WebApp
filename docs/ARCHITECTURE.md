@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.47
+**Document Version:** 1.48
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -848,7 +848,7 @@ Celery task takes the step's tools (StepTools) from tool_registry and passes the
 | Failed model calls | 3 are forgiven in all rounds together; the next one ends the loop. So one loop makes at most 6 + 3 = **9 paid model calls** |
 | Tools of one answer | The first 5 run, one after the other, in the order of the model. Each further one gets `invalid_tool_input`. So one loop runs at most **25 tools** |
 | Text of the tool results | 60,000 characters in all rounds together, errors included. When a round reaches it, the next round is the last one, without tools. No result is cut, so the last round can go above it (largest sum: RAG §7.8) |
-| The same call again | The same tool with the same input does not run again after a run that gave an output. The model gets a short result that it already has this answer. It is no error, takes one of the five places and leaves only a log line without the input. After an error, the call runs again |
+| The same call again | The same tool with the same input does not run again after a run that gave an output. The model gets a short result that it already has this answer. It is no error, takes one of the five places and leaves only a log line without the input. After an error, the call runs again. Only `update_reply_preview` runs again (MEMORY D-348) |
 | Time | 600 seconds for everything. A model call gets the smaller of its own limit and what is left. With less than 60 seconds, the next round is the last one, without tools. With less than 30 seconds, no round and no tool starts, and the loop ends with `llm_unavailable` |
 | Cost limit of the caller | Optional. The caller gives a function (`is_cost_limit_reached`), so the loop knows no limit and no prices. It is asked before every further round with tools, for at most 5 seconds. When the limit is reached, the next round is the last one, without tools. When the check itself fails, the loop writes a warning and treats the limit as reached (MEMORY D-346) |
 | With the retries of a task | 4 runs: 36 model calls and 100 tools. With all 6 starts of one background work: 54 and 150 |
@@ -1581,3 +1581,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-28 | 1.45 | §7.11: a chat answer is saved in its own transaction with a few tries, the usage limit of a letter with its checks and its largest excess; §8: which failed calls are free; §11.1: two optional settings; §4.1: `repeated_save.py`, `letter_usage_limit.py` (T-466, MEMORY D-346) |
 | 2026-12-28 | 1.46 | §7.11: a save takes at most 48 seconds, the run ends directly after the save, two known limits of dead connections (T-466, MEMORY D-346) |
 | 2026-12-28 | 1.47 | §3.2: Playwright image v1.66.1; §12.2: client image `node:26.15.1-trixie-slim` (MEMORY D-162) |
+| 2026-12-28 | 1.48 | §7.11: only `update_reply_preview` runs again when the model repeats a call (T-256, MEMORY D-348) |
