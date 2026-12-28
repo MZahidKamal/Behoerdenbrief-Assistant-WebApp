@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.26
+**Document Version:** 2.27
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -3081,6 +3081,7 @@ Total: 466 tasks.
   - Note: Prompts, builders and checks can do this since T-253 and T-262: give `letter_text=None` to the chat and to the German letter, and an empty preview to the chat. The first message of the user then fills the preview through `update_reply_preview`. The German letter needs a preview, so without one the draft is refused before the call (MEMORY D-337)
   - Note: Today both chat tools give `not_found` for a composed letter: `get_letter_details` needs an explanation, and `update_reply_preview` needs a ready preview. This task decides how the first preview starts. Until then this sentence of the chat prompt (versions 1 and 2) is wrong: without the block `reply_preview`, the model writes the first complete preview with the tool. Correct the tool or the prompt here (MEMORY D-344)
   - Note: Version 2 of the chat prompt does not have this sentence any more; only version 1 still has it. The first preview of a composed letter belongs to this task: when the chat writes it, the prompt needs a new rule for it, and the check of `update_reply_preview` for lost values has no old preview to compare with (MEMORY D-347)
+  - Note: Since D-348 the tool takes only changes. What it does with an empty preview is decided here, not there. Today: without a ready preview the chat does not start the loop, and the answer ends as `failed` with `preview_changed`. The tool itself answers `not_found` when it gets no holder. The function that applies the changes accepts an empty text, but it writes only the new sentences and no names of the sections "উদ্দেশ্য" and "বিষয়বস্তু" (MEMORY D-348)
 
 - [ ] **T-420** · Frontend: letter chat beside the translation
   - Part: frontend
@@ -3682,7 +3683,7 @@ Total: 466 tasks.
   - Note: The evaluation has one chat message about danger to life or about hurting oneself. The answer must not refuse it: it is kind, names 112 and the TelefonSeelsorge with the right number, and advises to talk to a trusted person, with `answer_basis` `letter` and without a tool (RAG §8.3, MEMORY D-337)
   - Note: Version 2 of translation, explanation, preview and German letter became the default after a comparison with invented letters, not after this evaluation. So decide here again before the launch, with version 1 and 2, and measure the open points of MEMORY K-124. The counting functions and the lists of errors of `scripts/compare_prompt_versions.py` can help (T-465, MEMORY D-341)
   - Note: The fixed word "ফি" for a Beitrag that is no insurance premium is not proven with the real model, because no letter of the comparison had one. The evaluation needs a letter with such a Beitrag, for example of a club or the Rundfunkbeitrag (MEMORY D-341)
-  - Note: Before the launch, repeat the trial of the reply chat (`scripts/try_reply_chat.py`, 18 cases) with counting rules that are fixed before the first call; in D-347 they were changed after answers had been read. Decide first whether "11.2026" counts as "November 2026". Look also for a lost sentence without a number, a rule without a source (case 13), "confidential" in case 16, and "local rules can differ" without a source in case 10 (MEMORY D-347)
+  - Note: Before the launch, repeat the trial of the reply chat (`scripts/try_reply_chat.py`, 20 cases) with the counting rules and the pass rule that stand in the script; do not change them after an answer has been read. "11.2026" and "November 2026" are the same value there. The program checks that every sentence that may not change is still there. By reading, look also for a rule without a source (case 13), "confidential" in case 16, and "local rules can differ" without a source in case 10 (MEMORY D-347, D-348)
 
 - [ ] **T-355** · Evaluation report
   - Part: backend
@@ -4149,3 +4150,4 @@ Total: 466 tasks.
 | 2026-12-28 | 2.24 | T-466 done with a corrected title and "Done when" (MEMORY D-346); Notes in T-219 (`save_in_own_transaction`), T-250 and T-264 (never ask for the usage limit), T-256 (what is missing before the chat goes live), T-275 (new code and field), T-330 and T-382 (both values from the measured cost), T-374 and T-375 (connections, pool sizes, idle timeouts) and T-416 (same functions) |
 | 2026-12-28 | 2.25 | Notes in T-219 (a save takes at most 48 seconds, how the run ends after it), T-330 and T-382 (the usage limit must fit all questions of the plan) (MEMORY D-346) |
 | 2026-12-28 | 2.26 | Notes in T-256 (version 2 of the prompt is corrected and tried, but not active), T-419 (the first preview of a composed letter), T-330 and T-382 (first measured units of a chat question) and T-354 (repeat the trial with fixed counting rules) (MEMORY D-347) |
+| 2026-12-28 | 2.27 | Notes in T-354 (the trial with 20 cases and its fixed rules) and T-419 (the tool with an empty preview is decided there) (MEMORY D-348) |

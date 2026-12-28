@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.48
+**Document Version:** 2.49
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -1707,6 +1707,24 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (all not chosen): activate with one known critical error; a third free correction of the prompt.
 - Details: RAG §7.1, §7.3, §7.8, §11; `letter_facts.py`, `tools.py` (`replies`), `scripts/try_reply_chat.py`, `test_lost_preview_values.py`, `test_answer_chat_message.py`; TASKS T-256, T-330, T-354, T-382, T-419; MEMORY D-337, D-341, D-344 – D-346
 
+#### D-348 · 2026-12-28 · T-256: the reply chat sends only changes of the preview, and our code applies them
+- State: built and tested with a scripted model; pending until the trial with the real model. Version 1 of the prompt does not fit the new tool, so this code is merged only together with version 2 as the active one. If the trial is not clean, nothing is switched.
+- Decision (reviewer): the model never sends the whole preview or the complete list of questions. It names the exact old text, and every sentence that it does not name stays word for word, by code and not by prompt.
+- Decision: an old sentence goes from border to border; a part of it, a missing one and one that stands there twice are refused. The dot of a date or an amount is no border.
+- Decision: all or nothing. One wrong change refuses the call, with its list, position and a fixed reason. It is a normal output and no new error code, so there is no migration.
+- Decision: the sections "উদ্দেশ্য" and "বিষয়বস্তু" never become empty, more than 10 open questions are refused and never cut, and our code writes the section "সংযুক্তি". One line is one attachment.
+- Decision (Q1): each tool states without a default whether it runs again when the model repeats the same call; only `update_reply_preview` does. A repeated change gets the reason "already there" and not "not found". The limits of the loop and the recording stay.
+- Decision (Q2): the chat service fills a holder with the letter id, the preview and the questions that the model got, new for each run of the loop. The tool reads only the holder, compares the letter with its scope and raises an error when they differ. The next call works on the result of the one before.
+- Decision: replace, remove, add, in this order, so a sentence can be moved in one call.
+- `find_lost_values` (D-347) now compares only a replaced sentence with its new one, and by meaning: one date in two spellings, and "নভেম্বর 2026" and "11.2026", are the same.
+- The provider schema of every tool has no reference and no default. Compared before and after: for the other tools only `title` is gone; no field became required, and the three public schemas are unchanged.
+- Prompt version 2 is corrected in place, because it was never active: the new input, what to do after each reason, no promise like "confidential" when there is danger to life, no statement about local rules without a source.
+- Pass rule of the trial, fixed before the first paid call: version 2, 20 cases, three rounds, 0 critical errors by program and by reading all 60 answers. Before it one round with all cases and at most one correction of the prompt. Limit 2.50 EUR for all runs. A counting rule that turns out to be wrong is reported, and its result still counts.
+- Tested without a real call: 25 of 25 mutations were caught, and random previews with random changes stay the same outside the named sentences.
+- Reason: Rules in the task prompt. In the trials of D-347 the model lost a value and a sentence when it wrote the whole preview again.
+- Alternatives (all not chosen): Q1: the rule of the loop stays and the chat saves the content of the holder; Q2: the holder starts empty and the first call reads the stored preview.
+- Details: RAG §7.1, §7.3, §7.8, §11; SECURITY §10a.1; `preview_changes.py`, `preview_change_forms.py`, `preview_sections.py`, `tools.py` (`replies`), `reply_preview_holder.py` (`core`), `scripts/try_reply_chat.py`, `scripts/reply_chat_cases.py`, `test_preview_changes.py`, `test_update_reply_preview_tool.py`, `test_answer_chat_message.py`; TASKS T-256, T-354, T-419; MEMORY D-337, D-343 – D-345, D-347
+
 ### 2.5 API (D-080 – D-089)
 
 #### D-080 · 2026-11-19 · API conventions
@@ -3158,3 +3176,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-28 | 2.46 | D-346: a save takes at most 48 seconds, the run ends directly after the save, how high the limit must be after T-330 (T-466) |
 | 2026-12-28 | 2.47 | D-347 (version 2 of the reply chat prompt is corrected and tried, but not active; `update_reply_preview` refuses a text that has lost a number, T-256) |
 | 2026-12-28 | 2.48 | D-162 (Dependabot updates #268, #269 and #270 in one pull request; `python-multipart` 0.0.36 in place of 0.0.37; a test compares every place of the Node.js and the Playwright version); K-125 (E2E tests of the waiting logout have too little time) |
+| 2026-12-28 | 2.49 | D-348 (the reply chat sends only changes of the preview and our code applies them; pending until the trial, T-256) |
