@@ -23,51 +23,24 @@ concurrency:
   cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
 
 jobs:
-  # Backend checks: lint, format, types and tests (RULES §1.5, §10).
-  backend:
+  # Backend checks: dependency audit, lint, format, types and progress view
+  # (RULES §1.5). No database and no Redis. Runs in parallel with the other
+  # jobs. The job `backend` below reports its result (MEMORY D-163).
+  backend-checks:
     runs-on: ubuntu-26.04
-    # 25 minutes: the suite has grown. On 2026-12-28 its 9,675 tests took 12:18
-    # minutes, and the whole job more than 15. This limit is meant for the time
-    # until the tests run in parallel jobs.
-    timeout-minutes: 25
-    # Redis for the tests of the rate limiter (T-079). The same image version
-    # as in docker-compose.yml. The runner is deleted after the job, so the
-    # container needs no password. The health check makes the job wait until
-    # Redis answers.
-    services:
-      redis:
-        image: redis:8.12.2-alpine
-        ports:
-          - 6379:6379
-        options: >-
-          --health-cmd "redis-cli ping"
-          --health-interval 5s
-          --health-timeout 3s
-          --health-retries 5
+    timeout-minutes: 10
     defaults:
       run:
         working-directory: server_side
     steps:
       # Get the code. The Git token is not stored on disk, because later
-      # steps do not need it.
+      # steps do not need it. The step has its own limit in every job: it
+      # needs some seconds, but on 2026-12-28 it once took 339.
       - name: Check out the code
+        timeout-minutes: 3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      # Linux takes the port of an outgoing connection from a range that also
-      # holds the local Supabase ports (supabase/config.toml: 54320 to 54329).
-      # Then the database cannot start on its port. A reserved port is never
-      # taken this way, but a program can still ask for it by its number:
-      # https://docs.kernel.org/networking/ip-sysctl.html
-      # Writing replaces the whole list, so ports that are already reserved are
-      # written again. The step runs early, before many connections are opened.
-      - name: Reserve the database ports
-        run: |
-          reserved_ports="$(sysctl -n net.ipv4.ip_local_reserved_ports)"
-          sudo sysctl -w \
-            "net.ipv4.ip_local_reserved_ports=${reserved_ports:+$reserved_ports,}54320-54329"
-          sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports
 
       # Install uv and Python with the same versions as server_side/Dockerfile.
       # The uv cache is keyed on the lock file, so a new lock file gets a new cache.
@@ -114,6 +87,70 @@ jobs:
       - name: Check the task progress view
         run: uv run --no-sync python scripts/update_task_progress.py --check
 
+  # All backend tests (RULES §10), split into three shards that run at the same
+  # time (MEMORY D-163). Each shard has its own runner, so also its own database
+  # and its own Redis.
+  backend-tests:
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    strategy:
+      # A failed shard does not cancel the others, so one run shows every
+      # failed test.
+      fail-fast: false
+      matrix:
+        # Always 1, 2, 3 … without a gap. This list is the only place with the
+        # number of shards: `strategy.job-total` below is its length.
+        shard: [1, 2, 3]
+    # Redis for the tests of the rate limiter (T-079). The same image version
+    # as in docker-compose.yml. The runner is deleted after the job, so the
+    # container needs no password. The health check makes the job wait until
+    # Redis answers.
+    services:
+      redis:
+        image: redis:8.12.2-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 5
+    defaults:
+      run:
+        working-directory: server_side
+    steps:
+      # The same setup as in the job backend-checks.
+      - name: Check out the code
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Linux takes the port of an outgoing connection from a range that also
+      # holds the local Supabase ports (supabase/config.toml: 54320 to 54329).
+      # Then the database cannot start on its port. A reserved port is never
+      # taken this way, but a program can still ask for it by its number:
+      # https://docs.kernel.org/networking/ip-sysctl.html
+      # Writing replaces the whole list, so ports that are already reserved are
+      # written again. The step runs early, before many connections are opened.
+      - name: Reserve the database ports
+        run: |
+          reserved_ports="$(sysctl -n net.ipv4.ip_local_reserved_ports)"
+          sudo sysctl -w \
+            "net.ipv4.ip_local_reserved_ports=${reserved_ports:+$reserved_ports,}54320-54329"
+          sysctl net.ipv4.ip_local_port_range net.ipv4.ip_local_reserved_ports
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.6"
+          python-version: "3.14.10"
+          enable-cache: true
+          cache-dependency-glob: server_side/uv.lock
+
+      - name: Install dependencies
+        run: uv sync --locked
+
       # Install the Supabase CLI with the same version as the README
       # (MEMORY D-117). CI needs no Supabase secret (MEMORY D-116).
       - name: Set up the Supabase CLI
@@ -136,32 +173,122 @@ jobs:
           psql -U postgres
           -c "CREATE DATABASE behoerdenbrief_assistant_webapp_testdb;"
 
-      # All backend tests in one run, so coverage counts all of them.
-      # Below 80 % line coverage the step fails (RULES §10.1).
+      # The test files of this shard (tests/support/suite_shards.py). One shard
+      # runs only a part of the app, so the coverage limit is 0 here; the job
+      # `backend` checks it for all shards together.
+      # The coverage file has a name without a dot at the start, because the
+      # upload leaves out hidden files.
       # TEST_DATABASE_URL is not a secret: `postgres:postgres` is the public
       # default of the local Supabase, and the runner is deleted after the job.
       # TEST_REDIS_URL names database 15 of the Redis container above. The app
       # itself gets an invented address from tests/conftest.py.
       # All other settings are dummy values from tests/conftest.py.
-      - name: Run tests with coverage
+      - name: Run the tests of the shard
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:54322/behoerdenbrief_assistant_webapp_testdb
           TEST_REDIS_URL: redis://127.0.0.1:6379/15
-        run: >-
-          uv run --no-sync pytest
-          --cov=app --cov-fail-under=80
-          --alluredir=allure-results
+          COVERAGE_FILE: shard-result/coverage-shard-${{ matrix.shard }}
+        run: |
+          mkdir shard-result
+          uv run --no-sync pytest \
+            --shard=${{ matrix.shard }}/${{ strategy.job-total }} \
+            --shard-result-folder=shard-result \
+            --cov=app --cov-fail-under=0 --cov-report= \
+            --alluredir=allure-results
 
       # Keep the Allure results also when tests fail; then they help most.
+      # Each shard needs its own name, because an artifact name can be used only
+      # once per run. How to make one report of all: ARCHITECTURE §13.3.
       # The path counts from the repository root, not from server_side.
       - name: Upload Allure results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: allure-results
+          name: allure-results-${{ matrix.shard }}
           path: server_side/allure-results
           retention-days: 14
           if-no-files-found: warn
+
+      # The list of the tests and the coverage file for the job `backend`.
+      - name: Upload the result of the shard
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: backend-shard-${{ matrix.shard }}
+          path: server_side/shard-result
+          retention-days: 14
+          if-no-files-found: error
+
+  # The required check of the ruleset `main` for all backend jobs
+  # (MEMORY D-154, D-163). It is green only if every job in `needs` ended with
+  # exactly `success`, if the shards together have run every test exactly once,
+  # and if their coverage together is high enough.
+  # `if: always()` is needed: without it GitHub skips this job when a job in
+  # `needs` fails, and a skipped job counts as passed for a required check, so
+  # a red pull request could be merged.
+  # A new backend job goes into `needs` and into the first step below.
+  backend:
+    needs: [backend-checks, backend-tests]
+    if: always()
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    steps:
+      - name: Check the results of the backend jobs
+        env:
+          BACKEND_CHECKS_RESULT: ${{ needs.backend-checks.result }}
+          BACKEND_TESTS_RESULT: ${{ needs.backend-tests.result }}
+        run: |
+          echo "backend-checks: $BACKEND_CHECKS_RESULT"
+          echo "backend-tests: $BACKEND_TESTS_RESULT"
+          if [ "$BACKEND_CHECKS_RESULT" != "success" ] || [ "$BACKEND_TESTS_RESULT" != "success" ]; then
+            echo "::error::A backend job did not end with success."
+            exit 1
+          fi
+
+      # The same setup as in the job backend-checks.
+      - name: Check out the code
+        timeout-minutes: 3
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv and Python
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.13.6"
+          python-version: "3.14.10"
+          enable-cache: true
+          cache-dependency-glob: server_side/uv.lock
+
+      - name: Install dependencies
+        working-directory: server_side
+        run: uv sync --locked
+
+      # The files of all shards go into one folder. Artifacts of the same run
+      # need no token and no other permission.
+      - name: Download the results of the shards
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: backend-shard-*
+          path: ${{ runner.temp }}/shard-results
+          merge-multiple: true
+
+      # Green shards are not enough: a test that is in no shard fails nowhere.
+      # The last line shows the number of all tests.
+      - name: Check that every test has run once
+        working-directory: server_side
+        run: uv run --no-sync python scripts/check_test_shards.py "$RUNNER_TEMP/shard-results"
+
+      # Below 80 % line coverage the step fails (RULES §10.1). Each result file
+      # names its coverage file, so a missing one fails the step too.
+      - name: Check the coverage of all tests
+        working-directory: server_side
+        run: |
+          coverage_files=()
+          for result_file in "$RUNNER_TEMP"/shard-results/shard-*.json; do
+            coverage_files+=("${result_file%/*}/coverage-$(basename "$result_file" .json)")
+          done
+          uv run --no-sync coverage combine "${coverage_files[@]}"
+          uv run --no-sync coverage report --skip-covered --fail-under=80
 
   # Frontend checks: dependency audit, lint, types, unit tests with coverage,
   # production build and API types in sync (RULES §1.5, §10.1,
@@ -177,6 +304,7 @@ jobs:
       # Get the code. The Git token is not stored on disk, because later
       # steps do not need it.
       - name: Check out the code
+        timeout-minutes: 3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -279,25 +407,26 @@ jobs:
           fi
 
   # E2E tests with mocked services (RULES §1.5, MEMORY D-158), split into
-  # three shards that run at the same time (MEMORY D-325). Each shard makes
-  # its own build and runs a third of the tests.
+  # four shards that run at the same time (MEMORY D-325, D-163). Each shard
+  # makes its own build and runs a quarter of the tests.
   frontend-e2e:
     runs-on: ubuntu-26.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     strategy:
       # A failed shard does not cancel the others, so one run shows every
       # failed test.
       fail-fast: false
       matrix:
-        # The highest number is also the total in --shard below: change both
-        # together.
-        shard: [1, 2, 3]
+        # Always 1, 2, 3 … without a gap. This list is the only place with the
+        # number of shards: `strategy.job-total` below is its length.
+        shard: [1, 2, 3, 4]
     defaults:
       run:
         working-directory: client_side
     steps:
       # The same setup as in the job frontend-checks.
       - name: Check out the code
+        timeout-minutes: 3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -340,7 +469,7 @@ jobs:
       # (D-151).
       - name: Run E2E tests (Playwright)
         id: end-to-end-tests
-        run: npm run test:e2e -- --shard=${{ matrix.shard }}/3
+        run: npm run test:e2e -- --shard=${{ matrix.shard }}/${{ strategy.job-total }}
 
       # Only when the E2E tests failed: the HTML report and the screenshots
       # and traces of the failed tests. Each shard needs its own name, because
@@ -394,6 +523,7 @@ jobs:
         working-directory: client_side
     steps:
       - name: Check out the code
+        timeout-minutes: 3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -478,6 +608,7 @@ jobs:
         working-directory: server_side
     steps:
       - name: Check out the code
+        timeout-minutes: 3
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
