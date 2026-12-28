@@ -1,7 +1,7 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.56
+**Document Version:** 0.57
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -254,10 +254,10 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 | S-18 Knowledge sources | `/admin/sources` | yes | planned: design only when the developer asks | `docs/design/S-18/` | Built as a basic page (T-199 to T-201, MEMORY D-326, D-352): a settings card, cards in place of the table with "Index again" and "Delete" (`ConfirmDialog`), two filters, page buttons, and three forms in place of the list ("Add source", "Edit", "Replace file"). Uses the new basic form parts of §7.3 |
 | S-19 Plans | `/admin/plans` | planned | planned: design only when the developer asks | `docs/design/S-19/` | |
 | S-20 Usage | `/admin/usage` | planned | planned: design only when the developer asks | `docs/design/S-20/` | |
-| S-21 Users | `/admin/users` | planned | planned: design only when the developer asks | `docs/design/S-21/` | |
-| S-22 Billing | `/admin/billing` | planned | planned: design only when the developer asks | `docs/design/S-22/` | |
+| S-21 Users | `/admin/users` | yes | planned: design only when the developer asks | `docs/design/S-21/` | Built as a basic page (T-333, MEMORY D-353): a search field with a button, and a card for each account with its labels, values and two badges |
+| S-22 Billing | `/admin/billing` | yes | planned: design only when the developer asks | `docs/design/S-22/` | Built as a basic page (T-333, MEMORY D-353): a filter form (status, first and last day as text fields, "Apply filters", "Clear filters") and a card for each invoice |
 | S-23 MCP access tokens | `/admin/mcp-tokens` | planned | planned: design only when the developer asks | `docs/design/S-23/` | |
-| S-24 Audit log | `/admin/audit-log` | planned | planned: design only when the developer asks | `docs/design/S-24/` | |
+| S-24 Audit log | `/admin/audit-log` | yes | planned: design only when the developer asks | `docs/design/S-24/` | Built as a basic page (T-334, MEMORY D-353): the filter form of S-22 with action and table, and a card for each entry with "Details" (old and new value of each field) and "Only this admin" |
 | S-26 Account deleted | `/account-deleted` | planned | planned: design only when the developer asks | `docs/design/S-26/` | |
 
 Design status values: Not started · In design · Approved vX.Y · Partly implemented vX.Y (task ids) · Implemented vX.Y. "Approved vX.Y (built: vA.B)" means that a newer version is approved and the app still shows vA.B.
@@ -799,3 +799,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-26 | 0.54 | §7: the text of the error `pdf_not_readable` for S-18 (TASKS T-184, MEMORY D-330) |
 | 2026-12-26 | 0.55 | §6 row S-18: completely built as a basic page, with the shared `ConfirmDialog` (TASKS T-201, MEMORY D-352) |
 | 2026-12-28 | 0.56 | §3.1: versions of Next.js (16.5.3), next-intl (4.17.4), Base UI (1.10.0) and lucide-react (1.94.0) (MEMORY D-162) |
+| 2026-12-28 | 0.57 | §6 rows S-21, S-22 and S-24: built as basic pages (TASKS T-333, T-334, MEMORY D-353) |

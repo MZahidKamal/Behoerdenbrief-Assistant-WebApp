@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.62
+**Document Version:** 0.63
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -1491,6 +1491,7 @@ AI cost is shown as tokens; turning tokens into euros is not part of the API.
 ```json
 {
   "id": "al1…",
+  "admin_user_id": "u1…",
   "admin_customer_number": "C-000001",
   "action_type": "update",
   "target_table": "plans",
@@ -1500,7 +1501,7 @@ AI cost is shown as tokens; turning tokens into euros is not part of the API.
 }
 ```
 
-All filters together must fit an entry. The period counts `created_at`; the newest entry is first. `action_type` is `create`, `update`, `delete` or `view`. `target_table` has at most 63 characters; an unknown table or admin gives an empty list. `target_id` and `change_details` are `null` for a `view` of a list. Reading the audit log is not itself logged.
+`admin_user_id` is the admin who acted; the page sends it back as the filter of the same name. All filters together must fit an entry. The period counts `created_at`; the newest entry is first. `action_type` is `create`, `update`, `delete` or `view`. `target_table` has at most 63 characters; an unknown table or admin gives an empty list. `target_id` and `change_details` are `null` for a `view` of a list. Reading the audit log is not itself logged.
 
 ### 5.9 MCP access tokens
 
@@ -1634,3 +1635,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-27 | 0.60 | §4.6: `error_code` of a chat answer, order of the checks of a question, how its length is counted, which answer can be tried again and its `404`; §3.4: new code `preview_changed`; the task is `answer_chat_message` (T-255 – T-258, MEMORY D-345) |
 | 2026-12-28 | 0.61 | §3.4, §4.6: usage limit of a letter: `letter_usage_limit_reached` for a question, a retry and a failed answer, new field `chat.is_usage_limit_reached` (T-466, MEMORY D-346) |
 | 2026-12-28 | 0.62 | §1.4: rules of `from` and `to`; §1.5: the audit entry of the admin views; §4.8, §5.6 – §5.8: order, search, `token_counts_complete`, `null` values, counts and audit entries of the five lists (T-306, T-325, T-327, T-328, T-331, MEMORY D-370) |
+| 2026-12-28 | 0.63 | §5.8: new field `admin_user_id` of an audit entry (T-334, MEMORY D-353) |
