@@ -1,7 +1,7 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.47
+**Document Version:** 0.48
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -561,7 +561,8 @@ The loop runs the tools of one answer one after the other, in the order of the m
 - A date without a year in the source allows this day with a year only when this year stands somewhere in the same texts.
 - The day and the year of a full date do not allow an amount: "15. Januar 2027" allows no "15 €".
 - A whole number from 1 to 9 needs no source, when it is no amount, no percentage and no part of a date ("2 copies").
-- Not found: a wrong value that stands in a source with another meaning, and a number in words. A value from an earlier answer of the chat counts as named.
+- Not found: a wrong value that stands in a source with another meaning, and a number in words. A value from an earlier answer of the chat counts as named. A number that is no amount in the source, such as a file number, allows the same number as an amount. In "5-9 January", only the day beside the month name is read as a date.
+- Refused although it is right: "2 hajar" in the source does not allow "2.000,00", and an amount in the English form, such as "€1,950.00", does not allow "1.950,00".
 
 **No lost value in a replaced sentence** (MEMORY D-347, D-348). The tool compares each replaced sentence with its new one (`find_lost_values` in `features/replies/letter_facts.py`). Every date, amount and other number of the old sentence must still be there, or stand in `removed_values`. It compares by meaning: Bengali digits, "1950" and "1.950,00 €", a date in two spellings, or "নভেম্বর 2026" and "11.2026" are the same. A removed sentence needs no check, because the model names it completely. After a refusal nothing is saved from this call, and the model can call the tool again within the normal limits of the loop. Not found: a lost word without a number, and a value that stands several times in a sentence and is lost only once.
 
@@ -886,3 +887,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-28 | 0.45 | §7.1: the trial of the reply chat, version 2 is tried but not active; §7.3: first measured tokens of the reply chat; §7.8: `update_reply_preview` refuses a text that has lost a number (T-256, MEMORY D-347) |
 | 2026-12-28 | 0.46 | §7.1, §11: the trial with 20 cases and its pass rule, version 1 does not fit the new tool; §7.3: size of a tool call; §7.8, §8, §9: `update_reply_preview` takes only changes, its reasons, the holder, the mark for a repeated call, the simple tool schemas (T-256, MEMORY D-348) |
 | 2026-12-28 | 0.47 | §7.1, §11: version 2 of the reply chat is active without a passed trial, and the chat must not go live before T-354 has passed; §7.8: a value that nobody has named is refused, our code writes the list of changes and the text for "nothing found" (T-256, MEMORY D-348, K-126) |
+| 2026-12-28 | 0.48 | §7.8: known limits of the rule for a value that nobody has named (T-256, MEMORY D-348) |
