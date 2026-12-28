@@ -22,6 +22,7 @@ from app.core.dependencies import (
     get_encryption_keys,
     get_identity_hash_key,
     get_leaked_password_checker,
+    get_letter_usage_limit,
     get_rate_limit_groups,
     get_rate_limit_hash_key,
     get_rate_limiter,
@@ -29,6 +30,7 @@ from app.core.dependencies import (
     get_upload_places,
 )
 from app.core.encryption import EncryptionKeys
+from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import build_rate_limit_groups
 from app.integrations.authentication.fake import FakeAuthenticationAdapter
@@ -200,6 +202,12 @@ TEST_ENCRYPTION_KEYS = EncryptionKeys(
             TEST_ENCRYPTION_KEYS,
             id="encryption_keys",
         ),
+        pytest.param(
+            get_letter_usage_limit,
+            "letter_usage_limit",
+            LetterUsageLimit(max_units=2, assumed_units_per_unclear_call=1),
+            id="letter_usage_limit",
+        ),
     ],
 )
 def test_app_state_getter_returns_value_when_app_state_has_it(
@@ -312,6 +320,13 @@ def test_app_state_getter_returns_value_when_app_state_has_it(
             {1: bytes(range(32))},
             "no encryption keys",
             id="keys_plain_dictionary",
+        ),
+        pytest.param(
+            get_letter_usage_limit,
+            "letter_usage_limit",
+            None,
+            "no usage limit for letters",
+            id="usage_limit_missing",
         ),
     ],
 )

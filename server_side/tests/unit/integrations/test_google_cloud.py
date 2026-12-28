@@ -28,6 +28,7 @@ from app.integrations.google_cloud import (
     close_google_cloud_clients,
     describe_failure,
     get_google_cloud_client,
+    is_free_failure,
     is_temporary_failure,
     read_google_cloud_access,
 )
@@ -172,28 +173,31 @@ async def test_client_does_not_follow_a_redirect() -> None:
 
     assert len(transport.requests) == 1
     assert not is_temporary_failure(raised.value)
+    assert not is_free_failure(raised.value)
 
 
 # The errors.
 
 
 @pytest.mark.parametrize(
-    ("status_code", "is_temporary"),
+    ("status_code", "is_temporary", "is_free"),
     [
-        (400, False),
-        (401, False),
-        (403, False),
-        (404, False),
-        (408, True),
-        (429, True),
-        (500, True),
-        (502, True),
-        (503, True),
-        (504, True),
+        (400, False, True),
+        (401, False, True),
+        (403, False, True),
+        (404, False, True),
+        # Too slow, or ended by us: Google can charge for a long answer.
+        (408, True, False),
+        (429, True, True),
+        (499, False, False),
+        (500, True, True),
+        (502, True, True),
+        (503, True, True),
+        (504, True, False),
     ],
 )
 async def test_client_makes_one_try_and_the_status_has_a_fixed_meaning(
-    status_code: int, is_temporary: bool
+    status_code: int, is_temporary: bool, is_free: bool
 ) -> None:
     allure.dynamic.story(CONNECTION_STORY)
 
@@ -209,6 +213,7 @@ async def test_client_makes_one_try_and_the_status_has_a_fixed_meaning(
     # Assert
     assert len(transport.requests) == 1
     assert is_temporary_failure(raised.value) == is_temporary
+    assert is_free_failure(raised.value) == is_free
     assert describe_failure(raised.value) == f"HTTP status {status_code}"
 
 
@@ -234,6 +239,8 @@ def test_other_errors_have_a_fixed_meaning_and_show_only_their_class(
     allure.dynamic.story(CONNECTION_STORY)
 
     assert is_temporary_failure(error) == is_temporary
+    # Without an answer of Google, nobody knows whether the model has worked.
+    assert is_free_failure(error) is False
     assert describe_failure(error) == type(error).__name__
 
 

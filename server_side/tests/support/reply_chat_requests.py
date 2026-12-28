@@ -9,9 +9,12 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.core.database import create_session_factory
 from app.core.encryption import decrypt_text_column_value
+from app.core.letter_usage_limit import LetterUsageLimit
 from app.features.replies.constants import ChatMessageStatus, ChatSenderRole
 from app.features.replies.models import LetterChatMessage
+from app.features.transactions.models import Transaction
 from tests.factories.replies import build_chat_message
+from tests.factories.transactions import build_token_usage
 from tests.support.database_rows import save_and_commit_rows
 from tests.support.encrypted_account_rows import TEST_ENCRYPTION_KEYS
 from tests.support.encrypted_reply_rows import save_ready_preview
@@ -24,6 +27,12 @@ from tests.support.letter_requests import (
 PREVIEW_TEXT = "উদ্দেশ্য: সময় বাড়ানো\nবিষয়বস্তু: আমি কাগজ পরে পাঠাব।\nসংযুক্তি: নেই"
 OPEN_QUESTION = "আপনার মাসিক আয় কত?"
 QUESTION_TEXT = "amar ay 450 euro, eta letter e add koro"
+
+# A long number, so it is never by chance a part of a time or an id. It must not be
+# in any answer of the app.
+TEST_LETTER_USAGE_LIMIT = LetterUsageLimit(
+    max_units=1_234_567_891, assumed_units_per_unclear_call=5_003
+)
 
 # Written out here, so a wrong sentence in the app fails a test.
 REASON_PREVIEW = "The preview is not ready."
@@ -80,6 +89,29 @@ async def save_answer_without_text(
         ),
     )
     return answer_id
+
+
+async def save_used_tokens(
+    engine: AsyncEngine, letter_id: UUID, *input_token_counts: int
+) -> None:
+    """Save one paid model call for each number, without any output tokens.
+
+    Args:
+        engine: The engine for the TestDB.
+        letter_id: The id of a letter with a transaction.
+        *input_token_counts: The input tokens of each call. They are also its
+            units.
+    """
+    async with create_session_factory(engine).begin() as session:
+        transaction_id = (
+            await session.scalars(
+                select(Transaction.id).where(Transaction.letter_id == letter_id)
+            )
+        ).one()
+        session.add_all(
+            build_token_usage(transaction_id, input_tokens=count, output_tokens=0)
+            for count in input_token_counts
+        )
 
 
 async def send_question(

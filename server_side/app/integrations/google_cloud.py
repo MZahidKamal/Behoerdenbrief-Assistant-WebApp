@@ -39,6 +39,10 @@ SIGN_IN_SCOPE: Final = "https://www.googleapis.com/auth/cloud-platform"
 # "Too slow" and "too many requests". Every 5xx status is temporary too.
 TEMPORARY_HTTP_STATUS_CODES: Final = frozenset({408, 429})
 
+# Too slow (408, 504) or ended by us (499). Google can charge for a long answer
+# that ended this way, so nobody knows the cost (MEMORY D-346).
+UNCLEAR_COST_HTTP_STATUS_CODES: Final = frozenset({408, 499, 504})
+
 
 @dataclass(frozen=True, kw_only=True)
 class GoogleCloudAccess:
@@ -241,6 +245,28 @@ def is_temporary_failure(error: Exception) -> bool:
             errors.UnknownApiResponseError,
             json.JSONDecodeError,
         ),
+    )
+
+
+def is_free_failure(error: Exception) -> bool:
+    """Decide whether Google surely charges nothing for the failed request.
+
+    Google charges only for requests with the status 200:
+    https://cloud.google.com/vertex-ai/generative-ai/pricing
+
+    Args:
+        error: What the Google package, the sign-in or the connection raised.
+
+    Returns:
+        True only for a received answer with 4xx or 5xx, without the unclear
+        ones. A broken connection and a time limit are never surely free: the
+        model can have done its work.
+    """
+    status_code = _find_status_code(error)
+    return (
+        status_code is not None
+        and 400 <= status_code <= 599
+        and status_code not in UNCLEAR_COST_HTTP_STATUS_CODES
     )
 
 

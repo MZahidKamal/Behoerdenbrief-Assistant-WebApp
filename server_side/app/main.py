@@ -21,6 +21,7 @@ from app.core.download_tokens import RedisDownloadTokenStore
 from app.core.encryption import EncryptionKeys
 from app.core.exceptions import register_exception_handlers
 from app.core.general_rate_limit_middleware import GeneralRateLimitMiddleware
+from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.logging import RequestIdMiddleware, configure_logging
 from app.core.rate_limit import RateLimiter, RedisRateLimitCounterStore
 from app.core.rate_limit_groups import build_rate_limit_groups
@@ -218,6 +219,9 @@ def create_app() -> FastAPI:
     # keys when printed, so no log or error shows a key (SECURITY §13).
     application.state.identity_hash_key = settings.identity_hash_key
     application.state.encryption_keys = EncryptionKeys.from_settings(settings)
+
+    # How much AI work one letter may use before its chats close (MEMORY D-346).
+    application.state.letter_usage_limit = LetterUsageLimit.from_settings(settings)
 
     # Count every request per IP address (SECURITY §11). The first middleware
     # added is the innermost one. So CORS answers a preflight before it and

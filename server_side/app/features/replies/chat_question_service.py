@@ -17,6 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.background_task_sender import BackgroundTaskSender
 from app.core.database import run_after_commit
 from app.core.encryption import EncryptionKeys, encrypt_text_column_value
+from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.security import AccountReadOnlyError
 from app.features.billing import service as billing_service
 from app.features.letters import service as letters_service
@@ -32,6 +33,7 @@ from app.features.replies.exceptions import (
     ChatMessageLimitReachedError,
     ChatMessageNotFoundError,
     InvalidReplyStateError,
+    LetterUsageLimitReachedError,
 )
 from app.features.replies.models import LetterChatMessage
 from app.features.transactions import service as transactions_service
@@ -47,6 +49,7 @@ async def send_reply_chat_question(
     letter_id: UUID,
     question_text: str,
     now: datetime,
+    letter_usage_limit: LetterUsageLimit,
     encryption_keys: EncryptionKeys,
     task_sender: BackgroundTaskSender,
 ) -> None:
@@ -60,6 +63,7 @@ async def send_reply_chat_question(
         letter_id: The letter.
         question_text: The cleaned and checked question.
         now: The current time, for the plan.
+        letter_usage_limit: How much AI work the letter may use.
         encryption_keys: The keys for the text.
         task_sender: Sends the task after the commit.
 
@@ -71,6 +75,8 @@ async def send_reply_chat_question(
         AccountReadOnlyError: The user has no plan any more.
         ChatMessageLimitReachedError: Both chats together have all questions
             that the plan allows.
+        LetterUsageLimitReachedError: The AI work of the letter has reached its
+            limit.
         RuntimeError: The letter has no transaction.
     """
     # The lock comes first. Everything below is read after a possible wait.
@@ -97,9 +103,7 @@ async def send_reply_chat_question(
     )
     if used_messages >= subscription.chat_message_limit_per_letter:
         raise ChatMessageLimitReachedError
-
-    # An answer costs money. Without a transaction nobody could count it.
-    await transactions_service.get_transaction_id_of_letter(database_session, letter_id)
+    await _check_letter_can_cost_more(database_session, letter_id, letter_usage_limit)
 
     # The id must exist before the encryption, because the text is bound to it.
     question_id = uuid4()
@@ -141,18 +145,21 @@ async def retry_reply_chat_answer(
     user_id: UUID,
     letter_id: UUID,
     chat_message_id: UUID,
+    letter_usage_limit: LetterUsageLimit,
     task_sender: BackgroundTaskSender,
 ) -> None:
     """Let a failed answer wait for the work again.
 
     It is no new question, so it is not counted, and it is also possible when
-    the limit of the plan is reached.
+    the limit of the plan is reached. But it costs money like a question, so the
+    usage limit of the letter counts here too.
 
     Args:
         database_session: The session of the request. The caller commits.
         user_id: The user who asks.
         letter_id: The letter.
         chat_message_id: The failed answer.
+        letter_usage_limit: How much AI work the letter may use.
         task_sender: Sends the task after the commit.
 
     Raises:
@@ -162,6 +169,8 @@ async def retry_reply_chat_answer(
             message.
         InvalidReplyStateError: The preview is not ready, the German letter is
             being written, or this is not a failed answer at the end of the chat.
+        LetterUsageLimitReachedError: The AI work of the letter has reached its
+            limit.
         RuntimeError: The letter has no transaction.
     """
     await letters_service.lock_ready_letter(
@@ -187,9 +196,10 @@ async def retry_reply_chat_answer(
         raise InvalidReplyStateError(
             "Only a failed answer at the end of the chat can be tried again."
         )
-    await transactions_service.get_transaction_id_of_letter(database_session, letter_id)
+    await _check_letter_can_cost_more(database_session, letter_id, letter_usage_limit)
 
-    # A new try by hand gets all its starts again.
+    # A new try by hand gets all its starts again. The usage limit of the letter
+    # stops endless tries.
     answer.processing_status = ChatMessageStatus.QUEUED
     answer.error_code = None
     answer.work_start_count = 0
@@ -212,6 +222,21 @@ async def _check_reply_can_change(
     return await repository.find_newest_chat_message(
         database_session, own_letter_id, ChatKind.REPLY
     )
+
+
+async def _check_letter_can_cost_more(
+    database_session: AsyncSession,
+    letter_id: UUID,
+    letter_usage_limit: LetterUsageLimit,
+) -> None:
+    # The last check. Without a transaction, nobody could count the answer.
+    transaction_id = await transactions_service.get_transaction_id_of_letter(
+        database_session, letter_id
+    )
+    if await transactions_service.is_usage_limit_reached(
+        database_session, transaction_id, letter_usage_limit
+    ):
+        raise LetterUsageLimitReachedError
 
 
 def _send_task_after_commit(

@@ -1,8 +1,8 @@
 """How a step with a model ends, and what each of its calls has cost.
 
-One step can need up to three calls (`client.py`). We pay for every call that
-was started, also for one that failed. So the list of the calls is a part of
-the result and of the final error, and the caller records each one (RULES §6).
+One step can need up to three calls (`client.py`). A call that failed can cost
+money too. So the list of the calls is a part of the result and of the final
+error, and the caller records each one, also a free one (RULES §6).
 
 No error here holds a text of a letter, a prompt, an answer or a provider. The
 errors have no first error behind them either, because a log line would show it
@@ -27,9 +27,9 @@ class LlmCallUsage:
         used_fallback: Whether it was the fallback model.
         input_tokens: The tokens that the model read.
         output_tokens: The tokens that the model wrote.
-        token_counts_complete: `False` when a count is missing. Then the call
-            was not free: nobody knows what it cost. A call that ended without
-            an answer never has counts.
+        token_counts_complete: `False` when a count is missing. Then nobody
+            knows what the call cost. A call without an answer is complete, with
+            0 tokens, only when the provider surely charges nothing for it.
     """
 
     provider_name: str

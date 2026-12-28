@@ -17,7 +17,11 @@ from uuid import uuid4
 from google import genai
 from google.genai import types
 
-from app.integrations.google_cloud import describe_failure, is_temporary_failure
+from app.integrations.google_cloud import (
+    describe_failure,
+    is_free_failure,
+    is_temporary_failure,
+)
 from app.integrations.llm.base import (
     LlmAnswerEndReason,
     LlmAssistantMessage,
@@ -103,16 +107,17 @@ class VertexGeminiLlmProvider:
             )
         except Exception as error:
             is_temporary = is_temporary_failure(error)
+            is_free = is_free_failure(error)
             failure = describe_failure(error)
         else:
             return _read_response(response, request)
 
         if is_temporary:
             raise LlmProviderUnavailableError(
-                f"The AI provider cannot answer now ({failure})."
+                f"The AI provider cannot answer now ({failure}).", is_free=is_free
             )
         raise LlmRequestRefusedError(
-            f"The AI provider refused the request ({failure})."
+            f"The AI provider refused the request ({failure}).", is_free=is_free
         )
 
 

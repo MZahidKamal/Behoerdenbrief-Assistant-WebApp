@@ -28,6 +28,7 @@ from app.core.encryption import (
     KEY_LENGTH_IN_BYTES,
     REACTIVATION_CODE_HASH_KEY_LENGTH_IN_BYTES,
 )
+from app.core.letter_usage_limit import LetterUsageLimit
 
 # Allure groups the results by feature. Settings belong to no single feature.
 pytestmark = [allure.feature("server")]
@@ -83,6 +84,8 @@ SETTING_NAMES = [
     "PROMPT_VERSION_REPLY_CHAT_ANSWER",
     "PROMPT_VERSION_GERMAN_LETTER",
     "REPLY_CHAT_HISTORY_MESSAGES",
+    "LETTER_USAGE_LIMIT_UNITS",
+    "LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL",
 ]
 
 # Every setting with the version of a prompt file (RAG §7.1).
@@ -2367,6 +2370,48 @@ def test_load_settings_refuses_a_wrong_number_of_tool_rounds(
     monkeypatch.setenv("LLM_MAX_TOOL_ROUNDS", wrong_value)
 
     with pytest.raises(InvalidSettingsError, match="LLM_MAX_TOOL_ROUNDS"):
+        load_settings(environment_file=None)
+
+
+@pytest.mark.parametrize(
+    ("limit_value", "assumed_value", "expected_limit"),
+    [
+        (None, None, (1_500_000, 50_000)),
+        ("", "", (1_500_000, 50_000)),
+        ("1", "2", (1, 2)),
+    ],
+)
+def test_usage_limit_of_a_letter_comes_from_the_settings(
+    monkeypatch: pytest.MonkeyPatch,
+    limit_value: str | None,
+    assumed_value: str | None,
+    expected_limit: tuple[int, int],
+) -> None:
+    allure.dynamic.story("MEMORY D-346 (usage limit)")
+    _set_other_required_settings(monkeypatch)
+    if limit_value is not None and assumed_value is not None:
+        monkeypatch.setenv("LETTER_USAGE_LIMIT_UNITS", limit_value)
+        monkeypatch.setenv("LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL", assumed_value)
+
+    limit = LetterUsageLimit.from_settings(load_settings(environment_file=None))
+
+    assert (limit.max_units, limit.assumed_units_per_unclear_call) == expected_limit
+
+
+# With 0, every chat would be closed, or an unclear call would look free.
+@pytest.mark.parametrize("wrong_value", ["0", "-1", "1.5", "many"])
+@pytest.mark.parametrize(
+    "setting_name",
+    ["LETTER_USAGE_LIMIT_UNITS", "LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL"],
+)
+def test_load_settings_refuses_a_wrong_usage_limit(
+    monkeypatch: pytest.MonkeyPatch, setting_name: str, wrong_value: str
+) -> None:
+    allure.dynamic.story("MEMORY D-346 (usage limit)")
+    _set_other_required_settings(monkeypatch)
+    monkeypatch.setenv(setting_name, wrong_value)
+
+    with pytest.raises(InvalidSettingsError, match=setting_name):
         load_settings(environment_file=None)
 
 

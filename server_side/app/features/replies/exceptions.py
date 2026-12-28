@@ -31,6 +31,17 @@ class ChatMessageLimitReachedError(AppException):
     title = "Chat message limit reached"
 
 
+class LetterUsageLimitReachedError(AppException):
+    """The AI work of this letter has reached its limit (MEMORY D-346).
+
+    Only the chats are closed. No number is in the answer.
+    """
+
+    code = RepliesErrorCode.LETTER_USAGE_LIMIT_REACHED
+    status = 403
+    title = "Letter usage limit reached"
+
+
 class ChatMessageNotFoundError(AppException):
     """This letter has no such message in this chat (API_DESIGN §2.3)."""
 

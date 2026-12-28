@@ -76,7 +76,22 @@ class LlmThinkingEffort(StrEnum):
 
 
 class LlmProviderError(Exception):
-    """The base of every error that an LLM provider raises."""
+    """The base of every error that an LLM provider raises.
+
+    Attributes:
+        is_free: Whether the provider surely charges nothing for the failed
+            call. Without a clear statement of the provider it is `False`.
+    """
+
+    def __init__(self, message: str = "", *, is_free: bool = False) -> None:
+        """Create the error.
+
+        Args:
+            message: What happened, without one word of the provider.
+            is_free: Whether the call surely cost nothing.
+        """
+        super().__init__(message)
+        self.is_free = is_free
 
 
 class LlmProviderUnavailableError(LlmProviderError, TemporaryError):

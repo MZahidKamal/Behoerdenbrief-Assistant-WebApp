@@ -363,17 +363,22 @@ async def _make_call[AnswerType](
     *,
     time_limit_seconds: float,
 ) -> _GoodCall[AnswerType] | _FailedCall:
+    is_free = False
     try:
         llm_result = await _send_request(chosen_model, request, time_limit_seconds)
     except TimeoutError:
         failure = LlmCallFailure.TIME_LIMIT
-    except LlmProviderUnavailableError:
+    except LlmProviderUnavailableError as error:
         failure = LlmCallFailure.UNAVAILABLE
-    except LlmRequestRefusedError:
+        is_free = error.is_free
+    except LlmRequestRefusedError as error:
         failure = LlmCallFailure.REQUEST_REFUSED
+        is_free = error.is_free
     else:
         return await _check_result(chosen_model, request, llm_result, read_answer)
-    return _FailedCall(usage=_build_usage(chosen_model, None), failure=failure)
+    return _FailedCall(
+        usage=_build_usage(chosen_model, None, is_free=is_free), failure=failure
+    )
 
 
 async def _check_result[AnswerType](
@@ -447,9 +452,10 @@ def _remove_foreign_signatures(request: LlmRequest, signer_name: str) -> LlmRequ
 
 
 def _build_usage(
-    chosen_model: _ChosenModel, llm_result: LlmResult | None
+    chosen_model: _ChosenModel, llm_result: LlmResult | None, *, is_free: bool = False
 ) -> LlmCallUsage:
     # Without an answer there are no counts, but the call can have cost money.
+    # Only when the provider surely charges nothing, 0 is the real number.
     return LlmCallUsage(
         provider_name=chosen_model.provider_name,
         model_name=chosen_model.model_name,
@@ -457,7 +463,7 @@ def _build_usage(
         input_tokens=llm_result.input_tokens if llm_result else 0,
         output_tokens=llm_result.output_tokens if llm_result else 0,
         token_counts_complete=(
-            llm_result.token_counts_complete if llm_result else False
+            llm_result.token_counts_complete if llm_result else is_free
         ),
     )
 

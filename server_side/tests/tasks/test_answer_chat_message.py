@@ -7,9 +7,10 @@ a step of the script can change the database, as another user or job would do.
 import asyncio
 import json
 import logging
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import allure
@@ -17,15 +18,21 @@ import pytest
 from celery import states
 from pydantic import SecretStr
 from sqlalchemy import delete, select, text, update
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
+from app.core import repeated_save
 from app.core.background_work import (
     MAXIMUM_WORK_STARTS,
     BackgroundWorkStoppedError,
     WorkStopReason,
 )
 from app.core.config import get_settings
-from app.core.database import create_database_engine, create_session_factory
+from app.core.database import (
+    create_database_engine,
+    create_session_factory,
+    open_own_transaction,
+)
 from app.core.encryption import (
     EncryptionKeys,
     decrypt_json_column_value,
@@ -33,6 +40,8 @@ from app.core.encryption import (
     encrypt_json_column_value,
     encrypt_text_column_value,
 )
+from app.core.letter_usage_limit import LetterUsageLimit
+from app.core.repeated_save import save_in_own_transaction
 from app.features.letters.chat_letter_service import LetterForChat, find_letter_for_chat
 from app.features.letters.models import Letter
 from app.features.replies import chat_answer_service
@@ -47,9 +56,11 @@ from app.integrations.llm import tool_calling
 from app.integrations.llm.base import (
     LlmProviderUnavailableError,
     LlmRequestRefusedError,
+    LlmResult,
     LlmTextPart,
     LlmUserMessage,
 )
+from tests.factories.transactions import build_token_usage
 from tests.support.authenticated_requests import save_user
 from tests.support.encrypted_account_rows import TEST_ENCRYPTION_KEYS
 from tests.support.encrypted_reply_rows import (
@@ -81,6 +92,8 @@ pytestmark = [allure.feature("replies")]
 ANSWER_STORY = "ARCHITECTURE §7.2"
 PREVIEW_STORY = "MEMORY D-344"
 PRIVACY_STORY = "SECURITY §15"
+SAVE_STORY = "MEMORY D-346 (save)"
+USAGE_STORY = "MEMORY D-346 (usage limit)"
 
 LETTER_TEXT = "Geheimer Brief an Rahim Uddin"
 EARLIER_QUESTION = "Alte Frage"
@@ -594,7 +607,8 @@ def test_changed_preview_is_never_overwritten(
         for record in _get_app_records(caplog)
         if record.levelno > logging.INFO
     ] == []
-    assert "the preview has changed" in caplog.text
+    codes = [vars(record).get("error_code") for record in _get_app_records(caplog)]
+    assert codes.count("preview_changed") == 1
 
 
 def test_new_key_of_the_preview_is_no_change(
@@ -1002,6 +1016,421 @@ def test_answer_without_a_transaction_costs_nothing(
     answer = chat_case.read_answer()
     assert (answer.processing_status, answer.error_code) == ("failed", "internal_error")
     assert model.requests == []
+
+
+# --- A paid answer is not lost ---
+
+
+@pytest.fixture
+def _no_save_pauses(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(repeated_save, "SAVE_PAUSES_SECONDS", (0.0, 0.0, 0.0))
+
+
+def _cut_connection_in_save_tries(
+    monkeypatch: pytest.MonkeyPatch, broken_tries: int
+) -> list[int]:
+    # The database really ends the connection of the save.
+    save_answer = chat_answer_service._save_answer
+    tries: list[int] = []
+
+    async def save_or_lose_connection(
+        save_session: AsyncSession, *arguments: object
+    ) -> object:
+        tries.append(len(tries) + 1)
+        if len(tries) <= broken_tries:
+            await save_session.execute(
+                text("SELECT pg_terminate_backend(pg_backend_pid())")
+            )
+        return await save_answer(save_session, *arguments)  # type: ignore[arg-type]  # Passed on as they came.
+
+    monkeypatch.setattr(chat_answer_service, "_save_answer", save_or_lose_connection)
+    return tries
+
+
+def _assert_saved_and_paid_once(case: _ChatCase, model: ScriptedModel) -> None:
+    answer = case.read_answer()
+    assert (answer.processing_status, answer.error_code) == ("ready", None)
+    assert read_message_text(answer) == ANSWER_TEXT
+    # A second run would count a second start.
+    assert answer.work_start_count == 1
+    assert len(model.requests) == 1
+    assert len(case.read_token_rows()) == 1
+
+
+def test_cut_connection_of_the_work_loses_no_paid_answer(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    cut_connections: list[object] = []
+
+    async def cut_work_connection(session: AsyncSession) -> None:
+        # Only the work holds an advisory lock.
+        result = await session.execute(
+            text(
+                "SELECT pg_terminate_backend(locks.pid) FROM pg_locks AS locks "
+                "JOIN pg_database AS databases ON databases.oid = locks.database "
+                "WHERE locks.locktype = 'advisory' "
+                "AND databases.datname = current_database()"
+            )
+        )
+        cut_connections.extend(result.scalars())
+
+    async def cut() -> None:
+        await use_own_session(chat_case.database_url, cut_work_connection)
+
+    model = _run_task(chat_case, monkeypatch, [_answer(while_working=cut)])
+
+    assert cut_connections == [True]
+    _assert_saved_and_paid_once(chat_case, model)
+
+
+@pytest.mark.usefixtures("_no_save_pauses")
+def test_second_try_saves_the_answer_without_a_new_model_call(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    tries = _cut_connection_in_save_tries(monkeypatch, broken_tries=1)
+
+    model = _run_task(chat_case, monkeypatch, [_answer()])
+
+    assert tries == [1, 2]
+    _assert_saved_and_paid_once(chat_case, model)
+
+
+@pytest.mark.usefixtures("_no_save_pauses")
+def test_answer_that_cannot_be_saved_is_not_paid_again(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    tries = _cut_connection_in_save_tries(monkeypatch, broken_tries=99)
+
+    model = _run_task(chat_case, monkeypatch, [_answer(), _answer()])
+
+    # Four tries, then the end. A second run would ask the model again.
+    assert tries == [1, 2, 3, 4]
+    answer = chat_case.read_answer()
+    assert (answer.processing_status, answer.error_code) == ("failed", "internal_error")
+    assert answer.message_text_encrypted is None
+    assert len(model.requests) == 1
+    assert len(chat_case.read_token_rows()) == 1
+
+
+@pytest.mark.usefixtures("_no_save_pauses")
+def test_answer_waits_for_a_request_that_holds_the_letter(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    monkeypatch.setattr(repeated_save, "SAVE_LOCK_TIMEOUT", timedelta(milliseconds=100))
+    lock_rows = chat_answer_service._lock_letter_and_answer
+    request_engine = create_database_engine(chat_case.database_url)
+    request_session = create_session_factory(request_engine)()
+    results: list[str] = []
+
+    async def hold_letter() -> None:
+        await request_session.execute(select(Letter.id).with_for_update())
+
+    async def lock_and_free_the_letter(
+        save_session: AsyncSession, *arguments: object
+    ) -> LetterChatMessage:
+        try:
+            answer = await lock_rows(save_session, *arguments)  # type: ignore[arg-type]  # Passed on as they came.
+        except DBAPIError as error:
+            results.append(str(getattr(error.orig, "sqlstate", None)))
+            # The request ends only after the first try has given up.
+            await request_session.rollback()
+            await request_session.close()
+            await request_engine.dispose()
+            raise
+        results.append("locked")
+        return answer
+
+    monkeypatch.setattr(
+        chat_answer_service, "_lock_letter_and_answer", lock_and_free_the_letter
+    )
+
+    model = _run_task(chat_case, monkeypatch, [_answer(while_working=hold_letter)])
+
+    # 55P03: the lock was not free in time.
+    assert results == ["55P03", "locked"]
+    _assert_saved_and_paid_once(chat_case, model)
+
+
+@pytest.mark.usefixtures("_no_save_pauses")
+@pytest.mark.parametrize("change", [None, "text"])
+def test_commit_without_a_confirmation_ends_quietly(
+    change: str | None,
+    chat_case: _ChatCase,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    commits: list[str] = []
+
+    @asynccontextmanager
+    async def lose_first_confirmation(
+        session_factory: async_sessionmaker[AsyncSession], *, lock_timeout: timedelta
+    ) -> AsyncIterator[AsyncSession]:
+        async with open_own_transaction(
+            session_factory, lock_timeout=lock_timeout
+        ) as session:
+            yield session
+        commits.append("committed")
+        raise ConnectionResetError("Invented loss of the confirmation")
+
+    monkeypatch.setattr(repeated_save, "open_own_transaction", lose_first_confirmation)
+    steps = [_answer()]
+    if change is not None:
+        # The same for an answer that ends as failed.
+        change_elsewhere = _change_the_preview_elsewhere(chat_case, change)
+        steps = [
+            _change_preview(NEW_PREVIEW_TEXT),
+            _answer(while_working=change_elsewhere),
+        ]
+
+    with caplog.at_level(logging.INFO, logger="app"):
+        model = _run_task(chat_case, monkeypatch, steps)
+
+    # The second try finds the end of the first one and changes nothing.
+    assert commits == ["committed"]
+    answer = chat_case.read_answer()
+    assert (answer.processing_status, answer.error_code) == (
+        ("ready", None) if change is None else ("failed", "preview_changed")
+    )
+    assert answer.work_start_count == 1
+    assert len(model.requests) == len(steps)
+    reasons = [vars(record).get("reason") for record in _get_app_records(caplog)]
+    assert reasons == [None, "work_ended"]
+
+
+def test_late_error_never_makes_a_ready_answer_failed(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+
+    async def save_and_fail(*arguments: object) -> None:
+        await save_in_own_transaction(*arguments)  # type: ignore[arg-type]  # Passed on as they came.
+        raise RuntimeError("Invented error after the commit")
+
+    monkeypatch.setattr(chat_answer_service, "save_in_own_transaction", save_and_fail)
+
+    model = _run_task(chat_case, monkeypatch, [_answer()])
+
+    _assert_saved_and_paid_once(chat_case, model)
+
+
+def test_transaction_of_the_work_holds_no_lock_that_the_save_needs(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    seen_locks: set[tuple[str, str]] = set()
+
+    async def read_locks(session: AsyncSession) -> None:
+        rows = await session.execute(
+            text(
+                "SELECT locktype, mode FROM pg_locks WHERE pid IN ("
+                "SELECT locks.pid FROM pg_locks AS locks "
+                "JOIN pg_database AS databases ON databases.oid = locks.database "
+                "WHERE locks.locktype = 'advisory' "
+                "AND databases.datname = current_database())"
+            )
+        )
+        seen_locks.update((row.locktype, row.mode) for row in rows)
+
+    async def look() -> None:
+        await use_own_session(chat_case.database_url, read_locks)
+
+    _run_task(chat_case, monkeypatch, [_answer(while_working=look)])
+
+    # A lock on a row or a change of a row would show another mode on a table.
+    assert ("advisory", "ExclusiveLock") in seen_locks
+    assert {mode for locktype, mode in seen_locks if locktype == "relation"} == {
+        "AccessShareLock"
+    }
+    assert {locktype for locktype, _ in seen_locks} == {
+        "advisory",
+        "relation",
+        "virtualxid",
+    }
+    assert chat_case.read_answer().processing_status == "ready"
+
+
+def test_failed_end_frees_the_work_before_the_user_can_try_again(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(SAVE_STORY)
+    save_failure = chat_answer_service._save_failure
+    work_locks: list[object] = []
+
+    async def count_work_locks(session: AsyncSession) -> None:
+        work_locks.append(
+            await session.scalar(
+                text(
+                    "SELECT count(*) FROM pg_locks AS locks "
+                    "JOIN pg_database AS databases ON databases.oid = locks.database "
+                    "WHERE locks.locktype = 'advisory' "
+                    "AND databases.datname = current_database()"
+                )
+            )
+        )
+
+    async def save_failure_and_look(*arguments: object) -> None:
+        await use_own_session(chat_case.database_url, count_work_locks)
+        await save_failure(*arguments)  # type: ignore[arg-type]  # Passed on as they came.
+        await use_own_session(chat_case.database_url, count_work_locks)
+
+    monkeypatch.setattr(chat_answer_service, "_save_failure", save_failure_and_look)
+    change_elsewhere = _change_the_preview_elsewhere(chat_case, "text")
+
+    _run_task(
+        chat_case,
+        monkeypatch,
+        [_change_preview(NEW_PREVIEW_TEXT), _answer(while_working=change_elsewhere)],
+    )
+
+    # The second look is still before the commit. With the lock, the task of a
+    # quick retry would stop, and the user would wait for the job for stuck work.
+    assert work_locks == [1, 0]
+    assert chat_case.read_answer().error_code == "preview_changed"
+
+
+# --- The usage limit of the letter ---
+
+
+def _set_usage_limit(monkeypatch: pytest.MonkeyPatch, max_units: int) -> None:
+    monkeypatch.setattr(
+        LetterUsageLimit,
+        "from_settings",
+        lambda settings: LetterUsageLimit(
+            max_units=max_units, assumed_units_per_unclear_call=50_000
+        ),
+    )
+
+
+def _save_used_units(case: _ChatCase, input_tokens: int) -> None:
+    async def save(session: AsyncSession) -> None:
+        transaction_id = (await session.scalars(select(Transaction.id))).one()
+        session.add(
+            build_token_usage(
+                transaction_id=transaction_id,
+                input_tokens=input_tokens,
+                output_tokens=0,
+                token_counts_complete=True,
+            )
+        )
+
+    asyncio.run(use_own_session(case.database_url, save))
+
+
+@pytest.mark.parametrize("used_units", [1_000, 1_001])
+def test_answer_at_the_usage_limit_ends_without_a_model_call(
+    used_units: int, chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(USAGE_STORY)
+    _set_usage_limit(monkeypatch, 1_000)
+    _save_used_units(chat_case, used_units)
+
+    model = _run_task(chat_case, monkeypatch, [_answer()])
+
+    answer = chat_case.read_answer()
+    assert (answer.processing_status, answer.error_code) == (
+        "failed",
+        "letter_usage_limit_reached",
+    )
+    # No paid call, no second start and no new cost.
+    assert model.requests == []
+    assert answer.work_start_count == 1
+    assert len(chat_case.read_token_rows()) == 1
+    assert chat_case.read_preview()[0] == PREVIEW_TEXT
+
+
+def test_answer_one_unit_below_the_usage_limit_is_written(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story(USAGE_STORY)
+    _set_usage_limit(monkeypatch, 1_000)
+    _save_used_units(chat_case, 999)
+
+    model = _run_task(chat_case, monkeypatch, [_answer()])
+
+    assert chat_case.read_answer().processing_status == "ready"
+    assert len(model.requests) == 1
+
+
+@pytest.mark.parametrize(("missing_units", "may_use_tools"), [(0, False), (1, True)])
+def test_usage_limit_between_two_rounds_takes_the_tools_away(
+    missing_units: int,
+    may_use_tools: bool,
+    chat_case: _ChatCase,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story(USAGE_STORY)
+    first_round = _change_preview(NEW_PREVIEW_TEXT)
+    assert isinstance(first_round.ending, LlmResult)
+    first_round_units = (
+        first_round.ending.input_tokens + 5 * first_round.ending.output_tokens
+    )
+    _set_usage_limit(monkeypatch, first_round_units + missing_units)
+
+    model = _run_task(chat_case, monkeypatch, [first_round, _answer()])
+
+    # The answer of the last round is saved in both cases.
+    assert [request.tool_calls_allowed for request in model.requests] == [
+        True,
+        may_use_tools,
+    ]
+    answer = chat_case.read_answer()
+    assert (answer.processing_status, answer.preview_was_updated) == ("ready", True)
+
+
+# --- The history of the chat ---
+
+
+def test_model_gets_exactly_the_newest_messages_up_to_the_limit(
+    chat_case: _ChatCase, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    allure.dynamic.story("RAG §7.3")
+
+    # Arrange: seven finished messages before the question, and a limit of three.
+    async def ask_more(engine: AsyncEngine) -> UUID:
+        async with create_session_factory(engine).begin() as session:
+            await session.execute(
+                delete(LetterChatMessage).where(
+                    LetterChatMessage.id == chat_case.answer_id
+                )
+            )
+        for number in range(1, 5):
+            await save_ready_chat_message(
+                engine,
+                chat_case.letter_id,
+                ChatSenderRole.USER if number % 2 else ChatSenderRole.ASSISTANT,
+                f"Nachricht {number}.",
+            )
+        await save_ready_chat_message(
+            engine, chat_case.letter_id, ChatSenderRole.USER, "Letzte Frage."
+        )
+        return await save_answer_without_text(
+            engine, chat_case.letter_id, ChatMessageStatus.QUEUED
+        )
+
+    case = replace(chat_case, answer_id=chat_case.run(ask_more))
+    build_tools = replies_tasks.build_chat_answer_tools
+    monkeypatch.setattr(
+        replies_tasks,
+        "build_chat_answer_tools",
+        lambda settings: replace(build_tools(settings), history_message_limit=3),
+    )
+
+    model = _run_task(case, monkeypatch, [_answer()])
+
+    message = _read_first_message(model)
+    texts = [
+        EARLIER_QUESTION,
+        EARLIER_ANSWER,
+        QUESTION,
+        *(f"Nachricht {number}." for number in range(1, 5)),
+        "Letzte Frage.",
+    ]
+    assert [message.count(text) for text in texts] == [0, 0, 0, 0, 1, 1, 1, 1]
 
 
 # --- Privacy ---

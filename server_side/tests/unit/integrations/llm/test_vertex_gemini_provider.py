@@ -24,6 +24,7 @@ from app.features.replies.schemas import (
     ReplyPreviewAnswer,
 )
 from app.integrations.google_cloud import GoogleCloudClient
+from app.integrations.llm import client as client_module
 from app.integrations.llm.answers import LlmAnswer, build_answer_json_schema
 from app.integrations.llm.base import (
     LlmAnswerEndReason,
@@ -41,6 +42,8 @@ from app.integrations.llm.base import (
     LlmToolResultsMessage,
     LlmUserMessage,
 )
+from app.integrations.llm.call_results import LlmStepFailedError
+from app.integrations.llm.client import LlmClient, LlmModels
 from app.integrations.llm.prompt_files import PromptStep
 from app.integrations.llm.providers.vertex_gemini import (
     THINKING_LEVEL_BY_EFFORT,
@@ -689,3 +692,48 @@ async def test_provider_raises_our_error_when_the_request_cannot_be_built() -> N
 
     assert SECRET_MARKER not in read_everything_of(raised.value)
     assert transport.requests == []
+
+
+@pytest.mark.parametrize(
+    ("answer", "is_free"),
+    [
+        *((build_error_response(status), True) for status in (400, 429, 500, 503)),
+        # The model can have worked, so nobody knows the cost.
+        *((build_error_response(status), False) for status in (408, 499, 504)),
+        (httpx.ConnectError(LETTER_TEXT), False),
+        (httpx.ReadTimeout(LETTER_TEXT), False),
+        (httpx.Response(200, text=LETTER_TEXT), False),
+    ],
+    ids=lambda value: f"{value.status_code}" if type(value) is httpx.Response else None,
+)
+async def test_failed_call_is_complete_only_when_google_charges_nothing(
+    answer: httpx.Response | Exception,
+    is_free: bool,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    allure.dynamic.story("MEMORY D-346 (free errors)")
+    monkeypatch.setattr(client_module, "RETRY_PAUSE_SECONDS", (0.0, 0.0))
+
+    # The real client, so this is what `token_usages` gets during an outage.
+    provider = _create_provider(create_fake_client(FakeTransport([answer] * 2)))
+    client = LlmClient(
+        primary=LlmModels(
+            provider=provider,
+            provider_name="vertex_gemini",
+            vision_model_name=MODEL_NAME,
+            text_model_name=MODEL_NAME,
+        ),
+        fallback=None,
+        timeout_seconds=180.0,
+    )
+
+    with pytest.raises(LlmStepFailedError) as raised:
+        await client.generate_answer(
+            PromptStep.TRANSLATION, _build_request(), lambda llm_result: llm_result.text
+        )
+
+    assert raised.value.calls
+    assert {
+        (call.input_tokens, call.output_tokens, call.token_counts_complete)
+        for call in raised.value.calls
+    } == {(0, 0, is_free)}

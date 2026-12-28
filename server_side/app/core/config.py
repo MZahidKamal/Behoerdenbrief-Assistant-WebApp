@@ -347,6 +347,12 @@ class Settings(BaseSettings):
         prompt_version_german_letter: The same for the German letter.
         reply_chat_history_messages: How many earlier messages of a chat the
             model reads (RAG §7.3). Optional, the default is 10. From 1 to 50.
+        letter_usage_limit_units: How much AI work one letter may use before
+            its chats close, in input tokens + 5 x output tokens (ARCHITECTURE
+            §7.11). Optional, the default is 1,500,000. Larger than 0.
+        letter_usage_assumed_units_per_unclear_call: What a model call without
+            complete counts has used at least, in the same unit. Optional, the
+            default is 50,000. Larger than 0.
     """
 
     model_config = SettingsConfigDict(
@@ -489,6 +495,10 @@ class Settings(BaseSettings):
     prompt_version_german_letter: int = Field(default=2, ge=1, validate_default=True)
     # Every message of the history is paid again with each new question.
     reply_chat_history_messages: int = Field(default=10, ge=1, le=50)
+    # Both defaults are estimates until the real cost is measured (T-330). With 0,
+    # every chat would be closed, or an unclear call would look free.
+    letter_usage_limit_units: int = Field(default=1_500_000, gt=0)
+    letter_usage_assumed_units_per_unclear_call: int = Field(default=50_000, gt=0)
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
