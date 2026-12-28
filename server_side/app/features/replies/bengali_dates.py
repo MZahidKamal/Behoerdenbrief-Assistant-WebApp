@@ -53,7 +53,7 @@ _UNIT_WORD: Final = f"(?:দিন|কর্মদিবস|সপ্তাহ|�
 _UNIT: Final = f"(?:€|%|eur|ইউরো|টা|টি|জন|{_UNIT_WORD})"
 # In "মে ৫ ইউরো", "মে ৫টি", "মে ৩০ দিন", "মে ৫-৭ দিন" and "মে ১০:৩০" the
 # number is no day.
-_NO_DAY_AFTER: Final = f"(?![0-9]|[.,:][0-9]|(?:{_RANGE_SIGN}[0-9]+)? ?{_UNIT})"
+NO_DAY_AFTER: Final = f"(?![0-9]|[.,:][0-9]|(?:{_RANGE_SIGN}[0-9]+)? ?{_UNIT})"
 
 _MONTH: Final = "|".join(_MONTH_BY_NAME)
 _DAY_START: Final = "(?<![0-9])(?<![0-9][.,])"
@@ -68,7 +68,7 @@ _DAY_FIRST: Final = (
 _MONTH_FIRST: Final = (
     rf"(?<![\u0980-\u09ff])(?P<leading_month>{_MONTH}) ?"
     rf"(?:(?P<leading_range_start>[0-9]{{1,2}}){_RANGE_SIGN})?"
-    rf"(?P<following_day>[0-9]{{1,2}}){_NO_DAY_AFTER}(?: ?{_ENDING_WORD})?"
+    rf"(?P<following_day>[0-9]{{1,2}}){NO_DAY_AFTER}(?: ?{_ENDING_WORD})?"
 )
 # One pattern for both, so "১০" in "৫ মে ১০টায়" is never read as a second date.
 _BENGALI_DATE: Final = re.compile(
@@ -112,14 +112,14 @@ def _build_month_name_pattern(group_name: str) -> str:
 
 # "নভেম্বর 2026", "2026 সালের নভেম্বর" and "11.2026", but not "মে 2000 ইউরো" and not a
 # part of a longer number.
-_NO_YEAR_BUT_AMOUNT: Final = f"{_NO_YEAR_AFTER}(?! ?টাকা)"
+NO_YEAR_BUT_AMOUNT: Final = f"{_NO_YEAR_AFTER}(?! ?টাকা)"
 _MONTH_WITH_YEAR: Final = re.compile(
     rf"{_build_month_name_pattern('name_first')}[ ,]{{1,2}}"
-    rf"(?P<year_last>{_YEAR}){_NO_YEAR_BUT_AMOUNT}"
+    rf"(?P<year_last>{_YEAR}){NO_YEAR_BUT_AMOUNT}"
     rf"|(?<![0-9])(?<![0-9][.,])(?P<year_first>{_YEAR}) সাল(?:ের|ে)?[ ,]{{1,2}}"
     rf"{_build_month_name_pattern('name_last')}"
     r"|(?<![0-9])(?<![0-9][.,/])(?P<month_number>0?[1-9]|1[0-2])[./]"
-    rf"(?P<year_of_number>{_YEAR}){_NO_YEAR_BUT_AMOUNT}(?!/[0-9])"
+    rf"(?P<year_of_number>{_YEAR}){NO_YEAR_BUT_AMOUNT}(?!/[0-9])"
 )
 # Without a year, 29 February must be a real day too.
 _LEAP_YEAR: Final = 2000

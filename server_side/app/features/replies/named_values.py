@@ -18,8 +18,19 @@ from dataclasses import dataclass
 from decimal import Decimal
 from typing import Final
 
-from app.features.letters.printed_dates import CUT_OUT_SIGN, PrintedDate
-from app.features.replies.bengali_dates import MONTH_BY_NAME, MonthWithYear
+from app.features.letters.printed_dates import (
+    CUT_OUT_SIGN,
+    PrintedDate,
+    cut_out_printed_dates,
+)
+from app.features.replies.bengali_dates import (
+    MONTH_BY_NAME,
+    NO_DAY_AFTER,
+    NO_YEAR_BUT_AMOUNT,
+    MonthWithYear,
+    cut_out_bengali_dates,
+    cut_out_months_with_year,
+)
 from app.features.replies.letter_facts import (
     cut_out_dates,
     find_numbers,
@@ -55,19 +66,22 @@ _MONTH_NAME: Final = (
     f"|(?P<bengali>{_BENGALI_NAMES})(?:ের|র|ে|তে|ই)?(?!{_BENGALI}))"
 )
 _YEAR: Final = "(?:19|20)[0-9]{2}"
-_YEAR_AFTER: Final = f"(?:[ ,.]{{1,2}}(?P<year>{_YEAR})(?![0-9]))?"
+_YEAR_AFTER: Final = f"(?:[ ,.]{{1,2}}(?P<year>{_YEAR}){NO_YEAR_BUT_AMOUNT})"
 _NO_NUMBER_BEFORE: Final = "(?<![0-9])(?<![0-9][.,/-])"
 _DAY: Final = "(?P<day>[0-9]{1,2})"
 _DAY_ENDING: Final = "(?:st|nd|rd|th|of|er|tarikh|তারিখ|লা|রা|ঠা|ই|শে|এর)"
 
 # "10 january 2027", "10th of january", "10 tarikh january"
-_DAY_BEFORE_NAME: Final = re.compile(
-    f"{_NO_NUMBER_BEFORE}{_DAY}[ .-]{{0,2}}(?:{_DAY_ENDING}[ .]{{1,2}}){{0,2}}"
-    f"{_MONTH_NAME}{_YEAR_AFTER}"
+# The 9 of "5-9 january" is a day too.
+_DAY_AND_NAME: Final = (
+    f"(?<![0-9])(?<![0-9][.,/]){_DAY}[ .-]{{0,2}}"
+    f"(?:{_DAY_ENDING}[ .]{{1,2}}){{0,2}}{_MONTH_NAME}"
 )
-# "january 10, 2027", "জানুয়ারির 10", "january er 10"
+_DAY_BEFORE_NAME: Final = re.compile(f"{_DAY_AND_NAME}{_YEAR_AFTER}?")
+_DAY_BEFORE_NAME_AND_YEAR: Final = re.compile(f"{_DAY_AND_NAME}{_YEAR_AFTER}")
+# "january 10, 2027", "জানুয়ারির 10", "january er 10", but not "january 2 কপি"
 _NAME_BEFORE_DAY: Final = re.compile(
-    f"{_MONTH_NAME}[ .-]{{1,2}}(?:er )?{_DAY}(?![0-9])(?![.,][0-9]){_YEAR_AFTER}"
+    f"{_MONTH_NAME}[ .-]{{1,2}}(?:er )?{_DAY}{NO_DAY_AFTER}{_YEAR_AFTER}?"
 )
 # "10/1", "10.01" and "10-01-2027"
 _SHORT_DATE: Final = re.compile(
@@ -179,12 +193,9 @@ def find_unnamed_values(new_text: str, named_values: NamedValues) -> tuple[str, 
     Returns:
         Each unknown value once, with the digits 0 to 9. Empty when all are named.
     """
-    rest, dates = cut_out_dates(prepare_text(new_text))
-    rest, spoken_dates = _cut_out_spoken_dates(rest, _DAY_BEFORE_NAME)
+    rest, dates = _cut_out_new_dates(prepare_text(new_text))
     unnamed_values = [
-        write_date(date)
-        for date in [*dates, *spoken_dates]
-        if not _is_named_date(date, named_values)
+        write_date(date) for date in dates if not _is_named_date(date, named_values)
     ]
     named_days = {day for *_, day in named_values.dates}
     for value, match in find_numbers(rest):
@@ -201,6 +212,27 @@ def find_unnamed_values(new_text: str, named_values: NamedValues) -> tuple[str, 
         if not is_allowed:
             unnamed_values.append(match.group())
     return tuple(dict.fromkeys(unnamed_values))
+
+
+def _cut_out_new_dates(
+    prepared_text: str,
+) -> tuple[str, list[PrintedDate | MonthWithYear]]:
+    # The day beside a month name comes before the month with its year. The other way
+    # round, the 8 of "8 january 2027" stays alone and passes as a small number.
+    rest, dates = _cut_out_spoken_dates(prepared_text, _DAY_BEFORE_NAME_AND_YEAR)
+    rest, printed_dates = cut_out_printed_dates(rest)
+    rest, bengali_dates = cut_out_bengali_dates(rest)
+    rest, days_before_name = _cut_out_spoken_dates(rest, _DAY_BEFORE_NAME)
+    rest, days_after_name = _cut_out_spoken_dates(rest, _NAME_BEFORE_DAY)
+    rest, months = cut_out_months_with_year(rest)
+    return rest, [
+        *dates,
+        *printed_dates,
+        *bengali_dates,
+        *days_before_name,
+        *days_after_name,
+        *months,
+    ]
 
 
 def _is_named_date(

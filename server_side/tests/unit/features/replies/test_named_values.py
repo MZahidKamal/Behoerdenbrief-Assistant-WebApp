@@ -4,12 +4,14 @@ In a trial, the model wrote a deadline into the preview that only a tool had giv
 (T-256, case 18). Every text is invented.
 """
 
+import random
 from typing import Any
 from uuid import uuid4
 
 import allure
 import pytest
 
+from app.features.replies.bengali_dates import MONTH_BY_NAME
 from app.features.replies.named_values import find_unnamed_values, read_named_values
 from app.features.replies.preview_change_forms import UpdateReplyPreviewToolInput
 from app.features.replies.preview_changes import ChangedPreview, apply_preview_changes
@@ -27,6 +29,48 @@ VALUE_STORY = "MEMORY D-348"
 PAY = "আমি মাসে 60,00 € দেব।"
 PREVIEW = f"উদ্দেশ্য: আমি উত্তর দিচ্ছি।\nবিষয়বস্তু: {PAY}\nসংযুক্তি: নেই"
 QUESTION = "আপনি কি 12.02.2027 তারিখে আসবেন?"
+
+# English, German and Bengali.
+MONTH_NAMES = (
+    ("January", "Januar", "জানুয়ারি"),
+    ("February", "Februar", "ফেব্রুয়ারি"),
+    ("March", "März", "মার্চ"),
+    ("April", "April", "এপ্রিল"),
+    ("May", "Mai", "মে"),
+    ("June", "Juni", "জুন"),
+    ("July", "Juli", "জুলাই"),
+    ("August", "August", "আগস্ট"),
+    ("September", "September", "সেপ্টেম্বর"),
+    ("October", "Oktober", "অক্টোবর"),
+    ("November", "November", "নভেম্বর"),
+    ("December", "Dezember", "ডিসেম্বর"),
+)
+SHORT_MONTH_NAMES = {
+    "Jan": 1,
+    "Feb": 2,
+    "Mar": 3,
+    "Apr": 4,
+    "Jun": 6,
+    "Jul": 7,
+    "Aug": 8,
+    "Agost": 8,
+    "Sep": 9,
+    "Sept": 9,
+    "Oct": 10,
+    "Okt": 10,
+    "Nov": 11,
+    "Dec": 12,
+    "Dez": 12,
+}
+DATE_SPELLINGS = (
+    "{day} {name} {year}",
+    "{day}. {name} {year}",
+    "{day} {name}, {year}",
+    "{name} {day}, {year}",
+    "{name} {day} {year}",
+    "{day} {name}",
+    "{name} {day}",
+)
 
 
 def find_unnamed(new_text: str, *source_texts: str) -> tuple[str, ...]:
@@ -100,6 +144,91 @@ def test_value_that_nobody_has_named_is_found(
     allure.dynamic.story(VALUE_STORY)
 
     assert find_unnamed(new_text, source_text) == expected_values
+
+
+@pytest.mark.parametrize("day", [5, 15])
+@pytest.mark.parametrize(
+    ("month", "month_name"),
+    [
+        (month, month_name)
+        for month, month_names in enumerate(MONTH_NAMES, start=1)
+        for month_name in month_names
+    ],
+)
+def test_day_beside_a_month_name_is_one_date(
+    month: int, month_name: str, day: int
+) -> None:
+    allure.dynamic.story(VALUE_STORY)
+    right_source = f"Bitte bis {day:02d}.{month:02d}.2027"
+    wrong_source = f"Bitte bis {day + 3:02d}.{month:02d}.2027"
+
+    for spelling in DATE_SPELLINGS:
+        new_text = f"আমি {spelling.format(day=day, name=month_name, year=2027)} পাঠাব।"
+        year = "2027" if "{year}" in spelling else ""
+        assert find_unnamed(new_text, right_source) == (), new_text
+        assert find_unnamed(new_text, wrong_source) == (
+            f"{day:02d}.{month:02d}.{year}",
+        ), new_text
+
+
+@pytest.mark.parametrize(
+    ("new_text", "expected_values"),
+    [
+        pytest.param("8 January 2027 তারিখে", ("08.01.2027",), id="english"),
+        pytest.param("15 January 2027 তারিখে", (), id="english-right"),
+        pytest.param("January 8, 2027", ("08.01.2027",), id="name-first"),
+        pytest.param("জানুয়ারির 29 তারিখে", ("29.01.",), id="bengali-name-first"),
+        pytest.param("8th of January 2027", ("08.01.2027",), id="ending"),
+        pytest.param("5-9 January 2027", ("09.01.2027",), id="after-a-hyphen"),
+        pytest.param("15 January 2028", ("15.01.2028",), id="other-year"),
+        pytest.param("January 2027 থেকে", (), id="month-with-year"),
+        pytest.param("January 2 কপি", (), id="small-number-after-a-month"),
+        pytest.param("January 15 €", ("15",), id="amount-after-a-month"),
+        pytest.param("15 January 2027 €", ("2027",), id="amount-after-a-date"),
+    ],
+)
+def test_date_with_a_month_name_is_compared_as_a_date(
+    new_text: str, expected_values: tuple[str, ...]
+) -> None:
+    allure.dynamic.story(VALUE_STORY)
+
+    assert find_unnamed(new_text, "Bitte bis 15.01.2027") == expected_values
+
+
+def test_month_with_a_year_and_no_day_stays_a_month() -> None:
+    allure.dynamic.story(VALUE_STORY)
+    source_text = "September bis November 2026"
+
+    for new_text in ("November 2026", "September to November 2026", "নভেম্বর 2026"):
+        assert find_unnamed(new_text, source_text) == ()
+        assert find_unnamed(new_text, "Mai 2026") == ("11.2026",)
+
+
+@pytest.mark.parametrize("seed", range(20))
+def test_random_date_is_named_only_by_the_same_day(seed: int) -> None:
+    allure.dynamic.story(VALUE_STORY)
+    # The seed makes every run equal. Nothing here is a secret.
+    random_source = random.Random(seed)  # noqa: S311
+    names = [*MONTH_BY_NAME.items(), *SHORT_MONTH_NAMES.items()]
+    spellings_with_year = [text for text in DATE_SPELLINGS if "{year}" in text]
+
+    for _ in range(100):
+        month = random_source.randint(1, 12)
+        month_names = [name for name, number in names if number == month]
+        day, other_day = random_source.sample(range(1, 29), 2)
+        source_text = random_source.choice(
+            [*spellings_with_year, f"{{day}}.{month}.{{year}}"]
+        ).format(day=day, name=random_source.choice(month_names), year=2027)
+        spelling = random_source.choice(DATE_SPELLINGS)
+        month_name = random_source.choice(month_names)
+        same_date = spelling.format(day=day, name=month_name, year=2027)
+        other_date = spelling.format(day=other_day, name=month_name, year=2027)
+        year = "2027" if "{year}" in spelling else ""
+
+        assert find_unnamed(same_date, source_text) == (), (same_date, source_text)
+        assert find_unnamed(other_date, source_text) == (
+            f"{other_day:02d}.{month:02d}.{year}",
+        ), (other_date, source_text)
 
 
 def test_date_gets_a_year_only_when_the_year_is_in_the_sources() -> None:
