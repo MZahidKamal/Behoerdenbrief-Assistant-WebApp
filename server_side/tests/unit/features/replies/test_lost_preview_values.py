@@ -1,25 +1,17 @@
-"""Unit tests: a new preview must not lose a date or a number of the old one.
+"""Unit tests: a changed sentence must not lose a date or a number of the old one.
 
-The model writes the whole preview again for every change, so it can drop a sentence
-that nobody wanted to change (T-256). Every text is invented.
+The tool of the reply chat compares each replaced sentence with the new one (T-256).
+Values are compared by meaning, so another spelling is no loss. Every text is invented.
 """
 
 import allure
 import pytest
 
 from app.features.replies.letter_facts import find_lost_values
-from app.features.replies.tools import (
-    ReplyPreviewValuesMissingToolOutput,
-    UpdateReplyPreviewToolInput,
-    UpdateReplyPreviewToolOutput,
-    check_new_preview,
-)
-from app.integrations.llm.tools import ToolRunResult
 
 pytestmark = [allure.feature("replies")]
 
 CHECK_STORY = "RAG §7.8"
-PRIVACY_STORY = "SECURITY §15"
 
 LETTER_SENTENCE = "চিঠিতে 15.01.2027 তারিখের মধ্যে কাগজ চাওয়া হয়েছে।"
 PAY_SENTENCE = "আমি মাসে 60,00 € দিতে চাই।"
@@ -55,6 +47,21 @@ SHORTENED_PREVIEW = (
         pytest.param("60 € এবং আবার 60 €", "একবার 60 €", id="value-twice-and-once"),
         pytest.param("আমি কাগজ পাঠাব।", "আমি আসব।", id="no-number"),
         pytest.param("নম্বর 1.23.4", "নম্বর 1.23.4 আছে", id="unreadable-number"),
+        pytest.param("", "", id="empty-texts"),
+        pytest.param("", "আমি 60,00 € দেব।", id="empty-old-text"),
+        # The same date twice, in two spellings: 15 and 2027 are only its parts.
+        pytest.param(
+            "15.08.2027 (15 আগস্ট 2027)", "15.08.2027 তারিখে", id="two-spellings-digits"
+        ),
+        pytest.param(
+            "15.08.2027 (15 আগস্ট 2027)", "১৫ আগস্ট ২০২৭", id="two-spellings-name"
+        ),
+        pytest.param("৫-৭ মে ২০২৭", "05.05.2027 থেকে 07.05.2027", id="range-of-days"),
+        pytest.param("নভেম্বর 2026 মাসে", "11.2026 থেকে", id="month-in-digits"),
+        pytest.param("11.2026 থেকে", "নভেম্বর ২০২৬ থেকে", id="month-as-a-name"),
+        pytest.param("নভেম্বরের 2026", "November 2026", id="month-in-english"),
+        pytest.param("März 2027", "মার্চ, 2027", id="month-in-german"),
+        pytest.param("2026 সালের নভেম্বর মাসে", "11/2026", id="year-before-the-month"),
     ],
 )
 def test_value_that_is_still_there_is_not_lost(old_text: str, new_text: str) -> None:
@@ -76,8 +83,22 @@ def test_value_that_is_still_there_is_not_lost(old_text: str, new_text: str) -> 
         pytest.param("নম্বর 1.23.4", "নম্বর 1.23.5", ("1.23.4",), id="unreadable"),
         # The year still stands in the date, but not with its month.
         pytest.param(
-            "16.12.2026 এবং নভেম্বর 2026", "16.12.2026", ("2026",), id="year-of-a-month"
+            "16.12.2026 এবং নভেম্বর 2026",
+            "16.12.2026",
+            ("11.2026",),
+            id="year-of-a-month",
         ),
+        pytest.param("নভেম্বর 2026", "10.2026", ("11.2026",), id="other-month"),
+        pytest.param("নভেম্বর 2026", "নভেম্বর 2027", ("11.2026",), id="month-other-year"),
+        pytest.param(
+            "15.08.2027 (15 আগস্ট 2027)", "আগস্টে", ("15.08.2027",), id="two-spellings"
+        ),
+        # The number stands alone too, and only its date is still there.
+        pytest.param(
+            "15 আগস্ট 2027 তারিখে 15 জন", "15.08.2027", ("15",), id="number-like-a-day"
+        ),
+        # Here the number after the month is an amount.
+        pytest.param("মে 2000 ইউরো", "মে মাসে", ("2000",), id="amount-after-a-month"),
         pytest.param(
             REFUSAL_PREVIEW, SHORTENED_PREVIEW, ("02.11.2026",), id="real-error"
         ),
@@ -120,38 +141,3 @@ def test_attachment_with_a_date_can_be_removed() -> None:
 
     assert find_lost_values(old_text, new_text, []) == ("01.10.2026",)
     assert find_lost_values(old_text, new_text, ["১ অক্টোবর ২০২৬"]) == ()
-
-
-def test_refused_preview_gives_only_the_missing_values() -> None:
-    allure.dynamic.story(PRIVACY_STORY)
-    tool_input = UpdateReplyPreviewToolInput(
-        preview_text=SHORTENED_PREVIEW, open_questions=()
-    )
-
-    output = check_new_preview(REFUSAL_PREVIEW, tool_input)
-
-    # Another class than an accepted one, so the chat can never save it.
-    assert not isinstance(output, UpdateReplyPreviewToolOutput)
-    assert output == ReplyPreviewValuesMissingToolOutput(missing_values=("02.11.2026",))
-    run_result = ToolRunResult(output=output, error_code=None)
-    assert run_result.build_text_for_model() == (
-        "<tool_result>\n"
-        '{"updated": false, "missing_values": ["02.11.2026"]}\n'
-        "</tool_result>"
-    )
-    assert "02.11" not in f"{output!r} {output} {run_result!r} {tool_input!r}"
-
-
-def test_accepted_preview_goes_to_the_chat_unchanged() -> None:
-    allure.dynamic.story(CHECK_STORY)
-    tool_input = UpdateReplyPreviewToolInput(
-        preview_text=SHORTENED_PREVIEW,
-        open_questions=("আর কিছু?",),
-        removed_values=("02.11.2026",),
-    )
-
-    output = check_new_preview(REFUSAL_PREVIEW, tool_input)
-
-    assert output == UpdateReplyPreviewToolOutput(
-        preview_text=SHORTENED_PREVIEW, open_questions=("আর কিছু?",)
-    )

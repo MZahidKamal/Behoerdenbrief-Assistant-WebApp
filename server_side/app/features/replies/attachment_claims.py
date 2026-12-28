@@ -23,23 +23,13 @@ import re
 import unicodedata
 from typing import Final
 
-
-def _compile_bengali(pattern: str) -> re.Pattern[str]:
-    # "য়" has two ways to be written. NFC gives one of them on both sides.
-    return re.compile(unicodedata.normalize("NFC", pattern), re.MULTILINE)
-
-
-# The three sections of a preview, also with bold signs or without the colon.
-_SECTION_HEADING: Final = _compile_bengali(
-    r"^[ \t*#_-]*(উদ্দেশ্য|বিষয়বস্তু|সংযুক্তি)(?:সমূহ|গুলো|গুলি)?[ \t*_]*(?:[:ঃ：][ \t*_]*|$)"
+from app.features.replies.preview_sections import (
+    SECTION_HEADING,
+    PreviewSection,
+    is_attachment_line,
+    read_section,
 )
-_ATTACHMENT_HEADING: Final = "সংযুক্তি"
-_NONE_WORDS: Final = frozenset({"নেই", "নাই"})
-# "কোনো সংযুক্তি নেই", "এখনও কিছু নেই", "আপাতত নেই"
-_FIRST_WORDS_BEFORE_NONE: Final = frozenset(
-    {"কোনো", "কোন", "কিছু", "কিছুই", "এখন", "এখনো", "এখনও", "আপাতত", "সংযুক্তি"}
-)
-_WORD_LIMITS: Final = re.compile(r"[\s.,;:।()\[\]*_\"'“”‘’–—•-]+")
+
 # A comma inside a number separates nothing.
 _BETWEEN_DOCUMENTS: Final = re.compile(r",(?![0-9০-৯])|;|\+|\s(?:এবং|ও|আর|und)\s")
 
@@ -151,16 +141,15 @@ def count_preview_attachments(reply_preview: str) -> int:
         The number; 0 for "নেই", for an empty section and without a section.
     """
     text = unicodedata.normalize("NFC", reply_preview)
-    headings = list(_SECTION_HEADING.finditer(text))
+    headings = list(SECTION_HEADING.finditer(text))
     document_count = 0
     for position, heading in enumerate(headings):
-        if heading[1] != _ATTACHMENT_HEADING:
+        if read_section(heading) != PreviewSection.ATTACHMENTS:
             continue
         is_last = position + 1 == len(headings)
         section_end = len(text) if is_last else headings[position + 1].start()
         for line in text[heading.end() : section_end].splitlines():
-            words = [word for word in _WORD_LIMITS.split(line) if word]
-            if words and not _says_none(words):
+            if is_attachment_line(line):
                 document_count += 1 + len(_BETWEEN_DOCUMENTS.findall(line))
     return document_count
 
@@ -180,12 +169,6 @@ def claims_attachment(text: str, *, is_subject: bool = False) -> bool:
         _sentence_claims_attachment(_prepare_sentence(sentence), is_subject=is_subject)
         for sentence in _SENTENCE_END.split(unicodedata.normalize("NFC", text))
         if sentence
-    )
-
-
-def _says_none(words: list[str]) -> bool:
-    return words[0] in _NONE_WORDS or (
-        words[-1] in _NONE_WORDS and words[0] in _FIRST_WORDS_BEFORE_NONE
     )
 
 

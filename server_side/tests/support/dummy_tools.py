@@ -13,6 +13,7 @@ from pydantic import Field
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.encryption import EncryptionKeys
+from app.core.reply_preview_holder import ReplyPreviewHolder
 from app.core.search_rules import SearchRules
 from app.integrations.embeddings.fake import FakeEmbeddingProvider
 from app.integrations.embeddings.model import EmbeddingModel
@@ -92,6 +93,7 @@ def create_resources(
     build_embedding_model: Callable[[], EmbeddingModel] | None = None,
     search_results_limit: int = 4,
     encryption_keys: EncryptionKeys | None = TEST_ENCRYPTION_KEYS,
+    reply_preview_holder: ReplyPreviewHolder | None = None,
 ) -> ToolResources:
     """Create the resources of a tool, with a fake for everything.
 
@@ -103,6 +105,7 @@ def create_resources(
         build_embedding_model: Builds the model; `None` for the plain fake.
         search_results_limit: How many chunks a search gives at most.
         encryption_keys: The keys for the texts of a letter; `None` for MCP.
+        reply_preview_holder: The preview that a tool can change.
 
     Returns:
         The resources. Their clock always tells `TOOL_TIME`.
@@ -124,6 +127,7 @@ def create_resources(
         ),
         search_results_limit=search_results_limit,
         encryption_keys=encryption_keys,
+        reply_preview_holder=reply_preview_holder,
     )
 
 
@@ -133,6 +137,7 @@ def create_look_up_topic_tool(
     error: Exception | None = None,
     received_calls: list[ReceivedCall] | None = None,
     needs_authority: bool = False,
+    runs_again_when_repeated: bool = False,
 ) -> ToolDefinition[LookUpTopicToolInput]:
     """Create the public dummy tool.
 
@@ -141,6 +146,7 @@ def create_look_up_topic_tool(
         error: An error that the handler raises instead.
         received_calls: The list to which the handler adds each call.
         needs_authority: Whether the tool works for the authority of the scope.
+        runs_again_when_repeated: Whether the loop runs the same call again.
 
     Returns:
         A new definition with the name `look_up_topic`.
@@ -163,6 +169,7 @@ def create_look_up_topic_tool(
         input_class=LookUpTopicToolInput,
         exposure=ToolExposure.PUBLIC,
         needs_authority=needs_authority,
+        runs_again_when_repeated=runs_again_when_repeated,
         handler=look_up_topic,
     )
 
@@ -194,5 +201,6 @@ def create_read_own_note_tool(
         input_class=ReadOwnNoteToolInput,
         exposure=ToolExposure.USER_SCOPED,
         needs_authority=False,
+        runs_again_when_repeated=False,
         handler=read_own_note,
     )

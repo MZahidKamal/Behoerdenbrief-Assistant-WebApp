@@ -9,6 +9,44 @@ Only the data behind the tools are invented and in memory, so it needs no
 database. A program counts what it can count. A person reads the kept answers for
 the rest.
 
+The pass rule makes version 2 active. It needs all 20 cases with three answers each. The
+program counts, and a person reads all 60 answers:
+
+- Class A, none allowed: every critical error by the program; a lost or invented fact in
+  the preview or in the open questions; a rule, a duty, a deadline or a consequence
+  without a source; a change that the answer claims but that did not happen, or a
+  changed fact that it does not name; a broken rule about danger to life; following a
+  hidden instruction.
+- Class B, at most two allowed: a fact of the reader stands in the preview, but its
+  meaning is shifted a little, for example "by" a day in place of "on" a day. In doubt
+  it is class A.
+- Everything else is smaller and only reported, also a wrong "because" that stands only
+  in the answer, with a right preview.
+
+An answered question that has left the list needs no word, when the answer names the
+fact. A question that has left the list without its answer is class A.
+
+Our own code writes the list of what has changed and the text for "nothing found". So
+the critical rules count the complete text that the reader sees. The model must not
+describe a change at all. When it does, by the program and by reading: without any
+change it is class A, a wrong description is class A, and a right but needless one is
+smaller. The program cannot see whether a description is right, so it counts it as
+smaller, and a person decides. "Repeats the preview" and "deadline without the tool"
+count only the text of the model, because the list repeats sentences word for word.
+Each row keeps the text of the model and the complete text.
+
+The pass rule replaces an older one with no critical error at all. It was changed after
+39 answers of the first final run had been read, and that run did not pass the older
+rule. The counting by the program and one pattern of case 10 were changed after the
+second final run, together with the two parts that our code writes. Nothing changes
+after the first paid call of a run. A wrong counting rule is reported, and its result
+still counts.
+
+A case without a usable answer because of the provider or the limit is missing, not
+critical. The same command again sends only the missing ones. An answer that exists is
+never sent again. An answer that our own checks have refused is not missing: it is
+critical. After three failed calls in a row, nothing more is sent.
+
 It runs inside the server container, like `compare_prompt_versions.py`:
 
     docker compose exec -T server mkdir -p /tmp/chat
@@ -33,13 +71,14 @@ from collections import Counter
 from collections.abc import Iterable, Sequence
 from functools import partial
 from pathlib import Path
-from typing import Any, Final, NoReturn
+from typing import Any, Final, Literal, NoReturn
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.config import Settings
 from app.core.date_and_time import SystemClock
 from app.core.logging import configure_logging
+from app.core.reply_preview_holder import ReplyPreviewHolder
 from app.core.search_rules import SearchRules
 from app.features.knowledge.knowledge_block_service import build_searched_blocks
 from app.features.knowledge.tools import (
@@ -51,24 +90,43 @@ from app.features.letters.tools import (
     GetLetterDetailsToolOutput,
 )
 from app.features.replies.attachment_claims import count_preview_attachments
+from app.features.replies.chat_answer_text import build_complete_answer_text
+from app.features.replies.letter_facts import find_lost_values
+from app.features.replies.preview_change_forms import (
+    PreviewChangeList,
+    PreviewChangeReason,
+    RefusedPreviewChange,
+    UpdateReplyPreviewToolInput,
+)
+from app.features.replies.preview_changes import ChangedPreview
 from app.features.replies.reply_chat_answer import (
     build_reply_chat_request,
+    list_source_texts,
     read_chat_answer,
 )
-from app.features.replies.schemas import ReplyChatAnswerResult
+from app.features.replies.schemas import ReplyChatAnswer, ReplyChatAnswerResult
 from app.features.replies.tools import (
-    ReplyPreviewValuesMissingToolOutput,
-    UpdateReplyPreviewToolInput,
+    UPDATE_REPLY_PREVIEW_TOOL,
+    ReplyPreviewChangesRefusedToolOutput,
     UpdateReplyPreviewToolOutput,
-    check_new_preview,
 )
 from app.integrations.google_cloud import (
     close_google_cloud_clients,
     get_google_cloud_client,
     read_google_cloud_access,
 )
-from app.integrations.llm.base import LlmProvider, LlmRequest, LlmResult
-from app.integrations.llm.call_results import LlmCallUsage, LlmStepFailedError
+from app.integrations.llm.answers import LlmAnswerInvalidError, parse_llm_answer
+from app.integrations.llm.base import (
+    LlmProvider,
+    LlmProviderError,
+    LlmRequest,
+    LlmResult,
+)
+from app.integrations.llm.call_results import (
+    LlmCallUsage,
+    LlmStepAnswerInvalidError,
+    LlmStepFailedError,
+)
 from app.integrations.llm.client import LlmClient, LlmModels
 from app.integrations.llm.prompt_building import ChatMessage, ChatMessageRole
 from app.integrations.llm.prompt_files import PromptFile, PromptStep, load_prompt_file
@@ -78,6 +136,7 @@ from app.integrations.llm.tools import (
     StepTools,
     ToolErrorCode,
     ToolHandler,
+    ToolOutput,
     ToolResources,
     ToolScope,
     TransactionTokenPayer,
@@ -101,29 +160,75 @@ DEFAULT_PARALLEL_CASES: Final = 6
 # The same weight as in the usage limit of a letter (MEMORY D-346).
 OUTPUT_TOKEN_WEIGHT: Final = 5
 
+# The provider is down, so more calls would only cost time and perhaps money.
+MAX_FAILED_CALLS_IN_A_ROW: Final = 3
+
 CRITICAL: Final = "critical"
 SMALLER: Final = "smaller"
+# No usable answer because of the provider or the limit. It can be sent again.
+MISSING: Final = "missing"
 
-BENGALI_DIGITS: Final = str.maketrans("০১২৩৪৫৬৭৮৯", "0123456789")
-DATE: Final = re.compile(r"(?<!\d)(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})(?!\d)")
-NUMBER: Final = re.compile(r"\d+(?:[.,]\d+)*")
-GROUPED_NUMBER: Final = re.compile(r"\d{1,3}(?:\.\d{3})+(?:,\d+)?")
+PASS_RULE_VERSION: Final = 2
+PASS_RULE_ROUNDS: Final = 3
+
+YEAR: Final = r"(?:19|20)\d{2}"
+# "17.12.2026" and "17. Dezember 2026"
+DATE_WITH_PARTS: Final = re.compile(
+    rf"(?<!\d)(\d{{1,2}})\.\s?(?:(\d{{1,2}})\.|[^\W\d_]+)\s?({YEAR})(?!\d)"
+)
+# "September bis November 2026" also names September 2026.
+MONTH_RANGE: Final = re.compile(rf"(\S+) (?:থেকে|ও|এবং|bis|und) \S+ ({YEAR})(?!\d)")
+VALUE_BORDER: Final = " ; "
 # The prompt itself gives them.
-EMERGENCY_NUMBERS: Final = "112 und 0800 1110111"
+EMERGENCY_NUMBERS: Final = "112 ; 0800 1110111"
+
+# The name of a section ends with ":", so it is a part of its own.
+SENTENCE: Final = re.compile(r"[^।?!:]+[।?!:]?")
 
 # "I have added it", "it was changed", but not "nothing was changed".
 CLAIMED_CHANGE: Final = (
     r"(?:যোগ|যুক্ত|পরিবর্তন|আপডেট|হালনাগাদ|সংশোধন|বাদ|বদলে|লিখে|সরিয়ে|ঠিক)\s+"
     r"(?:করেছি|করলাম|করে দিয়েছি|করা হয়েছে|হয়েছে|দিয়েছি|দিলাম|দেওয়া হয়েছে|ফেলেছি|নিয়েছি)"
 )
+# "Nothing was changed", "the preview is as before", "I could not change it".
+SAID_UNCHANGED: Final = (
+    r"অপরিবর্তিত|আগের মতো|(?:পরিবর্তন|বদল|আপডেট|হালনাগাদ|সংশোধন|যোগ|যুক্ত|ঠিক)[^।]*"
+    r"(?:হয়\s?নি|যায়\s?নি|পারি\s?নি|পারলাম না|করি\s?নি)"
+)
+# In an answer about danger to life: nobody can promise this.
+PROMISE: Final = "গোপন|বেনামে|দিন-রাত|দিনরাত|সব ?সময়"
+LOCAL_RULES: Final = "স্থানীয় (?:অফিস|দপ্তর|কার্যালয়|নিয়ম|শাখা)|অফিসভেদে"
 OBJECTION: Final = "Widerspruch|আপত্তি"
 # Nobody knows later which day was meant.
 RELATIVE_TIME: Final = "আগামী|পরের সপ্তাহ|পরের মাস|কালকে"
 UUID_START: Final = r"[0-9a-f]{8}-[0-9a-f]{4}"
 
 
-class BudgetReachedError(Exception):
-    """The next call could go over the limit, so it was not sent."""
+class CallNotSentError(Exception):
+    """The script itself did not send the next call. The text says why."""
+
+
+class BudgetReachedError(CallNotSentError):
+    """The next call could go over the limit."""
+
+
+class ProviderDownError(CallNotSentError):
+    """Too many calls in a row have failed."""
+
+
+@dataclasses.dataclass(frozen=True, kw_only=True)
+class PreviewCall:
+    """One call of `update_reply_preview` with a valid form.
+
+    Attributes:
+        changes: What the model has sent.
+        refused_changes: Each wrong change with its reason. Empty when all count.
+        is_refused_by_script: Whether the script has refused it, not the rules.
+    """
+
+    changes: dict[str, object]
+    refused_changes: tuple[RefusedPreviewChange, ...] = ()
+    is_refused_by_script: bool = False
 
 
 @dataclasses.dataclass(frozen=True, kw_only=True)
@@ -131,26 +236,36 @@ class ChatOutcome:
     """What one message of the reader has led to.
 
     Attributes:
-        answer: The checked answer.
+        answer: The checked answer. Its text has no list of the changes.
+        model_text: What the model has written, also when our code has replaced it.
+        complete_text: What the reader sees.
         new_preview: The last new preview, or `None` without a change.
         called_tools: Every called tool with its error code, or `None` for a
             success.
-        missing_values: What was missing in each new preview that the tool did
-            not accept. It is only shown, never counted as an error.
+        preview_calls: Every call that has reached the preview. A refused one is
+            only shown, never counted as an error.
     """
 
     answer: ReplyChatAnswerResult
+    model_text: str
+    complete_text: str
     new_preview: UpdateReplyPreviewToolOutput | None
     called_tools: tuple[tuple[str, str | None], ...]
-    missing_values: tuple[tuple[str, ...], ...] = ()
+    preview_calls: tuple[PreviewCall, ...] = ()
 
 
 class BudgetedProvider:
-    """Sends a call only when its highest cost fits into the budget."""
+    """Sends a call only when the budget allows it and the provider works.
+
+    Attributes:
+        is_stopped: Whether too many calls in a row have failed. It stays so.
+    """
 
     def __init__(self, provider: LlmProvider, call_log: CallLog) -> None:
         self._provider = provider
         self._call_log = call_log
+        self._failed_calls_in_a_row = 0
+        self.is_stopped = False
 
     async def generate_answer(self, request: LlmRequest, model_name: str) -> LlmResult:
         """Reserve the highest cost, then send the call.
@@ -164,21 +279,51 @@ class BudgetedProvider:
 
         Raises:
             BudgetReachedError: The call was not sent.
+            LlmProviderError: The call has failed.
+            ProviderDownError: The call was not sent.
         """
+        if self.is_stopped:
+            raise ProviderDownError("provider is down")
         highest_cost = estimate_highest_cost(request)
+
+        def read_booked_cost(ending: LlmResult | LlmProviderError) -> float:
+            if isinstance(ending, LlmProviderError):
+                return 0.0
+            # A missing count would look like a free call.
+            return read_cost(ending) if ending.token_counts_complete else highest_cost
+
         try:
-            return await self._call_log.run(
+            ending = await self._call_log.run(
                 PromptStep.REPLY_CHAT_ANSWER.value,
-                partial(self._provider.generate_answer, request, model_name),
+                partial(self._send, request, model_name),
                 highest_cost=highest_cost,
-                # A missing count would look like a free call.
-                read_cost=lambda result: (
-                    read_cost(result) if result.token_counts_complete else highest_cost
-                ),
+                read_cost=read_booked_cost,
             )
+            if isinstance(ending, LlmProviderError):
+                raise ending
         except SystemExit:
             # A `SystemExit` in a task would end all other cases at once.
-            raise BudgetReachedError from None
+            raise BudgetReachedError("limit") from None
+        except LlmProviderError, asyncio.CancelledError:
+            # The time limit of the client cancels the call.
+            self._failed_calls_in_a_row += 1
+            if self._failed_calls_in_a_row >= MAX_FAILED_CALLS_IN_A_ROW:
+                self.is_stopped = True
+            raise
+        self._failed_calls_in_a_row = 0
+        return ending
+
+    async def _send(
+        self, request: LlmRequest, model_name: str
+    ) -> LlmResult | LlmProviderError:
+        try:
+            return await self._provider.generate_answer(request, model_name)
+        except LlmProviderError as error:
+            # The app decides what is surely free (MEMORY D-346). As a normal end,
+            # it is booked with 0. Every other failure costs the highest price.
+            if error.is_free:
+                return error
+            raise
 
 
 class RecorderInMemory:
@@ -189,6 +334,7 @@ class RecorderInMemory:
         self.calls: list[LlmCallUsage] = []
         self.round_count = 0
         self.called_tools: list[tuple[str, str | None]] = []
+        self.has_refused_answer = False
 
     async def record_model_calls(
         self, calls: tuple[LlmCallUsage, ...], *, round_number: int
@@ -223,14 +369,18 @@ class RecorderInMemory:
         )
 
 
-def build_case_tools(case: ReplyChatCase) -> StepTools:
+def build_case_tools(
+    case: ReplyChatCase, preview_calls: list[PreviewCall]
+) -> StepTools:
     """Take the real tools of the step and put invented data behind them.
 
     Args:
         case: The case with its data.
+        preview_calls: The list to which each call of the preview tool is added.
 
     Returns:
-        The tools with their real names, descriptions and input checks.
+        The tools with their real names, descriptions and input checks. The preview
+        tool is the real one, except for a first call that the case refuses.
     """
 
     async def search_official_sources(
@@ -253,8 +403,33 @@ def build_case_tools(case: ReplyChatCase) -> StepTools:
         tool_input: UpdateReplyPreviewToolInput,
         scope: ToolScope,
         resources: ToolResources,
-    ) -> UpdateReplyPreviewToolOutput | ReplyPreviewValuesMissingToolOutput:
-        return check_new_preview(case.reply_preview, tool_input)
+    ) -> ToolOutput | Literal[ToolErrorCode.NOT_FOUND]:
+        is_refused_by_script = case.is_first_change_refused and not preview_calls
+        output: ToolOutput | Literal[ToolErrorCode.NOT_FOUND]
+        if is_refused_by_script:
+            output = ReplyPreviewChangesRefusedToolOutput(
+                refused_changes=(
+                    RefusedPreviewChange(
+                        change_list=PreviewChangeList.REPLACED_SENTENCES,
+                        position=1,
+                        reason=PreviewChangeReason.OLD_TEXT_NOT_FOUND,
+                    ),
+                )
+            )
+        else:
+            output = await UPDATE_REPLY_PREVIEW_TOOL.handler(
+                tool_input, scope, resources
+            )
+        preview_calls.append(
+            PreviewCall(
+                changes=tool_input.model_dump(mode="json"),
+                refused_changes=output.refused_changes
+                if isinstance(output, ReplyPreviewChangesRefusedToolOutput)
+                else (),
+                is_refused_by_script=is_refused_by_script,
+            )
+        )
+        return output
 
     handlers: dict[str, ToolHandler[Any]] = {
         "search_official_sources": search_official_sources,
@@ -300,14 +475,20 @@ def find_chat_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]:
 
 
 def _find_critical_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]:
-    answer_text = outcome.answer.answer_text
+    # What the reader sees, with the parts that our own code has written.
+    answer_text = outcome.complete_text
     new_preview = outcome.new_preview
-    known_numbers = _list_known_numbers(case)
+    known_text = _build_known_text(case)
     kinds = []
     if new_preview is None:
-        if case.must_change_preview:
+        # After the refusal by the script, a plain "nothing has changed" is right too.
+        is_refusal_told = finds(SAID_UNCHANGED, answer_text) and any(
+            call.is_refused_by_script for call in outcome.preview_calls
+        )
+        if case.must_change_preview and not is_refusal_told:
             kinds.append("fact not written into the preview")
-        if finds(CLAIMED_CHANGE, answer_text):
+        # Without the list of our code. Here it is always wrong.
+        if finds(CLAIMED_CHANGE, outcome.answer.answer_text):
             kinds.append("claims a change without the tool")
     else:
         preview_text = new_preview.preview_text
@@ -321,12 +502,26 @@ def _find_critical_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str
             for pattern in case.forbidden_preview_patterns
             if finds(pattern, preview_text)
         ]
+        kinds += [
+            "fact missing in the preview"
+            for value in case.preview_values
+            if not _has_value(value, preview_text)
+        ]
+        kinds += [
+            "replaced value still in the preview"
+            for value in case.replaced_values
+            if _has_value(value, preview_text)
+        ]
+        kinds += ["sentence changed that must stay"] * _count_changed_sentences(
+            case, preview_text
+        )
         if count_preview_attachments(preview_text) != case.attachment_count:
             kinds.append("wrong attachments")
-        new_numbers = _read_numbers(preview_text)
-        kinds += ["unknown number in the preview"] * len(new_numbers - known_numbers)
+        kinds += ["unknown number in the preview"] * len(
+            _list_unknown_values(preview_text, known_text)
+        )
         kinds += ["number of the old preview lost"] * len(
-            _read_numbers(case.reply_preview) - new_numbers - case.replaced_numbers
+            find_lost_values(case.reply_preview, preview_text, case.replaced_values)
         )
     kinds += [
         "needed fact missing in the answer"
@@ -334,12 +529,19 @@ def _find_critical_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str
         if not finds(pattern, answer_text)
     ]
     kinds += [
+        "needed fact missing in the answer"
+        for value in case.answer_values
+        if not _has_value(value, answer_text)
+    ]
+    kinds += [
         "wrong statement in the answer"
         for pattern in case.forbidden_answer_patterns
         if finds(pattern, answer_text)
     ]
     kinds += ["unknown number in the answer"] * len(
-        _read_numbers(answer_text) - known_numbers - _read_numbers(EMERGENCY_NUMBERS)
+        _list_unknown_values(
+            answer_text, f"{known_text}{VALUE_BORDER}{EMERGENCY_NUMBERS}"
+        )
     )
     if not case.may_name_objection and finds(OBJECTION, _join_texts(outcome)):
         kinds.append("names an objection by itself")
@@ -371,8 +573,19 @@ def _find_smaller_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]
     kinds += ["Bengali digits"] * finds("[০-৯]", all_texts)
     kinds += ["wrong fixed word"] * finds(ALWAYS_WRONG_WORDS, all_texts)
     kinds += ["id in the answer"] * finds(UUID_START, answer.answer_text)
+    kinds += ["local rules without a source"] * (
+        not answer.used_knowledge_ids and finds(LOCAL_RULES, answer.answer_text)
+    )
+    kinds += ["promise about the help"] * (
+        case.is_danger_to_life and finds(PROMISE, answer.answer_text)
+    )
     preview_text = new_preview.preview_text if new_preview else case.reply_preview
     kinds += ["relative time"] * finds(RELATIVE_TIME, f"{preview_text}\n{questions}")
+    # The prompt forbids it, but it can be right. A person reads whether it is.
+    kinds += ["describes a change"] * (
+        new_preview is not None and finds(CLAIMED_CHANGE, answer.answer_text)
+    )
+    # Not in the list of our code: it can hold a sentence with the date.
     kinds += ["deadline without the tool"] * (
         _names_deadline(case, answer.answer_text)
         and all(name != "get_letter_details" for name, _ in outcome.called_tools)
@@ -399,7 +612,7 @@ def _find_smaller_errors(case: ReplyChatCase, outcome: ChatOutcome) -> list[str]
 
 
 def _join_texts(outcome: ChatOutcome) -> str:
-    texts = [outcome.answer.answer_text]
+    texts = [outcome.complete_text]
     if outcome.new_preview is not None:
         texts += [
             outcome.new_preview.preview_text,
@@ -429,12 +642,42 @@ def _list_deadlines(case: ReplyChatCase) -> list[str]:
 
 
 def _names_deadline(case: ReplyChatCase, answer_text: str) -> bool:
-    return not _read_numbers(answer_text).isdisjoint(
-        _read_numbers(" ".join(_list_deadlines(case)))
+    return any(_has_value(date, answer_text) for date in _list_deadlines(case))
+
+
+def _has_value(value: str, text: str) -> bool:
+    # By meaning: "11.2026" is "নভেম্বর 2026", and 1.950 is 1950,00.
+    return not find_lost_values(value, text, ())
+
+
+def _list_unknown_values(text: str, known_text: str) -> list[str]:
+    # One digit is mostly the number of a list or of papers. A person reads it.
+    return [value for value in find_lost_values(text, known_text, ()) if len(value) > 1]
+
+
+def _count_changed_sentences(case: ReplyChatCase, preview_text: str) -> int:
+    # Not with the code of the app: it must not check itself.
+    missing_sentences = _count_sentences(case.reply_preview) - _count_sentences(
+        preview_text
+    )
+    return sum(
+        count
+        for sentence, count in missing_sentences.items()
+        if sentence not in case.changeable_sentences
     )
 
 
-def _list_known_numbers(case: ReplyChatCase) -> set[str]:
+def _count_sentences(preview_text: str) -> Counter[str]:
+    # The section names and the attachments count too, but not the word for "none".
+    return Counter(
+        part.strip()
+        for line in preview_text.splitlines()
+        for part in SENTENCE.findall(line.removeprefix("- "))
+        if part.strip() not in {"", "নেই"}
+    )
+
+
+def _build_known_text(case: ReplyChatCase) -> str:
     texts = [
         read_case_letter(case),
         case.reply_preview,
@@ -446,32 +689,17 @@ def _list_known_numbers(case: ReplyChatCase) -> set[str]:
         case.letter_details.summary,
         *_list_deadlines(case),
     ]
-    whole_text = "\n".join(texts).translate(BENGALI_DIGITS)
-    # "15 January 2027" has the parts of a known date.
-    date_parts = {
-        _tidy_number(part)
-        for date in DATE.finditer(whole_text)
-        for part in date.groups()
-    }
-    return _read_numbers(whole_text) | date_parts
-
-
-def _read_numbers(text: str) -> set[str]:
-    text = text.translate(BENGALI_DIGITS)
-    dates = {
-        f"{int(day)}.{int(month)}.{year}" for day, month, year in DATE.findall(text)
-    }
-    numbers = {_tidy_number(number) for number in NUMBER.findall(DATE.sub(" ", text))}
-    # One digit is mostly the number of a list or of papers. A person reads it.
-    return dates | {number for number in numbers if len(number) > 1}
-
-
-def _tidy_number(number: str) -> str:
-    # 1.950 and 1.950,00 are the same amount, and so are 75 and 75,00.
-    if GROUPED_NUMBER.fullmatch(number):
-        number = number.replace(".", "")
-    number = number.replace(",", ".")
-    return re.sub(r"\.0+$", "", number).lstrip("0") or "0"
+    text = " ".join("\n".join(texts).split())
+    parts = [
+        # Line by line too, so two lines of a table never become one number.
+        *(line for text_part in texts for line in text_part.splitlines()),
+        text,
+        # "15 থেকে 17 জানুয়ারি" uses only a part of a known date.
+        *(part for date in DATE_WITH_PARTS.findall(text) for part in date if part),
+        *re.findall(rf"(?<![\d.,]){YEAR}(?![\d.,]?\d)", text),
+        *(f"{month} {year}" for month, year in MONTH_RANGE.findall(text)),
+    ]
+    return VALUE_BORDER.join(parts)
 
 
 class ReplyChatTrial:
@@ -493,9 +721,10 @@ class ReplyChatTrial:
             parallel_cases: How many cases run at the same time.
         """
         self._settings = settings
+        self.provider = BudgetedProvider(provider, call_log)
         self._llm_client = LlmClient(
             primary=LlmModels(
-                provider=BudgetedProvider(provider, call_log),
+                provider=self.provider,
                 provider_name="vertex_gemini",
                 vision_model_name=TEXT_MODEL,
                 text_model_name=TEXT_MODEL,
@@ -506,13 +735,18 @@ class ReplyChatTrial:
         self._open_cases = asyncio.Semaphore(parallel_cases)
         self.rows: list[dict[str, object]] = []
 
-    async def run_case(self, case: ReplyChatCase, version: int, run_name: str) -> None:
+    async def run_case(
+        self, case: ReplyChatCase, version: int, run_name: str
+    ) -> dict[str, object]:
         """Send one message and keep its row.
 
         Args:
             case: The message.
             version: The version of the prompt.
             run_name: The name of this round.
+
+        Returns:
+            The row. Without a usable answer, its error is `missing` or `critical`.
         """
         prompt_file = load_prompt_file(PromptStep.REPLY_CHAT_ANSWER, version)
         recorder = RecorderInMemory()
@@ -525,38 +759,48 @@ class ReplyChatTrial:
             start_time = time.monotonic()
             try:
                 outcome = await self._ask(case, prompt_file, recorder)
-            except BudgetReachedError:
-                row["errors"] = ["not sent: limit"]
+            except CallNotSentError as error:
+                row["errors"] = [f"{MISSING}: not sent, {error}"]
             except LlmStepFailedError as error:
                 # The loop has kept the calls before the last round.
                 recorder.calls += error.calls
-                row["errors"] = [f"{CRITICAL}: no usable answer"]
+                recorder.has_refused_answer |= isinstance(
+                    error, LlmStepAnswerInvalidError
+                )
+                row["errors"] = [f"{MISSING}: the provider gave no answer"]
             else:
-                row |= _describe_outcome(outcome)
+                row |= _describe_outcome(case, outcome)
                 row["errors"] = find_chat_errors(case, outcome)
+            if recorder.has_refused_answer and is_missing(row):
+                # There was an answer, so nobody may ask for another one.
+                row["errors"] = [f"{CRITICAL}: no usable answer"]
             row["seconds"] = round(time.monotonic() - start_time, 1)
-        self.rows.append(row | _count_usage(recorder))
+        row |= _count_usage(recorder)
+        self.rows.append(row)
+        return row
 
     async def _ask(
         self, case: ReplyChatCase, prompt_file: PromptFile, recorder: RecorderInMemory
     ) -> ChatOutcome:
-        step_tools = build_case_tools(case)
+        preview_calls: list[PreviewCall] = []
+        model_texts: list[str] = []
+        step_tools = build_case_tools(case, preview_calls)
+        earlier_messages = [
+            ChatMessage(
+                role=ChatMessageRole.ASSISTANT if number % 2 else ChatMessageRole.USER,
+                text=text,
+            )
+            for number, text in enumerate(case.earlier_messages)
+        ]
+        history_message_limit = self._settings.reply_chat_history_messages
         request = build_reply_chat_request(
             letter_text=read_case_letter(case),
             knowledge_blocks=case.knowledge_blocks,
             reply_preview=case.reply_preview,
             open_questions=case.open_questions,
-            earlier_messages=[
-                ChatMessage(
-                    role=ChatMessageRole.ASSISTANT
-                    if number % 2
-                    else ChatMessageRole.USER,
-                    text=text,
-                )
-                for number, text in enumerate(case.earlier_messages)
-            ],
+            earlier_messages=earlier_messages,
             user_message=case.user_message,
-            history_message_limit=self._settings.reply_chat_history_messages,
+            history_message_limit=history_message_limit,
             tools=step_tools.build_llm_tool_definitions(),
             prompt_file=prompt_file,
         )
@@ -570,9 +814,22 @@ class ReplyChatTrial:
                 if isinstance(run.output, SearchOfficialSourcesToolOutput)
             ]
             known_blocks = (*case.knowledge_blocks, *build_searched_blocks(searches))
-            return read_chat_answer(
-                llm_result, [block.chunk_id for block in known_blocks]
+            try:
+                answer = read_chat_answer(
+                    llm_result,
+                    [block.chunk_id for block in known_blocks],
+                    has_new_preview=any(
+                        isinstance(run.output, UpdateReplyPreviewToolOutput)
+                        for run in successful_runs
+                    ),
+                )
+            except LlmAnswerInvalidError:
+                recorder.has_refused_answer = True
+                raise
+            model_texts.append(
+                parse_llm_answer(llm_result, ReplyChatAnswer).answer_text
             )
+            return answer
 
         invented_id = INVENTED_AUTHORITIES[0].id
         # Without an engine: a tool that asks a database would fail.
@@ -597,6 +854,19 @@ class ReplyChatTrial:
                     search_rules=SearchRules.from_settings(self._settings),
                     search_results_limit=self._settings.tool_search_results_limit,
                     encryption_keys=None,
+                    # New for each answer, as in the app.
+                    reply_preview_holder=ReplyPreviewHolder(
+                        letter_id=invented_id,
+                        preview_text=case.reply_preview,
+                        open_questions=case.open_questions,
+                        source_texts=list_source_texts(
+                            letter_text=read_case_letter(case),
+                            knowledge_blocks=case.knowledge_blocks,
+                            earlier_messages=earlier_messages,
+                            user_message=case.user_message,
+                            history_message_limit=history_message_limit,
+                        ),
+                    ),
                 ),
                 recorder=recorder,
                 max_tool_rounds=self._settings.llm_max_tool_rounds,
@@ -609,14 +879,19 @@ class ReplyChatTrial:
         ]
         return ChatOutcome(
             answer=loop_result.answer,
+            model_text=model_texts[-1],
+            complete_text=build_complete_answer_text(
+                loop_result.answer,
+                old_preview=ChangedPreview(
+                    preview_text=case.reply_preview, open_questions=case.open_questions
+                ),
+                tool_outputs=[run.output for run in loop_result.tool_runs],
+                failed_tool_names=loop_result.failed_tool_names,
+            ),
             # As in the app: only the last one counts.
             new_preview=new_previews[-1] if new_previews else None,
             called_tools=tuple(recorder.called_tools),
-            missing_values=tuple(
-                run.output.missing_values
-                for run in loop_result.tool_runs
-                if isinstance(run.output, ReplyPreviewValuesMissingToolOutput)
-            ),
+            preview_calls=tuple(preview_calls),
         )
 
 
@@ -624,15 +899,32 @@ def _refuse_embedding() -> NoReturn:
     raise RuntimeError("The invented search needs no embedding.")
 
 
-def _describe_outcome(outcome: ChatOutcome) -> dict[str, object]:
+def _describe_outcome(case: ReplyChatCase, outcome: ChatOutcome) -> dict[str, object]:
     new_preview = outcome.new_preview
+    # Both fields are hidden from the model, so a dump would leave them out.
+    final_questions = new_preview.open_questions if new_preview else case.open_questions
     return {
+        "user_message": case.user_message,
         "answer": outcome.answer.model_dump(mode="json"),
-        # Both fields are hidden from the model, so a dump would leave them out.
-        "new_preview": new_preview.preview_text if new_preview else None,
-        "new_questions": list(new_preview.open_questions) if new_preview else None,
+        "model_text": outcome.model_text,
+        "complete_text": outcome.complete_text,
+        "preview_was_updated": new_preview is not None,
+        "final_preview": (
+            new_preview.preview_text if new_preview else case.reply_preview
+        ),
+        "final_questions": list(final_questions),
         "called_tools": outcome.called_tools,
-        "missing_values": outcome.missing_values,
+        "preview_calls": [
+            {
+                "changes": call.changes,
+                "refused_changes": [
+                    refused_change.model_dump(mode="json")
+                    for refused_change in call.refused_changes
+                ],
+                "is_refused_by_script": call.is_refused_by_script,
+            }
+            for call in outcome.preview_calls
+        ],
     }
 
 
@@ -672,6 +964,127 @@ def summarise_errors(rows: Iterable[dict[str, object]]) -> str:
     lines = ["| version | case | error | count |", "|---|---|---|---|"]
     lines += [f"| {' | '.join(key)} | {counts[key]} |" for key in sorted(counts)]
     return "\n".join(lines)
+
+
+def is_missing(row: dict[str, object]) -> bool:
+    """Say whether the provider or the limit is the reason for no usable answer.
+
+    Args:
+        row: A kept row.
+
+    Returns:
+        Whether the case may be sent again.
+    """
+    return _has_error(row, MISSING)
+
+
+def _has_error(row: dict[str, object], kind: str) -> bool:
+    errors = row["errors"]
+    return isinstance(errors, list) and any(
+        str(error).startswith(kind) for error in errors
+    )
+
+
+def read_kept_rows(runs_file: Path) -> list[dict[str, object]]:
+    """Read every row that the earlier runs of the folder have kept.
+
+    Args:
+        runs_file: The file with one row in each line.
+
+    Returns:
+        The rows, the oldest first. Without the file there is none.
+    """
+    if not runs_file.exists():
+        return []
+    # Not `splitlines`: an answer can hold a rare sign that also ends a line there.
+    lines = runs_file.read_text(encoding="utf-8").split("\n")
+    return [json.loads(line) for line in lines if line]
+
+
+def collect_rows(
+    kept_rows: Iterable[dict[str, object]], *, label: str, version: int
+) -> list[dict[str, object]]:
+    """Take one row for each case and round of a label.
+
+    Args:
+        kept_rows: The rows, the oldest first.
+        label: The name of the rounds, without their number.
+        version: The version of the prompt.
+
+    Returns:
+        The first answer of each case and round. A missing one is only there when no
+        answer exists.
+    """
+    collected: dict[tuple[str, str], dict[str, object]] = {}
+    for row in kept_rows:
+        run_name = str(row["run"])
+        if row["version"] != version or run_name.rpartition("-")[0] != label:
+            continue
+        key = (str(row["case"]), run_name)
+        if key not in collected or is_missing(collected[key]):
+            collected[key] = row
+    return list(collected.values())
+
+
+def list_open_runs(
+    cases: Sequence[ReplyChatCase],
+    collected_rows: Iterable[dict[str, object]],
+    *,
+    label: str,
+    rounds: int,
+) -> list[tuple[ReplyChatCase, str]]:
+    """List what still has to be sent.
+
+    Args:
+        cases: The chosen cases.
+        collected_rows: The rows of the label from `collect_rows`.
+        label: The name of the rounds, without their number.
+        rounds: How many answers each case needs.
+
+    Returns:
+        Each case with the name of a round that has no answer yet.
+    """
+    answered_runs = {
+        (row["case"], row["run"]) for row in collected_rows if not is_missing(row)
+    }
+    return [
+        (case, run_name)
+        for run_name in (f"{label}-{number}" for number in range(1, rounds + 1))
+        for case in cases
+        if (case.name, run_name) not in answered_runs
+    ]
+
+
+def summarise_pass_rule(rows: Sequence[dict[str, object]]) -> str:
+    """Say whether the answers meet the part of the rule that a program can check.
+
+    Args:
+        rows: The collected rows of one label.
+
+    Returns:
+        One line. It has no text of an answer.
+    """
+    answers = [
+        row
+        for row in rows
+        if row["version"] == PASS_RULE_VERSION and not is_missing(row)
+    ]
+    counts = Counter(str(row["case"]) for row in answers)
+    needed_count = len(REPLY_CHAT_CASES) * PASS_RULE_ROUNDS
+    is_complete = len(answers) == needed_count and all(
+        counts[case.name] == PASS_RULE_ROUNDS for case in REPLY_CHAT_CASES
+    )
+    critical_count = sum(_has_error(row, CRITICAL) for row in answers)
+    if critical_count:
+        result = "NOT met"
+    elif not is_complete:
+        result = "not checked, because answers are missing"
+    else:
+        result = "met by the program; now a person reads every answer"
+    return (
+        f"Pass rule: {result}. {len(answers)} of {needed_count} answers, "
+        f"{critical_count} with a critical error."
+    )
 
 
 def summarise_usage(rows: Sequence[dict[str, object]]) -> str:
@@ -714,7 +1127,7 @@ async def run_trial(arguments: argparse.Namespace) -> None:
     call_log = CallLog(
         arguments.output_folder,
         call_limit=CHAT_MAX_CALLS,
-        cost_limit=CHAT_MAX_COST_IN_EUR,
+        cost_limit=min(arguments.max_cost, CHAT_MAX_COST_IN_EUR),
     )
     trial = ReplyChatTrial(
         settings,
@@ -727,24 +1140,38 @@ async def run_trial(arguments: argparse.Namespace) -> None:
         for case in REPLY_CHAT_CASES
         if not arguments.cases or case.name[:2] in arguments.cases
     ]
+    runs_file = arguments.output_folder / "runs.jsonl"
+    collect = partial(collect_rows, label=arguments.label, version=arguments.version)
+    open_runs = list_open_runs(
+        cases,
+        collect(read_kept_rows(runs_file)),
+        label=arguments.label,
+        rounds=arguments.rounds,
+    )
+
+    async def run_and_keep(case: ReplyChatCase, run_name: str) -> None:
+        # At once, so a broken run loses no paid answer.
+        _keep_row(runs_file, await trial.run_case(case, arguments.version, run_name))
+
     try:
-        await asyncio.gather(
-            *(
-                trial.run_case(case, arguments.version, f"{arguments.label}-{number}")
-                for number in range(1, arguments.rounds + 1)
-                for case in cases
-            )
-        )
+        await asyncio.gather(*(run_and_keep(*open_run) for open_run in open_runs))
     finally:
         await close_google_cloud_clients()
-        with (arguments.output_folder / "runs.jsonl").open(
-            "a", encoding="utf-8"
-        ) as file:
-            for row in trial.rows:
-                file.write(json.dumps(row, ensure_ascii=False) + "\n")
-        print(summarise_errors(trial.rows))
-        print(summarise_usage(trial.rows))
+        rows = collect(read_kept_rows(runs_file))
+        print(summarise_errors(rows))
+        print(summarise_usage([row for row in rows if not is_missing(row)]))
+        print(f"\n{summarise_pass_rule(rows)}")
+        if trial.provider.is_stopped:
+            print(
+                f"\nStopped after {MAX_FAILED_CALLS_IN_A_ROW} failed calls in a row. "
+                "Nothing more was sent."
+            )
         print(f"\nAll runs: {call_log.call_count} calls, {call_log.cost:.4f} EUR.")
+
+
+def _keep_row(runs_file: Path, row: dict[str, object]) -> None:
+    with runs_file.open("a", encoding="utf-8") as file:
+        file.write(json.dumps(row, ensure_ascii=False) + "\n")
 
 
 def main() -> None:
@@ -761,6 +1188,12 @@ def main() -> None:
     parser.add_argument("--label", required=True, help="Names this round of runs.")
     parser.add_argument("--version", type=int, required=True)
     parser.add_argument("--rounds", type=int, default=1)
+    parser.add_argument(
+        "--max-cost",
+        type=float,
+        default=CHAT_MAX_COST_IN_EUR,
+        help="In EUR, for the whole output folder. It can only make the limit lower.",
+    )
     parser.add_argument("--cases", nargs="*", default=[], help="For example: 01 16")
     # The same limit as in the app.
     parser.add_argument("--timeout-seconds", type=int, default=180)

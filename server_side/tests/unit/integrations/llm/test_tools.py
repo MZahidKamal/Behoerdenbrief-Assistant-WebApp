@@ -11,6 +11,7 @@ import allure
 import pytest
 from pydantic import BaseModel, Field, ValidationError, create_model
 
+from app.core.reply_preview_holder import ReplyPreviewHolder
 from app.integrations.llm.tools import (
     HIDDEN_FROM_MODEL,
     McpTokenPayer,
@@ -21,6 +22,7 @@ from app.integrations.llm.tools import (
     ToolInput,
     ToolOutput,
     ToolResourceMissingError,
+    ToolResourceOfOtherLetterError,
     ToolResources,
     ToolRunResult,
     ToolScope,
@@ -68,6 +70,7 @@ def _create_named_tool(name: str) -> ToolDefinition[ToolInput]:
         input_class=create_model(f"{name.capitalize()}ToolInput", __base__=ToolInput),
         exposure=ToolExposure.PUBLIC,
         needs_authority=False,
+        runs_again_when_repeated=False,
         handler=handler,
     )
 
@@ -169,6 +172,25 @@ def test_tool_refuses_a_scope_field_inside_another_model() -> None:
 
     with pytest.raises(ValueError, match="must not have a field for a user or letter"):
         replace(create_look_up_topic_tool(), input_class=input_class)
+
+
+@pytest.mark.parametrize("field_name", ["user_id", "letter_id"])
+def test_tool_refuses_a_scope_field_deep_inside_a_list(field_name: str) -> None:
+    allure.dynamic.story(SCOPE_STORY)
+    deep_class = _create_input_class(**{field_name: (UUID, ...)})
+    inner_class = _create_input_class(parts=(tuple[deep_class, ...], ()))  # type: ignore[valid-type]  # Built in the test.
+    input_class = _create_input_class(changes=(tuple[inner_class, ...], ()))  # type: ignore[valid-type]  # As above.
+
+    with pytest.raises(ValueError, match="must not have a field for a user or letter"):
+        replace(create_look_up_topic_tool(), input_class=input_class)
+
+
+def test_every_tool_must_say_whether_it_runs_again() -> None:
+    allure.dynamic.story(FORMAT_STORY)
+
+    # Without a default, nobody can forget it.
+    with pytest.raises(TypeError, match="runs_again_when_repeated"):
+        ToolDefinition()  # type: ignore[call-arg]  # The test needs the error.
 
 
 def test_tool_accepts_an_authority_id_as_input() -> None:
@@ -307,7 +329,30 @@ def test_resources_have_no_default_values() -> None:
     # So nobody can forget one of them.
     missing_names = {item.name for item in fields(ToolResources)}
     assert {name for name in missing_names if name not in str(raised.value)} == set()
-    assert len(missing_names) == 7
+    assert len(missing_names) == 8
+
+
+def test_holder_of_another_letter_is_an_error_of_our_own_code() -> None:
+    allure.dynamic.story(SCOPE_STORY)
+    holder = ReplyPreviewHolder(
+        letter_id=INVENTED_LETTER_ID,
+        preview_text=INVENTED_TEXT,
+        open_questions=(),
+        source_texts=(INVENTED_TEXT,),
+    )
+    resources = create_resources(reply_preview_holder=holder)
+
+    assert resources.find_reply_preview_holder(INVENTED_LETTER_ID) is holder
+    with pytest.raises(ToolResourceOfOtherLetterError) as raised:
+        resources.find_reply_preview_holder(INVENTED_USER_ID)
+
+    assert "Erika" not in f"{raised.value!r} {holder!r} {holder} {resources!r}"
+
+
+def test_resources_without_a_holder_have_no_preview() -> None:
+    allure.dynamic.story(RESOURCES_STORY)
+
+    assert create_resources().find_reply_preview_holder(INVENTED_LETTER_ID) is None
 
 
 def test_resources_cannot_be_changed() -> None:
@@ -666,10 +711,12 @@ def test_step_tools_give_the_definitions_for_the_model() -> None:
     assert definitions[0].description == "Look up an invented topic."
     input_json_schema = definitions[0].input_json_schema
     assert input_json_schema.get("properties") == {
-        "topic": {"maxLength": 100, "title": "Topic", "type": "string"}
+        "topic": {"maxLength": 100, "type": "string"}
     }
     assert input_json_schema.get("required") == ["topic"]
     assert input_json_schema.get("additionalProperties") is False
+    # A tool without an input has no empty list: a provider could refuse it.
+    assert "required" not in definitions[1].input_json_schema
 
 
 def test_step_without_tools_has_no_definitions() -> None:

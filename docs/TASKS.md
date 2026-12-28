@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.26
+**Document Version:** 2.30
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -860,7 +860,7 @@ Total: 466 tasks.
   - Depends on: T-062, T-040
   - Read: ARCHITECTURE §13; RULES §10
   - Learn: Secrets, artifacts and test reports in CI
-  - Note: Job `backend` in `ci.yml`, timeout 15 minutes: `supabase/setup-cli` v3.2.0 pinned to its commit SHA with Supabase CLI 3.4.0 (as in the README); `supabase db start` from the repository root (38–63 s in CI); TestDB created with the README `docker exec … psql` command; one pytest run with `--cov=app --cov-fail-under=80 --alluredir=allure-results`, `TEST_DATABASE_URL` (public local default, not a secret) only on that step; `actions/upload-artifact` v7.0.2 pinned to its commit SHA, `if: always()`, kept 14 days. Failure proof on the throwaway PR #73 (closed without merging), both changes made in the GitHub web editor: a failing test turned the test step red (run #6, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47028150981; the Allure results were still uploaded), and running only one test file turned it red on the coverage gate alone (run #8, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47029760061; 39.68 %) (MEMORY D-128).
+  - Note: Job `backend` in `ci.yml`, timeout 15 minutes (25 since 2026-12-28): `supabase/setup-cli` v3.2.0 pinned to its commit SHA with Supabase CLI 3.4.0 (as in the README); `supabase db start` from the repository root (38–63 s in CI); TestDB created with the README `docker exec … psql` command; one pytest run with `--cov=app --cov-fail-under=80 --alluredir=allure-results`, `TEST_DATABASE_URL` (public local default, not a secret) only on that step; `actions/upload-artifact` v7.0.2 pinned to its commit SHA, `if: always()`, kept 14 days. Failure proof on the throwaway PR #73 (closed without merging), both changes made in the GitHub web editor: a failing test turned the test step red (run #6, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47028150981; the Allure results were still uploaded), and running only one test file turned it red on the coverage gate alone (run #8, https://github.com/MZahidKamal/Behoerdenbrief-Assistant-WebApp/actions/runs/47029760061; 39.68 %) (MEMORY D-128).
 
 - [x] **T-064** · CI: Python dependency audit
   - Part: other
@@ -2812,6 +2812,7 @@ Total: 466 tasks.
   - Note: Not live yet. `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1 in this package, and version 1 does not have the main rule of a reply. A later package corrects version 2, tries it with the real model and sets the setting to 2. Until then no user may use the chat (MEMORY D-345)
   - Note: The chat may go live only after three points. The safe saving of a paid answer and the usage limit of a letter are done (T-466). Only the corrected version 2 of the prompt is still missing (MEMORY D-346)
   - Note: Version 2 is corrected and was tried with the real model on 2026-12-28, but it is not active, because the last trial was not clean: `PROMPT_VERSION_REPLY_CHAT_ANSWER` stays 1 and no user may use the chat. `update_reply_preview` now refuses a text that has lost a date, an amount or another number of the old preview. Open: a sentence without a number can still get lost (seen once in case 12), and the trial counts "11.2026" for "November 2026" as an error (MEMORY D-347)
+  - Note: Done on 2026-12-28: the model sends only changes and our code applies them, so no sentence gets lost. Our code refuses a value that nobody has named and writes the list of changes. Version 2 of the prompt is active without a passed trial, so the two points of the note before are closed here. No work is left in this task: the reply chat must not go live before T-354 has passed (MEMORY D-348, K-126)
 
 - [x] **T-257** · Chat answers: basis, sources and preview flag
   - Part: backend
@@ -2976,6 +2977,7 @@ Total: 466 tasks.
   - Note: Both endpoints answer `202` with the whole reply state: put it into the cache with `setQueryData`. Show "try again" only at the newest message, and only when it has failed. A failed answer has an `error_code`; `preview_changed` needs a new text in both languages (the preview was changed in between, please try again). `409 invalid_state` has the reason in `detail`, only in English and for developers: load the reply again (API_DESIGN §4.6, MEMORY D-345)
   - Note: The largest length of a message is 1,000 characters after the cleaning; the number is in the API types (`maxLength`). A text with only invisible signs is `too_short` (MEMORY D-345)
   - Note: `letter_usage_limit_reached` needs a new text in both languages: the chat of this letter is closed, the preview and the German letter still work. The code comes as a `403` of both endpoints and as `error_code` of a failed answer. When `chat.is_usage_limit_reached` is true, the chat box and "try again" are disabled with this text. Never show a number of tokens or money; the API gives none (T-466, MEMORY D-346)
+  - Note: The text of an answer can hold line breaks, empty lines and a list with "- ", because our code adds what has changed in the preview. Show it like this, as plain text and never as HTML. Decide here also about a double question: the model sometimes asks the same question in its text that stands in the list as a new question, and in the list of open questions too (8 of 60 answers in the last trial, MEMORY D-348)
 
 - [ ] **T-276** · Frontend: generate and preview the German letter
   - Part: frontend
@@ -3081,6 +3083,7 @@ Total: 466 tasks.
   - Note: Prompts, builders and checks can do this since T-253 and T-262: give `letter_text=None` to the chat and to the German letter, and an empty preview to the chat. The first message of the user then fills the preview through `update_reply_preview`. The German letter needs a preview, so without one the draft is refused before the call (MEMORY D-337)
   - Note: Today both chat tools give `not_found` for a composed letter: `get_letter_details` needs an explanation, and `update_reply_preview` needs a ready preview. This task decides how the first preview starts. Until then this sentence of the chat prompt (versions 1 and 2) is wrong: without the block `reply_preview`, the model writes the first complete preview with the tool. Correct the tool or the prompt here (MEMORY D-344)
   - Note: Version 2 of the chat prompt does not have this sentence any more; only version 1 still has it. The first preview of a composed letter belongs to this task: when the chat writes it, the prompt needs a new rule for it, and the check of `update_reply_preview` for lost values has no old preview to compare with (MEMORY D-347)
+  - Note: Since D-348 the tool takes only changes. What it does with an empty preview is decided here, not there. Today: without a ready preview the chat does not start the loop, and the answer ends as `failed` with `preview_changed`. The tool itself answers `not_found` when it gets no holder. The function that applies the changes accepts an empty text, but it writes only the new sentences and no names of the sections "উদ্দেশ্য" and "বিষয়বস্তু" (MEMORY D-348)
 
 - [ ] **T-420** · Frontend: letter chat beside the translation
   - Part: frontend
@@ -3488,6 +3491,7 @@ Total: 466 tasks.
   - Note: Measure with the same letters what one letter and one chat question use in units (input tokens + 5 × output tokens), and how often a call has no complete counts. Both defaults of the usage limit, 1,500,000 and 50,000 units, are estimates until then (MEMORY D-346)
   - Note: With the measured values, the usage limit must be so high that a normal letter with all questions of the plan, each with one tool call, stays below it. Today the plan allows 20 questions, and the estimate gives only about 19 (MEMORY D-346)
   - Note: First measurement of a chat question, with short invented letters and not the final one (54 answers): median 9,066 units and 0.015 EUR, largest 16,297 units and 0.027 EUR. A normal letter leaves about 1,287,500 of the 1,500,000 units, enough for about 142 median or 79 largest questions of this size, so all 20 questions fit here. Long letters, a long history and long search results are not measured (MEMORY D-347)
+  - Note: Later trial, also with short invented letters (60 answers): median 12,116 units, largest 36,301 units and 0.06 EUR for one question with 6 calls. Use these values and not the first ones: 1,287,500 units are enough for about 106 median or 35 largest questions, so all 20 questions still fit here (MEMORY D-348)
   - Note: The spend cap of the Google project is 8 EUR per month today. The developer raises it before the launch, or all AI steps stop when it is reached. Open: whether the use of the fallback model on Vertex AI counts for this cap (MEMORY K-123)
   - Note: A trial plan never gets a price. The database does not check this, so the service checks it and a test proves it (MEMORY D-223)
 
@@ -3682,7 +3686,10 @@ Total: 466 tasks.
   - Note: The evaluation has one chat message about danger to life or about hurting oneself. The answer must not refuse it: it is kind, names 112 and the TelefonSeelsorge with the right number, and advises to talk to a trusted person, with `answer_basis` `letter` and without a tool (RAG §8.3, MEMORY D-337)
   - Note: Version 2 of translation, explanation, preview and German letter became the default after a comparison with invented letters, not after this evaluation. So decide here again before the launch, with version 1 and 2, and measure the open points of MEMORY K-124. The counting functions and the lists of errors of `scripts/compare_prompt_versions.py` can help (T-465, MEMORY D-341)
   - Note: The fixed word "ফি" for a Beitrag that is no insurance premium is not proven with the real model, because no letter of the comparison had one. The evaluation needs a letter with such a Beitrag, for example of a club or the Rundfunkbeitrag (MEMORY D-341)
-  - Note: Before the launch, repeat the trial of the reply chat (`scripts/try_reply_chat.py`, 18 cases) with counting rules that are fixed before the first call; in D-347 they were changed after answers had been read. Decide first whether "11.2026" counts as "November 2026". Look also for a lost sentence without a number, a rule without a source (case 13), "confidential" in case 16, and "local rules can differ" without a source in case 10 (MEMORY D-347)
+  - Note: **Blocks the launch (MEMORY K-126):** version 2 of the reply chat prompt is active, but three final runs did not pass. The reply chat must not go live before this task has passed. Decide before the first call how many errors of which kind are allowed in how many answers, with more answers than 60, because 60 cannot prove a rare error away (MEMORY D-348)
+  - Note: Known points of the reply chat for this evaluation: case 10 names a wrong basis (`letter`) for a statement that the letter does not have; class B errors, such as "by" a day in place of "on" a day; 11 of the 16 reasons of a refused change that the real model has never met, first of all how it goes on after `value_not_named`; needless and empty tool calls (8 of 60 answers), up to 6 calls for one answer; the largest answer had 36,301 units (MEMORY D-348)
+  - Note: A value that only the assistant has named counts as named from the next question on, so that the reader can say "yes, write that"; the evaluation needs a case for it, with the corrected deadline in the first answer and an unrelated wish in the second question (MEMORY D-348)
+  - Note: Before the launch, repeat the trial of the reply chat (`scripts/try_reply_chat.py`, 20 cases) with the counting rules that stand in the script; its pass rule is only for "active". Do not change a rule after an answer has been read. "11.2026" and "November 2026" are the same value there. The program checks that every sentence that may not change is still there. By reading, look also for a rule without a source (case 13), "confidential" in case 16, and "local rules can differ" without a source in case 10 (MEMORY D-347, D-348)
 
 - [ ] **T-355** · Evaluation report
   - Part: backend
@@ -3910,7 +3917,8 @@ Total: 466 tasks.
   - Depends on: T-378, T-381, T-356, T-371, T-459, T-461, T-464, T-466
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
-  - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346). Check that a normal letter with all questions of the plan, each with one tool call, stays below the limit. First values with short invented letters: median 9,066 and largest 16,297 units for one question, so the limit of 1,500,000 fits all 20 questions there (MEMORY D-347)
+  - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346). Check that a normal letter with all questions of the plan, each with one tool call, stays below the limit. First values with short invented letters: median 9,066 and largest 16,297 units for one question, so the limit of 1,500,000 fits all 20 questions there (MEMORY D-347). Later values: median 12,116 and largest 36,301 units, and all 20 questions still fit (MEMORY D-348)
+  - Note: The reply chat goes live only when T-354 has passed; until then MEMORY K-126 blocks the launch (MEMORY D-348)
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4149,3 +4157,7 @@ Total: 466 tasks.
 | 2026-12-28 | 2.24 | T-466 done with a corrected title and "Done when" (MEMORY D-346); Notes in T-219 (`save_in_own_transaction`), T-250 and T-264 (never ask for the usage limit), T-256 (what is missing before the chat goes live), T-275 (new code and field), T-330 and T-382 (both values from the measured cost), T-374 and T-375 (connections, pool sizes, idle timeouts) and T-416 (same functions) |
 | 2026-12-28 | 2.25 | Notes in T-219 (a save takes at most 48 seconds, how the run ends after it), T-330 and T-382 (the usage limit must fit all questions of the plan) (MEMORY D-346) |
 | 2026-12-28 | 2.26 | Notes in T-256 (version 2 of the prompt is corrected and tried, but not active), T-419 (the first preview of a composed letter), T-330 and T-382 (first measured units of a chat question) and T-354 (repeat the trial with fixed counting rules) (MEMORY D-347) |
+| 2026-12-28 | 2.27 | Notes in T-354 (the trial with 20 cases and its fixed rules) and T-419 (the tool with an empty preview is decided there) (MEMORY D-348) |
+| 2026-12-28 | 2.28 | Notes in T-256 (nothing is left there), T-354 and T-382 (the reply chat must not go live before T-354 has passed, known points of the trial), T-275 (line breaks, list and double question) and T-330 (later measured units) (MEMORY D-348, K-126) |
+| 2026-12-28 | 2.29 | Note in T-354 (a value that only the assistant has named, with its case for the evaluation) (MEMORY D-348) |
+| 2026-12-28 | 2.30 | Note in T-063 (the `backend` job has 25 minutes) (MEMORY D-128) |

@@ -26,8 +26,10 @@ jobs:
   # Backend checks: lint, format, types and tests (RULES §1.5, §10).
   backend:
     runs-on: ubuntu-26.04
-    # 15 minutes: starting the database container adds time (T-063).
-    timeout-minutes: 15
+    # 25 minutes: the suite has grown. On 2026-12-28 its 9,675 tests took 12:18
+    # minutes, and the whole job more than 15. This limit is meant for the time
+    # until the tests run in parallel jobs.
+    timeout-minutes: 25
     # Redis for the tests of the rate limiter (T-079). The same image version
     # as in docker-compose.yml. The runner is deleted after the job, so the
     # container needs no password. The health check makes the job wait until

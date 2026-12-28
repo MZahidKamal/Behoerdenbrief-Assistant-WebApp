@@ -41,6 +41,8 @@ REPLY_CHAT_TOOLS: Final = tuple(map(build_invented_tool, sorted(REPLY_CHAT_TOOL_
 async def read_reply_chat_answer(
     known_ids: Sequence[UUID] = (),
     end_reason: LlmAnswerEndReason = LlmAnswerEndReason.COMPLETE,
+    *,
+    has_new_preview: bool = False,
     **values: object,
 ) -> ReplyChatAnswerResult:
     """Read an answer of the chat step.
@@ -48,6 +50,7 @@ async def read_reply_chat_answer(
     Args:
         known_ids: The ids that the model may name.
         end_reason: Why the fake model stopped.
+        has_new_preview: Whether a change of the preview was accepted.
         **values: Fields to set instead of the invented ones.
 
     Returns:
@@ -70,5 +73,7 @@ async def read_reply_chat_answer(
         "used_knowledge_ids": [],
     } | values
     return read_chat_answer(
-        await send_to_fake_model(request, answer, end_reason), known_ids
+        await send_to_fake_model(request, answer, end_reason),
+        known_ids,
+        has_new_preview=has_new_preview,
     )

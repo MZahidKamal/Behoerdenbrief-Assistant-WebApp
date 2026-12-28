@@ -7,6 +7,10 @@ real model is in `scripts/compare_prompt_versions.py` (T-465, RAG §7.1).
 import allure
 import pytest
 
+from app.features.replies.preview_change_forms import (
+    PreviewChangeReason,
+    UpdateReplyPreviewToolInput,
+)
 from app.integrations.llm.prompt_files import PromptStep, load_prompt_file
 
 pytestmark = [allure.feature("server")]
@@ -60,8 +64,18 @@ def test_second_version_keeps_the_structure_and_the_safety_rules(
     safety_lines = _find_safety_lines(first_text)
     assert len(safety_lines) >= 3
     assert [line for line in safety_lines if line not in second_text] == []
-    first_output = first_text.partition("\n# Output\n")[2]
-    assert second_text.partition("\n# Output\n")[2] == first_output
+    first_output, second_output = (
+        text.partition("\n# Output\n")[2].splitlines()
+        for text in (first_text, second_text)
+    )
+    changed_lines = [line for line in first_output if line not in second_output]
+    if step == PromptStep.REPLY_CHAT_ANSWER:
+        # In version 2 our own code tells what has changed (T-256).
+        (changed_line,) = changed_lines
+        assert changed_line.startswith("- `answer_text`:")
+    else:
+        assert changed_lines == []
+    assert len(second_output) == len(first_output)
 
 
 def test_fixed_words_are_the_same_in_every_prompt() -> None:
@@ -147,20 +161,32 @@ def test_fixed_words_are_the_same_in_every_prompt() -> None:
                 "So it states only what a block proves:",
                 "An answer of the reader becomes a fact in the preview.",
                 "Everything else stays an open question.",
-                'Without one, write exactly "নেই" (none).',
-                "a document that follows later, never in `সংযুক্তি:`",
+                "is a sentence in `বিষয়বস্তু:`, never an attachment",
                 "only the newest statement counts",
                 "It stays, and you do not ask for it again",
-                "copy its sentences word for word",
+                "Everything that you do not name stays word for word.",
+                "Copy an old sentence exactly",
+                'To take B out of the line "A, B"',
                 "no conclusion from it",
                 "neither in the preview nor in an open question",
-                "do not say what is usual in Germany",
+                "never tell the reader that the letter, the reply or the authority",
+                "only in a certain case, always name this case too",
+                "write the name of a month in Bengali",
+                '"until", "about" and "at least" are different things',
+                '"because" only when the reader has said so',
+                "never name this word in a list of changes",
+                "The app writes the text for this case",
+                "The app itself tells the reader what has changed",
+                "write nothing about local rules or other offices",
+                "promise nothing: not that a talk is confidential",
                 "Never call one when the new message is about danger to life",
                 "so its `deadline` counts and not another date in `letter_text`",
-                "Only the result `updated` true means that the preview has changed.",
+                "`updated` false means that no change of this call counts",
                 "write the old value into `removed_values`",
-                "your text has lost the `missing_values`",
+                "the new sentence has lost the `missing_values`",
                 "correct it and call the tool once more",
+                "Never describe a change of the preview in `answer_text`",
+                "it is empty only with `not_found`",
                 "`already_answered` true means",
             ],
         ),
@@ -174,3 +200,13 @@ def test_second_version_has_its_new_rules(step: PromptStep, rules: list[str]) ->
     assert [rule for rule in rules if rule not in second_text] == []
     # They are really new: version 1 stays as it was measured.
     assert [rule for rule in rules if rule in first_text] == []
+
+
+def test_second_chat_prompt_explains_every_list_and_reason() -> None:
+    allure.dynamic.story(PROMPT_STORY)
+    prompt_text = load_prompt_file(PromptStep.REPLY_CHAT_ANSWER, 2).text
+
+    # A new reason without a rule would leave the model alone with it.
+    names = [*UpdateReplyPreviewToolInput.model_fields, *PreviewChangeReason]
+    assert [name for name in names if f"`{name}`" not in prompt_text] == []
+    assert "`preview_text`" not in prompt_text

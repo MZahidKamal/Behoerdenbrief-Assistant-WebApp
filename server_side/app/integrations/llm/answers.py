@@ -181,7 +181,19 @@ def build_answer_json_schema(answer_class: type[LlmAnswer]) -> Mapping[str, obje
     Returns:
         The schema with the descriptions of the fields.
     """
-    schema = answer_class.model_json_schema()
+    return build_simple_json_schema(answer_class)
+
+
+def build_simple_json_schema(model_class: type[HiddenValuesModel]) -> dict[str, object]:
+    """Build the simple JSON schema of an answer or of the input of a tool.
+
+    Args:
+        model_class: The form of the answer or of the input.
+
+    Returns:
+        The schema, without references and with every field as required.
+    """
+    schema = model_class.model_json_schema()
     return _simplify_schema(schema, schema.get("$defs", {}))
 
 
@@ -253,7 +265,9 @@ def _simplify_schema(
                 field_name: _simplify_schema(field_schema, definitions)
                 for field_name, field_schema in value.items()
             }
-            simple_schema["required"] = list(value)
+            # A tool without a field has no list: an old JSON schema forbids it empty.
+            if value:
+                simple_schema["required"] = list(value)
             simple_schema["additionalProperties"] = False
         elif name == "items":
             simple_schema[name] = _simplify_schema(value, definitions)

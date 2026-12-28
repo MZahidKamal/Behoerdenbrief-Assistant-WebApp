@@ -8,7 +8,6 @@ circle.
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
-from typing import cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -28,7 +27,7 @@ from app.features.knowledge.source_reference_service import (
 from app.features.letters import service as letters_service
 from app.features.letters.ownership_service import select_own_letter_id
 from app.features.replies import repository
-from app.features.replies.constants import DocumentStatus, GenerationStatus
+from app.features.replies.constants import DocumentStatus
 from app.features.replies.models import LetterChatMessage, ReplyDocument, ReplyPreview
 from app.features.replies.schemas import (
     ReplyChatMessageResponse,
@@ -216,43 +215,6 @@ def _build_state(
             for document in reply_rows.documents
             if document.document_status != DocumentStatus.DRAFT
         ],
-    )
-
-
-async def read_ready_preview_text(
-    database_session: AsyncSession,
-    *,
-    user_id: UUID,
-    letter_id: UUID,
-    encryption_keys: EncryptionKeys,
-) -> str | None:
-    """Read the stored preview of a letter of this user, if it can be changed.
-
-    Args:
-        database_session: The session of the caller. It is only read.
-        user_id: The user who must own the letter.
-        letter_id: The letter.
-        encryption_keys: The keys for the text.
-
-    Returns:
-        The text, or `None` when there is no finished preview, also for a letter
-        of another user.
-
-    Raises:
-        DecryptionFailedError: The stored text cannot be read.
-    """
-    preview = await repository.find_reply_preview(
-        database_session, select_own_letter_id(letter_id, user_id)
-    )
-    if preview is None or preview.generation_status != GenerationStatus.READY:
-        return None
-    return decrypt_text_column_value(
-        # A finished preview always has a text.
-        cast(bytes, preview.bengali_preview_encrypted),
-        ReplyPreview.__tablename__,
-        "bengali_preview_encrypted",
-        preview.id,
-        encryption_keys,
     )
 
 

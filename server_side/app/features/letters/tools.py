@@ -84,5 +84,6 @@ GET_LETTER_DETAILS_TOOL: Final = ToolDefinition(
     input_class=GetLetterDetailsToolInput,
     exposure=ToolExposure.USER_SCOPED,
     needs_authority=False,
+    runs_again_when_repeated=False,
     handler=get_letter_details,
 )

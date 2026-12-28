@@ -26,8 +26,10 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.core.date_and_time import Clock
 from app.core.encryption import EncryptionKeys
 from app.core.hidden_values_model import HiddenValuesModel
+from app.core.reply_preview_holder import ReplyPreviewHolder
 from app.core.search_rules import SearchRules
 from app.integrations.embeddings.model import EmbeddingModel
+from app.integrations.llm.answers import build_simple_json_schema
 from app.integrations.llm.base import LlmToolDefinition
 from app.integrations.llm.prompt_building import build_tool_result_text
 
@@ -74,6 +76,14 @@ class ToolResourceMissingError(Exception):
     """A tool was started without a resource that it needs.
 
     This is a mistake in our code too.
+    """
+
+
+class ToolResourceOfOtherLetterError(Exception):
+    """The resources and the scope of a tool belong to two different letters.
+
+    This is a mistake in our code. Without this check, the text of one letter could
+    be changed for another one.
     """
 
 
@@ -204,6 +214,9 @@ class ToolResources:
         search_results_limit: How many chunks a search gives at most.
         encryption_keys: Reads the texts of the letter; `None` for MCP, which
             never works on a letter.
+        reply_preview_holder: The preview that the model got, with the changes of
+            this answer. The caller creates it new for each answer; `None` for a
+            letter without a finished preview and for MCP.
     """
 
     database_session: AsyncSession
@@ -213,6 +226,26 @@ class ToolResources:
     search_rules: SearchRules
     search_results_limit: int
     encryption_keys: EncryptionKeys | None
+    reply_preview_holder: ReplyPreviewHolder | None
+
+    def find_reply_preview_holder(self, letter_id: UUID) -> ReplyPreviewHolder | None:
+        """Give the preview to the tool that changes it.
+
+        Args:
+            letter_id: The letter of the scope.
+
+        Returns:
+            The holder; `None` when the letter has no finished preview.
+
+        Raises:
+            ToolResourceOfOtherLetterError: The holder has another letter.
+        """
+        holder = self.reply_preview_holder
+        if holder is not None and holder.letter_id != letter_id:
+            raise ToolResourceOfOtherLetterError(
+                "The preview belongs to another letter than the scope of the tool."
+            )
+        return holder
 
     def require_encryption_keys(self) -> EncryptionKeys:
         """Give the keys to a tool that reads the texts of a letter.
@@ -248,6 +281,9 @@ class ToolDefinition[InputType: ToolInput]:
         needs_authority: Whether the tool works for the authority of the scope.
             `run_tool` then refuses a scope without one, and the input must
             have no field for it.
+        runs_again_when_repeated: Whether the loop runs the same call again. Only
+            for a tool whose result depends on its earlier calls. Every other one
+            gives the same result, so the model hears that it already has it.
         handler: The function that does the work. It has the name of the tool.
     """
 
@@ -256,6 +292,7 @@ class ToolDefinition[InputType: ToolInput]:
     input_class: type[InputType]
     exposure: ToolExposure
     needs_authority: bool
+    runs_again_when_repeated: bool
     handler: ToolHandler[InputType]
 
     def __post_init__(self) -> None:
@@ -369,7 +406,7 @@ class StepTools:
             LlmToolDefinition(
                 name=tool.name,
                 description=tool.description,
-                input_json_schema=tool.input_class.model_json_schema(),
+                input_json_schema=build_simple_json_schema(tool.input_class),
             )
             for tool in self.tools
         )

@@ -125,5 +125,6 @@ SEARCH_OFFICIAL_SOURCES_TOOL: Final = ToolDefinition(
     input_class=SearchOfficialSourcesToolInput,
     exposure=ToolExposure.PUBLIC,
     needs_authority=True,
+    runs_again_when_repeated=False,
     handler=search_official_sources,
 )

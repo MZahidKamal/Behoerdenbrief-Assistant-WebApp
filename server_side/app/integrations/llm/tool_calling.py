@@ -13,7 +13,8 @@ number has a fixed limit (ARCHITECTURE §7.11, MEMORY D-343):
   round with tools. When it is reached, the model must answer (MEMORY D-346).
 
 The same call does not run twice: after a run with an output, the model only
-hears that it already has the result.
+hears that it already has the result. A tool whose result depends on its earlier
+calls has a mark, and only such a tool runs again.
 
 An integration imports no feature. So the caller gives a recorder that saves
 every model call and every tool call at once: a later error or a rollback of the
@@ -163,10 +164,13 @@ class ToolLoopResult[AnswerType]:
     Attributes:
         answer: The checked answer.
         tool_runs: Every tool that gave a result, in the order of the runs.
+        failed_tool_names: Our own name of every tool of the step that the model
+            called without getting a result, for example with a wrong input.
     """
 
     answer: AnswerType = field(repr=False)
     tool_runs: tuple[SuccessfulToolRun, ...]
+    failed_tool_names: frozenset[str]
 
 
 async def run_tool_calling_loop[AnswerType](
@@ -283,6 +287,7 @@ async def run_tool_calling_loop[AnswerType](
             return ToolLoopResult(
                 answer=cast(AnswerType, client_result.answer),
                 tool_runs=successful_runs,
+                failed_tool_names=frozenset(tool_runner.failed_tool_names),
             )
 
         # Every call before the last one has failed.
@@ -367,6 +372,7 @@ class _ToolRunner:
     runs_by_call: dict[tuple[str, str], SuccessfulToolRun] = field(
         default_factory=dict, repr=False
     )
+    failed_tool_names: set[str] = field(default_factory=set)
     result_characters: int = 0
 
     async def run_tools(
@@ -392,6 +398,13 @@ class _ToolRunner:
             run_results += [
                 ToolRunResult(output=None, error_code=ToolErrorCode.INVALID_TOOL_INPUT)
             ] * refused_count
+            refused_tools = (
+                self.step_tools.find_tool(tool_call.tool_name)
+                for tool_call in tool_calls[MAX_TOOL_RUNS_PER_ANSWER:]
+            )
+            self.failed_tool_names |= {
+                tool.name for tool in refused_tools if tool is not None
+            }
 
         tool_results = tuple(
             LlmToolResult(
@@ -447,12 +460,15 @@ class _ToolRunner:
             error_code=run_result.error_code,
             duration_milliseconds=_count_milliseconds(start_time),
         )
+        if tool is not None and run_result.output is None:
+            self.failed_tool_names.add(tool.name)
         if tool is not None and run_result.output is not None:
             successful_run = SuccessfulToolRun(
                 tool_name=tool.name, output=run_result.output
             )
             self.successful_runs.append(successful_run)
-            self.runs_by_call[call_key] = successful_run
+            if not tool.runs_again_when_repeated:
+                self.runs_by_call[call_key] = successful_run
         return run_result
 
     async def _run_known_tool(

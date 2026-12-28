@@ -10,20 +10,30 @@ The sources can write the same value in another form: "৪৫০ ইউরো" i
 In doubt, a text of the model is refused, and a source is read generously. A
 wrong refusal costs a second try, but a wrong amount harms the user.
 
-The tool of the reply chat uses the same readers: a new version of the preview must
-not lose a date or a number without a reason (RAG §7.8).
+The tool of the reply chat uses the same readers: a sentence that replaces another one
+must not lose its dates and numbers without a reason (RAG §7.8).
 """
 
 import re
 import unicodedata
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Final
 
 from app.features.letters.answer_checks import collapse_spaces
-from app.features.letters.printed_dates import PrintedDate, find_printed_dates
-from app.features.replies.bengali_dates import find_bengali_dates
+from app.features.letters.printed_dates import (
+    CUT_OUT_SIGN,
+    PrintedDate,
+    cut_out_printed_dates,
+    find_printed_dates,
+)
+from app.features.replies.bengali_dates import (
+    MonthWithYear,
+    cut_out_bengali_dates,
+    cut_out_months_with_year,
+    find_bengali_dates,
+)
 
 # No amount of a letter is longer. A longer one would only cost time.
 _MAX_NUMBER_CHARACTERS: Final = 30
@@ -64,10 +74,11 @@ _NUMBER_WITH_GROUPS: Final = re.compile(
 _PLAIN_NUMBER: Final = re.compile(r"[0-9]+(?:,[0-9]+|\.[0-9]{1,2})?")
 _GROUP_SIGNS: Final = re.compile("[. '’]")
 
-# One reading of each number, also of a date such as "15.01.2027".
+# One reading of each number.
 _ANY_NUMBER: Final = re.compile(_NUMBER)
-# A date, a number, or the text of a number that nobody can read for sure.
-type _Value = PrintedDate | Decimal | str
+# A date, a month with its year, a number, or the text of a number that nobody can
+# read for sure.
+type _Value = PrintedDate | MonthWithYear | Decimal | str
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -95,8 +106,8 @@ def read_known_facts(reply_preview: str, letter_text: str | None) -> KnownFacts:
     Returns:
         The values, whatever their form was.
     """
-    preview_source = _prepare_text(reply_preview)
-    letter_source = _prepare_text(letter_text or "")
+    preview_source = prepare_text(reply_preview)
+    letter_source = prepare_text(letter_text or "")
 
     years_by_day: dict[tuple[int, int], frozenset[int | None]] = {}
     for year, month, day in (
@@ -107,14 +118,30 @@ def read_known_facts(reply_preview: str, letter_text: str | None) -> KnownFacts:
         known_years = years_by_day.get((month, day), frozenset())
         years_by_day[month, day] = known_years | {year}
 
-    numbers: set[Decimal] = set()
-    for source_text in (preview_source, letter_source):
-        for pattern in _SOURCE_NUMBERS:
-            for match in pattern.finditer(source_text):
-                number = _read_number(match.group())
-                if number is not None:
-                    numbers.add(number)
+    numbers = {
+        value
+        for source_text in (preview_source, letter_source)
+        for value in read_all_numbers(source_text)
+        if isinstance(value, Decimal)
+    }
     return KnownFacts(years_by_day=years_by_day, numbers=frozenset(numbers))
+
+
+def read_all_numbers(prepared_text: str) -> set[Decimal | str]:
+    """Read every number of a source, in every way in which a reader can see it.
+
+    Args:
+        prepared_text: A text from `prepare_text`.
+
+    Returns:
+        The numbers. One that nobody can read for sure, such as "1.23.4", counts as
+        its text.
+    """
+    return {
+        _read_value(match.group())
+        for pattern in _SOURCE_NUMBERS
+        for match in pattern.finditer(prepared_text)
+    }
 
 
 def has_invented_date(text: str, known_facts: KnownFacts) -> bool:
@@ -128,7 +155,7 @@ def has_invented_date(text: str, known_facts: KnownFacts) -> bool:
         Whether day and month of a date are unknown, or its year is another one.
         Without a year on one of the two sides, the years are not compared.
     """
-    for year, month, day in find_printed_dates(_prepare_text(text)):
+    for year, month, day in find_printed_dates(prepare_text(text)):
         known_years = known_facts.years_by_day.get((month, day), frozenset())
         is_known = bool(known_years) and (
             year is None or None in known_years or year in known_years
@@ -151,76 +178,110 @@ def has_invented_amount(text: str, known_facts: KnownFacts) -> bool:
     """
     return any(
         _read_number(match["first"] or match["last"]) not in known_facts.numbers
-        for match in _EURO_AMOUNT.finditer(_prepare_text(text))
+        for match in _EURO_AMOUNT.finditer(prepare_text(text))
     )
 
 
 def find_lost_values(
-    old_preview: str, new_preview: str, removed_values: Iterable[str]
+    old_text: str, new_text: str, removed_values: Iterable[str]
 ) -> tuple[str, ...]:
-    """Find the dates and numbers that a new version of a preview has lost.
+    """Find the dates and numbers that a new version of a text has lost.
 
-    A value that stands several times in the old preview is there as long as the
-    new one has it once. A lost word without a number is not found.
+    A value that stands several times in the old text is there as long as the new
+    one has it once. A lost word without a number is not found.
 
     Args:
-        old_preview: The stored text.
-        new_preview: The complete new text.
+        old_text: The old text, for example one sentence of a preview.
+        new_text: The text that replaces it.
         removed_values: The values that may go, in any form.
 
     Returns:
         Each lost value once, with the digits 0 to 9. Empty when nothing is lost.
     """
-    old_numbers, old_written_dates = _read_values(old_preview)
-    known_values: set[_Value] = set()
+    old_values = _read_values(old_text)
     # The sign between them keeps "60" and "150" from becoming one number.
-    for text in (new_preview, " ; ".join(removed_values)):
-        for values in _read_values(text):
-            known_values.update(values)
-    known_days = {value[1:] for value in known_values if isinstance(value, tuple)}
-
-    # "5 মে 2027" also gives the numbers 5 and 2027. Only the date counts.
-    date_parts = {
-        Decimal(part) for date in old_written_dates for part in date if part is not None
+    known_values = {
+        **_read_values(new_text),
+        **_read_values(CUT_OUT_SIGN.join(removed_values)),
     }
-    lost_values = [
-        number_text
-        for value, number_text in old_numbers.items()
-        if value not in known_values and value not in date_parts
-    ]
-    lost_values += [
-        f"{day:02d}.{month:02d}.{year or ''}"
-        for year, month, day in old_written_dates
-        if (year, month, day) not in known_values
-        # The new text can add the year.
-        and not (year is None and (month, day) in known_days)
-    ]
-    return tuple(lost_values)
+    # The new text can add the year of a date.
+    known_values |= {
+        (None, *value[1:]): value_text
+        for value, value_text in known_values.items()
+        if isinstance(value, tuple) and len(value) == 3
+    }
+    return tuple(
+        value_text
+        for value, value_text in old_values.items()
+        if value not in known_values
+    )
 
 
-def _read_values(text: str) -> tuple[dict[_Value, str], list[PrintedDate]]:
-    # Every number with its text, then the dates that are more than one number.
-    prepared_text = _prepare_text(text)
-    numbers: dict[_Value, str] = {}
-    for match in _ANY_NUMBER.finditer(prepared_text):
-        number_text = match.group()
-        dates = find_printed_dates(number_text)
-        number = _read_number(number_text)
-        # A number with a wrong form counts as its text.
-        value = dates[0] if dates else number_text if number is None else number
-        numbers.setdefault(value, number_text)
-    written_dates = [
-        date
-        for date in (
-            *find_printed_dates(prepared_text),
-            *find_bengali_dates(prepared_text),
-        )
-        if date not in numbers
-    ]
-    return numbers, list(dict.fromkeys(written_dates))
+def _read_values(text: str) -> dict[_Value, str]:
+    # Each value with its text.
+    rest, dates = cut_out_dates(prepare_text(text))
+    values: dict[_Value, str] = {date: write_date(date) for date in dates}
+    for value, match in find_numbers(rest):
+        values.setdefault(value, match.group())
+    return values
 
 
-def _prepare_text(text: str) -> str:
+def cut_out_dates(prepared_text: str) -> tuple[str, list[PrintedDate | MonthWithYear]]:
+    """Take every date and every month with its year out of a text.
+
+    A date leaves the text before the numbers are read, so its parts never count as
+    numbers, whatever its spelling is.
+
+    Args:
+        prepared_text: A text from `prepare_text`.
+
+    Returns:
+        The rest with a sign in place of each date, then the dates.
+    """
+    rest, printed_dates = cut_out_printed_dates(prepared_text)
+    rest, bengali_dates = cut_out_bengali_dates(rest)
+    rest, months = cut_out_months_with_year(rest)
+    return rest, [*printed_dates, *bengali_dates, *months]
+
+
+def write_date(date: PrintedDate | MonthWithYear) -> str:
+    """Write a date in the form of the preview.
+
+    Args:
+        date: Year, month and day, or a year and its month.
+
+    Returns:
+        "15.01.2027", "15.01." without a year, or "01.2027" without a day.
+    """
+    if len(date) == 2:
+        return f"{date[1]:02d}.{date[0]}"
+    year, month, day = date
+    return f"{day:02d}.{month:02d}.{year or ''}"
+
+
+def find_numbers(rest: str) -> Iterator[tuple[Decimal | str, re.Match[str]]]:
+    """Find each number of a text once, with its place.
+
+    Args:
+        rest: A text from `cut_out_dates`.
+
+    Yields:
+        The value and its place. A number with a wrong form counts as its text.
+    """
+    for match in _ANY_NUMBER.finditer(rest):
+        yield _read_value(match.group()), match
+
+
+def prepare_text(text: str) -> str:
+    """Give a text the form in which its numbers and dates can be read.
+
+    Args:
+        text: Any text.
+
+    Returns:
+        The text on one line, in NFC and in small letters. It has only the digits 0
+        to 9 and a space between a digit and a letter.
+    """
     # The digits of every script become 0 to 9, so "৪৫০" is 450. Invisible signs
     # inside a number would hide it.
     visible_text = "".join(
@@ -232,6 +293,11 @@ def _prepare_text(text: str) -> str:
     normal_text = unicodedata.normalize("NFC", visible_text)
     spaced_text = _BETWEEN_DIGIT_AND_LETTER.sub(" ", normal_text)
     return collapse_spaces(spaced_text).casefold()
+
+
+def _read_value(number_text: str) -> Decimal | str:
+    number = _read_number(number_text)
+    return number_text if number is None else number
 
 
 def _read_number(number_text: str) -> Decimal | None:

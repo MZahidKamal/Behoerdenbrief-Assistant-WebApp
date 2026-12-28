@@ -49,6 +49,9 @@ _MONTH_NUMBERS: Final = {
     "dez": 12,
 }
 
+# Stands in place of a date that was cut out. It keeps the numbers beside it apart.
+CUT_OUT_SIGN: Final = " ; "
+
 # How a line break after a hyphen looks in the prepared quote.
 _LINE_END_HYPHEN: Final = "- "
 _HYPHEN_BEFORE_SPACE: Final = re.compile("[-\u2010\u2011\u00ad]\\s+")
@@ -134,6 +137,24 @@ def find_printed_dates(quote: str) -> list[PrintedDate]:
         for pattern in _DATE_PATTERNS
         for match in pattern.finditer(text)
     ]
+
+
+def cut_out_printed_dates(text: str) -> tuple[str, list[PrintedDate]]:
+    """Read all dates of a text and take them out of it.
+
+    Args:
+        text: Any text.
+
+    Returns:
+        The text on one line and in small letters, with a sign in place of each
+        date, so its parts are no numbers any more. Then the dates.
+    """
+    rest = _prepare_quote(text)
+    dates: list[PrintedDate] = []
+    for pattern in _DATE_PATTERNS:
+        dates += [_read_match(match) for match in pattern.finditer(rest)]
+        rest = pattern.sub(CUT_OUT_SIGN, rest)
+    return rest, dates
 
 
 def _is_same_date(
