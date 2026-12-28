@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.54
+**Document Version:** 2.55
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -1142,11 +1142,12 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Decision (reviewer), audit: the users and the invoices overviews write one `view` for each successful page, before the data is read, with the table name only. The service of the feature that owns the table writes it.
 - Chosen in the work, counts: `transaction_count` has every status, also `failed`. `download_count` has only versions of letters that still exist.
 - Chosen in the work, places: `admin/overview_service.py` puts the numbers of the other features together through their services. `admin/service.py` never imports it, because the other features import that file; a test checks this.
+- Decision (reviewer), older rules: SECURITY §3, DATA_MODEL §5 and RULES §4.1 now fit the lists: only views of personal data or of invoices are logged, `admin` reads through the services, and the names in the users list are the only encrypted columns. A further exception needs its own decision here.
 - Decision (reviewer), indexes: none added. Measured with 10,000 invented rows on the TestDB: the slowest query was the page of all invoices with 4.9 ms, every other one under 3 ms.
 - Known limit: the search and the first page of the users and invoices read the whole table. With many more rows an index can become useful.
 - Known limit: the backend has no Sentry yet. Its task must remove the query of the URL, because it can hold a search text.
 - Reason: Rules in the task prompt; the admin sees personal data, so every view must leave a trace, but the trace itself must hold none.
-- Details: API_DESIGN §1.4, §4.8, §5.6 to §5.8; SECURITY §15; `test_billing_invoices.py`, `test_admin_transactions.py`, `test_admin_users.py`, `test_admin_invoices.py`, `test_admin_audit_logs.py`, `test_admin_list_periods.py`, `test_admin_overviews_access.py`, `test_admin_search_log.py`; TASKS T-326, T-332, T-333, T-334; MEMORY D-206, D-343
+- Details: API_DESIGN §1.4, §4.8, §5.6 to §5.8; SECURITY §3, §15; DATA_MODEL §5; RULES §4.1; `test_billing_invoices.py`, `test_admin_transactions.py`, `test_admin_users.py`, `test_admin_invoices.py`, `test_admin_audit_logs.py`, `test_admin_list_periods.py`, `test_admin_overviews_access.py`, `test_admin_search_log.py`; TASKS T-326, T-332, T-333, T-334; MEMORY D-206, D-343
 
 ### 2.4 AI and RAG (D-060 – D-079, D-330 – D-349)
 
@@ -3228,3 +3229,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-28 | 2.52 | D-128: the `backend` job of the CI has 25 minutes, because 9,675 tests need 12:18 minutes and the job reached its 15 minutes |
 | 2026-12-28 | 2.53 | D-163: the backend tests of the CI run in three shards with a proof that none is lost, four E2E shards; status lines in D-128, D-154 and D-325 |
 | 2026-12-28 | 2.54 | D-370: own invoices and the four lists for admins: period, search, masking, shown subscription, audit entry and counts (T-306, T-325, T-327, T-328, T-331); K-111 came back once, with its step |
+| 2026-12-28 | 2.55 | D-370: the older admin rules in SECURITY, DATA_MODEL and RULES fit the lists |

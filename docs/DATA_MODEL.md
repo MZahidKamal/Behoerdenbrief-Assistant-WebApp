@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.49
+**Document Version:** 0.50
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -1047,7 +1047,7 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | Deleting a letter (PRD H-04) removes its header versions, translation, chats, links and case rows (`CASCADE`); then cases without a link from an uploaded letter are deleted in the same transaction; the links of their composed letters go with them (`CASCADE` on `letter_cases.case_id`), and the composed letters keep their header versions | `letters.service` |
 | Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters (with their header versions, translations and chats), cases, address and push subscriptions deleted; email, name, date of birth and `identity_hash` kept (H-05) | `users.service` |
 | A deleted account can be reactivated without a new trial (A-10) | `users.service`; trial index above |
-| Admin views never read encrypted letter, header, translation, explanation, preview, chat, reply, case or contact columns (AD-10) | `admin` feature uses only its own read-only queries; API tests |
+| Admin views never read encrypted letter, header, translation, explanation, preview, chat, reply, case or contact columns (AD-10) | The `admin` feature reads through the services of the feature that owns the table (ARCHITECTURE §4.2). These services have their own read functions for admins, with an explicit list of columns; API tests |
 | Admin user overview shows customer number, email and name (AD-08) | `admin` feature (name decrypted only for this view) |
 | Stripe events are processed once | `stripe_events.id` primary key |
 | One authority never has the same `source_url` twice, because a double source gives double chunks in the search; two authorities can have the same page (T-167) | Unique index on `(authority_id, source_url)`. The ASCII form (§3.3) keeps one page from being saved in two spellings; the knowledge service brings the address into this form before it saves (API_DESIGN §5.3) |
@@ -1318,3 +1318,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-27 | 0.47 | `token_usages.token_counts_complete` (§3.4, ERD); the round numbers of the tool-calling loop, which tool calls have no row (§3.4), its own short transactions (§5) (T-165, T-166, MEMORY D-343) |
 | 2026-12-27 | 0.48 | `letter_chat_messages`: new error code `preview_changed` (§3.6); a downgrade of its migration turns this code into `internal_error`; the chat limit under the lock of the letter (§5) (T-255, T-256, MEMORY D-345) |
 | 2026-12-28 | 0.49 | `letter_chat_messages`: new error code `letter_usage_limit_reached` (§3.6); a downgrade of its migration turns this code into `internal_error`; `token_usages`: a surely free failed call has complete counts (§3.4) (T-466, MEMORY D-346) |
+| 2026-12-28 | 0.50 | §5: the `admin` feature reads through the services of the feature that owns the table (T-325, T-327, T-328, MEMORY D-370) |
