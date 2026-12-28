@@ -1,9 +1,9 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.54
+**Document Version:** 0.56
 **Status:** Draft
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-28
 
 > This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
 > The design team cannot see the code or the other documents. Everything it needs is in this file.
@@ -65,9 +65,9 @@ When this file changes, its version goes up (line 4), the date changes (line 6),
 
 ### 3.1 Stack
 
-- **Next.js 16.5.2** (App Router) with **React 19.3.1** and **Tailwind CSS 4.3.5** (theme tokens as CSS variables in `app/globals.css`, linked to Tailwind with `@theme inline`).
-- **next-intl 4.17.3** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
-- **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.9.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.93.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
+- **Next.js 16.5.3** (App Router) with **React 19.3.1** and **Tailwind CSS 4.3.5** (theme tokens as CSS variables in `app/globals.css`, linked to Tailwind with `@theme inline`).
+- **next-intl 4.17.4** for the English and Bengali texts (`messages/en.json`, `messages/bn.json`).
+- **shadcn/ui** components in the style **`base-nova`**, built on **Base UI** (`@base-ui/react` 1.10.0) primitives (not Radix), copied into the repository; shadcn/ui itself is not an installed package. Variants use `class-variance-authority` 0.7.1. Icons: **lucide** (`lucide-react` 1.94.0, outline, stroke 2). The only own icons are the two round flags of the language switch.
 - Tailwind breakpoints stay at their defaults: `sm` 640, `md` 768, `lg` 1024, `xl` 1280, `2xl` 1536 px. Layout changes happen only at `md`, `lg` and `xl`.
 - **Theme:** built today: light, dark and system theme (default System), with a theme switch in the site header after the language switch (TASKS T-437; MEMORY D-294, D-299). A static file `public/theme-preference.js`, loaded by a blocking `<script src>` in the first HTML of every page, sets the theme class on `<html>` before the first paint; it uses no inline script and no `dangerouslySetInnerHTML` (SECURITY §12). next-themes is not used: it failed the development check of TASKS T-437 (MEMORY D-299). The choice is stored per browser (key `theme`), with no API change; storing it per account is still open (MEMORY D-294).
 
@@ -798,3 +798,4 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-26 | 0.53 | §7.8: the text while a logout ends (TASKS T-463, MEMORY D-351) |
 | 2026-12-26 | 0.54 | §7: the text of the error `pdf_not_readable` for S-18 (TASKS T-184, MEMORY D-330) |
 | 2026-12-26 | 0.55 | §6 row S-18: completely built as a basic page, with the shared `ConfirmDialog` (TASKS T-201, MEMORY D-352) |
+| 2026-12-28 | 0.56 | §3.1: versions of Next.js (16.5.3), next-intl (4.17.4), Base UI (1.10.0) and lucide-react (1.94.0) (MEMORY D-162) |

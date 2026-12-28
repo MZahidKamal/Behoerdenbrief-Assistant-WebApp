@@ -1,9 +1,9 @@
 # RULES
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.43
+**Document Version:** 0.44
 **Status:** Draft
-**Last updated:** 2026-12-27
+**Last updated:** 2026-12-28
 
 > This document answers **which project-specific rules must be followed when writing code**.
 > General personal rules of the developer (full-word naming, uv, IDE setup, test database naming) are in the developer's user-level instructions and are not repeated here; this file adds only what is specific to this project.
@@ -391,7 +391,7 @@ Test levels, tools, scenarios and the test database: **ARCHITECTURE §9**. In ad
 | Rule | Detail |
 |---|---|
 | What | `client_side/tests/visual/pages.spec.ts` compares the built pages (four widths), the Design System states that built pages show (1440 and 375 px) and the focus states (small clips at 1440 px) with the PNG baselines in `tests/visual/__screenshots__/`, in light and dark, in English and Bengali, with motion off (MEMORY D-309) |
-| Browser | Only the browser runs in the official Playwright image `mcr.microsoft.com/playwright:v1.66.0`, pinned by digest (the start command is in `playwright.visual.config.ts`), with host networking on 127.0.0.1:3200; the app and the tests run on the host. Start it before the run and stop it after. Locally and in CI the script `tests/visual/support/start-browser-server.sh` starts it, mounted read only, with the browser switch `--disable-partial-raster`: without it the browser redraws only the changed part of a page, and the edges of that part can differ from load to load (MEMORY D-318). The script stops with an error when it does not find the browser file; never start the browser without the script, and never with `run-server --unsafe`. The image version must equal `@playwright/test` in `package.json`: an update changes both, the version in the script, the CI job `visual` and the config comment, and updates all baselines |
+| Browser | Only the browser runs in the official Playwright image `mcr.microsoft.com/playwright:v1.66.1`, pinned by digest (the start command is in `playwright.visual.config.ts`), with host networking on 127.0.0.1:3200; the app and the tests run on the host. Start it before the run and stop it after. Locally and in CI the script `tests/visual/support/start-browser-server.sh` starts it, mounted read only, with the browser switch `--disable-partial-raster`: without it the browser redraws only the changed part of a page, and the edges of that part can differ from load to load (MEMORY D-318). The script stops with an error when it does not find the browser file; never start the browser without the script, and never with `run-server --unsafe`. The image version must equal `@playwright/test` in `package.json`: an update changes both, the version in the script, the CI job `visual` and the config comment, and updates all baselines |
 | Run | `npm run test:visual` builds and starts the app on port 3100 like the E2E tests, so the client container is stopped first. CI runs the same in the job `visual` (ARCHITECTURE §13.3) |
 | Compare | Threshold 0 (exact colours) and at most 25 changed pixels per screenshot. Since T-439 the header flags are cut by an SVG clip path and the hairline glow has no `opacity` group, which had both changed from load to load (MEMORY D-311): 13 full runs on that code had no failure. Since T-452 the noise from a partial redraw is removed in the test browser (row Browser, MEMORY D-318). A shape that the app itself draws differently from load to load is still made stable in the app. The cap is never raised. Open: `login-light-en-1024` and `language-menu-light-en-1440`, cause not proven (MEMORY K-81) |
 | Update a baseline | Only after an approved design change (DESIGN_HANDOFF §9 step 6), or when a basic part is added to a page that already has baselines (row "New screen"). A package updates them once, for all its tasks. Run `npm run test:visual`, check that only the screenshots of the change fail, run `npm run test:visual:update`, compare every changed screenshot with `design.html`, and commit the PNGs in the code commit. A failed screenshot outside the change is a defect, not a new baseline |
@@ -490,3 +490,4 @@ Managed with the `pre-commit` framework: `ruff check`, `ruff format`, `mypy` (AR
 | 2026-12-26 | 0.41 | §6: the search tool saves its tokens in a transaction of its own, the one exception; §6a: a handler gets the `ToolResources` in place of the database session (T-198, T-223, MEMORY D-333) |
 | 2026-12-26 | 0.42 | §6: the temperature of a step is a named constant and no setting (T-221, MEMORY D-334) |
 | 2026-12-27 | 0.43 | §6: the recorder of the tool-calling loop is the second exception, and every token row says whether its counts are complete (T-165, T-166, MEMORY D-343) |
+| 2026-12-28 | 0.44 | §10.4: Playwright image v1.66.1 (MEMORY D-162) |

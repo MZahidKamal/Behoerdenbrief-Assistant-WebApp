@@ -37,6 +37,7 @@ from tests.support.form_requests import (
     FORM_CONTENT_TYPE,
     build_form,
     build_form_part,
+    build_strangely_framed_forms,
 )
 from tests.support.in_memory_rate_limit_counter_store import (
     InMemoryRateLimitCounterStore,
@@ -590,6 +591,12 @@ async def test_upload_letter_returns_422_with_a_pointer_for_a_wrong_form(
         pytest.param(b"kein Formular", id="no-form"),
         # The first page is complete, so only the missing end shows the loss.
         pytest.param(build_form_part(JPEG_START) * 2, id="cut-off"),
+        *[
+            pytest.param(body, id=name)
+            for name, body in build_strangely_framed_forms(
+                build_form(build_form_part(JPEG_START))
+            ).items()
+        ],
     ],
 )
 async def test_upload_letter_returns_400_for_a_broken_form(
