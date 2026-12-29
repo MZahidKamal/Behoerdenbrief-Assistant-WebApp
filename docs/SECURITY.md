@@ -1,9 +1,9 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.70
+**Document Version:** 0.72
 **Status:** Draft
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 > This document answers **how data and the system are kept safe**.
 > Product rules: PRD.md · Components, flows and configuration names: ARCHITECTURE.md · Tables, encrypted columns, RLS and retention columns: DATA_MODEL.md
@@ -169,6 +169,7 @@ Rotate immediately if a key may have leaked; otherwise review yearly.
 | PDF preview | The preview frame loads the same token-protected download endpoint. Download responses shown inline (PDF preview, original page view) may be framed only by the frontend origin (`frame-ancestors` with `FRONTEND_BASE_URL`); on phones the screen also offers "open in a new tab" (SCREENS §9 SC-O6) |
 | Deletion | Files are deleted together with their rows (DATA_MODEL §4, ARCHITECTURE §7.4). The file of a knowledge source is deleted only after the commit, so a rollback never leaves a row without its file. An error after an upload deletes the new file again. A failed commit or a failed delete can leave a public PDF without a row; the daily job in the next row deletes it (MEMORY D-220, D-331). Letters go the other way: the rows with the paths are committed first and the files are stored after them. So every file of a letter has a row that names it, and a deleted account finds all its files. A failed upload deletes the files first and the rows only when the files are gone; one rare case stays open (MEMORY D-225, K-112) |
 | Files without a source | The daily job `delete_unused_source_files` (T-187, MEMORY D-331) deletes a file of the bucket `sources` only when no row names it, it is older than 24 hours, its path has the form of our app, and a second look at the database directly before the delete says the same. It lists the files first and reads the rows after that, so a source that is saved in between is never taken for a missing one. **Safety brake:** with more than 20 files without a row, or with more than half of at least 4 files, it deletes nothing and writes one `ERROR` line, because this looks like a wrong database or a wrong storage. A list that is cut or fails deletes nothing. The method that lists files takes no bucket, so nobody can clean `letters` with it by mistake. Log lines hold only numbers |
+| Data exports | An export has one or more ZIP files, each at most 40 MiB before the encryption, so it fits the bucket. The row with the path is committed before the file is stored, so every file has a row that names it. A run that fails deletes its files itself; after a killed worker the next start deletes them by their rows; the daily job `delete_expired_data_exports` deletes the rest and keeps the rows until the storage has deleted the files. A new ready export deletes the files of the older ones. One rare case stays open: the account row is deleted while a file is being stored and the worker dies before its clean-up (MEMORY D-371) |
 | Upload in memory | A page of a letter is never written to the disk of the server before it is encrypted, also not as a temporary file. The form is read by our own reader `core/uploaded_form.py`; a test makes every way to create a file fail (MEMORY D-225) |
 
 ## 8. File Upload
@@ -347,7 +348,7 @@ Redis-backed, applied in `core/rate_limit.py`; the groups and their windows are 
 | Password reset requests (`POST /password-resets`) | 3 per 15 minutes per email, counted over all IP addresses, in addition to the limit per IP address (MEMORY D-193) |
 | Letter upload | 20 per hour per user |
 | Chat messages and retries of a failed answer | 10 per minute per user together (in addition to the per-letter plan limit, which counts no retry) |
-| Data export requests | 3 per day per user |
+| Data export requests | 3 per day per user; only a really new export counts, not a request that gets the open one back (MEMORY D-371) |
 | MCP requests (`/mcp`) | 30 per minute and 1,000 per day per MCP access token |
 | Failed MCP token checks | 10 per 15 minutes per IP address (the authentication limit above) |
 
@@ -468,7 +469,7 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 
 | Right | How the user exercises it |
 |---|---|
-| Access and portability (Art. 15, 20) | **"Download my data"** in the profile: a background job builds an encrypted ZIP (profile, letters with their header versions and translations, explanations, both chats, cases with reference numbers and contacts, versions, transactions, invoices list) and offers it through a one-time download token; the export is deleted after 7 days |
+| Access and portability (Art. 15, 20) | **"Download my data"** in the profile: a background job builds an encrypted ZIP (profile, letters with their header versions and translations, explanations, both chats, cases with reference numbers and contacts, versions, transactions, invoices list) and offers it through a one-time download token for each ZIP file; the files are deleted after 7 days. Never inside: identity hash, key versions, storage paths, ids of the database, tokens, error codes, prompts, search queries, costs, links of Stripe, data of an admin or of other users. The file of a page without a proven malware scan (§8) is left out, and the JSON says so. Every table that belongs to a user is in the export or has a written reason; a test checks this. Cases and the chat about the explanation follow with T-411 and T-416 (MEMORY D-371) |
 | Rectification (Art. 16) | Profile editing; deadline correction; header correction (a new header version, PRD E-12) |
 | Erasure (Art. 17) | Letter deletion (immediate, permanent); account deletion (soft delete with retention, §16.4). Deleted data can remain in provider backups until those backups expire **(verify Supabase backup retention)**; restored backups must re-apply deletions |
 | Withdrawal of consent | Delete letters or the account; turn off push or email reminders |
@@ -484,7 +485,7 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 | After account deletion: email, name, date of birth | End of the legal retention period of the account's invoices **(verify duration, likely 10 years)**; then name, date of birth and email are deleted, the Supabase Auth user is removed, and only `identity_hash` remains for the duplicate check (a later registration of the same person gets no trial, DATA_MODEL §5) |
 | Transactions and token usage | Never deleted (billing and cost evidence, DATA_MODEL §5); they contain no letter content, only ids, dates and token counts |
 | Invoices | Legal retention period **(verify)** |
-| Data exports | 7 days |
+| Data exports | Files: 7 days, or until a newer export is ready, a letter is deleted (T-234) or the account is deleted (T-338). The row (status and times, no content) stays 90 days without its files; T-347 builds this deletion (MEMORY D-371) |
 | Logs and Sentry | 30 days |
 | Admin audit log | 2 years |
 | Stripe events | 1 year |
@@ -602,3 +603,5 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-28 | 0.68 | §10a.1: `update_reply_preview` gets the preview from the caller in a holder with the letter id, reads nothing itself and may run again (T-256, MEMORY D-348) |
 | 2026-12-28 | 0.69 | §15: the search text of an admin is masked in the access log (T-327, MEMORY D-370) |
 | 2026-12-28 | 0.70 | §3: which admin views write an audit entry, and why two lists write none (T-325, T-327, T-328, T-331, MEMORY D-370) |
+| 2026-12-29 | 0.71 | §7: files of a data export and why none stays behind; §11: what counts for the export limit; §16.3: what is never in an export; §16.4: files and row of an export (T-339 – T-341, MEMORY D-371) |
+| 2026-12-29 | 0.72 | §16.4: the row of an export stays 90 days without its files (T-347, MEMORY D-371) |

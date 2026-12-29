@@ -18,12 +18,19 @@ from sqlalchemy import (
     Integer,
     LargeBinary,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column
 
+from app.core.background_work import create_work_start_count_column
 from app.core.database import Base, build_allowed_values_check
-from app.features.users.constants import AccountStatus, UserRole
+from app.features.users.constants import (
+    AccountStatus,
+    DataExportErrorCode,
+    DataExportStatus,
+    UserRole,
+)
 
 # The database makes the customer number from its own sequence (DATA_MODEL §1).
 CUSTOMER_NUMBER_DEFAULT = (
@@ -133,6 +140,113 @@ class User(Base):
         DateTime(timezone=True),
         server_default=text("now()"),
         server_onupdate=FetchedValue(),
+    )
+
+
+class DataExport(Base):
+    """One export of all data of a user (DATA_MODEL §3.9, MEMORY D-371).
+
+    `ready` and `expires_at` must be saved in the same UPDATE, because the
+    database accepts neither of them alone.
+    """
+
+    __tablename__ = "data_exports"
+    __table_args__ = (
+        CheckConstraint(
+            build_allowed_values_check("export_status", DataExportStatus),
+            name="export_status_allowed_values",
+        ),
+        CheckConstraint(
+            build_allowed_values_check("error_code", DataExportErrorCode),
+            name="error_code_allowed_values",
+        ),
+        CheckConstraint(
+            "(error_code IS NOT NULL) = (export_status = 'failed')",
+            name="error_code_set_exactly_when_failed",
+        ),
+        CheckConstraint(
+            "(expires_at IS NOT NULL) = (export_status IN ('ready', 'expired'))",
+            name="expires_at_set_exactly_when_ready_or_expired",
+        ),
+        # Explicit names: the naming convention would name only the first
+        # column. The first index also serves the foreign key.
+        Index("ix_data_exports_user_id_created_at", "user_id", "created_at"),
+        # Two clicks at the same moment cannot start two exports.
+        Index(
+            "uq_data_exports_open_export",
+            "user_id",
+            unique=True,
+            postgresql_where=text("export_status IN ('queued', 'processing')"),
+        ),
+    )
+
+    # `eager_defaults`: INSERT and UPDATE read the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    export_status: Mapped[str] = mapped_column(Text)
+    work_start_count: Mapped[int] = create_work_start_count_column()
+    # From this moment nobody can download the export any more, also when the
+    # daily job is late.
+    expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), index=True
+    )
+    error_code: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
+    )
+    # The trigger `set_updated_at_on_data_exports` sets this value on every
+    # update.
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        server_default=text("now()"),
+        server_onupdate=FetchedValue(),
+    )
+
+
+class DataExportFile(Base):
+    """One ZIP file of a data export (DATA_MODEL §3.9, MEMORY D-371).
+
+    The row is committed before its file is stored. So every stored file has a
+    row that names it, also when the worker dies in the middle.
+    """
+
+    __tablename__ = "data_export_files"
+    __table_args__ = (
+        CheckConstraint("part_number >= 1", name="part_number_from_one"),
+        CheckConstraint("size_bytes > 0", name="size_bytes_above_zero"),
+        CheckConstraint("storage_path <> ''", name="storage_path_not_empty"),
+        # The part that is built last becomes part 1. `deferrable`: Postgres
+        # then checks the rule at the end of the UPDATE that turns the numbers
+        # round, and not after each row.
+        UniqueConstraint(
+            "data_export_id",
+            "part_number",
+            name="uq_data_export_files_data_export_id_part_number",
+            deferrable=True,
+            initially="IMMEDIATE",
+        ),
+    )
+
+    # `eager_defaults`: INSERT and UPDATE read the database values back at once.
+    __mapper_args__ = {"eager_defaults": True}
+
+    id: Mapped[UUID] = mapped_column(
+        primary_key=True, server_default=text("gen_random_uuid()")
+    )
+    data_export_id: Mapped[UUID] = mapped_column(
+        ForeignKey("data_exports.id", ondelete="CASCADE")
+    )
+    part_number: Mapped[int] = mapped_column(Integer)
+    # The place of the encrypted file in the bucket `exports`.
+    storage_path: Mapped[str] = mapped_column(Text, unique=True)
+    # The size of the ZIP file that the user gets, so before the encryption.
+    size_bytes: Mapped[int] = mapped_column(Integer)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=text("now()")
     )
 
 

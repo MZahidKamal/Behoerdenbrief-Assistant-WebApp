@@ -250,6 +250,9 @@ class Settings(BaseSettings):
         rate_limit_exports_per_day_user: Data export requests per user per
             day (SECURITY §11). Optional, the default is 3. Must be larger
             than 0.
+        data_export_retention_days: How many days a user can download a
+            finished data export (SECURITY §16.4). Optional, the default is 7.
+            From 1 to 30.
         trusted_proxy_count: How many proxies in front of the API add an
             entry to `X-Forwarded-For` (SECURITY §11, MEMORY D-181).
             Optional, the default is 0: the address of the direct
@@ -417,6 +420,8 @@ class Settings(BaseSettings):
     rate_limit_uploads_per_hour_user: int = Field(default=20, gt=0)
     rate_limit_chat_per_minute_user: int = Field(default=10, gt=0)
     rate_limit_exports_per_day_user: int = Field(default=3, gt=0)
+    # At most 30 days: an export is a second copy of all data (SECURITY §16.4).
+    data_export_retention_days: int = Field(default=7, gt=0, le=30)
     # 0 means: trust no `X-Forwarded-For` entry at all (MEMORY D-181).
     trusted_proxy_count: int = Field(default=0, ge=0)
     # This field comes after the other keys, so its check can compare it

@@ -1,9 +1,9 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.63
+**Document Version:** 0.64
 **Status:** Draft
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 > This document answers **what the API looks like from the outside**: conventions, access rules, every endpoint with request, response and errors, the error format, and the MCP endpoint for external AI clients.
 > Product rules: PRD.md · Flows, layers, configuration: ARCHITECTURE.md · Tables and statuses: DATA_MODEL.md · Auth, encryption, rate-limit values, file checks: SECURITY.md · AI steps and their error codes: RAG.md
@@ -129,7 +129,7 @@ The token remembers whether the file is shown in the browser (`inline`, PDF prev
 | Letter page | `letter_page_<page number>.<jpg|png|pdf>` (a HEIC page gives no token, §4.5; after the re-encoding of T-135 there is none any more) |
 | Reply PDF (draft preview) | `reply_draft_<transaction number>.pdf` |
 | Reply PDF (version) | `reply_<transaction number>_v<version number>.pdf` |
-| Data export | `data_export_<YYYY-MM-DD>.zip` |
+| Data export (one part) | `behoerdenbrief-data-<YYYY-MM-DD>-part-<part number>-of-<number of parts>.zip`; the day of the request in Berlin (MEMORY D-371) |
 
 ### 1.9 Rate limits
 
@@ -612,22 +612,28 @@ Response `201`: `{ "id": "…", "device_description": "Chrome on Android", "crea
 
 #### Data export — `/api/v1/me/data-exports`
 
-Access: User. Rate limit **export**.
+Access: User, also with a read-only account. Rate limit **export**: only a really new export counts (MEMORY D-371).
 
-- `POST /me/data-exports` → `202` DataExport (`export_status: queued`). Contents: PRD H-06.
-- `GET /me/data-exports` → `200` `{ "items": [DataExport] }` (newest first; poll here).
-- `POST /me/data-exports/{data_export_id}/download-token` → `200` `{ "download_url": "…", "expires_at": "…" }` (§1.8).
+- `POST /me/data-exports` → `202` DataExport (`export_status: queued`). Contents: PRD H-06. While an export is `queued` or `processing`, the answer is this one, and no second one starts; the database guarantees it.
+- `GET /me/data-exports` → `200` `{ "items": [DataExport] }` (newest first, at most 30; poll here).
+- `POST /me/data-exports/{data_export_id}/download-token` with `{ "part_number": 1 }` → `200` `{ "download_url": "…", "expires_at": "…" }` (§1.8). One token opens one part, always as `attachment`.
 
 DataExport:
 
 ```json
-{ "id": "…", "export_status": "ready", "created_at": "…", "expires_at": "2026-11-26T21:43:00Z" }
+{
+  "id": "…", "export_status": "ready", "created_at": "…", "expires_at": "2026-11-26T21:43:00Z",
+  "parts": [ { "part_number": 1, "size_bytes": 41900000 }, { "part_number": 2, "size_bytes": 1200000 } ]
+}
 ```
+
+An export has one or more ZIP files (`parts`), each at most 40 MiB; the frontend offers all of them. `parts` is empty unless the status is `ready`. `expires_at` is `null` until the export was ready or was ended. An export whose time is over has the status `expired`, also when the daily job has not run yet. A newer ready export ends the older ones.
 
 | Status | `code` | When |
 |---|---|---|
-| 409 | `invalid_state` | Download requested while not `ready` |
-| 410 | `data_export_expired` | Export older than 7 days |
+| 404 | `not_found` | Unknown export, export of another user, or no part with this number (the same answer) |
+| 409 | `invalid_state` | Download requested for an export that is `queued`, `processing` or `failed` |
+| 410 | `data_export_expired` | The export is over: 7 days old, replaced by a newer one, or ended by a deletion (PRD H-04) |
 
 ### 4.4 Authorities and cases
 
@@ -1636,3 +1642,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-28 | 0.61 | §3.4, §4.6: usage limit of a letter: `letter_usage_limit_reached` for a question, a retry and a failed answer, new field `chat.is_usage_limit_reached` (T-466, MEMORY D-346) |
 | 2026-12-28 | 0.62 | §1.4: rules of `from` and `to`; §1.5: the audit entry of the admin views; §4.8, §5.6 – §5.8: order, search, `token_counts_complete`, `null` values, counts and audit entries of the five lists (T-306, T-325, T-327, T-328, T-331, MEMORY D-370) |
 | 2026-12-28 | 0.63 | §5.8: new field `admin_user_id` of an audit entry; §5.7: `subscription_status` of a subscription that is canceled at the end of its period (T-333, T-334, MEMORY D-353) |
+| 2026-12-29 | 0.64 | §4.3: a data export has one or more ZIP files (`parts`), the download token needs a `part_number`, an open export is given back, `404`, what counts for the limit; §1.8: new file name (T-339 – T-341, MEMORY D-371) |

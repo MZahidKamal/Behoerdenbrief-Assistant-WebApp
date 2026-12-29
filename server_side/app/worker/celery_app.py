@@ -37,6 +37,7 @@ TASK_MODULES = (
     "app.features.knowledge.tasks",
     "app.features.letters.tasks",
     "app.features.replies.tasks",
+    "app.features.users.tasks",
 )
 
 # The full names of the jobs, because this file cannot import them.
@@ -47,6 +48,9 @@ EXPIRE_TRIALS_TASK_NAME = "app.features.billing.tasks.expire_trials"
 RECRAWL_DUE_SOURCES_TASK_NAME = "app.features.knowledge.tasks.recrawl_due_sources"
 DELETE_UNUSED_SOURCE_FILES_TASK_NAME = (
     "app.features.knowledge.tasks.delete_unused_source_files"
+)
+DELETE_EXPIRED_DATA_EXPORTS_TASK_NAME = (
+    "app.features.users.tasks.delete_expired_data_exports"
 )
 
 # The planned tasks that Beat sends (ARCHITECTURE §4). The times are Berlin
@@ -68,6 +72,11 @@ BEAT_SCHEDULE: dict[str, dict[str, object]] = {
     "delete-unused-source-files-every-day-at-04-30": {
         "task": DELETE_UNUSED_SOURCE_FILES_TASK_NAME,
         "schedule": crontab(hour=4, minute=30),
+        "options": {"expires": 60 * 60},
+    },
+    "delete-expired-data-exports-every-day-at-05-00": {
+        "task": DELETE_EXPIRED_DATA_EXPORTS_TASK_NAME,
+        "schedule": crontab(hour=5, minute=0),
         "options": {"expires": 60 * 60},
     },
     "recrawl-due-sources-every-hour": {
