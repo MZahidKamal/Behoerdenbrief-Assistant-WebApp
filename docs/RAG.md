@@ -1,9 +1,9 @@
 # RAG (Retrieval-Augmented Generation)
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.48
+**Document Version:** 0.49
 **Status:** Draft
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 > This document answers **how the AI finds the right official information and produces correct answers**.
 > Product rules: PRD.md · Flows (including the tool-calling loop and the MCP server), tasks and configuration names: ARCHITECTURE.md · Tables (`authorities`, `knowledge_*`, `letters`, `token_usages`, `llm_tool_calls`): DATA_MODEL.md · What may be sent to the LLM, prompt-injection rules, tool and MCP security, provider requirements: SECURITY.md
@@ -330,7 +330,13 @@ A source from before `embedding_model` existed has an empty value and is not sea
 - Preview, chat and German letter use the **explanation's chunks**: the ids in `letter_explanations.source_references` are loaded again from `knowledge_chunks`.
 - In the **chat**, the model can also search the letter's authority itself with the `search_official_sources` tool when the explanation's chunks do not answer the user's question (§6.3, §7.8).
 - Chat: a chunk that no longer exists (re-crawl, edit or deletion of a source) is left out. The model has the search tool (§6.3) and can look for the rule itself (MEMORY D-345).
-- Preview and German letter: if **any** of these chunks no longer exists, retrieval (§6.1 steps 2–6) runs again with the stored `search_queries`, and the new chunks are used for that step (T-249). `source_references` of the explanation is not changed (it records what the explanation was based on).
+- Preview and German letter use one function (`replies/reply_sources_service.py`, T-249, MEMORY D-349):
+  - All chunks still exist: they are used in the order of `source_references`. No search and no embedding call.
+  - **Any** of them no longer exists: retrieval (§6.1 steps 2–6) runs again with the stored `search_queries` and the authority of the letter, and **only** the new chunks are used for that step. A weak result, no stored query or no searchable source gives no `knowledge` block.
+  - The explanation had no source: the step has none, and nobody searches.
+  - The provider of the search is down, or the search takes longer than 60 seconds: this is an error of the run, never "no sources", because nobody has looked. The task tries again later.
+  - The tokens of the search are recorded as `retrieval_query` on the transaction of the letter, also when the search or a later step fails.
+  - `source_references` of the explanation is never changed (it records what the explanation was based on).
 
 ### 6.3 Search tool (`search_official_sources`)
 
@@ -428,7 +434,7 @@ Data blocks (user message). Each tag stands on its own line, and the blocks come
 | Authority recognition | `letter_text`, `sender_address` (both from letter reading; no images; no `sender_address` when the letter shows none); tools `list_authorities`, `get_authority_details` |
 | Explanation | `letter_text`, `knowledge` (none when the search was weak, §8.2: then the model explains only the letter) |
 | Letter chat | `translation` (current, DATA_MODEL `letter_translations`), `explanation`, `letter_text`, `header` (the current header version), `chat_history` (last `REPLY_CHAT_HISTORY_MESSAGES` = **10** letter-chat messages before the new one; older messages are not sent), `user_message`; tools `search_official_sources`, `get_letter_details` (official sources and the same letter's details only); never other letters or profile data (MEMORY D-254, §7.5) |
-| Reply preview | `letter_text`, `explanation`, `knowledge` (none when the search was weak). One function writes the block `explanation` from the stored explanation, for this step and for the letter chat (`features/letters/explanation_block.py`) |
+| Reply preview | `letter_text`, `explanation`, `knowledge` (from §6.2; none when the search was weak). The deadline in `explanation` is the one of the user, else the one of the AI. One function writes the block `explanation` from the stored explanation, for this step and for the letter chat (`features/letters/explanation_block.py`) |
 | Reply chat | `letter_text`, `knowledge` (the explanation's chunks), `reply_preview` (current), `open_questions` (the current list), `chat_history` (last `REPLY_CHAT_HISTORY_MESSAGES` = **10** messages before the new one; older messages are not sent), `user_message`; tools `search_official_sources`, `get_letter_details`, `update_reply_preview`. An empty block is left out: a composed letter has no `letter_text` (MEMORY D-255) and starts without a `reply_preview` |
 | German letter | `letter_text` (not for a composed letter), `knowledge`, `reply_preview`, `open_questions` (the current list; left out when there is none). What is still open is never in the letter (§8.3) |
 
@@ -570,7 +576,7 @@ The loop runs the tools of one answer one after the other, in the order of the m
 
 **What the reply chat saves** (MEMORY D-345). Answer, basis, sources, the last new preview and the final status are saved together after the loop. The new preview is saved only when the stored one is still the one that the model got: the same row, `ready`, with the same text and the same questions, compared after the decryption. Otherwise the answer ends as `failed` with `preview_changed`, and there is no new run by itself. An answer without a new preview is saved in every case. The sources of an answer keep the order in which the model got them: first the given chunks, then the found ones. When only the save has a short problem, only the save is tried again, never the model (ARCHITECTURE §7.11, MEMORY D-346).
 
-**Usage limit of a letter** (MEMORY D-346). When the AI work of the letter reaches its limit between two rounds, the next round is the last one, without tools, so the user still gets an answer. At the limit no new chat answer starts; the preview and the German letter still work (ARCHITECTURE §7.11).
+**Usage limit of a letter** (MEMORY D-346). When the AI work of the letter reaches its limit between two rounds, the next round is the last one, without tools, so the user still gets an answer. At the limit no new chat answer starts; the preview and the German letter still work. Only a new try of a failed preview is refused, when the calls of the preview alone have reached the limit (ARCHITECTURE §7.11, MEMORY D-349).
 
 **Size of the tool results** (MEMORY D-344). When all results of a loop together have 60,000 characters or more (`MAX_TOOL_RESULT_CHARACTERS`), the next round is the last one, without tools. No result is cut. So the largest sum is 59,999 characters plus one full round. Calculated from the output classes with every text at its limit:
 
@@ -632,7 +638,7 @@ No model call of ours runs for MCP requests; only the search query is embedded (
 | Any other invalid output, also one that the check of the step finds | Yes, without a pause | Fallback |
 | Error in our own code, or a cancelled task | No | No; the error goes through at once |
 
-- **Time:** all calls of a step together, with the checks, have twice `LLM_TIMEOUT_SECONDS`. A call gets the smaller of its own limit and what is left, and after the first call none starts with less than 30 seconds left. A good answer that is already paid is never thrown away because its check was slow.
+- **Time:** all calls of a step together, with the checks, have twice `LLM_TIMEOUT_SECONDS`. The preview has its own fixed 360 seconds (ARCHITECTURE §7.11). A call gets the smaller of its own limit and what is left, and after the first call none starts with less than 30 seconds left. A good answer that is already paid is never thrown away because its check was slow.
 - **Final error:** `invalid_llm_output` when the last call gave an answer that we cannot use, otherwise `llm_unavailable`. Only `llm_unavailable` after at least one temporary error or time limit starts the background task again.
 - **Cost:** the result and the final error hold every call that was started, with its provider, model, fallback mark and token counts. A call without counts is marked as incomplete, never as free. The one exception is an error answer that the provider surely does not charge: it has 0 tokens and complete counts (ARCHITECTURE §8, MEMORY D-346).
 - **Tools:** an answer with allowed tool calls is a good answer and is returned without the check. A signature goes back only to the provider and the model that made it.
@@ -888,3 +894,4 @@ The embedding dimension (768) is not a setting. It is a constant in the code, be
 | 2026-12-28 | 0.46 | §7.1, §11: the trial with 20 cases and its pass rule, version 1 does not fit the new tool; §7.3: size of a tool call; §7.8, §8, §9: `update_reply_preview` takes only changes, its reasons, the holder, the mark for a repeated call, the simple tool schemas (T-256, MEMORY D-348) |
 | 2026-12-28 | 0.47 | §7.1, §11: version 2 of the reply chat is active without a passed trial, and the chat must not go live before T-354 has passed; §7.8: a value that nobody has named is refused, our code writes the list of changes and the text for "nothing found" (T-256, MEMORY D-348, K-126) |
 | 2026-12-28 | 0.48 | §7.8: known limits of the rule for a value that nobody has named (T-256, MEMORY D-348) |
+| 2026-12-29 | 0.49 | §6.2: the sources of the preview and the German letter, case by case; §7.3: deadline of the preview; §7.8: usage limit of a new try; §8.1: time of the preview (T-249, T-250, T-252, MEMORY D-349) |

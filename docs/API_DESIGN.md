@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.65
+**Document Version:** 0.66
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -327,7 +327,7 @@ Background work does not return an HTTP error; the resource gets `failed` and an
 | Letter | `letter_unreadable` | RAG §8.1 | No (new upload with better pages) |
 | Letter | `authority_not_supported` | RAG §7.9 | No retry; the user can pick the authority if the AI was wrong (§4.5 authority change), otherwise nothing is counted |
 | Letter | `transaction_limit_reached` | DATA_MODEL §5 (per-authority limit after recognition) | No; not counted; a new upload after the limit resets or after an upgrade |
-| Letter, preview, chat answer, draft | `invalid_llm_output`, `llm_unavailable` | RAG §8.1 | Yes |
+| Letter, preview, chat answer, draft | `invalid_llm_output`, `llm_unavailable` | RAG §8.1 | Yes; a preview until its own calls have reached the usage limit (`403`, §4.6) |
 | Letter, preview, chat answer, draft, data export, knowledge source | `internal_error` (an unexpected error, our time limit, or 6 starts without an end) | this document | Yes; a knowledge source: Admin edits or re-indexes |
 | Chat answer | `preview_changed` | §4.6 | Yes |
 | Chat answer | `letter_usage_limit_reached` | §4.6 | No; the chats of this letter are closed, a retry gets `403` with the same code |
@@ -973,7 +973,7 @@ Access: User. One response for preview, chat, draft and versions; poll while any
 - `preview` is `null` if no preview was ever requested (e.g., `reply_needed = false`).
 - `preview.updated_at` is the time when its text changed (`reply_previews.text_changed_at`), and `null` while there is no text.
 - `chat.user_messages_used` counts the questions of both chats of the letter, also while the letter is not `ready`. `chat.user_message_limit` is `null` for a read-only account, because it has no plan.
-- `chat.is_usage_limit_reached` is `true` when the letter has used all the AI work that it may use (ARCHITECTURE §7.11). Then a question and a retry are refused, but the preview and the German letter still work. A letter without a transaction gives `false`. No answer of the API holds a number of tokens or money of it (MEMORY D-346).
+- `chat.is_usage_limit_reached` is `true` when the letter has used all the AI work that it may use (ARCHITECTURE §7.11). Then a question and a retry are refused, but the preview and the German letter still work. The one exception: a new try of a `failed` preview has its own check, which counts only the calls of the preview, so this field does not show it (MEMORY D-349). A letter without a transaction gives `false`. No answer of the API holds a number of tokens or money of it (MEMORY D-346).
 - `chat.messages` are oldest first, all messages of the reply chat (small, limited by plan). The order comes from the column `message_sequence`, because a question and its answer have the same `created_at`. The number itself is never in an answer.
 - Assistant messages have `answer_basis` (`official_sources`, `letter`, `both`, `not_found`) and `sources` (`title`, `url`, `is_still_available`) of the official sources used (RAG §7.5); user messages have `null` and an empty list. `answer_basis = not_found` → the frontend shows a small "not found in official sources" mark under the answer (PRD R-02).
 - A failed answer has an `error_code`: `invalid_llm_output`, `llm_unavailable` (RAG §8.1), `preview_changed`, `letter_usage_limit_reached` or `internal_error`. `preview_changed`: the model wrote a new preview, but the stored one was changed in the meantime, so neither the answer nor its preview was saved. Nothing starts again by itself; the user can retry (MEMORY D-345). `letter_usage_limit_reached`: the letter reached its limit after the question was accepted, so no model was asked (MEMORY D-346). For every other message it is `null`.
@@ -983,11 +983,16 @@ Access: User. One response for preview, chat, draft and versions; poll while any
 
 #### `POST /api/v1/letters/{letter_id}/reply/preview` — Create the Bengali preview
 
-Access: Plan user. Creates the preview when none exists (e.g., the user wants to reply although `reply_needed = false`) or when the last attempt `failed`. Starts `create_reply_preview`. Response `202`: reply state.
+Access: Plan user. Rate limit **chat**, with the same counter as the chat messages. No body. Creates the preview when none exists (e.g., the user wants to reply although `reply_needed = false`) or when the last attempt `failed`; then the same row is `queued` again, without its error code. Starts `create_reply_preview`. Response `202`: reply state.
+
+The checks run in this order: login and plan, rate limit, letter of this user, the states below, the usage limit of the preview. Two requests for one letter run one after the other, so two clicks at the same moment start one work: the second one gets `409` (MEMORY D-349).
 
 | Status | `code` | When |
 |---|---|---|
-| 409 | `invalid_state` | Letter not `ready`, or a preview is already `queued`, `processing` or `ready` |
+| 403 | `letter_usage_limit_reached` | Only for a new try of a `failed` preview: the calls for the preview of this letter alone have reached the usage limit of a letter. The first preview is never refused, and the chats and the work on the letter do not count here (MEMORY D-349) |
+| 409 | `invalid_state` | Letter not `ready`, a letter without a letter text (a composed letter has no preview), or a preview is already `queued`, `processing` or `ready`. `detail` names the reason |
+
+An open chat answer or a German letter that is being written is no reason of its own: both need a `ready` preview, and a `ready` preview never becomes `failed`.
 
 #### `POST /api/v1/letters/{letter_id}/reply/chat-messages` — Send a chat message
 
@@ -1651,3 +1656,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-28 | 0.63 | §5.8: new field `admin_user_id` of an audit entry; §5.7: `subscription_status` of a subscription that is canceled at the end of its period (T-333, T-334, MEMORY D-353) |
 | 2026-12-29 | 0.64 | §4.3: a data export has one or more ZIP files (`parts`), the download token needs a `part_number`, an open export is given back, `404`, what counts for the limit; §1.8: new file name (T-339 – T-341, MEMORY D-371) |
 | 2026-12-29 | 0.65 | §4.3: access, rate limit, all answers and the exact body of `DELETE /me`; §4.5: `DELETE /letters/{letter_id}` ends the data exports, one `404`, how long an old page token works (T-234, T-337, MEMORY D-373) |
+| 2026-12-29 | 0.66 | §4.6: `POST …/reply/preview` with its rate limit, the order of its checks, a letter without a text and `403 letter_usage_limit_reached` for a new try; §3.4: retry of a preview (T-249, T-250, T-252, MEMORY D-349) |

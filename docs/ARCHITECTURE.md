@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.54
+**Document Version:** 1.55
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -531,7 +531,11 @@ client_side/
 ### 7.2 Reply: Bengali preview → chat → German letter → download or email (async)
 
 ```
-1.  create_reply_preview → llm + retrieval → Bengali reply preview saved → tokens recorded
+1.  POST …/reply/preview, or process_letter when a reply is needed (T-230)
+      → replies/reply_preview_start_service.py saves the row as queued in the transaction of the caller
+      → after the commit: enqueue create_reply_preview (§7.11, "The preview")
+      → letter, explanation and its sources read; a new search only when a source is gone (RAG §6.2)
+      → llm → tokens recorded → Bengali reply preview saved
 2.  Reply chat (repeatable):
       User sends a message (Banglish / English / Bengali)
       → replies/chat_question_service.py locks the letter, then checks the states and the chat message
@@ -907,7 +911,26 @@ Celery task takes the step's tools (StepTools) from tool_registry and passes the
 - The task has 660 seconds: 600 for the loop and 60 to read and to save.
 - One answer uses up to 4 database connections of the worker at the same time: the work, the loop, a tool or its search, and the saved cost. The connection of the work is idle inside its transaction for up to 10 minutes. When it is cut, no paid answer is lost: the answer is saved in its own transaction, and a new start of the task finds `ready` and asks no model. The idle timeouts of the real database are checked with `SHOW` (T-374).
 
-**Saving a paid result** (`core/repeated_save.py`, MEMORY D-346). After a temporary problem only the save runs again, never the model:
+**The preview** (`replies/reply_preview_service.py`, T-250, MEMORY D-349). It has no tools, but it works like a chat answer:
+
+1. One short read-only snapshot reads the preview, the letter, the explanation, the chunks that still exist and the id of the transaction. When something is missing, the work ends before anything costs money.
+2. The sources (RAG §6.2) and the model step. No row is locked, and no transaction is open except the one that holds the advisory lock of the work. A new search saves its own tokens.
+3. The cost of all calls of the model step is saved in a transaction of its own, before the result, also after a failed step (`transactions/model_call_recorder.py`). When this save fails for good, one `ERROR` line keeps the numbers, and the work ends as `failed` with `internal_error`; the model is not asked again.
+4. The save locks the letter, then the preview by its id. It checks that the preview still exists, is `processing` and belongs to this start. Text, open questions, `text_changed_at` and `ready` are one `UPDATE`. A deleted letter, preview or account ends the work quietly. A new preview of the same letter is never touched.
+
+| Part of the time limit | Seconds |
+|---|---|
+| New search (`SOURCE_SEARCH_TIME_LIMIT_SECONDS`) | 60 |
+| All calls of the model step (`REPLY_PREVIEW_MODEL_TIME_LIMIT_SECONDS`). A fixed number, because `LLM_TIMEOUT_SECONDS` can be changed; with its default of 180 it is twice this value (RAG §8.1) | 360 |
+| Saving the cost, all tries | 48 |
+| Saving the preview, all tries | 48 |
+| Reserve: reading, the cost of a stopped search, checking the answers, the end of the work | 60 |
+| **Task `create_reply_preview`** | **576** |
+
+- A temporary error of the provider starts the whole task again, at most 4 runs. Each run can pay a search and up to 3 model calls.
+- Known limit: a retry by hand sets the start count back to 0. An old run that still hangs could then see its own number again and save its text. It is a preview of the same letter, so nothing wrong is shown.
+
+**Saving a paid result** (`core/repeated_save.py`, MEMORY D-346). The chat answer and the preview use it; the numbers below are those of the chat answer. After a temporary problem only the save runs again, never the model:
 
 - Four tries with pauses of 1, 3 and 8 seconds. Each try has a new transaction, waits at most 2 seconds for a lock and has 7 seconds in all, also to open its connection. Closing a hanging connection can take 2 seconds more. So a save takes at most 48 of the 60 seconds (4 × 9 + 12).
 - Temporary are a lost or refused connection, no free connection, a time limit, a stopping server, a deadlock and a lock that was not free in time. Every other error goes through at once.
@@ -921,7 +944,7 @@ Celery task takes the step's tools (StepTools) from tool_registry and passes the
 
 - Unit: input tokens + 5 × output tokens, because an output token costs five times as much. All rows of `token_usages` of the letter count: every step and both chats. A model call without complete counts counts with at least `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL`. A search counts only with its real tokens, because it is tiny. A failed call that Google surely does not charge has 0 tokens and complete counts (§8), so an outage does not close a chat.
 - Reached means: used units >= `LETTER_USAGE_LIMIT_UNITS`. Three checks: in the request of a question or a retry, as the last check and under the lock of the letter; in the worker before the first model call; and between the rounds of the loop.
-- The preview and the German letter never ask. So the user always gets a result.
+- The preview and the German letter never ask. So the user always gets a result. **One exception** (T-252, MEMORY D-349): when the user tries a `failed` preview again, the request checks the calls of the preview alone (`operation_type = reply_preview`) against the same limit, with the same unit and the same rule for unclear calls. Otherwise a letter whose answer is always invalid could be paid without end. The first preview never asks, and the chats, the search and the work on the letter never block a preview.
 - One round can still go over the limit. After the last check below the limit, one loop makes at most 5 more calls: the rest of the round, the last round without tools and the 3 forgiven failures. The largest request has about 274,000 input tokens (RAG §7.8) and 16,000 output tokens, which is 354,000 units. So the largest excess is about 5 × 354,000 = **1,770,000 units**, about 2.90 USD with the prices of MEMORY D-339. This is an upper bound from estimated sizes. It can come once for each open answer, so also for the letter chat when it exists (T-416). A call without complete counts can have cost more than its assumed value.
 - About **19 to 45 normal questions** fit under the limit, an estimate: a letter with 3 pages has used about 212,500 units before the chat (78,000 input + 5 × 26,900 output, MEMORY D-339), so 1,287,500 are left. A question has about 16,000 input tokens and 2,500 output tokens in each round. With one round this is 28,500 units, so 45 questions; with one tool and a second round of 24,500 input tokens it is 65,500, so 19. Both default values stay estimates until T-330.
 
@@ -1643,3 +1666,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-29 | 1.52 | §6: `lib/api/download-client.ts` (a file is loaded and saved inside the page) and `lib/public-settings.ts` (`next dev` checks the required public settings at its start) (T-351, MEMORY D-372) |
 | 2026-12-29 | 1.53 | §9.3: evidence of an E2E test that runs out of time (MEMORY D-164) |
 | 2026-12-29 | 1.54 | §7.4: how a letter and an account are deleted, and what happens when a service is down; §4.1, §4.3: feature `file_deletion`; §4.2: `account_deletion_service.py`; §7.10, §9.2: the two jobs (T-234, T-337, MEMORY D-373) |
+| 2026-12-29 | 1.55 | §7.2: how a preview starts; §7.11: the work on a preview, its time limit of 576 seconds, and the usage limit for a new try of a failed preview (T-249, T-250, T-252, MEMORY D-349) |

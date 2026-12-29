@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.41
+**Document Version:** 2.42
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -2515,10 +2515,11 @@ Total: 466 tasks.
 
 - [ ] **T-230** · `process_letter`: explanation
   - Part: backend
-  - Done when: Explanation call with letter text and chunks; summary, actions, deadline, `reply_needed` with reason and sources stored; tokens recorded; status `ready`; task tests
+  - Done when: Explanation call with letter text and chunks; summary, actions, deadline, `reply_needed` with reason and sources stored; tokens recorded; status `ready`; the preview is started when a reply is needed; task tests
   - Depends on: T-229, T-228
   - Read: RAG §7; DATA_MODEL `letter_explanations`
   - Learn: Generation step of RAG
+  - Note: When `reply_needed` is true, call `start_reply_preview` (`replies/reply_preview_start_service.py`) in the transaction that saves the explanation and `ready`, with the letter locked. When it is false, start nothing (MEMORY D-341). The task is sent only by `commit_and_run_after_commit_callbacks`. A transaction of `open_own_transaction` or `save_in_own_transaction` saves the row but **never sends the task**; then only the job for stuck work finds it after 15 minutes. Test that the task is really sent (T-250, MEMORY D-349)
   - Note: `GET /letters/{letter_id}` does not have `explanation` yet; this task adds it, `null` until the letter is ready (API_DESIGN §4.5, MEMORY D-225)
   - Note: Use `build_letter_explanation_request` and `read_explanation_answer` (T-228), the second one in a thread. Send no knowledge block when the search was weak. Give the check exactly the ids of the sent blocks, in their order. `LlmAnswerInvalidError` starts the retry and the fallback of RAG §8.1 (MEMORY D-335)
   - Note: Schedule the reminders in the transaction that saves the result, also without a deadline. First `users.service.lock_notification_settings(…, is_shared=True)`, before any write or lock of the letter in this transaction (lock order: user, letters, reminders), then save the result, then `notifications.service.update_reminders` with the valid deadline (`user_deadline`, otherwise `extracted_deadline`) and the locked days. The lock raises an error for a missing or deleted account (MEMORY D-228)
@@ -2733,25 +2734,27 @@ Total: 466 tasks.
   - Learn: Prompts that build on earlier results
   - Note: Done on 2026-12-26 with T-253 and T-262 (MEMORY D-337)
 
-- [ ] **T-249** · Reusing the explanation's chunks
+- [x] **T-249** · Reusing the explanation's chunks
   - Part: backend
   - Done when: Later steps load the chunks from `source_references`; if one is missing, retrieval runs again with the stored queries; unit tests
   - Depends on: T-231
   - Read: RAG §6.2
   - Learn: Keeping RAG answers consistent over time
   - Note: `load_knowledge_blocks` (`knowledge/knowledge_block_service.py`) gives the chunks of `source_references` that still exist, in their order. The chat leaves out a missing one, because it has the search tool. This task adds the new search for the preview and the German letter, and uses the same function (MEMORY D-345)
+  - Note: Done on 2026-12-29 before T-231, with T-250 and T-252 (MEMORY D-349). The German letter (T-264) calls `get_reply_sources` (`replies/reply_sources_service.py`) and gives it the chunks of `load_knowledge_blocks`
 
-- [ ] **T-250** · Task `create_reply_preview`
+- [x] **T-250** · Task `create_reply_preview`
   - Part: backend
-  - Done when: Creates the Bengali preview with open questions; enqueued by `process_letter` when a reply is needed; tokens recorded; task tests
+  - Done when: Creates the Bengali preview with open questions; one service function starts it in the transaction of the caller (T-230 calls it when a reply is needed); tokens recorded; task tests
   - Depends on: T-247, T-248, T-249
   - Read: ARCHITECTURE §7.2 step 1; RAG §7.3
   - Learn: Chaining background tasks
-  - Note: Register the `BackgroundWorkKind` of `reply_previews` (example: `PREVIEW_WORK_KIND` in `test_reply_previews_table.py`). The service function saves text, open questions, `text_changed_at` and the status `ready` in one `UPDATE`; the checks refuse a text before `ready`. No open question is an encrypted empty list, not `NULL`. `text_changed_at` is set only when the content changes, never with a new key (MEMORY D-336)
+  - Note: Register the `BackgroundWorkKind` of `reply_previews`. The service function saves text, open questions, `text_changed_at` and the status `ready` in one `UPDATE`; the checks refuse a text before `ready`. No open question is an encrypted empty list, not `NULL`. `text_changed_at` is set only when the content changes, never with a new key (MEMORY D-336)
   - Note: Use `build_explanation_block`, `build_reply_preview_request` and `read_reply_preview_answer`. The deadline of the block is the one of the user, else the one of the AI. A letter without a letter text has no such step (MEMORY D-337)
   - Note: The real model claimed things that the user had not said, for example that papers are attached and a form is signed (MEMORY D-340). Version 2 of the prompt had no such claim in 35 previews, so this part of K-124 is closed (T-465, MEMORY D-341).
   - Note: When `reply_needed` is false, for example for a refusal, the app does not offer a preview by itself: `process_letter` enqueues no preview, and the user starts it with his own wish (`POST /letters/{letter_id}/reply/preview`, SCREENS S-12 "Prepare a reply anyway"). Without a wish the German letter only repeats the refusal (MEMORY D-341, K-124). The endpoint has no field for the wish; it comes through the reply chat (T-254), unless a decision changes this
   - Note: The preview never asks for the usage limit of the letter. Its calls count, but a letter at the limit still gets its preview (T-466, MEMORY D-346)
+  - Note: Done on 2026-12-29 with T-249 and T-252, before `process_letter` exists. The `BackgroundWorkKind` is `REPLY_PREVIEW_WRITING` in `replies/tasks.py`. The task has 576 seconds (ARCHITECTURE §7.11, MEMORY D-349)
 
 - [x] **T-251** · `GET /letters/{letter_id}/reply`
   - Part: backend
@@ -2762,13 +2765,14 @@ Total: 466 tasks.
   - Note: `preview.updated_at` comes from `text_changed_at`, not from the column `updated_at`. The messages are ordered by `message_sequence`, and this number is never in the answer. `letters.service` imports `replies.service`, so `replies.service` must not import `letters.service`: the reply state needs the letter and gets a module of its own, like `billing/overview_service.py` (MEMORY D-336)
   - Note: Done on 2026-12-27 before T-250, with T-254. New writers of the reply reuse `select_own_letter_id` (`letters/ownership_service.py`) for the owner, `count_user_messages` (`replies/repository.py`) for the used messages of both chats, and `build_used_sources` (`knowledge/source_reference_service.py`) for `is_still_available`. A failed chat answer has no error code in the answer, because API_DESIGN §4.6 has none (MEMORY D-344)
 
-- [ ] **T-252** · `POST /letters/{letter_id}/reply/preview`
+- [x] **T-252** · `POST /letters/{letter_id}/reply/preview`
   - Part: backend
   - Done when: Creates the preview when none exists or the last one failed; Plan user; `invalid_state`; API tests
   - Depends on: T-251
   - Read: API_DESIGN §4.6; PRD R-01
   - Learn: Starting work on demand
   - Note: Lock the letter first with `lock_ready_letter` (`letters/service.py`) and then read the states, as the chat does. So a new preview never starts beside a chat answer (MEMORY D-345)
+  - Note: Done on 2026-12-29 with T-249 and T-250. The chat rate limit counts it too, and a new try of a failed preview can get `403 letter_usage_limit_reached` (MEMORY D-349)
 
 - [x] **T-253** · Prompt and schema: chat answer
   - Part: backend
@@ -2971,6 +2975,7 @@ Total: 466 tasks.
   - Learn: Rendering generated text
   - Note: For a read-only account (`is_read_only` of `GET /me`) "create preview" is disabled with a reason and a link to `/subscription`, never hidden (PRD B-09, MEMORY D-327)
   - Note: The user may create the German letter while questions are open, but sees it before: the open questions stand beside the preview, and a text says that what is still open will not be in the letter (T-264, T-276, MEMORY D-341)
+  - Note: "Try again" at a failed preview can get `403 letter_usage_limit_reached`. It needs a text of its own in both languages: the preview of this letter cannot be tried again. The text of T-275 for the same code does not fit, because it says that the preview still works. `chat.is_usage_limit_reached` does not tell this before the click. After `409 invalid_state`, load the reply again; `429` is the chat rate limit. The answer `202` is the whole reply state: put it into the cache with `setQueryData` (API_DESIGN §4.6, MEMORY D-349)
   - Note: Use `usePollingQuery` on the reply state; `getBackgroundStatuses` lists every status: `preview.generation_status`, `draft.generation_status`, the `processing_status` of every chat message and the `email_delivery_status` of every version (MEMORY D-147).
 
 - [ ] **T-275** · Frontend: chat
@@ -3033,6 +3038,7 @@ Total: 466 tasks.
   - Note: Read the `pdf_storage_path` of the draft before its row is deleted, and delete the file in the bucket `replies` after the commit. The delete trigger lets a draft go alone, but never a locked or sent version (MEMORY D-336)
   - Note: Delete the reminders with `notifications.service.delete_scheduled_reminders`, in the same transaction and after the change of the letter row. Sent and canceled rows stay. New reminder days during the new analysis can add rows for the old deadline again; the end of the analysis (T-230) brings the right state (MEMORY D-228)
   - Note: Lock the letter row first, as the chat does. A chat answer that runs meanwhile finds its row gone: it ends quietly and saves nothing except its cost (`_lock_letter_and_answer` in `replies/chat_answer_service.py`). Test it here once with the real change, because the letter is `processing` again at that moment (MEMORY D-345)
+  - Note: Delete preview, chat messages and draft together in one transaction. The start of a preview has no check for an open chat answer or a running draft, because without a preview neither can exist (T-252, MEMORY D-349)
 
 - [ ] **T-282** · Authority change after `authority_not_supported`
   - Part: backend
@@ -3678,7 +3684,7 @@ Total: 466 tasks.
   - Depends on: T-338, T-106
   - Read: PRD H-05; API_DESIGN §2.4; SCREENS S-13, S-26
   - Learn: Dangerous actions in the UI
-  - Note: The route exists since T-337. Body exactly `{ "confirmation": "delete_my_account" }`. `403 recent_login_required`: ask for the password again; a login through the reset link does not count. `403 forbidden` for an admin: do not show the button there. `403 account_deleted`: it is already done, show the result page. `503`: nothing was changed. The answer can take more than a minute when outside services are slow, although the account is already deleted after the first moment. So the page must not end in an error: a lost answer or `403 account_deleted` after the click means that it is done. After `204` every session is dead: clear all local data and the session without asking the API (MEMORY D-373)
+  - Note: The route exists since T-337. Body exactly `{ "confirmation": "delete_my_account" }`. `403 recent_login_required`: ask for the password again; a login through the reset link does not count. `403 forbidden` for an admin: do not show the button there. `403 account_deleted`: it is already done, show the result page. `503`: nothing was changed. The answer can take more than a minute when outside services are slow, although the account is already deleted after the first moment. A lost answer says nothing: the request may never have reached the server, and then nothing is deleted. So after a lost answer the page asks `GET /me` and shows "deleted" only on `403 account_deleted`. In every other case it does not claim that the account is deleted. After `204` every session is dead: clear all local data and the session without asking the API (MEMORY D-373)
 
 - [x] **T-351** · Frontend: download my data
   - Part: frontend
@@ -3956,7 +3962,7 @@ Total: 466 tasks.
   - Read: PRD §11; MEMORY §3
   - Learn: Releasing a product responsibly
   - Note: Set `LETTER_USAGE_LIMIT_UNITS` and `LETTER_USAGE_ASSUMED_UNITS_PER_UNCLEAR_CALL` from the measured cost of T-330 (T-466, MEMORY D-346). Check that a normal letter with all questions of the plan, each with one tool call, stays below the limit. First values with short invented letters: median 9,066 and largest 16,297 units for one question, so the limit of 1,500,000 fits all 20 questions there (MEMORY D-347). Later values: median 12,116 and largest 36,301 units, and all 20 questions still fit (MEMORY D-348)
-  - Note: The reply chat goes live only when T-354 has passed; until then MEMORY K-126 blocks the launch (MEMORY D-348)
+  - Note: The reply chat goes live only when T-354 has passed; until then MEMORY K-126 blocks the launch (MEMORY D-348). Hiding the page is not enough: with previews and ready letters the chat can be used through the API. So before the launch either T-354 has passed, or the routes of the reply chat (question and retry) are closed in the API too; check it with a real request (MEMORY D-349)
 
 - [ ] **T-394** **[Developer]** · Switch the repository to private
   - Part: other
@@ -4210,3 +4216,4 @@ Total: 466 tasks.
 | 2026-12-29 | 2.39 | Note in T-457: count of the runs and the rule when the task may be cancelled (MEMORY K-81) |
 | 2026-12-29 | 2.40 | T-234 (brought forward before T-233) and T-337 done (one package, MEMORY D-373); Notes in T-338 (what is still open, needed before payments), T-090 (order of a reactivation), T-344 and T-345 (empty retention date) and T-350 (answers of the route) |
 | 2026-12-29 | 2.41 | Note in T-350: a slow or lost answer of `DELETE /me` is not an error |
+| 2026-12-29 | 2.42 | T-249, T-250 and T-252 done (one package, MEMORY D-349), before T-230 and T-231; T-230 starts the preview when a reply is needed (moved from T-250); Notes in T-274 (text for the new `403`), T-281 and T-382 (close the routes of the reply chat too); T-350 corrected: a lost answer of `DELETE /me` is no proof of a deletion |
