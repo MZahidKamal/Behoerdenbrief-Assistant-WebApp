@@ -63,6 +63,7 @@ class AuditLogOverview:
     """One entry of the audit log with the number of its admin (PRD AD-10)."""
 
     id: UUID
+    admin_user_id: UUID
     admin_customer_number: str
     action_type: str
     target_table: str
@@ -214,6 +215,7 @@ async def list_audit_logs(
     return [
         AuditLogOverview(
             id=audit_log.id,
+            admin_user_id=audit_log.admin_user_id,
             admin_customer_number=customer_numbers[audit_log.admin_user_id],
             action_type=audit_log.action_type,
             target_table=audit_log.target_table,

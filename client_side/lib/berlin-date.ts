@@ -25,6 +25,22 @@ export function getTodayInBerlin(currentTime: Date): string {
 }
 
 /**
+ * Give the time of day in Berlin at a moment, with seconds.
+ *
+ * @param moment - The moment to read.
+ * @returns The time from `00:00:00` to `23:59:59`.
+ */
+export function getTimeInBerlin(moment: Date): string {
+  return new Intl.DateTimeFormat("de-DE", {
+    timeZone: berlinTimeZone,
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    hourCycle: "h23",
+  }).format(moment);
+}
+
+/**
  * Give the year in Berlin at a moment, as text. A text keeps Western
  * digits and gets no thousands separator in any UI language.
  *

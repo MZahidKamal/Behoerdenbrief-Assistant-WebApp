@@ -1,7 +1,7 @@
 # MEMORY
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.55
+**Document Version:** 2.56
 **Status:** Draft
 **Last updated:** 2026-12-28
 
@@ -2778,6 +2778,23 @@ An entry without a `Status` line is active. "Alternatives: not compared" means n
 - Alternatives (not chosen): the rule a second time in the frontend; a question before "Index again"; an own dialog beside `ModalDialog`; the dialog closes when its card leaves.
 - Details: `features/admin/hooks/useKnowledgeSourceActions.ts`, `useRecrawlIntervalForm.ts`, `useFocusAfterCardLeft.ts`, `knowledge-source-search-use.ts`, `components/RecrawlIntervalCard.tsx`; `components/ui/ConfirmDialog.tsx`; `tests/e2e/admin-knowledge-sources.spec.ts`; API_DESIGN §5.3, §5.4; RAG §6.1; SCREENS S-18; UI_DESIGN §9.3; MEMORY D-147, D-320, D-326, D-331, D-332, K-106, K-120
 
+#### D-353 · 2026-12-28 · Admin pages for users, invoices and the audit log (T-333, T-334)
+- Decision (reviewer), look: basic pages with cards of labels and values, no table component. The look comes with the design round.
+- Decision (reviewer), audit entries: every load of users or invoices writes one, so nothing loads by itself: no polling, no reload on focus or reconnect, no prefetch. A search, a page change, "Try again" and opening the page load.
+- Decision (reviewer), search: 2 to 254 characters after trimming, checked before the request; an empty search shows all; a new one starts at page 1. The text is personal data and never goes into the address, the history, a title, a log or the browser storage, also when the form is sent without our code.
+- Decision (reviewer), filters: they apply together with one button, and a second one clears them. An empty value is not sent. A wrong period is an error at the field and sends nothing. Both days are included, and the hint says so. One shared component, because T-332 needs it too.
+- Decision (reviewer), filter for an admin: each audit entry has `admin_user_id`, so the page needs no search in the users list and writes no entry for it.
+- Decision (reviewer), values: `null` is "—" with a text for screen readers; every subscription state has its own text, and a read-only account is never called "no access"; details of an entry are plain text, never HTML.
+- Decision (reviewer), end: after a logout, the end of the session or the loss of the admin access no name, email or invoice stays on the page or in the cache.
+- Own choice, no automatic retry: a lost answer can have written an entry, so an error shows at once. The three lists share one hook, also the audit log.
+- Own choice, left page: Next.js keeps a left page hidden with its state. `OpenPageContent` removes the content, and the cache drops the list at once.
+- Own choice, days: text fields `DD.MM.YYYY` like the birth date, because a native date field gives an empty text for a half typed day.
+- Own choice, admin filter: "Clear filters" removes it too. The button that removes it leaves the page, so the title takes the focus.
+- Reason: the audit log must show what an admin really looked at, and a search text can be an email address.
+- Known limits: an account that is canceled at the end of its period shows "Active", because the list has no cancel time. An invoice has no id in the answer. Only the six tables that write entries today have a text; T-329 and T-330 add theirs. Opening the page again writes an entry.
+- Alternatives (not chosen): native date fields; the filters in the address; a search in the users list to find the id of an admin; a table component.
+- Details: `features/admin/hooks/useAdminList.ts`, `list-period.ts`, `user-search.ts`, `audit-log-value.ts`, `components/AdminFilterForm.tsx`, `AdminListFrame.tsx`, `OpenPageContent.tsx`; `tests/e2e/admin-lists.spec.ts`; API_DESIGN §5.7, §5.8; SCREENS S-21, S-22, S-24; SECURITY §3, §15; MEMORY D-293, D-320, D-326, D-352, D-370
+
 ## 3. Open Checks and Known Issues
 
 ### 3.1 Open checks
@@ -2915,8 +2932,8 @@ Status: `open` until checked; then `done` with result and date.
 | K-119 | A table in a PDF that is written column by column loses its rows, because the text comes in the order in which the PDF writes it (T-178, D-079). An amount can then stand beside the wrong household size. This is worse than a missing text, because the answer can then be wrong, and nobody sees it | Open. Before the launch: compare the tables of each real seed PDF with the text we store. When they do not fit, use a web page or a text block for this content |
 | K-120 | Which sources the search uses (T-184, D-330). With the older rule, only `indexed` sources, a source with good chunks was invisible while it was read again and after a failed crawl | Decided on 2026-12-26 (reviewer), T-195 builds it. The search uses the chunks of a source when all of these are true: (1) it has chunks; the status alone does not hide it; (2) its `error_code` is not `malware_detected`, because an infected official page may be taken over, so nothing of it is shown until a good run; (3) for a URL source, `last_indexed_at` is at most 60 days old (a named constant), because a rule can have changed or the page can be gone. PDF and text sources have no such limit, because only an admin changes them. Both open points are closed with D-331 (2026-12-26): the age limit is the larger of 60 days and "re-crawl interval + 30 days", so a healthy source never disappears; and an infected source loses its chunks at once, so (1) already hides it, also while it is indexed again. New rule (4): the `embedding_model` of the source is the current model. Not chosen: only `indexed` sources; all chunks without a limit; a column of its own for "usable". Done: built in T-195 (2026-12-26) |
 | K-121 | The HNSW index `ix_knowledge_chunks_embedding` is not used by the search (T-195, D-332) | Open. The index stays, no migration. Look at it again when one authority has more than about 20,000 chunks |
-| K-122 | A loading `Button` does not catch the mouse, so the second click of a double click goes to the page behind it and takes the focus away. Found in T-201 with E2E tests; solved there only for "Index again" and `ConfirmDialog` (D-352) | Open. One rule in `components/ui/button.tsx` would solve it for all buttons, but it needs a look at every page with a loading button |
-| K-125 | The E2E tests `test_no_…_content_shows_while_the_logout_waits_in_…` (`logout-requests.spec.ts`) fail now and then in a full local run. The app waits 3 seconds for the silent server, and `/login` must then load inside the 5 seconds of `toHaveURL`. With 16 workers it took up to 7.4 seconds from the click, and up to 7.2 with the packages before D-162; with 8 workers all E2E tests passed | Open. The app is right. Proposal for a later frontend package: measure the 3 seconds of the app and the loading of the login page separately, instead of a longer limit for everything |
+| K-122 | A loading `Button` does not catch the mouse, so the second click of a double click goes to the page behind it and takes the focus away. Found in T-201 with E2E tests; solved there only for "Index again" and `ConfirmDialog` (D-352) | Open. One rule in `components/ui/button.tsx` would solve it for all buttons, but it changes the look (measured 2026-12-28 with T-333): the hover and pressed looks have no exception for a loading button. With the rule a loading outline button under the mouse gets the hover fill, and pressed it gets the pressed fill and shrinks to 0.98; today nothing changes. So every variant also needs its loading look, and this belongs to the design round. The new admin pages use the local class of T-201 for "Try again" |
+| K-125 | The E2E tests `test_no_…_content_shows_while_the_logout_waits_in_…` (`logout-requests.spec.ts`) fail now and then in a full local run. The app waits 3 seconds for the silent server, and `/login` must then load inside the 5 seconds of `toHaveURL`. With 16 workers it took up to 7.4 seconds from the click, and up to 7.2 with the packages before D-162; with 8 workers all E2E tests passed | Done with T-333: the tests wait first for the request of the login page (the 3 seconds of the app, at most 5 from the click), and then for the page with its own limit (D-353). 2026-12-28 |
 
 ## 4. Models and Evaluation Results
 
@@ -3230,3 +3247,4 @@ Mistakes made while writing the documents, and the rule that now prevents them.
 | 2026-12-28 | 2.53 | D-163: the backend tests of the CI run in three shards with a proof that none is lost, four E2E shards; status lines in D-128, D-154 and D-325 |
 | 2026-12-28 | 2.54 | D-370: own invoices and the four lists for admins: period, search, masking, shown subscription, audit entry and counts (T-306, T-325, T-327, T-328, T-331); K-111 came back once, with its step |
 | 2026-12-28 | 2.55 | D-370: the older admin rules in SECURITY, DATA_MODEL and RULES fit the lists |
+| 2026-12-28 | 2.56 | D-353: the admin pages for users, invoices and the audit log (T-333, T-334); K-122 stays open, because the shared rule changes the look of loading buttons; K-125 done |

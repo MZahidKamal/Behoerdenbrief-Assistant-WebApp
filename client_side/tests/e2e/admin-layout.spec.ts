@@ -238,29 +238,35 @@ for (const locale of endToEndLocales) {
       name: adminNavigationTexts.userAreaLink,
     });
 
-    const sourcesLink = adminNavigation.getByRole("link", {
-      name: adminNavigationTexts.knowledgeSourcesLink,
-    });
-
-    // Tab order: the authorities link, the sources link, then the back link,
-    // each with the visible 2px focus ring (UI_DESIGN §12).
+    // Tab order: the page links, then the back link, each with the visible
+    // 2px focus ring (UI_DESIGN §12).
+    const nextLinkTexts = [
+      adminNavigationTexts.knowledgeSourcesLink,
+      adminNavigationTexts.usersLink,
+      adminNavigationTexts.billingLink,
+      adminNavigationTexts.auditLogLink,
+      adminNavigationTexts.userAreaLink,
+    ];
     await authoritiesLink.focus();
-    await page.keyboard.press("Tab");
-    await expect(sourcesLink).toBeFocused();
-    await expect(sourcesLink).toHaveCSS("outline-width", "2px");
-    await page.keyboard.press("Tab");
-    await expect(userAreaLink).toBeFocused();
-    await expect(userAreaLink).toHaveCSS("outline-style", "solid");
-    await expect(userAreaLink).toHaveCSS("outline-width", "2px");
-    await page.keyboard.press("Shift+Tab");
-    await page.keyboard.press("Shift+Tab");
+    for (const linkText of nextLinkTexts) {
+      await page.keyboard.press("Tab");
+      const link = adminNavigation.getByRole("link", {
+        name: linkText,
+        exact: true,
+      });
+      await expect(link).toBeFocused();
+      await expect(link).toHaveCSS("outline-style", "solid");
+      await expect(link).toHaveCSS("outline-width", "2px");
+    }
+    for (let step = 0; step < nextLinkTexts.length; step += 1) {
+      await page.keyboard.press("Shift+Tab");
+    }
     await expect(authoritiesLink).toBeFocused();
     await expect(authoritiesLink).toHaveCSS("outline-style", "solid");
     await expect(authoritiesLink).toHaveCSS("outline-width", "2px");
 
     // Enter on the back link opens the user area.
-    await page.keyboard.press("Tab");
-    await page.keyboard.press("Tab");
+    await userAreaLink.focus();
     await page.keyboard.press("Enter");
     await expect(page).toHaveURL(/\/dashboard$/);
   });

@@ -6,6 +6,11 @@ import {
   mockAdminAuthorities,
 } from "@/tests/e2e/support/mock-admin-authorities";
 import {
+  mockAdminInvoices,
+  mockAdminUsers,
+  mockAuditLogs,
+} from "@/tests/e2e/support/mock-admin-lists";
+import {
   buildOwnAccountResponse,
   mockAdminAccessCheckByAssuranceLevel,
   mockGetOwnAccount,
@@ -19,6 +24,11 @@ import {
   startLoggedIn,
 } from "@/tests/e2e/support/mock-supabase-auth";
 import { openHydratedPage } from "@/tests/e2e/support/page-helpers";
+import {
+  buildAdminInvoice,
+  buildAdminUser,
+  buildAuditLogEntry,
+} from "@/tests/support/admin-lists";
 import { buildLetterListItem } from "@/tests/support/letter-list-item";
 
 /** One built page of the app: its name in a test name and how to open it. */
@@ -28,6 +38,21 @@ export type BuiltPage = {
   /** Mocks of a logged-in page, before the first page load. */
   prepare?: (page: Page) => Promise<void>;
 };
+
+/**
+ * Log in as an admin with the second factor, for a page with an admin list.
+ *
+ * @param page - The Playwright page.
+ * @returns The mock of the authorities, which also checks the admin access.
+ */
+export async function prepareAdminListPage(page: Page) {
+  await startLoggedIn(page, {
+    assuranceLevel: "aal2",
+    factors: [buildMockTotpFactor("verified")],
+  });
+  await mockGetOwnAccount(page, buildOwnAccountResponse({ role: "admin" }));
+  return mockAdminAuthorities(page, [buildMockAuthority(1)]);
+}
 
 /**
  * Every built page, for the tests of parts that every page has. Add each
@@ -133,6 +158,30 @@ export const builtPages: BuiltPage[] = [
       await mockAdminAuthorities(page, [buildMockAuthority(1)]);
       await mockKnowledgeSources(page, []);
       await mockApplicationSettings(page);
+    },
+  },
+  {
+    name: "admin_users",
+    path: "/admin/users",
+    prepare: async (page) => {
+      await prepareAdminListPage(page);
+      await mockAdminUsers(page, [buildAdminUser(1)]);
+    },
+  },
+  {
+    name: "admin_billing",
+    path: "/admin/billing",
+    prepare: async (page) => {
+      await prepareAdminListPage(page);
+      await mockAdminInvoices(page, [buildAdminInvoice(1)]);
+    },
+  },
+  {
+    name: "admin_audit_log",
+    path: "/admin/audit-log",
+    prepare: async (page) => {
+      await prepareAdminListPage(page);
+      await mockAuditLogs(page, [buildAuditLogEntry(1)]);
     },
   },
 ];

@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.43
+**Document Version:** 0.45
 **Status:** Draft
-**Last updated:** 2026-12-26
+**Last updated:** 2026-12-28
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -727,7 +727,7 @@ Create and edit forms open in a **Sheet** from the right on desktop and tablet, 
 | `403 mfa_required` | Page "Admin access needs 2FA" with the 2FA setup of S-13 (QR code, setup key, code); after a good code the admin page shows, and its title takes the focus (AD-12). A session that still waits for its 2FA code goes to the code step of S-03 instead |
 | `403 admin_session_expired` | Alert "Admin session ended" ("8 hours have passed since your login …") with a "Log in again" button → `/login?next=<admin page>&reason=session_ended` |
 
-Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. The 2FA page and the new login of the table above are built in T-118 (MEMORY D-300), also design-independent from Design System v1.1 parts; a session that falls back to `second_factor_required` on an open admin page goes to `/login?next=<page>` for its code; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The look is S-16 v1.3 since T-449 (MEMORY D-324): the admin navigation (UI_DESIGN §7.3) is a rail with a visible "Admin" label, the links Authorities and Sources (since T-199) and a link back to `/dashboard`, above the page on phones and beside it from 768 px; the checks and "Log in again" show in one glass status sheet. The sidebar comes with the app shell (§2.1).
+Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. The 2FA page and the new login of the table above are built in T-118 (MEMORY D-300), also design-independent from Design System v1.1 parts; a session that falls back to `second_factor_required` on an open admin page goes to `/login?next=<page>` for its code; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The look is S-16 v1.3 since T-449 (MEMORY D-324): the admin navigation (UI_DESIGN §7.3) is a rail with a visible "Admin" label, the links Authorities, Sources (since T-199), Users, Billing and Audit log (since T-333 and T-334) and a link back to `/dashboard`, above the page on phones and beside it from 768 px; the checks and "Log in again" show in one glass status sheet. The sidebar comes with the app shell (§2.1).
 
 The check runs again when the window gets the focus. When an earlier check was good and only the new one fails (a `503`, a `429` or no connection), the page and the typed values stay. Every `401` and `403` closes the page as in the table, also with an earlier answer; so do a logout, another user, a session that waits for its 2FA code and an account that is no admin any more (MEMORY K-105, D-327).
 
@@ -795,10 +795,23 @@ Date range (default: this month). Stat cards in one row on desktop: user transac
 **PRD:** AD-08. **API:** `GET /admin/users?search=`.
 Search by customer number or email (prefix). Table: customer number, email, name, account status, subscription status, transactions, downloads, created. Purged accounts show "—". No address, date of birth or letter data.
 
+**Built so far** (T-333, MEMORY D-353), as a basic page (§2.4):
+
+- A card for each account in place of the table, 20 per page. A missing email or name is "—" with the text "No value" for screen readers. The subscription uses the texts of S-15, and an account without one has "Never had one".
+- One search field with the button "Search" and the Enter key, on its own card like the filters of S-22 and S-24, because its hint has too little contrast on the page background. Typing sends nothing. 2 to 254 characters after trimming, else an error at the field; an empty search shows all accounts. A new search starts at page 1. The text is never in the address, the title or the browser storage.
+- A line under the title says that each load is written into the audit log. So the list loads only on opening, search, page change and "Try again": never on focus, on reconnect or by itself after an error.
+- States: loading, empty, empty with a search, error with "Try again"; the old list stays while another one loads.
+- When the admin leaves the page, the list and the typed text are removed.
+
 ### S-22 Billing — `/admin/billing`
 
 **PRD:** AD-09. **API:** `GET /admin/invoices?invoice_status=&from=&to=`.
 Filters: status, date range. Table: invoice number, customer number, amount, status, payment method **type only**, issued, paid.
+
+**Built so far** (T-333, MEMORY D-353), as a basic page (§2.4), with the states and the loading rules of S-21:
+
+- A card for each invoice. A draft has the title "Draft" and "—" for its dates.
+- Filters: status, first day, last day. They apply together with "Apply filters"; "Clear filters" empties them and shows all. The days are text fields `DD.MM.YYYY`, and the hint says that the day is included. A wrong day, a day outside 01.01.2000 to 31.12.2100 or a last day before the first day is an error at the field, and nothing is sent. The period fields are one part, also for S-20 and S-24.
 
 ### S-23 MCP access tokens — `/admin/mcp-tokens`
 
@@ -809,6 +822,13 @@ Table: partner, prefix, expires, last used, valid or revoked badge, "Revoke". "+
 
 **PRD:** AD-13. **API:** `GET /admin/audit-logs?admin_user_id=&target_table=&action_type=&from=&to=`.
 Read-only table: time, admin customer number, action, table, target id, details (expandable, old → new). No edit or delete controls.
+
+**Built so far** (T-334, MEMORY D-353), as a basic page (§2.4), with the states and the loading rules of S-21:
+
+- A card for each entry with "table: action" as its title, the time in Berlin with seconds, the customer number of the admin and the row ID. A table without a text shows its raw name.
+- "Details" opens and closes the changed fields, each with its old and its new value as plain text: yes and no, an empty text, an empty list and "—" for no value have their own form. An entry without details has no such button.
+- Filters: action, table, first day, last day, as on S-22.
+- "Only this admin" in each card shows only the entries of this admin. A line above the list then names the customer number, with "Show all admins". "Clear filters" removes this filter too.
 
 ---
 
@@ -897,3 +917,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-26 | 0.42 | S-10: one key for one list of files, and the look for the letter with this key (TASKS T-461, MEMORY D-227) |
 | 2026-12-26 | 0.43 | S-18: two more error texts, and quiet lines for pages without text and skipped PDFs (TASKS T-184, MEMORY D-330) |
 | 2026-12-26 | 0.44 | S-18: the settings card, "Index again", "Delete" and what the search uses; nothing is open for T-201 (TASKS T-201, MEMORY D-352) |
+| 2026-12-28 | 0.45 | S-21, S-22, S-24: "Built so far" as basic pages; S-16: the navigation has the links "Users", "Billing" and "Audit log" (TASKS T-333, T-334, MEMORY D-353) |

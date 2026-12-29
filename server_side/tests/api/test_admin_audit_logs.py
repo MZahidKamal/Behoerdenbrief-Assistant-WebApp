@@ -91,6 +91,7 @@ async def test_list_audit_logs_returns_exactly_the_documented_fields(
         "items": [
             {
                 "id": changed_id,
+                "admin_user_id": str(other_admin_id),
                 "admin_customer_number": "C-700001",
                 "action_type": "update",
                 "target_table": "authorities",
@@ -100,6 +101,7 @@ async def test_list_audit_logs_returns_exactly_the_documented_fields(
             },
             {
                 "id": viewed_id,
+                "admin_user_id": str(other_admin_id),
                 "admin_customer_number": "C-700001",
                 "action_type": "view",
                 "target_table": "users",

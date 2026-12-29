@@ -1096,6 +1096,65 @@ for (const locale of endToEndLocales) {
     await expect(getCardHeading(page, urlSource.title)).toBeVisible();
   });
 
+  test(`test_sources_clicks_in_the_same_moment_send_one_request_in_${locale}`, async ({
+    page,
+  }) => {
+    const { sourceMock } = await prepareAdmin(page, locale, [
+      urlSource,
+      pdfSource,
+    ]);
+    await openHydratedPage(page, adminSourcesPath);
+
+    /** Click a button so fast that React cannot block it in between. */
+    const clickEightTimesAtOnce = (button: HTMLElement | SVGElement) => {
+      for (let click = 0; click < 8; click += 1) {
+        (button as HTMLElement).click();
+      }
+    };
+
+    await getReindexButton(page, urlSource).evaluate(clickEightTimesAtOnce);
+    await expect(
+      page.getByText(fillName(texts.reindexedText, urlSource.title)),
+    ).toBeVisible();
+    expect(sourceMock.getRequests("POST")).toHaveLength(1);
+
+    await openDeleteDialog(page, pdfSource);
+    await getButton(page, texts.deleteConfirmButton).evaluate(
+      clickEightTimesAtOnce,
+    );
+    await expect(
+      page.getByText(fillName(texts.deletedText, pdfSource.title)),
+    ).toBeVisible();
+    expect(sourceMock.getRequests("DELETE")).toHaveLength(1);
+  });
+
+  test(`test_sources_number_typed_while_the_save_runs_stays_in_${locale}`, async ({
+    page,
+  }) => {
+    const { settingsMock } = await prepareAdmin(page, locale, [urlSource]);
+    await openHydratedPage(page, adminSourcesPath);
+    const field = page.locator(intervalSelector);
+    await expect(field).toHaveValue("30");
+    const releaseAnswer = settingsMock.holdNextPatch();
+    await field.fill("14");
+    await getButton(page, texts.saveButton).click();
+    await expect.poll(() => settingsMock.getSentBodies()).toHaveLength(1);
+
+    await field.fill("21");
+    releaseAnswer();
+    await expect(getButton(page, texts.saveButton)).not.toHaveAttribute(
+      "aria-busy",
+      "true",
+    );
+    await expect(field).toHaveValue("21");
+
+    // The new number is not saved yet, and the button saves it.
+    await getButton(page, texts.saveButton).click();
+    await expect
+      .poll(() => settingsMock.getSentBodies())
+      .toEqual([{ recrawl_interval_days: 14 }, { recrawl_interval_days: 21 }]);
+  });
+
   test(`test_sources_settings_and_list_errors_stay_apart_in_${locale}`, async ({
     page,
   }) => {

@@ -3232,6 +3232,11 @@
             "format": "uuid",
             "title": "Id"
           },
+          "admin_user_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Admin User Id"
+          },
           "admin_customer_number": {
             "type": "string",
             "title": "Admin Customer Number"
@@ -3275,6 +3280,7 @@
         "type": "object",
         "required": [
           "id",
+          "admin_user_id",
           "admin_customer_number",
           "action_type",
           "target_table",
@@ -3283,7 +3289,7 @@
           "created_at"
         ],
         "title": "AdminAuditLogResponse",
-        "description": "One entry of the audit log.\n\nAttributes:\n    id: The entry.\n    admin_customer_number: The number of the admin who acted.\n    action_type: What the admin did.\n    target_table: The changed or viewed table.\n    target_id: The changed or viewed row; `null` for the view of a list.\n    change_details: The changed fields with their old and new values;\n        `null` when nothing changed.\n    created_at: When it happened."
+        "description": "One entry of the audit log.\n\nAttributes:\n    id: The entry.\n    admin_user_id: The admin who acted, as the filter of the list needs it.\n    admin_customer_number: The number of the admin who acted.\n    action_type: What the admin did.\n    target_table: The changed or viewed table.\n    target_id: The changed or viewed row; `null` for the view of a list.\n    change_details: The changed fields with their old and new values;\n        `null` when nothing changed.\n    created_at: When it happened."
       },
       "AdminAuthorityListResponse": {
         "properties": {
