@@ -5,12 +5,21 @@
  * client runs on a fake `fetch`; the login status is a fake.
  */
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
+import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { DataExportCard } from "@/features/profile/components/DataExportCard";
 import type { DataExport } from "@/features/profile/data-export-display";
+import { useDataExportDownload } from "@/features/profile/hooks/useDataExportDownload";
 import { dataExportsQueryKey } from "@/features/profile/hooks/useDataExports";
 import { ownAccountQueryKey } from "@/features/users/hooks/useOwnAccount";
 import { runSessionDataCleanups } from "@/lib/session-data-cleanup";
@@ -26,7 +35,7 @@ vi.mock("@/lib/AuthSessionProvider", () => ({
   useAuthSession: () => ({
     status: "authenticated",
     user: null,
-    getAccessToken: async () => "invented-access-token",
+    getAccessToken: () => readAccessToken(),
   }),
 }));
 
@@ -52,6 +61,7 @@ const sentRequests: string[] = [];
 const sentPartNumbers: unknown[] = [];
 const savedFileNames: string[] = [];
 let queryClient: QueryClient;
+let readAccessToken: () => Promise<string>;
 
 /** Build an error of the API. */
 function buildProblem(status: number, code: string): Response {
@@ -131,6 +141,7 @@ beforeEach(() => {
   vi.stubEnv("NEXT_PUBLIC_POLL_INTERVAL_MS", "1000");
   vi.stubGlobal("fetch", fakeFetch);
   let tokenCount = 0;
+  readAccessToken = async () => "invented-access-token";
   answers.start = () => Response.json(buildDataExport(), { status: 202 });
   answers.token = () => {
     tokenCount += 1;
@@ -493,6 +504,70 @@ describe("The download", () => {
     fireEvent.click(getPartButtons()[1]);
     await waitForMarks(1);
     expect(savedFileNames).toHaveLength(1);
+  });
+
+  it("test_the_late_end_of_a_stopped_download_leaves_the_next_one", async () => {
+    const dataExport = buildReadyDataExport(2, { parts: smallParts });
+    const [stoppedFile, nextFile] = [holdAnswer(), holdAnswer()];
+    const { result } = renderHook(() => useDataExportDownload(dataExport.id), {
+      wrapper: ({ children }: { children: ReactNode }) => (
+        <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
+      ),
+    });
+    const start = (partIndex: number) => {
+      act(() => {
+        result.current.startDownload(dataExport, smallParts[partIndex]);
+      });
+    };
+    answers.file = stoppedFile.answer;
+    start(0);
+    await waitFor(() => expect(countRequests("GET /api/v1/downloads/")).toBe(1));
+    act(() => result.current.cancelDownload());
+    answers.file = nextFile.answer;
+    start(1);
+    await waitFor(() => expect(countRequests("GET /api/v1/downloads/")).toBe(2));
+
+    await act(async () => {
+      stoppedFile.release(new Response(fileText));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+
+    // No third one starts beside the second one, and the second one stops.
+    start(0);
+    expect(result.current.lastDownload?.partNumber).toBe(2);
+    act(() => result.current.cancelDownload());
+    await act(async () => {
+      nextFile.release(new Response(fileText));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(sentPartNumbers).toEqual([{ part_number: 1 }, { part_number: 2 }]);
+    expect(savedFileNames).toEqual([]);
+  });
+
+  it("test_cancel_frees_the_page_while_the_access_token_is_read", async () => {
+    let releaseToken: (accessToken: string) => void = () => {};
+    await renderCard(buildReadyDataExport(2, { parts: smallParts }));
+    readAccessToken = () =>
+      new Promise((resolve) => {
+        releaseToken = resolve;
+      });
+    fireEvent.click(getPartButtons()[0]);
+    await waitFor(() => {
+      expect(getPartButtons()[0].getAttribute("aria-busy")).toBe("true");
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: texts.cancelButton }));
+
+    // The token still waits, so only the stop itself can free the page.
+    await waitFor(() => {
+      expect(isDisabled(getPartButtons()[1])).toBe(false);
+    });
+    expect(getPartButtons()[0].getAttribute("aria-busy")).not.toBe("true");
+    await act(async () => {
+      releaseToken("invented-access-token");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(savedFileNames).toEqual([]);
   });
 
   it.each(["logout", "leaving the page"])(
