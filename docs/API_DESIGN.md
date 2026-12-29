@@ -1,7 +1,7 @@
 # API_DESIGN
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.64
+**Document Version:** 0.65
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -554,14 +554,21 @@ Response `200`: same body as `GET /me`.
 
 #### `DELETE /api/v1/me` — Delete account
 
-Access: User, **recent login** (§2.4). Request body: `{ "confirmation": "delete_my_account" }`.
+Access: User, also read-only and with an incomplete profile, **recent login** (§2.4): only a `password` entry counts, not the `otp` entry of a reset link. Rate limit **authentication** (SECURITY §11). Request body exactly `{ "confirmation": "delete_my_account" }`; an unknown field is refused.
 
-Deletes all letters and files, cancels the Stripe subscription, sets the account to `deleted`, revokes all sessions (ARCHITECTURE §7.4, PRD H-05). Response `204`.
+Deletes the address, all letters and their files, ends all data exports, sets the account to `deleted`, ends all sessions and disables the login (ARCHITECTURE §7.4, PRD H-05). The Stripe subscription follows with T-338. Response `204`, also when the storage or Supabase Auth is down: background jobs do the rest (MEMORY D-373).
 
 | Status | `code` | When |
 |---|---|---|
-| 403 | `recent_login_required` | Last login older than 5 minutes |
-| 422 | `validation_failed` | Missing or wrong `confirmation` |
+| 403 | `account_deleted` | The account is deleted already, also by a second request at the same moment |
+| 403 | `forbidden` | The account is an admin. An admin is made and removed only by the command |
+| 403 | `mfa_required` | The user has 2FA, but the session has no 2FA step (§2.2) |
+| 403 | `recent_login_required` | No `password` entry under 5 minutes old |
+| 422 | `validation_failed` | Field errors: `required` (no `confirmation`), `invalid_format` (another text, an unknown field) |
+| 429 | `rate_limited` | The limit per IP address of the authentication endpoints; with `Retry-After` |
+| 503 | `service_unavailable` | Redis is down (the limit fails closed); nothing is changed |
+
+A trial that is running stays as it is. After a reactivation it can be used until its old end, and there is no new trial (PRD A-10).
 
 #### `POST /api/v1/me/password` — Set a new password
 
@@ -875,7 +882,7 @@ Access: Plan user. Like the reply chat (§4.6 `POST …/reply/chat-messages` and
 
 #### `DELETE /api/v1/letters/{letter_id}` — Delete letter content
 
-Access: User. Permanent and immediate, in any status, also while `queued` or `processing`: a running task that no longer finds the letter stops without error and stores nothing. The letter's header versions, translation, chats, case links and case rows are deleted with it; a case that no uploaded letter supports any more is deleted too, and a composed letter of that case keeps its own header versions and loses only its case link (PRD H-04, C-02). The transaction record stays (PRD H-04, ARCHITECTURE §7.4). Response `204`.
+Access: User, also read-only. A letter of another user, an unknown one and a deleted one give the same `404 not_found`. All data exports of the user end, because they hold a copy (§4.3). The stored files follow within seconds, or within the next hour when the queue is down; until then a page token made before still works, at most until its end after 15 minutes (§1.8). Permanent and immediate, in any status, also while `queued` or `processing`: a running task that no longer finds the letter stops without error and stores nothing. The letter's header versions, translation, chats, case links and case rows are deleted with it; a case that no uploaded letter supports any more is deleted too, and a composed letter of that case keeps its own header versions and loses only its case link (PRD H-04, C-02). The transaction record stays (PRD H-04, ARCHITECTURE §7.4). Response `204`.
 
 #### `POST /api/v1/letters/{letter_id}/retry` — Retry a failed letter
 
@@ -1643,3 +1650,4 @@ The MCP server for external AI clients (PRD §6.11, ARCHITECTURE §7.12). It giv
 | 2026-12-28 | 0.62 | §1.4: rules of `from` and `to`; §1.5: the audit entry of the admin views; §4.8, §5.6 – §5.8: order, search, `token_counts_complete`, `null` values, counts and audit entries of the five lists (T-306, T-325, T-327, T-328, T-331, MEMORY D-370) |
 | 2026-12-28 | 0.63 | §5.8: new field `admin_user_id` of an audit entry; §5.7: `subscription_status` of a subscription that is canceled at the end of its period (T-333, T-334, MEMORY D-353) |
 | 2026-12-29 | 0.64 | §4.3: a data export has one or more ZIP files (`parts`), the download token needs a `part_number`, an open export is given back, `404`, what counts for the limit; §1.8: new file name (T-339 – T-341, MEMORY D-371) |
+| 2026-12-29 | 0.65 | §4.3: access, rate limit, all answers and the exact body of `DELETE /me`; §4.5: `DELETE /letters/{letter_id}` ends the data exports, one `404`, how long an old page token works (T-234, T-337, MEMORY D-373) |

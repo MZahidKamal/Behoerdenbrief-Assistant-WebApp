@@ -55,6 +55,9 @@ EXPECTED_USERS_INDEX_DEFINITIONS = [
     "USING btree (identity_data_retained_until) "
     "WHERE (account_status = 'deleted'::text)",
     "CREATE INDEX ix_users_last_login_at ON public.users USING btree (last_login_at)",
+    "CREATE INDEX ix_users_login_not_disabled ON public.users "
+    "USING btree (deleted_at) "
+    "WHERE ((account_status = 'deleted'::text) AND (login_disabled_at IS NULL))",
     "CREATE INDEX ix_users_previous_user_id ON public.users "
     "USING btree (previous_user_id)",
     "CREATE UNIQUE INDEX pk_users ON public.users USING btree (id)",

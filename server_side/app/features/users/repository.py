@@ -146,6 +146,14 @@ class DecryptedUser:
 
 
 @dataclass(frozen=True, kw_only=True)
+class LockedAccount:
+    """The status and the role of an account whose row is locked."""
+
+    account_status: str
+    role: str
+
+
+@dataclass(frozen=True, kw_only=True)
 class LockedNotificationSettings:
     """The reminder settings of an account whose row is locked."""
 
@@ -209,10 +217,11 @@ async def list_first_time_active_user_ids(database_session: AsyncSession) -> lis
     """List the active accounts that may have a trial (DATA_MODEL §5).
 
     Billing decides about the rest: an account with a subscription row gets no
-    trial.
+    trial. The rows stay locked until the transaction ends, so no account can
+    be deleted before its trial is saved.
 
     Args:
-        database_session: The session to read with.
+        database_session: The session that also saves the trials.
 
     Returns:
         The ids of all active accounts with a completed profile and without an
@@ -226,8 +235,137 @@ async def list_first_time_active_user_ids(database_session: AsyncSession) -> lis
             User.previous_user_id.is_(None),
         )
         .order_by(User.id)
+        .with_for_update(read=True)
     )
     return list(user_ids)
+
+
+async def lock_account(
+    database_session: AsyncSession, user_id: UUID, *, is_shared: bool
+) -> LockedAccount | None:
+    """Lock the row of one account and read what decides about its rights.
+
+    The lock lasts until the transaction ends. It is the first lock of a
+    transaction (MEMORY D-228). It never waits for the foreign key of another
+    row, because that takes a weaker lock.
+
+    Args:
+        database_session: The session of the caller.
+        user_id: The account id.
+        is_shared: `True` when the account must only stay as it is. Many
+            transactions can hold this lock. `False` when it can change.
+
+    Returns:
+        The values that count once the lock is there, or `None` without a row.
+    """
+    # Only columns: the session can already have an older `User` object, and it
+    # would keep its old values.
+    result = await database_session.execute(
+        select(User.account_status, User.role)
+        .where(User.id == user_id)
+        # `FOR SHARE` or `FOR NO KEY UPDATE`
+        .with_for_update(read=is_shared, key_share=not is_shared)
+    )
+    row = result.one_or_none()
+    if row is None:
+        return None
+    return LockedAccount(account_status=row.account_status, role=row.role)
+
+
+async def set_account_deleted(
+    database_session: AsyncSession, user_id: UUID, deleted_at: datetime
+) -> None:
+    """Mark an account as deleted and remove its address (PRD H-05).
+
+    The email, the identity and the customer number stay (DATA_MODEL §5).
+
+    Args:
+        database_session: The session that holds the lock of `lock_account`.
+        user_id: The account id.
+        deleted_at: The moment of the deletion.
+    """
+    await database_session.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(
+            account_status=AccountStatus.DELETED,
+            deleted_at=deleted_at,
+            address_line_encrypted=None,
+            postal_code_encrypted=None,
+            city_encrypted=None,
+        )
+        .execution_options(synchronize_session=False)
+    )
+
+
+async def list_deleted_users_with_login(
+    database_session: AsyncSession, *, limit: int
+) -> list[UUID]:
+    """List deleted accounts whose login was not disabled yet.
+
+    Args:
+        database_session: The session of the job.
+        limit: The largest number of accounts.
+
+    Returns:
+        The account ids, the oldest deletion first.
+    """
+    user_ids = await database_session.scalars(
+        select(User.id)
+        .where(
+            User.account_status == AccountStatus.DELETED,
+            User.login_disabled_at.is_(None),
+        )
+        .order_by(User.deleted_at, User.id)
+        .limit(limit)
+    )
+    return list(user_ids)
+
+
+async def lock_deleted_user_with_login(
+    database_session: AsyncSession, user_id: UUID
+) -> bool:
+    """Lock a deleted account whose login was not disabled yet.
+
+    While the lock is held, the account cannot be reactivated. A row that
+    somebody else has locked is skipped, so two runs never do the same work.
+
+    Args:
+        database_session: The session that also saves the result.
+        user_id: The account id.
+
+    Returns:
+        `False` when there is nothing to do, or when the row is locked.
+    """
+    locked_user_id = await database_session.scalar(
+        select(User.id)
+        .where(
+            User.id == user_id,
+            User.account_status == AccountStatus.DELETED,
+            User.login_disabled_at.is_(None),
+        )
+        .with_for_update(key_share=True, skip_locked=True)
+    )
+    return locked_user_id is not None
+
+
+async def set_login_disabled(
+    database_session: AsyncSession, user_id: UUID, login_disabled_at: datetime
+) -> None:
+    """Save that Supabase Auth has disabled the user of a deleted account.
+
+    Args:
+        database_session: The session that holds the lock of
+            `lock_deleted_user_with_login`.
+        user_id: The account id.
+        login_disabled_at: The moment.
+    """
+    await database_session.execute(
+        update(User)
+        .where(User.id == user_id)
+        .values(login_disabled_at=login_disabled_at)
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def user_has_verified_mfa_factor(

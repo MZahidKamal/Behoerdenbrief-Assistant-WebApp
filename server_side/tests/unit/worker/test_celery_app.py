@@ -284,6 +284,20 @@ def test_beat_schedule_has_exactly_the_planned_entries(tmp_path: Path) -> None:
             {},
             {"expires": 3600},
         ),
+        "delete-pending-files-every-hour": (
+            "app.features.file_deletion.tasks.delete_pending_files",
+            crontab(minute=0),
+            (),
+            {},
+            {"expires": 3000},
+        ),
+        "disable-logins-of-deleted-accounts-every-10-minutes": (
+            "app.features.users.tasks.disable_logins_of_deleted_accounts",
+            crontab(minute="*/10"),
+            (),
+            {},
+            {"expires": 540},
+        ),
         "recrawl-due-sources-every-hour": (
             "app.features.knowledge.tasks.recrawl_due_sources",
             crontab(minute=0),

@@ -1,7 +1,7 @@
 # Data Model
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.51
+**Document Version:** 0.52
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -191,6 +191,9 @@ erDiagram
         uuid id PK
         uuid data_export_id FK
     }
+    pending_file_deletions {
+        uuid id PK
+    }
     llm_tool_calls {
         uuid id PK
         uuid transaction_id FK
@@ -239,7 +242,8 @@ One row per account. `id` equals the Supabase Auth user id (`auth.users.id`).
 | `inactivity_warning_sent_at` | timestamptz | yes | First warning (30 days before deletion) |
 | `inactivity_final_warning_sent_at` | timestamptz | yes | Final warning (7 days before deletion) |
 | `deleted_at` | timestamptz | yes | Set on account deletion (soft delete); no CHECK ties it to `account_status` (MEMORY D-174) |
-| `identity_data_retained_until` | date | yes | Set on deletion: end of the legal retention period of the account's invoices; afterwards email, name and date of birth are purged |
+| `login_disabled_at` | timestamptz | yes | When the user of a deleted account was disabled in Supabase Auth. Empty on a deleted account: a job still tries (ARCHITECTURE §7.4). A reactivation empties it (MEMORY D-373) |
+| `identity_data_retained_until` | date | yes | End of the legal retention period of the account's invoices; afterwards email, name and date of birth are purged. A deletion leaves it empty until the period is decided (T-344) |
 | `created_at`, `updated_at` | timestamptz | no | |
 
 CHECK constraints of `users` (T-073, MEMORY D-174):
@@ -254,6 +258,7 @@ CHECK constraints of `users` (T-073, MEMORY D-174):
 | `ck_users_previous_user_not_self` | `previous_user_id <> id` |
 | `ck_users_account_status_allowed_values` | the five status values |
 | `ck_users_role_allowed_values` | `user`, `admin` |
+| `ck_users_login_disabled_only_when_deleted` | `login_disabled_at IS NULL OR account_status IN ('deleted', 'purged')` |
 | `ck_users_reminder_days_before_deadline_valid` | the rule in the column table above |
 
 `user_authority_reference_numbers` (T-094) was removed by T-401 with the new migration `9931febd65f9_drop_user_authority_reference_numbers_table`, which drops the table; its downgrade creates it again (MEMORY D-250, D-256, D-257). Reference numbers now come from the letter headers (§3.5, §3.12).
@@ -951,6 +956,22 @@ Insert-only history of a case (PRD C-02). Both tables have:
 
 `case_reference_numbers` adds `reference_kind`, `reference_label` and `reference_value_encrypted`. `case_contact_versions` adds `department_encrypted`, `officer_name_encrypted`, `phone_encrypted`, `email_encrypted` and `address_encrypted` (each nullable). The receiver of a header is never stored here.
 
+### 3.13 Feature `file_deletion`
+
+#### `pending_file_deletions`
+
+One row per stored file whose own row is deleted, until the storage has deleted the file (ARCHITECTURE §7.4, MEMORY D-373). A path holds the id of the user, so no log, answer, export or admin list shows this table.
+
+| Column | Type | Null | Description |
+|---|---|---|---|
+| `id` | uuid | no | Primary key |
+| `bucket_name` | text | no | `letters`, `replies`, `sources`, `exports` |
+| `storage_path` | text | no | Path in the bucket, not empty; unique together with `bucket_name` |
+| `first_deleted_at` | timestamptz | yes | When the storage deleted the file for the first time. The row stays until it is 1 hour old and the file was deleted once more |
+| `created_at` | timestamptz | no | Written in the transaction of the deletion |
+
+The table has no foreign key and no `updated_at`: the rows that it could name are gone.
+
 ## 4. Relationships
 
 | From | To | Cardinality | On delete of parent |
@@ -995,7 +1016,7 @@ Insert-only history of a case (PRD C-02). Both tables have:
 | `invoices.user_id` | `users.id` | n : 1 | `RESTRICT` |
 | `invoices` (`subscription_id`, `user_id`) | `subscriptions` (`id`, `user_id`) | n : 1 | `RESTRICT`. One foreign key over both columns: an invoice always has the user of its subscription (MEMORY D-223) |
 
-Deleting a letter therefore removes its pages, explanation, preview, chat, reply documents and reminders in one step, while the transaction and its token usages stay. Stored files are removed by the `delete_letter_files` task (ARCHITECTURE §7.4).
+Deleting a letter therefore removes its pages, explanation, preview, chat, reply documents and reminders in one step, while the transaction and its token usages stay. The places of its files are first written into `pending_file_deletions`, and the task `delete_pending_files` removes them (ARCHITECTURE §7.4).
 
 ## 5. Business Rules
 
@@ -1062,11 +1083,13 @@ Deleting a letter therefore removes its pages, explanation, preview, chat, reply
 | New days and a new deadline at the same moment give the right reminders. Lock order: the row of the user, then the letters by `id`, then the reminders | `users.service.lock_notification_settings` (MEMORY D-228) |
 | Reminders for deadlines in the past are canceled | `send_due_reminders` |
 | Reminders are unique per letter and day; sent only once | Unique index `(letter_id, remind_on)`; `reminder_status`; a trigger refuses every change of a sent or canceled row (§9) |
-| Deleting a letter is permanent; the transaction keeps its tokens and dates (H-04) | Relationships §4; `delete_letter_files` |
+| Deleting a letter is permanent; the transaction keeps its tokens and dates (H-04) | Relationships §4; `letters.service` |
+| No stored file is forgotten when its row is deleted: the place of the file is written into `pending_file_deletions` in the same transaction, and this row goes away only after the storage has deleted the file (H-04, H-05) | `file_deletion.service`, called by `letters.service`; `delete_pending_files` |
+| Nothing new is saved for an account that is being deleted | Every transaction that saves new data of a user calls `users.service.keep_account_open` first (MEMORY D-373) |
 | A confirmed header version (PRD C-01, C-02) updates the cases in one transaction: the `case_reference_numbers` and `case_contact_versions` rows of the same letter are deleted, the `letter_cases` links of the letter are rebuilt, new rows are inserted from the version, and cases without a link from an uploaded letter are deleted (their composed-letter links go with them by `CASCADE`). Composed letters never change cases and never keep a case alive | `cases.service` |
 | Current values of a case: rows ordered by `source_letter_date` descending, then the `confirmed_at` of their header version; the first contact row and the first number row of each kind are current, the others are history. A later correction of an old letter keeps the place given by its letter date | `cases.service` |
 | Deleting a letter (PRD H-04) removes its header versions, translation, chats, links and case rows (`CASCADE`); then cases without a link from an uploaded letter are deleted in the same transaction; the links of their composed letters go with them (`CASCADE` on `letter_cases.case_id`), and the composed letters keep their header versions | `letters.service` |
-| Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters (with their header versions, translations and chats), cases, address and push subscriptions deleted; email, name, date of birth and `identity_hash` kept (H-05) | `users.service` |
+| Account deletion is a soft delete: `account_status = deleted`, `deleted_at` set; letters (with their header versions, translations and chats), cases, address and push subscriptions deleted (cases and push subscriptions with T-338); email, name, date of birth, `identity_hash`, transactions, token usages, subscriptions and invoices kept (H-05). A test names every table as deleted or kept, with the reason | `users.account_deletion_service` |
 | A deleted account can be reactivated without a new trial (A-10) | `users.service`; trial index above |
 | Admin views never read encrypted letter, header, translation, explanation, preview, chat, reply, case or contact columns (AD-10) | The `admin` feature reads through the services of the feature that owns the table (ARCHITECTURE §4.2). These services have their own read functions for admins, with an explicit list of columns; API tests |
 | Admin user overview shows customer number, email and name (AD-08) | `admin` feature (name decrypted only for this view) |
@@ -1106,6 +1129,8 @@ Primary keys and unique constraints create their own indexes. Additional indexes
 | `users` | `identity_hash` (unique); `previous_user_id` | Duplicate check; trial rule |
 | `users` | `customer_number` (unique), `stripe_customer_id` (unique) | Lookup |
 | `users` | `email` (unique); `last_login_at`; `identity_data_retained_until` (partial, `WHERE account_status = 'deleted'`) | Admin search and sync; inactivity job; purge job |
+| `users` | `deleted_at` (partial, `WHERE account_status = 'deleted' AND login_disabled_at IS NULL`) | Job that disables logins |
+| `pending_file_deletions` | `(bucket_name, storage_path)` (unique); `created_at` | No two rows for one file; rows that are old enough |
 | `authorities` | `lower(display_name)` (unique) | One name per authority, case ignored (`409 authority_name_exists`) |
 | `data_exports` | `(user_id, created_at)`; `expires_at`; `user_id` (unique, only `queued` and `processing`) | Export list; expiry job; one open export per user |
 | `data_export_files` | `(data_export_id, part_number)` (unique, deferrable); `storage_path` (unique) | Parts of an export; no two rows for one file |
@@ -1160,6 +1185,7 @@ The frontend never accesses the database (ARCHITECTURE §1). RLS is a second lin
 | `reply_previews`, `letter_chat_messages`, `reply_documents` (T-245 – T-247) | Rights on the tables and on `letter_chat_messages_message_sequence_seq` are revoked from `anon`, `authenticated` and `service_role`; `EXECUTE` on `reject_locked_document_change()` and `reject_locked_document_delete()` is revoked from `PUBLIC`, `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-336) |
 | `reminders` (T-316) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; the trigger uses the shared function `reject_update()`, so there is no new function; RLS is enabled, not forced (MEMORY D-228) |
 | `plans`, `plan_prices`, `subscriptions`, `invoices`, `stripe_events` (T-202, T-203) | Rights on the tables are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-223) |
+| `pending_file_deletions` (T-234) | Rights on the table are revoked from `anon`, `authenticated` and `service_role`; RLS is enabled, not forced (MEMORY D-373) |
 | Backend access | The backend (API and worker) connects through `DATABASE_URL` with a dedicated server-side database role that is not subject to these restrictions; the exact role setup is confirmed in Supabase docs |
 | Authorization | Which user may see which row is decided in the service layer (every query filters by the current user); covered by API tests (other user's resource → 404) |
 
@@ -1194,6 +1220,7 @@ One SQLAlchemy model class per table, in the owning feature's `models.py` (ARCHI
 | `users` | `User` | `features/users/models.py` |
 | `data_exports` | `DataExport` | `features/users/models.py` |
 | `data_export_files` | `DataExportFile` | `features/users/models.py` |
+| `pending_file_deletions` | `PendingFileDeletion` | `features/file_deletion/models.py` |
 | `letter_header_versions` | `LetterHeaderVersion` | `features/letters/models.py` |
 | `letter_translations` | `LetterTranslation` | `features/letters/models.py` |
 | `user_authority_cases`, `letter_cases`, `case_reference_numbers`, `case_contact_versions` | `UserAuthorityCase`, `LetterCase`, `CaseReferenceNumber`, `CaseContactVersion` | `features/cases/models.py` |
@@ -1230,7 +1257,7 @@ Only these transitions are allowed; services reject all others.
 
 | Table.column | Allowed transitions |
 |---|---|
-| `users.account_status` | `registered → verified → active`; `active → deleted`; `deleted → verified` (reactivation, no trial; the address is entered again); `deleted → purged` (no way back) |
+| `users.account_status` | `registered → verified → active`; `active → deleted` and `verified → deleted` (an account with an incomplete profile can be deleted too, MEMORY D-373); `deleted → verified` (reactivation, no trial; the address is entered again); `deleted → purged` (no way back) |
 | `data_exports.export_status` | `queued → processing → ready → expired`; `queued → failed`; `processing → failed`; `queued → expired` and `processing → expired` (ended by a deletion, PRD H-04, MEMORY D-371) |
 | `letters.processing_status` | `queued → processing → ready`; `queued → failed`; `processing → failed`; `failed → queued` (retry, only for retryable error codes, API_DESIGN §4.5; not for `authority_not_supported` or `transaction_limit_reached`); `ready → processing` and `failed → processing` for `authority_not_supported` (authority changed by the user, step `analysing`, PRD E-09, E-10) |
 | `reply_previews.generation_status`, `letter_chat_messages.processing_status`, `reply_documents.generation_status` | `queued → processing → ready`; `queued → failed`; `processing → failed`; a failed item can be requested again (new `queued`). A `ready` draft of a German letter can be requested again too, and keeps its old text and PDF until the new ones are ready |
@@ -1343,3 +1370,4 @@ Development-only test users are not part of the seed; automated tests create the
 | 2026-12-28 | 0.49 | `letter_chat_messages`: new error code `letter_usage_limit_reached` (§3.6); a downgrade of its migration turns this code into `internal_error`; `token_usages`: a surely free failed call has complete counts (§3.4) (T-466, MEMORY D-346) |
 | 2026-12-28 | 0.50 | §5: the `admin` feature reads through the services of the feature that owns the table (T-325, T-327, T-328, MEMORY D-370) |
 | 2026-12-29 | 0.51 | New table `data_export_files`; `data_exports` without `storage_path`, one open export per user, two new transitions to `expired` (§2 ERD text, §3.9, §4, §5, §7, §10, §11) (T-339 – T-341, MEMORY D-371); the drawing follows with K-117 |
+| 2026-12-29 | 0.52 | New table `pending_file_deletions` (§2 ERD text, §3.13, §4, §5, §7, §8, §10); `users.login_disabled_at` with its CHECK and index (§3.1, §7); §5: what an account deletion keeps; §11: `verified → deleted` (T-234, T-337, MEMORY D-373); the drawing follows with K-117 |

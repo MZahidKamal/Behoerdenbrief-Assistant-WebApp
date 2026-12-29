@@ -48,6 +48,7 @@ from app.core.encryption import (
 from app.core.letter_usage_limit import LetterUsageLimit
 from app.core.repeated_save import save_in_own_transaction
 from app.core.reply_preview_holder import ReplyPreviewHolder
+from app.features.letters import service as letters_service
 from app.features.letters.chat_letter_service import LetterForChat, find_letter_for_chat
 from app.features.letters.models import Letter
 from app.features.replies import chat_answer_service, repository
@@ -58,6 +59,7 @@ from app.features.replies.chat_question_service import retry_reply_chat_answer
 from app.features.replies.constants import ChatKind, ChatMessageStatus, ChatSenderRole
 from app.features.replies.models import LetterChatMessage, ReplyPreview
 from app.features.transactions.models import LlmToolCall, TokenUsage, Transaction
+from app.features.users import repository as users_repository
 from app.features.users.constants import AccountStatus
 from app.integrations.embeddings.model import EmbeddingModel
 from app.integrations.llm import tool_calling
@@ -1123,6 +1125,42 @@ def test_deleted_letter_or_chat_ends_the_work_quietly_and_keeps_its_cost(
     assert vars(record).get("reason") == "row_deleted"
     # Our own check found it, not an error in the code after it.
     assert vars(record).get("error_type") is None
+
+
+def test_deleted_account_ends_the_work_quietly_and_keeps_its_cost(
+    chat_case: _ChatCase,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    allure.dynamic.story("PRD H-05")
+
+    # The database part of the real deletion, while the model works.
+    async def delete_account(session: AsyncSession) -> None:
+        user_id = await session.scalar(
+            select(Letter.user_id).where(Letter.id == chat_case.letter_id)
+        )
+        assert user_id is not None
+        await users_repository.lock_account(session, user_id, is_shared=False)
+        await users_repository.set_account_deleted(session, user_id, datetime.now(UTC))
+        await letters_service.delete_all_letters_of_user(session, user_id)
+
+    async def delete_elsewhere() -> None:
+        await use_own_session(chat_case.database_url, delete_account)
+
+    # Act
+    with caplog.at_level(logging.INFO, logger="app"):
+        _run_task(
+            chat_case,
+            monkeypatch,
+            [_change_preview(), _answer(while_working=delete_elsewhere)],
+        )
+
+    # Assert
+    rows = chat_case.run(lambda engine: list_chat_rows(engine, chat_case.letter_id))
+    assert rows == []
+    assert len(chat_case.read_token_rows()) == 2
+    [record] = _get_app_records(caplog)
+    assert vars(record).get("reason") == "row_deleted"
 
 
 def test_answer_that_is_gone_before_the_reading_stops_the_work(

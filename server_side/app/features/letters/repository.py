@@ -210,6 +210,70 @@ async def delete_letter(database_session: AsyncSession, letter_id: UUID) -> None
     await database_session.execute(delete(Letter).where(Letter.id == letter_id))
 
 
+async def lock_letters_for_deletion(
+    database_session: AsyncSession, user_id: UUID, letter_id: UUID | None = None
+) -> list[UUID]:
+    """Lock letters of this user that the caller will delete.
+
+    After the lock, nobody can save anything for these letters any more: also a
+    new row that only refers to a letter waits.
+
+    Args:
+        database_session: The session that also deletes the letters.
+        user_id: The user who must own the letters.
+        letter_id: Only this letter. `None` locks all letters of the user.
+
+    Returns:
+        The locked letters. A letter of another user is never in it.
+    """
+    statement = (
+        select(Letter.id)
+        .where(Letter.user_id == user_id)
+        # Always the same order, so two transactions never wait for each other.
+        .order_by(Letter.id)
+        .with_for_update()
+    )
+    if letter_id is not None:
+        statement = statement.where(Letter.id == letter_id)
+    return list(await database_session.scalars(statement))
+
+
+async def list_page_paths(
+    database_session: AsyncSession, letter_ids: Sequence[UUID]
+) -> list[str]:
+    """Read where the page files of several letters are.
+
+    Args:
+        database_session: The session that holds the lock on the letters.
+        letter_ids: The letters. The caller has checked their owner.
+
+    Returns:
+        The paths in the bucket `letters`.
+    """
+    storage_paths = await database_session.scalars(
+        select(LetterPage.storage_path).where(LetterPage.letter_id.in_(letter_ids))
+    )
+    return list(storage_paths)
+
+
+async def delete_letters(
+    database_session: AsyncSession, letter_ids: Sequence[UUID]
+) -> None:
+    """Delete letters. The database deletes everything that belongs to them.
+
+    The record of the transaction stays without its letter (DATA_MODEL §4).
+
+    Args:
+        database_session: The session that holds the lock on the letters.
+        letter_ids: The letters. The caller has checked their owner.
+    """
+    await database_session.execute(
+        delete(Letter)
+        .where(Letter.id.in_(letter_ids))
+        .execution_options(synchronize_session=False)
+    )
+
+
 async def find_letter_of_user(
     database_session: AsyncSession, letter_id: UUID, user_id: UUID
 ) -> Letter | None:

@@ -86,6 +86,22 @@ class User(Base):
             "identity_data_retained_until",
             postgresql_where=text(f"account_status = '{AccountStatus.DELETED}'"),
         ),
+        # An account that can log in again must have an empty value, or its next
+        # deletion would never disable the login.
+        CheckConstraint(
+            f"login_disabled_at IS NULL OR account_status IN "
+            f"('{AccountStatus.DELETED}', '{AccountStatus.PURGED}')",
+            name="login_disabled_only_when_deleted",
+        ),
+        # The job that disables logins finds nothing here almost every time.
+        Index(
+            "ix_users_login_not_disabled",
+            "deleted_at",
+            postgresql_where=text(
+                f"account_status = '{AccountStatus.DELETED}' "
+                "AND login_disabled_at IS NULL"
+            ),
+        ),
     )
 
     # `eager_defaults`: INSERT and UPDATE read the values that the database
@@ -131,6 +147,9 @@ class User(Base):
         DateTime(timezone=True)
     )
     deleted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # When Supabase Auth disabled the user of a deleted account. While it is
+    # empty, a periodic job tries again (ARCHITECTURE §7.10).
+    login_disabled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     identity_data_retained_until: Mapped[date | None]
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=text("now()")

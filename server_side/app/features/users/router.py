@@ -10,6 +10,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, Response, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import SecretBytes
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.core.background_task_sender import BackgroundTaskSender
 from app.core.date_and_time import Clock, get_berlin_calendar_day
@@ -20,6 +21,7 @@ from app.core.dependencies import (
     get_authentication_adapter,
     get_background_task_sender,
     get_clock,
+    get_database_session_factory,
     get_download_token_store,
     get_encryption_keys,
     get_identity_hash_key,
@@ -27,6 +29,7 @@ from app.core.dependencies import (
     get_rate_limit_groups,
     get_rate_limit_hash_key,
     get_rate_limiter,
+    get_storage_adapter,
 )
 from app.core.download_tokens import DownloadTokenResponse, DownloadTokenStore
 from app.core.encryption import EncryptionKeys
@@ -35,6 +38,7 @@ from app.core.rate_limit import RateLimiter
 from app.core.rate_limit_groups import RateLimitGroups
 from app.features.billing import service as billing_service
 from app.features.users import (
+    account_deletion_service,
     data_export_service,
     notification_settings_service,
     repository,
@@ -42,6 +46,7 @@ from app.features.users import (
 )
 from app.features.users.repository import UserAddress, UserIdentity
 from app.features.users.schemas import (
+    AccountDeletionRequest,
     DataExportDownloadRequest,
     DataExportListResponse,
     DataExportResponse,
@@ -60,6 +65,7 @@ from app.features.users.schemas import (
 )
 from app.integrations.authentication.base import AuthenticationAdapter
 from app.integrations.leaked_passwords.base import LeakedPasswordChecker
+from app.integrations.storage.base import StorageAdapter
 
 router = APIRouter(tags=["users"])
 
@@ -460,6 +466,59 @@ async def change_own_password(
         clock=clock,
     )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.delete(
+    "/me",
+    status_code=status.HTTP_204_NO_CONTENT,
+    operation_id="delete_own_account",
+    # Every attempt counts, also an invalid one (SECURITY §11).
+    dependencies=[AuthenticationRateLimit],
+    response_class=Response,
+)
+async def delete_own_account(
+    # The confirmation has done its work once the body is checked.
+    _account_deletion_request: AccountDeletionRequest,
+    current_user: CurrentUser,
+    database_session: DatabaseSession,
+    session_factory: Annotated[
+        async_sessionmaker[AsyncSession], Depends(get_database_session_factory)
+    ],
+    authentication_adapter: Annotated[
+        AuthenticationAdapter, Depends(get_authentication_adapter)
+    ],
+    storage_adapter: Annotated[StorageAdapter, Depends(get_storage_adapter)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+    clock: Annotated[Clock, Depends(get_clock)],
+) -> None:
+    """Delete the own account with all letters (API_DESIGN §4.3).
+
+    Access: User, also with a read-only account and with an incomplete profile.
+    It needs a password login under 5 minutes old and the fixed text in the
+    body. All letters, their files, the address and the data exports go away,
+    and every session ends. The name, the email, the transactions and the
+    invoices stay. An admin account gives `403 forbidden`.
+
+    Args:
+        _account_deletion_request: The checked body.
+        current_user: The account and its checked token.
+        database_session: The session of the request.
+        session_factory: Gives the session that saves the disabled login.
+        authentication_adapter: Ends the sessions and disables the login.
+        storage_adapter: Deletes the files of the data exports.
+        task_sender: Sends the task that deletes the files of the letters.
+        clock: Gives the moment of the deletion.
+    """
+    await account_deletion_service.delete_account(
+        database_session,
+        access_token=current_user.access_token,
+        raw_access_token=current_user.raw_access_token,
+        session_factory=session_factory,
+        authentication_adapter=authentication_adapter,
+        storage_adapter=storage_adapter,
+        task_sender=task_sender,
+        clock=clock,
+    )
 
 
 @router.post(

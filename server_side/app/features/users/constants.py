@@ -191,6 +191,20 @@ MAXIMUM_DATA_EXPORT_PART_BYTES: Final = 40 * 1024 * 1024
 DATA_EXPORT_FILE_ROWS_KEPT_FOR: Final = timedelta(hours=1)
 
 
+class AccountDeletionRefusalReason(StrEnum):
+    """Why an account was not deleted. Only for the log line (RULES §8)."""
+
+    # No `password` entry of the token is under 5 minutes old (API_DESIGN §2.4).
+    RECENT_LOGIN_MISSING = "recent_login_missing"
+    # Only the developer command removes an admin (PRD AD-12).
+    ACCOUNT_IS_ADMIN = "account_is_admin"
+
+
+# One call to Supabase Auth takes at most 10 seconds, so one run of the job that
+# disables logins always ends before its time limit.
+LOGINS_DISABLED_PER_RUN: Final = 20
+
+
 class ProfileChangeRefusalReason(StrEnum):
     """Why a change of the own identity was refused. Only for the log line."""
 

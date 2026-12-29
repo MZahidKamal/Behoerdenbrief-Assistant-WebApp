@@ -67,6 +67,21 @@ def _save_failed_answers(database_url: SecretStr, *error_codes: str) -> None:
     asyncio.run(use_own_session(database_url, save))
 
 
+def _change_last_error_code(database_url: SecretStr, error_code: str) -> None:
+    # Plain SQL: the models of the app fit only the newest migration.
+    async def change(session: AsyncSession) -> None:
+        await session.execute(
+            text(
+                "UPDATE letter_chat_messages SET error_code = :error_code "
+                "WHERE message_sequence = "
+                "(SELECT max(message_sequence) FROM letter_chat_messages)"
+            ),
+            {"error_code": error_code},
+        )
+
+    asyncio.run(use_own_session(database_url, change))
+
+
 def _read_messages(database_url: SecretStr) -> list[RowMapping]:
     async def read(connection: AsyncConnection) -> list[RowMapping]:
         result = await connection.execute(
@@ -99,7 +114,7 @@ def test_upgrade_changes_no_row_of_the_chat(
     # Assert: every value is the same, also `updated_at`, and the new code fits.
     assert len(old_rows) == 3
     assert _read_messages(emptied_database_url) == old_rows
-    _save_failed_answers(emptied_database_url, new_code)
+    _change_last_error_code(emptied_database_url, new_code)
     assert _read_messages(emptied_database_url)[-1]["error_code"] == new_code
 
 
@@ -113,8 +128,9 @@ def test_downgrade_gives_answers_with_the_new_code_an_old_one(
     emptied_database_url: SecretStr,
 ) -> None:
     allure.dynamic.story(MIGRATION_STORY)
-    command.downgrade(alembic_configuration_at_head, revision_id)
     _save_failed_answers(emptied_database_url, new_code, older_code)
+    command.downgrade(alembic_configuration_at_head, revision_id)
+    assert _read_messages(emptied_database_url)[1]["error_code"] == new_code
 
     # Act
     command.downgrade(alembic_configuration_at_head, previous_revision_id)
