@@ -150,6 +150,11 @@ REPLY_PREVIEW_TEMPERATURE: Final = 0.2
 # 9,000 tokens. The rest is for the hidden thinking, which counts too. T-150 and
 # T-151 measure all three values with real models.
 REPLY_PREVIEW_MAX_OUTPUT_TOKENS: Final = 16_000
+# The full name of the task in `tasks.py`. A service sends it by this name,
+# because it must not import a task.
+CREATE_REPLY_PREVIEW_TASK_NAME: Final = (
+    "app.features.replies.tasks.create_reply_preview"
+)
 
 # The reply chat (RAG §7.5, §7.8). Exactly these tools: without one of them the
 # model could not do what its prompt says.

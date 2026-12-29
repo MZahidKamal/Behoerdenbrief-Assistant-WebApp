@@ -357,6 +357,23 @@ async def list_ready_messages_before(
     return list(messages)[::-1]
 
 
+async def find_preview(
+    database_session: AsyncSession, reply_preview_id: UUID
+) -> ReplyPreview | None:
+    """Load one preview for the worker, without a lock.
+
+    Args:
+        database_session: The session of the worker.
+        reply_preview_id: The preview.
+
+    Returns:
+        The preview, or `None` when it is gone.
+    """
+    return await database_session.scalar(
+        select(ReplyPreview).where(ReplyPreview.id == reply_preview_id)
+    )
+
+
 async def find_preview_of_letter(
     database_session: AsyncSession, letter_id: UUID
 ) -> ReplyPreview | None:
@@ -410,6 +427,29 @@ async def lock_preview_of_letter(
     return await database_session.scalar(
         select(ReplyPreview)
         .where(ReplyPreview.letter_id == letter_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+async def lock_preview(
+    database_session: AsyncSession, reply_preview_id: UUID
+) -> ReplyPreview | None:
+    """Lock exactly one preview and load it as it is after the wait.
+
+    Another authority deletes the preview, and the letter then gets a new one.
+    So the worker never looks for its row by the letter.
+
+    Args:
+        database_session: The session that also saves the text.
+        reply_preview_id: The preview.
+
+    Returns:
+        The preview, or `None` when it is gone.
+    """
+    return await database_session.scalar(
+        select(ReplyPreview)
+        .where(ReplyPreview.id == reply_preview_id)
         .with_for_update()
         .execution_options(populate_existing=True)
     )

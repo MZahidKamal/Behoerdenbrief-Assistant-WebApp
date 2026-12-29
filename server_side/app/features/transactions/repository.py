@@ -106,27 +106,48 @@ async def add_token_usage(
     return token_usage
 
 
+async def has_token_usage(database_session: AsyncSession, token_usage_id: UUID) -> bool:
+    """Tell whether a usage row is saved.
+
+    Args:
+        database_session: The session to read with.
+        token_usage_id: The id that an earlier try to save has got.
+
+    Returns:
+        False when that try was rolled back.
+    """
+    found_id = await database_session.scalar(
+        select(TokenUsage.id).where(TokenUsage.id == token_usage_id)
+    )
+    return found_id is not None
+
+
 async def sum_usage_units_of_transaction(
     database_session: AsyncSession,
     transaction_id: UUID,
     assumed_units_per_unclear_call: int,
+    *,
+    operation_type: TokenUsageOperationType | None = None,
 ) -> int:
-    """Add up the AI work of one transaction, all steps and both chats.
+    """Add up the AI work of one transaction.
 
     Args:
         database_session: The session to read with.
         transaction_id: The transaction of the letter.
         assumed_units_per_unclear_call: What a model call without complete
             counts has used at least.
+        operation_type: Count only the calls of this step; `None` for all steps
+            and both chats.
 
     Returns:
         The units (`core/letter_usage_limit.py`), 0 without any call.
     """
-    result = await database_session.execute(
-        _select_usage_units(assumed_units_per_unclear_call).where(
-            TokenUsage.transaction_id == transaction_id
-        )
+    statement = _select_usage_units(assumed_units_per_unclear_call).where(
+        TokenUsage.transaction_id == transaction_id
     )
+    if operation_type is not None:
+        statement = statement.where(TokenUsage.operation_type == operation_type)
+    result = await database_session.execute(statement)
     # Postgres adds up large numbers as `numeric`, which arrives as a `Decimal`.
     return int(result.scalar_one())
 

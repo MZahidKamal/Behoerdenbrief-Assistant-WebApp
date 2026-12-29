@@ -23,7 +23,6 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.background_work import (
-    BackgroundWorkKind,
     claim_background_work,
     do_background_work,
     mark_background_work_failed,
@@ -33,6 +32,7 @@ from app.core.exceptions import CommonErrorCode
 from app.features.letters.models import Letter
 from app.features.replies.constants import GenerationStatus, ReplyPreviewErrorCode
 from app.features.replies.models import ReplyPreview
+from app.features.replies.tasks import REPLY_PREVIEW_WRITING
 from tests.factories.letters import INVENTED_ENCRYPTED_VALUE
 from tests.factories.replies import (
     INVENTED_TEXT_CHANGED_AT,
@@ -60,17 +60,6 @@ TABLE_NAME = "reply_previews"
 
 # The migration just before `add_reply_previews_table`.
 PREVIOUS_MIGRATION_REVISION_ID = "7b3e92d05ac4"
-
-# How the later task `create_reply_preview` describes this table.
-PREVIEW_WORK_KIND = BackgroundWorkKind(
-    name="reply_preview",
-    id_column=ReplyPreview.id,
-    status_column=ReplyPreview.generation_status,
-    start_count_column=ReplyPreview.work_start_count,
-    updated_at_column=ReplyPreview.updated_at,
-    error_code_column=ReplyPreview.error_code,
-    error_codes=frozenset(ReplyPreviewErrorCode),
-)
 
 
 async def _add_preview(
@@ -376,10 +365,10 @@ async def test_background_work_makes_a_preview_ready(
     preview = await _add_preview(session)
 
     # Act
-    await claim_background_work(session, PREVIEW_WORK_KIND, preview.id)
+    await claim_background_work(session, REPLY_PREVIEW_WRITING, preview.id)
     claimed_state = await _read_state(session, preview.id)
     await do_background_work(
-        session, PREVIEW_WORK_KIND, preview.id, _save_result_with_status
+        session, REPLY_PREVIEW_WRITING, preview.id, _save_result_with_status
     )
 
     # Assert: the shared code accepts a status that the service has set.
@@ -395,13 +384,13 @@ async def test_background_work_cannot_save_a_text_before_the_status(
     # Arrange
     session = test_database_session
     preview = await _add_preview(session)
-    await claim_background_work(session, PREVIEW_WORK_KIND, preview.id)
+    await claim_background_work(session, REPLY_PREVIEW_WRITING, preview.id)
 
     # Act and assert: the shared code sets `ready` only after the service.
     # Two rules break, and Postgres names the first one of the alphabet.
     with pytest.raises(IntegrityError, match="set_exactly_when_ready"):
         await do_background_work(
-            session, PREVIEW_WORK_KIND, preview.id, _save_result_without_status
+            session, REPLY_PREVIEW_WRITING, preview.id, _save_result_without_status
         )
 
 
@@ -417,7 +406,7 @@ async def test_background_work_can_mark_a_preview_as_failed(
 
     # Act
     await mark_background_work_failed(
-        session, PREVIEW_WORK_KIND, preview.id, error_code
+        session, REPLY_PREVIEW_WRITING, preview.id, error_code
     )
 
     # Assert

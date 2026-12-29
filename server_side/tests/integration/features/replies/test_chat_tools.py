@@ -150,6 +150,8 @@ async def test_details_give_the_explanation_of_the_letter(
         summary=SUMMARY,
         required_actions=[ACTION],
         reply_needed_reason=REASON,
+        # Only the preview reads it, so it must not be in the output.
+        uncertainty_note="তারিখটি স্পষ্ট নয়।",
     )
 
     result = await _run(

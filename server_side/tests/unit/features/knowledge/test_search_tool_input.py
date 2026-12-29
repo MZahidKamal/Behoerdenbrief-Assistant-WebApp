@@ -13,7 +13,7 @@ import allure
 import pytest
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.features.knowledge import repository, retrieval, tool_search_service
+from app.features.knowledge import paid_search_service, repository, retrieval
 from app.features.knowledge.repository import FoundChunk, SearchScope
 from app.features.knowledge.tools import (
     SEARCH_OFFICIAL_SOURCES_TOOL,
@@ -93,8 +93,8 @@ def saved_token_usages(monkeypatch: pytest.MonkeyPatch) -> list[NewTokenUsage]:
     monkeypatch.setattr(repository, "find_nearest_chunks", find_nothing)
     monkeypatch.setattr(repository, "find_chunks_with_words", find_nothing)
     monkeypatch.setattr(repository, "load_found_chunks", load_nothing)
-    monkeypatch.setattr(tool_search_service, "open_own_transaction", open_fake_session)
-    monkeypatch.setattr(tool_search_service, "record_token_usage", save_token_usage)
+    monkeypatch.setattr(paid_search_service, "open_own_transaction", open_fake_session)
+    monkeypatch.setattr(paid_search_service, "record_token_usage", save_token_usage)
     return token_usages
 
 

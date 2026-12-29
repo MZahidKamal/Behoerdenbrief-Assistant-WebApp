@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import InvalidSettingsError
 from app.features.authorities.models import Authority
-from app.features.knowledge import repository, tool_search_service
+from app.features.knowledge import paid_search_service, repository
 from app.features.knowledge.constants import KnowledgeSourceType
 from app.features.knowledge.tools import (
     SEARCH_OFFICIAL_SOURCES_TOOL,
@@ -514,7 +514,7 @@ async def test_search_that_is_stopped_while_it_saves_keeps_its_tokens_in_the_log
     async def stop(*arguments: object, **values: object) -> NoReturn:
         raise asyncio.CancelledError
 
-    monkeypatch.setattr(tool_search_service, "record_token_usage", stop)
+    monkeypatch.setattr(paid_search_service, "record_token_usage", stop)
 
     # Act
     with (
@@ -563,7 +563,7 @@ async def test_lock_on_the_transaction_row_ends_with_an_error(
     # Arrange: the caller holds the row that the token row points to.
     assert timedelta(0) < TOKEN_USAGE_LOCK_TIMEOUT <= timedelta(seconds=10)
     monkeypatch.setattr(
-        tool_search_service, "TOKEN_USAGE_LOCK_TIMEOUT", timedelta(milliseconds=100)
+        paid_search_service, "TOKEN_USAGE_LOCK_TIMEOUT", timedelta(milliseconds=100)
     )
     authority_id = await _save_authority_with_source(test_database_session)
     transaction = await add_new_transaction(test_database_session)

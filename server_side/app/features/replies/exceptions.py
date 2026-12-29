@@ -34,7 +34,9 @@ class ChatMessageLimitReachedError(AppException):
 class LetterUsageLimitReachedError(AppException):
     """The AI work of this letter has reached its limit (MEMORY D-346).
 
-    Only the chats are closed. No number is in the answer.
+    It closes the chats. A new try of a failed preview is refused only when the
+    calls of the preview alone have reached it (MEMORY D-349). No number is in
+    the answer.
     """
 
     code = RepliesErrorCode.LETTER_USAGE_LIMIT_REACHED
@@ -56,6 +58,17 @@ class ChatKindNotSupportedError(Exception):
     def __init__(self) -> None:
         """Set a text without any value."""
         super().__init__("The questions of this chat cannot be answered yet.")
+
+
+class LetterNotUsableForPreviewError(Exception):
+    """A preview waits for a letter that is not ready or lacks its explanation.
+
+    The start of the work never allows that, so it is an error of our own data.
+    """
+
+    def __init__(self) -> None:
+        """Set a text without any value."""
+        super().__init__("The letter of the preview is not complete.")
 
 
 class LetterPlaceholderWrongError(Exception):

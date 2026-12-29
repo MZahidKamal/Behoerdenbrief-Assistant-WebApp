@@ -9,9 +9,8 @@ import json
 import logging
 import threading
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from concurrent.futures import Future, ThreadPoolExecutor
-from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
@@ -23,7 +22,7 @@ from celery import states
 from pydantic import SecretStr
 from sqlalchemy import delete, select, text, update
 from sqlalchemy.exc import DBAPIError
-from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from app.core import repeated_save
 from app.core.background_work import (
@@ -33,11 +32,7 @@ from app.core.background_work import (
     do_background_work,
 )
 from app.core.config import get_settings
-from app.core.database import (
-    create_database_engine,
-    create_session_factory,
-    open_own_transaction,
-)
+from app.core.database import create_database_engine, create_session_factory
 from app.core.encryption import (
     EncryptionKeys,
     decrypt_json_column_value,
@@ -85,6 +80,10 @@ from tests.support.knowledge_search import build_arrow_provider, save_searchable
 from tests.support.letter_requests import save_ready_letter
 from tests.support.llm_tool_messages import create_tool_call
 from tests.support.recorded_task_sender import RecordedTaskSender
+from tests.support.repeated_saves import (
+    cut_connection_in_save_tries,
+    lose_commit_confirmations,
+)
 from tests.support.reply_chat_requests import (
     OPEN_QUESTION,
     PREVIEW_TEXT,
@@ -1519,22 +1518,9 @@ def _no_save_pauses(monkeypatch: pytest.MonkeyPatch) -> None:
 def _cut_connection_in_save_tries(
     monkeypatch: pytest.MonkeyPatch, broken_tries: int
 ) -> list[int]:
-    # The database really ends the connection of the save.
-    save_answer = chat_answer_service._save_answer
-    tries: list[int] = []
-
-    async def save_or_lose_connection(
-        save_session: AsyncSession, *arguments: object
-    ) -> object:
-        tries.append(len(tries) + 1)
-        if len(tries) <= broken_tries:
-            await save_session.execute(
-                text("SELECT pg_terminate_backend(pg_backend_pid())")
-            )
-        return await save_answer(save_session, *arguments)  # type: ignore[arg-type]  # Passed on as they came.
-
-    monkeypatch.setattr(chat_answer_service, "_save_answer", save_or_lose_connection)
-    return tries
+    return cut_connection_in_save_tries(
+        monkeypatch, chat_answer_service, "_save_answer", broken_tries=broken_tries
+    )
 
 
 def _assert_saved_and_paid_once(case: _ChatCase, model: ScriptedModel) -> None:
@@ -1654,20 +1640,7 @@ def test_commit_without_a_confirmation_ends_quietly(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     allure.dynamic.story(SAVE_STORY)
-    commits: list[str] = []
-
-    @asynccontextmanager
-    async def lose_first_confirmation(
-        session_factory: async_sessionmaker[AsyncSession], *, lock_timeout: timedelta
-    ) -> AsyncIterator[AsyncSession]:
-        async with open_own_transaction(
-            session_factory, lock_timeout=lock_timeout
-        ) as session:
-            yield session
-        commits.append("committed")
-        raise ConnectionResetError("Invented loss of the confirmation")
-
-    monkeypatch.setattr(repeated_save, "open_own_transaction", lose_first_confirmation)
+    commits = lose_commit_confirmations(monkeypatch, {1})
     steps = [_answer()]
     if change is not None:
         # The same for an answer that ends as failed.
@@ -1681,7 +1654,7 @@ def test_commit_without_a_confirmation_ends_quietly(
         model = _run_task(chat_case, monkeypatch, steps)
 
     # The second try finds the end of the first one and changes nothing.
-    assert commits == ["committed"]
+    assert commits == [1]
     answer = chat_case.read_answer()
     assert (answer.processing_status, answer.error_code) == (
         ("ready", None) if change is None else ("failed", "preview_changed")

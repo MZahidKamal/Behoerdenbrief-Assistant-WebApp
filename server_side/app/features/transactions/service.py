@@ -32,6 +32,7 @@ from app.core.security import AccountReadOnlyError
 from app.features.billing import service as billing_service
 from app.features.billing.constants import LimitScope
 from app.features.transactions import repository
+from app.features.transactions.constants import TokenUsageOperationType
 from app.features.transactions.exceptions import TransactionLimitReachedError
 from app.features.transactions.models import LlmToolCall, TokenUsage
 from app.features.transactions.repository import NewLlmToolCall, NewTokenUsage
@@ -267,16 +268,21 @@ async def is_usage_limit_reached(
     database_session: AsyncSession,
     transaction_id: UUID,
     letter_usage_limit: LetterUsageLimit,
+    *,
+    operation_type: TokenUsageOperationType | None = None,
 ) -> bool:
     """Tell whether the AI work of a letter has reached its limit.
 
-    Both chats ask before they start a paid answer. The preview and the German
-    letter never ask, so the user always gets a result (MEMORY D-346).
+    Both chats ask before they start a paid answer, and all steps count. The
+    first preview and the German letter never ask, so the user always gets a
+    result (MEMORY D-346). Only a new try of a failed preview asks, and there
+    only the calls of the preview count (MEMORY D-349).
 
     Args:
         database_session: The session to read with.
         transaction_id: The transaction of the letter.
         letter_usage_limit: The limit.
+        operation_type: Count only the calls of this step; `None` for all steps.
 
     Returns:
         True exactly at the limit and above it.
@@ -285,6 +291,7 @@ async def is_usage_limit_reached(
         database_session,
         transaction_id,
         letter_usage_limit.assumed_units_per_unclear_call,
+        operation_type=operation_type,
     )
     return used_units >= letter_usage_limit.max_units
 

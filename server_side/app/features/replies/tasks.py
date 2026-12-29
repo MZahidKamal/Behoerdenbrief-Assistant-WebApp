@@ -16,6 +16,7 @@ from app.core.config import Settings, get_settings
 from app.core.date_and_time import SystemClock
 from app.core.encryption import EncryptionKeys
 from app.core.letter_usage_limit import LetterUsageLimit
+from app.core.repeated_save import MAX_SAVE_SECONDS
 from app.core.search_rules import SearchRules
 from app.features.replies.chat_answer_service import (
     ChatAnswerTools,
@@ -23,9 +24,20 @@ from app.features.replies.chat_answer_service import (
 )
 from app.features.replies.constants import (
     ANSWER_CHAT_MESSAGE_TASK_NAME,
+    CREATE_REPLY_PREVIEW_TASK_NAME,
     ChatMessageErrorCode,
+    ReplyPreviewErrorCode,
 )
-from app.features.replies.models import LetterChatMessage
+from app.features.replies.models import LetterChatMessage, ReplyPreview
+from app.features.replies.reply_preview_service import (
+    REPLY_PREVIEW_MODEL_TIME_LIMIT_SECONDS,
+    ReplyPreviewTools,
+    create_reply_preview,
+)
+from app.features.replies.reply_sources_service import (
+    SOURCE_SEARCH_TIME_LIMIT_SECONDS,
+    ReplySourceTools,
+)
 from app.integrations.embeddings.model import build_embedding_model
 from app.integrations.llm.client import build_llm_client
 from app.integrations.llm.prompt_files import PromptStep, load_prompt_file
@@ -101,4 +113,77 @@ answer_waiting_chat_message = create_background_task(
     work_kind=CHAT_ANSWER_WRITING,
     service_function=_answer_message,
     timeout_seconds=CHAT_ANSWER_TIMEOUT_SECONDS,
+)
+
+# For reading before the search, for the cost of a search that was stopped, for
+# the check of up to three answers, and for the end of the work.
+REPLY_PREVIEW_RESERVE_SECONDS: Final = 60
+# 60 for the search, 360 for all calls of the model, two times 48 for every try to
+# save (first the cost, then the preview), and the reserve: 576 seconds. Each part
+# ends by itself before, so its error is saved as the right code.
+REPLY_PREVIEW_TIMEOUT_SECONDS: Final = (
+    int(
+        SOURCE_SEARCH_TIME_LIMIT_SECONDS
+        + REPLY_PREVIEW_MODEL_TIME_LIMIT_SECONDS
+        + 2 * MAX_SAVE_SECONDS
+    )
+    + REPLY_PREVIEW_RESERVE_SECONDS
+)
+
+REPLY_PREVIEW_WRITING = BackgroundWorkKind(
+    name="reply_preview_writing",
+    id_column=ReplyPreview.id,
+    status_column=ReplyPreview.generation_status,
+    start_count_column=ReplyPreview.work_start_count,
+    updated_at_column=ReplyPreview.updated_at,
+    error_code_column=ReplyPreview.error_code,
+    error_codes=frozenset(ReplyPreviewErrorCode),
+)
+
+
+def build_reply_preview_tools(settings: Settings) -> ReplyPreviewTools:
+    """Build the real outside parts of a preview. It makes no call.
+
+    Args:
+        settings: The app settings.
+
+    Returns:
+        New parts for one run.
+    """
+    clock = SystemClock()
+    return ReplyPreviewTools(
+        session_factory=get_worker_session_factory(),
+        # Later, so a missing setting ends as a failed preview.
+        build_llm_client=partial(build_llm_client, settings),
+        prompt_file=load_prompt_file(
+            PromptStep.REPLY_PREVIEW, settings.prompt_version_reply_preview
+        ),
+        source_tools=ReplySourceTools(
+            session_factory=get_worker_session_factory(),
+            build_embedding_model=partial(build_embedding_model, settings),
+            search_rules=SearchRules.from_settings(settings),
+            chunk_count=settings.retrieval_top_k,
+            clock=clock,
+        ),
+        encryption_keys=EncryptionKeys.from_settings(settings),
+        clock=clock,
+    )
+
+
+async def _create_preview(
+    database_session: AsyncSession, reply_preview_id: UUID
+) -> None:
+    await create_reply_preview(
+        database_session,
+        reply_preview_id,
+        tools=build_reply_preview_tools(get_settings()),
+    )
+
+
+create_waiting_reply_preview = create_background_task(
+    celery_app,
+    name=CREATE_REPLY_PREVIEW_TASK_NAME,
+    work_kind=REPLY_PREVIEW_WRITING,
+    service_function=_create_preview,
+    timeout_seconds=REPLY_PREVIEW_TIMEOUT_SECONDS,
 )

@@ -342,6 +342,29 @@ async def lock_letter_of_user(
     )
 
 
+async def has_letter_text(
+    database_session: AsyncSession, letter_id: UUID, user_id: UUID
+) -> bool:
+    """Tell whether one letter of this user has the text of its pages.
+
+    Args:
+        database_session: The session of the caller.
+        letter_id: The letter.
+        user_id: The user who must own the letter.
+
+    Returns:
+        False also for a letter of another user. The text itself is not loaded.
+    """
+    found_id = await database_session.scalar(
+        select(Letter.id).where(
+            Letter.id == letter_id,
+            Letter.user_id == user_id,
+            Letter.extracted_text_encrypted.is_not(None),
+        )
+    )
+    return found_id is not None
+
+
 async def find_letter_with_source_references(
     database_session: AsyncSession, letter_id: UUID
 ) -> tuple[Letter, list[dict[str, Any]]] | None:
