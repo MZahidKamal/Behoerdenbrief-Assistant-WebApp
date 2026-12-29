@@ -240,6 +240,28 @@ for (const locale of endToEndLocales) {
     expect(await getCutElements(page, "[data-slot='card']")).toEqual([]);
   });
 
+  test(`test_both_buttons_are_free_of_the_bottom_bar_on_a_phone_in_${locale}`, async ({
+    page,
+  }) => {
+    // The visual baselines at 375 px show the bar over this section. A normal
+    // click fails when another element covers the button, so never use force.
+    await setLocaleCookie(page, locale);
+    const state = await prepareExports(page, []);
+    await page.setViewportSize({ width: 375, height: 667 });
+    await openHydratedPage(page, profilePath);
+    const section = getSection(page, locale);
+
+    await section
+      .getByRole("button", { name: texts.startButton, exact: true })
+      .click();
+    await expect(section.getByText(texts.preparingText)).toBeVisible();
+
+    state.items = [buildSmallExport(2)];
+    await expect(getPartButtons(page)).toHaveCount(2);
+    await saveFile(page, () => getPartButtons(page).nth(1).click());
+    expect(state.tokenPartNumbers).toEqual([2]);
+  });
+
   for (const themeChoice of ["light", "dark"] as const) {
     test(`test_export_states_have_no_axe_violations_in_${themeChoice}_in_${locale}`, async ({
       page,
