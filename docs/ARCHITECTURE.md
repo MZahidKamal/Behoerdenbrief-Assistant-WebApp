@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.53
+**Document Version:** 1.54
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -249,6 +249,7 @@ server_side/
 │   │   ├── authorities/              # Authorities (admin CRUD, user list)
 │   │   ├── cases/                    # Cases per user and authority: reference numbers and contact history from confirmed headers
 │   │   ├── downloads/                # Gives out one stored file for a one-time download token
+│   │   ├── file_deletion/            # Files whose rows are deleted: remembers their places and deletes them (§7.4)
 │   │   ├── knowledge/                # Sources, crawling, ingestion, chunks, retrieval (RAG)
 │   │   ├── letters/                  # Upload and composed letters, pages, extracted text, header versions, translation, explanation, letter chat, deadline correction
 │   │   ├── replies/                  # Bengali preview, reply chat, draft, versions, download, email
@@ -308,18 +309,21 @@ The `replies/` feature has one module of the same form for each step: `reply_pre
 
 The `billing/` feature has `overview_service.py` for the page of the plan. It asks `transactions` for the usage, and `transactions` asks `billing/service.py` for the plan, so both in one module would be an import circle (MEMORY D-226).
 
-The `users/` feature has `notification_settings_service.py` for the reminder settings. New days change the reminders of all letters, so it asks `letters/service.py`, which asks `notifications/service.py`. `letters/service.py` asks `users/service.py` for the days, so both in one module would be an import circle (MEMORY D-228). A test proves the import direction. The data export has the same split into two modules (§7.10, MEMORY D-371).
+The `users/` feature has `notification_settings_service.py` for the reminder settings. New days change the reminders of all letters, so it asks `letters/service.py`, which asks `notifications/service.py`. `letters/service.py` asks `users/service.py` for the days, so both in one module would be an import circle (MEMORY D-228). A test proves the import direction. The data export has the same split into two modules (§7.10, MEMORY D-371). `account_deletion_service.py` deletes an account and asks `letters/service.py` for its letters, so it is a module of its own too (MEMORY D-373).
+
+The `file_deletion/` feature imports no other feature, so each of them can hand over files (MEMORY D-373).
 
 ### 4.3 Feature responsibilities
 
 | Feature | Owns | Celery tasks |
 |---|---|---|
-| `users` | Registration with normalised duplicate check (first name + last name + date of birth), profile and profile completion, reminder preferences (email/push on/off, reminder days, default 7/3/1), soft account deletion and reactivation, admin role, data export (H-06), inactivity deletion (H-07), identity data purge after invoice retention | `delete_account_files`, `export_user_data`, `send_inactivity_warnings` (Beat), `delete_inactive_accounts` (Beat), `purge_expired_identity_data` (Beat), `delete_expired_data_exports` (Beat, daily, 05:00 Berlin) |
+| `users` | Registration with normalised duplicate check (first name + last name + date of birth), profile and profile completion, reminder preferences (email/push on/off, reminder days, default 7/3/1), soft account deletion and reactivation, admin role, data export (H-06), inactivity deletion (H-07), identity data purge after invoice retention | `disable_logins_of_deleted_accounts` (Beat, every 10 minutes), `export_user_data`, `send_inactivity_warnings` (Beat), `delete_inactive_accounts` (Beat), `purge_expired_identity_data` (Beat), `delete_expired_data_exports` (Beat, daily, 05:00 Berlin) |
 | `authorities` | Authority records, active flag, other names for recognition; tools `list_authorities`, `get_authority_details` (also on MCP) | — |
 | `downloads` | One endpoint: a one-time download token gives one decrypted file. The feature that creates the token checks the ownership first | — |
+| `file_deletion` | The places of files whose rows are deleted (`pending_file_deletions`), until the storage has deleted them (§7.4) | `delete_pending_files` (after each deletion, and Beat, hourly) |
 | `cases` | Cases (Vorgänge) per user and authority, found by the HMAC of a reference number (SECURITY §5.6); their reference numbers and contact history, rebuilt from every confirmed header version; the dashboard lookup (PRD C-01–C-05) | — (runs inside the request that confirms or corrects a header) |
 | `knowledge` | Knowledge sources (PDF, text, URL), crawling, chunks, embeddings, retrieval (`search_knowledge`: vector and full-text search, fusion, weak rule; it records no tokens, its caller does), one global re-crawl interval (admin setting); tool `search_official_sources` (also on MCP); authority catalog for the MCP resource | `index_knowledge_source` (all types of sources), `recrawl_due_sources` (Beat, hourly), `delete_unused_source_files` (Beat, daily, 04:30 Berlin) |
-| `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan), `delete_letter_files` |
+| `letters` | Uploaded and composed letters, pages, extracted text, recognised authority and its change by the user (explanation created again), unsupported-authority result, letter header versions (extracted, confirmed, corrected; PRD E-11, E-12), Bengali translation with marked reference numbers (E-13), explanation, letter chat (E-14), deadline (AI value and user correction), permanent deletion; tool `get_letter_details` (own letter only) | `process_letter` (starts with the malware scan) |
 | `replies` | Bengali reply preview, reply chat messages (with per-letter limit), the single current draft (German letter + PDF), locked versions (v1, v2, …), sent status, email delivery; tool `update_reply_preview` (own letter only) | `create_reply_preview`, `answer_chat_message` (both chats of a letter), `generate_german_letter`, `send_reply_letter_email` |
 | `transactions` | Transaction records, token usage (including chat and every tool-calling round), tool-call log without content (`llm_tool_calls`, 1 year), monthly limit checks (calendar month): the total limit at upload, the per-authority limit after the authority is recognised | `purge_old_tool_calls` (Beat, 1 year) |
 | `billing` | Plans (admin-managed, incl. chat message limit), trial start after profile completion, trial end (read-only), subscriptions, Stripe prices (new price for new subscribers on price change), invoices, payment method type, Stripe webhook handling | `sync_subscription_status`, `create_missing_stripe_prices` (Beat and on demand), `send_trial_ending_emails` (Beat, T-314), `expire_trials` (Beat) |
@@ -625,21 +629,38 @@ Extraction, cleaning and chunking run in a thread, one document after the other.
 
 ```
 Letter: user confirms deletion dialog
-→ letters.service + replies.service (one database transaction):
-    delete pages, extracted text, explanation, Bengali preview, chat, draft, versions,
-    scheduled reminders
+→ letters.service (one database transaction, lock order MEMORY D-228):
+    lock the account (shared) and the letter
+    write the places of all page files and reply PDFs into pending_file_deletions
+    delete the letter: pages, extracted text, explanation, Bengali preview, chat, draft,
+    versions and reminders go with it
     transaction record stays (letter reference removed; tokens and dates kept)
-→ enqueue delete_letter_files (images and PDFs in storage; retried until done)
+    end all data exports of the user (§7.10)
+→ after the commit: send delete_pending_files
 → permanent, no recovery (PRD H-04); allowed in any status: a running task that no longer finds
   the letter stops without error and stores nothing (API_DESIGN §4.5)
 
 Account: user confirms account deletion
-→ all letters deleted as above, push subscriptions deleted, Stripe subscription cancelled
-→ account status = deleted (soft delete): Supabase Auth user disabled, profile row kept
-  (name and date of birth remain for the duplicate check and reactivation)
+→ users.account_deletion_service (one database transaction):
+    lock the account; an admin is refused
+    account status = deleted (soft delete), address deleted, profile row kept
+    (name and date of birth remain for the duplicate check and reactivation)
+    all letters deleted as above, all data exports ended
+    push subscriptions deleted, Stripe subscription cancelled (planned, T-338)
 → transaction and invoice records stay (PRD H-05)
-→ enqueue delete_account_files
+→ after the commit: end all sessions, disable the Supabase Auth user and save
+  users.login_disabled_at, send delete_pending_files, delete the files of the exports
 ```
+
+- Everything that saves new data of a user calls `keep_account_open` first in its transaction. So an upload, a new export or a new address either is saved before the deletion, which then deletes it, or it ends with `403 account_deleted` (MEMORY D-373).
+- `delete_pending_files` runs after each deletion and every hour. A row goes away only after the storage has deleted its file. A row is kept for at least 1 hour and its file is deleted once more then, because an upload that was still running can store it late. A missing file is no error. A failed upload hands over its files too.
+
+| What is down | What happens |
+|---|---|
+| Redis | `DELETE /me` answers `503` before any change, because its rate limit needs Redis (SECURITY §11). `DELETE /letters/{letter_id}` works. A task that cannot be sent is replaced by the next hourly run |
+| Storage | The deletion is done and answers `204`. The rows stay, and each hourly run tries again. The files of exports are tried again by `delete_expired_data_exports` |
+| Supabase Auth | The deletion is done and answers `204`; the API refuses the account at every request. `disable_logins_of_deleted_accounts` tries every 10 minutes while `login_disabled_at` is empty. Ending the sessions cannot be repeated, because the token of the user is not saved; a disabled user gets no new token, so the last one ends within 1 hour |
+| Worker dies between the file and the row | The row stays, and the next run deletes the file again |
 
 ### 7.5 Deadline reminders (email and push)
 
@@ -719,6 +740,8 @@ Inactivity:  Beat (daily) → send_inactivity_warnings (30 and 7 days before 3 y
 Retention:   Beat (daily) → purge_expired_identity_data (after invoice retention: delete
              email, name, date of birth; keep identity_hash), purge_old_audit_logs (2 years),
              delete_expired_data_exports, delete old Stripe events (1 year)
+Deletion:    Beat (hourly) → delete_pending_files; Beat (every 10 minutes)
+             → disable_logins_of_deleted_accounts (both: 7.4)
 ```
 
 The data export (MEMORY D-371):
@@ -1030,7 +1053,8 @@ What data is sent to each external service and how long they keep it: SECURITY.m
   - `expire_trials`: only ended trials become `expired`, a second run changes nothing, the log holds only the number (T-208).
   - `send_trial_ending_emails`: correct users selected; each user gets one email (T-314).
   - `sync_subscription_status`: local subscription matches Stripe state.
-  - `delete_letter_files`, `delete_account_files`: all stored files removed; retried on storage errors.
+  - `delete_pending_files`: all stored files removed, once more after 1 hour; the rows stay on storage errors. After the deletion of an account that has everything, no text, file or path is left, and a second account is compared row by row. Every table is on the list of deleted or kept tables.
+  - `disable_logins_of_deleted_accounts`: outage, missing user, one failure beside others, a reactivation at the same time.
   - Failure paths: an LLM time limit goes directly to the fallback, a busy provider gets a second try first (RAG §8.1); permanent error sets status `failed` with an error code.
 - Retries, lock, start count and final failure are tested once for all tasks, with the example in `tests/support/example_background_work.py`: a real table that the fixture `example_work_database` creates in the TestDB and drops again. It also shows how a feature builds its own task. These tests call `task.apply(..., throw=False)`, so a retry runs at once and does not end the test.
 - Tasks still contain no business logic (§5); these tests verify wiring, status handling and retries.
@@ -1618,3 +1642,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-29 | 1.51 | §7.10: how a data export is built, why no file stays behind, what a deletion does; §4.1: `data_export_content.py`; §4.2: two modules of the export; §4.3: time of `delete_expired_data_exports` (T-339 – T-341, MEMORY D-371) |
 | 2026-12-29 | 1.52 | §6: `lib/api/download-client.ts` (a file is loaded and saved inside the page) and `lib/public-settings.ts` (`next dev` checks the required public settings at its start) (T-351, MEMORY D-372) |
 | 2026-12-29 | 1.53 | §9.3: evidence of an E2E test that runs out of time (MEMORY D-164) |
+| 2026-12-29 | 1.54 | §7.4: how a letter and an account are deleted, and what happens when a service is down; §4.1, §4.3: feature `file_deletion`; §4.2: `account_deletion_service.py`; §7.10, §9.2: the two jobs (T-234, T-337, MEMORY D-373) |

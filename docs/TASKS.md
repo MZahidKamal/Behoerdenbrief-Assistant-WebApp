@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.39
+**Document Version:** 2.40
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -1127,6 +1127,7 @@ Total: 466 tasks.
   - Depends on: T-089
   - Read: API_DESIGN §4.2; DATA_MODEL §11; MEMORY D-195
   - Learn: Status transitions as rules
+  - Note: From T-337 (MEMORY D-373). In one transaction: lock the row of the user with `lock_account(…, is_shared=False)`, enable the user in Supabase Auth first, then set `verified` and empty `login_disabled_at` (a CHECK refuses an open account with a value there). The lock stays until the commit, so the job `disable_logins_of_deleted_accounts` skips this row and can never disable the user again. Sessions that could not be ended at the deletion must end here too. A trial that was running can be used until its old end; no new trial (PRD A-10).
 
 - [x] **T-091** · `GET /me`
   - Part: backend
@@ -2547,16 +2548,17 @@ Total: 466 tasks.
   - Learn: Recovering from failures fairly
   - Note: Open point, to decide in this task: a failed letter does not count. So a user can use the free place for another letter and then retry the failed one, and has one letter more than the plan allows. Decide whether the retry checks the limit again (PRD E-08, MEMORY D-224)
 
-- [ ] **T-234** · `DELETE /letters/{letter_id}`
+- [x] **T-234** · `DELETE /letters/{letter_id}`
   - Part: backend
-  - Done when: Content deleted in any status; a running task stops quietly; `delete_letter_files`; transaction kept; API and task tests
-  - Depends on: T-233
+  - Done when: Content deleted in any status; a running task stops quietly; `delete_pending_files`; transaction kept; API and task tests
+  - Depends on: T-233 (brought forward by the reviewer: nothing here needs the retry)
   - Read: API_DESIGN §4.5; ARCHITECTURE §7.4
   - Learn: Safe deletion while work is running
   - Note: The rows of the reply disappear with the letter (`CASCADE`), but their files do not. Read the `pdf_storage_path` of all its reply documents, the draft and every version, before the rows are gone, and delete these files in the bucket `replies` (MEMORY D-336)
   - Note: The letter can be deleted while its upload still stores files. The upload looks for its letter again at the end, deletes all its files when the letter is gone and answers `404 not_found`. So the deletion here needs no lock against the upload (MEMORY D-225)
   - Note: The key of the upload is a column of the letter and disappears with it. An upload with this key after the deletion makes a new letter, which counts again. So the row must really be deleted here; a row that stays with its key would give back the deleted letter (MEMORY D-227)
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letter is deleted. Otherwise the letter lives on in an export for up to 7 days (PRD H-04, MEMORY D-371)
+  - Note: Done on 2026-12-29 together with T-337 (MEMORY D-373). New feature `features/file_deletion` with the table `pending_file_deletions`, the task `delete_pending_files` and its hourly run; it replaces the planned `delete_letter_files`. The upload now locks the account before it saves its rows; the old Note "needs no lock against the upload" still holds for the letter. A new kind of file of a letter must be added in `_delete_locked_letters`. When T-222 and T-264 build the reading and the draft, each needs its own test that a deleted letter stops it quietly and keeps the tokens; only the reply chat could be tested today
 
 - [ ] **T-413** · Deletion and export of headers, translations and cases
   - Part: backend
@@ -3558,12 +3560,13 @@ Total: 466 tasks.
 
 ### M18 Data Rights and Retention
 
-- [ ] **T-337** · `DELETE /me`
+- [x] **T-337** · `DELETE /me`
   - Part: backend
   - Done when: Recent login and confirmation required; account set to `deleted`; Auth user disabled and sessions revoked; API tests
   - Depends on: T-076, T-082
   - Read: API_DESIGN §4.3, §2.4; PRD H-05
   - Learn: Re-authentication for dangerous actions
+  - Note: Done on 2026-12-29 together with T-234 and the possible parts of T-338 (MEMORY D-373). One transaction locks the user, marks the account, deletes the address and all letters and ends the exports. After the commit, the sessions end and the login is disabled; the job `disable_logins_of_deleted_accounts` repeats the second part every 10 minutes. New column `users.login_disabled_at`. `test_every_table_is_deleted_or_kept_for_a_reason` fails for a new table that nobody has thought about
 
 - [ ] **T-338** · Account deletion clean-up
   - Part: backend
@@ -3576,6 +3579,8 @@ Total: 466 tasks.
   - Note: The reminders go with their letters by the cascade, also sent and canceled ones; no own step is needed. Change the row of the user first and the letters after it (lock order, MEMORY D-228)
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letters are deleted: it ends every export, also a running one, and deletes the files after the commit. The rows of the files must stay until the daily job has run, so do not delete the row of the user or its exports here (MEMORY D-371)
   - Note: This task must handle one rare case: the row of the account is deleted while the worker stores a file of an export, and the worker is killed before its clean-up. Then the rows go by the cascade, and nobody finds this file (MEMORY D-371)
+  - Note: **This task must be finished before payments go live.** T-337 already deletes the letters, their files, the reminders and the address, and ends the exports (MEMORY D-373). Still open here: cancel the Stripe subscription (T-308), or a deleted account would go on paying; delete the push subscriptions (T-320); delete the cases (T-410). Do the database part inside the transaction of `delete_account`, and call Stripe after the commit with a job that repeats it, like the login. The task `delete_account_files` is not needed: `delete_pending_files` does its work
+  - Note: The Note about a second look at the end is answered: the upload locks the account and ends with `403 account_deleted`. Everything new that saves rows of a user calls `keep_account_open` first in its transaction. The row of the user is never deleted by T-337, so the rare case of the Note above cannot happen there (MEMORY D-373)
 
 - [x] **T-339** · Data export: table and endpoints
   - Part: backend
@@ -3624,6 +3629,7 @@ Total: 466 tasks.
   - Depends on: —
   - Read: SECURITY §16.4
   - Learn: Legal retention duties
+  - Note: `DELETE /me` leaves `users.identity_data_retained_until` empty, because the period is not known yet. When it is decided: fill it at the deletion, and once for all accounts that are already `deleted`, counted from their `deleted_at` (MEMORY D-373)
 
 - [ ] **T-345** · Task `purge_expired_identity_data`
   - Part: backend
@@ -3631,6 +3637,7 @@ Total: 466 tasks.
   - Depends on: T-344, T-338
   - Read: SECURITY §16.4; DATA_MODEL §5
   - Learn: Pseudonymisation
+  - Note: An empty `identity_data_retained_until` means "not decided yet" and never "purge now": skip these accounts until T-344 has filled the column. `login_disabled_at` may keep its value on a `purged` account (MEMORY D-373)
 
 - [ ] **T-346** · Registration after purge
   - Part: backend
@@ -3671,6 +3678,7 @@ Total: 466 tasks.
   - Depends on: T-338, T-106
   - Read: PRD H-05; API_DESIGN §2.4; SCREENS S-13, S-26
   - Learn: Dangerous actions in the UI
+  - Note: The route exists since T-337. Body exactly `{ "confirmation": "delete_my_account" }`. `403 recent_login_required`: ask for the password again; a login through the reset link does not count. `403 forbidden` for an admin: do not show the button there. `403 account_deleted`: it is already done, show the result page. `503`: nothing was changed. The answer can take some seconds. After `204` every session is dead: clear all local data and the session without asking the API (MEMORY D-373)
 
 - [x] **T-351** · Frontend: download my data
   - Part: frontend
@@ -4200,3 +4208,4 @@ Total: 466 tasks.
 | 2026-12-29 | 2.37 | Notes in T-338 (a rare lost file), T-347 (rows of exports after 90 days), T-351 (a list with many parts) and T-372 (measure an export with the real storage, space of the exports) (MEMORY D-371, K-128, K-129) |
 | 2026-12-29 | 2.38 | T-351 done (MEMORY D-372); Note in T-372: a storage error starts an export again (MEMORY K-128) |
 | 2026-12-29 | 2.39 | Note in T-457: count of the runs and the rule when the task may be cancelled (MEMORY K-81) |
+| 2026-12-29 | 2.40 | T-234 (brought forward before T-233) and T-337 done (one package, MEMORY D-373); Notes in T-338 (what is still open, needed before payments), T-090 (order of a reactivation), T-344 and T-345 (empty retention date) and T-350 (answers of the route) |
