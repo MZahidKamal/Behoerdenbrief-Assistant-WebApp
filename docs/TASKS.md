@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.36
+**Document Version:** 2.37
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -3574,6 +3574,7 @@ Total: 466 tasks.
   - Note: As in T-234, read the `pdf_storage_path` of all reply documents of the account, drafts and versions, before the rows are gone, and delete these files in the bucket `replies`. A locked version cannot be deleted alone, only together with its letter. T-343 reuses this (MEMORY D-336)
   - Note: The reminders go with their letters by the cascade, also sent and canceled ones; no own step is needed. Change the row of the user first and the letters after it (lock order, MEMORY D-228)
   - Note: Call `end_all_exports_of_user` (`users/data_export_service.py`) in the same transaction, after the letters are deleted: it ends every export, also a running one, and deletes the files after the commit. The rows of the files must stay until the daily job has run, so do not delete the row of the user or its exports here (MEMORY D-371)
+  - Note: This task must handle one rare case: the row of the account is deleted while the worker stores a file of an export, and the worker is killed before its clean-up. Then the rows go by the cascade, and nobody finds this file (MEMORY D-371)
 
 - [x] **T-339** · Data export: table and endpoints
   - Part: backend
@@ -3644,6 +3645,7 @@ Total: 466 tasks.
   - Read: SECURITY §16.4; DATA_MODEL §5
   - Learn: Retention for logs
   - Note: `purge_old_tool_calls` works with the trigger on `llm_tool_calls`: it lets rows be deleted only when they are older than 1 year (T-157, MEMORY D-217)
+  - Note: Delete also the rows of `data_exports` that are `expired` or `failed` and have had no files for 90 days (SECURITY §16.4). Never delete a row that still has rows in `data_export_files`: they name files that the storage has not deleted yet (MEMORY D-371)
 
 - [ ] **T-348** · Command `start_reencryption`
   - Part: backend
@@ -3677,6 +3679,7 @@ Total: 466 tasks.
   - Learn: Asynchronous downloads
   - Note: Use `usePollingQuery` with the `export_status` of every item of `GET /me/data-exports`; `ready`, `failed` and `expired` stop polling (MEMORY D-147).
   - Note: An export can have several ZIP files (`parts`). Show one download button for each part; the body of the download token needs its `part_number`. A second request while one export is open gives this one back, so the page shows no error then. A new ready export ends the older ones (API_DESIGN §4.3, MEMORY D-371)
+  - Note: The page must stay easy to use with many parts: 300 large letters make 60 of them, and each part needs its own token. The design of this list is decided here (MEMORY D-371)
 
 
 ### M19 RAG Evaluation
@@ -3851,6 +3854,7 @@ Total: 466 tasks.
   - Depends on: —
   - Read: ARCHITECTURE §13.5; SECURITY §5.2, §6, §12
   - Learn: Comparing hosting options
+  - Note: Measure a large data export again with the real storage and invented letters (300 letters with 4 pages of 2 MB): it must stay well below its time limit of 1,700 seconds (MEMORY K-128). Decide the storage plan with the space of the letters and of the exports (MEMORY K-129, K-98)
 
 - [ ] **T-373** **[Check K-22]** · Processor evidence
   - Part: other
@@ -4191,3 +4195,4 @@ Total: 466 tasks.
 | 2026-12-29 | 2.34 | T-299 and T-322 done (one package, MEMORY D-354), T-322 without push and without a navigation item; Note in T-323 (it builds the push switch and the device list) |
 | 2026-12-29 | 2.35 | Note in T-321: the settings page exists, but no reminder is sent before this task |
 | 2026-12-29 | 2.36 | T-339, T-340 and T-341 done (one package, MEMORY D-371); Notes in T-234 and T-338 (end the exports), T-411, T-413 and T-416 (what the export still needs) and T-351 (several parts) |
+| 2026-12-29 | 2.37 | Notes in T-338 (a rare lost file), T-347 (rows of exports after 90 days), T-351 (a list with many parts) and T-372 (measure an export with the real storage, space of the exports) (MEMORY D-371, K-128, K-129) |

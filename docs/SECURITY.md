@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.71
+**Document Version:** 0.72
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -485,7 +485,7 @@ A **data protection impact assessment (DPIA, Art. 35)** is required before launc
 | After account deletion: email, name, date of birth | End of the legal retention period of the account's invoices **(verify duration, likely 10 years)**; then name, date of birth and email are deleted, the Supabase Auth user is removed, and only `identity_hash` remains for the duplicate check (a later registration of the same person gets no trial, DATA_MODEL §5) |
 | Transactions and token usage | Never deleted (billing and cost evidence, DATA_MODEL §5); they contain no letter content, only ids, dates and token counts |
 | Invoices | Legal retention period **(verify)** |
-| Data exports | Files: 7 days, or until a newer export is ready, a letter is deleted (T-234) or the account is deleted (T-338). The row (status and times, no content) stays without its files until the account goes; a shorter time is not decided yet (MEMORY D-371) |
+| Data exports | Files: 7 days, or until a newer export is ready, a letter is deleted (T-234) or the account is deleted (T-338). The row (status and times, no content) stays 90 days without its files; T-347 builds this deletion (MEMORY D-371) |
 | Logs and Sentry | 30 days |
 | Admin audit log | 2 years |
 | Stripe events | 1 year |
@@ -604,3 +604,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-28 | 0.69 | §15: the search text of an admin is masked in the access log (T-327, MEMORY D-370) |
 | 2026-12-28 | 0.70 | §3: which admin views write an audit entry, and why two lists write none (T-325, T-327, T-328, T-331, MEMORY D-370) |
 | 2026-12-29 | 0.71 | §7: files of a data export and why none stays behind; §11: what counts for the export limit; §16.3: what is never in an export; §16.4: files and row of an export (T-339 – T-341, MEMORY D-371) |
+| 2026-12-29 | 0.72 | §16.4: the row of an export stays 90 days without its files (T-347, MEMORY D-371) |
