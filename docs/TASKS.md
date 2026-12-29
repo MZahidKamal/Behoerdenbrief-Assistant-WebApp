@@ -1,7 +1,7 @@
 # TASKS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 2.37
+**Document Version:** 2.39
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -825,6 +825,7 @@ Total: 466 tasks.
   - Learn: Finding a cause that is only on another computer
   - Note: First step built on 2026-12-24, together with T-175 and T-176: the job `visual` prints the processor model and whether it has `avx2` and `avx512f`, before the tests. Next: compare these lines of green and red runs. That the processor is the cause is only a guess until then. Second idea since 2026-12-25, also not proven: compare the names and sizes of the font files of old red and green runs, because Google can give a build another font file (MEMORY K-114)
   - Note: Since T-460 every build has the same font files, so another file from Google is excluded for all later runs. This does not prove that the fonts were the cause of the old noise. If the noise comes back, the fonts are not the cause (MEMORY K-81)
+  - Note: Count on 2026-12-29: 72 runs of `visual` since T-460, 1 red by noise (2026-12-27, `login-dark-en-768`), then 26 green in a row; numbers by processor in MEMORY K-81. So the noise came back with fixed font files, and the cause is still not proven. This task is done only with a proven cause. It may be cancelled, with the developer's yes, after 215 runs in a row without noise (with 1 in 72 the chance for that is below 5 %). A new red run by noise starts the count again
 
 - [x] **T-460** · Frontend: font files in the repository
   - Part: frontend
@@ -4198,3 +4199,4 @@ Total: 466 tasks.
 | 2026-12-29 | 2.36 | T-339, T-340 and T-341 done (one package, MEMORY D-371); Notes in T-234 and T-338 (end the exports), T-411, T-413 and T-416 (what the export still needs) and T-351 (several parts) |
 | 2026-12-29 | 2.37 | Notes in T-338 (a rare lost file), T-347 (rows of exports after 90 days), T-351 (a list with many parts) and T-372 (measure an export with the real storage, space of the exports) (MEMORY D-371, K-128, K-129) |
 | 2026-12-29 | 2.38 | T-351 done (MEMORY D-372); Note in T-372: a storage error starts an export again (MEMORY K-128) |
+| 2026-12-29 | 2.39 | Note in T-457: count of the runs and the rule when the task may be cancelled (MEMORY K-81) |

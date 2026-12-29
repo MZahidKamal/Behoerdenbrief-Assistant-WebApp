@@ -1,7 +1,7 @@
 # Architecture
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 1.51
+**Document Version:** 1.53
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -1058,7 +1058,7 @@ What data is sent to each external service and how long they keep it: SECURITY.m
 
 **E2E tests** (`tests/e2e/`)
 
-- Two stages. Now (T-427 – T-429): Playwright in Chromium against `next build` plus `next start` on port 3100 with invented public values; `page.route` mocks answer Supabase Auth and the API, typed with the generated API types, and a guard fails every unmocked request (MEMORY D-158). Later (T-358): the same config against the Docker Compose stack.
+- Two stages. Now (T-427 – T-429): Playwright in Chromium against `next build` plus `next start` on port 3100 with invented public values; `page.route` mocks answer Supabase Auth and the API, typed with the generated API types, and a guard fails every unmocked request (MEMORY D-158). When a test ends by its time limit, a second fixture adds `standstill-evidence` to the Playwright report: whether page and browser still answer, and where the page stands (MEMORY D-164). Later (T-358): the same config against the Docker Compose stack.
 - **External services in the full-stack stage:** Supabase Auth and Storage are **real** (the local Supabase, started with `supabase start`, locally and in CI); Stripe uses **test mode**; LLM, email, push and crawler are **fake**.
 - Verification codes are obtained in the test setup through the Supabase Admin API or from the local Mailpit instead of a real mailbox (method confirmed in K-06); test users are created and removed by the test setup.
 - Viewports: mobile phone, tablet (iPad) and desktop.
@@ -1617,3 +1617,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-28 | 1.50 | §9.1, §9.2, §13.3: the backend tests run in three shards with a proof that none is lost, the E2E tests in four; time limits; one Allure report of all shards (MEMORY D-163) |
 | 2026-12-29 | 1.51 | §7.10: how a data export is built, why no file stays behind, what a deletion does; §4.1: `data_export_content.py`; §4.2: two modules of the export; §4.3: time of `delete_expired_data_exports` (T-339 – T-341, MEMORY D-371) |
 | 2026-12-29 | 1.52 | §6: `lib/api/download-client.ts` (a file is loaded and saved inside the page) and `lib/public-settings.ts` (`next dev` checks the required public settings at its start) (T-351, MEMORY D-372) |
+| 2026-12-29 | 1.53 | §9.3: evidence of an E2E test that runs out of time (MEMORY D-164) |
