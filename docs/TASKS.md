@@ -3671,7 +3671,7 @@ Total: 466 tasks.
   - Read: PRD H-05; API_DESIGN §2.4; SCREENS S-13, S-26
   - Learn: Dangerous actions in the UI
 
-- [ ] **T-351** · Frontend: download my data
+- [x] **T-351** · Frontend: download my data
   - Part: frontend
   - Done when: Request export, wait (polling), download; component tests
   - Depends on: T-340, T-106
@@ -3680,6 +3680,7 @@ Total: 466 tasks.
   - Note: Use `usePollingQuery` with the `export_status` of every item of `GET /me/data-exports`; `ready`, `failed` and `expired` stop polling (MEMORY D-147).
   - Note: An export can have several ZIP files (`parts`). Show one download button for each part; the body of the download token needs its `part_number`. A second request while one export is open gives this one back, so the page shows no error then. A new ready export ends the older ones (API_DESIGN §4.3, MEMORY D-371)
   - Note: The page must stay easy to use with many parts: 300 large letters make 60 of them, and each part needs its own token. The design of this list is decided here (MEMORY D-371)
+  - Note: Done on 2026-12-29: section "My data" on `/profile` in the basic look. A part is loaded inside the page and saved through a `blob:` address, one at a time, with cancel; the first 10 parts, then "Show all N parts". In the same package: `next dev` checks the required `NEXT_PUBLIC_*` settings at its start, and five missing backend tests of the data export. Saving on a real iPhone is still to check (MEMORY D-372, K-130)
 
 
 ### M19 RAG Evaluation
@@ -3854,7 +3855,7 @@ Total: 466 tasks.
   - Depends on: —
   - Read: ARCHITECTURE §13.5; SECURITY §5.2, §6, §12
   - Learn: Comparing hosting options
-  - Note: Measure a large data export again with the real storage and invented letters (300 letters with 4 pages of 2 MB): it must stay well below its time limit of 1,700 seconds (MEMORY K-128). Decide the storage plan with the space of the letters and of the exports (MEMORY K-129, K-98)
+  - Note: Measure a large data export again with the real storage and invented letters (300 letters with 4 pages of 2 MB): it must stay well below its time limit of 1,700 seconds (MEMORY K-128). Count the storage errors too: a single temporary one starts the whole export again from the first file, and this export makes about 1,260 requests. Decide the storage plan with the space of the letters and of the exports (MEMORY K-129, K-98)
 
 - [ ] **T-373** **[Check K-22]** · Processor evidence
   - Part: other
@@ -4196,3 +4197,4 @@ Total: 466 tasks.
 | 2026-12-29 | 2.35 | Note in T-321: the settings page exists, but no reminder is sent before this task |
 | 2026-12-29 | 2.36 | T-339, T-340 and T-341 done (one package, MEMORY D-371); Notes in T-234 and T-338 (end the exports), T-411, T-413 and T-416 (what the export still needs) and T-351 (several parts) |
 | 2026-12-29 | 2.37 | Notes in T-338 (a rare lost file), T-347 (rows of exports after 90 days), T-351 (a list with many parts) and T-372 (measure an export with the real storage, space of the exports) (MEMORY D-371, K-128, K-129) |
+| 2026-12-29 | 2.38 | T-351 done (MEMORY D-372); Note in T-372: a storage error starts an export again (MEMORY K-128) |

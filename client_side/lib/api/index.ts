@@ -15,6 +15,7 @@ export type {
   ApiFieldError,
   ApiRequestMethod,
 } from "@/lib/api/client";
+export { downloadApiFile } from "@/lib/api/download-client";
 export { UploadResultUnknownError, uploadToApi } from "@/lib/api/upload-client";
 export { useApiErrorText } from "@/lib/api/useApiErrorText";
 export { getFieldErrorsByPointer } from "@/lib/api/field-errors";

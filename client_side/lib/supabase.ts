@@ -7,6 +7,8 @@
  */
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
+import { supabaseSecretKeyPrefix } from "@/lib/public-settings";
+
 /**
  * Supabase types that other files need. ESLint blocks `@supabase/*`
  * imports outside this file, so they are re-exported here (MEMORY D-145).
@@ -18,10 +20,6 @@ export type { AuthChangeEvent, Session, User } from "@supabase/supabase-js";
 
 /** The auth part of the Supabase client; the only part the app uses. */
 export type SupabaseAuthClient = SupabaseClient["auth"];
-
-// A secret key starts with this text. It must never reach the browser,
-// so the client refuses it (MEMORY D-052).
-const supabaseSecretKeyPrefix = "sb_secret_";
 
 // The one auth client of the browser. It is created on first use and
 // then kept, so there is only one session and one token refresh timer.

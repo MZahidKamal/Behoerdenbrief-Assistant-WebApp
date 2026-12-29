@@ -398,12 +398,14 @@ client_side/
 ├── lib/
 │   ├── api/
 │   │   ├── client.ts           # fetch wrapper: base URL, JWT, error mapping
+│   │   ├── download-client.ts  # Loads a file with a one-time path and saves it, without leaving the page
 │   │   ├── useApiErrorText.ts  # Hook: text for an error code from messages/*.json
 │   │   ├── openapi.json        # Exported OpenAPI document (generated, do not edit)
 │   │   └── schema.d.ts         # Generated from openapi.json by openapi-typescript (do not edit)
 │   ├── brand/
 │   │   └── app-mark.tsx        # Brand colours, temporary app mark, draws the mark as PNG for all icons
 │   ├── supabase.ts             # Auth client only
+│   ├── public-settings.ts      # Rules of the required NEXT_PUBLIC_* settings, check at the start of next dev
 │   ├── query-client.ts         # TanStack Query setup
 │   ├── QueryProvider.tsx       # Gives the query client to the app (root layout)
 │   ├── usePollingQuery.ts      # Hook: polls a query while its background work runs
@@ -443,7 +445,9 @@ client_side/
 - Push permission is requested only after the user turns on push reminders, never on first visit.
 - The service worker (`public/service-worker.js`) handles only `push` and `notificationclick`, plus `install` and `activate` for updates; it has no `fetch` handler and never caches API requests (API_DESIGN §1.3). `lib/ServiceWorkerRegistration.tsx` registers it on every page with scope `/` and `updateViaCache: "none"`; a new version takes over at once (MEMORY D-149).
 - App icons are drawn in code with `ImageResponse` from `next/og`, from the one mark in `lib/brand/app-mark.tsx`; there are no icon image files in `public/` (MEMORY D-148).
-- **Download with save dialog:** where the browser supports the File System Access API (`showSaveFilePicker`, mainly Chromium-based desktop browsers), the app opens a "save as" dialog; elsewhere the browser's normal download applies (on phones the file goes to Downloads / Files). Browser support must be verified during implementation.
+- **Download with save dialog:** where the browser supports the File System Access API (`showSaveFilePicker`, mainly Chromium-based desktop browsers), the app opens a "save as" dialog; elsewhere the browser's normal download applies (on phones the file goes to Downloads / Files). Browser support must be verified during implementation. The data export does not use this dialog: it always takes the normal download of the browser (MEMORY D-372).
+- A file with a one-time download path (API_DESIGN §4.7) is loaded inside the page with `downloadApiFile` (`lib/api/download-client.ts`): no access token, no cookies, only a path below `/api/v1/downloads/`, a compare with the expected size, then saved through a `blob:` address. A storage error is an `ApiError` on the page, and the download can be stopped. The path with its token never goes into an error, a log, the URL or the browser storage (MEMORY D-372).
+- `next dev` checks all required `NEXT_PUBLIC_*` settings at its start (`next.config.ts`, `lib/public-settings.ts`) and stops with the names of all missing and wrong ones, never with a value. The build does not check them (§13.3, MEMORY D-151, D-372).
 - No secrets in `NEXT_PUBLIC_*` variables.
 - A session end loads the login page as a new page (`window.location.replace`), because Cache Components keeps hidden pages with their state (MEMORY D-237).
 
@@ -1612,3 +1616,4 @@ deploy.yml — on push to main, only after ci.yml succeeded:
 | 2026-12-28 | 1.49 | §11.1: the default prompt version of the reply chat is 2 (T-256, MEMORY D-348) |
 | 2026-12-28 | 1.50 | §9.1, §9.2, §13.3: the backend tests run in three shards with a proof that none is lost, the E2E tests in four; time limits; one Allure report of all shards (MEMORY D-163) |
 | 2026-12-29 | 1.51 | §7.10: how a data export is built, why no file stays behind, what a deletion does; §4.1: `data_export_content.py`; §4.2: two modules of the export; §4.3: time of `delete_expired_data_exports` (T-339 – T-341, MEMORY D-371) |
+| 2026-12-29 | 1.52 | §6: `lib/api/download-client.ts` (a file is loaded and saved inside the page) and `lib/public-settings.ts` (`next dev` checks the required public settings at its start) (T-351, MEMORY D-372) |

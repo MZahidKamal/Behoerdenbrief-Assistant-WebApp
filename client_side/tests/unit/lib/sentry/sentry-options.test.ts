@@ -155,6 +155,26 @@ describe("scrubSentryBreadcrumb", () => {
     expect(scrubbedBreadcrumb).toBeNull();
   });
 
+  it("test_fetch_breadcrumb_url_loses_the_download_token", () => {
+    // Arrange
+    const breadcrumb: Breadcrumb = {
+      category: "fetch",
+      data: {
+        url: "https://api.example/api/v1/downloads/invented-Token_123?a=b",
+        method: "GET",
+      },
+    };
+
+    // Act
+    const scrubbedBreadcrumb = scrubSentryBreadcrumb(breadcrumb);
+
+    // Assert
+    expect(scrubbedBreadcrumb?.data).toEqual({
+      url: "https://api.example/api/v1/downloads/***",
+      method: "GET",
+    });
+  });
+
   it("test_fetch_breadcrumb_url_loses_query_and_fragment", () => {
     // Arrange
     const breadcrumb: Breadcrumb = {

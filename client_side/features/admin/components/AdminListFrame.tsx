@@ -16,7 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { LoadingText } from "@/components/ui/LoadingText";
 import { PageNavigation } from "@/components/ui/PageNavigation";
-import { useFocusAfterCardLeft } from "@/features/admin/hooks/useFocusAfterCardLeft";
+import { useFocusAfterCardLeft } from "@/lib/useFocusAfterCardLeft";
 import type { AdminListPage } from "@/features/admin/hooks/useAdminList";
 import { useApiErrorText } from "@/lib/api";
 import { retryAndMoveFocus } from "@/lib/retry-focus";

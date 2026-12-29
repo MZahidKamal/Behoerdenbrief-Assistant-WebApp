@@ -8,11 +8,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { render, screen } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ProfilePage, { instant } from "@/app/(user)/profile/page";
 import { ownAccountQueryKey } from "@/features/users/hooks/useOwnAccount";
+import type { OwnAccount } from "@/features/users/login-redirect";
 import englishMessages from "@/messages/en.json";
+import { dataExportsPath } from "@/tests/support/data-export";
 import { buildOwnAccountWithAddress } from "@/tests/support/own-account";
 
 // The mocked request; `GET /me` gives the active account.
@@ -31,11 +33,26 @@ vi.mock("@/lib/AuthSessionProvider", () => ({
   }),
 }));
 
+/** Answer `GET /me` with this account and the data exports with none. */
+function answerWithAccount(account: OwnAccount): void {
+  fakeApiClient.requestApi.mockImplementation(async (path: string) =>
+    path === dataExportsPath ? { items: [] } : account,
+  );
+}
+
+beforeEach(() => {
+  vi.stubEnv("NEXT_PUBLIC_POLL_INTERVAL_MS", "1000");
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
+
 describe("ProfilePage", () => {
   it("test_render_profile_page_shows_profile_title", () => {
     // Arrange: the account is in the cache, as under UserRouteGuard.
     const activeAccount = buildOwnAccountWithAddress();
-    fakeApiClient.requestApi.mockResolvedValue(activeAccount);
+    answerWithAccount(activeAccount);
     const queryClient = new QueryClient();
     queryClient.setQueryData(ownAccountQueryKey, activeAccount);
 
@@ -65,7 +82,7 @@ describe("ProfilePage", () => {
   it("test_profile_page_head_shows_initials_name_and_email", () => {
     // Arrange
     const activeAccount = buildOwnAccountWithAddress();
-    fakeApiClient.requestApi.mockResolvedValue(activeAccount);
+    answerWithAccount(activeAccount);
     const queryClient = new QueryClient();
     queryClient.setQueryData(ownAccountQueryKey, activeAccount);
 

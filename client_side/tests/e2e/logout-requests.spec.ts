@@ -25,6 +25,7 @@ import {
   type RealServers,
 } from "@/tests/e2e/support/real-servers";
 import { buildAdminListPage, buildAdminUser } from "@/tests/support/admin-lists";
+import { dataExportsPath } from "@/tests/support/data-export";
 import { buildSubscriptionOverview } from "@/tests/support/subscription-overview";
 
 const logoutPath = "/auth/v1/logout";
@@ -75,6 +76,7 @@ function answerForUser(servers: RealServers): void {
       status: 200,
       body: buildSubscriptionOverview(),
     },
+    [`GET ${dataExportsPath}`]: { status: 200, body: { items: [] } },
   };
 }
 

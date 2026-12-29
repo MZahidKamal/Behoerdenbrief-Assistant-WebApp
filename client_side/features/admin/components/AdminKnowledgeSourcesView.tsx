@@ -21,7 +21,7 @@ import { KnowledgeSourceFilterFields } from "@/features/admin/components/Knowled
 import { KnowledgeSourceList } from "@/features/admin/components/KnowledgeSourceList";
 import { RecrawlIntervalCard } from "@/features/admin/components/RecrawlIntervalCard";
 import { useAdminAuthorities } from "@/features/admin/hooks/useAdminAuthorities";
-import { useFocusAfterCardLeft } from "@/features/admin/hooks/useFocusAfterCardLeft";
+import { useFocusAfterCardLeft } from "@/lib/useFocusAfterCardLeft";
 import { useKnowledgeSourceActions } from "@/features/admin/hooks/useKnowledgeSourceActions";
 import { useKnowledgeSourceErrorText } from "@/features/admin/hooks/useKnowledgeSourceFormErrors";
 import {

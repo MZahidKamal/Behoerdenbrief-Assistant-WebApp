@@ -20,6 +20,8 @@ const developmentServerEnvironment = {
   NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54399",
   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "sb_publishable_invented_e2e_key",
   NEXT_PUBLIC_API_BASE_URL: "http://127.0.0.1:54398",
+  // `next dev` does not start without it (next.config.ts).
+  NEXT_PUBLIC_POLL_INTERVAL_MS: "1000",
   NEXT_TELEMETRY_DISABLED: "1",
 };
 

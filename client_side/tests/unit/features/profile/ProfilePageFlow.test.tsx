@@ -7,12 +7,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { NextIntlClientProvider } from "next-intl";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import ProfilePage from "@/app/(user)/profile/page";
 import { UserRouteGuard } from "@/features/users/components/UserRouteGuard";
 import type { OwnAccount } from "@/features/users/login-redirect";
 import englishMessages from "@/messages/en.json";
+import { dataExportsPath } from "@/tests/support/data-export";
 import { buildOwnAccountWithAddress } from "@/tests/support/own-account";
 
 // The mocks are created before vi.mock runs, so the factories can use them.
@@ -54,7 +55,7 @@ const changedAccount: OwnAccount = {
 };
 
 /**
- * Give the number of calls with one HTTP method so far.
+ * Give the number of calls of `/me` with one HTTP method so far.
  *
  * @param method - The HTTP method, for example `GET`.
  * @returns The number of calls.
@@ -62,7 +63,10 @@ const changedAccount: OwnAccount = {
 function countRequests(method: string): number {
   return (
     fakeApiClient.requestApi.mock.calls as Array<[string, { method: string }]>
-  ).filter(([, requestOptions]) => requestOptions.method === method).length;
+  ).filter(
+    ([path, requestOptions]) =>
+      path === "/api/v1/me" && requestOptions.method === method,
+  ).length;
 }
 
 /** Render the guard around the page, as `app/(user)/layout.tsx` does. */
@@ -85,11 +89,21 @@ beforeEach(() => {
   fakeApiClient.requestApi.mockReset();
   fakeRouter.replace.mockReset();
   fakeRouter.push.mockReset();
-  // `GET /me` gives the saved account; `PATCH /me` the changed one.
+  vi.stubEnv("NEXT_PUBLIC_POLL_INTERVAL_MS", "1000");
+  // `GET /me` gives the saved account; `PATCH /me` the changed one. There is
+  // no data export.
   fakeApiClient.requestApi.mockImplementation(
-    async (_path: string, requestOptions: { method: string }) =>
-      requestOptions.method === "PATCH" ? changedAccount : savedAccount,
+    async (path: string, requestOptions: { method: string }) => {
+      if (path === dataExportsPath) {
+        return { items: [] };
+      }
+      return requestOptions.method === "PATCH" ? changedAccount : savedAccount;
+    },
   );
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("Profile page under UserRouteGuard", () => {
@@ -106,6 +120,7 @@ describe("Profile page under UserRouteGuard", () => {
       profileTexts.personalDataTitle,
       profileTexts.securityTitle,
       profileTexts.twoFactorTitle,
+      englishMessages.dataExport.title,
     ]);
     expect(fakeRouter.replace).not.toHaveBeenCalled();
   });

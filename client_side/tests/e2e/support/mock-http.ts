@@ -61,6 +61,25 @@ export async function fulfillJson(
 }
 
 /**
+ * Answer an intercepted file download with the bytes of a ZIP file, with the
+ * headers of the API (API_DESIGN §4.7).
+ *
+ * @param route - The intercepted request.
+ * @param fileBytes - The bytes of the file.
+ */
+export async function fulfillFile(
+  route: Route,
+  fileBytes: Buffer,
+): Promise<void> {
+  await route.fulfill({
+    status: 200,
+    headers: { ...buildCorsHeaders(route), "cache-control": "no-store" },
+    contentType: "application/zip",
+    body: fileBytes,
+  });
+}
+
+/**
  * Answer only the CORS preflight of a request and never the request
  * itself, so the page stays in its waiting state.
  *

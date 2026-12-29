@@ -11,6 +11,7 @@ import {
   mockUserId,
   userHasVerifiedFactor,
 } from "@/tests/e2e/support/mock-supabase-auth";
+import { dataExportsPath } from "@/tests/support/data-export";
 import { buildSubscriptionOverview } from "@/tests/support/subscription-overview";
 
 // The invented API address of playwright.config.ts; requestApi adds the
@@ -107,7 +108,8 @@ async function refuseMissingSecondFactor(
  *
  * The home page also reads the subscription, so this gives a running trial
  * as its default answer. It is a route of the context: a mockGetSubscription
- * of the test wins, also when it was called before.
+ * of the test wins, also when it was called before. The same is true for the
+ * data exports of the profile page: there are none by default.
  *
  * @param page - The Playwright page.
  * @param ownAccount - The account to return.
@@ -121,6 +123,16 @@ export async function mockGetOwnAccount(
     .route(isSubscriptionUrl, (route) =>
       fulfillJson(route, 200, buildSubscriptionOverview()),
     );
+  await page.context().route(
+    (url) => url.href === `${apiBaseUrl}${dataExportsPath}`,
+    async (route) => {
+      if (route.request().method() === "POST") {
+        await route.fallback();
+        return;
+      }
+      await fulfillJson(route, 200, { items: [] });
+    },
+  );
   await page.route(
     (url) => url.href === `${apiBaseUrl}/api/v1/me`,
     async (route) => {
