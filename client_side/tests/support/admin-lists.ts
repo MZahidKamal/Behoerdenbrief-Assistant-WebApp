@@ -1,11 +1,12 @@
 /**
- * Invented rows of the admin lists (API_DESIGN §5.7, §5.8) and an envelope
+ * Invented rows of the admin lists (API_DESIGN §5.7 to §5.9) and an envelope
  * with pages of 20, for the component tests and the E2E mocks.
  */
 import type {
   AdminInvoice,
   AdminUser,
   AuditLogEntry,
+  McpAccessToken,
 } from "@/features/admin/admin-list-types";
 
 const pageSize = 20;
@@ -100,6 +101,33 @@ export function buildAuditLogEntry(
     target_id: "9a1b0000-0000-4000-8000-000000000001",
     change_details: { is_active: { old: true, new: false } },
     created_at: "2026-12-28T08:05:07Z",
+    ...changedFields,
+  };
+}
+
+/** An invented full token; it has not the form of a real one. */
+export const inventedFullToken = "invented full token of a test, not real";
+
+/**
+ * Build an MCP access token of the list (API_DESIGN §5.9).
+ *
+ * @param number - A number that makes the id, the name and the prefix differ.
+ * @param changedFields - Fields that differ from the default.
+ * @returns The token: valid, never used, without an expiry.
+ */
+export function buildMcpAccessToken(
+  number: number,
+  changedFields: Partial<McpAccessToken> = {},
+): McpAccessToken {
+  return {
+    id: `5c1b0000-0000-4000-8000-${String(number).padStart(12, "0")}`,
+    partner_name: `Invented partner ${number}`,
+    token_prefix: `prefix-${number}`,
+    created_at: "2026-12-28T08:05:00Z",
+    expires_at: null,
+    last_used_at: null,
+    revoked_at: null,
+    is_valid: true,
     ...changedFields,
   };
 }

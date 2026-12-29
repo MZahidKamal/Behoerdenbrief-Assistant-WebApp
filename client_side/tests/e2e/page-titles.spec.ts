@@ -30,12 +30,14 @@ function getTitlesByPath(
     "/dashboard": messages.dashboard.title,
     "/profile": messages.profile.title,
     "/subscription": messages.subscription.title,
+    "/notifications": messages.reminderSettings.title,
     "/letters": messages.letterHistory.title,
     "/upload": messages.letterUpload.title,
     "/admin/authorities": messages.adminAuthorities.title,
     "/admin/sources": messages.adminKnowledgeSources.title,
     "/admin/users": messages.adminUsers.title,
     "/admin/billing": messages.adminBilling.title,
+    "/admin/mcp-tokens": messages.adminMcpTokens.title,
     "/admin/audit-log": messages.adminAuditLog.title,
   };
 }

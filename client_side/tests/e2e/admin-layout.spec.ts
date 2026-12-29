@@ -244,6 +244,7 @@ for (const locale of endToEndLocales) {
       adminNavigationTexts.knowledgeSourcesLink,
       adminNavigationTexts.usersLink,
       adminNavigationTexts.billingLink,
+      adminNavigationTexts.mcpTokensLink,
       adminNavigationTexts.auditLogLink,
       adminNavigationTexts.userAreaLink,
     ];

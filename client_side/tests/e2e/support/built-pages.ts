@@ -18,6 +18,7 @@ import {
 import { mockApplicationSettings } from "@/tests/e2e/support/mock-application-settings";
 import { mockKnowledgeSources } from "@/tests/e2e/support/mock-knowledge-sources";
 import { mockLetterHistory } from "@/tests/e2e/support/mock-letter-history";
+import { mockMcpAccessTokens } from "@/tests/e2e/support/mock-mcp-access-tokens";
 import {
   buildMockTotpFactor,
   mockSupabaseMfa,
@@ -28,6 +29,7 @@ import {
   buildAdminInvoice,
   buildAdminUser,
   buildAuditLogEntry,
+  buildMcpAccessToken,
 } from "@/tests/support/admin-lists";
 import { buildLetterListItem } from "@/tests/support/letter-list-item";
 
@@ -106,6 +108,14 @@ export const builtPages: BuiltPage[] = [
     },
   },
   {
+    name: "reminder_settings",
+    path: "/notifications",
+    prepare: async (page) => {
+      await startLoggedIn(page);
+      await mockGetOwnAccount(page, buildOwnAccountResponse());
+    },
+  },
+  {
     name: "letters",
     path: "/letters",
     prepare: async (page) => {
@@ -174,6 +184,14 @@ export const builtPages: BuiltPage[] = [
     prepare: async (page) => {
       await prepareAdminListPage(page);
       await mockAdminInvoices(page, [buildAdminInvoice(1)]);
+    },
+  },
+  {
+    name: "admin_mcp_tokens",
+    path: "/admin/mcp-tokens",
+    prepare: async (page) => {
+      await prepareAdminListPage(page);
+      await mockMcpAccessTokens(page, [buildMcpAccessToken(1)]);
     },
   },
   {

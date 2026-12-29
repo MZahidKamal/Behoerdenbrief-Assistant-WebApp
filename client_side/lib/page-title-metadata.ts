@@ -12,6 +12,7 @@ export type PageTitleMessageGroup =
   | "adminAuthorities"
   | "adminBilling"
   | "adminKnowledgeSources"
+  | "adminMcpTokens"
   | "adminUsers"
   | "completeProfile"
   | "dashboard"
@@ -22,6 +23,7 @@ export type PageTitleMessageGroup =
   | "passwordReset"
   | "profile"
   | "registration"
+  | "reminderSettings"
   | "subscription"
   | "verificationCode";
 

@@ -1,9 +1,9 @@
 # SCREENS
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.45
+**Document Version:** 0.46
 **Status:** Draft
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 > This document answers **what every page contains**: route, purpose, sections, components, API data, loading / empty / error states, actions, PRD feature IDs and a text wireframe.
 > Look and feel, tokens, components, layout rules, accessibility: UI_DESIGN.md · Features: PRD §6 · Flows: PRD §7, ARCHITECTURE §7 · Endpoints and fields: API_DESIGN §4, §5 · Frontend folders: ARCHITECTURE §6 · Frontend tasks: TASKS M03, M05 and later · Design status of each screen: DESIGN_HANDOFF §6
@@ -65,7 +65,7 @@ Built in T-104 (MEMORY D-237): the client guard `UserRouteGuard` in `app/(user)/
 
 **As built (basic part, §2.4; TASKS T-458, MEMORY D-328):** one navigation on every user page except S-08, inside the route guard and above the read-only banner. It is not on the auth pages, S-25 and the admin area.
 
-- **Items, in this order:** Home (S-09), Letters (S-11), New letter (S-10), Subscription (S-15), Profile (S-13) and, only for the role `admin`, Admin (S-17). A task that builds a new page adds its item to the one list in `client_side/features/users/user-navigation.ts`; there is no link to a page that is not built. The item of the open page, or of a page above it, is marked.
+- **Items, in this order:** Home (S-09), Letters (S-11), New letter (S-10), Subscription (S-15), Profile (S-13) and, only for the role `admin`, Admin (S-17). A task that builds a new page adds its item to the one list in `client_side/features/users/user-navigation.ts`; there is no link to a page that is not built. S-14 has no item, because a sixth one needs a second row in the bottom bar at 375 px in English; its link card is on S-09 (MEMORY D-354). The item of the open page, or of a page above it, is marked.
 - **From 768 px:** a horizontal bar under the site header, as wide as the page content. It is not sticky. Items without space go to a second line.
 
 ```
@@ -332,7 +332,7 @@ Below 1024 px: the tagline and the points above the card, in one centred column.
 
 **Purpose:** show first what needs attention.
 **PRD:** E-03, H-01, B-02, B-09, C-03, C-04.
-**Built so far:** T-104 adds the route with the page title "Home" (MEMORY D-237); T-445 gives it the layout of S-09 v2.2 with one link card to S-13 (MEMORY D-322). T-210 adds the usage card beside it: the numbers of this month and a link to S-15; a read-only account sees only the link; the loading text and an error with "Try again" stay inside the card. It also adds the message after the profile completion (S-08). T-211 adds the read-only banner (§2.2, MEMORY D-327). The other sections, the trial-ending note and "New letter" follow in later tasks.
+**Built so far:** T-104 adds the route with the page title "Home" (MEMORY D-237); T-445 gives it the layout of S-09 v2.2 with one link card to S-13 (MEMORY D-322). T-210 adds the usage card beside it: the numbers of this month and a link to S-15; a read-only account sees only the link; the loading text and an error with "Try again" stay inside the card. It also adds the message after the profile completion (S-08). T-211 adds the read-only banner (§2.2, MEMORY D-327). T-322 adds a second link card "Reminders" to S-14 beside the one to S-13 (MEMORY D-354). The other sections, the trial-ending note and "New letter" follow in later tasks.
 
 | Section | Content | Data |
 |---|---|---|
@@ -640,13 +640,20 @@ Planned below: My data · Delete account (danger)
 
 | Section | Content | API |
 |---|---|---|
-| Email reminders | Switch | `PATCH /me/notification-settings` |
-| Push reminders | Switch; turning it on asks for the browser permission **only now** (ARCHITECTURE §6), then `POST /me/push-subscriptions`; denied → help text on how to allow it in the browser; iPhone and iPad: push needs the app on the home screen **(verify current iOS PWA push requirements)** | `POST/DELETE /me/push-subscriptions` |
-| Days before the deadline | Choice chips for 7, 3, 1 and an own value (1–60), at least one | `PATCH /me/notification-settings` |
-| Devices with push | List (`device_description`), remove | `GET/DELETE /me/push-subscriptions` |
+| Email reminders | Checkbox | `PATCH /me/notification-settings` |
+| Push reminders (T-323) | Switch; turning it on asks for the browser permission **only now** (ARCHITECTURE §6), then `POST /me/push-subscriptions`; denied → help text on how to allow it in the browser; iPhone and iPad: push needs the app on the home screen **(verify current iOS PWA push requirements)** | `POST/DELETE /me/push-subscriptions` |
+| Days before the deadline | Checkboxes for 7, 3 and 1 day, and the text field "Other days" for more values (1–60, commas or spaces between them, Western or Bengali digits); at least one day | `PATCH /me/notification-settings` |
+| Devices with push (T-323) | List (`device_description`), remove | `GET/DELETE /me/push-subscriptions` |
 | Privacy note | Reminders never contain the authority or letter details (N-04) | — |
 
-Each switch saves at once with a toast; on an error the switch goes back and shows an inline error. **Desktop:** one card (max 720 px) with the settings and a second card with the devices.
+The email checkbox and the days are one form with one "Save" button (MEMORY D-354); an error stays in the form with the changes. **Desktop:** one card (max 720 px) with the settings and a second card with the devices.
+
+**Built so far** (T-322, MEMORY D-354), as a basic page (§2.4): everything except push. The push switch and the device list come with T-323, because nothing can send a push message yet.
+
+- "Save" sends only the changed fields. Without a change it sends nothing and says "Nothing was changed." Every stored day shows again and is never lost.
+- Without a day, the error also says how to turn the reminders off. While the email is off, the days stay visible and can be changed.
+- A read-only account can use the page (PRD B-09).
+- The way to the page is the link card "Reminders" on S-09. The navigation has no item for it (§2.1).
 
 ### S-15 Subscription — `/subscription`
 
@@ -727,7 +734,7 @@ Create and edit forms open in a **Sheet** from the right on desktop and tablet, 
 | `403 mfa_required` | Page "Admin access needs 2FA" with the 2FA setup of S-13 (QR code, setup key, code); after a good code the admin page shows, and its title takes the focus (AD-12). A session that still waits for its 2FA code goes to the code step of S-03 instead |
 | `403 admin_session_expired` | Alert "Admin session ended" ("8 hours have passed since your login …") with a "Log in again" button → `/login?next=<admin page>&reason=session_ended` |
 
-Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. The 2FA page and the new login of the table above are built in T-118 (MEMORY D-300), also design-independent from Design System v1.1 parts; a session that falls back to `second_factor_required` on an open admin page goes to `/login?next=<page>` for its code; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The look is S-16 v1.3 since T-449 (MEMORY D-324): the admin navigation (UI_DESIGN §7.3) is a rail with a visible "Admin" label, the links Authorities, Sources (since T-199), Users, Billing and Audit log (since T-333 and T-334) and a link back to `/dashboard`, above the page on phones and beside it from 768 px; the checks and "Log in again" show in one glass status sheet. The sidebar comes with the app shell (§2.1).
+Built in T-117 (MEMORY D-293), design-independent: `app/admin/layout.tsx` shows each admin page through UserRouteGuard (§1.1), then AdminRouteGuard. The role comes from `GET /me`: a user goes to `/dashboard` without an admin request. For an admin, `GET /api/v1/admin/authorities` is the first admin request; the page shows only after it succeeds. The 2FA page and the new login of the table above are built in T-118 (MEMORY D-300), also design-independent from Design System v1.1 parts; a session that falls back to `second_factor_required` on an open admin page goes to `/login?next=<page>` for its code; `403 forbidden` goes to `/dashboard`, and the toast waits (K-72). A logged-out visitor on `/admin` goes to `/login?next=/admin`, because the guards never render the redirect page. The look is S-16 v1.3 since T-449 (MEMORY D-324): the admin navigation (UI_DESIGN §7.3) is a rail with a visible "Admin" label, the links Authorities, Sources (since T-199), Users, Billing (since T-333), MCP tokens (since T-299), Audit log (since T-334) and a link back to `/dashboard`, above the page on phones and beside it from 768 px; the checks and "Log in again" show in one glass status sheet. The sidebar comes with the app shell (§2.1).
 
 The check runs again when the window gets the focus. When an earlier check was good and only the new one fails (a `503`, a `429` or no connection), the page and the typed values stay. Every `401` and `403` closes the page as in the table, also with an earlier answer; so do a logout, another user, a session that waits for its 2FA code and an account that is no admin any more (MEMORY K-105, D-327).
 
@@ -817,6 +824,14 @@ Filters: status, date range. Table: invoice number, customer number, amount, sta
 
 **PRD:** AD-14, MC-05. **API:** `GET/POST /admin/mcp-access-tokens`, `POST /admin/mcp-access-tokens/{mcp_access_token_id}/revoke`.
 Table: partner, prefix, expires, last used, valid or revoked badge, "Revoke". "+ New token" → Sheet (partner name, optional expiry date in the future) → **one-time result dialog**: the full token with a copy button and the warning "This token is never shown again"; the dialog closes only after the checkbox "I copied it" (T-299). Revoke → `ConfirmDialog`; `409 invalid_state` when already revoked.
+
+**Built so far** (T-299, MEMORY D-354), as a basic page (§2.4), with the states and the loading rules of S-21:
+
+- Cards instead of the table, with one state each: valid, expired or revoked. An expired token can be revoked too. Nothing can be deleted.
+- The form stands on the page instead of in a Sheet: the partner and an optional last day. The day is included: the token ends at midnight in Berlin after it, and the card shows the same day again.
+- The full token is only in the open dialog. It is gone after closing, after leaving the page and at the end of the session. Without the check mark, Escape and a click beside the dialog do nothing. When the browser refuses the copy, the token gets selected.
+- When the answer to a new token is lost, the page says that a token may exist that nobody has seen, and loads the list again. It never sends the request again by itself.
+- After `409` the page says that the token was already revoked, and loads the list again.
 
 ### S-24 Audit log — `/admin/audit-log`
 
@@ -918,3 +933,4 @@ Read-only table: time, admin customer number, action, table, target id, details 
 | 2026-12-26 | 0.43 | S-18: two more error texts, and quiet lines for pages without text and skipped PDFs (TASKS T-184, MEMORY D-330) |
 | 2026-12-26 | 0.44 | S-18: the settings card, "Index again", "Delete" and what the search uses; nothing is open for T-201 (TASKS T-201, MEMORY D-352) |
 | 2026-12-28 | 0.45 | S-21, S-22, S-24: "Built so far" as basic pages; S-16: the navigation has the links "Users", "Billing" and "Audit log" (TASKS T-333, T-334, MEMORY D-353) |
+| 2026-12-29 | 0.46 | S-23, S-14: "Built so far" as basic pages; S-14: one form with "Save" instead of a save at each switch, push with T-323; S-09: link card "Reminders"; §2.1: no navigation item for S-14; S-16: the navigation has the link "MCP tokens" (TASKS T-299, T-322, MEMORY D-354) |

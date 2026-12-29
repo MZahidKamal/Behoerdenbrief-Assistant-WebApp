@@ -225,6 +225,34 @@ describe("AdminAuditLogView: filters", () => {
     ).toBe("true");
   });
 
+  it("test_apply_filters_keeps_the_filter_for_one_admin", async () => {
+    // Arrange: the list shows only the second admin.
+    serverEntries = [buildAuditLogEntry(1), buildAuditLogEntry(2, secondAdmin)];
+    renderAdminListView(<AdminAuditLogView />);
+    await screen.findByText("Found: 2");
+    fireEvent.click(getOnlyAdminButton(secondAdmin.admin_customer_number));
+    await screen.findByText("Found: 1");
+
+    // Act
+    changeField(texts.actionLabel, "update");
+    fireEvent.click(
+      screen.getByRole("button", { name: listTexts.applyFiltersButton }),
+    );
+
+    // Assert
+    await waitFor(() => {
+      expect(getSentQueries()).toHaveLength(3);
+    });
+    expect(getSentQueries().at(-1)).toEqual({
+      admin_user_id: secondAdmin.admin_user_id,
+      action_type: "update",
+      page: 1,
+    });
+    expect(
+      screen.queryByText("Only the admin C-000002 is shown."),
+    ).not.toBeNull();
+  });
+
   it("test_admin_filter_can_be_removed_and_the_title_gets_the_focus", async () => {
     serverEntries = [buildAuditLogEntry(1), buildAuditLogEntry(2, secondAdmin)];
     renderAdminListView(<AdminAuditLogView />);

@@ -106,6 +106,18 @@ describe("AdminBillingView: list", () => {
     ]);
   });
 
+  it("test_open_invoice_shows_its_issue_date_and_no_paid_date", async () => {
+    serverInvoices = [
+      buildAdminInvoice(1, { invoice_status: "open", paid_at: null }),
+    ];
+    renderAdminListView(<AdminBillingView />);
+    const card = await findAdminListCard("INVENTED-0001");
+    expect(getAdminListValues(card).slice(-2)).toEqual([
+      "01.12.2026",
+      missingValueText,
+    ]);
+  });
+
   it.each([
     ["open", texts.statusOpen],
     ["uncollectible", texts.statusUncollectible],

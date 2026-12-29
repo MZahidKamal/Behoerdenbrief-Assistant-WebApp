@@ -5,9 +5,9 @@
 import { useState } from "react";
 
 import { useAdminList } from "@/features/admin/hooks/useAdminList";
-import { useErrorSummaryFocus } from "@/features/admin/hooks/useErrorSummaryFocus";
 import { readUserSearch } from "@/features/admin/user-search";
 import { requestApi } from "@/lib/api";
+import { useErrorSummaryFocus } from "@/lib/useErrorSummaryFocus";
 
 /** What the users list shows; null shows all accounts. */
 type AdminUserFilters = { searchText: string | null };

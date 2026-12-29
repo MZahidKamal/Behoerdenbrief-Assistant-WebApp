@@ -1,9 +1,9 @@
 # DESIGN_HANDOFF
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.57
+**Document Version:** 0.59
 **Status:** Draft
-**Last updated:** 2026-12-28
+**Last updated:** 2026-12-29
 
 > This document is the only source the **design team** reads. It says what the design may change, what it must keep, which pages exist, and which files the design team must deliver.
 > The design team cannot see the code or the other documents. Everything it needs is in this file.
@@ -247,7 +247,7 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 | S-10 Upload letter | `/upload` | partly | planned: design only when the developer asks | `docs/design/S-10/` | Built as a basic page (SCREENS §2.4; T-237, T-239, MEMORY D-329; T-238, MEMORY D-350) from glass cards, alerts, icon buttons, a dialog and the progress bar: drop zone and buttons, file list with rotate, cut, replace and a drag handle, tips, sending with progress, every error, the unknown result and the success part |
 | S-11 Letter history | `/letters` | partly | planned: design only when the developer asks | `docs/design/S-11/` | Built as a basic page (SCREENS §2.4; T-240, MEMORY D-350) from cards, badges and the page buttons of S-18. Planned: the link from a card to its letter (T-241) |
 | S-12 Letter detail | `/letters/[id]` | planned | planned: design only when the developer asks | `docs/design/S-12/` | Tabs; S-12a header box, translation, letter chat; S-12b reply; S-12c original pages. The most complex page: the developer approves a simple sketch of the arrangement (desktop and phone) before it is built as a basic page (MEMORY D-320) |
-| S-14 Reminder settings | `/notifications` | planned | planned: design only when the developer asks | `docs/design/S-14/` | |
+| S-14 Reminder settings | `/notifications` | partly | planned: design only when the developer asks | `docs/design/S-14/` | Built as a basic page (T-322, MEMORY D-354): one card with a form: the email checkbox, three checkboxes for the days, the text field "Other days" and "Save". Open: the push switch and the device list (T-323). A link card "Reminders" with the look of the profile card is on S-09. For the design round: the link from S-13 Profile to this page is missing, and the page has no item in the navigation, because a sixth item gives the bottom bar a second row at 375 px in English (383 px needed, 359 px there; the bar grows from 56 to 108 px) |
 | S-15 Subscription | `/subscription` | partly | planned: design only when the developer asks | `docs/design/S-15/` | Built as a basic page (SCREENS §2.4) from glass cards, badges and a progress bar: current plan, usage and the read-only part (T-210, MEMORY D-327). Planned: plan cards, payment and invoices (T-311 to T-313) |
 | S-16 Admin access gate | `/admin` | partly | Implemented v1.3 (T-456, T-449) | `docs/design/S-16/v1.3/` | Built: the admin frame with the navigation rail, the check states, the 2FA gate with the shared 2FA settings, and "Log in again", as in §7.13 (TASKS T-449, MEMORY D-324); the behaviour comes from T-117 and T-118 (MEMORY D-293, D-300). The hand QA (§9 steps 4–5) in the running app passed, with a real authenticator app. Planned: the links of the later admin pages, which come with those pages. **For the design round:** the rail grows with each link. With five page links and the back link it takes about 290 px before the page title on a phone, and at the top of the page it ends 12 px under the edge of a 400 px high window; three more links are planned. **Known differences from its files:** the icon of the Authorities link is `building-2`, as `design.html` draws it, not `building` as in `spec.md`; no `aria-pressed` on the show/hide buttons (§5); the header and the footer are site-header v2.2 and site-footer v1.0. v1.3 (on Design System v2.3, only the built admin links, the full content width) replaces v1.1 (`docs/design/S-16/v1.1/`) and v1.0 (`docs/design/S-16/v1.0/`, with proposed links of S-18 to S-24, not approved); v1.2 was never approved and is not in the repository (MEMORY D-316). The disabled outline button keeps its built text colour (Q9), and the error summary title keeps the key `completeProfile.errorSummaryTitle`, as built |
 | S-17 Authorities | `/admin/authorities` | yes | planned: design only when the developer asks | `docs/design/S-17/` | Built design-independent from Design System v1.1 parts (T-119, MEMORY D-301): a card list in place of the table, a form on the page in place of the Sheet, a Checkbox in place of the Switch, and one input per other name in place of the tag input; Switch, Sheet, tag input and table come with the S-17 design on Design System v2.1 |
@@ -256,7 +256,7 @@ These technical facts are binding (MEMORY D-294): the stack and versions of §3.
 | S-20 Usage | `/admin/usage` | planned | planned: design only when the developer asks | `docs/design/S-20/` | |
 | S-21 Users | `/admin/users` | yes | planned: design only when the developer asks | `docs/design/S-21/` | Built as a basic page (T-333, MEMORY D-353): a search field with a button, and a card for each account with its labels, values and two badges |
 | S-22 Billing | `/admin/billing` | yes | planned: design only when the developer asks | `docs/design/S-22/` | Built as a basic page (T-333, MEMORY D-353): a filter form (status, first and last day as text fields, "Apply filters", "Clear filters") and a card for each invoice |
-| S-23 MCP access tokens | `/admin/mcp-tokens` | planned | planned: design only when the developer asks | `docs/design/S-23/` | |
+| S-23 MCP access tokens | `/admin/mcp-tokens` | yes | planned: design only when the developer asks | `docs/design/S-23/` | Built as a basic page (T-299, MEMORY D-354): a form (partner, last day) on a card, a card for each token with a state badge and "Revoke", the dialog that shows the new token once, and `ConfirmDialog` |
 | S-24 Audit log | `/admin/audit-log` | yes | planned: design only when the developer asks | `docs/design/S-24/` | Built as a basic page (T-334, MEMORY D-353): the filter form of S-22 with action and table, and a card for each entry with "Details" (old and new value of each field) and "Only this admin" |
 | S-26 Account deleted | `/account-deleted` | planned | planned: design only when the developer asks | `docs/design/S-26/` | |
 
@@ -800,3 +800,5 @@ Design System v2.1 is the approved exception: its `design.html` uses plain CSS c
 | 2026-12-26 | 0.55 | §6 row S-18: completely built as a basic page, with the shared `ConfirmDialog` (TASKS T-201, MEMORY D-352) |
 | 2026-12-28 | 0.56 | §3.1: versions of Next.js (16.5.3), next-intl (4.17.4), Base UI (1.10.0) and lucide-react (1.94.0) (MEMORY D-162) |
 | 2026-12-28 | 0.57 | §6 rows S-21, S-22 and S-24: built as basic pages; row S-16: the height of the rail for the design round (TASKS T-333, T-334, MEMORY D-353) |
+| 2026-12-29 | 0.58 | §6 rows S-14 (partly) and S-23: built as basic pages (TASKS T-299, T-322, MEMORY D-354) |
+| 2026-12-29 | 0.59 | §6 row S-14: the missing link from S-13 and the measured bottom bar for the design round (MEMORY D-354) |

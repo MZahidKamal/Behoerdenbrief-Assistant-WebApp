@@ -847,7 +847,8 @@ test("test_tab_order_reaches_logout_then_language_switch_when_logged_in", async 
     navigation.getByRole("link", { name: "New letter" }),
     navigation.getByRole("link", { name: "Subscription" }),
     navigation.getByRole("link", { name: "Profile" }),
-    page.locator("a.link-card"),
+    page.locator("a.link-card", { hasText: "Profile" }),
+    page.locator("a.link-card", { hasText: "Reminders" }),
   ];
 
   for (const expectedFocusedElement of expectedTabOrder) {
@@ -861,7 +862,7 @@ test("test_escape_refocuses_trigger_after_profile_link_had_focus", async ({
 }) => {
   await openLoggedInDashboard(page);
   // The link card: the navigation has a link with the same name.
-  const profileLink = page.locator("a.link-card");
+  const profileLink = page.locator("a.link-card", { hasText: "Profile" });
   const trigger = getEnglishTrigger(page);
   const menu = page.getByRole("menu");
   await profileLink.focus();
