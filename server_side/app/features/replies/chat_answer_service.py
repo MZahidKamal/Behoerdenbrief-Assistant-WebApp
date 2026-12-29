@@ -23,7 +23,7 @@ import asyncio
 import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Final, cast
+from typing import cast
 from uuid import UUID
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -35,7 +35,6 @@ from app.core.encryption import (
     EncryptionKeys,
     decrypt_json_column_value,
     decrypt_text_column_value,
-    encrypt_json_column_value,
     encrypt_text_column_value,
 )
 from app.core.letter_usage_limit import LetterUsageLimit
@@ -52,6 +51,10 @@ from app.features.letters import service as letters_service
 from app.features.letters.chat_letter_service import LetterForChat, find_letter_for_chat
 from app.features.letters.exceptions import LetterNotFoundError
 from app.features.replies import repository
+from app.features.replies.background_save import (
+    check_run_may_save,
+    roll_back_work_session,
+)
 from app.features.replies.chat_answer_text import build_complete_answer_text
 from app.features.replies.constants import (
     ChatKind,
@@ -62,6 +65,7 @@ from app.features.replies.constants import (
 from app.features.replies.exceptions import ChatKindNotSupportedError
 from app.features.replies.models import LetterChatMessage, ReplyPreview
 from app.features.replies.preview_changes import ChangedPreview
+from app.features.replies.preview_columns import set_open_questions, set_preview_text
 from app.features.replies.reply_chat_answer import (
     build_reply_chat_request,
     list_source_texts,
@@ -92,9 +96,6 @@ from app.integrations.llm.tools import (
     ToolScope,
     TransactionTokenPayer,
 )
-
-# A dead connection can hang, and the save has only a few seconds.
-WORK_ROLLBACK_SECONDS: Final = 2.0
 
 logger = logging.getLogger(__name__)
 
@@ -505,15 +506,11 @@ async def _lock_letter_and_answer(
     answer = await repository.lock_chat_message(save_session, chat_message_id)
     if answer is None:
         raise BackgroundWorkStoppedError(WorkStopReason.ROW_DELETED)
-    # The job for stuck work can have ended this run and started another one. Or
-    # an earlier try has saved the answer, and only its confirmation was lost.
-    is_same_start = answer.work_start_count == snapshot.work_start_count
-    if answer.processing_status == ChatMessageStatus.READY and is_same_start:
-        raise BackgroundWorkStoppedError(WorkStopReason.RESULT_SAVED)
-    if answer.processing_status != ChatMessageStatus.PROCESSING:
-        raise BackgroundWorkStoppedError(WorkStopReason.WORK_ENDED)
-    if not is_same_start:
-        raise BackgroundWorkStoppedError(WorkStopReason.OTHER_RUN)
+    check_run_may_save(
+        current_status=answer.processing_status,
+        current_start_count=answer.work_start_count,
+        own_start_count=snapshot.work_start_count,
+    )
     return answer
 
 
@@ -523,24 +520,18 @@ def _set_new_preview(
     new_preview: UpdateReplyPreviewToolOutput,
     tools: ChatAnswerTools,
 ) -> None:
-    preview.open_questions_encrypted = encrypt_json_column_value(
-        list(new_preview.open_questions),
-        ReplyPreview.__tablename__,
-        "open_questions_encrypted",
-        preview.id,
-        tools.encryption_keys,
+    set_open_questions(
+        preview, new_preview.open_questions, encryption_keys=tools.encryption_keys
     )
     # A new time makes the German letter look outdated, so the same text keeps
     # its time (MEMORY D-336).
     if new_preview.preview_text != old_preview.preview_text:
-        preview.bengali_preview_encrypted = encrypt_text_column_value(
+        set_preview_text(
+            preview,
             new_preview.preview_text,
-            ReplyPreview.__tablename__,
-            "bengali_preview_encrypted",
-            preview.id,
-            tools.encryption_keys,
+            changed_at=tools.clock.now(),
+            encryption_keys=tools.encryption_keys,
         )
-        preview.text_changed_at = tools.clock.now()
 
 
 async def _save_failure(
@@ -565,8 +556,7 @@ async def _release_work_session(
     # It frees the advisory lock. A second call changes nothing. A problem here
     # never changes what is saved, so it is only a warning.
     try:
-        async with asyncio.timeout(WORK_ROLLBACK_SECONDS):
-            await work_session.rollback()
+        await roll_back_work_session(work_session)
     except Exception as error:
         logger.warning(
             "The session of a chat answer could not be released",

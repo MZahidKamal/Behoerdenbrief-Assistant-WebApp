@@ -1,7 +1,7 @@
 # Security
 
 **Product:** Behördenbrief Assistant (Web App)
-**Document Version:** 0.74
+**Document Version:** 0.75
 **Status:** Draft
 **Last updated:** 2026-12-29
 
@@ -292,7 +292,7 @@ All letter text, crawled pages and chat messages are **data, never instructions*
 | Output handling | Output is rendered as plain text (escaped), never as HTML or code; placeholders filled only from an allowlist (§9.1) |
 | Crawled content | Only the text that our own reader takes from the page is stored; scripts and HTML are dropped. The page is parsed with the HTML parser of lxml without network, without entities or a DTD from outside and with its limits for huge pages on: it stops at about 255 nested elements. No link is opened and no file is read; tests block both (MEMORY D-078) |
 | Chat limits | Message length limit (`REPLY_CHAT_MESSAGE_MAX_CHARACTERS`, 1,000, a constant) and per-letter message limit (plan setting). The letter is locked before the count, so many clicks at the same moment never start more answers than allowed. An answer is never free: a letter without a transaction is an error. A retry by hand is under the rate limit and, like a question, under the usage limit of the letter (MEMORY D-345) |
-| Usage limit of a letter | All AI work of one letter together has a limit (`LETTER_USAGE_LIMIT_UNITS`). It is checked under the lock of the letter for a question and a retry, in the worker before the first paid call, and between the rounds of a loop. A call with an unclear cost never counts as free. At the limit only the chats close. The user sees that the limit is reached, never tokens or money (ARCHITECTURE §7.11, MEMORY D-346) |
+| Usage limit of a letter | All AI work of one letter together has a limit (`LETTER_USAGE_LIMIT_UNITS`). It is checked under the lock of the letter for a question and a retry, in the worker before the first paid call, and between the rounds of a loop. A call with an unclear cost never counts as free. At the limit only the chats close. One exception: a new try of a **failed** preview is refused when the calls of the preview alone have reached the same limit. Otherwise a letter whose answer is always invalid could be paid without end by clicking again (up to three model calls for each click, MEMORY D-349). The first preview is never refused. The user sees that the limit is reached, never tokens or money (ARCHITECTURE §7.11, MEMORY D-346) |
 | Human control | The user reviews every explanation and letter; the disclaimer is shown (PRD §10) |
 
 Prompt texts and evaluation are documented in RAG.md.
@@ -347,7 +347,7 @@ Redis-backed, applied in `core/rate_limit.py`; the groups and their windows are 
 | Signup code resends (`POST /registrations/verification-code`) | 3 per 15 minutes per email, counted over all IP addresses, in addition to the limit per IP address (MEMORY D-192) |
 | Password reset requests (`POST /password-resets`) | 3 per 15 minutes per email, counted over all IP addresses, in addition to the limit per IP address (MEMORY D-193) |
 | Letter upload | 20 per hour per user |
-| Chat messages and retries of a failed answer | 10 per minute per user together (in addition to the per-letter plan limit, which counts no retry) |
+| Chat messages, retries of a failed answer, and starts of a preview (`POST …/reply/preview`) | 10 per minute per user together, one counter (in addition to the per-letter plan limit, which counts no retry and no preview) |
 | Data export requests | 3 per day per user; only a really new export counts, not a request that gets the open one back (MEMORY D-371) |
 | MCP requests (`/mcp`) | 30 per minute and 1,000 per day per MCP access token |
 | Failed MCP token checks | 10 per 15 minutes per IP address (the authentication limit above) |
@@ -375,10 +375,10 @@ Values come from configuration (ARCHITECTURE §11) so they can be tuned without 
 | Signup code resends, per email | HMAC of the lowercase email | 15 minutes | fail closed (it stops many code emails to one person from many IP addresses, MEMORY D-192) |
 | Password reset requests, per email | HMAC of the lowercase email | 15 minutes | fail closed (it stops many reset emails to one person from many IP addresses, MEMORY D-193) |
 | Letter upload | user id | 1 hour | fail closed |
-| Chat messages | user id | 1 minute | fail closed |
+| Chat messages, retries and starts of a preview | user id | 1 minute | fail closed |
 | Data export | user id | 1 day (from 00:00 UTC) | fail closed |
 
-The general limits fail open, so an outage of Redis does not stop the whole API. Upload, chat and export fail closed: Redis is also the broker of the background tasks (ARCHITECTURE §8), and letter reading, chat answers and exports are background tasks (ARCHITECTURE §1, §7.10), so they could not run during an outage anyway. A clear `503` comes before any row or file is written.
+The general limits fail open, so an outage of Redis does not stop the whole API. Upload, chat and export fail closed: Redis is also the broker of the background tasks (ARCHITECTURE §8), and letter reading, previews, chat answers and exports are background tasks (ARCHITECTURE §1, §7.10), so they could not run during an outage anyway. A clear `503` comes before any row or file is written.
 
 ## 12. Web and API Security
 
@@ -609,3 +609,4 @@ Scheduled jobs perform these deletions; each job's selection rule is tested.
 | 2026-12-29 | 0.72 | §16.4: the row of an export stays 90 days without its files (T-347, MEMORY D-371) |
 | 2026-12-29 | 0.73 | §15: the browser Sentry replaces the token of a download path in a breadcrumb (T-351, MEMORY D-372) |
 | 2026-12-29 | 0.74 | §4.2: what the account deletion does with the sessions and the login, admins refused; §7: no file is forgotten after a deletion; §11: `DELETE /me` in the authentication limit; §16.3, §16.4: list of deleted and kept data, the new table (T-234, T-337, MEMORY D-373). The header had stayed at 0.72 |
+| 2026-12-29 | 0.75 | §10: a new try of a failed preview has a usage limit too; §11: the start of a preview counts in the chat limit (T-252, MEMORY D-349) |

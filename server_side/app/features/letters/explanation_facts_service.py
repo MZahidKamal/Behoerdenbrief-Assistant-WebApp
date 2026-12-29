@@ -1,7 +1,7 @@
 """The stored explanation of one letter, readable for a later step.
 
 A module of its own, because `letters/service.py` is for the pages of the user.
-The tool `get_letter_details` uses it (RAG §7.8).
+The tool `get_letter_details` and the reply preview use it (RAG §7.3, §7.8).
 """
 
 from datetime import date
@@ -29,6 +29,7 @@ class ExplanationFacts(HiddenValuesModel):
         deadline: The date of the user, else the one that the AI has found.
         reply_needed: Whether the letter wants a reply; `None` when unknown.
         reply_needed_reason: Why a reply is needed or not.
+        uncertainty_note: What is not clear. The tool does not give it to the model.
     """
 
     summary: str
@@ -36,6 +37,7 @@ class ExplanationFacts(HiddenValuesModel):
     deadline: date | None
     reply_needed: bool | None
     reply_needed_reason: str | None
+    uncertainty_note: str | None
 
 
 async def find_explanation_facts(
@@ -93,6 +95,9 @@ async def find_explanation_facts(
             "reply_needed_reason": decrypt_text(
                 explanation.reply_needed_reason_encrypted,
                 "reply_needed_reason_encrypted",
+            ),
+            "uncertainty_note": decrypt_text(
+                explanation.uncertainty_note_encrypted, "uncertainty_note_encrypted"
             ),
         }
     )

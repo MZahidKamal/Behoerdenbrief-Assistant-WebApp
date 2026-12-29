@@ -129,6 +129,7 @@ async def save_explanation(
     summary: str,
     required_actions: Sequence[dict[str, object]] = (),
     reply_needed_reason: str | None = None,
+    uncertainty_note: str | None = None,
     **column_values: object,
 ) -> UUID:
     """Save the explanation of a letter.
@@ -140,6 +141,7 @@ async def save_explanation(
         required_actions: The actions, each with `action`, `needed_documents`
             and `due_date`.
         reply_needed_reason: Why a reply is needed or not.
+        uncertainty_note: What is not clear.
         **column_values: Other columns to set, for example the sources.
 
     Returns:
@@ -169,6 +171,13 @@ async def save_explanation(
                 reply_needed_reason,
                 "letter_explanations",
                 "reply_needed_reason_encrypted",
+                explanation_id,
+                TEST_ENCRYPTION_KEYS,
+            ),
+            uncertainty_note_encrypted=encrypt_text_column_value(
+                uncertainty_note,
+                "letter_explanations",
+                "uncertainty_note_encrypted",
                 explanation_id,
                 TEST_ENCRYPTION_KEYS,
             ),

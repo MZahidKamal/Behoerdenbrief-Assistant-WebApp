@@ -1,8 +1,8 @@
 """Official sources as blocks of a prompt (RAG §6.2, §7.5).
 
-A step gets its sources in two ways: from the chunks that an earlier step has
-used, and from the search tool. Both become the same type here, so the caller
-can check and save the sources of an answer in one way.
+A step gets its sources in three ways: from the chunks that an earlier step has
+used, from a search of our own code, and from the search tool. All become the same
+type here, so the caller can check and save the sources of an answer in one way.
 """
 
 from collections.abc import Collection, Iterable, Sequence
@@ -11,6 +11,7 @@ from uuid import UUID
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.features.knowledge import repository
+from app.features.knowledge.repository import FoundChunk
 from app.features.knowledge.tools import SearchOfficialSourcesToolOutput
 from app.integrations.llm.prompt_building import KnowledgeBlock
 
@@ -47,6 +48,28 @@ async def load_knowledge_blocks(
         blocks_by_id[chunk_id]
         for chunk_id in dict.fromkeys(chunk_ids)
         if chunk_id in blocks_by_id
+    )
+
+
+def build_found_blocks(
+    found_chunks: Iterable[FoundChunk],
+) -> tuple[KnowledgeBlock, ...]:
+    """Turn the chunks of a search of our own code into blocks.
+
+    Args:
+        found_chunks: The chunks in reading order, from `search_knowledge`.
+
+    Returns:
+        One block for each chunk, in the same order.
+    """
+    return tuple(
+        KnowledgeBlock(
+            chunk_id=chunk.chunk_id,
+            title=chunk.source_title,
+            source_url=chunk.document_url,
+            text=chunk.content,
+        )
+        for chunk in found_chunks
     )
 
 

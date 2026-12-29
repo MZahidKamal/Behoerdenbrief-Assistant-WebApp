@@ -144,10 +144,11 @@ class LlmModels:
 
 @dataclass(frozen=True, kw_only=True)
 class LlmStepLimits:
-    """Tighter limits for one step that is a round of a tool-calling loop.
+    """Tighter limits for one step.
 
-    The rounds of a loop share their time and their failures (MEMORY D-343).
-    The default values change nothing for a single step.
+    The rounds of a tool-calling loop share their time and their failures
+    (MEMORY D-343). A single step only needs `max_seconds`, when its task must
+    know the longest time before. The default values change nothing.
 
     Attributes:
         max_seconds: How long all calls of the step may take together. The
@@ -230,8 +231,8 @@ class LlmClient:
             read_answer: Reads and checks the answer. It runs in a thread,
                 because it can take seconds. It raises `LlmAnswerInvalidError`
                 for an answer that the step cannot use.
-            limits: What a tool-calling loop allows this round. Every other
-                caller leaves it out.
+            limits: What a tool-calling loop allows this round, or a fixed
+                longest time for a step in a background task.
 
         Returns:
             The checked answer and every call that was made for it.

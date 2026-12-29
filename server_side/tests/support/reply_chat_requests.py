@@ -12,6 +12,7 @@ from app.core.encryption import decrypt_text_column_value
 from app.core.letter_usage_limit import LetterUsageLimit
 from app.features.replies.constants import ChatMessageStatus, ChatSenderRole
 from app.features.replies.models import LetterChatMessage
+from app.features.transactions.constants import TokenUsageOperationType
 from app.features.transactions.models import Transaction
 from tests.factories.replies import build_chat_message
 from tests.factories.transactions import build_token_usage
@@ -92,7 +93,11 @@ async def save_answer_without_text(
 
 
 async def save_used_tokens(
-    engine: AsyncEngine, letter_id: UUID, *input_token_counts: int
+    engine: AsyncEngine,
+    letter_id: UUID,
+    *input_token_counts: int,
+    operation_type: str = TokenUsageOperationType.EXPLANATION,
+    **column_values: object,
 ) -> None:
     """Save one paid model call for each number, without any output tokens.
 
@@ -101,6 +106,8 @@ async def save_used_tokens(
         letter_id: The id of a letter with a transaction.
         *input_token_counts: The input tokens of each call. They are also its
             units.
+        operation_type: The step that made the calls.
+        **column_values: Columns to set instead of the invented values.
     """
     async with create_session_factory(engine).begin() as session:
         transaction_id = (
@@ -109,9 +116,31 @@ async def save_used_tokens(
             )
         ).one()
         session.add_all(
-            build_token_usage(transaction_id, input_tokens=count, output_tokens=0)
+            build_token_usage(
+                transaction_id,
+                operation_type,
+                **({"input_tokens": count, "output_tokens": 0} | column_values),
+            )
             for count in input_token_counts
         )
+
+
+async def request_preview(
+    client: httpx.AsyncClient, letter_id: object, header: dict[str, str]
+) -> httpx.Response:
+    """Ask for the preview of a letter, for the first time or again.
+
+    Args:
+        client: The client of the app.
+        letter_id: The letter, also in a wrong form.
+        header: The login header.
+
+    Returns:
+        The answer of the app.
+    """
+    return await client.post(
+        f"{LETTERS_ROUTE_PATH}/{letter_id}/reply/preview", headers=header
+    )
 
 
 async def send_question(

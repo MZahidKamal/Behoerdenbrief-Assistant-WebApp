@@ -22,7 +22,8 @@ from app.features.transactions.constants import (
     ToolCallerType,
     ToolCallOperationType,
 )
-from app.features.transactions.repository import NewLlmToolCall, NewTokenUsage
+from app.features.transactions.model_call_recorder import build_model_call_usage
+from app.features.transactions.repository import NewLlmToolCall
 from app.features.transactions.service import record_llm_tool_call, record_token_usage
 from app.integrations.llm.call_results import LlmCallUsage
 from app.integrations.llm.tools import ToolErrorCode
@@ -71,7 +72,17 @@ class TransactionToolLoopRecorder:
                     await record_token_usage(
                         session,
                         token_usage_repository=transactions_repository,
-                        new_token_usage=self._build_token_usage(call, round_number),
+                        new_token_usage=build_model_call_usage(
+                            call,
+                            transaction_id=self.transaction_id,
+                            # Both enums have the same values for the steps with
+                            # tools.
+                            operation_type=TokenUsageOperationType(
+                                self.operation_type.value
+                            ),
+                            prompt_version=self.prompt_version,
+                            tool_round_number=round_number,
+                        ),
                     )
         except Exception, asyncio.CancelledError:
             # No traceback: it would also show the error of the model call.
@@ -143,22 +154,3 @@ class TransactionToolLoopRecorder:
                 },
             )
             raise
-
-    def _build_token_usage(
-        self, call: LlmCallUsage, round_number: int
-    ) -> NewTokenUsage:
-        return NewTokenUsage(
-            # Both enums have the same values for the steps with tools.
-            operation_type=TokenUsageOperationType(self.operation_type.value),
-            transaction_id=self.transaction_id,
-            knowledge_source_id=None,
-            mcp_access_token_id=None,
-            provider_name=call.provider_name,
-            model_name=call.model_name,
-            used_fallback=call.used_fallback,
-            prompt_version=self.prompt_version,
-            tool_round_number=round_number,
-            input_tokens=call.input_tokens,
-            output_tokens=call.output_tokens,
-            token_counts_complete=call.token_counts_complete,
-        )

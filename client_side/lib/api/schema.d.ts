@@ -1277,6 +1277,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/letters/{letter_id}/reply/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Reply Preview
+         * @description Start the Bengali preview, or try a failed one again (API_DESIGN §4.6).
+         *
+         *     Access: Plan user, with the chat rate limit. The preview is `queued`; the
+         *     background work writes it. Ask for the reply state until it is `ready` or
+         *     `failed`. A letter that the user has composed has no preview.
+         *
+         *     The first preview is always possible, also when the letter has used all its
+         *     AI work. Only a new try of a `failed` preview is refused, when the calls for
+         *     this preview alone have reached the limit of a letter.
+         *
+         *     Args:
+         *         letter_id: The letter.
+         *         plan_user: The user who asks, with a current plan.
+         *         database_session: The session of the request.
+         *         clock: Gives the time for the limit of the plan.
+         *         letter_usage_limit: How much AI work one letter may use.
+         *         encryption_keys: The keys for the texts.
+         *         task_sender: Starts the background work after the commit.
+         *
+         *     Returns:
+         *         The state of the reply with the waiting preview.
+         */
+        post: operations["create_reply_preview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/letters/{letter_id}/reply/chat-messages": {
         parameters: {
             query?: never;
@@ -4929,6 +4969,103 @@ export interface operations {
             };
             /** @description The user has no letter with this id. */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_reply_preview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                letter_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReplyStateResponse"];
+                };
+            };
+            /** @description The new tries of this preview have used all the AI work that they may use (`letter_usage_limit_reached`), or the account is read-only. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The user has no letter with this id. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": {
+                        /** Type */
+                        type: string;
+                        /** Title */
+                        title: string;
+                        /** Status */
+                        status: number;
+                        /** Detail */
+                        detail: string;
+                        /** Instance */
+                        instance: string;
+                        /** Code */
+                        code: string;
+                    };
+                };
+            };
+            /** @description The letter is not ready or has no text, or its preview is already there or being written. */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

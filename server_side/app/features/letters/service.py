@@ -410,6 +410,25 @@ async def lock_ready_letter(
         raise InvalidLetterStateError(processing_status)
 
 
+async def has_letter_text(
+    database_session: AsyncSession, *, user_id: UUID, letter_id: UUID
+) -> bool:
+    """Tell whether a letter has a text that an AI step can read.
+
+    A letter that the user has composed is always ready, but it never has a text
+    of its own.
+
+    Args:
+        database_session: The session of the caller.
+        user_id: The user who must own the letter.
+        letter_id: The letter.
+
+    Returns:
+        False also for a letter of another user.
+    """
+    return await repository.has_letter_text(database_session, letter_id, user_id)
+
+
 async def update_letter(
     database_session: AsyncSession,
     *,

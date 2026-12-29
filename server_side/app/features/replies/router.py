@@ -26,7 +26,11 @@ from app.core.dependencies import (
 from app.core.encryption import EncryptionKeys
 from app.core.exceptions import describe_problem_answer
 from app.core.letter_usage_limit import LetterUsageLimit
-from app.features.replies import chat_question_service, reply_state_service
+from app.features.replies import (
+    chat_question_service,
+    reply_preview_start_service,
+    reply_state_service,
+)
 from app.features.replies.schemas import (
     ReplyChatMessageCreateRequest,
     ReplyStateResponse,
@@ -82,6 +86,72 @@ async def get_reply_state(
     return await reply_state_service.get_reply_state(
         session_factory,
         user_id=current_user.user.id,
+        letter_id=letter_id,
+        now=clock.now(),
+        letter_usage_limit=letter_usage_limit,
+        encryption_keys=encryption_keys,
+    )
+
+
+@router.post(
+    "/letters/{letter_id}/reply/preview",
+    status_code=status.HTTP_202_ACCEPTED,
+    operation_id="create_reply_preview",
+    dependencies=[ChatRateLimit],
+    responses={
+        403: describe_problem_answer(
+            "The new tries of this preview have used all the AI work that they may "
+            "use (`letter_usage_limit_reached`), or the account is read-only."
+        ),
+        404: describe_problem_answer("The user has no letter with this id."),
+        409: describe_problem_answer(
+            "The letter is not ready or has no text, or its preview is already "
+            "there or being written."
+        ),
+    },
+)
+async def create_reply_preview(
+    letter_id: UUID,
+    plan_user: PlanUser,
+    database_session: DatabaseSession,
+    clock: Annotated[Clock, Depends(get_clock)],
+    letter_usage_limit: Annotated[LetterUsageLimit, Depends(get_letter_usage_limit)],
+    encryption_keys: Annotated[EncryptionKeys, Depends(get_encryption_keys)],
+    task_sender: Annotated[BackgroundTaskSender, Depends(get_background_task_sender)],
+) -> ReplyStateResponse:
+    """Start the Bengali preview, or try a failed one again (API_DESIGN §4.6).
+
+    Access: Plan user, with the chat rate limit. The preview is `queued`; the
+    background work writes it. Ask for the reply state until it is `ready` or
+    `failed`. A letter that the user has composed has no preview.
+
+    The first preview is always possible, also when the letter has used all its
+    AI work. Only a new try of a `failed` preview is refused, when the calls for
+    this preview alone have reached the limit of a letter.
+
+    Args:
+        letter_id: The letter.
+        plan_user: The user who asks, with a current plan.
+        database_session: The session of the request.
+        clock: Gives the time for the limit of the plan.
+        letter_usage_limit: How much AI work one letter may use.
+        encryption_keys: The keys for the texts.
+        task_sender: Starts the background work after the commit.
+
+    Returns:
+        The state of the reply with the waiting preview.
+    """
+    user_id = plan_user.user.id
+    await reply_preview_start_service.request_reply_preview(
+        database_session,
+        user_id=user_id,
+        letter_id=letter_id,
+        letter_usage_limit=letter_usage_limit,
+        task_sender=task_sender,
+    )
+    return await reply_state_service.get_reply_state_after_change(
+        database_session,
+        user_id=user_id,
         letter_id=letter_id,
         now=clock.now(),
         letter_usage_limit=letter_usage_limit,
