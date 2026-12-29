@@ -5,6 +5,8 @@
  * this test passes only while the guard works.
  * animation-helpers.ts: axe and the contrast check must see the final
  * look, never a menu that still fades in (MEMORY K-104).
+ * standstill-evidence.ts: a page that is frozen on purpose must leave the
+ * evidence that a real standstill needs (MEMORY K-127).
  */
 import type { Page } from "@playwright/test";
 
@@ -13,6 +15,10 @@ import { findAxeViolations } from "@/tests/e2e/support/axe-helpers";
 import { measureTextContrasts } from "@/tests/e2e/support/contrast-helpers";
 import { expect, test } from "@/tests/e2e/support/end-to-end-test";
 import { openHydratedPage } from "@/tests/e2e/support/page-helpers";
+import {
+  recordStandstillEvidence,
+  removeSecrets,
+} from "@/tests/e2e/support/standstill-evidence";
 
 test("test_guard_fails_test_when_request_to_invented_api_is_not_mocked", async ({
   page,
@@ -140,4 +146,81 @@ test("test_animation_wait_names_a_motion_that_never_ends", async ({ page }) => {
   await expect(
     waitForAnimationsToEnd(page.locator("html"), 300),
   ).rejects.toThrow('Still moving after 300 ms: too-long on div "slow-box"');
+});
+
+test("test_evidence_shows_the_endless_loop_of_a_frozen_page", async ({
+  browser,
+}) => {
+  const context = await browser.newContext();
+  const recorder = recordStandstillEvidence(context);
+  const page = await context.newPage();
+  await openHydratedPage(page, "/login");
+  await page.evaluate(() => {
+    document.addEventListener("click", function freezeThePage() {
+      console.info("The page freezes now.");
+      while (true) {
+        // Nothing ends this loop.
+      }
+    });
+  });
+
+  // This click never ends; closing the context at the end stops it.
+  const isFrozen = page.waitForEvent("console");
+  const click = page.getByRole("heading", { level: 1 }).click();
+  click.catch(() => undefined);
+  await isFrozen;
+  const evidence = await recorder.collect();
+  await context.close();
+
+  expect(evidence).toMatchObject({
+    browserAnswers: true,
+    pages: [
+      {
+        pageAnswers: false,
+        callStack: {
+          stack: [expect.stringContaining("freezeThePage")],
+          pageState: { readyState: "complete" },
+        },
+      },
+    ],
+  });
+  const lastEventTypes = evidence.pages[0]?.lastEvents.map(({ type }) => type);
+  expect(lastEventTypes?.slice(-2)).toEqual(["mouseup", "click"]);
+  const workingSeconds = evidence.processes
+    ?.filter(({ type }) => type === "renderer")
+    .map((process) => process.processorSecondsInHalfASecond ?? 0);
+  expect(Math.max(...(workingSeconds ?? []))).toBeGreaterThan(0.1);
+});
+
+test("test_evidence_shows_a_request_that_never_ends", async ({ browser }) => {
+  const context = await browser.newContext();
+  const recorder = recordStandstillEvidence(context);
+  const page = await context.newPage();
+  await page.route("**/never-ends**", () => undefined);
+  await openHydratedPage(page, "/login");
+  const request = page.waitForRequest("**/never-ends**");
+  await page.evaluate(() => {
+    void fetch("/never-ends?token=invented-secret").catch(() => undefined);
+  });
+  await request;
+
+  const evidence = await recorder.collect();
+  await context.close();
+
+  expect(evidence).toMatchObject({
+    browserAnswers: true,
+    pages: [{ pageAnswers: true, pageState: { readyState: "complete" } }],
+  });
+  const evidenceText = JSON.stringify(evidence);
+  expect(evidenceText).toContain("/never-ends");
+  expect(evidenceText).not.toContain("invented-secret");
+});
+
+test("test_evidence_removes_secrets_from_an_error_text", () => {
+  const longCode = "a1".repeat(20);
+  const errorText = `Refused http://127.0.0.1/a?code=12345 for rahima@example.test with ${longCode}`;
+
+  expect(removeSecrets(errorText)).toBe(
+    "Refused http://127.0.0.1/a?[removed] for [removed] with [removed]",
+  );
 });
